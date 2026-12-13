@@ -1970,6 +1970,17 @@ at the standard scan level, on a busy PC:
 self-test no longer linked) and clears each fixture's `generated/` before the conversion (it linked the previous run's files). `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ppu_lazy.inc`, `nes_codegen.py` and `nes_runtime.py` are
 game inputs of the NES only: its game stamp moves and its exports are reconverted. No other machine's stamp moves.
 
+## Adventure (ScummVM): patch 0004 without carriage returns, so an adventure builds on Linux again (next release)
+
+Patch `0004-retrorecomp-crt-looks.patch` had been written from a Windows folder and held 127 carriage returns (the lines of the new `rr-crt.c` and a few lines
+of the context in `backends/module.mk`). Windows hides that, because git normalises line ends while it applies a patch to a tree it checked out with CRLF; a Linux clone of ScummVM has
+none, so git refused the patch (`backends/module.mk: patch does not apply`) and the player of a **Linux export of 1.11.0 to 1.12.1** (1.10.0 has no such patch) read « ScummVM could
+not be built on this computer, so nothing was converted » for every adventure game, with the cause in `prep.log`. Proved on a real Debian 13 with 1.12.1's own build step.
+
+- **What changes:** only the line ends of the patch, so the same code. ScummVM's **game** stamp moves (the patch is one of its inputs); no other machine's stamp does.
+- **A guard:** `tests/test_scummvm_export.py` (`PatchLineEndings`) reads every patch of `native/scummvm/patches` and of `native/scummvm/libmad` as bytes and refuses a carriage return,
+  and, when ScummVM's checkout is there, that no file the series touches has one upstream (a patch that had to hold them would need them).
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
