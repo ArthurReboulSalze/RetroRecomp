@@ -357,6 +357,7 @@ static void three_script(void) {
  * pulled; an ordinary mouse beside a gun keeps its motion. `desktop` is made around the window, as a screen of 1600 x 900 at the
  * right of a primary one. */
 static bool absolute;
+static int size_kept[3], size_at[2], size_part, size_wait;
 static void absolute_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_Window *window = rrhk_window();
@@ -422,6 +423,42 @@ static void absolute_script(void) {
         rrhk_mice_x11_motion(203, NULL, &(RrhkXiMotion){.absolute = true, .has = {true, false}, .value = {5040, 0}});
         ++step; break;
     case 8: CHECK(ui->gun[1].x > gun2_x && ui->gun[1].x < W); ++step; break;
+    /* D65, D41: at another size of the picture, with the border of a camera gun. What the border and its black margin cover is off
+     * the screen (the reload), what is inside them is aimed at as drawn, by a gun, a mouse and the pad. */
+    case 9:
+        size_kept[0] = ui->border; size_kept[1] = ui->fullscreen; size_kept[2] = ui->pointer_speed;
+        ui->border = 3; ui->fullscreen = 2; ui->fit_w[1] = ui->fit_h[1] = 150; ++step; break;
+    case 10: case 11: case 12: case 13: {     /* on the border, in its margin, just inside, then under 100 % beside the picture */
+        int w, h;
+        SDL_GetRendererOutputSize(renderer, &w, &h);
+        const int room = rrhk_border_room(h), t = h * 30 / 1000, k = step - 10;
+        CHECK(room > t + 2 && (k == 3 || (dst.x < 0 && dst.y < 0 && dst.x + dst.w > w && dst.y + dst.h > h)));
+        size_at[0] = k == 0 ? 1 : k == 1 ? (t + room) / 2 : k == 2 ? room + 6 : dst.x - 4; size_at[1] = h / 2;
+        CHECK(rrhk_picture_seen(renderer, size_at[0], size_at[1]) == (k == 2));                /* the system mouse */
+        CHECK(rrhk_picture_seen(renderer, w - 1 - size_at[0], size_at[1]) == (k == 2));
+        CHECK(rrhk_picture_seen(renderer, w / 2, k == 0 ? 1 : h / 2) == (k != 0));
+        r.x = (long)((left + size_at[0] + 0.5 - r.primary.x) * 65535 / r.primary.w); r.y = (long)((top + size_at[1] + 0.5 - r.primary.y) * 65535 / r.primary.h);
+        r.buttons = 1;
+        rrhk_mice_raw(201, NULL, &r); size_part = k; step = 14; break;
+    }
+    case 14:
+        CHECK(seen[0].fire && seen[0].offscreen == (size_part != 2));
+        if (size_part == 2) CHECK(abs(seen[0].x - (size_at[0] - dst.x) * W / dst.w) <= 1 && abs(seen[0].y - H / 2) <= 1);
+        rrhk_mice_raw(201, NULL, &(RrhkRawMouse){.buttons = 2});
+        if (size_part == 2) ui->fit_w[1] = ui->fit_h[1] = 80;
+        if (size_part < 3) { step = 11 + size_part; break; }
+        ui->fit_w[1] = ui->fit_h[1] = 150;
+        rrhk_mice_event(203, NULL, -20000, 0, 0, 0); ++step; break;             /* an ordinary mouse, far past the border */
+    case 15: CHECK(seen[1].offscreen); rrhk_mice_event(203, NULL, dst.w / 6, dst.h / 4, 0, 0); ++step; break;
+    case 16: CHECK(!seen[1].offscreen); size_wait = 0; axes(0, -32767, 0); ++step; break;    /* and back with a short move; then the pad */
+    case 17:
+        if (++size_wait < 90) break;
+        {
+            const int at = dst.x + (int)((seen[0].x + 0.5) * dst.w / W);
+            CHECK(!seen[0].offscreen && rrhk_picture_seen(renderer, at + dst.w / W, size_at[1]) && !rrhk_picture_seen(renderer, at - 2 * dst.w / W, size_at[1]));
+        }
+        axes(0, 0, 0);
+        ui->border = size_kept[0]; ui->fullscreen = size_kept[1]; ui->pointer_speed = size_kept[2]; ui->fit_w[1] = ui->fit_h[1] = 100; ++step; break;
     default: break;
     }
 }
@@ -736,7 +773,7 @@ int main(int argc, char **argv) {
     else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 10);
-    else if (absolute) CHECK(step == 9);
+    else if (absolute) CHECK(step == 18);
     else if (border) CHECK(step == 12);
     else if (two) {
         CHECK(mouse_moved > 10);

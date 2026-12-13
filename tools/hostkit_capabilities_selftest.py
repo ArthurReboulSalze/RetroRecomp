@@ -59,8 +59,9 @@ def cmake_text() -> str:
 
 # A hang, not a speed: the runs are paced at the fake machine's 60 Hz and hold real seconds (the quick combinations, the
 # stick, widescreen and graphics runs), about 22 s on a quiet PC (766 checks, 568 frames, 20 Nov 2026) and 60 s with every core
-# busy with conversions (12.8 s of CPU): 240 s keeps a full suite under load from failing on time alone.
-HANG_SECONDS = 240
+# busy with conversions (12.8 s of CPU). 2069 checks take 220 s on a PC at 100 % (13 Dec 2026): 420 s keeps a full suite under
+# load from failing on time alone.
+HANG_SECONDS = 420
 
 
 def png_pixels(data: bytes) -> tuple[int, int, list[bytes]]:

@@ -261,7 +261,7 @@ static bool crt_d3d_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, i
             if (target) {
                 /* draw: the game's rectangle only */
                 const D3D11_VIEWPORT viewport = {(FLOAT)dst->x, (FLOAT)dst->y, (FLOAT)dst->w, (FLOAT)dst->h, 0.0f, 1.0f};
-                const D3D11_RECT clip = {dst->x, dst->y, dst->x + dst->w, dst->y + dst->h};
+                const D3D11_RECT clip = {SDL_max(dst->x, 0), SDL_max(dst->y, 0), SDL_max(dst->x + dst->w, 0), SDL_max(dst->y + dst->h, 0)};   /* D65: may pass the screen */
                 ID3D11DeviceContext_RSSetViewports(context, 1, &viewport);
                 ID3D11DeviceContext_RSSetScissorRects(context, 1, &clip);
                 ID3D11DeviceContext_RSSetState(context, crt_pass.raster);

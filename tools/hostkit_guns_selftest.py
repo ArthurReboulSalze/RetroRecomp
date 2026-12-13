@@ -18,6 +18,7 @@ controllers as the players' pads:
     then B stays the gun's button and Y shoots off the screen; a match's reticle is drawn at this seat's own aim while
     the machine keeps the RUN's pointer, and at the gun's own again once a frame is played alone.
   - absolute: two devices that report positions (real guns as absolute mice), as Windows and X11 give them, beside an ordinary mouse;
+    then at another size of the picture (D65) with the gun border on;
   - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, whatever aims (the pad too), and its rows.
   - choice: the gun or the pad in the same port, by the player's choice;
   - three: a board with three guns; pad 3 aims the third alone, no mouse takes it;
@@ -43,7 +44,7 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 100,
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 160, 'border': 100, 'choice': 60, 'three': 100,
           'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20, 'light': 60, 'geometry': 10, 'flash': 200}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'

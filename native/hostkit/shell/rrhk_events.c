@@ -51,6 +51,9 @@ static struct { bool seen; SDL_JoystickID which; Sint16 x, y; int button; } stic
 static int stick_press = -1;        /* a stick's press to give to the loop: its slot */
 static bool repeat_mine;            /* the event in hand is one of ours */
 static bool repeat_away;            /* another window has the focus (the pads' events still come: player_gamepad.c) */
+Uint64 rrhk_test_clock;
+static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
+bool rrhk_fit_held(void) { return held.kind && rrhk.menu == RRHK_MENU_FIT; }
 static int event_player(SDL_JoystickID which);
 
 static bool repeat_allowed(void) {
@@ -63,10 +66,10 @@ static bool repeat_direction(int code, bool key) {
                               : code == SDL_CONTROLLER_BUTTON_DPAD_LEFT || code == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
     if (vertical) return true;
     return sideways && !rrhk.on_title && (rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_WHEEL ||
-                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE);
+                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT);
 }
 static void repeat_hold(int kind, int code, SDL_JoystickID which) {
-    held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = SDL_GetTicks64() + REPEAT_DELAY_MS;
+    held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = repeat_clock() + REPEAT_DELAY_MS;
 }
 /* The left stick's direction from its two axes, a D-pad button, or -1. The direction in hand keeps its axis while it is pushed past
  * STICK_RELEASE and the other axis is not half as much again: a diagonal that shakes around 45 degrees is one direction. */
@@ -126,9 +129,9 @@ static bool repeat_next(SDL_Event *event) {
         repeat_hold(3, sticks[p].button, sticks[p].which);
         kind = 3; code = sticks[p].button; which = sticks[p].which;
     } else {
-        if (!kind || SDL_GetTicks64() < held.at) return false;
+        if (!kind || repeat_clock() < held.at) return false;
         if (!repeat_allowed() || held.menu != rrhk.menu || !repeat_direction(code, kind == 1)) { held.kind = 0; return false; }
-        held.at = SDL_GetTicks64() + REPEAT_MS;
+        held.at = repeat_clock() + REPEAT_MS;
     }
     SDL_zerop(event);
     if (kind == 1) {
@@ -173,7 +176,7 @@ static int button_pressed(const SDL_Event *event, int action) {
 /* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
 static bool tiles_open(void) {
     return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL ||
-           rrhk.menu == RRHK_MENU_SAVES;
+           rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT;
 }
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -224,7 +227,7 @@ static bool host_action_pressed(const SDL_Event *event, SDL_Scancode key, int ho
     if (key == SDL_SCANCODE_UNKNOWN) return false;
     /* Enter binds rows on an F2 page and changes a row of the graphics page: it does not act there. */
     if ((rrhk_pages_open(rrhk.menu) || rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT ||
-         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES) &&
+         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT) &&
         (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER))
         return false;
     for (int p = 0; p < m->players(); ++p) if (rrhk.keys[p][action] == key) return true;
@@ -296,7 +299,7 @@ static void save_filter(void) {
 static void settings_switch(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     const bool on = !rrhk_profile_switch_on();
-    if (!rrhk_profile_switch(on)) {
+    if (!rrhk_fit_save() || !rrhk_profile_switch(on)) {        /* D65: a size just set belongs to the settings left */
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
         rrhk.status_until = SDL_GetTicks64() + 2200;
         return;
@@ -588,8 +591,8 @@ void rrhk_poll_events(RrhkRun *run) {
             }
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. The save menu: X saves, Y deletes. */
-        if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES) &&
-            event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
+        if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES ||
+             rrhk.menu == RRHK_MENU_FIT) && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;
             if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
             key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
@@ -601,6 +604,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (rrhk.menu == RRHK_MENU_HUB) rrhk_hub_key(key);
             else if (rrhk.menu == RRHK_MENU_SAVES) rrhk_saves_key(key);
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
+            else if (rrhk.menu == RRHK_MENU_FIT) { if (rrhk_fit_key(key) && !ours) settings_switch(run); }     /* held: once */
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
         }
@@ -735,6 +739,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_FIT && from_row) {
+            rrhk_fit_open();          /* D65: its bar over the game; Esc, B come back to the row */
         } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {
             rrhk_refresh_cycle();     /* D54: applied by the loop (refresh_follow) at the next iteration */
         } else if (key == RRHK_KEY_SYNC && from_row) {
@@ -773,6 +779,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_give_key(key);
         } else if (rrhk.menu == RRHK_MENU_SAVES) {
             rrhk_saves_key(key);
+        } else if (rrhk.menu == RRHK_MENU_FIT) {
+            if (rrhk_fit_key(key) && !ours) settings_switch(run);     /* D65: the bar's « Settings » row is F2's */
         } else if (rrhk.menu == RRHK_MENU_WHEEL) {
             rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
@@ -807,6 +815,11 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }
+    }
+    /* D65: a size set on the bar is written once: the direction let go, the bar left, the game closed */
+    if ((!rrhk_fit_held() || !run->running) && !rrhk_fit_save()) {
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+        rrhk.status_until = SDL_GetTicks64() + 2200;
     }
     rrhk_window_fit_tick(run->win);      /* D63: the window takes the picture's shape once a resize is over */
 }

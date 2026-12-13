@@ -144,6 +144,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Full screen" row (D54; + 26 is rewind's, D53) */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
+#define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
@@ -173,6 +174,7 @@ void rrhk_refresh_presented(bool visible);   /* just after it: a frame that show
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
 void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
 void rrhk_pointer_hide_buttons(void);
+bool rrhk_picture_seen(SDL_Renderer *renderer, int x, int y);   /* that output pixel shows the picture: not past it, nor under the gun border */
 void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
@@ -422,6 +424,19 @@ void rrhk_saves_open(void);              /* from the F2 tile: the slots read aga
 void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/Down: the buttons or the slots; Enter: load or the
                                           * button; S: save in the slot */
 void rrhk_saves_draw(SDL_Renderer *renderer);
+
+/* D65, « Fit the picture »: the size (rrhk_input.c), the measure of the black borders (rrhk_video.c), the page (rrhk_fit.inc) */
+void rrhk_fit_now(int *width, int *height); /* the window's pair or the full screen's, where the player is */
+void rrhk_fit_set(int width, int height);   /* that pair, clamped; rrhk_fit_save writes it */
+bool rrhk_fit_save(void);                   /* what changed since the last save; false: the settings could not be written */
+bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
+extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
+int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
+void rrhk_fit_open(void);                    /* from its row of the options */
+void rrhk_fit_close(void);                   /* back to that row */
+bool rrhk_fit_key(SDL_Scancode key);         /* true: the « Settings » row was pressed */
+void rrhk_fit_draw(SDL_Renderer *renderer);
+int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 frame, 4 reset (the self-tests) */
 
 /* menu.c */
 int rrhk_page_rows(void);

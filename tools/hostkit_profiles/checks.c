@@ -318,6 +318,30 @@ static void switch_script(int frame) {
         CHECK(rrhk_sound_muted());
     }
 }
+/* D65: the picture's size, shared or this game's: set on the bar, switched on its own « Settings » row. */
+static void fit_bar(int width, bool scope) {
+    rrhk_fit_open(); rrhk_ui()->menu = RRHK_MENU_FIT;
+    for (int k = 0; k < width; ++k) key(SDL_SCANCODE_RIGHT);
+    if (scope) { key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); }
+    key(SDL_SCANCODE_F2);       /* closes the bar to the game */
+}
+static void fit_scope_script(int frame) {
+    RrhkUi *ui = rrhk_ui();
+    if (frame == 0) {
+        CHECK(!rrhk_profile_switch_on() && ui->fit_w[0] == 100 && ui->fit_h[0] == 100);
+        fit_bar(3, true);
+    } else if (frame == 2) {
+        CHECK(rrhk_profile_switch_on() && ui->fit_w[0] == 103 && ui->fit_h[0] == 100);       /* a copy of the shared ones */
+        CHECK(ini(base, L"Prof.Video", L"fit_window_width") == 103 && ini(own, L"Prof.Video", L"fit_window_width") == 103);
+        fit_bar(7, false);
+    } else if (frame == 4) {
+        CHECK(ui->fit_w[0] == 110 && ini(own, L"Prof.Video", L"fit_window_width") == 110 && ini(base, L"Prof.Video", L"fit_window_width") == 103);
+        fit_bar(0, true);
+    } else if (frame == 6) {
+        CHECK(!rrhk_profile_switch_on() && ui->fit_w[0] == 103);          /* every other game's, at once */
+        fit_bar(0, true);
+    } else if (frame == 8) CHECK(rrhk_profile_switch_on() && ui->fit_w[0] == 110);
+}
 static void own_on_script(int frame) {
     RrhkUi *ui = rrhk_ui();
     if (frame == 0) {
@@ -566,6 +590,12 @@ int main(void) {
         CHECK(ini(own, L"Interface", L"start_help") == 0);       /* Windows reads the UTF-16 copy */
     }
 #endif
+    rr_remove(own);
+
+    /* D65: the picture's size, shared then this game's */
+    set_profile(L"");
+    fresh(false);
+    run(fit_scope_script);
     rr_remove(own);
 
     set_profile(L"");
