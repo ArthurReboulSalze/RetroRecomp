@@ -92,7 +92,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 
 - **One scheduler, one thread.** The Mega Drive's raster driver leads, with its own rendezvous of the 68000, the Z80 and the video chip. Each access of the 68000, of the Z80's window or of the
   VDP's DMA to the adapter first brings the two SH-2 to that moment; each line ends with them at its end. The blanking edges of the next line are told ahead. The SH-2 clock is 3/7 of the master's.
-  **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time was taken yet; it waits for a quiet PC.
+  **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time of its own was taken; on the routes of three games it is not what costs most.
   **Its clock** is the board's own, in 64 bits: the engine's count of master clocks has 32 and turns over after 80 seconds, which froze Virtua Racing Deluxe until 3 December 2026.
   **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
   the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
@@ -157,7 +157,10 @@ State of 3 December 2026, commit `54d91a71` (the code; later commits of the bran
 - **Mode: delay.** Every PC waits for every pad (`netplay_rollback = False`). The machine has an in-process snapshot, which the host's F8 and F9 use for everyone and which rollback would need, but one frame runs
   four processors: between 7 and 11 ms of processor time a frame on three games, on a **loaded PC, an indication only**. The five frames that the smooth mode may run again, and the live one, do not fit in 16.7 ms.
   On the same loaded PC, the parts taken apart (medians): a frame 9.3 ms for Knuckles' Chaotix and 12.4 ms for Virtua Racing Deluxe, a save 0.2 ms, a load 0.1 ms: the frame is the cost, not the snapshot.
-  A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
+  Since then the order by access, the jumped waits and the recorded compiler profile took off about 62 to 68 % of the processor time of a frame on the same three games (13 December 2026, the same routes run in turn on one core of a loaded PC:
+  a ratio, no timing). A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
+- **The rollback check** replays eight frames from a snapshot every half second of a route: the digest, the picture and the sound of each, then the whole snapshot after them, byte for byte. One exception: the stack of a paused processor
+  has slots no code reads, where the compiler leaves what a register held. Bytes that differ there only pass when both snapshots, loaded in turn, go on alike for eight frames more.
 - **What is the machine's state in a match.** Both SH-2 with their caches, timers, divider, DMA and interrupts, SDRAM, both frame buffers, palette, the ports, the FIFO, the PWM, the board's 64-bit clock and the events it
   has been told of, then the Mega Drive half as its own games keep it. Read in the code of the board and of the SH-2 chain: no floating point, no address or clock of the host, one thread. The Mega Drive half is the Mega Drive's, proved by its own page. A frame may end with the 68000 inside an
   access, or with a SH-2 waiting for one: both are in the snapshot.
