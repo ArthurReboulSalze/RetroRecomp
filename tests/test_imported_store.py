@@ -207,11 +207,11 @@ class Stamps(unittest.TestCase):
         which calls it with a plain import, is the stamped side)."""
         from retrorecomp import stamp_inputs
         self.assertIn('imported_store', stamp_inputs.JUDGE_MODULES)
-        before = {system: compilation_inputs.role_stamps(system) for system in compilation_inputs.SYSTEMS}
+        before = {system: compilation_inputs.per_unit(compilation_inputs.role_stamps, system) for system in compilation_inputs.SYSTEMS}
         real = compilation_inputs._code_digest
         edited = lambda name, *rest: 'edited' if name == 'retrorecomp.imported_store' else real(name, *rest)
         with patch.object(compilation_inputs, '_code_digest', side_effect=edited):
-            self.assertEqual({system: compilation_inputs.role_stamps(system) for system in compilation_inputs.SYSTEMS},
+            self.assertEqual({system: compilation_inputs.per_unit(compilation_inputs.role_stamps, system) for system in compilation_inputs.SYSTEMS},
                              before)
         self.assertGreaterEqual(len(before), 27)          # the machines of 1.12.1, and those that joined since
 

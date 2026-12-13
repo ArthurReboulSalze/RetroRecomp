@@ -103,7 +103,7 @@ class NoticeTextTests(unittest.TestCase):
         public = (ASSETS / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
         for profile in ALL_PROFILES:
             self.assertNotIn(public[:400], embedded(profile), profile.id)
-            self.assertNotIn('THIRD_PARTY_NOTICES.md', inputs.manifest_names(profile.id))
+            self.assertNotIn('THIRD_PARTY_NOTICES.md', inputs.machine_names(profile.id))
 
 
 class CoverageTests(unittest.TestCase):
@@ -143,7 +143,7 @@ class CoverageTests(unittest.TestCase):
 
 class OwnershipTests(unittest.TestCase):
     def owners(self, name):
-        return {profile.id for profile in ALL_PROFILES if name in inputs.manifest_names(profile.id)}
+        return {profile.id for profile in ALL_PROFILES if name in inputs.machine_names(profile.id)}
 
     def test_a_notice_is_a_host_input_of_exactly_the_machines_that_embed_it(self):
         embedders = {}
@@ -168,8 +168,8 @@ class OwnershipTests(unittest.TestCase):
     def test_a_new_machines_notice_moves_no_other_machines_stamp(self):
         """A hypothetical machine that declares one new notice file: the inputs (names and contents) of every existing
         machine stay what they were, so their host, game and build stamps cannot move."""
-        before = {profile.id: inputs.input_fingerprints(profile.id) for profile in ALL_PROFILES}
-        stamps = {profile.id: inputs.role_stamps(profile.id) for profile in ALL_PROFILES}
+        before = {profile.id: inputs.per_unit(inputs.input_fingerprints, profile.id) for profile in ALL_PROFILES}
+        stamps = {profile.id: inputs.per_unit(inputs.role_stamps, profile.id) for profile in ALL_PROFILES}
 
         class NewMachine(type(get_profile('nes'))):
             id = 'newmachine'
@@ -185,15 +185,15 @@ class OwnershipTests(unittest.TestCase):
         # The shell's notices gain an owner; no existing machine gains or loses a name.
         self.assertIn('newmachine', owners['licenses/SDL2.md'])
         for profile in ALL_PROFILES:
-            mine = {name for key, names in resolved.items() if profile.id in key for name in names if name.startswith('licenses/')}
+            mine = {name for key, names in resolved.items() if any(owner.split('/')[0] == profile.id for owner in key) for name in names if name.startswith('licenses/')}
             self.assertEqual(mine, {name for name in profile.declared_notice_files if name.startswith('licenses/')}, profile.id)
             self.assertNotIn('licenses/new-machine-bios.md', mine)
         # And with the new file really listed, the fingerprints and stamps of the existing machines are unchanged.
         listed = {**stamp_inputs.INPUTS, ('newmachine',): ('licenses/new-machine-bios.md',)}
         with patch.object(inputs, 'INPUTS', listed):
             for profile in ALL_PROFILES:
-                self.assertEqual(inputs.input_fingerprints(profile.id), before[profile.id], profile.id)
-                self.assertEqual(inputs.role_stamps(profile.id), stamps[profile.id], profile.id)
+                self.assertEqual(inputs.per_unit(inputs.input_fingerprints, profile.id), before[profile.id], profile.id)
+                self.assertEqual(inputs.per_unit(inputs.role_stamps, profile.id), stamps[profile.id], profile.id)
 
     def test_one_machines_notice_moves_only_its_owners_host_stamp(self):
         import tempfile
@@ -205,14 +205,14 @@ class OwnershipTests(unittest.TestCase):
                     (root / name).parent.mkdir(parents=True, exist_ok=True)
                     (root / name).write_bytes((ASSETS / name).read_bytes())
             with patch('retrorecomp.paths.ASSETS', root):
-                before = {profile.id: inputs.role_stamps(profile.id) for profile in ALL_PROFILES}
+                before = {profile.id: inputs.per_unit(inputs.role_stamps, profile.id) for profile in ALL_PROFILES}
                 (root / 'licenses/pcenginerecomp.md').write_text('a new notice of the PC Engine engine\n', encoding='utf-8')
-                after = {profile.id: inputs.role_stamps(profile.id) for profile in ALL_PROFILES}
+                after = {profile.id: inputs.per_unit(inputs.role_stamps, profile.id) for profile in ALL_PROFILES}
         for profile in ALL_PROFILES:
             with self.subTest(machine=profile.id):
                 if profile.id in ('pce', 'pcecd'):         # the PC Engine CD is built from the same engine and declares its notice
-                    self.assertNotEqual(before[profile.id]['host'], after[profile.id]['host'])
-                    self.assertEqual(before[profile.id]['game'], after[profile.id]['game'])
+                    self.assertNotEqual(before[profile.id]['']['host'], after[profile.id]['']['host'])
+                    self.assertEqual(before[profile.id]['']['game'], after[profile.id]['']['game'])
                 else:
                     self.assertEqual(before[profile.id], after[profile.id])
 

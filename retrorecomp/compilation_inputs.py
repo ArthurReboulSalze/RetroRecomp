@@ -46,6 +46,16 @@ def stamp_units(system) -> tuple:
     return units(system)
 
 
+def per_unit(function, system) -> dict:
+    """{unit: function(system, unit)} for each stamp unit of a machine, {'': ...} for one without: what a question about the whole machine asks."""
+    return {unit: function(system, unit) for unit in (stamp_units(system) or ('',))}
+
+
+def machine_names(system) -> set:
+    """The inputs of one machine, whatever its units."""
+    return set().union(*per_unit(manifest_names, system).values())
+
+
 def _unit(system, unit) -> str:
     """The owner name a stamp of `system` (and its `unit`) is computed for. A machine with units has no whole-machine stamp:
     asking for one, or for a unit it does not declare, is refused with the units named (a wrong stamp never passes quietly)."""

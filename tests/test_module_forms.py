@@ -91,7 +91,7 @@ class FrozenFormsTests(unittest.TestCase):
             listed = {name for name in inputs.manifest_names() if name.startswith('retrorecomp.')}
             self.assertLessEqual(listed, set(table['forms']))
             systems = sorted(inputs.SYSTEMS)
-            from_sources = {system: inputs.role_stamps(system) for system in systems}
+            from_sources = {system: inputs.per_unit(inputs.role_stamps, system) for system in systems}
             real = importlib.util.find_spec
 
             def frozen(name, *rest):
@@ -108,7 +108,7 @@ class FrozenFormsTests(unittest.TestCase):
                 # ...and every stamp computed from it, the files read where they are.
                 with patch.object(inputs, 'bundled_forms', lambda: forms), \
                         patch('importlib.util.find_spec', side_effect=frozen):
-                    frozen_stamps = {system: inputs.role_stamps(system) for system in systems}
+                    frozen_stamps = {system: inputs.per_unit(inputs.role_stamps, system) for system in systems}
             finally:
                 inputs._code_digest.cache_clear()
                 inputs.bundled_forms.cache_clear()

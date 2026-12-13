@@ -24,11 +24,6 @@ PINNED_SYNTHETIC = {
 }
 
 
-def names_of(system) -> set:
-    """What a machine's stamps list, of every unit of one that has units (retrorecomp/stamp_units.py)."""
-    return {name for unit in (inputs.stamp_units(system) or ('',)) for name in inputs.manifest_names(system, unit)}
-
-
 def tracked_files():
     try:
         done = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, check=True)
@@ -119,7 +114,7 @@ class ManifestTests(unittest.TestCase):
         # consoles whose list holds it, and every listed name has at least one.
         self.assertFalse(hasattr(inputs, 'owners'))
         from retrorecomp.systems import system_ids
-        names = {system: names_of(system) for system in system_ids()}
+        names = {system: inputs.machine_names(system) for system in system_ids()}
         for name in inputs.manifest_names():
             owners = [system for system in system_ids() if name in names[system]]
             self.assertTrue(owners, name)
@@ -130,7 +125,7 @@ class ManifestTests(unittest.TestCase):
         for profile in ALL_PROFILES:
             defined.setdefault(type(profile).__module__, set()).add(profile.id)
         for module, systems in defined.items():
-            owners = {profile.id for profile in ALL_PROFILES if module in names_of(profile.id)}
+            owners = {profile.id for profile in ALL_PROFILES if module in inputs.machine_names(profile.id)}
             # Possibly by more: other consoles share a profile module (Neo Geo and CPS-1 link the 16-bit family's).
             self.assertLessEqual(systems, owners, module)
 
@@ -140,7 +135,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(family, stamp_inputs.M68000_FAMILY)
         self.assertEqual(tuple(system for system in family if system in CONSOLES), ('md', 'ng', 'x68', 'cps1'))
         self.assertIn(family, stamp_inputs.INPUTS)
-        names = {profile.id: names_of(profile.id) for profile in ALL_PROFILES}
+        names = {profile.id: inputs.machine_names(profile.id) for profile in ALL_PROFILES}
         for name in stamp_inputs.INPUTS[family]:
             for system in names:
                 self.assertEqual(system in family, name in names[system], (name, system))
@@ -161,7 +156,7 @@ class ManifestTests(unittest.TestCase):
     def test_the_host_adapters_and_profile_modules_come_from_the_profiles(self):
         from retrorecomp.systems import ALL_PROFILES
         for profile in ALL_PROFILES:
-            names = names_of(profile.id)
+            names = inputs.machine_names(profile.id)
             self.assertIn('retrorecomp.systems.' + type(profile).__module__.rsplit('.', 1)[-1], names, profile.id)
             if profile.host_adapter:
                 self.assertIn('native/hostkit/' + profile.host_adapter, names, profile.id)

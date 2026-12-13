@@ -234,17 +234,17 @@ def registry_problems(profile: SystemProfile) -> list[str]:
 
     # --- fingerprints --------------------------------------------------------------------------
     try:
-        names = compilation_inputs.manifest_names(system)
+        names = compilation_inputs.machine_names(system)
         if f'retrorecomp.systems.{_module_leaf(profile)}' not in names:
             add('stamp_inputs.INPUTS does not list the profile module for the console')
-        if set(compilation_inputs.role_stamps(system)) != {'game', 'host', 'build'}:
+        if any(set(stamps) != {'game', 'host', 'build'} for stamps in compilation_inputs.per_unit(compilation_inputs.role_stamps, system).values()):
             add('role_stamps did not return game, host and build')
     except (ValueError, KeyError, OSError) as error:
         add(f'the stamps cannot be computed: {error}')
     if profile.quick_state_family == 'rr16':
         if system not in hostkit.ADAPTERS:
             add('quick_state_family "rr16" needs an adapter in hostkit.ADAPTERS')
-        elif f'native/{"hostkit/" + hostkit.ADAPTERS[system]}' not in compilation_inputs.manifest_names(system):
+        elif f'native/{"hostkit/" + hostkit.ADAPTERS[system]}' not in compilation_inputs.machine_names(system):
             add('the host-kit adapter is not listed for the console in stamp_inputs.INPUTS')
 
     # --- firmware the user supplies: one option per firmware, in the command line, the saved paths and the window
