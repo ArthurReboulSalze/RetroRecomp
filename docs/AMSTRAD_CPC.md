@@ -51,8 +51,8 @@ shows (the loader of the others); the one name every other program's name starts
 (the one name without a number when the others are that name, or that name cut by one character, followed by a number:
 `FIRELORD` with `FIRELOR2` to `FIRELOR4`, `OLYMPIAD` with `OLYMPID2`; or the lowest of one base numbered: `SUPSTAR1` before
 `SUPSTAR2`); the one BASIC program when no file has a program's extension, named with its extension (`RUN"GARFIELD.II`); `|CPM`
-for a disk in the system format with no file. A disk whose catalogue does not decide stays undecided with its candidates: the
-conversion never picks one of two programs.
+for a disk in the system format with no file. A disk whose catalogue does not decide has candidates, which the conversion then
+tries (below).
 
 Some disks need a person to decide. `REVIEWED_START` in `retrorecomp/cpc_disk.py` gives their command, keyed by the image's
 SHA-256, and wins over the catalogue's rules. Each row was reviewed by the start check: every candidate typed on the reference
@@ -60,6 +60,22 @@ runner with the pinned firmware, and the picture 3,000 frames later looked at. O
 disks had 13 undecided; the series rules and the BASIC rule decide 7 of them, and the table holds the other 6 (2112 AD, Animal
 Vegetable Mineral, Freddy Hardest, GFL Championship Football, Skatin' USA, Tai-Pan). All 212 now have a command, and the 199
 decided before kept theirs.
+
+**When the catalogue does not decide** (13 December 2026, from players' reports: other releases of the same games), the
+conversion chooses from the names and a trial (`cpc_disk.start_candidates`, `cpc_conversion.choose_start`). Cheat programs
+(`POKE…`, `CHEAT…`, `TRAIN…`) are left out. The strongest name goes first: the title of the disk's file (`ACE2` for Ace 2);
+then a name made from it (initials `AVTAK` and `BJ`, a word `GURIANOS`, two words `VIEWKILL`, one letter short `GUERILLA`);
+then `MENU`, `GAME`, `LOADER`. Each candidate is typed on the reference runner for 1,500 frames with nothing pressed; one that
+comes back to BASIC's « Ready » prompt is dropped, a moving picture is preferred to a still one among names of the same
+strength. With no name to go by, a program is taken only when it is the single one that reaches a picture. The log names what
+was tried, and the report's `run_command_source` says how the command was chosen (`catalogue`, `reviewed`, `trial` or
+`player`). On the owner's disks, the trial alone finds the reviewed command of all 6 table disks, and a name-matched or
+equivalent menu program on 8 disks that have four programs or more.
+
+**The player can say it**: a text file beside the disk, named like the disk and ending in `.start.txt` (`Ace 2 (UK).dsk` and
+`Ace 2 (UK).start.txt`), with one line such as `RUN"ACE2`, `ACE2` or `|CPM`. It wins over everything else, and the export is
+reconverted when it changes. When the conversion cannot choose, the refusal names this file and lists the programs. A disk
+with no program at all (often side B of a two-disk game) is refused with that sentence instead.
 
 ### Runs side by side
 
@@ -93,7 +109,9 @@ disk is not answered. The SCAN commands and a FORMAT the image cannot hold in pl
 
 768 x 272 pixels: the window a monitor shows of the firmware's screen with its border. The monitor's beam returns at each CRTC
 HSYNC and VSYNC, so a program that moves them moves the picture; the window's offsets are an approximation of a monitor, not a
-measure of one.
+measure of one. The window is blanked when the beam enters it, so a line a short frame never reaches is black, not what an
+earlier frame left: the picture depends on the current frame alone, and a quick state, which holds no picture, continues the
+same frames (13 December 2026: four reported games, among them Feud, failed the fresh-process quick-state check on this).
 
 ## 3. Firmware
 
@@ -290,8 +308,9 @@ What a player of the supported CPC should know, each one measured or read from t
 
 * **Media**: CPC 6128 disk games only (DSK and EXTENDED DSK, or a ZIP holding one). No tapes (`.cdt`), snapshots (`.sna`), CPC
   464 firmware, Plus range or GX4000, IPF or flux images, light guns or AMX mouse.
-* **Start command**: read from the disk's catalogue; a disk whose catalogue offers two programs and no rule decides between them
-  is refused with its candidates, never guessed.
+* **Start command**: read from the disk's catalogue, else chosen from the program names and a trial (« The start command »);
+  a disk where neither decides is refused with its candidates and the file that names the program. The trial only sees whether
+  a command leaves BASIC: it can pick another part or menu of the same disk, which the player corrects with that file.
 * **Disk timing**: the uPD765 completes every operation at once (no rotation, no step time, no overrun); a protection that
   measures time on the disk is not answered, and loading is not slowed as a real drive would.
 * **Picture**: one CRTC type (type 1, the 6128's commonest); the monitor window's offsets approximate a monitor.

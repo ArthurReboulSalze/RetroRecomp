@@ -1300,6 +1300,8 @@
     "md_realtec_mapper": "Realtec マッパーは未対応です。",
     "megacd_jp_needs_mega_cd_2": "日本のディスクにはメガCD2のBIOS（2.00以降）が必要です。",
     "md_prototype_no_header": "Mega Drive ヘッダーのないプロトタイプは未対応です。",
+    "cpc_no_program": "このディスクには起動できるプログラムがありません（多くはB面かゲームのデータディスクです。A面を変換してください）。コマンドがわかる場合は、ディスクと同じ名前の .start.txt ファイルをディスクの横に置いて書いてください。",
+    "cpc_start_unknown": "起動プログラムを選べませんでした。ディスクの横に、ディスクと同じ名前の .start.txt ファイルを作り、RUN\"NAME のように書いてから、もう一度変換してください。プログラム: {log}",
     "amiga_several_slaves": "には複数の WHDLoad スレーブ ({log}) が含まれています。1 つのアーカイブにはインストールを 1 つだけ入れてください。",
     "queue_pill": "キュー：{count}",
     "queue_joined": "実行中の変換に追加：{count}",

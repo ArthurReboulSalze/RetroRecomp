@@ -1300,6 +1300,8 @@
     "md_realtec_mapper": "Realtec-Mapper, nicht unterstützt.",
     "megacd_jp_needs_mega_cd_2": "Japanische Discs brauchen ein Mega-CD-2-BIOS (2.00 oder neuer).",
     "md_prototype_no_header": "Prototyp ohne Mega-Drive-Header, nicht unterstützt.",
+    "cpc_no_program": "kein Programm auf dieser Diskette lässt sich starten (oft ist es Seite B oder die Datendiskette eines Spiels: wandle Seite A um). Wenn du den Befehl kennst, schreib ihn in eine Textdatei neben der Diskette, mit ihrem Namen und der Endung .start.txt.",
+    "cpc_start_unknown": "das Startprogramm ließ sich nicht bestimmen: schreib es, zum Beispiel RUN\"NAME, in eine Textdatei neben der Diskette, mit ihrem Namen und der Endung .start.txt, und wandle dann erneut um. Programme: {log}",
     "amiga_several_slaves": "enthält mehrere WHDLoad-Slaves ({log}): pro Archiv wird eine Installation erwartet.",
     "queue_pill": "{count} in der Liste",
     "queue_joined": "Zur laufenden Konvertierung hinzugefügt: {count}.",

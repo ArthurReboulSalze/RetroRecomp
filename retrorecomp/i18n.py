@@ -1105,6 +1105,11 @@ STRINGS = {
                                   'Les disques japonais demandent un BIOS Mega-CD 2 (2.00 ou plus récent).'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),
+    # The CPC's start command (cpc_conversion.NO_PROGRAM, START_UNKNOWN), translated at display time.
+    'cpc_no_program': ('no program on this disk can be started (it is often side B or the data disk of a game: convert side A). If you know the command, write it in a text file beside the disk, named like the disk and ending in .start.txt.',
+        'aucun programme de cette disquette ne peut être lancé (c’est souvent la face B ou la disquette de données d’un jeu : convertis la face A). Si tu connais la commande, écris-la dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt.'),
+    'cpc_start_unknown': ('the start program could not be chosen: write it, for example RUN"NAME, in a text file beside the disk, named like the disk and ending in .start.txt, then convert again. Programs: {log}',
+        'impossible de choisir le programme de démarrage : écris-le, par exemple RUN"NOM, dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt, puis relance la conversion. Programmes : {log}'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
@@ -1791,7 +1796,7 @@ LOG_PATTERNS = [
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still')
+                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

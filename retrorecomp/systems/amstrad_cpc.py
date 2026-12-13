@@ -123,8 +123,16 @@ class AmstradCpcProfile(SystemProfile):
         return read_disk(path)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        """The firmware the machine boots: the SHA-256 of each file the player gave."""
+        """The firmware the machine boots (the SHA-256 of each file the player gave) and the start command of the file beside
+        the disk, when there is one."""
         import hashlib
+        from ..cpc_disk import player_start
+        try:
+            command = player_start(item.path)
+        except ValueError:
+            command = 'unreadable'
+        if command:
+            settings['cpc_start'] = command
         for key in ('cpc_system', 'cpc_amsdos'):
             if options.get(key):
                 try:

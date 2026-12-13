@@ -153,6 +153,30 @@ class StartCommandTests(unittest.TestCase):
         command, _ = self.start((('ONE', 'BAS', 0, False), ('TWO', 'BAS', 0, False), ('THREE', '', None, False)))
         self.assertIsNone(command)
 
+    def test_the_name_says_which_program_to_try(self):
+        for title, program, evidence in (
+                ('Ace 2 (UK) (1987)', 'ACE2', 0), ('Mata Hari (F) (1988)', 'MATAHARI', 0), ('Elite', 'ELITE', 0),
+                ('007 - A View To A Kill (1985)(Domark)', 'AVTAK', 1), ('007 - A View to a Kill', 'VIEWKILL', 1),
+                ('Bomb Jack (UK)', 'BJ', 1), ('Bomb Jack (UK)', 'BOMB', 1), ('Bomb Jack 2 (UK)', 'B2', 1),
+                ('Bomb Jack 2 (UK)', 'BJII', 1), ('Great Gurianos', 'GURIANOS', 1), ('Guerrilla War', 'GUERILLA', 1),
+                ('Game Over 2 (UK)', 'GAME2A', 2), ('007', 'GAME', 2), ('Bomb Jack (UK)', 'BJCODE', 3),
+                ('Guerrilla War', 'GWAR1', 3), ('Druid', 'DRUID3', 3)):
+            self.assertEqual(cpc_disk.name_evidence(title, 'RUN"' + program), evidence, (title, program))
+
+    def test_the_player_can_name_the_program_beside_the_disk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            disk = Path(folder) / 'My Game.dsk'
+            beside = Path(folder) / 'My Game.start.txt'
+            self.assertIsNone(cpc_disk.player_start(disk))
+            for text, command in (('RUN"loader', 'RUN"LOADER'), ('  game.bas\n', 'RUN"GAME.BAS'), ('RUN"AB"', 'RUN"AB'),
+                                  ('|cpm', '|CPM'), ('\ufeffAVTAK\r\n', 'RUN"AVTAK')):
+                beside.write_text(text, encoding='utf-8')
+                self.assertEqual(cpc_disk.player_start(disk), command, text)
+            for text in ('', 'RUN"A B C', 'CAT:RUN"X', 'TOOLONGNAME1'):
+                beside.write_text(text, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'My Game.start.txt'):
+                    cpc_disk.player_start(disk)
+
     def test_a_numbered_series_starts_from_its_first_part(self):
         # the one name without a number, the others that name cut by a character and numbered (8-character names)
         self.assertEqual(self.start((('FIRELORD', 'BIN', 2, False), ('FIRELOR2', 'BIN', 2, False),

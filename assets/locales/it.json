@@ -1300,6 +1300,8 @@
     "md_realtec_mapper": "Mapper Realtec, non supportato.",
     "megacd_jp_needs_mega_cd_2": "I dischi giapponesi richiedono un BIOS Mega-CD 2 (2.00 o successivo).",
     "md_prototype_no_header": "Prototipo senza intestazione Mega Drive, non supportato.",
+    "cpc_no_program": "nessun programma di questo disco può essere avviato (spesso è il lato B o il disco dati di un gioco: converti il lato A). Se conosci il comando, scrivilo in un file di testo accanto al disco, con lo stesso nome e la fine .start.txt.",
+    "cpc_start_unknown": "non è stato possibile scegliere il programma di avvio: scrivilo, per esempio RUN\"NOME, in un file di testo accanto al disco, con lo stesso nome e la fine .start.txt, poi riconverti. Programmi: {log}",
     "amiga_several_slaves": "contiene più slave WHDLoad ({log}): è prevista una sola installazione per archivio.",
     "queue_pill": "{count} in coda",
     "queue_joined": "Aggiunti alla conversione in corso: {count}.",

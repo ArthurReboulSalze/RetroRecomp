@@ -1300,6 +1300,8 @@
     "md_realtec_mapper": "不支持 Realtec 映射器。",
     "megacd_jp_needs_mega_cd_2": "日本光盘需要 Mega-CD 2 的 BIOS（2.00 或更新）。",
     "md_prototype_no_header": "不支持没有 Mega Drive 文件头的原型版。",
+    "cpc_no_program": "此磁盘上没有可启动的程序（通常是游戏的 B 面或数据盘：请转换 A 面）。如果你知道启动命令，请在磁盘旁放一个与磁盘同名、以 .start.txt 结尾的文本文件，写入该命令。",
+    "cpc_start_unknown": "无法选择启动程序：请在磁盘旁建一个与磁盘同名、以 .start.txt 结尾的文本文件，写入例如 RUN\"NAME，然后重新转换。程序：{log}",
     "amiga_several_slaves": "包含多个 WHDLoad slave ({log})：每个压缩包应只含一个安装。",
     "queue_pill": "队列中：{count}",
     "queue_joined": "已加入正在进行的转换：{count}",

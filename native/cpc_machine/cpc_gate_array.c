@@ -171,6 +171,11 @@ unsigned cpc_ga_tick(CpcGateArray *g, CpcCrtcOut crtc, const uint8_t *ram, uint3
     }
     g->hsync = crtc.hsync;
     g->vsync = crtc.vsync;
+    /* The beam enters the window: it is blanked, so a part this frame never reaches (a short frame, a short line) is black, as on
+     * the monitor. The picture then depends on this frame's beam alone, and a loaded state (which holds no picture) draws the
+     * same frames as the run that saved it. */
+    if (picture && g->beam_x == 0 && g->beam_y == WINDOW_Y)
+        memset(picture, 0, sizeof *picture * CPC_SCREEN_WIDTH * CPC_SCREEN_HEIGHT);
     if (picture && ram)
         draw(g, crtc, ram, picture);
     return events;
