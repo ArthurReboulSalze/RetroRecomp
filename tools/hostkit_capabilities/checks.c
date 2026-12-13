@@ -3787,27 +3787,28 @@ static void look_order_script(void) {
  * not while a binding is being captured, and a stick at rest (or drifting) presses nothing. Times are waited for real. */
 static int held_part, held_wait, held_row, held_style, held_menu;
 static Uint64 held_from;
-/* the rows moved by a press held since held_from: one at once, then one every 110 ms after 400 ms. The script's own loop is slow
- * (an 8 ms wait a turn) and a repeat comes on a loop turn, so the real pace is between 110 and 170 ms; never one a frame. */
+/* the rows moved by a press held since held_from: one at once, then one every 110 ms after 400 ms, read every 25 ms: 125 ms apart.
+ * The script drives the repeat's clock (rrhk_test_clock), so the PC's speed is nowhere in it. */
 static bool held_paced(int rows) {
-    const long long ms = (long long)(SDL_GetTicks64() - held_from), past = ms > 400 ? ms - 400 : 0;
-    return rows >= 1 + past / 170 && rows <= 2 + past / 100 + 1;
+    const long long ms = (long long)(rrhk_test_clock - held_from), past = ms > 400 ? ms - 400 : 0;
+    return rows >= 1 + past / 130 && rows <= 2 + past / 110;
 }
-static int held_shake, held_turns;
-static Uint64 held_since;
+static int held_shake;
+/* D65: the size where the script is (the window's pair, or the full screen's) */
+#define FIT_W (ui->fit_w[ui->fullscreen != 0])
+#define FIT_H (ui->fit_h[ui->fullscreen != 0])
+#define FIT_KEY_W (ui->fullscreen ? L"fit_width" : L"fit_window_width")
+#define FIT_KEY_H (ui->fullscreen ? L"fit_height" : L"fit_window_height")
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
-    if (s == 0) { held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); return; }
-    if (held_wait > 0) {        /* held_wait x 25 ms of the clock, and the loop turns that read an event: a busy PC makes it no longer */
-        if (!held_turns++) held_since = SDL_GetTicks64();
-        if (held_turns <= SDL_min(held_wait, 3) || SDL_GetTicks64() - held_since < (Uint64)held_wait * 25) { SDL_Delay(8); return; }
-        held_wait = held_turns = 0;
-    }
+    if (s == 0) { rrhk_test_clock = 100000; held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); return; }
+    rrhk_test_clock += 25;                     /* each turn of the loop is 25 ms of the repeat's own clock, however busy the PC is */
+    if (held_wait > 0) { --held_wait; return; }
     switch (held_part++) {
     case 0:     /* the arrow key, held: one move at once */
         CHECK(rrhk_option_selected() == 0);
-        hold_key(SDL_SCANCODE_DOWN, true); held_from = SDL_GetTicks64(); held_wait = 4; return;
+        hold_key(SDL_SCANCODE_DOWN, true); held_from = rrhk_test_clock; held_wait = 4; return;
     case 1:     /* ~100 ms: still one */
         CHECK(rrhk_option_selected() == 1); held_wait = 4; return;
     case 2:     /* ~200 ms: still one, the delay holds */
@@ -3821,7 +3822,7 @@ static void held_script(void) {
     case 5:
         CHECK(rrhk_option_selected() == held_row);
         rrhk_option_select(0);
-        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_from = SDL_GetTicks64(); held_wait = 4; return;
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_from = rrhk_test_clock; held_wait = 4; return;
     case 6:     /* the D-pad: the same */
         CHECK(rrhk_option_selected() == 1); held_wait = 40; return;
     case 7:
@@ -3834,7 +3835,7 @@ static void held_script(void) {
         axis(SDL_CONTROLLER_AXIS_LEFTY, 8000); held_wait = 24; return;      /* a drifting stick */
     case 10:
         CHECK(rrhk_option_selected() == 0);
-        axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_from = SDL_GetTicks64(); held_wait = 4; return;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_from = rrhk_test_clock; held_wait = 4; return;
     case 11:    /* the stick pushed: one move, as a D-pad press */
         CHECK(rrhk_option_selected() == 1); held_wait = 40; return;
     case 12:
@@ -3912,7 +3913,7 @@ static void held_script(void) {
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
     case 35:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); held_menu = ui->menu; held_shake = 0;
-        axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = SDL_GetTicks64(); held_wait = 2; return;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = rrhk_test_clock; held_wait = 2; return;
     case 36:
         axis(SDL_CONTROLLER_AXIS_LEFTX, held_shake % 2 ? 24500 : 27500);
         if (++held_shake < 8) { --held_part; held_wait = 1; return; }
@@ -3930,9 +3931,11 @@ static void held_script(void) {
     case 40: {
         SDL_DisplayMode mode;
         CHECK(SDL_GetDesktopDisplayMode(0, &mode) == 0);
-        rrhk_refresh_ask(&mode, 8000); held_wait = 60; return;
+        rrhk_refresh_ask(&mode, 60000); held_wait = 60; return;
     }
-    case 41:
+    case 41:    /* (answerable after a while on the screen, in real time: the repeats go on meanwhile and after) */
+        if (!rrhk_refresh_answerable()) { --held_part; SDL_Delay(5); return; }
+        if (held_shake != -1) { held_shake = -1; held_wait = 60; --held_part; return; }
         CHECK(rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); held_wait = 2; return;
     case 42:
@@ -3941,34 +3944,45 @@ static void held_script(void) {
         CHECK(!rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
     case 44:    /* D65's bar: Right held grows the width, as each press does */
-        rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = ui->fit_w; held_from = SDL_GetTicks64();
+        rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = FIT_W; held_from = rrhk_test_clock;
+        held_style = ini(L"Test3D.Video", FIT_KEY_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
-    case 45:
-        CHECK(held_paced(ui->fit_w - held_row) && ui->fit_w - held_row >= 5);
-        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); held_wait = 2; return;
-    case 46:    /* held on the two buttons: the second one, and it stays there */
+    case 45:    /* ... and is written once, let go */
+        CHECK(held_paced(FIT_W - held_row) && FIT_W - held_row >= 5 && rrhk_fit_held());
+        CHECK(ini(L"Test3D.Video", FIT_KEY_W) == held_style);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
+    case 46:
+        CHECK(!rrhk_fit_held() && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 47:    /* the bar left with the direction still held: written too */
+        key(SDL_SCANCODE_ESCAPE); held_wait = 3; return;
+    case 48:
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
+        rrhk_fit_open(); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); held_wait = 2; return;
+    case 49:    /* held on the two buttons: the second one, and it stays there */
         CHECK(rrhk_fit_selected() == 3); held_shake = 0;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 47:
+    case 50:
         CHECK(rrhk_fit_selected() == 4);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_RETURN); held_wait = 2; return;
-    case 48:    /* held on « Settings »: this game's own, once, never back and forth */
-        CHECK(ui->fit_w == 100 && ui->fit_h == 100);
+    case 51:    /* held on « Settings »: this game's own, once, never back and forth */
+        CHECK(FIT_W == 100 && FIT_H == 100);
         CHECK(rrhk_profile_switch_offered() && !rrhk_profile_switch_on()); held_shake = 0;
         for (int i = 0; i < 4 && rrhk_fit_selected(); ++i) rrhk_fit_key(SDL_SCANCODE_UP);
         CHECK(rrhk_fit_selected() == 0);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 49:
+    case 52:
         CHECK(rrhk_profile_switch_on() && ui->menu == RRHK_MENU_FIT);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 50: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 51:
+    case 53: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 54:
         CHECK(!rrhk_profile_switch_on());
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
     default:
-        ui->menu = 0; stop = true; return;
+        rrhk_test_clock = 0; ui->menu = 0; stop = true; return;
     }
 }
 
@@ -3989,31 +4003,33 @@ static void fit_script(void) {
     const SDL_Rect now = rrhk_game_rect(renderer);
     const int w = width(), h = height();
     switch (step++) {
-    case 0: CHECK(ui->fit_w == 100 && ui->fit_h == 100); fit_base = now; hub_to("options"); key(SDL_SCANCODE_RETURN); break;
+    case 0: CHECK(FIT_W == 100 && FIT_H == 100); fit_base = now; hub_to("options"); key(SDL_SCANCODE_RETURN); break;
     case 1:       /* the row: Graphics, after the display rows; Enter opens the bar, the size is set there */
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_FIT) == rrhk_option_index(RRHK_KEY_SCREEN_RATE) + 1);
         CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_FIT)) == RRHK_PART_GRAPHICS);
         option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); break;
     case 2: CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_selected() == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
     case 3:     /* the width alone, two more: wider about the same centre, saved */
-        CHECK(ui->fit_w == 102 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 102 && ini(L"Test3D.Video", L"fit_height") == -1000);
+        CHECK(FIT_W == 102 && FIT_H == 100 && ini(L"Test3D.Video", FIT_KEY_W) == 102 && ini(L"Test3D.Video", FIT_KEY_H) == -1000);
         CHECK(now.w == (fit_base.w * 102 + 50) / 100 && now.h == fit_base.h && now.y == fit_base.y);
         CHECK(abs((2 * now.x + now.w) - (2 * fit_base.x + fit_base.w)) <= 1);
         key(SDL_SCANCODE_DOWN); button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, true); break;
     case 4: break;
     case 5:     /* the height alone, with the pad */
         button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, false);
-        CHECK(ui->fit_w == 102 && ui->fit_h == 99 && ini(L"Test3D.Video", L"fit_height") == 99);
+        CHECK(ini(L"Test3D.Video", FIT_KEY_H) == -1000 && rrhk_fit_save());           /* held: not written yet */
+        CHECK(FIT_W == 102 && FIT_H == 99 && ini(L"Test3D.Video", FIT_KEY_H) == 99);
         for (int i = 0; i < 80; ++i) rrhk_fit_key(SDL_SCANCODE_LEFT);
-        CHECK(ui->fit_h == RRHK_FIT_MIN && ini(L"Test3D.Video", L"fit_height") == RRHK_FIT_MIN);
+        CHECK(rrhk_fit_save());
+        CHECK(FIT_H == RRHK_FIT_MIN && ini(L"Test3D.Video", FIT_KEY_H) == RRHK_FIT_MIN);
         for (int i = 0; i < 140; ++i) rrhk_fit_key(SDL_SCANCODE_RIGHT);
-        CHECK(ui->fit_h == RRHK_FIT_MAX && ui->fit_w == 102);
+        CHECK(FIT_H == RRHK_FIT_MAX && FIT_W == 102);
         break;
     case 6:     /* past the output: drawn all the same, under every filter */
         CHECK(now.h == (fit_base.h * RRHK_FIT_MAX + 50) / 100);
         fit_to(3); rrhk_fit_key(SDL_SCANCODE_RIGHT); CHECK(rrhk_fit_selected() == 4);
-        rrhk_fit_key(SDL_SCANCODE_RETURN);
-        CHECK(ui->fit_w == 100 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 100 && ini(L"Test3D.Video", L"fit_height") == 100);
+        rrhk_fit_key(SDL_SCANCODE_RETURN); CHECK(rrhk_fit_save());
+        CHECK(FIT_W == 100 && FIT_H == 100 && ini(L"Test3D.Video", FIT_KEY_W) == 100 && ini(L"Test3D.Video", FIT_KEY_H) == 100);
         rrhk_fit_key(SDL_SCANCODE_LEFT); CHECK(rrhk_fit_selected() == 3);
         break;
     case 7: {   /* the measure, in Fit mode, on an output twice as wide as the picture: a letterbox of a quarter (an eighth above and below) */
@@ -4039,9 +4055,9 @@ static void fit_script(void) {
         key(SDL_SCANCODE_RETURN);
         break; }
     case 8:     /* both alike; the picture as large as before, its border outside */
-        CHECK(ui->fit_w == ui->fit_h && ui->fit_w > 100 && ui->fit_w <= 100 * w / (w - 2 * (w / 8)));
-        CHECK(ini(L"Test3D.Video", L"fit_width") == ui->fit_w && ini(L"Test3D.Video", L"fit_height") == ui->fit_w);
-        fprintf(stderr, "[check] framed at %d %%\n", ui->fit_w);
+        CHECK(FIT_W == FIT_H && FIT_W > 100 && FIT_W <= 100 * w / (w - 2 * (w / 8)));
+        CHECK(ini(L"Test3D.Video", FIT_KEY_W) == FIT_W && ini(L"Test3D.Video", FIT_KEY_H) == FIT_W);
+        fprintf(stderr, "[check] framed at %d %%\n", FIT_W);
         fit_base = now; draw_picture();
         break;
     case 9: case 10: break;
@@ -4058,14 +4074,37 @@ static void fit_script(void) {
     case 17: CHECK(ui->menu == RRHK_MENU_FIT); key(SDL_SCANCODE_F2); break;       /* F2 closes everything at once */
     case 18: CHECK(ui->menu == 0 && SDL_RectEquals(&now, &fit_base)); ui->menu = RRHK_MENU_OPTIONS; break;
     case 19: option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;       /* a page opened by itself */
-    case 20: CHECK(ui->menu == 0); stop = true; break;
+    case 20: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
+        CHECK(ui->menu == 0);
+        rrhk_fit_set(133, 120); lit_box(0, 0, 0, 0); rrhk_fit_open();
+        fit_to(3); rrhk_fit_key(SDL_SCANCODE_RETURN);
+        CHECK(FIT_W == 100 && FIT_H == 100);
+        rrhk_fit_set(133, 120); lit_box(w, 0, 0, 0); rrhk_fit_key(SDL_SCANCODE_RETURN);
+        CHECK(FIT_W == 133 && FIT_H == 120);
+        draw_picture();
+        /* the window and the full screen keep a size each, set where the player is */
+        const int mode = ui->fullscreen;
+        ui->fullscreen = 0; rrhk_fit_set(110, 90);
+        ui->fullscreen = 2; rrhk_fit_set(130, 130);
+        CHECK(rrhk_fit_save() && rrhk_fit_save());
+        CHECK(ui->fit_w[0] == 110 && ui->fit_h[0] == 90 && ui->fit_w[1] == 130 && ui->fit_h[1] == 130);
+        CHECK(ini(L"Test3D.Video", L"fit_window_width") == 110 && ini(L"Test3D.Video", L"fit_window_height") == 90);
+        CHECK(ini(L"Test3D.Video", L"fit_width") == 130 && ini(L"Test3D.Video", L"fit_height") == 130);
+        const SDL_Rect full = rrhk_game_rect(renderer);
+        ui->fullscreen = 0;
+        const SDL_Rect small = rrhk_game_rect(renderer);
+        CHECK(full.w > small.w && full.h > small.h);
+        rrhk_fit_set(100, 100); ui->fullscreen = 2; rrhk_fit_set(100, 100); CHECK(rrhk_fit_save());
+        ui->fullscreen = mode; ui->menu = 0; stop = true; break;
+    }
     default: ui->menu = 0; stop = true; break;
     }
 }
 /* the next start reads the size back; an unknown value is the normal size */
 static void fit_read_script(void) {
     if (step++) return;
-    CHECK(rrhk_ui()->fit_w == 150 && rrhk_ui()->fit_h == 100);
+    /* a file with one pair is the full screen's; the window keeps 100 % */
+    CHECK(rrhk_ui()->fit_w[1] == 150 && rrhk_ui()->fit_h[1] == 100 && rrhk_ui()->fit_w[0] == 100 && rrhk_ui()->fit_h[0] == 100);
     stop = true;
 }
 

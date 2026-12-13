@@ -1,8 +1,9 @@
 /* ---- « Fit the picture » (Arthur, 13 December 2026, docs/HOST_KIT.md D65): the player's own size of the picture, width and height
  * apart, on a bar at the bottom of the window with the game shown behind it. Included by rrhk_menu.c.
  * - The values are percentages of the place the display mode gives the picture (100: unchanged), RRHK_FIT_MIN to RRHK_FIT_MAX,
- *   applied by rrhk_game_rect (rrhk_video.c), so the drawing, the pointer, the guns, the screenshots and the save pictures follow;
- *   the window's own size (D63) does not. Saved like the other display settings, shared or this game's (D36).
+ *   applied by rrhk_game_rect (rrhk_video.c), so the drawing, the pointer, the guns and the screenshots follow; the save
+ *   pictures (the machine's own) and the window's size (D63) do not. One pair for the window, one for full screen: the bar sets the one
+ *   the player is in. Saved like the other display settings, shared or this game's (D36), once the direction is let go.
  * - « Frame on this screen » measures the black borders of the picture shown now, once, and sets both values alike (never under
  *   100, no distortion). Nothing moves by itself afterwards: there is no automatic mode, games change their borders. */
 enum { FIT_ROW_SCOPE, FIT_ROW_WIDTH, FIT_ROW_HEIGHT, FIT_ROW_BUTTONS, FIT_BAR_H = 82 };
@@ -25,31 +26,30 @@ void rrhk_fit_close(void) {
 }
 int rrhk_fit_selected(void) { return fit_row == FIT_ROW_BUTTONS ? FIT_ROW_BUTTONS + fit_button : fit_row; }
 
-static void fit_apply(int width, int height) {
-    if (!rrhk_fit_set(width, height)) snprintf(fit_note, sizeof fit_note, "%s", rr_tr("Config unavailable"));
-}
-
 bool rrhk_fit_key(SDL_Scancode key) {
     const int first = fit_first_row();
     const int step = key == SDL_SCANCODE_LEFT ? -1 : key == SDL_SCANCODE_RIGHT ? 1 : 0;
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
     if (fit_row < first) fit_row = first;
-    fit_note[0] = 0;
+    fit_note[0] = 0; rrhk.status[0] = 0;
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
     if (key == SDL_SCANCODE_UP) fit_row = fit_row > first ? fit_row - 1 : FIT_ROW_BUTTONS;
     else if (key == SDL_SCANCODE_DOWN) fit_row = fit_row < FIT_ROW_BUTTONS ? fit_row + 1 : first;
     else if (fit_row == FIT_ROW_SCOPE) return step != 0 || enter;          /* rrhk_events.c switches the settings */
     else if (fit_row == FIT_ROW_BUTTONS) {
         if (step) fit_button = step > 0;
-        else if (enter && fit_button) fit_apply(100, 100);
+        else if (enter && fit_button) rrhk_fit_set(100, 100);
         else if (enter) {
             const int size = rrhk_fit_measure(fit_out_w, fit_out_h);
-            if (size <= 100) snprintf(fit_note, sizeof fit_note, "%s", rr_tr(size ? "Nothing to gain without cutting" : "Nothing to frame on this screen"));
+            /* nothing to gain, but a size that is not 100 % cuts or shrinks the picture: 100 % is then the frame */
+            if (!size || (size == 100 && wide == 100 && tall == 100)) snprintf(fit_note, sizeof fit_note, "%s", rr_tr(size ? "Nothing to gain without cutting" : "Nothing to frame on this screen"));
             else {
-                fit_apply(size, size);
-                if (!fit_note[0]) snprintf(fit_note, sizeof fit_note, rr_tr("Framed: %d %%"), size);
+                rrhk_fit_set(size, size);
+                snprintf(fit_note, sizeof fit_note, rr_tr("Framed: %d %%"), size);
             }
         }
-    } else if (step) fit_apply(rrhk.fit_w + (fit_row == FIT_ROW_WIDTH ? step : 0), rrhk.fit_h + (fit_row == FIT_ROW_HEIGHT ? step : 0));
+    } else if (step) rrhk_fit_set(wide + (fit_row == FIT_ROW_WIDTH ? step : 0), tall + (fit_row == FIT_ROW_HEIGHT ? step : 0));
     return false;
 }
 
@@ -113,16 +113,19 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
         room = 240 - width - 24;
     }
     rr_menu_text_fit(ren, ox, oy, unit, 16, 7, room, "Fit the picture", RR_MENU_ACCENT);
-    fit_slider(ren, ox, oy, unit, 19, "Width", rrhk.fit_w, fit_row == FIT_ROW_WIDTH);
-    fit_slider(ren, ox, oy, unit, 31, "Height", rrhk.fit_h, fit_row == FIT_ROW_HEIGHT);
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
+    fit_slider(ren, ox, oy, unit, 19, "Width", wide, fit_row == FIT_ROW_WIDTH);
+    fit_slider(ren, ox, oy, unit, 31, "Height", tall, fit_row == FIT_ROW_HEIGHT);
     fit_button_draw(ren, ox, oy, unit, 14, 46, 138, "Frame on this screen", fit_row == FIT_ROW_BUTTONS && !fit_button);
     fit_button_draw(ren, ox, oy, unit, 156, 46, 86, "Normal size", fit_row == FIT_ROW_BUTTONS && fit_button);
-    /* one line: what was just said, else what the chosen row does */
-    const char *line = fit_note[0] ? fit_note :
+    /* one line: a setting that could not be written, what was just said, else what the chosen row does */
+    const bool told = rrhk.status[0] && (!rrhk.status_until || SDL_GetTicks64() < rrhk.status_until);
+    const char *line = told ? rrhk.status : fit_note[0] ? fit_note :
         rr_tr(fit_row == FIT_ROW_SCOPE ? "All settings: shared, or this game's" :
               fit_row != FIT_ROW_BUTTONS ? "100 %: the picture as it was" :
               fit_button ? "Width and height back to 100 %" : "Drops the black borders, no distortion");
-    fit_text(ren, ox, oy, unit, 16, 59, 228, line, fit_note[0] != 0, false);
+    fit_text(ren, ox, oy, unit, 16, 59, 228, line, told || fit_note[0] != 0, false);
     rr_menu_hints(ren, ox, oy, unit, 16, 70, 228, "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }

@@ -328,19 +328,19 @@ static void fit_bar(int width, bool scope) {
 static void fit_scope_script(int frame) {
     RrhkUi *ui = rrhk_ui();
     if (frame == 0) {
-        CHECK(!rrhk_profile_switch_on() && ui->fit_w == 100 && ui->fit_h == 100);
+        CHECK(!rrhk_profile_switch_on() && ui->fit_w[0] == 100 && ui->fit_h[0] == 100);
         fit_bar(3, true);
     } else if (frame == 2) {
-        CHECK(rrhk_profile_switch_on() && ui->fit_w == 103 && ui->fit_h == 100);       /* a copy of the shared ones */
-        CHECK(ini(base, L"Prof.Video", L"fit_width") == 103 && ini(own, L"Prof.Video", L"fit_width") == 103);
+        CHECK(rrhk_profile_switch_on() && ui->fit_w[0] == 103 && ui->fit_h[0] == 100);       /* a copy of the shared ones */
+        CHECK(ini(base, L"Prof.Video", L"fit_window_width") == 103 && ini(own, L"Prof.Video", L"fit_window_width") == 103);
         fit_bar(7, false);
     } else if (frame == 4) {
-        CHECK(ui->fit_w == 110 && ini(own, L"Prof.Video", L"fit_width") == 110 && ini(base, L"Prof.Video", L"fit_width") == 103);
+        CHECK(ui->fit_w[0] == 110 && ini(own, L"Prof.Video", L"fit_window_width") == 110 && ini(base, L"Prof.Video", L"fit_window_width") == 103);
         fit_bar(0, true);
     } else if (frame == 6) {
-        CHECK(!rrhk_profile_switch_on() && ui->fit_w == 103);          /* every other game's, at once */
+        CHECK(!rrhk_profile_switch_on() && ui->fit_w[0] == 103);          /* every other game's, at once */
         fit_bar(0, true);
-    } else if (frame == 8) CHECK(rrhk_profile_switch_on() && ui->fit_w == 110);
+    } else if (frame == 8) CHECK(rrhk_profile_switch_on() && ui->fit_w[0] == 110);
 }
 static void own_on_script(int frame) {
     RrhkUi *ui = rrhk_ui();

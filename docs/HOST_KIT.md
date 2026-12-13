@@ -1535,7 +1535,7 @@ X68000 too, without asking again**.
     page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. A repeat, and a stick's press, is the
     menus' alone: the machine, the combinations, the held buttons, a Pause bound to that direction and « Keep this mode? » never see
     it. A lost focus stops it, and what is still held then waits to be let go. A diagonal keeps the direction first taken until the
-    other axis is half as much again. As with a keyboard, the last direction pressed repeats and letting it go does not bring an
+    other axis is half as much again. (The self-test drives the repeat's clock itself, `rrhk_test_clock`.) As with a keyboard, the last direction pressed repeats and letting it go does not bring an
     earlier one back. Checked by the capabilities self-test's held-direction script.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
@@ -1742,18 +1742,22 @@ X68000 too, without asking again**.
   behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture... » of F2's options, in Graphics after
   Real full screen (D54), opens the bar, live over the game (no figure on the row: « 125 % » read as a preset); Esc or B comes back to that row, F2 closes all:
   * **Width** and **Height**, apart, 50 to 150 % of the place the display mode gives the picture (100: unchanged), one per cent a
-    press, repeating while held (D57). `[<Console>.Video] fit_width` and `fit_height`, saved as they change; an unknown value is 100.
+    press, repeating while held (D57). **A pair for the window and a pair for full screen**, the bar setting the one the player is in:
+    a size framed in full screen would cut the picture in a window of its shape. `[<Console>.Video] fit_width` and `fit_height` (full
+    screen; a file with one pair is read as its), `fit_window_width` and `fit_window_height`, written once, when the direction is let
+    go or the bar left; an unknown value is 100. While held, an overlay of the picture's size is made again at most every 300 ms.
     One value for every game of the console, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;
   * **Frame on this screen** measures the black borders of the picture shown now, once (`rrhk_fit_measure`, on the machine's own
     pixels), and sets both values alike: no distortion. The smaller border of each axis counts for both its sides, so nothing lit is
-    cut, and the picture never passes the screen. Nothing to gain, a black screen or a title alone on black: it says so and changes
-    nothing. **Nothing moves by itself afterwards.** An automatic mode was tried on six games and left out: borders change during a
+    cut, and the picture never passes the screen. Nothing to gain: 100 %, so a size that cut the picture is put right. A black screen
+    or a title alone on black: it says so and changes nothing. **Nothing moves by itself afterwards.** An automatic mode was tried on six games and left out: borders change during a
     game (Perfect Dark's title would have cut 192 of the 227 pictures after it; PlayStation games go from full screen to bands);
   * **Normal size** puts both back to 100 %.
   The size is applied in `rrhk_game_rect` alone, so the drawing, the looks, the reticle, the mouse, the guns and F10 follow; what
-  passes the screen is clipped (a look's screen mask and the Direct3D scissor too, and a camera gun keeps its black margin, D41). The
+  passes the screen is clipped (a look's screen mask and the Direct3D scissor too, and a camera gun keeps its black margin, D41: what the
+  border and the margin cover, or what is past the screen, is off the screen for a mouse and a gun, and the pad's crosshair stays in view). The
   window's own size (D63) and the whole-pixel rule are those of 100 %: another size is no longer whole pixels. ScummVM has its own
-  window and not this setting. **Proof:** the capabilities self-test, `fit_script` and `fit_read_script`.
+  window and not this setting. **Proof:** the capabilities self-test, `fit_script`, `fit_read_script` and `held_script`; the guns self-test, `absolute`; the profiles self-test.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
   shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's

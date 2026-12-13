@@ -154,7 +154,7 @@ typedef struct RrhkUi {
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
     int fullscreen_last;       /* D45: the fullscreen mode Alt+Enter goes to (1 to 3), [<Console>.Video] fullscreen_mode */
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
-    int fit_w, fit_h;          /* D65: the picture's width and height, per cent (100: unchanged), [<Console>.Video] fit_width / fit_height */
+    int fit_w[2], fit_h[2];    /* D65: the picture's width and height, per cent (100: unchanged): [0] in the window, [1] in full screen */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
     int paused;                /* F11 (X68000): the machine does not run, the picture stays, "Paused" is drawn */

@@ -247,7 +247,8 @@ static SDL_Rect mode_rect(int w, int h) {
 SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
     SDL_Rect rect = mode_rect(w, h);
-    const int wide = rrhk.fit_w ? rrhk.fit_w : 100, tall = rrhk.fit_h ? rrhk.fit_h : 100;
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
     if (wide == 100 && tall == 100) return rect;
     const int fw = (int)(((int64_t)rect.w * wide + 50) / 100), fh = (int)(((int64_t)rect.h * tall + 50) / 100);
     return (SDL_Rect){rect.x + (rect.w - fw) / 2, rect.y + (rect.h - fh) / 2, fw, fh};
@@ -472,6 +473,7 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_Texture *half = rr_look_reduce(ren, &run->look, run->tex, &source, halvings, &reduced);
         if (half) { look_texture = half; look_source = reduced; }
     }
+    run->look.moving = rrhk_fit_held();        /* D65: the overlays of the picture's size wait a little while the bar's slider moves */
     if (smooth) SDL_RenderCopy(ren, smooth, NULL, &dst);
     else if (look < 0 || !rr_look_draw(ren, &run->look, look_texture, &look_source, &dst, m->raster_height(), look, run->software, style))
         SDL_RenderCopy(ren, run->tex, &source, &dst);

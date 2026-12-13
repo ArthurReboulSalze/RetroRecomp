@@ -174,6 +174,7 @@ void rrhk_refresh_presented(bool visible);   /* just after it: a frame that show
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
 void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
 void rrhk_pointer_hide_buttons(void);
+bool rrhk_picture_seen(SDL_Renderer *renderer, int x, int y);   /* that output pixel shows the picture: not past it, nor under the gun border */
 void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
@@ -425,7 +426,11 @@ void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/D
 void rrhk_saves_draw(SDL_Renderer *renderer);
 
 /* D65, « Fit the picture »: the size (rrhk_input.c), the measure of the black borders (rrhk_video.c), the page (rrhk_fit.inc) */
-bool rrhk_fit_set(int width, int height);   /* clamped and saved; false: the settings could not be written */
+void rrhk_fit_now(int *width, int *height); /* the window's pair or the full screen's, where the player is */
+void rrhk_fit_set(int width, int height);   /* that pair, clamped; rrhk_fit_save writes it */
+bool rrhk_fit_save(void);                   /* what changed since the last save; false: the settings could not be written */
+bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
+extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
 void rrhk_fit_open(void);                    /* from its row of the options */
 void rrhk_fit_close(void);                   /* back to that row */

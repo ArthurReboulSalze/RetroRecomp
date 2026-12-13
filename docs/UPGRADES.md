@@ -343,7 +343,7 @@ stamp input of System 32 only, so only its own game stamp moves; no export of Sy
 
 A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this
 game only. **Frame on this screen** takes off the black borders shown at that moment, without distortion; nothing moves by itself afterwards.
-**Normal size** undoes it. The F2 tiles do not change. At 100 % the picture is the same as before. The **host** stamp
+**Normal size** undoes it. The window and full screen each keep their own size. The F2 tiles do not change. At 100 % the picture is the same as before. The **host** stamp
 of every machine on the kit moves ([HOST_KIT D65](HOST_KIT.md#d65)). Not in ScummVM games.
 
 ## Every machine with the host kit: a held direction repeats in the menus (next release)

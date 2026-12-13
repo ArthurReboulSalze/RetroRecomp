@@ -51,6 +51,9 @@ static struct { bool seen; SDL_JoystickID which; Sint16 x, y; int button; } stic
 static int stick_press = -1;        /* a stick's press to give to the loop: its slot */
 static bool repeat_mine;            /* the event in hand is one of ours */
 static bool repeat_away;            /* another window has the focus (the pads' events still come: player_gamepad.c) */
+Uint64 rrhk_test_clock;
+static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
+bool rrhk_fit_held(void) { return held.kind && rrhk.menu == RRHK_MENU_FIT; }
 static int event_player(SDL_JoystickID which);
 
 static bool repeat_allowed(void) {
@@ -66,7 +69,7 @@ static bool repeat_direction(int code, bool key) {
                                           rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT);
 }
 static void repeat_hold(int kind, int code, SDL_JoystickID which) {
-    held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = SDL_GetTicks64() + REPEAT_DELAY_MS;
+    held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = repeat_clock() + REPEAT_DELAY_MS;
 }
 /* The left stick's direction from its two axes, a D-pad button, or -1. The direction in hand keeps its axis while it is pushed past
  * STICK_RELEASE and the other axis is not half as much again: a diagonal that shakes around 45 degrees is one direction. */
@@ -126,9 +129,9 @@ static bool repeat_next(SDL_Event *event) {
         repeat_hold(3, sticks[p].button, sticks[p].which);
         kind = 3; code = sticks[p].button; which = sticks[p].which;
     } else {
-        if (!kind || SDL_GetTicks64() < held.at) return false;
+        if (!kind || repeat_clock() < held.at) return false;
         if (!repeat_allowed() || held.menu != rrhk.menu || !repeat_direction(code, kind == 1)) { held.kind = 0; return false; }
-        held.at = SDL_GetTicks64() + REPEAT_MS;
+        held.at = repeat_clock() + REPEAT_MS;
     }
     SDL_zerop(event);
     if (kind == 1) {
@@ -296,7 +299,7 @@ static void save_filter(void) {
 static void settings_switch(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     const bool on = !rrhk_profile_switch_on();
-    if (!rrhk_profile_switch(on)) {
+    if (!rrhk_fit_save() || !rrhk_profile_switch(on)) {        /* D65: a size just set belongs to the settings left */
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
         rrhk.status_until = SDL_GetTicks64() + 2200;
         return;
@@ -812,6 +815,11 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }
+    }
+    /* D65: a size set on the bar is written once: the direction let go, the bar left, the game closed */
+    if ((!rrhk_fit_held() || !run->running) && !rrhk_fit_save()) {
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+        rrhk.status_until = SDL_GetTicks64() + 2200;
     }
     rrhk_window_fit_tick(run->win);      /* D63: the window takes the picture's shape once a resize is over */
 }
