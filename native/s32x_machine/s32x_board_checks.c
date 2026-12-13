@@ -297,6 +297,8 @@ static uint64_t talk(unsigned step)
     for (unsigned i = 0; i < 2; ++i) for (unsigned r = 0; r < 16; ++r) h = (h ^ b->cpu[i].core.state.r[r]) * 1099511628211ull;
     for (unsigned i = 0; i < 0x40000; i += 4) h = (h ^ sh2c_load(b->sdram + i, 4)) * 1099511628211ull;
     CHECK("they did talk", b->comm[5] > 100, 1);
+    const uint32_t both = sdram(0x06025014, 4), own = b->cpu[0].core.state.r[12] + b->cpu[1].core.state.r[12];
+    CHECK("the lock lets one in at a time: no count is lost", both > 100 && own - both + 2u <= 4u, 1);
     return h;
 }
 

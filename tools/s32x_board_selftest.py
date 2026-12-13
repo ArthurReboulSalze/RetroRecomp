@@ -33,14 +33,17 @@ def handler(clear: int, counter: int) -> list:
 
 def program(cpu: int) -> list:
     """Every interrupt of the adapter on, then SLEEP; when the last port is written, the two CPUs answer each other through two others: each
-    mixes what it reads, the picture's status too, into R3, and waits by it, so that another order of the accesses shows."""
+    mixes what it reads, the picture's status too, into R3, and waits by it, so that another order of the accesses shows. Both also take and give back one word of SDRAM
+    without asking: who wins it is the order of memory. And each takes a lock to add to a count they share."""
     mine, other = (5, 6) if cpu == 0 else (6, 5)
     return [('lit', 0, 0x20004000), 0xE10F, 0x2011,                             # MOV.W R1,@R0: the mask
             0xE100, 0x411E, 0x410E,                                             # GBR = 0 ; SR = 0
             ('lit', 8, s32x_board.PORTS),
             'sleep', 0x001B, 0x8587, 0x2008, ('bt', 'sleep'),                   # MOV.W @(14,R8),R0
-            ('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu,                        # not the same start, nor the same pace: in step, no order would show
+            ('lit', 9, 0x2000410A), ('lit', 10, 0x26025000), ('lit', 11, 0x26025010), 0xEC00, 0xE301 + 0x24 * cpu,                        # not the same start, nor the same pace: in step, no order would show
             'talk', 0x8580 | other, 0x230A, 0x4304, 0x7001, 0x8180 | mine,      # MOV.W @(port,R8),R0 ; XOR R0,R3 ; ROTL R3 ; ADD #1,R0 ; MOV.W R0,@(port,R8)
+            0x61A2, 0x331C, 0x2A32,                                             # MOV.L @R10,R1 ; ADD R1,R3 ; MOV.L R3,@R10
+            'lock', 0x4B1B, ('bf', 'lock'), 0x51B1, 0x7101, 0x1B11, 0x7C01, 0xE000, 0x2B00,     # TAS.B @R11 ; the count they share at 4(R11), and its own in R12 ; let go
             0x6191, 0x331C, 0x6033, 0xC907 + 6 * cpu, 0x7001, 0x6203,                     # MOV.W @R9,R1 ; ADD R1,R3 ; R2 = (R3 & 7 or 13) + 1
             'rest', 0x4210, ('bf', 'rest'), ('bra', 'talk'), 0x0009]
 
@@ -74,23 +77,26 @@ def cartridge() -> bytes:
 
 
 def run_checks(project: Path, board: Path | None = None) -> tuple[int, list[str]]:
-    """Builds and runs the checks: how many answers, and the wrong ones. `board`: a copy of native/s32x_machine."""
+    """Builds and runs the checks: how many answers, and the wrong ones. `board`: a copy of native/s32x_machine, with one of native/sh2_chain beside it."""
     board = board or ROOT / 'native/s32x_machine'
+    chain = board.parent / 'sh2_chain'
     sh2_core.stage(project / 'core')
     for name, data in (('rom.bin', cartridge()), ('master.bin', s32x_board.master(cartridge())), ('slave.bin', s32x_board.slave()), ('vectors.bin', s32x_board.vectors())):
         (project / name).write_bytes(data)
-    native = ROOT / 'native'
-    sources = [native / 'sh2_chain/sh2_runtime.c', native / 'sh2_chain/sh2_onchip.c', board / 's32x_board.c', board / 's32x_board_checks.c',
+    sources = [chain / 'sh2_runtime.c', chain / 'sh2_onchip.c', board / 's32x_board.c', board / 's32x_board_checks.c',
                *sorted((project / 'core/src').glob('*.c'))]
     (project / 'CMakeLists.txt').write_text('\n'.join((
         'cmake_minimum_required(VERSION 3.20)', 'project(S32xBoardChecks C)', 'set(CMAKE_C_STANDARD 11)',
         'add_executable(board ' + ' '.join(f'"{source.as_posix()}"' for source in sources) + ')',
-        f'target_include_directories(board PRIVATE core/include core/src "{(native / "sh2_chain").as_posix()}" "{board.as_posix()}")')) + '\n',
+        f'target_include_directories(board PRIVATE core/include core/src "{chain.as_posix()}" "{board.as_posix()}")')) + '\n',
         encoding='utf-8', newline='\n')
     cmake, generator = toolchain()
     run([cmake, '-S', project, '-B', project / 'build', '-G', generator, '-DCMAKE_BUILD_TYPE=Release', *cmake_target_args()], log=project / 'build.log')
     run([cmake, '--build', project / 'build', '--config', 'Release', '--parallel', build_jobs()], log=project / 'build.log', timeout=900)
-    result = subprocess.run([str(build_executable(project / 'build', 'board')), str(project)], capture_output=True, text=True, timeout=120)
+    try:
+        result = subprocess.run([str(build_executable(project / 'build', 'board')), str(project)], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return 0, ['the checks never ended']
     text = result.stdout.splitlines()
     if not text or not text[-1].startswith('32X board: '):
         return 0, [*text, f'the checks stopped with code {result.returncode}']
@@ -99,8 +105,10 @@ def run_checks(project: Path, board: Path | None = None) -> tuple[int, list[str]
 
 # (what, the text of s32x_board.c, the text with the mistake)
 DEFECTS = (
-    ('the accesses of the two SH-2 are not ordered', 'if (id ? other <= now : other < now) return SH2_BUS_WAIT;', '(void)other;'),
-    ('an access does not wait for the events before it', 'if ((b->events && b->event[0].time <= now) || b->pwm_next <= now) return SH2_BUS_WAIT;', ''),
+    ('the accesses of the two SH-2 are not ordered', '    if (!held && !sh2c_passed(c)) return SH2_BUS_WAIT;\n', ''),
+    ('TAS.B lets the other in between its read and its write', 'c->shared && !(write && c->locked) && c->wpage', 'c->shared && c->wpage'),
+    ('memory is not ordered, only the registers', 'c->shared = !RR_S32X_TURNS;', 'c->shared = 0;'),
+    ('an access does not wait for the events before it', 'if (!held && ((b->events && b->event[0].time <= now) || b->pwm_next <= now)) return SH2_BUS_WAIT;', ''),
     ('the data port asks once a block', 'if (channel) sh2c_dreq(c, 1, false); else dreq_lines(c->board);', 'if (channel) sh2c_dreq(c, 1, false);'),
     ('the swap does not wait for the blanking', 'if (b->vblank || !(b->mode_now & 3)) b->fs = b->fs_asked;', 'b->fs = b->fs_asked;'),
     ('the frame buffer is refused while a swap waits', 'if (b->fm != (who < 2)) { ++b->fb_refused; if (!write)', 'if (b->fm != (who < 2) || swap_waits(b)) { ++b->fb_refused; if (!write)'),
@@ -115,14 +123,16 @@ DEFECTS = (
 
 def check_defects(folder: Path) -> list[str]:
     """The mistakes the checks did not see."""
-    missed, text = [], (ROOT / 'native/s32x_machine/s32x_board.c').read_text(encoding='utf-8')
+    missed, files = [], ('s32x_machine/s32x_board.c', 'sh2_chain/sh2_runtime.c')
     for index, (what, good, bad) in enumerate(DEFECTS):
-        if text.count(good) != 1:
-            raise SystemExit(f'the text of « {what} » is found {text.count(good)} times')
+        found = [(name, text) for name in files if (text := (ROOT / 'native' / name).read_text(encoding='utf-8')).count(good)]
+        if len(found) != 1 or found[0][1].count(good) != 1:
+            raise SystemExit(f'the text of « {what} » is found in {len(found)} files')
         board = folder / f'defect{index}'
-        shutil.copytree(ROOT / 'native/s32x_machine', board / 'native')
-        (board / 'native/s32x_board.c').write_text(text.replace(good, bad), encoding='utf-8', newline='\n')
-        _, wrong = run_checks(board, board / 'native')
+        for part in ('s32x_machine', 'sh2_chain'):
+            shutil.copytree(ROOT / 'native' / part, board / 'native' / part)
+        (board / 'native' / found[0][0]).write_text(found[0][1].replace(good, bad), encoding='utf-8', newline='\n')
+        _, wrong = run_checks(board, board / 'native/s32x_machine')
         print(f'  {what}: {len(wrong)} wrong answer(s)', flush=True)
         if not wrong:
             missed.append(what)

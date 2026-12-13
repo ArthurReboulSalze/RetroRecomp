@@ -47,9 +47,12 @@ addresses whose word was no longer the one the run was made from. The native cod
 In the repository since 2 December 2026: `native/s32x_machine/s32x_board.c` and the boot of `retrorecomp/s32x_board.py`,
 written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecompiled (MIT)](../licenses/s32x-machine.md).
 
-- **Order.** Time is the SH-2's clock. The 68000 leads; each of its accesses first runs the two SH-2 up to it. An access of a SH-2 to a register, the palette or the frame buffer is applied
-  only when no access of the other SH-2 and no event of the picture or the PWM can come before it. The result does not depend on how often the 68000 stops to run them (checked). Memory
-  in SDRAM is ordered to 16 states only.
+- **Order.** Time is the SH-2's clock. The 68000 leads; each of its accesses first runs the two SH-2 up to it. An access of a SH-2 to a register, the palette, the frame buffer or SDRAM is applied
+  only when no access of the other SH-2 can come before it, nor, for the registers and the frame buffer, an event of the picture or the PWM; at the same clock the master comes first. The SH-2 that is
+  ahead waits for the other. `TAS.B`, the lock the two share, keeps the bus from its read to its write: nothing of the other comes between. The result does not depend on how often the 68000 stops to run them (checked, with a word of SDRAM that both take without asking).
+  **Until 13 December 2026** the two took turns of 16 clocks, and SDRAM was ordered to that only; `RETRO_RECOMP_S32X_TURNS=16` builds a game that way again, until the release.
+  **Not modelled**: the bus the two share. An access costs its clocks whether or not the other is on the bus at that moment, and the order of two accesses at one clock is ours. Looser than the rest: the fetch
+  of code from SDRAM is not ordered, and what one SH-2 does to the other's request lines is seen by it at its next such access, or at the end of the slice.
 - **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master sets the bus registers, clears SDRAM, copies the program the module header names, writes
   the cartridge's sum and `M_OK` to the communication ports, turns the cache on and starts; the slave answers `S_OK`.
   The two programs never share an address, so that each has its own native code.

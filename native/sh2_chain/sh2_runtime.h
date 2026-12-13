@@ -27,6 +27,7 @@ enum { PAGES = 0x08000000 >> PAGE_SHIFT, RUN_PAGES = 2 * (0x08000000 >> 12) };  
 struct Sh7604 {
     Sh2Context core;                 /* first: the operations take it */
     uint64_t deadline;               /* a run leaves at the first instruction head at or past it */
+    uint64_t until;                  /* where sh2c_run ends; a board may bring it nearer meanwhile: sh2c_shorten */
     uint64_t native, interpreted, exceptions, interrupts, waits;
     uint64_t refused;                /* accesses to on-chip registers that nothing here models, and other things asked in vain */
     uint32_t fl_addr;                /* the code line verified last (SH2C_NO_LINE: none) */
@@ -52,6 +53,12 @@ struct Sh7604 {
     void (*accepted)(Sh7604 *c, unsigned level, unsigned vector);    /* an interrupt was taken, when set: some boards drop their line */
     void (*dma_taken)(Sh7604 *c, unsigned channel);                  /* a DMA unit is done, when set */
     void *board;
+    /* The other CPU of the board, when they share the memory of their writable pages (`shared`) or its registers: an access is made in the order of its own time, the first CPU before
+       the second at the same time; a CPU that is ahead waits. NULL: alone. */
+    Sh7604 *peer;
+    uint8_t second;                     /* 1: the second of the two */
+    uint8_t shared;
+    uint8_t locked;                     /* TAS.B holds the bus from its read to its write: the write is made in the read's turn, whatever the peer's time */
     Sh7604Cache cache;
     Sh7604System sys;
     Sh7604Divu divu;
@@ -82,6 +89,9 @@ Sh2StepResult sh2c_write(Sh7604 *c, uint32_t a, unsigned n, uint32_t v);
 int sh2c_fetch_line(Sh7604 *c, const Sh2Line *g, uint32_t pc);
 int sh2c_fetch_word(Sh7604 *c, uint32_t pc, uint32_t word);
 void sh2c_kick(Sh7604 *c);
+static inline void sh2c_shorten(Sh7604 *c, uint64_t until) { if (c->until > until) c->until = until; if (c->deadline > until) c->deadline = until; }
+/* The peer is past this CPU's time: nothing it does now can come before an access of this one. */
+static inline bool sh2c_passed(const Sh7604 *c) { return c->second ? c->peer->core.state.cycles > c->core.state.cycles : c->peer->core.state.cycles >= c->core.state.cycles; }
 /* The board's interrupt line (0: none) and DMA requests, held until it changes them (an edge request is taken by its transfer). */
 void sh2c_irl(Sh7604 *c, unsigned level);
 void sh2c_dreq(Sh7604 *c, unsigned channel, bool on);

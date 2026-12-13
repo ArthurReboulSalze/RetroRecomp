@@ -8,6 +8,12 @@
 #pragma once
 #include "sh2_runtime.h"
 
+/* 0: each access of a SH-2 to what the two share is made in the order of its own clock. 16: the rule until 13 December 2026, kept as the way back until the release: the two take turns
+   of 16 clocks, so that memory in SDRAM is ordered to 16 clocks only (RETRO_RECOMP_S32X_TURNS=16 when a game is built). */
+#ifndef RR_S32X_TURNS
+#define RR_S32X_TURNS 0
+#endif
+
 enum { S32X_HBLANK_ON, S32X_HBLANK_OFF, S32X_VBLANK_ON, S32X_VBLANK_OFF };
 enum { S32X_EVENTS = 16, S32X_SAMPLES = 4096, S32X_WIDTH = 320 };
 
@@ -21,6 +27,7 @@ typedef struct {
     const uint8_t *rom;
     uint32_t rom_size;                  /* a power of two from 256 KiB: the loader pads */
     bool pal, native;
+    uint64_t stop;                      /* where the slice under way ends */
 
     /* the adapter */
     bool aden, running, fm;             /* running: RES is 1 and the two SH-2 work */
