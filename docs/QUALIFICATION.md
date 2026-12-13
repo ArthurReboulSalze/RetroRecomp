@@ -86,7 +86,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
 | Sega System 16 | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Sega System 18 | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
-| Sega System 32 | experimental | `██████░░░░` 63 % | ✅ 7 · 🟡 6 · ❔ 3 |
+| Sega System 32 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Mega-CD | experimental | `██████░░░░` 59 % | ✅ 5 · 🟡 9 · ❔ 2 |
 | Sega 32X | experimental | `███░░░░░░░` 28 % | ✅ 0 · 🟡 9 · ❔ 7 |
 | Sega X Board | experimental | `█████░░░░░` 50 % | ✅ 2 · 🟡 12 · ❔ 2 |
@@ -99,8 +99,8 @@ console's status is never a threshold of this bar: leaving the experimental stat
 
 | Gate (short name) | Master System | Game Gear | Game Boy | Nintendo NES | Mega Drive | Super Nintendo | Neo Geo | Capcom CPS-1 | Sharp X68000 | Capcom CPS-2 | PC Engine / TurboGrafx-16 | Game Boy Advance | Commodore Amiga | Atari ST | Nintendo 64 | Sony PlayStation | MSX | MSX2 | MSX2+ | Commodore Amiga 1200 | ZX Spectrum | PC Engine CD / TurboGrafx-CD | SG-1000 | Game Boy Color | ColecoVision | Amstrad CPC | Konami 68000 | Philips CD-i | Sega System 16 | Sega System 18 | Sega System 32 | Mega-CD | Sega 32X | Sega X Board | Sega Y Board | Sega System 24 | Konami GX400 | Sega Saturn |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
-| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
+| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
+| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
 | G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
 | G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
 | G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
@@ -108,13 +108,13 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | 🟡 | ➖ | ❔ |
 | G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
-| G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ❔ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ |
+| G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | 🟡 | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
-| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
-| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
+| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
+| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ➖ | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 
 <!-- qualification-gauges:end -->
 
@@ -125,12 +125,12 @@ console's status is never a threshold of this bar: leaving the experimental stat
 sms = Master System, gg = Game Gear, gb = Game Boy, nes = Nintendo NES,
 md = Mega Drive, snes = Super Nintendo, ng = Neo Geo, cps1 = Capcom CPS-1,
 x68 = Sharp X68000, cps2 = Capcom CPS-2, pce = PC Engine / TurboGrafx-16, gba = Game Boy Advance, amiga = Commodore Amiga, atarist = Atari ST, n64 = Nintendo 64,
-psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (in development from 2 December 2026), cdi = Philips CD-i (in development, developer-only: nothing is converted yet), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (in development), megacd = Mega-CD (in development, developer-only), s32x = Sega 32X (in development), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (the same), saturn = Sega Saturn (in development, developer-only: nothing is converted yet).
+psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (in development from 2 December 2026), cdi = Philips CD-i (in development, developer-only: nothing is converted yet), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (supported on the owner's acceptance of 13 December 2026), megacd = Mega-CD (in development, developer-only), s32x = Sega 32X (in development), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (the same), saturn = Sega Saturn (in development, developer-only: nothing is converted yet).
 
 | Gate | sms | gg | gb | nes | md | snes | ng | cps1 | x68 | cps2 | pce | gba | amiga | atarist | n64 | psx | msx | msx2 | msx2plus | a1200 | zxs | pcecd | sg1000 | gbc | coleco | cpc | konami | cdi | sys16 | sys18 | sys32 | megacd | s32x | xboard | yboard | sys24 | gx400 | saturn |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | Y | Y | P | P | P | P | P | P | P | ? |
-| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | P | P | P | P | P | P | P | ? |
+| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | Y | Y | Y | P | P | P | P | P | P | ? |
+| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | P | P | P | P | P | P | ? |
 | G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | ? |
 | G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | ? |
 | G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | ? |
@@ -138,13 +138,13 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | P | Y | P | Y | Y | Y | ? | Y | Y | P | - | ? |
 | G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | P | P | P | P | Y | ? |
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | Y | P | Y | Y | Y | P | ? | P | P | P | Y | ? |
-| G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | ? | P | ? | Y | Y | Y | Y | ? |
+| G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | P | P | ? | Y | Y | Y | Y | ? |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | ? | P | P | P | P | ? |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | P | Y | ? |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | ? | P | P | P | Y | ? |
-| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? |
-| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | Y | Y | P | P | P | P | P | P | P | ? |
-| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | - | - | ? | ? | ? | ? | ? | ? | ? | ? |
+| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | ? | P | P | P | Y | ? |
+| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? |
+| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | P | P | P | P | P | P | ? |
+| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | - | - | - | ? | ? | ? | ? | ? | ? | ? |
 
 The page of each console, which the README links its line to (a console of the matrix needs one):
 
@@ -247,6 +247,15 @@ The page of each console, which the README links its line to (a console of the m
   `P` on the System 16 (the work RAM is written and read back; no game shown to keep anything). **G16 `-`**, the specialist's proposal for the owner: 32 conversions from an empty library record 0 runtime candidates, 0 observed Z80 places and 0 interpreted
   instructions, so there is nothing to send and received paths could add none; the machines are not in `SHARED_SYSTEMS` and the two-library run would have no path to carry. `linux = 'witnessed'` on the WSL runs of 3 December (15 sets, 1,353 equal final-check values).
   Not claimed: hardware fidelity, physical latency.
+- System 32, the exit (13 December 2026; branch `spec/sys32-exit` on lead/wave3 `87a30267`): **it leaves the experimental status** (`supported`), on the owner's G14 of the
+  same day after playing F1 Super Lap (« c'est le oui final de la G14 »; Jurassic Park was not tried). **G1, G15 `P` to `Y`**: the profile says `supported`; the page (What "supported"
+  means here), README, COMPATIBILITY, MULTIPLAYER, ROADMAP, SYSTEM_PROFILES and the interface notes in eight languages say the same. **G2 `P` to `Y`**: the common report v2 with the V60,
+  the sound Z80 and the V25 counted apart; the release check now prints the emulated V25's instructions beside the game. **G10 `?` to `P`**: the Z80's independent vectors pass on the
+  shared arcade module System 32 builds (`tools/z80_boards_selftest.py`, 51,340 cases); the V60 has none (the reference is MAME's own core). **G11 `P`** unchanged: MAME 0.289 only.
+  **G12 `P`** unchanged: Rad Rally is refused, `brival` and `dbzvrvs` have no romset here. **G13 `P` to `Y`**: `ga2`, `spidman`, `slipstrm`, `holo`, `sonic`, `jpark`, `radm` and `svf` at
+  the extended level on Windows and on Debian 13 (WSL) from one tree (`1f8cff86`): equal hashes and counts on every route, 36 of 36 snapshots, fresh-process states, 0 interpreted.
+  **G16 `?` to `-`**: every scratch library of these conversions holds an empty `observations.json` (the whole program is translated at once), so a received path would add no native
+  instruction and save no pass; the two-library proof has nothing to carry. **Proposed, the owner's decision**, as `DECLINED['path_sharing']`.
 - Sega System 16 and Sega System 18, the FD1089 at the extended level (3 December 2026, night; branch `spec/sys16-14`, both systems converted from `7fb66c24`; the specialist's reading, the lead merges and the owner may take
   any of it back): **G12 moves from `P` to `Y` on the System 16, and G13 from `P` to `Y` on the System 18.** `alexkidd1`, `wb35`, `aurail1`, `aurailj` and the System 18's `shdancer` (171-5873) and `hamaway`
   (837-7525) at the extended level on Windows and in WSL (Debian 13), each system with its own empty library: 534 values of the final checks equal, 0 different, on 18 routes and 151,200 frames, 0 interpreted;
@@ -1473,6 +1482,7 @@ owner fills it in.
 | 27 November 2026 | Amstrad CPC | The three games of [the checklist](AMSTRAD_CPC.md#7-g14-checklist-for-the-owners-play-test-22-november-2026) in `Export\Games\Amstrad CPC` (the pinned CPC 6128 firmware): Bomb Jack, Gryzor and Head over Heels, delivered on 27 November 2026 | Arthur, after playing the delivered games that morning: « Ok, je viens de tester quelques jeux, ça marche parfaitement. pour les shaders et les machines. »; then « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » | G14 moves from `?` to `Y`; earlier the same day he had written « CPC bien ». A play impression of three games, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. The status stays experimental: leaving it comes with the release, on his word. |
 | 27 November 2026 | Game Boy Color | The three games of [the checklist](GAME_BOY_COLOR.md#g14-checklist-for-the-owners-play-test) in `Export\Games\Game Boy Color`: Tetris DX, Pokémon Gold and Wario Land 3, delivered on 22 November 2026 (compiler revision `9150f87d`) | Arthur, after playing the delivered games that morning: « Ok, je viens de tester quelques jeux, ça marche parfaitement. pour les shaders et les machines. »; then « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » | G14 moves from `?` to `Y`. His remark on the sound was settled before: it stays as it is, on his word. A play impression of three games, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. The status stays experimental: leaving it comes with the release, on his word. |
 | 27 November 2026 | PC Engine CD / TurboGrafx-CD | Akumajou Dracula X - Chi no Rondo (Japan), Lords of Thunder (USA), Ys Book I & II - Ancient Ys Vanished (USA), delivered that morning in `Export\Games\PC Engine CD` from `spec/pcecd-g9` at `25b86572` | Arthur, after playing them: « PC Engine très bien »; later the same day: « Ok, je valide le G14 pour le PC Engine CD » | G14 `Y` (his words relayed by the lead session); the exit from the experimental status is not part of this row |
+| 13 December 2026 | Sega System 32 | F1 Super Lap | Perfect; « c'est le oui final de la G14 » | Jurassic Park was not tried (no Sinden gun). The exit from the experimental status |
 
 ### Commodore Amiga: the panel (9 November 2026)
 

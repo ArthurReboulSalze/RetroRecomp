@@ -1,8 +1,24 @@
 # Sega System 32
 
-**Status: in development (experimental, developer only).** The profile `sys32` recognises Sega System 32 arcade romsets. A conversion runs
-for development, through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); the machine is offered in no installation and no
-game is delivered. This page says what is in the repository, what is planned and what is left out.
+**Status: supported** (from 1.15.0, on the owner's play test of 13 December 2026). The profile `sys32` recognises Sega System 32 arcade romsets and
+converts them through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what "supported" covers, what was measured and what
+is left out.
+
+## What "supported" means here
+
+* **What is offered.** The single-board System 32 games of the catalogue, from the player's own MAME romset ZIPs: the NEC V60 and the sound Z80 run as native
+  steps, with a counted interpreter for what they do not reach (0 instructions on every route tried). The V25 of `ga2` and `arabfgt` is **emulated** and counted
+  apart, the FD1149 modules are **simulated after MAME**. Up to four players, quick states, the controls pages, CRT looks, multiplayer rollback.
+* **What backs it.** An agreement with MAME 0.289 on seventeen sets (memories and, on all but `f1lapj`, pictures), the converter's own fresh interpreted
+  reference on every conversion, and the owner's play of F1 Super Lap (« perfect »). It is not hardware fidelity: nothing was compared with a real board, and
+  the V60 has no independent test vectors (the Z80's pass, `tools/z80_boards_selftest.py`).
+* **Known limits.**
+  * Rad Rally (`radr`) is refused: « no picture was produced » (its ZIP lacks two sound ROMs and the factory EEPROM; with substitutes, MAME shows black too).
+  * Burning Rival (`brival`) and Dragon Ball Z: V.R. V.S. (`dbzvrvs`) were never run: no romset here matches the catalogue.
+  * Games on two linked boards, the quiz boards with a CD-ROM drive, and the Multi 32 are not included.
+  * Nobody has listened to the sound against a board, and no person has tried a gun in a real window.
+  * Jurassic Park was delivered but not tried by a person.
+  * No path sharing: the whole program is translated at once and a conversion learns nothing to share (gate G16).
 
 ## 1. Scope
 
@@ -41,7 +57,7 @@ The Super Visual Football sets run with nothing installed in that slot.
 |---|---|---|
 | The ROM-free catalogue of 63 sets: ROM layouts, board kinds, inputs and the reason of each refusal, adapted from MAME's driver at a pinned revision (never a ROM byte) | `assets/sys32-catalogue.json`, `retrorecomp/sys32_catalogue.py`, `tools/build_sys32_catalogue.py` | `tests/test_sys32_profile.py` (the pinned hash, 63 sets, 39 in scope) |
 | The romset reader: members found by CRC and size, checked against the SHA-1; a split clone reads its parent's ZIP beside it; the former name `spidey` stands for `spidman` | `retrorecomp/sys32.py` | `tests/test_sys32_profile.py` (ZIPs built by the test) |
-| The profile: it claims a romset ZIP and refuses it « in development » | `retrorecomp/systems/sega_system32.py` | `tests/test_sys32_profile.py`, `tests/test_machine_registry.py` |
+| The profile: it recognises a romset ZIP by its program ROMs | `retrorecomp/systems/sega_system32.py` | `tests/test_sys32_profile.py`, `tests/test_machine_registry.py` |
 
 | The V60: MAME's core fetched file by file at the pinned revision, staged with anchored edits (what C leaves undefined is fixed to what MAME's x86-64 build gives; what would crash the program is fenced), compiled behind a stand-in for `emu.h` | `retrorecomp/sys32_mame.py`, `native/sys32_machine/mame/`, `sys32_v60.*` | `tools/sys32_v60_selftest.py`: 10,955 cases of random and authored encodings, 0 failed; and 6,000 single instructions (110 handlers, register and immediate operands) run in the MAME 0.289 program itself, one difference: `SHL.B` by -128, undefined in C, where its compiler made a flag that does not match the byte |
 | The V60 decoder, its tables read from the executor's own handlers | `retrorecomp/sys32_v60.py` | the same self-test (each length is what the core adds to the PC; what it calls invalid is what the core stops on), `tests/test_sys32_v60.py` |
@@ -246,6 +262,11 @@ routes of every set the hashes of the registers, the RAM, the pictures and the s
 emulated V25 included) are those of Windows, with no V60 or Z80 instruction interpreted. F9 went on in a fresh process and 36 of 36 multiplayer snapshots
 replayed. Nobody has seen a window of them, and no match was run on Linux. This compares two builds of one source: it says nothing of a board.
 
+**The exit panel** (13 December 2026, tree `1f8cff86`): `ga2`, `spidman`, `slipstrm`, `holo`, `sonic`, `jpark`, `radm` and `svf` converted at the extended level on
+Windows and on Debian 13 (WSL), from empty scratch libraries: every route's hashes and counts are equal on both, 0 V60 and 0 Z80 instructions interpreted, the V25 of
+`ga2` 125,001,515 emulated instructions on its longest route, 36 of 36 snapshots, the state continued in a fresh process, `tools/release_check.py` passes on all
+sixteen reports. Every `observations.json` is empty: nothing to share.
+
 ### Matches on one PC (2 December 2026)
 
 `tools/netplay_game_smoke.py`, hidden copies of one game with scripted pads, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames:
@@ -310,8 +331,10 @@ for the pedals, and the switch page of a gun set.
 
 ## 3. The five measures
 
-Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. None is claimed
-for the Sega System 32: no game is delivered. What exists is an agreement with MAME on a few runs, with every V60 and Z80 instruction of them native (section 2).
+Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. **Native code**: 0 interpreted instructions of the V60
+and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; no independent V60
+vectors. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap (13 December 2026); no
+other set has been played through by a person. **Physical latency**: not measured.
 
 ## 4. Licences and upstreams
 

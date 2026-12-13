@@ -122,12 +122,12 @@ host-kit adapter `rrhk_arcade.c`). Their CPUs are the 68000 (main) and the sound
 `z80/sys18-sound` (29). Their gameplay feedback kinds are the arcade player's, 14 to 16, as those of every board on that player (the two Konami profiles, the System 24 and 32, the X Board and
 the Y Board): one record format, `native/arcade_player/arcade_hints.h`. The profiles are in `retrorecomp/systems/sega_system16.py`; see [Sega System 16 and 18](SEGA_SYSTEM16.md).
 
-The **Sega System 32** profile (`sys32`, experimental and developer-only from 2 December 2026, in development) identifies the MAME romset ZIPs of
+The **Sega System 32** profile (`sys32`, supported from 1.15.0; experimental from 2 December 2026) identifies the MAME romset ZIPs of
 the single-board System 32 games (39 sets of the 63 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte) by the CRC
-and size of their program ROMs, never by name, and refuses them with « in development »; its identification order (29) asks it after the other
-arcade boards and before the Neo Geo. It is converted for development only, by the shared arcade loop (`retrorecomp/sys32_machine.py`, report
-shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_arcade.c`, quick-state machine 10), and exports nowhere yet. Its CPUs are the NEC V60 (main) and the sound Z80, its path sections
-are `v60/sys32` and `z80/sys32-sound` (path order 30), and its gameplay feedback kinds are the arcade player's (14 to 16). The profile
+and size of their program ROMs, never by name; its identification order (29) asks it after the other
+arcade boards and before the Neo Geo. It is converted by the shared arcade loop (`retrorecomp/sys32_machine.py`, report
+shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_arcade.c`, quick-state machine 10). Its CPUs are the NEC V60 (main) and the
+sound Z80, its path sections are `v60/sys32` and `z80/sys32-sound` (path order 30), and its gameplay feedback kinds are the arcade player's (14 to 16). The profile
 is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 
 The **Sega 32X** profile (`s32x`, experimental and developer-only from 2 December 2026, in development) takes the `.32x` files at its identification
