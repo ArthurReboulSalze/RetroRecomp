@@ -251,6 +251,8 @@ static void patches(void) {
     CMD(7, 0xA4); W(0x4444);
     W(0x4000 | 40);
     CMD(41, 0xA6); W(0x114);              /* PL_VB from L+0x114 */
+    CMD(4, 0xB0); W(0);                   /* PL_S  of 2 bytes, then one on the word after it */
+    CMD(4, 0xB2); W(0x0008);
     CMD(17, 0); W(0x180);                 /* PL_NEXT -> list at L+0x180 */
     put16(L + 0x114, 0x7700);
     p = L + 0x180;
@@ -274,6 +276,7 @@ static void patches(void) {
     CHECK(get32(L + 0x110) == D + 0x90);
     CHECK(get16(D + 0xA0) == 0x2222 && get16(D + 0xA2) == 0xAAAA && get16(D + 0xA4) == 0x4444);
     CHECK(mem[D + 0xA6] == 0x77);
+    CHECK(get16(D + 0xB0) == 0x4E71 && get16(D + 0xB2) == 0x6000 && get16(D + 0xB4) == 8);
     CHECK(get16(D + 0xA8) == 0x5555 && get32(D + 0xAC) == L + 0x190);
     /* an unbalanced list and a debugging command are refused */
     p = 0x11000; W(0x4000 | 28); W(0);

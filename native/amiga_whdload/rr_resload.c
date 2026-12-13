@@ -252,7 +252,14 @@ static int patch_list(RrResload *r, uint32_t list, const PatchTarget *t) {
             }
             break;
         }
-        case PL_S: { uint16_t d = rd16(r, p); p += 2; if (active) { wr16(r, at, 0x6000); wr16(r, at + 2, d); } break; }
+        case PL_S: {
+            /* A skip of 2 bytes (displacement 0) is a NOP: the same jump, and the word after it stays as it is. It is the next
+               instruction: John Madden Football's list patches it too, and a displacement written there became a wild jump. */
+            uint16_t d = rd16(r, p);
+            p += 2;
+            if (active) { wr16(r, at, d ? 0x6000 : 0x4E71); if (d) wr16(r, at + 2, d); }
+            break;
+        }
         case PL_I: if (active) wr16(r, at, 0x4AFC); break;
         case PL_B: { uint16_t v = rd16(r, p); p += 2; if (active) wr8(r, at, (uint8_t)v); break; }
         case PL_W: { uint16_t v = rd16(r, p); p += 2; if (active) wr16(r, at, v); break; }
