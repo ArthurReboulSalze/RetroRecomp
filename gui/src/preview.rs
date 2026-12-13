@@ -92,10 +92,12 @@ fn preview() {
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
-             ("log-folded", 1120, 940, 1.0, false)];
+             ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
+             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false)];
     if language != "en" {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "board"
                                           | "wall" | "wall-least"
+                                          | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
@@ -223,6 +225,20 @@ fn preview() {
                              Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
+        ui.tooltip = None;
+        if name == "roms-menu" {
+            let entries = view::system_entries(&ui);
+            let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
+            list.footer = Some((crate::icons::Icon::Folder, ui.tr("roms_open")));
+            ui.overlay = Some(Overlay::Dropdown(list));
+        } else if name.starts_with("roms") {
+            let mut sheet = crate::roms::Roms::default();
+            sheet.take(&rom_folders(name == "roms-model"));
+            ui.extras.panels.push(crate::extras_app::Panel::Roms(Box::new(sheet)));
+            if name == "roms" {
+                ui.tooltip = Some((ui.tr("roms_model_tip"), (330, 300)));
+            }
+        }
         if name == "picker" {
             // the window's own picker, where the system's dialog is not there: many places (drives, a NAS) in a column that scrolls
             let words = PickerWords { title: ui.tr("pick_folder"), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
@@ -346,6 +362,22 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
 }
 
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
+/// The ROM folders sheet's state, without a folder model or with one. RETRO_RECOMP_PREVIEW_ROMS: two answers of the converter's
+/// `rom_library` to show instead, in a JSON list.
+fn rom_folders(modelled: bool) -> Json {
+    if let Some(answers) = std::env::var("RETRO_RECOMP_PREVIEW_ROMS").ok().and_then(|path| std::fs::read_to_string(path).ok()) {
+        return Json::parse(&answers).unwrap().at(modelled as usize).clone();
+    }
+    let machines: Vec<String> = [("gb", "Game Boy"), ("gba", "Game Boy Advance"), ("md", "Mega Drive"), ("sms", "Master System"), ("nes", "NES")]
+        .iter().enumerate().map(|(index, (id, name))| {
+            let folder = if modelled || index == 1 { *id } else { "" };
+            format!(r#"{{"id":"{id}","name":"{name}","folder":"{folder}","custom":{},"exists":{}}}"#, index == 1, !folder.is_empty() && index != 4)
+        }).collect();
+    Json::parse(&format!(r#"{{"root":"D:/RetroGames","root_ok":true,"model":"{}","models":[{{"id":"batocera","label":"Batocera / Recalbox"}},
+        {{"id":"retropie","label":"RetroPie / ES-DE / EmuDeck"}},{{"id":"retrobat","label":"RetroBat"}}],"machines":[{}]}}"#,
+        if modelled { "batocera" } else { "" }, machines.join(","))).unwrap()
+}
+
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
         "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche"},"rank":12,"total":48210,"pending":3,"coins":1250,

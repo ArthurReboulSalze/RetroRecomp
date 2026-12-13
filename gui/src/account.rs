@@ -17,8 +17,10 @@ use crate::view::Target;
 const HEADER_BANDS: bool = false;
 /// What the portrait, or its frame, leaves above and under it in the header.
 const PORTRAIT_MARGIN: f32 = 3.0;
-/// The name, the title and the notes never grow wider than this (the Tk corner's 270 px).
+/// The name and the title never grow wider than this (the Tk corner's 270 px).
 const IDENTITY_WIDTH: f32 = 270.0;
+/// Nor the notes than this, which are sentences.
+const NOTE_WIDTH: f32 = 400.0;
 /// The numbers give way, the last first, before the name has less than this.
 const IDENTITY_LEAST: f32 = 150.0;
 
@@ -248,7 +250,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     while !numbers.is_empty() && room - numbers_width(&numbers) < s.px(IDENTITY_LEAST) {
         numbers.pop();
     }
-    let room = (room - numbers_width(&numbers)).min(s.px(IDENTITY_WIDTH)).max(0);
+    let free = (room - numbers_width(&numbers)).max(0);
+    let (room, note_room) = (free.min(s.px(IDENTITY_WIDTH)), free.min(s.px(NOTE_WIDTH)));
     let name = player.shown_name(ui);
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     let looks = if player.signed { player.looks.clone() } else { Looks::default() };
@@ -265,8 +268,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     }
     let first_note = lines.len();
     lines.extend(player.notes(ui).iter().flat_map(|note| note.split(char::from(10))).map(|note| (note.to_string(), small(s), 0)));
-    let mut shown: Vec<(String, i32, Style, i32)> = lines.into_iter().map(|(line, style, offset)| {
-        let line = text.elide(&line, (room - offset).max(0), style);
+    let mut shown: Vec<(String, i32, Style, i32)> = lines.into_iter().enumerate().map(|(index, (line, style, offset))| {
+        let line = text.elide(&line, (if index < first_note { room } else { note_room } - offset).max(0), style);
         let width = text.width(&line, style);
         (line, width, style, offset)
     }).collect();

@@ -1033,6 +1033,8 @@ impl App {
                     _ => self.games_button(btn),
                 }
             }
+            // the entry under the machines: their ROM folders
+            Action::SystemPicked(index) if index > self.ui.system_order.len() => self.roms_open(),
             Action::SystemPicked(index) => {
                 let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
                 if mode.is_empty() || mode == self.ui.system_mode || self.ui.busy() {
@@ -1679,7 +1681,9 @@ impl App {
                 let chosen = if self.ui.system_mode == "auto" { 0 } else {
                     self.ui.system_order.iter().position(|id| *id == self.ui.system_mode).map_or(0, |at| at + 1)
                 };
-                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked)));
+                let mut list = Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked);
+                list.footer = Some((crate::icons::Icon::Folder, self.ui.tr("roms_open")));
+                self.ui.overlay = Some(Overlay::Dropdown(list));
             }
             Target::SystemInfo => {
                 // a click keeps the explanation up (a hover shows it after a moment): it goes with the next move or click

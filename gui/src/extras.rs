@@ -40,6 +40,19 @@ pub enum XAct {
     Download,
     /// The progress panel's Cancel (the firmware search).
     Cancel,
+    // the ROM folders sheet (roms.rs): the main folder, a model, its « i », a machine's list, an entry of that list, a machine's
+    // games, the missing folders, the BIOS box and search, Save, Cancel
+    RomsRoot,
+    RomsModel(String),
+    RomsInfo,
+    RomsBrowse(String),
+    RomsFolder(usize),
+    RomsAdd(String),
+    RomsCreate,
+    RomsCopy,
+    RomsBios,
+    RomsSave,
+    RomsCancel,
     /// A click in the report's message box.
     Memo,
     // the update question's choices
@@ -121,6 +134,16 @@ impl Hits {
         let changed = found != self.hover;
         self.hover = found;
         changed
+    }
+
+    /// Take in another list's places (a scrolled part drawn apart).
+    pub fn join(&mut self, other: Hits) {
+        self.list.extend(other.list);
+    }
+
+    /// Where `act` was last drawn.
+    pub fn rect_of(&self, act: &XAct) -> Option<Rect> {
+        self.list.iter().find(|(_, found)| found == act).map(|(rect, _)| *rect)
     }
 
     /// Leave out what lies outside `area` (a scrolled page's buttons above or below its view).
