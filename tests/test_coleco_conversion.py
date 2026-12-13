@@ -259,7 +259,7 @@ class PackagingTests(unittest.TestCase):
             declined = coleco_conversion.prepare_game(work, identity, cartridge, BIOS, BIOS_SHA256, 'Test Game', 'ntsc',
                                                       lambda _message: None, presentation=dict(presentation, use_cover=False))
             self.assertNotIn('stand_in', prepared['artwork'])
-            self.assertIn(declined['artwork']['stand_in'], ('machine', 'retro_recomp'))  # "no cover" is honoured: the stand-in icon takes its place
+            self.assertIn(declined['artwork']['stand_in'], ('machine', 'cartridge'))  # "no cover" is honoured: the stand-in icon takes its place
 
     def test_a_title_with_quotes_and_accents_is_a_valid_c_string(self):
         with tempfile.TemporaryDirectory() as folder:
