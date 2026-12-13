@@ -51,6 +51,8 @@ BUSY_SEND_RETRY = 30   # seconds a waiting send waits again behind an import, ex
 # test_gui_state.InterfacePreferences checks the list against `preferences()`.
 INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_revision', 'custom_output',
                          'system_mode', 'platform', 'feedback_paths', 'rom_paths', 'send_after_batch',
+                         # The ROM folder mapping (rom_folder_map): where the ROMs are looked for.
+                         'rom_root', 'rom_model', 'rom_folder_names',
                          # Read by packing.set_compression before the batch (the window), never by a converter.
                          'compress_games',
                          'startup_update_check', 'last_update_check', 'discoveries_waiting',
@@ -66,6 +68,9 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
+                         # « Machine icons » (machine_icons.PREFERENCE): artwork.prepare_icon reads it itself, so that it is
+                         # no part of any request and changing it asks for no reconversion.
+                         'machine_icon_always',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
                          'low_priority_conversions',
                          # The compiled-code cache (object_store): read from the preferences file when a conversion starts.

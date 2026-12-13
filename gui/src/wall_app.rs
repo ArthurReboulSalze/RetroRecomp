@@ -8,7 +8,7 @@ use crate::gfx::Image;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::prompt::{Button, Field, Prompt};
-use crate::wall::{fit, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, FAVORITES,
+use crate::wall::{fit, icon_key, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
                   FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
 use crate::wall_draw::{entry_label, Tool, WHit};
 use std::collections::HashSet;
@@ -26,7 +26,13 @@ pub enum WPending {
     Facts(String),
     Pad,
     Apply(Vec<String>),
+    /// A machine's icon, for its games without a cover.
+    Icon(String),
 }
+
+/// What stands for a game whose machine has no icon: never the converter's own logo (Arthur, 13 Dec 2026).
+pub const CARTRIDGE: &str = "Retro-Recomp-cartridge.png";
+pub const ICON_SHARE: f32 = 0.86;
 
 /// A cover decoded off the window's thread, at its slot's size and the chosen size.
 pub struct Decoded {
@@ -40,6 +46,8 @@ struct Job {
     key: String,
     path: String,
     bound: (i32, i32),
+    /// The share of the slot the picture takes: a cover all of it, a machine's icon a little less.
+    share: f32,
     generation: usize,
 }
 
@@ -65,7 +73,7 @@ impl Decoder {
                         let size = (image.width as i32, image.height as i32);
                         let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
                         let scaled = |bound: (i32, i32)| -> Image {
-                            let (w, h) = fit(size, bound);
+                            let (w, h) = fit(size, ((bound.0 as f32 * job.share) as i32, (bound.1 as f32 * job.share) as i32));
                             crate::png::resize(&image, w as usize, h as usize)
                         };
                         (Some(Cover { normal: scaled(job.bound), grown: scaled(grown), bound: job.bound }),
@@ -174,7 +182,9 @@ impl App {
 
     /// The shelves read again from the collection (it changed, or the language did), the shelf shown kept.
     pub(crate) fn wall_rebuild(&mut self, keep_focus: bool) {
-        let current = if self.ui.wall.shelf_id().is_empty() { self.ui.wall.memory.console.clone() } else { self.ui.wall.shelf_id().to_string() };
+        // the shelf left last time until it could be shown: the collection may answer after the front-end's memory
+        let wall = &self.ui.wall;
+        let current = if wall.placed { wall.shelf_id().to_string() } else { wall.memory.console.clone() };
         self.build_shelves();
         let index = self.ui.wall.index_of(&current);
         self.select_shelf(index, keep_focus, false);
@@ -186,8 +196,8 @@ impl App {
         // the consoles in the order of their names, as every list of consoles the window shows
         let mut order = ui.system_order.clone();
         order.sort_by_cached_key(|id| ui.systems.get(id).map_or(id.to_lowercase(), |system| system.name.to_lowercase()));
-        let (favourites, searching) = (ui.strings.t("front_end_favorites"), ui.strings.t("front_end_search"));
-        ui.wall.build_shelves(&ui.games.list, &order, &names, &favourites, &searching);
+        let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
+        ui.wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
     }
 
     fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
@@ -209,8 +219,10 @@ impl App {
         }
         wall.shelf = index;
         let id = wall.shelves[index].id.clone();
-        let changed = id != SEARCH && id != wall.memory.console;
-        if id != SEARCH {
+        let ready = wall.loaded && ui.games.loaded;
+        wall.placed |= ready;
+        let changed = ready && id != SEARCH && id != wall.memory.console;
+        if changed {
             wall.memory.console = id.clone();
         }
         wall.selected.clear();
@@ -218,7 +230,7 @@ impl App {
         wall.focus = previous.and_then(|key| wall.games.iter().position(|&at| ui.games.list[at].key == key)).unwrap_or(0);
         wall.menu = None;
         wall.scroll = 0;
-        if changed && wall.loaded {
+        if changed {
             self.wall_request("front_end_save", obj([("console", id.into())]), WPending::Pad);
         }
         self.wall_see(self.ui.wall.focus);
@@ -769,7 +781,12 @@ impl App {
         match done.cover {
             Some(cover) => wall.covers.keep(done.key, cover),
             None => {
-                wall.covers.paths.insert(done.key, None);
+                if let Some(system) = done.key.strip_prefix(&icon_key("")) {
+                    let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
+                    wall.covers.icons.insert(system.to_string(), Some(cartridge));
+                } else {
+                    wall.covers.paths.insert(done.key, None);
+                }
             }
         }
         if wall.settle_aspect(&self.ui.games.list) {
@@ -779,6 +796,13 @@ impl App {
     }
 
     /// What must move on its own: covers to ask for and decode, the ring of recompilations, the pad's gate, the slides.
+    /// How often the front-end draws while something of it moves (the strip, a menu, the recompilations' ring).
+    pub(crate) fn wall_period(&self) -> Option<u64> {
+        let now = self.now();
+        let wall = &self.ui.wall;
+        (wall.open && wall.animated(now)).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 })
+    }
+
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
         if !self.ui.wall.open {
             return None;
@@ -839,11 +863,8 @@ impl App {
             wall.badge.1 = None;
             self.redraw();
         }
-        if self.ui.wall.animated(now) {
-            self.redraw();
-            return Some(now + Duration::from_millis(if self.ui.wall.badge.0 > 0 && !self.ui.wall.strip.moving(now) { 50 } else { 16 }));
-        }
-        None
+        // the green tick goes away by itself
+        self.ui.wall.badge.1
     }
 
     /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
@@ -853,11 +874,13 @@ impl App {
         let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
         let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
         let unknown = |key: &String| !wall.covers.paths.contains_key(key);
+        // « All machines » reads the covers of the rows that show, as they come; another shelf reads them all behind those
+        let every = wall.shelf_id() != ALL;
         if wall.asked_view.as_ref() != Some(&view) {
             let mut keys: Vec<String> = visible.clone().filter_map(|index| list.get(wall.games[index])).map(|game| game.key.clone())
                 .filter(|key| unknown(key)).collect();
             let shown: HashSet<String> = keys.iter().cloned().collect();
-            keys.extend(wall.games.iter().filter_map(|&at| list.get(at)).map(|game| game.key.clone())
+            keys.extend(wall.games.iter().filter(|_| every).filter_map(|&at| list.get(at)).map(|game| game.key.clone())
                 .filter(|key| unknown(key) && !shown.contains(key)));
             self.ui.wall.asked_view = Some(view);
             if !keys.is_empty() {
@@ -868,10 +891,21 @@ impl App {
             }
         }
         let (wall, list) = (&self.ui.wall, &self.ui.games.list);
+        // the machines whose games on screen have no cover: their icons stand in
+        let bare: HashSet<String> = visible.clone().filter_map(|index| list.get(wall.games[index]))
+            .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| game.system.clone()).collect();
+        let unasked: Vec<String> = bare.iter().filter(|system| !wall.covers.icons.contains_key(*system)).cloned().collect();
+        let icons: Vec<(String, String)> = bare.iter().filter_map(|system| wall.covers.icons.get(system).cloned().flatten().map(|path| (icon_key(system), path)))
+            .filter(|(key, _)| !wall.covers.images.contains_key(key) && !wall.covers.decoding.contains(key)).collect();
+        for system in unasked {
+            self.ui.wall.covers.icons.insert(system.clone(), None);
+            self.wall_request("wall_icon", obj([("system", system.clone().into())]), WPending::Icon(system));
+        }
+        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
         let jobs: Vec<(String, String)> = visible.filter_map(|index| list.get(wall.games[index]))
             .filter(|game| !wall.covers.images.contains_key(&game.key) && !wall.covers.decoding.contains(&game.key))
             .filter_map(|game| wall.covers.paths.get(&game.key).cloned().flatten().map(|path| (game.key.clone(), path))).collect();
-        if jobs.is_empty() {
+        if jobs.is_empty() && icons.is_empty() {
             return;
         }
         if self.wall_decoder.is_none() {
@@ -879,9 +913,10 @@ impl App {
         }
         let Some(decoder) = &self.wall_decoder else { return };
         let generation = decoder.generation.load(Ordering::Relaxed);
-        for (key, path) in jobs {
+        let jobs = jobs.into_iter().map(|job| (job, 1.0)).chain(icons.into_iter().map(|job| (job, ICON_SHARE)));
+        for ((key, path), share) in jobs {
             self.ui.wall.covers.decoding.insert(key.clone());
-            let _ = decoder.jobs.send(Job { key, path, bound, generation });
+            let _ = decoder.jobs.send(Job { key, path, bound, share, generation });
         }
     }
 
@@ -889,10 +924,18 @@ impl App {
 
     pub(crate) fn wall_answer(&mut self, pending: WPending, answer: &Json, error: Option<String>) {
         match pending {
+            // without an icon (an unknown machine, nothing cached while offline), Retro-Recomp's cartridge
+            WPending::Icon(system) => {
+                let icon = answer.get("path").opt_str().map(str::to_string);
+                let path = icon.unwrap_or_else(|| self.assets.join(CARTRIDGE).to_string_lossy().into_owned());
+                self.ui.wall.covers.icons.insert(system, Some(path));
+                self.redraw();
+            }
             WPending::Memory => {
                 let wall = &mut self.ui.wall;
                 wall.loaded = true;
-                wall.memory.console = answer.get("console").str().to_string();
+                wall.memory.console = crate::wall::FrontEnd::opening(answer.get("console").str());
+                wall.placed = false;
                 let order = answer.get("order").str();
                 wall.memory.order = if ORDERS.contains(&order) { order.to_string() } else { ORDERS[0].to_string() };
                 wall.memory.columns = answer.get("columns").obj().iter()
@@ -900,11 +943,8 @@ impl App {
                 wall.memory.played = answer.get("played").obj().iter().map(|(key, stamp)| (key.clone(), stamp.num())).collect();
                 wall.list_menu = answer.get("menu").str() == "list";
                 wall.online_cover = answer.get("online_cover").bool();
-                let console = wall.memory.console.clone();
                 if wall.open {
-                    self.build_shelves();
-                    let index = self.ui.wall.index_of(&console);
-                    self.select_shelf(index, false, false);
+                    self.wall_rebuild(false);
                 }
             }
             WPending::Menu(key) => {
@@ -1110,6 +1150,7 @@ impl App {
         match hit {
             WHit::Tool(tool) => match tool {
                 Tool::Screen => self.toggle_tv(),
+                Tool::Close => self.leave_front_end(),
                 Tool::Favorites => self.toggle_favorites(),
                 Tool::Search => {
                     if self.ui.wall.editing {
@@ -1121,7 +1162,7 @@ impl App {
                 Tool::Fewer => self.change_columns(-1),
                 Tool::More => self.change_columns(1),
                 Tool::Scan => {
-                    if !self.ui.games.working && !self.ui.converting {
+                    if !self.ui.games.working {
                         self.ui.games.working = true;
                         self.ui.games.note = Some(self.ui.tr("scanning_games"));
                         self.games_request("games_scan", obj([("folder", Json::Null)]), GPending::Started);
@@ -1200,10 +1241,19 @@ impl App {
             }
             return;
         }
+        let step = (self.ui.wall.grid.tile_h / 3).max(40);
+        self.wall_scroll_to(self.ui.wall.scroll - notches * step);
+    }
+
+    /// The wall scrolled to `to`, held within its ends before anything is drawn (a step past an end, clamped only at the next
+    /// layout, shook the covers: Arthur, 13 Dec 2026). At an end nothing changes and no cover is asked again.
+    pub(crate) fn wall_scroll_to(&mut self, to: i32) {
         let wall = &mut self.ui.wall;
-        let step = (wall.grid.tile_h / 3).max(40);
-        wall.scroll = (wall.scroll - notches * step).max(0);
-        wall.asked_view = None;
+        let to = wall_bounded(to, wall.grid.height(wall.games.len()), wall.view_h);
+        if to != wall.scroll {
+            wall.scroll = to;
+            wall.asked_view = None;
+        }
     }
 
     /// The gamepad (front_end.GridPad's events): the wall, the search's keyboard, the menu, or a dialog of the window.
@@ -1257,5 +1307,22 @@ impl App {
             "back" if !menu => self.open_search(),
             _ => {}
         }
+    }
+}
+
+/// A scroll held within a content `height` tall seen through `view_h`.
+fn wall_bounded(to: i32, height: i32, view_h: i32) -> i32 {
+    to.clamp(0, (height - view_h).max(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wall_bounded;
+
+    #[test]
+    fn a_scroll_never_passes_an_end_even_before_the_layout() {
+        assert_eq!(wall_bounded(900, 1000, 400), 600);
+        assert_eq!(wall_bounded(-40, 1000, 400), 0);
+        assert_eq!(wall_bounded(120, 300, 400), 0, "a list shorter than the view does not move");
     }
 }

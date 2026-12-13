@@ -206,6 +206,24 @@ def adapt_ei_delay_generated(project: Path) -> int:
     return changed
 
 
+_LY_WAIT_SHORTCUT = re.compile(
+    r'    if \(!ctx->single_step_mode && gbrt_fast_forward_visible_ly_wait\([^\n]*\{\n'
+    r'(?:        [^\n]*\n)*?        goto (\w+);\n    \}\n')
+
+
+def drop_ly_wait_without_target(source: str) -> str:
+    """The pinned emitter gives the "wait for a scanline" loop a shortcut that jumps to the instruction after the loop. When that instruction has no
+    label in the same generated function (another body holds it), the C does not compile ("use of undeclared label"). The shortcut is then removed:
+    the loop runs instruction by instruction, as written."""
+    def keep_or_drop(match: re.Match) -> str:
+        start = source.rfind('\n}\n', 0, match.start()) + 1
+        end = source.find('\n}\n', match.end())
+        function = source[start:end if end >= 0 else len(source)]
+        return match.group(0) if re.search(rf'^{match.group(1)}:', function, re.MULTILINE) else ''
+
+    return _LY_WAIT_SHORTCUT.sub(keep_or_drop, source)
+
+
 def adapt_differential(project: Path) -> None:
     """Keep byte-exact checks while making their common equal case fast."""
     path = project / 'runtime/src/differential.c'
@@ -462,7 +480,7 @@ static void rr_gb_feedback(GBContext *ctx) {
         source = generated.read_text(encoding='utf-8')
         source = re.sub(r'\bfunc_[A-Za-z0-9_]+\(ctx\);',
                         'return; /* next native body via outer PC dispatch */', source)
-        generated.write_text(source, encoding='utf-8')
+        generated.write_text(drop_ly_wait_without_target(source), encoding='utf-8')
 
     main = project / "game_main.c"
     source = main.read_text(encoding="utf-8")

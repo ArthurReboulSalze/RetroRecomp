@@ -23,6 +23,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -380,7 +381,8 @@ def continuation(timeline: Path, resumed: Path) -> dict:
     it continues when every column but CONTINUATION_IGNORED is equal."""
     def rows(path):
         lines = Path(path).read_text(encoding='ascii').splitlines()
-        return lines[0].split('\t'), [line.split('\t') for line in lines[1:]]
+        # A process stopped before its first flush leaves an empty file: no header, no rows, and no match.
+        return (lines[0].split('\t') if lines else []), [line.split('\t') for line in lines[1:]]
     header, later = rows(resumed)
     _, earlier_rows = rows(timeline)
     earlier = {row[0]: row for row in earlier_rows}
@@ -478,7 +480,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         with timings.phase('reference_runs'):
             expected = reference_runs(observe=True)
         if not expected['main']['nonblack_frames']:
-            raise ConversionError('Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
+            gpu = expected['main'].get('gpu')
+            raise ConversionError(f'Nintendo 64: the game showed only a black screen for {count} frames in the emulated machine. It ran on '
+                                  f'{gpu}, so the graphics card is not the cause: this game is not supported yet.' if gpu else
+                                  'Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
         variants = n64_native.read_observations([checks / f'reference-{name}' / 'observations.txt' for name, _, _ in routes])
         fresh_variants = len(variants)
         memory = game_entry(source)
@@ -568,10 +573,19 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         def table(path: Path) -> list[tuple]:
             return [tuple(line.split('\t')) for line in path.read_text(encoding='ascii').splitlines()[1:]]
 
+        resumed: dict = {}
+
         def continued():
             # The fresh process gets the cartridge save as it was when the state was taken, as a player's game keeps its file.
             shutil.copy2(checks / 'packed' / 'main' / 'at-state.saves', restart / 'saves.bin')
-            replay(fresh, restart, STATE_SETTLE, scripts['main'], extra=['--state-load-start', '--state-slot', saved, '--saves', restart / 'saves.bin'])
+            try:
+                replay(fresh, restart, STATE_SETTLE, scripts['main'], extra=['--state-load-start', '--state-slot', saved, '--saves', restart / 'saves.bin'])
+            except subprocess.TimeoutExpired:
+                raise ConversionError('Nintendo 64 F9: the game stopped answering after its quick state was loaded; existing export '
+                                      'preserved.') from None
+            nonlocal resumed
+            resumed = continuation(checks / 'packed' / 'main' / 'trace.tsv', restart / 'trace.tsv')
+            require_continuation(resumed)     # here, not after the shared check, whose message does not name what differs
             return table(checks / 'packed' / 'main' / 'trace.tsv'), table(restart / 'trace.tsv')
 
         def refused(path: Path) -> bool:
@@ -579,13 +593,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                          cwd=restart, timeout=180, capture_output=True).returncode == 4
         with timings.phase('state_checks'):
             first_frame = int(table(checks / 'packed' / 'main' / 'trace.tsv')[0][0])
-            try:
-                state_check = check_quick_states(restart, saved, machine='Nintendo 64', route='main', at=state_frame + 1 - first_frame,
-                                                 settle=STATE_SETTLE, continued=continued, refused=refused, damaged=damaged_states,
-                                                 error=ConversionError)
-            finally:
-                resumed = continuation(checks / 'packed' / 'main' / 'trace.tsv', restart / 'trace.tsv')
-        require_continuation(resumed)
+            state_check = check_quick_states(restart, saved, machine='Nintendo 64', route='main', at=state_frame + 1 - first_frame,
+                                             settle=STATE_SETTLE, continued=continued, refused=refused, damaged=damaged_states,
+                                             error=ConversionError)
         rows = []
         for (name, frames_, events), result in zip(routes, packed_results):
             done = results[name]
@@ -641,7 +651,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             'final_checks': rows, **delivered.report_fields(), 'liveness': liveness, 'scan_level': level,
             'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': resumed['matches'], 'slots': 1,
                             'compatibility': 'the exact game and build that wrote the state; refused between builds',
-                            'schema': 'RRN64QS5', 'machine': 'n64', 'rom_identity': source.sha256,
+                            'schema': 'RRN64QS6', 'machine': 'n64', 'rom_identity': source.sha256,
                             'validation': {'process': 'fresh', 'compressed_copy': delivered.kind == 'packed', 'saved_at_frame': state_frame,
                                            'continuation_frames': resumed['frames'], 'continuation_matches': resumed['matches'],
                                            'equal_frames': resumed['equal_frames'], 'differing_columns': resumed['differing_columns'],

@@ -73,6 +73,7 @@ fn preview() {
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+    ui.logo = std::fs::read(root.join("assets/Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
@@ -90,9 +91,14 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false)];
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
+             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
+             ("signed-long", 1060, 530, 1.0, false)];
     if language != "en" {
-        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "board"
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "board"
+                                          | "wall" | "wall-least" | "wall-icons"
+                                          | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
@@ -106,6 +112,8 @@ fn preview() {
             ui.queue.rows.clear();
             ui.converting = false;
         }
+        ui.log.selection = (name == "log-selected").then_some(((ui.log.dropped + 33, 12), (ui.log.dropped + 36, 30)));
+        ui.log_hidden = name == "log-folded";
         ui.overlay = None;
         ui.covers = None;
         ui.board = None;
@@ -145,6 +153,11 @@ fn preview() {
         if name.starts_with("mp-") {
             multiplayer(&mut ui, name);
         }
+        if name == "signed-bare" {
+            ui.player.frame = None;
+        } else if name == "signed-long" {
+            ui.player.name = "Commandant Pixel de la Mer Noire".into(); // 32 characters, the site's limit
+        }
         ui.wall.open = name.starts_with("wall");
         if ui.wall.open {
             front_end(&mut ui, &root, name);
@@ -178,9 +191,11 @@ fn preview() {
             let grid = wall.grid;
             let bound = (grid.cover_w, grid.cover_h);
             let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
-            for cover in ui.wall.covers.images.values_mut() {
+            for (key, cover) in ui.wall.covers.images.iter_mut() {
                 let source = cover.grown.clone();
+                let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_app::ICON_SHARE } else { 1.0 };
                 let scaled = |bound: (i32, i32)| {
+                    let bound = ((bound.0 as f32 * share) as i32, (bound.1 as f32 * share) as i32);
                     let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);
                     crate::png::resize(&source, w as usize, h as usize)
                 };
@@ -218,6 +233,23 @@ fn preview() {
                              Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
+        ui.tooltip = None;
+        if name == "roms-menu" {
+            let entries = view::system_entries(&ui);
+            let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
+            list.footer = Some((crate::icons::Icon::Folder, ui.tr("roms_open")));
+            ui.overlay = Some(Overlay::Dropdown(list));
+        } else if name.starts_with("roms") {
+            let mut sheet = crate::roms::Roms::default();
+            sheet.take(&rom_folders(name == "roms-model"));
+            if name == "roms-least" {
+                sheet.typing_for_preview("gb", "GameBoy");
+            }
+            ui.extras.panels.push(crate::extras_app::Panel::Roms(Box::new(sheet)));
+            if name == "roms" {
+                ui.tooltip = Some((ui.tr("roms_model_tip"), (330, 300)));
+            }
+        }
         if name == "picker" {
             // the window's own picker, where the system's dialog is not there: many places (drives, a NAS) in a column that scrolls
             let words = PickerWords { title: ui.tr("pick_folder"), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
@@ -240,6 +272,14 @@ fn preview() {
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        // the credits' own frames: their card over the kept window
+        if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
+            let started = Instant::now();
+            for _ in 0..10 {
+                credits.paint(&mut paint, (width, height), &ui.strings, &ui.version);
+            }
+            eprintln!("{name}: {:.1} ms a frame of the card alone", started.elapsed().as_secs_f64() * 100.0);
+        }
         let mut file = std::fs::File::create(folder.join(format!("{name}-{language}.ppm"))).unwrap();
         write!(file, "P6\n{width} {height}\n255\n").unwrap();
         let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();
@@ -261,7 +301,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());
@@ -288,6 +328,24 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         game.favorite = index % 5 == 0;
         ui.games.list.push(game);
     }
+    let machines = [("gb", "Game Boy"), ("snes", "Super Nintendo"), ("md", "Mega Drive"), ("ng", "Neo Geo"), ("psx", "PlayStation"), ("sys18", "System 18"),
+                    ("cdi", "Philips CD-i"), ("amiga", "Commodore Amiga"), ("gba", "Game Boy Advance"), ("unknown", "No icon yet")];
+    if name == "wall-icons" {
+        // one game of several machines, none with a cover; the last one's machine has no icon
+        ui.games.list.truncate(1);
+        ui.wall.covers.clear();
+        for (id, label) in machines {
+            let mut game = ui.games.list[0].clone();
+            (game.key, game.system) = (format!("/export/{id}"), id.to_string());
+            game.title = format!("{label} game");
+            ui.games.list.push(game);
+            if let Some(mut system) = ui.systems.get("sms").cloned() {
+                (system.name, system.label) = (label.into(), label.into());
+                ui.systems.insert(id.into(), system);
+                ui.system_order.push(id.into());
+            }
+        }
+    }
     let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
     let order = ui.system_order.clone();
     let wall = &mut ui.wall;
@@ -296,16 +354,31 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, "Favourites", "Search");
-    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else { "sms" });
+    wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
+    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));
     wall.pad = name != "wall";
     wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
-    let picture = std::fs::read(root.join("assets/Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
+    // sample art for the covers: a plain sunset, 0.7 wide for 1 high, as a box is
+    let picture = Some(crate::gfx::Image { width: 280, height: 400, pixels: (0..280 * 400).map(|at: u32| {
+        let (x, y) = ((at % 280) as i32, (at / 280) as i32);
+        if (x - 140).pow(2) + (y - 190).pow(2) < 70 * 70 { 0xffff_d060 } else if y > 250 { 0xff1c_2a4a } else { 0xff40_2060 + ((y as u32 / 2) << 16) }
+    }).collect() });
+    // RETRO_RECOMP_PREVIEW_ICONS: a folder of machine icons, « <id>.png »; the cartridge for the others
+    let icons = std::env::var("RETRO_RECOMP_PREVIEW_ICONS").unwrap_or_default();
+    for system in machines.iter().map(|(id, _)| *id).chain(["sms", "nes"]) {
+        let file = std::fs::read(std::path::Path::new(&icons).join(format!("{system}.png")))
+            .or_else(|_| std::fs::read(root.join("assets").join(crate::wall_app::CARTRIDGE)));
+        if let Some(image) = file.ok().and_then(|file| crate::png::decode(&file)) {
+            let key = crate::wall::icon_key(system);
+            wall.covers.paths.insert(key.clone(), Some(String::new()));
+            wall.covers.keep(key, Cover { normal: image.clone(), grown: image, bound: (-1, -1) });
+        }
+    }
     for (position, &at) in wall.games.iter().enumerate() {
         let key = ui.games.list[at].key.clone();
-        if position % 3 == 2 {
+        if position % 3 == 2 || name == "wall-icons" {
             wall.covers.paths.insert(key, None);
         } else if let Some(picture) = &picture {
             wall.covers.paths.insert(key.clone(), Some(String::new()));
@@ -332,14 +405,34 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
 }
 
+/// The ROM folders sheet's state, without a folder model or with one. RETRO_RECOMP_PREVIEW_ROMS: two answers of the converter's
+/// `rom_library` to show instead, in a JSON list.
+fn rom_folders(modelled: bool) -> Json {
+    if let Some(answers) = std::env::var("RETRO_RECOMP_PREVIEW_ROMS").ok().and_then(|path| std::fs::read_to_string(path).ok()) {
+        return Json::parse(&answers).unwrap().at(modelled as usize).clone();
+    }
+    let machines: Vec<String> = [("gb", "Game Boy"), ("gba", "Game Boy Advance"), ("md", "Mega Drive"), ("sms", "Master System"), ("nes", "NES")]
+        .iter().enumerate().map(|(index, (id, name))| {
+            let folder = if modelled || index == 1 { *id } else { "" };
+            format!(r#"{{"id":"{id}","name":"{name}","folder":"{folder}","custom":{},"exists":{}}}"#, index == 1, !folder.is_empty() && index != 4)
+        }).collect();
+    Json::parse(&format!(r#"{{"root":"D:/RetroGames","root_ok":true,"model":"{}","models":[{{"id":"batocera","label":"Batocera / Recalbox"}},
+        {{"id":"retropie","label":"RetroPie / ES-DE / EmuDeck"}},{{"id":"retrobat","label":"RetroBat"}}],"machines":[{}]}}"#,
+        if modelled { "batocera" } else { "" }, machines.join(","))).unwrap()
+}
+
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
-        "title":{"en":"Cartridge archaeologist"},"rank":12,"total":48210,"pending":3,"coins":1250,
+        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche","de":"Archäologe der Spielmodule","ru":"Археолог картриджей"},"rank":12,"total":48210,"pending":3,"coins":1250,
         "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
                  "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],
                  "pin":{"pixels":[".aa.","abba","abba",".aa."],"palette":{"a":"#f2c94c","b":"#ffffff"}}}}"##).unwrap();
     ui.player.take(&view);
+    // RETRO_RECOMP_PREVIEW_PORTRAIT and _FRAME: pictures (PNG) to show in the corner, with a hole of 0.65
+    let picture = |name: &str| std::env::var(name).ok().and_then(|path| std::fs::read(path).ok()).and_then(|file| crate::png::decode(&file));
+    ui.player.picture = picture("RETRO_RECOMP_PREVIEW_PORTRAIT");
+    ui.player.frame = picture("RETRO_RECOMP_PREVIEW_FRAME").map(|image| (image, crate::looks::Hold { hole: 0.65, fit: Some([0.66, 0.0, 0.0]) }));
 }
 
 /// A leaderboard of 30 players, the one signed in among them, out of view.

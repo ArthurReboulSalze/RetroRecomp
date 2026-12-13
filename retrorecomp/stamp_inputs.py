@@ -67,13 +67,17 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
                                # split by responsibility, and what opens the window (window.py).
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
-                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                'console_menu',
                                # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers
                                'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
                                'firmware_search',
+                               # Copies the firmware the search found into datas/bios (the player's order): no game reads it.
+                               'firmware_store',
+                               # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
+                               'rom_folder_map', 'ui_bridge_roms',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services
@@ -199,6 +203,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
+    # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
+    'recovered',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
@@ -226,6 +233,10 @@ JUDGE_MODULES = frozenset((
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
+    # Which machine a file belongs to when its extension is not enough (the playlists, the names several machines share) and the
+    # known formats nobody reads, said with their reason (13 December 2026). It answers before the machines do and decides which of
+    # them reads a file, never what a machine reads.
+    'format_routing',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
@@ -294,8 +305,9 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
         'af65a80bf47a07b64947e37f894f45dfa0030d9f21ae94e251198336e0660328'),
     'cpc': ('05f84c418630eb5f3dbaf8d1a5549efb59fc6d10aee5125e17a5d16c5123742e',
         'eb35532d9629c751628d5d6f70a8e466091eef3c301b86e364d47c1c61a403bc'),
-    'cps1': ('2c24b66e7d4105dde59628cbd7a15d0025220a2c7548f43a4d4e037dd2bf095c',
-        '61c68a8382bc38af24707b6576648507b46939f1f7cf74a8c7a669970f9e0cd0'),
+    # No CPS-1 entry since 13 December 2026: the CPS-1 catalogue gained Forgotten Worlds, Pang! 3 and the CPS Changer's Street
+    # Fighter Zero, and a receipt of 1.12.1 or before skips its set's record (freshness.GAME_KEYS_ADDED), so the listed stamps
+    # would no longer be right: CPS-1 exports of 1.12 convert again (tests/test_sliced_files.py).
     'cps2': ('70dfd5300bddd1594e9d87a8e584c1943870eb36d5793ba1fec97e2a4d24a91d',
         '37c33fc3be1d30ef4f5ab282091c652318d4ff4ef1851f58fc8bd1046e0392b8'),
     'gb': ('751b0f8d2a510af53a58ddc6794facf583e3ee637709e81e16e5844f4a32b4ea',
@@ -350,7 +362,7 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
 HOST_MODULES = frozenset((
     # Embedded artwork, box icons and Windows executable information.
     'artwork', 'cover_keyring', 'cover_references', 'cover_settings', 'cover_sources',
-    'cover_titles', 'metadata', 'languages',
+    'cover_titles', 'machine_icons', 'metadata', 'languages',
     # Placing the finished EXE beside the others, and the identity trailer appended to it (its bytes are part of the
     # published file: a change of its layout or SCHEMA rebuilds every export).
     'publishing', 'windows', 'export_identity',
@@ -403,6 +415,7 @@ HOST_NATIVE_PREFIXES = ('hostkit/words/',)
 # distribution, is embedded in no game since 1.7.3 (each game embeds the notices of its own components, notices.py).
 HOST_FILES = frozenset()
 HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.ico',
+                 'assets/Retro-Recomp-cartridge-256.png', 'assets/Retro-Recomp-cartridge.ico',
                  'assets/tag-shooting.png')
 
 
@@ -504,6 +517,8 @@ def _resolve(entries: dict) -> dict:
 INPUTS = _resolve({
     # (No licence file is listed below: the notices a game embeds come from the profiles, see _resolve.)
     ALL: (
+        'assets/Retro-Recomp-cartridge-256.png',
+        'assets/Retro-Recomp-cartridge.ico',
         'assets/Retro-Recomp-icon-128.png',
         'assets/Retro-Recomp-icon-16.png',
         'assets/Retro-Recomp-icon-20.png',
@@ -578,6 +593,7 @@ INPUTS = _resolve({
         'retrorecomp.knowledge',
         'retrorecomp.languages',
         'retrorecomp.library',
+        'retrorecomp.machine_icons',
         'retrorecomp.metadata',
         'retrorecomp.notices',
         'retrorecomp.packing',
@@ -1029,6 +1045,7 @@ INPUTS = _resolve({
         'retrorecomp.zxs_snapshot',
         'retrorecomp.zxs_starts',
         'retrorecomp.zxs_tape',
+        'retrorecomp.zxs_tzx',
     ),
     # The SG-1000 (experimental, developer only): its converter modules, the cartridge reader and the conversion, the machine (our own
     # C), the glue of the banked Z80 chain, the player (stage 3: the game's main and its quick states) and the native and reference
@@ -1318,6 +1335,7 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_eeprom.c',
         'native/sys32_machine/sys32_extra.c',
         'native/sys32_machine/sys32_extra.h',
+        'native/sys32_machine/sys32_gun_save.c',
         'native/sys32_machine/sys32_native.cpp',
         'native/sys32_machine/sys32_native.h',
         'native/sys32_machine/sys32_sched.c',
@@ -1580,7 +1598,7 @@ INPUTS = _resolve({
         'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
-    # backup memory, our copies of eight engine files and the build module. One machine, two kinds of media: no second copy.
+    # backup memory, our copies of nine engine files and the build module. One machine, two kinds of media: no second copy.
     ('pce', 'pcecd'): (
         'retrorecomp.pce_knowledge',
         'retrorecomp.systems.pc_engine',
@@ -1592,6 +1610,7 @@ INPUTS = _resolve({
         'native/pce_backup.h',
         'native/pce_engine/adpcm.cpp',
         'native/pce_engine/block.cpp',
+        'native/pce_engine/cdda.cpp',
         'native/pce_engine/pcm.cpp',
         'native/pce_engine/raster.cpp',
         'native/pce_engine/runtime.cpp',

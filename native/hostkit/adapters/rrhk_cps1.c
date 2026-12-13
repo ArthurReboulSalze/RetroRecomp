@@ -150,7 +150,7 @@ static const RrhkPage dip_page = {"DIP switches", dip_available, dip_draw, dip_k
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
     /* a spinner or paddle game says how its control turns in the place of the button row (the page has no spare line) */
-    rrhk_menu_line(ctx, y, cps1_dial_kind() == CPS1_DIAL_SPINNER ?
+    rrhk_menu_line(ctx, y, cps1_dial_kind() == CPS1_DIAL_SPINNER || cps1_dial_kind() == CPS1_DIAL_UPD4701 ?
                    rrhk_tr("Arrows; S: fire; mouse or D/F: spinner", "Fleches ; S : tir ; souris ou D/F : molette") :
                    cps1_dial_kind() == CPS1_DIAL_PADDLE ?
                    rrhk_tr("Arrows; S: fire; mouse: paddle", "Fleches ; S : tir ; souris : paddle") :

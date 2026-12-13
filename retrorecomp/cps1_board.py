@@ -106,6 +106,27 @@ def board_kind(board: Path) -> str:
     return 'cps1'
 
 
+def pang3_decrypt(program: bytes) -> bytes:
+    """Pang! 3's program from 0x80000 to 0xfffff is scrambled by a PLD on the board (MAME's init_pang3): only the low byte of each
+    68000 word (the odd address of our big-endian image)."""
+    table = bytearray(256)
+    for value in range(256):
+        out = 0
+        for bit, flip in ((0x01, 0x04), (0x02, 0x21), (0x04, 0x01), (0x10, 0x40), (0x20, 0x06), (0x40, 0x08)):
+            if value & bit:
+                out ^= flip
+        if not value & 0x08:
+            out ^= 0x50
+        if not value & 0x80:
+            out ^= 0x88
+        table[value] = out
+    out_program = bytearray(program)
+    if len(out_program) < 0x100000:
+        raise ValueError('The Pang! 3 program ROM is shorter than 1 MiB.')
+    out_program[0x80001:0x100000:2] = out_program[0x80001:0x100000:2].translate(bytes(table))
+    return bytes(out_program)
+
+
 def descriptor(game: dict) -> str:
     """Plain key/value text read by the C runtime (no JSON parser there)."""
     data = cps1_catalogue.catalogue()
@@ -114,7 +135,7 @@ def descriptor(game: dict) -> str:
     cps2 = game['machine'] == 'cps2'          # the CPS-2 board: a 16 MHz 68000 with encrypted opcodes, the object chip and a QSound chip
     # The CPS-2's 68000 is a 16 MHz part; MAME runs it at 16 MHz x 0.7375 = 11.8 MHz for the waitstates it does not emulate, and so does
     # this board (the working model of docs/CPS2.md: hardware fidelity of the speed is not validated).
-    clock = 11800000 if cps2 else 12000000 if game['machine'] == 'cps1_12MHz' or qsound else 10000000
+    clock = 11800000 if cps2 else 12000000 if game['machine'] in ('cps1_12MHz', 'pang3') or qsound else 10000000
     lines = ['cps1-board 1', 'set ' + game['set'], f'cpu_clock {clock}',
              f'id {board["id_address"]} {board["id_value"]}',
              'mult {} {} {} {}'.format(board['mult_factor1'], board['mult_factor2'],
@@ -126,6 +147,10 @@ def descriptor(game: dict) -> str:
              'bank_sizes ' + ' '.join(map(str, mapper['bank_sizes'])),
              'ports ' + ' '.join(map(str, game.get('ports', (0, 0, 0)))), f'kludge {game.get("kludge", 0)}',
              f'rotation {game["rotation"]}']
+    if game['machine'] == 'forgottn':
+        lines.append('dial upd4701')            # Forgotten Worlds' two rotary dials (MAME's forgottn)
+    if game['machine'] == 'pang3':
+        lines.append('eeprom 93c46')            # the one CPS-1 board with a serial EEPROM, at 0x80017a (MAME's pang3)
     if qsound:
         lines += ['machine qsound', 'z80_clock 8000000']
     elif cps2:
@@ -153,6 +178,8 @@ def write_board(directory: Path, game_set, game: dict | None = None, dsp_rom: by
         # decrypted image, everything else through the stored one (retrorecomp/cps2_crypt.py). The key is the player's own file.
         from . import cps2_catalogue, cps2_crypt
         regions['maincpu-op'] = cps2_crypt.decrypt(bytes(regions['maincpu']), files[cps2_catalogue.key_file(game)['name']])
+    if game['init'] == 'init_pang3':
+        regions['maincpu'] = pang3_decrypt(bytes(regions['maincpu']))
     keys = cps1_kabuki.keys_for(game)
     if keys:
         # A Kabuki sound CPU sees its ROM twice: instruction fetches through the opcode image, everything else through

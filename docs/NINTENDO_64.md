@@ -18,7 +18,7 @@ fidelity. See [ARCHITECTURE.md](ARCHITECTURE.md#machines-that-run-on-an-emulator
 
 | Converted | Not yet |
 | --- | --- |
-| Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
+| Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image; or a ZIP holding exactly one, unpacked into the data folder), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
 | The Expansion Pak (8 MiB) always present; in each pad a memory pak (the default), a Rumble Pak or nothing, chosen in the game (F2) and kept per game | The Transfer Pak in a pad |
 | Four pads with the analog stick, the C buttons on the right stick, rumble; quick states (F8/F9); the cartridge's saves and the memory paks kept in the game's data folder | A played-through game |
 | Windows with a graphics card that has Vulkan 1.1; Linux, witnessed headless (two games converted on a Debian 13 PC, section 6) | A game played on Linux; integrated graphics (unverified: one machine measured, section 6) |
@@ -245,7 +245,10 @@ Mario Kart 64 included, were measured before that correction.
 in CPU, RDRAM or picture is refused. On the three games (8 November 2026, Windows, 400 frames from frame 3,000): CPU, RDRAM and picture continue on every frame. The sound does not: its samples
 differ on all 400 frames, their number per frame on 35 to 115 of them, by under 0.05 % in total (the core's state leaves out the audio resampler). Whether that can be heard has not been judged.
 
-**What the quick state holds since 1.7.6 (format `RRN64QS5`).** A checksum covers every byte of a state and its size must be exact: a damaged
+**What the quick state holds since 1.7.6 (format `RRN64QS6` since 1.15.0, which adds the picture on screen).** A game that draws fewer pictures
+than the display shows repeats them, and a process that has just loaded a state has none to repeat: the state keeps the picture on screen, so
+the first frame after F9 is the one the game was showing. Without it Blast Corps, Banjo-Kazooie and Donkey Kong 64 (all PAL) were refused for
+a difference in that one frame, the memory and the CPU being equal. A checksum covers every byte of a state and its size must be exact: a damaged
 state (16 kinds checked by every conversion: cut, longer, empty, each header field and bytes of the body changed, another file) is refused
 before the machine is touched, the program ends with exit status 4 and leaves the file as it was, and a missing state creates nothing. Beside the core's own state and the renderer's memory, the state keeps what the core and its plugins leave out
 or rebuild otherwise, each found by comparing a fresh process resumed from a state with the unbroken run (and, for GoldenEye, with a reload in the same process, which stayed equal), byte for

@@ -73,19 +73,98 @@ def parse_header(big: bytes) -> N64Header:
                      crc1=word(0x10), crc2=word(0x14))
 
 
+def _plausible(head: bytes, size: int) -> bool:
+    order = byte_order(head)
+    if order is None or not MIN_BYTES <= size <= MAX_BYTES or size % 4:
+        return False
+    header = parse_header(to_big_endian(head, order))
+    return (header.entry_point >> 24) in (0x80, 0xA0)
+
+
 def recognise(path: Path) -> bool:
-    """True when `path` holds an N64 cartridge image (any byte order, a plausible size and boot entry point)."""
+    """True when `path` holds an N64 cartridge image (any byte order, a plausible size and boot entry point), or is a ZIP that
+    holds exactly one such image (read from the ZIP's directory and the first bytes of the member: nothing is unpacked)."""
+    if Path(path).suffix.casefold() == '.zip':
+        return zipped_image(path) is not None
     try:
         size = Path(path).stat().st_size
         with open(path, 'rb') as stream:
             head = stream.read(0x40)
     except OSError:
         return False
-    order = byte_order(head)
-    if order is None or not MIN_BYTES <= size <= MAX_BYTES or size % 4:
-        return False
-    header = parse_header(to_big_endian(head, order))
-    return (header.entry_point >> 24) in (0x80, 0xA0)
+    return _plausible(head, size)
+
+
+# A cartridge the player keeps zipped (the No-Intro and Redump sets are): one ZIP holding one image. It is unpacked into the data
+# folder (never beside the player's file) and read from there, as a disc is (disc_zip): the same bytes, the same identity, so a zipped
+# cartridge and the same one unzipped are one game.
+CACHE_FOLDER = 'unzipped-cartridges'
+CACHE_KEEP = 16               # unpacked cartridges kept; older ones go, never one used in the last six hours
+CACHE_AGE_SECONDS = 6 * 3600
+
+
+def zipped_image(path):
+    """The member of a ZIP that is the one N64 image it holds, or None: not a ZIP, a damaged or encrypted one, no image or several."""
+    from zipfile import BadZipFile, ZipFile
+    try:
+        with ZipFile(path) as archive:
+            members = [entry for entry in archive.infolist()
+                       if not entry.is_dir() and Path(entry.filename).suffix.casefold() in EXTENSIONS]
+            if len(members) != 1 or members[0].flag_bits & 1 or members[0].file_size > MAX_BYTES:
+                return None
+            with archive.open(members[0]) as source:
+                head = source.read(0x40)
+            return members[0].filename if _plausible(head, members[0].file_size) else None
+    except (BadZipFile, OSError, RuntimeError, ValueError, NotImplementedError):
+        return None
+
+
+def _trim(root: Path) -> None:
+    import shutil
+    import time
+    try:
+        folders = sorted((entry for entry in root.iterdir() if entry.is_dir()), key=lambda entry: entry.stat().st_mtime, reverse=True)
+        for entry in folders[CACHE_KEEP:]:
+            if time.time() - entry.stat().st_mtime > CACHE_AGE_SECONDS:
+                shutil.rmtree(entry, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def unpacked(path) -> Path:
+    """The file an N64 reader opens for `path`: the file itself, or the image of a ZIP unpacked into `datas/unzipped-cartridges/<key>/`
+    (reused while the ZIP is unchanged: its path, size and modification time are the key). Raises ConversionError for a ZIP that
+    holds no single N64 image."""
+    import os
+    import zipfile
+    path = Path(path)
+    if path.suffix.casefold() != '.zip':
+        return path
+    member = zipped_image(path)
+    if member is None:
+        raise ConversionError(f'{path.name} does not hold exactly one Nintendo 64 cartridge image.')
+    info = path.stat()
+    key = hashlib.sha256(f'{os.path.normcase(str(path.resolve()))}|{info.st_size}|{info.st_mtime_ns}'.encode()).hexdigest()[:20]
+    from .paths import data_directory
+    root = data_directory() / CACHE_FOLDER
+    target = root / key / Path(member).name
+    if target.is_file() and target.stat().st_size == zipfile.ZipFile(path).getinfo(member).file_size:
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + f'.{os.getpid()}.tmp')
+    try:
+        with zipfile.ZipFile(path) as archive, archive.open(member) as source, open(temporary, 'wb') as written:
+            while block := source.read(1 << 20):
+                written.write(block)
+        os.replace(temporary, target)
+    except (OSError, zipfile.BadZipFile, RuntimeError) as error:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise ConversionError(f'Cannot unpack the cartridge of {path.name}: {error}') from None
+    _trim(root)
+    return target
 
 
 @dataclass(frozen=True)
@@ -123,7 +202,7 @@ class N64Rom:
 
 
 def read_input(path) -> N64Rom:
-    path = Path(path)
+    path = unpacked(path)
     try:
         raw = path.read_bytes()
     except OSError as exc:

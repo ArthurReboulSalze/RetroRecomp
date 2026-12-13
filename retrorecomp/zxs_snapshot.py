@@ -1,6 +1,7 @@
-"""ZX Spectrum snapshots as the converter reads them (docs/ZX_SPECTRUM.md): `.z80` (versions 1, 2 and 3) and `.sna`
-(48K and 128K), from a file or from a ZIP holding exactly one. MIT, our own code, written from the public format
-descriptions (the World of Spectrum `.z80` reference and the `.sna` layout); libspectrum and Fuse (GPL) were not used.
+"""ZX Spectrum snapshots as the converter reads them (docs/ZX_SPECTRUM.md): `.z80` (versions 1, 2 and 3), `.sna` (48K and
+128K) and `.szx` (Spectaculator's ZX-State), from a file or from a ZIP holding exactly one. MIT, our own code, written from
+the public format descriptions (the World of Spectrum `.z80` reference, the `.sna` layout and Spectaculator's ZX-State
+documentation); no GPL code was used.
 
 A snapshot is the machine's RAM and registers at one moment, saved after the game had loaded: no tape loader runs here.
 It holds no ROM (the converter adds the Spectrum ROM, retrorecomp/zxs_roms.py). The reader refuses, with a sentence, what
@@ -16,13 +17,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import hashlib
+import re
 from pathlib import Path
 
-EXTENSIONS = ('.z80', '.sna')
+EXTENSIONS = ('.z80', '.sna', '.szx')
+# Disk images of the Spectrum's interfaces: recognised to be refused with a sentence (a +3 disk is a `.dsk`, shared with the CPC:
+# is_plus3_disk).
+DISK_EXTENSIONS = ('.trd', '.scl')
 PAGE = 0x4000
 # The largest snapshot read: a 128K `.z80` stored uncompressed is 8 pages of 16 KiB plus 3 bytes each and an 87-byte
 # header; a 128K `.sna` with a duplicated bank is 147,487 bytes. 192 KiB covers both with room for odd headers.
 MAX_BYTES = 0x30000
+# A `.szx` may carry the tape it was loaded from beside the memory.
+SZX_MAX_BYTES = 0x100000
 SNA48_BYTES = 27 + 3 * PAGE                 # 49,179
 SNA128_BYTES = (SNA48_BYTES + 4 + 5 * PAGE, SNA48_BYTES + 4 + 6 * PAGE)   # 131,103 and 147,487
 
@@ -74,6 +81,31 @@ class Snapshot:
         return {'path': str(self.path), 'member': self.member, 'bytes': self.size, 'sha256': self.sha256,
                 'format': self.format, 'version': self.version, 'model': self.model, 'hardware': self.hardware,
                 'joystick': self.joystick, 'banks': sorted(self.banks)}
+
+
+class Refused(ValueError):
+    """A file the converter recognises as the Spectrum's and does not convert: `str()` is the English sentence, `refusal` the
+    interface string the window shows on the file's row (retrorecomp/i18n.py, eight languages)."""
+
+    def __init__(self, refusal: str, message: str):
+        super().__init__(message)
+        self.refusal = refusal
+
+
+def limit_of(suffix: str) -> int:
+    return SZX_MAX_BYTES if suffix == '.szx' else MAX_BYTES
+
+
+def is_plus3_disk(data: bytes) -> bool:
+    """True for a `.dsk` in the +3's layout (also the Amstrad PCW's): track 0 holds nine 512-byte sectors numbered 1 to 9, where
+    the CPC's formats number them C1h..C9h or 41h..49h, or hold eight. The shared identification of `.dsk` asks this."""
+    if len(data) < 0x200 or not data.startswith((b'MV - CPC', b'EXTENDED')) or data[0x100:0x10A] != b'Track-Info':
+        return False
+    count = data[0x115]
+    if count != 9:
+        return False
+    sectors = [data[0x118 + 8 * i:0x120 + 8 * i] for i in range(count)]
+    return sorted(s[2] for s in sectors if len(s) == 8) == list(range(1, 10)) and all(s[3] == 2 for s in sectors)
 
 
 def _word(data: bytes, at: int) -> int:
@@ -143,10 +175,9 @@ def _z80(data: bytes, name: str) -> dict:
     elif model == '128k' and modified:
         hardware = '+2'                                   # the modified-hardware bit turns a 128K into a +2
     if model is None:
-        raise ValueError(f'{name}: a snapshot of the {hardware}, a machine the converter does not convert yet '
-                         '(16K, 48K, 128K and +2 only).')
+        raise _machine(name, hardware)
     if 'Interface 1' in hardware and header[36] == 0xFF:
-        raise ValueError(f'{name}: saved with the Interface 1 ROM paged in, which the converter does not model.')
+        raise _paged(name, 'the Interface 1 ROM')
     if model == '128k':
         found['port_7ffd'] = header[35]
     if header[37] & 0x04 or model == '128k':
@@ -173,8 +204,7 @@ def _z80(data: bytes, name: str) -> dict:
         at += stored
         memory = block if length == 0xFFFF else _rle(block, PAGE, False, name)
         if page < 3:
-            raise ValueError(f'{name}: the snapshot carries a ROM page of its own (page {page}); '
-                             'the converter runs the original Spectrum ROM only.')
+            raise _paged(name, f'a ROM page of its own (page {page})')
         if model == '128k':
             bank = page - 3 if page <= 10 else None
         else:
@@ -222,7 +252,7 @@ def _sna(data: bytes, name: str) -> dict:
     regs['pc'] = _word(tail, 0)
     port = tail[2]
     if tail[3]:
-        raise ValueError(f'{name}: saved with the TR-DOS ROM paged in, which the converter does not model.')
+        raise _paged(name, 'the TR-DOS ROM')
     paged = port & 7
     banks = {5: ram[:PAGE], 2: ram[PAGE:2 * PAGE], paged: ram[2 * PAGE:]}
     rest = [bank for bank in range(8) if bank not in (5, 2, paged)]
@@ -234,6 +264,125 @@ def _sna(data: bytes, name: str) -> dict:
     return found
 
 
+def _machine(name: str, hardware: str) -> Refused:
+    return Refused('zxs_refused_machine', f'{name}: a snapshot of the {hardware}, a machine the converter does not convert yet '
+                                          '(16K, 48K, 128K and +2 only).')
+
+
+def _paged(name: str, what: str) -> Refused:
+    return Refused('zxs_refused_paged', f'{name}: saved with {what} in use, which the converter does not model (it runs the '
+                                        'original Spectrum ROM only).')
+
+
+# `.szx` (ZX-State 1.x, spectaculator.com/docs/zx-state): machine ids, and the joystick of the JOY or KEYB block as the converter
+# names it (Sinclair 1 is the keys 6-0, Sinclair 2 the keys 1-5; the others have no pad of their own here).
+_SZX_MACHINES = {0: ('16k', '16K'), 1: ('48k', '48K'), 2: ('128k', '128K'), 3: ('128k', '+2'), 4: (None, '+2A'), 5: (None, '+3'),
+                 6: (None, '+3e'), 7: (None, 'Pentagon 128'), 8: (None, 'TC2048'), 9: (None, 'TC2068'), 10: (None, 'Scorpion 256'),
+                 11: (None, 'Spectrum SE'), 12: (None, 'TS2068'), 13: (None, 'Pentagon 512'), 14: (None, 'Pentagon 1024'),
+                 15: (None, 'NTSC 48K'), 16: (None, '128Ke')}
+_SZX_JOYSTICKS = {0: 'kempston', 2: 'cursor', 3: 'sinclair-right', 4: 'sinclair-left'}
+
+
+def _damaged(name: str, what: str) -> Refused:
+    return Refused('zxs_refused_damaged', f'{name}: {what}.')
+
+
+def _szx_blocks(data: bytes, name: str):
+    at = 8
+    while at < len(data):
+        if at + 8 > len(data):
+            raise _damaged(name, 'the .szx ends inside a block header')
+        size = int.from_bytes(data[at + 4:at + 8], 'little')
+        if at + 8 + size > len(data):
+            raise _damaged(name, 'the .szx ends inside a block')
+        yield data[at:at + 4], data[at + 8:at + 8 + size]
+        at += 8 + size
+
+
+def _szx_page(body: bytes, name: str) -> tuple[int, bytes]:
+    import zlib
+    if len(body) < 3:
+        raise _damaged(name, 'a memory block of the .szx is cut')
+    page, memory = body[2], body[3:]
+    if _word(body, 0) & 1:
+        stream = zlib.decompressobj()
+        try:
+            memory = stream.decompress(memory, PAGE + 1)
+        except zlib.error:
+            raise _damaged(name, 'a compressed memory block of the .szx does not decode') from None
+        if not stream.eof:
+            raise _damaged(name, 'a compressed memory block of the .szx is cut or too long')
+    if len(memory) != PAGE:
+        raise _damaged(name, f'a memory block of the .szx holds {len(memory)} bytes, not {PAGE}')
+    return page, memory
+
+
+def _szx(data: bytes, name: str) -> dict:
+    if len(data) < 8 or data[:4] != b'ZXST' or data[4] != 1:
+        raise _damaged(name, 'not a ZX-State (.szx) snapshot of version 1')
+    model, hardware = _SZX_MACHINES.get(data[6], (None, f'machine {data[6]}'))
+    if model is None:
+        raise _machine(name, hardware)
+    z80 = spcr = ay = None
+    banks: dict[int, bytes] = {}
+    joystick = keyboard_joystick = None
+    swapped = False                                       # libspectrum 0.5.0 and older wrote A before F
+    for block, body in _szx_blocks(data, name):
+        if block == b'CRTR':
+            found = re.search(rb'libspectrum: (\d+)\.(\d+)\.(\d+)', body[36:])
+            if found:
+                version = tuple(int(part) for part in found.groups())
+                swapped = version <= (0, 5, 0)
+        elif block == b'Z80R':
+            if len(body) < 37:
+                raise _damaged(name, 'the processor block of the .szx is cut')
+            z80 = body
+        elif block == b'SPCR' and len(body) >= 8:
+            spcr = body
+        elif block == b'RAMP':
+            page, memory = _szx_page(body, name)
+            if page in banks:
+                raise _damaged(name, f'memory page {page} is stored twice')
+            banks[page] = memory
+        elif block == b'AY\0\0' and len(body) >= 18:
+            ay = body
+        elif block == b'JOY\0' and len(body) >= 6:
+            joystick = _SZX_JOYSTICKS.get(body[4])
+        elif block == b'KEYB' and len(body) >= 5:
+            keyboard_joystick = _SZX_JOYSTICKS.get(body[4])
+        elif block == b'ROM\0':
+            raise _paged(name, 'a ROM of its own')
+        elif block == b'IF2R':
+            raise _paged(name, 'an Interface 2 cartridge')
+        elif block == b'IF1\0' and len(body) >= 2 and _word(body, 0) & 4:
+            raise _paged(name, 'the Interface 1 ROM')
+        elif block == b'B128' and len(body) >= 4 and int.from_bytes(body[:4], 'little') & 4:
+            raise _paged(name, 'the Beta disk ROM')
+    if z80 is None:
+        raise _damaged(name, 'the .szx holds no processor block')
+    if model == '128k' and spcr is None:
+        raise _damaged(name, 'the .szx of a 128K holds no memory paging block')
+    needed = {'16k': {5}, '48k': {5, 2, 0}, '128k': set(range(8))}[model]
+    if set(banks) != needed:
+        raise _damaged(name, f'the .szx holds the memory pages {sorted(banks)}; the {hardware} has {sorted(needed)}')
+
+    def pair(at: int) -> int:
+        return (z80[at] << 8 | z80[at + 1]) if swapped else _word(z80, at)
+    regs = {'af': pair(0), 'bc': _word(z80, 2), 'de': _word(z80, 4), 'hl': _word(z80, 6), 'af_': pair(8), 'bc_': _word(z80, 10),
+            'de_': _word(z80, 12), 'hl_': _word(z80, 14), 'ix': _word(z80, 16), 'iy': _word(z80, 18), 'sp': _word(z80, 20),
+            'pc': _word(z80, 22), 'i': z80[24], 'r': z80[25], 'iff1': int(bool(z80[26])), 'iff2': int(bool(z80[27])),
+            'im': z80[28]}
+    if regs['im'] > 2:
+        raise _damaged(name, f'interrupt mode {regs["im"]} is not a Z80 mode')
+    cycles = int.from_bytes(z80[29:33], 'little')
+    frame = 70908 if model == '128k' else 69888
+    return {'registers': regs, 'border': spcr[0] & 7 if spcr else 7, 'joystick': joystick or keyboard_joystick,
+            'port_7ffd': spcr[1] if model == '128k' else None,
+            'ay_select': ay[1] & 0x0F if ay and model == '128k' else None,
+            'ay_registers': tuple(ay[2:18]) if ay and model == '128k' else None,
+            'tstates': cycles if cycles < frame else None, 'version': 1, 'model': model, 'hardware': hardware, 'banks': banks}
+
+
 def _from_zip(path: Path) -> tuple[bytes, str, str]:
     import zipfile
     import zlib
@@ -241,8 +390,8 @@ def _from_zip(path: Path) -> tuple[bytes, str, str]:
         with zipfile.ZipFile(path) as bundle:
             names = [n for n in bundle.namelist() if not n.endswith('/') and Path(n).suffix.casefold() in EXTENSIONS]
             if len(names) != 1:
-                raise ValueError(f'{path.name}: the ZIP must hold exactly one ZX Spectrum snapshot (.z80 or .sna).')
-            if bundle.getinfo(names[0]).file_size > MAX_BYTES:
+                raise ValueError(f'{path.name}: the ZIP must hold exactly one ZX Spectrum snapshot (.z80, .sna or .szx).')
+            if bundle.getinfo(names[0]).file_size > limit_of(Path(names[0]).suffix.casefold()):
                 raise ValueError(f'{path.name}: larger than any ZX Spectrum snapshot the converter reads.')
             return bundle.read(names[0]), names[0], Path(names[0]).suffix.casefold()
     except (zipfile.BadZipFile, RuntimeError, zlib.error, EOFError) as error:
@@ -250,7 +399,7 @@ def _from_zip(path: Path) -> tuple[bytes, str, str]:
 
 
 def zip_holds_snapshot(path: Path) -> bool:
-    """True when a ZIP holds exactly one .z80 or .sna (its names only: a ZIP of another machine is never read)."""
+    """True when a ZIP holds exactly one .z80, .sna or .szx (its names only: a ZIP of another machine is never read)."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as bundle:
@@ -259,23 +408,44 @@ def zip_holds_snapshot(path: Path) -> bool:
         return False
 
 
+def zip_holds_disk(path: Path) -> bool:
+    """True when a ZIP holds one or more Spectrum disk images and nothing the converter reads (names only)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            names = [n for n in bundle.namelist() if not n.endswith('/')]
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return (any(Path(n).suffix.casefold() in DISK_EXTENSIONS for n in names)
+            and not any(Path(n).suffix.casefold() in EXTENSIONS + ('.tap', '.tzx') for n in names))
+
+
+def disk_refusal(path) -> Refused:
+    return Refused('zxs_refused_disk', f'{Path(path).name}: a Spectrum disk image; disks are not converted yet '
+                                       '(snapshots and tapes only).')
+
+
 def parse(data: bytes, suffix: str, name: str = 'snapshot') -> dict:
     """The fields of a snapshot from its bytes (`suffix`: '.z80' or '.sna'), or ValueError with a sentence."""
     if suffix == '.z80':
         return _z80(data, name)
     if suffix == '.sna':
         return _sna(data, name)
-    raise ValueError(f'{name}: not a ZX Spectrum snapshot (.z80 or .sna).')
+    if suffix == '.szx':
+        return _szx(data, name)
+    raise ValueError(f'{name}: not a ZX Spectrum snapshot (.z80, .sna or .szx).')
 
 
 def read_snapshot(path) -> Snapshot:
-    """The snapshot at `path` (.z80, .sna, or a ZIP holding one), refused with a sentence when it is none."""
+    """The snapshot at `path` (.z80, .sna, .szx, or a ZIP holding one), refused with a sentence when it is none."""
     path = Path(path)
     suffix = path.suffix.casefold()
+    if suffix in DISK_EXTENSIONS or suffix == '.zip' and zip_holds_disk(path):
+        raise disk_refusal(path)
     if suffix == '.zip':
         data, member, suffix = _from_zip(path)
     else:
-        if path.stat().st_size > MAX_BYTES:
+        if path.stat().st_size > limit_of(suffix):
             raise ValueError(f'{path.name}: larger than any ZX Spectrum snapshot the converter reads.')
         data, member = path.read_bytes(), ''
     found = parse(data, suffix, path.name)

@@ -148,6 +148,23 @@ class PortraitFields(unittest.TestCase):
         self.assertEqual(found[1].name, 'board-portrait-g-0badf00d.png')
 
 
+class FrameFit(unittest.TestCase):
+    def test_a_frame_is_placed_by_its_fit_kept_within_the_disc(self):
+        from retrorecomp.board_data import frame_fit
+        self.assertEqual(frame_fit({'hole': 0.7}), {'hole': 0.7})
+        self.assertEqual(frame_fit({'hole': 0.7, 'fit': [0.68, 0.01, -0.02], 'disc': 0.66}), {'hole': 0.7, 'fit': [0.66, 0.01, -0.02]})
+        for bad in ([0.1, 0, 0], [0.6, 0.9, 0], [0.6, 0], 'x', [True, 0, 0]):
+            self.assertEqual(frame_fit({'hole': 0.7, 'fit': bad}), {'hole': 0.7}, bad)
+
+    def test_a_shift_comes_from_the_shop_portrait_the_address_names(self):
+        from retrorecomp.board_data import portrait_shift
+        catalog = {'cat': {'slot': 'portrait', 'data': {'shift': [0.05, -0.1]}}, 'far': {'data': {'shift': [0.4, 0]}}}
+        self.assertEqual(portrait_shift(catalog, '/avatars/p-cat.webp'), [0.05, -0.1])
+        self.assertEqual(portrait_shift(catalog, '/avatars/p-cat.webp?v=3'), [0.05, -0.1])
+        for url in ('/avatars/p-far.webp', '/avatars/p-none.webp', '/avatars/own-cat.webp', None):
+            self.assertIsNone(portrait_shift(catalog, url), url)
+
+
 class SimpleEvent:
     def __init__(self, widget):
         self.widget = widget

@@ -12,6 +12,33 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
+
+Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter
+now reads the machines the IPF itself names (its INFO record): a disk set whose images all name other machines and never the ST is refused, the
+row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
+no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
+
+## CPS-1: Forgotten Worlds, Pang! 3 and the CPS Changer (next release)
+
+Three reports of 13 December 2026: the sets excluded for the rotary dial, the serial EEPROM and the CPS Changer now convert, in the
+experimental tier ([CPS1.md](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer)). `native/cps1_machine.*` and `cps1_host.c` move the
+**CPS-1 and CPS-2 game stamps** (they share the board code). The catalogue gained sets, so CPS-1 leaves `LEGACY_GAME_STAMPS`:
+**CPS-1 exports of 1.12 convert again** (CPS-2 and the other machines keep their quick upgrade). Quick states of CPS-1 games are unchanged
+except on the new boards, which had none.
+
+## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
+
+- **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
+  last one. Our drive stopped the run (« invalid BCD CD directory track », « CD audio track is outside attached TOC »). It now answers
+  as Mednafen's drive does (engine patch 14). An export that already works is unchanged.
+- **A HuCard that stopped on « Observation profiles require complete lossless inputs »** (Youkai Douchuuki) converts: a few
+  instructions ran from memory the capture cannot read and the history tool refused the whole capture. They stay interpreted and
+  counted.
+- **The five SuperGrafx-only games** (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are refused when
+  added, with the reason, instead of failing after a conversion with « no picture was produced ».
+- **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
+
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
@@ -179,6 +206,57 @@ The white or black screen a gun game draws at each shot is no longer shown: the 
 « Shot flash: Shown » on the gun page brings it back. « Shape » is named « Crosshair: Cross / Dot / Hidden ». `rrhk_flash.inc` (new), `rrhk_video.c`,
 `rrhk_pointer.c`, `hostkit.h`, the game strings: **host stamps of every machine with the kit**.
 
+## Reconvert or update a game without its original (next release)
+
+When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
+exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
+unpacked on a scratch copy with the bundled UPX, and the bytes are read from the program. They are used only when they are proved
+to be the game's, live in a scratch folder for the time of that conversion, and the log says where they came from; the game keeps
+naming the player's own file as its source, and keeps its identity, so its saves, cover and library entry are still found.
+
+| Machine | What the export holds | Proof | Exports already delivered |
+|---|---|---|---|
+| Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
+| PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
+| Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
+| Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+
+A PlayStation disc needs its size free on the scratch disk (plus 512 MB), checked first. Not covered: ZX Spectrum (the game
+embeds a machine image, not the file), MSX disks, PC Engine CD and the other CD machines, arcade and Neo Geo, which ask for the
+file as before.
+
+**Moves:** no stamp for the cartridge machines and PlayStation. The Amiga and Atari ST game stamps move (their readers know a
+rebuilt archive, and the Amiga's report gains the record); no exe grows.
+
+## Every machine: the new logo (next release)
+
+The logo of 2026 replaces the former one: the application's icons (`assets/Retro-Recomp.ico` and `-icon-<size>.png`,
+drawn by `tools/prepare_logo.py`; 16, 20 and 24 pixels by hand) and the mark in the games' menus (`native/retro_menu.c`).
+They are host inputs: the host stamps of every machine move, no game or build stamp does.
+
+## Every machine: the machine's icon for a game with no cover (next release)
+
+A game with no cover takes its machine's icon, else Retro-Recomp's cartridge ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
+`retrorecomp/artwork.py` changes and `retrorecomp/machine_icons.py` is new, both host inputs of every machine: the host
+stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
+The preference `machine_icon_always` is in no request.
+
+## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
+
+PlayStation `.m3u` playlists are read (they went to the X68000's wrong sentence); raw Saturn and Mega-CD images are claimed by their first sector
+(developer-only machines); a Nintendo 64 cartridge can sit in a ZIP; `.swc`, `.lzh`, `.di1`, `.di2` are read as `.smc`, `.lha`, `.dsk`; a `.dsk` that is
+neither a CPC nor an MSX disk is named, not sent to the MSX2+. `.fds`, Amiga disks, C64 files, `.7z`, `.mds`, `.nrg`, `.cdt`, `.cas`, `.ndd`, `.sgx` and
+the shared names of another machine are said with their reason in eight languages (one line per format in a folder). The Super Nintendo, Amiga,
+MSX2+ and Nintendo 64 readers changed: their game stamps move (inside the 1.15.0 move already declared). See [FORMATS.md](FORMATS.md).
+
+## ZX Spectrum: `.szx` snapshots and `.tzx` tapes (next release)
+
+- **`.szx` snapshots** and **`.tzx` tapes** are converted ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)). Disks
+  (`.trd`, `.scl`), +2A and +3 snapshots and the `.tzx` blocks that cannot be played are refused with a sentence.
+- A tape that is loading stops earlier when it cannot succeed, and only a loader moves it (not the ROM's keyboard scan).
+
+**Stamps**: the ZX Spectrum's game stamp; nothing else.
+
 ## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
 
 Two controllers that did not answer in players' reports of 13 December 2026:
@@ -195,10 +273,30 @@ Two controllers that did not answer in players' reports of 13 December 2026:
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
 
+## Game Boy and Game Boy Color: a scanline wait that stopped a build (next release)
+
+Some cartridges stopped with « use of undeclared label »: the shortcut over a « wait for a scanline » loop jumped to an instruction
+translated elsewhere. The shortcut is now left out in that case only (player report #232, `gameboy_runtime.py`). A game that built
+before builds the same code. **What moves:** the Game Boy's and Game Boy Color's game stamps.
+
+## Nintendo 64: the quick state keeps the picture on screen (next release)
+
+A game drawing fewer pictures than the display repeats them; a freshly loaded process had none to repeat, so the first frame after F9
+differed and Blast Corps, Banjo-Kazooie and Donkey Kong 64 were refused although their memory and CPU continued exactly. The state now
+holds the picture (format `RRN64QS6`; a state of an earlier version is refused cleanly, the cartridge save is not touched). A state that
+fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
+and host stamps move; no other machine's.
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
 stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
+
+## Every machine with the host kit: a held direction repeats in the menus (next release)
+
+A direction held in a game menu moves once, then repeats after a short delay (Arthur, 13 December 2026): arrow keys, the D-pad and the
+left stick, which moved nothing in the menus before. A, B, Start, a binding capture, a wheel setup and the chat never repeat.
+`rrhk_events.c` moves the **host** stamp of every machine on the kit ([HOST_KIT D57](HOST_KIT.md#d57)).
 
 ## The handhelds: a soft LCD screen, and a calmer real screen (next release)
 
@@ -243,6 +341,26 @@ not measured. Linux builds with the distribution's compiler and gets no profile.
 module and the profile). The Game Boy and Game Boy Color game stamps move too: the guard of their profile and this one
 are now one module (`retrorecomp/pgo_guard.py`); their profiles, records and builds are unchanged.
 
+## Master System and Game Gear: games that stopped before their first picture (next release)
+
+Two faults of our runtime made a conversion refuse a game with « the picture never changed during the route »:
+
+- **The stack at start.** Since 1.6.7 the program started with SP at `$FFFF`, the chip's reset value. A game that calls
+  a routine before it sets its own stack then wrote its return address over the mapper registers `$FFFD` and `$FFFE`,
+  and ran the wrong bank. It now starts at `$DFF0`, where the console's boot ROM leaves it, on the recompiled engine
+  and on the reference CPU alike.
+- **The Game Gear's EXT port.** Without a link cable the ports `$01` to `$05` read `$FF`, so `$05` said that the serial
+  transmitter was busy for ever. They now read as a console with nothing plugged in (`native/gg_ext.h`).
+
+**Checked:** three games reported by players or their other dumps (Pac-Attack on Game Gear, the same dump; Shadow Dancer
+and California Games II on Master System, other dumps) reach their title or game screens and match the reference CPU;
+the other reported dumps were not at hand. One test program and three games that already worked give the same per-frame
+picture and sound fingerprints as before. The refusal of a picture that never changes is unchanged.
+
+**What moves:** the Master System and Game Gear game stamps (`sega8_conversion.py`; `native/gg_link.inc` for the Game
+Gear) and the runtime's profile, recorded again. A game that was refused converts; a game that was exported keeps
+working as it was until its next conversion.
+
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
@@ -254,6 +372,16 @@ shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged
 
 **What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
 locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
+
+## Super Nintendo: a European Super FX or CX4 cartridge that opens on a language choice (next release)
+
+A cartridge with its own interpreted chip is refused when its picture, chip and sound all stop (a game stuck on a notice). The demo
+route presses nothing, so Super Mario World 2 - Yoshi's Island (Europe, En/Fr/De) stopped on its language choice and was refused
+although the play route ran it. A still demo is now accepted when a route that presses buttons, on the same build, leaves that screen
+and keeps the picture, the chip and the sound alive to the end. Still on both routes, the game stays refused.
+
+- **What moves:** the `snes` game stamp (`retrorecomp/supernintendo.py`). Nothing changes in the game itself: a cartridge that
+  converted before converts the same way.
 
 ## Mega Drive: Precision mode (next release)
 
@@ -661,6 +789,11 @@ converted games: the same per-frame picture, sound and state hashes over 2,400 f
 Adventure and Mega Man 2. This is a comparison with our own reference path, not a measure of hardware fidelity. Speed measured on
 a PC in use, for development only: about 45 % less time per frame on the two MMC3 games, no change on Mega Man 2 (mapper 1).
 
+## NES: MC-ACC cartridges (next release)
+
+Games whose header says mapper 4, submapper 3 (Acclaim's MC-ACC, for instance the two WWF cartridges players reported) were
+refused; they now convert. The NES game stamp moves once with the entry above, no other machine's.
+
 ## NES: a snapshot that goes to another process (next release)
 
 The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that
@@ -1057,10 +1190,12 @@ release: allowed). The converter's controller bridge (`player_gamepad.c`) needs 
 
 ## Arcade boards: a gun game starts calibrated (next release)
 
-On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost
-(System 18) no longer asks for two players' buttons together, and Alien3 (System 32) sets the gun limits its blank EEPROM lacks. With the two-mice rule, one mouse
+On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Alien3
+(System 32) sets the gun limits its blank EEPROM lacks, and a saved EEPROM that still holds the game's empty limits (the game closed during that first start, or a save
+from before it) gets them set when it is loaded, its own settings and scores kept (`sys32_gun_save.c`; the System 32 game stamp moves). Laser Ghost (System 18) needs no such run: its board starts adjusted whenever the memory holds no setting, a
+save that stayed on the adjustment screen included ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md), « Laser Ghost's guns »). With the two-mice rule, one mouse
 remembered on gun 2 takes gun 1 when gun 1 is nobody's, and a device without a name takes no gun (`rrhk_mice.inc`, host stamps). The rows are inputs only, carried in `arcade_game.c`. **What moves:** the game stamps of the arcade boards
-(`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). A saved memory made before is
+(`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). Any other saved memory made before is
 kept as it is.
 
 ## Every machine on the kit: the mouse's wheel reloads a gun (next release)
@@ -1304,6 +1439,8 @@ Report 31 (Fight Fever). `fightfev.zip` is a merged archive whose `060-s1.s1` ha
 converter read it as the clone and asked for « a separate fightfev.zip parent » although the archive was the parent. It now says a
 component is in the archive with another CRC (another dump, or a damaged file) and that another dump is needed; when a parent really is
 missing it says to put it in the same folder as the clone. The refusal itself is unchanged: no game starts to convert that did not.
+The sentences about a missing or different component are translated in the eight languages, and a variant saved under its parent
+set's name is told to rename it (a second file of that name cannot sit beside it).
 
 **What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other console. Quick states: not concerned.
 
@@ -2705,7 +2842,7 @@ below). The image an export embeds changes only where a search now finds one.
 ## ZX Spectrum: `.tap` tapes, and a conversion that uses the PC's cores (1.11.0)
 
 - **`.tap` tapes** (and a ZIP of one) are converted: loaded on the reference machine, then snapshotted
-  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap)).
+  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)).
 - **The order of a conversion:** the start choice, the comparison and the packed replay take their processes from the common
   CPU budget; the first generation runs beside the start choice, and the game is built beside the comparison. What is built
   does not change: Manic Miner's report checks and its executables, compressed or not, were byte-identical before and after.
@@ -9839,3 +9976,19 @@ pins on a synthetic input.
 
 The three Sega boards leave the experimental tier and are offered to players. No earlier export of them was published. A game built from a development branch is converted again:
 a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider), and a resting pad stick no longer hides the D-pad.
+
+## Amstrad CPC: undecided disks find their start program; quick states of short-screen games (next release)
+
+- **What changes:** a disk whose catalogue does not name the start program is now tried (the names, then each candidate on the
+  reference runner), or takes the line of a `<disk name>.start.txt` file beside it; a disk with no program says so
+  ([AMSTRAD_CPC.md](AMSTRAD_CPC.md)). The picture window is blanked each frame, which fixes « F9 continuation differs from
+  its saved timeline » on games whose screen does not cover the whole window (Feud, The Living Daylights, Bonanza Bros).
+- **What moves:** the Amstrad CPC's game stamp (the Gate Array is game code): a CPC export reconverts once.
+
+## Line of Fire: the guns are set on a first start (next release)
+
+- **What changes:** the window plays Line of Fire's own gun adjustment unseen on a first start; before, the game stayed on « GUN ADJUSTMENT ». No arcade game now keeps the
+  memory, a state or the last session of an adjustment that was interrupted.
+- **What moves:** the X Board's Line of Fire sets carry the rows (their game stamp); the host change reaches every game on the shared arcade player. No published X Board export
+  exists. A Line of Fire built from a development branch and already started has a memory without limits: delete its file under `datas/saves` once.
+

@@ -53,14 +53,16 @@ class CompiledGamesTests(TestCase):
         self.assertEqual([asdict(g) for g in restored.snapshot()],[asdict(game)])
         self.assertEqual(restored.roots,self.inventory.roots)
 
-    def test_cartridge_device_instructions_stay_visible_as_fallback(self):
-        # Main CPU clean, device interpreted: the row is still flagged, never silently clean.
-        for device, expected in ((40_000_000, True), (0, False)):
+    def test_cartridge_chip_instructions_are_a_calm_status_never_hidden(self):
+        # Main CPU clean, chip interpreted: « chip », not the red fallback and not silently clean. The CPUs still say « fallback ».
+        for device, main, status in ((40_000_000, 0, 'chip'), (0, 0, 'no_hints'), (40_000_000, 3, 'fallback'), (0, 3, 'fallback')):
             self.data['final_checks'] = [{'interpreter_percent': 0, 'interpreted_opcodes': 0,
-                'main_interpreted_opcodes': 0, 'cartridge_chip': 'superfx',
-                'coprocessor_instructions': device}]
+                'main_interpreted_opcodes': main, 'cartridge_chip': 'superfx', 'coprocessor_instructions': device}]
             self.report.write_text(json.dumps(self.data),encoding='utf8')
-            self.assertEqual(game_from_report(self.report).tested_fallback, expected)
+            with self.subTest(device=device, main=main):
+                game = game_from_report(self.report)
+                self.assertEqual((game.status, game.tested_fallback, game.tested_chip),
+                                 (status, status == 'fallback', status == 'chip'))
 
     def test_another_processor_is_fallback_and_a_microcontroller_emulated_on_purpose_is_not(self):
         clean = {'interpreter_percent': 0, 'interpreted_opcodes': 0, 'audio_interpreted_opcodes': 0}

@@ -36,6 +36,7 @@ mod paint;
 mod png;
 mod prompt;
 mod raster;
+mod roms;
 mod runtime;
 mod sheet;
 mod text;
@@ -45,6 +46,7 @@ mod wheel_pick;
 mod wall;
 mod wall_app;
 mod wall_draw;
+mod logview;
 mod welcome;
 
 fn main() {

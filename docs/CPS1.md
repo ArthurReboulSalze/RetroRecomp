@@ -29,7 +29,7 @@ Processors: [CPU_68000.md](CPU_68000.md) (main CPU) and [CPU_Z80.md](CPU_Z80.md)
 |---|---|
 | Status | Supported since 1.6.6, on the owner's decision of 1 November 2026 and the evidence in [QUALIFICATION.md](QUALIFICATION.md); the owner's play trials of 3 November (the standard boards) and 5 November 2026 (the QSound boards) are recorded there. The report says `completed` when no 68000 or Z80 instruction was interpreted on the final routes, `experimental` when some was (as for the Neo Geo) |
 | Accepted | MAME or FBNeo romset `.zip` files, chosen with **Automatic** detection or **Capcom CPS-1** |
-| Scope | 129 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); for a set outside the scope the converter names the reason (rotary dial, serial EEPROM, timekeeper RAM, CPS Changer cartridge, bootleg or hack, special start-up, incomplete dump, not working) |
+| Scope | 129 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since the next release, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, special start-up, incomplete dump, not working) |
 | Firmware | None: no BIOS is needed |
 | Output | `Games/CPS-1` |
 | Linux | The profile is marked `witnessed` since 1.6.6 on three conversions (Final Fight, Street Fighter II' Champion Edition, 1941) that gave the same route hashes on Debian 13 as on Windows; interactive play, sound and pads on Linux were not witnessed |
@@ -410,6 +410,22 @@ The panel is every set of the perimeter (129 sets) that the test collection hold
 A player who owns one of those sets gets the same checks as any other conversion (fresh reference, 0-interpreted accounting, states); the
 sets are simply not part of the qualification evidence.
 
+## Forgotten Worlds, Pang! 3 and the CPS Changer
+
+Three players' reports of 13 December 2026 asked for sets the catalogue excluded. They are **experimental** (catalogue column `tier`):
+their reports say `experimental`, they are no qualification evidence, and nobody has played them yet.
+
+- **Forgotten Worlds / Lost Worlds** (`forgottn`, 10 sets): the board's two rotary dials are a uPD4701 (12-bit counts at
+  0x800052-0x80005D, reset at 0x800040/48). Mouse (player 1), or buttons 2 and 3 on any pad or key (20 counts a frame, MAME's key speed).
+- **Pang! 3** (`pang3`, `pang3r1`, `pang3j`): the program from 0x80000 is descrambled as MAME's `init_pang3` does, and the 93C46
+  EEPROM at 0x80017A is saved with the game like the QSound boards'. The `pang3b` sets are bootlegs and stay out.
+- **CPS Changer** (`sfzch`, `sfach`, `sfzbch`, `wofch`): the same board as the cabinet; the pads' Select is the Coin button.
+
+Checked on 13 December 2026 (`tools/cps1_mame_compare.py`, pixel comparison with MAME 0.289): `sfzch`, `forgottn`, `pang3` and `wofch`
+(with the player's QSound ROM), attract route and credited play route identical (60 to 120 captured frames each); Forgotten Worlds also
+with the dials turned in play (350 frames, with a control run without the turns that differs). Sound and interactive play are not
+checked; `sfach` and `sfzbch` have no dump on the test collection.
+
 ## CPS-1.5 (QSound boards)
 
 These boards joined on the 1.6.7 tree as an experimental tier and **left that tier on 5 November 2026, on the owner's decision**
@@ -418,7 +434,7 @@ Slam Masters, Muscle Bomber and their clones) are no longer refused with the rea
 catalogue column `tier = experimental`, which gave their reports `status: experimental` and `board_tier: experimental` and kept them out of the
 evidence of the CPS-1 and of the shared base; the column stays in the catalogue for a later board family, and every row reads `supported`
 now: a report says `completed` when no 68000 or Z80 instruction was interpreted on the final routes, `board_tier: supported`, and the
-sets count as evidence (`cps1_catalogue.qualification_candidate`). The CPS Changer cartridge `wofch` stays refused.
+sets count as evidence (`cps1_catalogue.qualification_candidate`). The CPS Changer cartridge `wofch` was refused then; it joined the experimental tier on 13 December 2026 ([below](#forgotten-worlds-pang-3-and-the-cps-changer)).
 
 **Owner's decision (G14, 5 November 2026).** After playing The Punisher, Cadillacs and Dinosaurs and Warriors of Fate, converted with the
 1.6.8 tree (`cc46a1b`, generator revision 12) in a player's conditions and delivered in `Export`, Arthur wrote « Tu peux aussi sortir le CPS 1.5 de l'expérimental. Je valide le comportement des jeux dessus (ça marche très bien). » His words about the games, the day before: « Les deux marchent parfaitement » (that line also covers the Sharp X68000). It is
@@ -501,8 +517,7 @@ wired (the [service switch](#the-games-settings-the-test-menu) of the test menu 
   the shared base keeps CPS-1 in its experimental tier. The QSound boards left their experimental tier on 5 November 2026 with the
   limits listed in their section (DSP16 modelled, 5 of 18 sets converted, no Linux run of a QSound game). The 26 sets of the table were requalified on the 1.6.5 tree (29 October
   2026) and measured again on the 1.6.6 tree where the CPUs changed.
-- **Out of scope**: CPS-2, rotary-dial, Pang! 3 serial-EEPROM and
-  timekeeper boards, CPS Changer cartridges, bootlegs and hacks, sets that
+- **Out of scope**: CPS-2 (a profile of its own), timekeeper boards, bootlegs and hacks, sets that
   need board-specific start-up, and sets with a never-dumped part.
 - **Graphics mapper**: 12 convertible sets have a mapper MAME marks as
   unverified (`pnickj`, `pokonyan`, `striderua`, `mercsj` and others); they

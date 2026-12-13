@@ -197,7 +197,7 @@ static const RrhkGuestKey *typed_key(const SDL_Keysym *sym) {
     return key;
 }
 /* Before every other reader of the event, only while the chooser is open: true when the event is its own. Releases go on. */
-bool rrhk_pad_key_event(const SDL_Event *event) {
+bool rrhk_pad_key_event(const SDL_Event *event, bool repeated) {
     if (!key_grid.open) return false;
     if (rrhk.menu != RRHK_MENU_CONTROLS || !rrhk.gamepad_page) { key_grid.open = false; return false; }
     if (event->type == SDL_KEYDOWN) {
@@ -209,7 +209,7 @@ bool rrhk_pad_key_event(const SDL_Event *event) {
         return true;
     }
     if (event->type != SDL_CONTROLLERBUTTONDOWN) return false;
-    rrhk_options_observe(event);
+    if (!repeated) rrhk_options_observe(event);
     switch (event->cbutton.button) {
     case SDL_CONTROLLER_BUTTON_DPAD_UP: grid_move(-1, 0); break;
     case SDL_CONTROLLER_BUTTON_DPAD_DOWN: grid_move(1, 0); break;

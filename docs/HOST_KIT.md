@@ -1356,12 +1356,13 @@ X68000 too, without asking again**.
   * **One mouse is gun 1.** With the two-mice rule (D37), a mouse remembered on gun 2 no longer waits there while gun 1 has neither a mouse nor a remembered name: it
     takes gun 1 (Arthur's one mouse was remembered on Alien3's gun 2 and aimed player 2). A device without a name (a virtual one) takes no gun by its click.
     Self-test: case `lone`.
-  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Laser Ghost: two players' buttons together; Alien3:
+  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Alien3:
     its test menu, which sets the gun limits a blank EEPROM lacks) carries that adjustment as script rows (`ArcadeMachine.gun_setting`, `ArcadeGame.gun_setting`: inputs only, our own, no ROM byte). On a first
     start, with no saved memory yet, the window plays them unseen and unheard, then starts the game again from frame 0 with the memory the adjustment wrote; the
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
     in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
-    own path. About 1,550 unseen frames for Laser Ghost before the window opens; not timed on a quiet PC yet.
+    own path. Laser Ghost used this until 13 December 2026; its board now starts adjusted
+    (SEGA_SYSTEM16.md).
 * <a id="d50"></a>**D50 — What the F1 page says of the special controls** (Arthur's G11 and U15, 6 December 2026). `rrhk_special_now`
   (`rrhk_pointer.c`, with `rrhk_wheel_now` from `rrhk_wheel.inc`) fills an `RrhkSpecialNow`: the guns the game reads now, what aimed each one
   last (`RRHK_AIM_NONE`, `_MOUSE`, `_PAD`, `_DEVICE`: its own mouse or a real gun), whether that pad's gyro and touchpad rows are on and the
@@ -1527,6 +1528,15 @@ X68000 too, without asking again**.
     (the Mega Drive's lazy Z80 rendezvous) it is what keeps the seats together. It never undoes an unlock: those stay rows of their own. The precision inventory
     (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
+    **A held direction repeats** (Arthur, 13 December 2026; `rrhk_events.c`): an arrow key, a D-pad button or the left stick (about half
+    way; it moved nothing in the menus before) moves once, then every 110 ms after 400 ms, in every menu. What repeats is the press
+    itself, given to the loop like a real one, so no page changes. Never in play, never A, B or Start, never while a key or button is
+    being captured, a wheel is set up, the chat is open or « Quit? » is asked. Left and Right repeat only where they move within a
+    page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. A repeat, and a stick's press, is the
+    menus' alone: the machine, the combinations, the held buttons, a Pause bound to that direction and « Keep this mode? » never see
+    it. A lost focus stops it, and what is still held then waits to be let go. A diagonal keeps the direction first taken until the
+    other axis is half as much again. As with a keyboard, the last direction pressed repeats and letting it go does not bring an
+    earlier one back. Checked by the capabilities self-test's held-direction script.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,

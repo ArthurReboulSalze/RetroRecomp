@@ -14,6 +14,7 @@ import threading
 import time
 
 from .ui_bridge_games import thumbnail
+from .ui_bridge_online import background
 
 PAD_EVERY = 0.04
 
@@ -100,6 +101,13 @@ class FrontEndServices:
                 except Exception:
                     path = None
             self.channel.event('wall_cover', key=key, path=path)
+
+    @background
+    def op_wall_icon(self, system):
+        """The icon of a machine (machine_icons.icon), which stands for its games without box art: its PNG, or none (a machine
+        the set does not know, or nothing cached while offline or with online covers off)."""
+        from . import machine_icons
+        return {'path': thumbnail(machine_icons.icon(str(system), bool(self.saved.get('online_cover', True))))}
 
     def op_wall_find(self, keys, typed=''):
         """Search the box art of these games online (Cards.online_cover), one after the other: `wall_found` after each,

@@ -30,6 +30,7 @@ pub enum Tool {
     Count,
     More,
     Screen,
+    Close,
 }
 
 /// What is under the pointer in the front-end.
@@ -198,6 +199,8 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut x1 = strip.right();
     let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
     push(l, Tool::Screen, x1 - icon_w, x1);
+    // the cross at the left, under the logo: it closes the front-end
+    push(l, Tool::Close, strip.x, strip.x + icon_w);
     x1 -= icon_w + gap;
     let side = z.cx(26.0);
     let number = l.grid.columns.to_string();
@@ -220,7 +223,7 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     let glyph = z.cx(30.0);
-    let (zone_left, zone_right) = (strip.x + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
+    let (zone_left, zone_right) = (strip.x + icon_w + gap + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
     l.tab_zone = (zone_left, zone_right);
     let size = entry_width(ui, text, z, wall.shelf, true);
     let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
@@ -420,6 +423,12 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             }
         }
     }
+    if let Some(rect) = rect_of(Tool::Close) {
+        let colour = chip(p, rect, false, hovered(ui, Tool::Close));
+        let (cx, cy, arm, width) = ((rect.x + rect.w / 2) as f32, middle as f32, z.cx(5.0) as f32, z.cx(2.0) as f32);
+        p.c.line((cx - arm, cy - arm), (cx + arm, cy + arm), width, colour);
+        p.c.line((cx - arm, cy + arm), (cx + arm, cy - arm), width, colour);
+    }
     if let (Some(fewer), Some(more)) = (rect_of(Tool::Fewer), rect_of(Tool::More)) {
         let whole = Rect::new(fewer.x, fewer.y, more.right() - fewer.x, fewer.h);
         let lit = hovered(ui, Tool::Fewer) || hovered(ui, Tool::More) || hovered(ui, Tool::Count);
@@ -514,7 +523,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
     }
     if !wall.shelves.is_empty() {
-        pill(p, z, strip.x, middle, "LB", None);
+        pill(p, z, l.tab_zone.0 - z.cx(40.0), middle, "LB", None);
         pill(p, z, l.tab_zone.1 + z.cx(8.0), middle, "RB", None);
     }
 }
@@ -643,7 +652,10 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
         None => {
             let rect = Rect::new(x, y, width, height);
             if matches!(wall.covers.paths.get(&game.key), Some(None)) {
-                placeholder(ui, z, p, game, rect, focus);
+                match wall.covers.images.get(&crate::wall::icon_key(&game.system)) {
+                    Some(icon) => stand_in(ui, z, p, game, if focus { &icon.grown } else { &icon.normal }, rect, focus, grid.title_lines > 0),
+                    None => placeholder(ui, z, p, game, rect, focus),
+                }
             } else {
                 p.c.fill(rect, pal.subtle_border);
                 p.c.fill(rect.inset(1, 1), pal.field);
@@ -683,7 +695,31 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     }
 }
 
-/// A game without a cover: its console, its title and « + Add a cover ».
+/// A game without a cover: its machine's icon (the cartridge for a machine without one), with the machine's name above and
+/// « + Add a cover » under it where the slot leaves room; the title where no line under the slot says it.
+fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: &crate::gfx::Image, rect: Rect, focus: bool, titled: bool) {
+    let pal = p.pal;
+    p.c.fill(rect, pal.subtle_border);
+    p.c.fill(rect.inset(1, 1), pal.panel);
+    let (w, h) = (icon.width as i32, icon.height as i32); // made for the slot already (the decoder's share of it)
+    p.c.image(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
+    let small = z.ui(8.0);
+    let line = p.text.line_height(small);
+    let inner = rect.w - z.px(16.0);
+    if (rect.h - h) / 2 < line + z.px(12.0) {
+        return;
+    }
+    let system = ui.systems.get(&game.system).map_or(String::new(), |system| system.label.to_uppercase());
+    let top = if titled { system } else { game.title.clone() };
+    let add = format!("+ {}", ui.tr("front_end_add_cover"));
+    for (words, y, ink) in [(top, rect.y + z.px(8.0), pal.gold), (add, rect.bottom() - z.px(8.0) - line, if focus { pal.gold_hover } else { pal.muted })] {
+        let words = p.text.elide(&words, inner, small);
+        let width = p.text.width(&words, small);
+        p.text.draw(p.c, &words, rect.x + (rect.w - width) / 2, y, small, ink);
+    }
+}
+
+/// The same before its machine's icon is there: its console, its title and « + Add a cover ».
 fn placeholder(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, rect: Rect, focus: bool) {
     let pal = p.pal;
     p.c.fill(rect, pal.subtle_border);
@@ -946,6 +982,8 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     }
     if game.status == "fallback" {
         facts.push(ui.tr("front_end_fallback"));
+    } else if game.status == "chip" {
+        facts.push(ui.tr("front_end_chip"));
     }
     facts.push(ui.strings.f("front_end_sorted", &[("order", order.into())]));
     if let Some((done, total, _)) = wall.searching {
@@ -986,6 +1024,7 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::More => ui.tr("front_end_more_covers"),
         Tool::Count => ui.strings.f("front_end_per_row", &[("count", columns.into())]),
         Tool::Screen => ui.tr(if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" }),
+        Tool::Close => ui.tr("front_end_close"),
         Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
     }
 }

@@ -145,7 +145,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError('MSX cartridges are read from their content; TOML cartridge profiles do not apply.')
     disks = None
     try:
-        if model == 'msx2plus' and Path(path).suffix.casefold() in ('.dsk', '.m3u'):
+        if model == 'msx2plus' and Path(path).suffix.casefold() in ('.dsk', '.di1', '.di2', '.m3u'):
             from .msx_disk import read_disks
             disks = read_disks(path)
             cart = _disk_game(disks)

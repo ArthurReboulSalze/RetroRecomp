@@ -7,7 +7,7 @@
 use crate::gfx::{Image, Rect};
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
-use crate::looks::{badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, portrait, title_in, Effect, Face, Looks,
+use crate::looks::{shift_of, Hold, badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, portrait, title_in, Effect, Face, Looks,
                    PIN_SIZE};
 use crate::paint::{thumb, Look, Paint, State};
 use crate::raster::{Fill, Pic};
@@ -50,7 +50,8 @@ pub struct Entry {
     pub title: Json,
     pub looks: Looks,
     pub portrait: Option<String>,
-    pub frame: Option<(String, f64)>,
+    pub frame: Option<(String, Hold)>,
+    pub shift: [f64; 2],
 }
 
 impl Entry {
@@ -67,7 +68,8 @@ impl Entry {
             title: value.get("title").clone(),
             looks: Looks::from_json(value.get("looks")),
             portrait: value.get("portrait").opt_str().map(str::to_string),
-            frame: frame.get("key").opt_str().map(|key| (key.to_string(), frame.get("hole").num())),
+            frame: frame.get("key").opt_str().map(|key| (key.to_string(), Hold::from_json(frame))),
+            shift: shift_of(value),
         }
     }
 }
@@ -262,9 +264,9 @@ impl Board {
         if self.entries.is_empty() { p.px(60.0).min(room / 3) } else if height < least { 0 } else { height }
     }
 
-    fn frame_of<'a>(&'a self, entry: &Entry) -> Option<(&'a Image, f64)> {
-        let (key, hole) = entry.frame.as_ref()?;
-        self.pictures.get(key).map(|image| (image, *hole))
+    fn frame_of<'a>(&'a self, entry: &Entry) -> Option<(&'a Image, Hold)> {
+        let (key, hold) = entry.frame.as_ref()?;
+        self.pictures.get(key).map(|image| (image, *hold))
     }
 
     pub fn paint(&mut self, p: &mut Paint, strings: &Strings, language: &str, size: (i32, i32), phase: f32) {
@@ -436,23 +438,30 @@ impl Board {
             if !self.drawn.contains_key(&key) {
                 let picture = entry.portrait.as_ref().and_then(|path| self.pictures.get(path));
                 let face = match picture {
-                    Some(image) => Face::Picture(image),
+                    Some(image) => Face::Picture(image, entry.shift),
                     None => Face::Figure { disc: mix(card, medal, 0.16), figure: mix(card, medal, 0.42) },
                 };
                 let frame = self.frame_of(entry);
                 let size = if framed { 2 * outer } else { face_size };
                 let face_size = match frame {
-                    Some((_, hole)) => (hole * size as f64 * 1.04).round() as i32,
+                    Some((_, hold)) => (hold.hole * size as f64 * 1.04).round() as i32,
                     None => face_size,
                 };
                 let image = portrait(face, face_size, medal, frame, &pal, p.text);
                 self.drawn.insert(key.clone(), image);
             }
-            let mut face_d = face_size;
+            // where the animation goes: over the portrait's circle, which a fitted frame may hold off its own centre
+            let (mut face_d, mut face_at) = (face_size, (middle, centre_y));
             if let Some(image) = self.drawn.get(&key) {
                 p.c.image(image, middle - image.width as i32 / 2, centre_y - image.height as i32 / 2);
-                if let Some((_, hole)) = self.frame_of(entry) {
-                    face_d = (hole * image.width as f64 * 1.04).round() as i32;
+                if let Some((_, hold)) = self.frame_of(entry) {
+                    let side = image.width as i32;
+                    match hold.circle(side) {
+                        Some((d, left, top)) => {
+                            (face_d, face_at) = (d, (middle - side / 2 + left + d / 2, centre_y - side / 2 + top + d / 2));
+                        }
+                        None => face_d = (hold.hole * side as f64 * 1.04).round() as i32,
+                    }
                 }
             }
             // the portrait animation equipped, while the pointer is on the player's column
@@ -461,7 +470,7 @@ impl Board {
                 let progress = started.elapsed().as_secs_f32() / effect.seconds();
                 if effect == Effect::Spin || progress < 1.0 {
                     let picture = effect_picture(effect, face_d, progress.fract(), p.s.0);
-                    p.c.image(&picture, middle - picture.width as i32 / 2, centre_y - picture.height as i32 / 2);
+                    p.c.image(&picture, face_at.0 - picture.width as i32 / 2, face_at.1 - picture.height as i32 / 2);
                 }
             }
             self.spots.push((place, Rect::new(x0, area.y, x1 - x0, top - area.y)));
@@ -820,7 +829,7 @@ mod tests {
 
     fn entry(name: &str, rank: i64, total: i64) -> Entry {
         Entry { rank: Some(rank), name: name.into(), total, games: 1, shared: true, counts: [0; 3], title: Json::Null,
-                looks: Looks::default(), portrait: None, frame: None }
+                looks: Looks::default(), portrait: None, frame: None, shift: [0.0; 2] }
     }
 
     #[test]

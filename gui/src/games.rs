@@ -31,6 +31,8 @@ pub struct Game {
     pub hints: u64,
     pub status: String,
     pub favorite: bool,
+    /// It reads a light gun (the front-end's « Shoot » shelf).
+    pub gun: bool,
     pub reportless: bool,
     pub rebuilt: bool,
     pub target: String,
@@ -42,7 +44,7 @@ pub struct Game {
 
 /// The statuses a row is to review for (compiled_games_view.ATTENTION), and the calm ones « Report missing » replaces.
 const ATTENTION: [&str; 4] = ["new_hints", "fallback", "changed", "unreadable"];
-const CALM: [&str; 2] = ["no_hints", "covered"];
+const CALM: [&str; 3] = ["no_hints", "covered", "chip"];
 /// How many file names the status line gives for games found without their report.
 const NAMED: usize = 3;
 
@@ -52,7 +54,7 @@ impl Game {
         Game {
             key: text("key"), executable: text("executable"), system: text("system"), identity: text("identity"), title: text("title"),
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
-            status: text("status"), favorite: value.get("favorite").bool(), reportless: value.get("reportless").bool(),
+            status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
         }
     }
@@ -827,6 +829,10 @@ mod tests {
         row.status = "fallback".into();
         assert_eq!(row.status_key(), "game_fallback");
         assert!(row.attention());
+        // Only the cartridge chip interpreted: said, never an alarm.
+        let chip = game("B", "snes", "chip", false);
+        assert_eq!(chip.status_key(), "game_chip");
+        assert!(!chip.attention());
     }
 
     #[test]

@@ -307,6 +307,51 @@ class ReaderTests(TempFiles):
                          found.engine_options())
 
 
+class SuperGrafxTests(TempFiles):
+    """A card made for the SuperGrafx alone is refused at identification, with its reason, never after a conversion."""
+
+    def test_a_listed_card_is_refused_with_the_rows_status_and_the_sentence(self):
+        import zlib
+        from retrorecomp import batch, i18n, pce_rom
+        path = self.write(card(32), 'battle ace.pce')
+        read = pce_rom.read_hucard(path)
+        for name, listed in (('SUPERGRAFX_SHA256', read.sha256), ('SUPERGRAFX_CRC32', zlib.crc32(read.data))):
+            with mock.patch.object(pce_rom, name, frozenset((listed,))):
+                with self.assertRaises(UnsupportedConsoleError) as caught:
+                    PC_ENGINE.read_rom(path)
+                self.assertEqual(caught.exception.refusal, 'pce_supergrafx')
+                item = batch.identify(path)
+            self.assertEqual((item.system, item.refusal), ('pce', 'pce_supergrafx'))
+        self.assertIn('SuperGrafx', item.error)
+        self.assertIn(i18n.tr('pce_supergrafx_why', 'fr'), i18n.log_text(item.error, 'fr'))
+        self.assertEqual(PC_ENGINE.read_rom(path).sha256, read.sha256)      # unlisted: read as any card
+
+    def test_the_listed_identities_are_whole(self):
+        from retrorecomp.pce_rom import SUPERGRAFX_CRC32, SUPERGRAFX_SHA256
+        self.assertEqual((len(SUPERGRAFX_SHA256), len(SUPERGRAFX_CRC32)), (5, 17))
+        self.assertTrue(all(re.fullmatch(r'[0-9a-f]{64}', key) for key in SUPERGRAFX_SHA256))
+
+
+class CaptureTests(TempFiles):
+    """Instructions run from memory the capture cannot read must not cost the whole capture (a player's report: Youkai Douchuuki)."""
+
+    def test_only_the_unreadable_instructions_leave_the_count(self):
+        head = {'schema': 1, 'capacity': 8, 'dropped_instructions': 0, 'unreadable_instructions': 3, 'retired_instructions': 10, 'complete': False}
+        ordinary = self.write(json.dumps({**head, 'observations': [1]}).encode(), 'a.json')
+        read = json.loads(pce_build.listed_capture(ordinary, self.root / 'listed', 0).read_text())
+        self.assertEqual((read['unreadable_instructions'], read['retired_instructions'], read['complete'], read['observations']), (0, 7, True, [1]))
+        lines = [b'{"format":"pce-code-capture-2","schema":2}', json.dumps({k: v for k, v in head.items() if k != 'schema'}).encode(), b'{"pc":1}', b'{"record":"end","observations":1}', b'']
+        framed = self.write(b'\n'.join(lines), 'b.jsonl')
+        written = pce_build.listed_capture(framed, self.root / 'listed', 1).read_bytes().split(b'\n')
+        self.assertEqual((written[0], written[2], written[3]), (lines[0], lines[2], lines[3]))
+        self.assertEqual(json.loads(written[1])['retired_instructions'], 7)
+
+    def test_a_capture_that_dropped_identities_or_has_no_gap_is_used_as_it_is(self):
+        for position, counters in enumerate(({'dropped_instructions': 1, 'unreadable_instructions': 3}, {'dropped_instructions': 0, 'unreadable_instructions': 0})):
+            path = self.write(json.dumps({**counters, 'retired_instructions': 9}).encode(), f'{position}.json')
+            self.assertEqual(pce_build.listed_capture(path, self.root / 'listed', position), path)
+
+
 class ProfileTests(TempFiles):
     def test_the_profile_is_supported_listed_and_available_with_its_files(self):
         profile = get_profile('pce')
@@ -1387,6 +1432,15 @@ class EnginePatchTests(unittest.TestCase):
             self.assertEqual(len(sha), 64)
             self.assertGreaterEqual(text.count('Retro-Recomp patch'), 1)        # each edit says what it is
         self.assertIn('settle_silent_cd_source', self.ours('pce_engine/pcm.cpp'))   # the host's way to bring the skipped fields up to date
+
+    def test_the_drive_answers_past_the_disc_as_a_real_drive(self):
+        # Patch 14: a track byte that is no BCD or past the last track never stops a run (players' reports of 13 December 2026).
+        for native in ('pce_engine/scsi.cpp', 'pce_engine/cdda.cpp'):
+            text = self.ours(native)
+            self.assertNotIn('invalid BCD CD directory track', text)
+            self.assertNotIn('CD audio track is outside attached TOC', text)
+        self.assertIn('return toc.leadout_lba;', self.ours('pce_engine/cdda.cpp'))
+        self.assertIn('check_condition(5,0x22)', self.ours('pce_engine/scsi.cpp'))
 
     def test_the_pinned_original_is_the_one_the_patch_was_made_from(self):
         checkout = pce_build.checkout_path()

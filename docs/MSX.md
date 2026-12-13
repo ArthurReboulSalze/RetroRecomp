@@ -253,8 +253,7 @@ not a better game (the evidence is in [QUALIFICATION.md](QUALIFICATION.md)). The
 
 **Converted:** an MSX2+ disk game, from a `.dsk` (720 KiB double-sided or 360 KiB single-sided) or a set of one to ten `.dsk` files. A set is
 grouped as the Atari ST's and the X68000's are (`rom_sources.disk_sets`, shared: names that differ only by "Disk 1", "Disk 2"...), into an M3U
-whose first line marks the machine (`# Retro-Recomp system: msx2plus`). A `.dsk` is the MSX2+'s wherever it sits (no other machine of the
-converter reads `.dsk`); an MSX1 or MSX2 disk game therefore goes to the MSX2+ too (only MSX2+ games were on the panel).
+whose first line marks the machine (`# Retro-Recomp system: msx2plus`). A `.dsk` (or `.di1`, `.di2`, the same raw disk) is the MSX2+'s when it looks like an MSX disk (360 or 720 KiB, FAT12 boot sector or media byte; an Amstrad CPC disk is told by its signature, anything else is named as neither); an MSX1 or MSX2 disk game therefore goes to the MSX2+ too (only MSX2+ games were on the panel).
 The disks are embedded in the game, in order; the game boots from the first.
 
 **Firmware:** a disk game needs **your own** MSX2+ BIOS pair and **your own** disk ROM (16 KiB starting with "AB", chosen in Options > MSX2+

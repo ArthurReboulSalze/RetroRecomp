@@ -200,17 +200,18 @@ class BatchSide:
                 except (OSError, ValueError):
                     self.checkpoint_failed = True
                     window.messages.put(('log', window.tr('queue_save_failed')))
-            window.remember_export(value, self.inventory_preferences)
-            if self.ask_covers:
-                window.check_missing_cover(self.rows[index], value)
+            try:       # what the window keeps of a result never ends the unit: the row still says it, the line goes on
+                window.remember_export(value, self.inventory_preferences)
+                if self.ask_covers:
+                    window.check_missing_cover(self.rows[index], value)
+            except Exception as exc:
+                window.messages.put(('log', str(exc) or type(exc).__name__))
         window.messages.put((kind, index, value))
 
     def convert_unit(self, indices, forward, first):
-        """One unit of the line: the batch chosen with Convert (`first`, the call of 1.10.0: a failure there ends the
-        run as before), or rows that joined it: a failure there is the failure of those rows only (error results with
-        its message); the run, its first rows and its summary go on."""
-        if first:
-            return self._convert_unit(indices, forward, first)
+        """One unit of the line: the batch chosen with Convert (`first`), or rows that joined it. A game's error is its own
+        row's: what escapes the unit's call (not a game's own result) sends the rows it had not finished one by one, so that
+        only the one that fails again is in error and the others are converted (Arthur, 13 Dec 2026)."""
         ended = set()
 
         def tracked(kind, local, value):
@@ -222,11 +223,21 @@ class BatchSide:
         except Exception as exc:
             message = str(exc) or type(exc).__name__
             self.window.messages.put(('log', message))
-            for local, index in enumerate(indices):
+            left = [local for local in range(len(indices)) if local not in ended]
+            for local in left:
+                if self.window.cancel.is_set():
+                    break
+                error = message
+                if len(left) > 1:
+                    try:
+                        self._convert_unit([indices[local]], lambda kind, _, value, at=local: tracked(kind, at, value), False)
+                    except Exception as again:
+                        error = str(again) or type(again).__name__
+                        self.window.messages.put(('log', error))
                 if local not in ended:
-                    item = self.items[index]
+                    item = self.items[indices[local]]
                     tracked('result', local, {'rom': str(item.path), 'title': item.title, 'system': item.system,
-                                              'sha256': item.sha256, 'status': 'error', 'message': message})
+                                              'sha256': item.sha256, 'status': 'error', 'message': error})
             return unit_record([self.results.get(index) for index in indices])
 
     def _convert_unit(self, indices, forward, first):
@@ -261,10 +272,10 @@ class BatchSide:
         window, settings = self.window, self.settings
         items = self.items[:count]
         try:
-            failure = next((unit.error for unit in units if unit.error is not None), None)
-            if failure is not None:
-                raise failure
-            if len(units) == 1 and len(units[0].entries) == count:
+            for unit in units:
+                if unit.error is not None:
+                    window.messages.put(('log', str(unit.error) or type(unit.error).__name__))
+            if len(units) == 1 and len(units[0].entries) == count and units[0].record is not None:
                 record = units[0].record
             else:
                 from .library import atomic_json
