@@ -230,7 +230,7 @@ hardware).
 | 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men and the GX400 boards convert for development ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
 | 4 | Sega X Board, System 24 and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
 | 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
-| 6 | Sega System 32 | in progress | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
+| 6 | Sega System 32 | supported (1.15.0) | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
 | 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route; mstan shared his private Saturn work with us | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
 | 8 | Philips CD-i | supported (13 December 2026) | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |

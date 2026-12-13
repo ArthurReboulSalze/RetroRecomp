@@ -353,10 +353,10 @@ light guns. Encrypted sets need the key file of the player's own romset, never s
 sets whose microcontroller was never dumped are out of scope. The owner played three sets of each machine; hardware fidelity and physical latency
 are unknown, and none is claimed.
 
-The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
-recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs, and the interface refuses them with
-that reason. Nine sets were converted for development; none is delivered. The games on two linked boards, the CD-ROM and printer boards and
-the Multi 32 are outside it. Hardware fidelity, gameplay validation and physical latency are unmeasured.
+The **Sega System 32** profile (`sys32`) is supported from 1.15.0 ([status](SYSTEM32.md)): it converts the single-board System 32 arcade games from
+their MAME ZIPs, recognised by the CRC of their program ROMs, with the V60 and the sound Z80 native and the V25 of two games emulated. Rad Rally is
+refused (no picture). The games on two linked boards, the quiz boards with a CD-ROM drive and the Multi 32 are outside it. Agreement with MAME on the runs
+tried; hardware fidelity and physical latency are unmeasured.
 
 The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
 recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are

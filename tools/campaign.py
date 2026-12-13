@@ -60,7 +60,8 @@ ROOT_ENV = 'RETRO_RECOMP_ROMS'
 # profile's: a machine that is not listed is looked for in a folder named after its id.
 SHARE_FOLDERS = {'sms': 'mastersystem', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'megadrive',
                  'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'konami': 'fbneo', 'gx400': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
-                 'msx': 'msx1', 'msx2plus': 'msx2+', 'zxs': 'zxspectrum', 'coleco': 'colecovision'}
+                 'msx': 'msx1', 'msx2plus': 'msx2+', 'zxs': 'zxspectrum', 'coleco': 'colecovision',
+                 'sys32': 'mame'}
 # Files a share keeps beside the profile's own extensions (headerless Mega Drive dumps; .smd is the profile's own
 # since the release after 1.10.0).
 SHARE_EXTRA_EXTENSIONS = {'md': ('.bin',)}
@@ -191,6 +192,9 @@ def arcade_catalogue(console: str) -> dict:
     if console == 'konami':
         from retrorecomp import konami_catalogue
         return {game['set']: {'parent': game['parent'], 'ok': konami_catalogue.supported(game)} for game in konami_catalogue.games()}
+    if console == 'sys32':
+        from retrorecomp import sys32_catalogue
+        return {game['set']: {'parent': game['parent'], 'ok': sys32_catalogue.supported(game)} for game in sys32_catalogue.games()}
     from retrorecomp import neogeo_catalogue
     return {game['set']: {'parent': game['parent'], 'ok': True} for game in neogeo_catalogue.catalogue()}
 
