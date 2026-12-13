@@ -209,6 +209,9 @@ The two profiles looked for the translated 68000 code in a folder the shared mod
 and no room could match it. The pattern is right now, a test compares it with the module on every board, and `tools/release_check.py` reports a game
 without an identity. The **System 16, System 18, Konami 68000 and GX400 game stamps** move; what a game does is unchanged.
 
+The launch of a match also refused the DIP switches of the shared arcade player, whose `port:value` form has a colon: no Konami 68000, GX400, System 16, 18, 24 or 32, X Board or
+Y Board game with switches could start one. Corrected in the converter alone (`retrorecomp/netplay/launch.py`): **no stamp moves**. Both PCs need a converter with the correction.
+
 ## The converter: a new window, written in Rust (next release)
 
 popcar2 rewrote the converter's window in Rust (GitHub pull request 17). It replaces the former window, written with Tk; the converter behind it is the same
