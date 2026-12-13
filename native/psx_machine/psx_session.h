@@ -69,6 +69,7 @@ const char *rr_psx_gpu_name(const RrPsxSession *s);
 void rr_psx_pad(RrPsxSession *s, int player, unsigned bits, const int16_t sticks[4]);
 /* The gun of a port this frame (its device is chosen when the session opens: RrPsxGame.guns). A port holding the pad ignores it. */
 void rr_psx_gun(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons);
+#define RR_PSX_GUN_SPAN 65535   /* the width and height to give for a place that is a fraction of the picture, 0 to SPAN - 1 */
 int rr_psx_gun_kind(const RrPsxSession *s, int port);
 /* Another device in a port, between two frames, as a player unplugs a pad and plugs a gun (a game with RR_PSX_GUN_CHOICE): the new
  * device starts as at power-on. Nothing happens when the port already holds it. A quick state carries the device of each port. */

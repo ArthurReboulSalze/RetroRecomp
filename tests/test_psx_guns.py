@@ -109,7 +109,7 @@ class GraphicsCard(unittest.TestCase):
         from retrorecomp import psx_beetle
         line = [new for name, old, new in psx_beetle.REPLACEMENTS if name == 'mednafen/psx/gpu.c' and 'rr_gun_line' in new]
         self.assertEqual(len(line), 1)
-        self.assertIn('!dest && rhi_intf_is_type() != RHI_SOFTWARE', line[0])
+        self.assertIn('!dest && GPU.upscale_shift <= 3', line[0])      # the card, and a 480-line picture drawn whole by the CPU
         self.assertIn('FrontIO_LineNeedsPixels(PSX_FIO, GPU.scanline == 0)', line[0])      # a game without a gun scans nothing more
         self.assertIn('GPU.vram', line[0])
         session = (psx_beetle.OWN / 'psx_session.c').read_text(encoding='utf-8')
