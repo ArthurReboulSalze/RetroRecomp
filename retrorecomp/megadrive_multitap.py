@@ -101,7 +101,9 @@ typedef struct {
     uint32_t reads[3];        /* the game's reads of players 3/4 through each adapter, for the evidence */
 } RrMdTap;
 static RrMdTap rr_md_tap = {{0, 0}, 0x60, 0, 0, 0, 1, {0}, {0}};
-int rr_md_tap_mode = RR_MD_MULTITAP;
+/* A 4 Way Play alone (mode 3) is not plugged at power-on: its probe is in every SGDK game, and a game that reads the two pads
+ * directly gets nothing through the adapter (player report #220). The host kit's adapter plugs it (rrhk_md.c). */
+int rr_md_tap_mode = RR_MD_MULTITAP == 3 ? 0 : RR_MD_MULTITAP;
 void rr16_md_extra_pads(uint16_t p3, uint16_t p4) { rr_md_tap.pad[0] = p3; rr_md_tap.pad[1] = p4; }
 size_t rr_md_tap_live_size(void) { return sizeof rr_md_tap + sizeof rr_md_pad_edge; }
 void rr_md_tap_live_save(void *data) {

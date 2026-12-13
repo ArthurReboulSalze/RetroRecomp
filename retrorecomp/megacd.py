@@ -72,7 +72,7 @@ def read_input(path) -> MegaCdInput:
     try:
         identity = megacd_disc.describe(path)
         size = sum(file.stat().st_size for file in megacd_disc.files_of(path))
-    except megacd_disc.DiscError as error:
+    except (megacd_disc.DiscError, OSError) as error:       # OSError: the disc's file is gone or cannot be read
         raise ConversionError(f'{path.name}: {error}') from None
     # The name of the file, as for every machine whose header title is the game's own spelling of it.
     return MegaCdInput(path, size, path.stem, identity)

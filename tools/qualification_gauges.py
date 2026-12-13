@@ -15,7 +15,8 @@ the one source of truth; test_machine_registry reads it too. This tool writes, b
   an asterisk on the machines that run on an emulator core with its explanation under the table, and a line without a bar for an
   emulated category, which is outside the matrix. Both blocks come from the same matrix and the same `--check`, so the README cannot
   drift from it. Its « CPU per frame » column is read from the table of docs/PERFORMANCE.md (the host's CPU time per frame on one
-  reference PC, never a latency), « not measured » for a machine without a row.
+  reference PC, never a latency), « not measured » for a machine without a row;
+* the number of statically recompiled machines that README.md and a few pages give (COUNTED), from the registry.
 
     python tools/qualification_gauges.py --check    # exit 1 when the page differs from what the matrix says
     python tools/qualification_gauges.py --write    # rewrite the block between the markers
@@ -73,6 +74,34 @@ COMING_LEGEND = {
     'waiting': '**Waiting**: on the list, with no work under way.',
     'studied': '**Studied**: the feasibility study is done, and the machine is not in the converter yet.',
 }
+
+# The number of machines the public pages give: the supported machines whose games are statically recompiled (Arthur, 4 December
+# 2026). The machines on an emulator core (the asterisk) are in the table and not in the number; an emulated category never is.
+# Written by --write and checked by --check from the registry, so that no page keeps a number of its own.
+COUNT_SENTENCE = r'(\d+)( machines are statically recompiled)'
+COUNTED = (
+    ('README.md', r'(Static recompiler for )(\d+)( retro machines)'),
+    ('README.md', r'(badge/recompiled_machines-)(\d+)(-)'),
+    ('README.md', r'(alt=")(\d+)( statically recompiled machines")'),
+    *((name, '()' + COUNT_SENTENCE) for name in ('README.md', 'docs/AGENTS_GUIDE.md', 'docs/FAQ.md', 'docs/INDEX.md', 'docs/STANDARDS.md')))
+
+
+def recompiled_count() -> int:
+    """How many supported machines are statically recompiled: neither on an emulator core nor an emulated category."""
+    from retrorecomp.systems import ALL_PROFILES
+    return sum(profile.status == 'supported' and not getattr(profile, 'emulated', '') and profile.id not in EMULATOR_CORE
+               for profile in ALL_PROFILES)
+
+
+def counted(name: str, text: str) -> str:
+    """The text of one counted page with the registry's number; a page that lost one of its sentences is refused."""
+    number = str(recompiled_count())
+    for page, pattern in COUNTED:
+        if page == name:
+            text, found = re.subn(pattern, lambda match: match[1] + number + match[3], text)
+            if not found:
+                raise ValueError(f'{name}: no text matches {pattern} (tools/qualification_gauges.py, COUNTED)')
+    return text
 
 
 def _rows(text: str, header_start: str):
@@ -319,6 +348,11 @@ def readme_in_agreement(readme_text: str, matrix_text: str) -> bool:
     return current_block(readme_text, README_BEGIN, END) == short(matrix_text)
 
 
+def _counted_pages() -> list[tuple[str, str]]:
+    """(name, text) of the pages that give the number of machines, the README apart (its block is rewritten with it)."""
+    return [(name, (REPO / name).read_text(encoding='utf-8')) for name in sorted({name for name, _ in COUNTED} - {'README.md'})]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -332,13 +366,14 @@ def main(argv=None) -> int:
         print(short(text))
         return 0
     if args.write:
-        for path, old, new in ((PAGE, text, rewritten(text)), (README, readme_text, rewritten(readme_text, True, text))):
+        for path, old, new in ((PAGE, text, rewritten(text)), (README, readme_text, counted('README.md', rewritten(readme_text, True, text))),
+                               *((REPO / name, page, counted(name, page)) for name, page in _counted_pages())):
             name = path.relative_to(REPO).as_posix()
             if new != old:
                 path.write_text(new, encoding='utf-8', newline='')
                 print(f'{name}: rewritten')
             else:
-                print(f'{name}: already in agreement with the matrix')
+                print(f'{name}: already in agreement')
         return 0
     bad = []
     if current_block(text) != render(text):
@@ -347,6 +382,11 @@ def main(argv=None) -> int:
         bad.append('README.md')
     if bad:
         print(f"{', '.join(bad)}: the block between the qualification-gauges markers does not match the matrix; "
+              'run python tools/qualification_gauges.py --write')
+        return 1
+    stale = [name for name, page in (('README.md', readme_text), *_counted_pages()) if counted(name, page) != page]
+    if stale:
+        print(f"{', '.join(stale)}: the number of recompiled machines is not the registry's ({recompiled_count()}); "
               'run python tools/qualification_gauges.py --write')
         return 1
     print('docs/QUALIFICATION.md and README.md: the gauges match the matrix in letters')

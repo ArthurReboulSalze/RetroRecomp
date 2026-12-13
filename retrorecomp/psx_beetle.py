@@ -403,6 +403,30 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '               /* One crop window for the whole frame */\n               if (GPU.scanline == FirstVisibleLine)\n',
      '               rr_psx_first_visible_line = (int32_t)FirstVisibleLine;\n\n'
      '               /* One crop window for the whole frame */\n               if (GPU.scanline == FirstVisibleLine)\n'),
+    # A light gun with the graphics card's renderer (13 December 2026: Arthur's Maximum Force, every shot ignored). The GunCon and the
+    # Justifier read how bright the console's own line is under their aim; Beetle hands them the software renderer's line only (« pixels is
+    # always NULL outside the SW renderer »), so no gun game could hit anything with the card, our default. The software copy of VRAM is kept
+    # current beside the card (the session's software_fb option): the line a gun reads is scanned out of it, so the gun sees what it sees
+    # with the CPU renderer, and the machine stays the same with both. Lines no gun reads cost one test, and a game without a gun none.
+    ('mednafen/psx/gpu.c',
+     '               dmw_width = dmw;\n               pix_clock_offset = (488 - 146) / DotClockRatios[dmc];\n',
+     '               /* Retro-Recomp modification (GPL-2.0, like this file): the line a light gun reads, from the software copy of\n'
+     '                * VRAM, when a hardware renderer draws the picture (see retrorecomp/psx_beetle.py). */\n'
+     '               if (   !dest && rhi_intf_is_type() != RHI_SOFTWARE && GPU.upscale_shift <= 3\n'
+     '                   && FrontIO_LineNeedsPixels(PSX_FIO, GPU.scanline == 0))\n'
+     '               {\n'
+     '                  static uint32_t rr_gun_line[1024 << 3];\n'
+     '                  const unsigned  us  = GPU.upscale_shift;\n'
+     '                  MDFN_Surface    row = {0};\n\n'
+     '                  if (GPU.role == GPU_ROLE_FRONT)\n'
+     '                     gpu_thread_drain();\n'
+     '                  row.w = 1024 << us;\n'
+     '                  ScanoutRow(&row, rr_gun_line, (GPU.DisplayMode & DISP_RGB24) != 0,\n'
+     '                        GPU.vram + ((size_t)GPU.DisplayFB_CurLineYReadout << (10 + 2 * us)),\n'
+     '                        dx_start << us, dx_end << us, (uint32_t)dmw << us, fb_x << us, us, 1u << us, false);\n'
+     '                  dest = rr_gun_line;\n'
+     '               }\n\n'
+     '               dmw_width = dmw;\n               pix_clock_offset = (488 - 146) / DotClockRatios[dmc];\n'),
     ('mednafen/psx/gpu.c',
      'void GPU_FlushDeferredScanout(MDFN_Surface *target)\n{\n',
      '/* Retro-Recomp modification (GPL-2.0, like this file): the rows a display wrapping past the end of VRAM reads before the\n'
