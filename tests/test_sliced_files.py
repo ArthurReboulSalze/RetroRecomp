@@ -204,7 +204,7 @@ class SlicedFileTests(unittest.TestCase):
                                      f'{resource} changed while receipts of {since} or before skip its records: drop '
                                      f'{profile.id} from LEGACY_GAME_STAMPS (its exports reconvert) or keep the catalogue')
                     pinned += 1
-        self.assertEqual(pinned, 3)     # ng, cps1, cps2 today (1.12.0 stamps listed)
+        self.assertEqual(pinned, 0)     # 1.15.0 lists no earlier release (LEGACY_GAME_STAMPS is empty)
 
     def test_the_request_holds_the_set_s_record(self):
         # A file of the machine's catalogue: its request names its set's record; a file that is none of its sets: None.

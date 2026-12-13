@@ -1,7 +1,6 @@
 # Questions players ask
 
-Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.12.1, the current
-release. What I say is planned has no date, and a plan can change.
+Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.15.0. What I say is planned has no date, and a plan can change.
 
 <!-- People paste links to these questions (Discord, Reddit): keep a heading's words, or change every link to it. -->
 ## Questions
@@ -18,6 +17,7 @@ release. What I say is planned has no date, and a plan can change.
 **Machines and files**
 
 - [Which machines work, and which come next?](#which-machines-work-and-which-come-next)
+- [A game is taken for another machine. What can I do?](#a-game-is-taken-for-another-machine-what-can-i-do)
 - [Can it turn any MAME game into a program?](#can-it-turn-any-mame-game-into-a-program)
 - [Which arcade romsets do I need?](#which-arcade-romsets-do-i-need)
 - [Do I need a BIOS?](#do-i-need-a-bios)
@@ -101,36 +101,42 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-33 machines, plus the ScummVM adventures: the [table](../README.md#console-support) has them all. 26 of them are in 1.12.1, and
-the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board come with 1.15.0. Also on their way: the Mega-CD, the 32X
-and Konami's 68000 boards. I still have to play them properly, so there is no date. The Saturn has started (on mstan's
-engine, and a first game runs in my tests), and the Commodore 64 is at its first tests
-([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+28 machines are statically recompiled, five more run on an emulator core inside the game, and the ScummVM adventures come on top: the
+[table](../README.md#console-support) has them all. The Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board are new in
+1.15.0. Also on their way: the Mega-CD, the 32X and Konami's 68000 boards. I still have to play them properly, so there is no
+date. The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 is at its first
+tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+
+### A game is taken for another machine. What can I do?
+
+Some extensions (`.bin`, `.rom`, `.dsk`, `.zip`) are used by several machines, mostly the home computers and the ColecoVision. Put each
+machine's games in a folder named after it, or choose the machine yourself in the field under **Convert** before you add them.
 
 ### Can it turn any MAME game into a program?
 
-No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance)
-and the [CPS-2](CPS2.md#at-a-glance). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
+the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?
 
-A recent MAME or FBNeo ZIP; a `.neo` file works for the [Neo Geo](NEOGEO.md#at-a-glance) too. The converter looks at what is
-inside, not at the name. A clone that doesn't hold all its files needs its parent's ZIP [in the same folder](CPS1.md#at-a-glance),
-and a CPS-2 set must contain [its own key file](CPS2.md#at-a-glance). Most bootlegs are refused.
+A recent MAME ZIP, or an FBNeo one on most boards; a `.neo` file works for the [Neo Geo](NEOGEO.md#at-a-glance) too. The converter looks at what is
+inside, not at the name. A clone that doesn't hold all its files needs its parent's ZIP [in the same folder](CPS1.md#at-a-glance).
+A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Sega's encrypted sets. Most bootlegs are refused.
 
 ### Do I need a BIOS?
 
-Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the X68000, and a sound ROM for the
+Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the CD-i, the X68000, and a sound ROM for the
 CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
 can do without. **Options > Consoles > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
 ### Do ROM hacks and translations work?
 
-Many should, and several translated NES games [are in our tests](NES.md), but I can't promise for each one. Patch your ROM first,
-since RetroRecomp applies no patch, then convert the result. A hack counts as another game, so it doesn't start with the paths
-known for the original. On the CPS-1, hacks are [refused](KNOWN_FAILURES.md#the-list).
+Many should, but I can't promise for each one. Since 1.15.0 you can right-click a game in the queue and choose **Apply a hack / translation…**
+with your own patch (IPS, UPS, BPS, PPF or xdelta). Your ROM isn't changed: the patched copy is converted as a game of its own. A hack counts
+as another game, so it doesn't start with the paths known for the original. On the CPS-1, hacks are [refused](KNOWN_FAILURES.md#the-list).
 
 ## Converting
 
@@ -155,15 +161,14 @@ without an account.
 
 ### Why is the knowledge folder so big?
 
-That's the shared base: one small file per known game, about 6,500 of them, so around 1 GB once unpacked. It doesn't come from the
-game you converted, and [it holds no game data](COMPILATION_LIBRARY.md#the-shared-base). In 1.15.0 it is planned to stay in one
-archive of about 260 MB.
+That's the shared base: the paths of about 6,500 known games. It doesn't come from the game you converted, and
+[it holds no game data](COMPILATION_LIBRARY.md#the-shared-base). Since 1.15.0 it stays in one file of about 210 MB. Before, it took around 1 GB once unpacked.
 
 ### The base update fails. Am I blocked?
 
-There is no region lock, and you can convert and play without this update. The full base is a file of about 260 MB that comes
-from GitHub, and 1.12.1 gives up if the connection drops once. Try again later or from another network (a VPN must cover the whole
-PC, one inside the browser doesn't help the app). In 1.15.0 a cut download should continue where it stopped.
+There is no region lock, and you can convert and play without this update. The full base is a large file that comes from GitHub. Since 1.15.0 a
+download that is cut goes on where it stopped, and the message says which site didn't answer. If it still fails, try from another network (a VPN
+must cover the whole PC, one inside the browser doesn't help the app).
 
 ### A game fails or is slow. What do I send, and where?
 
@@ -178,8 +183,9 @@ processor and graphics card if it's slow. Please, no ROM, no BIOS and no convert
 ### Do I have to convert again after an update?
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
-need a quick rebuild. 1.15.0 is the exception: yes, every game will have to be converted again, once. The game's own saves are
-kept. F8 quick saves often don't survive an update, so save inside the game first.
+need a quick rebuild. 1.15.0 is the exception: yes, every game has to be converted again, once
+([what to do](UPGRADES.md#exports-of-1121-in-1150)). You often don't need the ROM any more, the converter takes it back from the game. The game's own
+saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
 
 ## Playing
 
@@ -193,7 +199,8 @@ to](MULTIPLAYER.md#playing-over-the-internet)).
 ### How do I play in full screen?
 
 Press F4: it goes through pixel-perfect, fit and stretched full screen, then back to the window ([every
-key](CONTROLS.md#keys-of-every-game)). It's borderless, at your desktop's resolution. Alt+Enter is planned for 1.15.0.
+key](CONTROLS.md#keys-of-every-game)). Alt+Enter works too. It's borderless, at your desktop's resolution. If you want your screen at the game's own rate, 50 Hz
+for a PAL game, turn on **Real full screen** in F2, then Options.
 
 ### Is there a widescreen mode?
 
@@ -203,42 +210,41 @@ decided. F4 can also stretch the picture, if you like it that way.
 
 ### Can I play at 60 fps, or remove the slowdowns?
 
-Games keep their own speed, so a 30 fps game stays at 30. Two machines can give the game's processor more room against slowdowns:
-F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md). For the Nintendo 64 (Perfect Dark and friends),
-an optional faster processor is being tested: the game can draw more pictures without running faster. I may keep it or not.
+Games keep their own speed, so a 30 fps game stays at 30. Three machines can give the game's processor more room against slowdowns:
+F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md) and the [Nintendo 64](NINTENDO_64.md). On the Nintendo 64
+(Perfect Dark and friends), the game can draw more pictures without running faster. It's off by default, because some games don't like it.
 
 ### Is there a rewind?
 
-Not today. Several of you asked, so it's on the list of ideas, but nothing is decided. F8 saves a [quick state](GAME_STATES.md)
-and F9 loads it.
+Yes, since 1.15.0, on the NES, the Super Nintendo, the Mega Drive, the PC Engine, the CPS-1 and the CPS-2. Turn it on in F2, then Options, and hold
+Backspace. It goes back up to a minute, never further than the game's own last save. Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
 
 ### Shaders, bezels, texture packs?
 
-F3 has the built-in looks: [CRT and LCD screens](VIDEO.md#crt-and-lcd-looks), scanlines, xBR. A lighter CRT style is planned for
-1.15.0. Bezels won't go inside the games, so that they stay light; they could come one day as an option of the front-end, like
-RetroArch's shaders. Texture packs are only an idea.
+F3 has the built-in looks: [CRT and LCD screens](VIDEO.md#crt-and-lcd-looks), a light CRT style, light or strong scanlines, xBR. Bezels won't go inside the
+games, so that they stay light; they could come one day as an option of the front-end, like RetroArch's shaders. Texture packs are only an idea.
 
 ### Does the Super Nintendo play MSU-1 music?
 
-Not in 1.12.1. It's planned for 1.15.0, with your own patched game and your own music pack: I don't supply either.
+Yes, since 1.15.0, with your own patched game and [your own music pack](SNES.md#msu-1-the-players-own-pack): I don't supply either.
 
 ### Do light guns work? Sinden?
 
-Today, gun games are aimed with the mouse or the pad: Light Phaser, Zapper, Menacer, Super Scope, Justifier and the PlayStation's
-guns ([controls by machine](CONTROLS.md#controls-by-machine)). With two mice, two players can aim in the games that take two guns.
-Real guns such as the Sinden, with their white border, are planned for 1.15.0, and so is aiming with a pad's gyro.
+Gun games are aimed with the mouse or the pad: Light Phaser, Zapper, Menacer, Super Scope, Justifier, the PlayStation's guns and the arcade's
+([controls by machine](CONTROLS.md#controls-by-machine)). With two mice, two players can aim in the games that take two guns. Since 1.15.0, a real gun
+that points like a mouse works too, with the white border a Sinden needs, and so does aiming with a PlayStation pad's gyro or touchpad. If you have a real gun, tell me how it
+does on [Discord](https://discord.gg/VZeJYfNZgz).
 
 ### Do steering wheels work?
 
-Not in 1.12.1. Wheels and pedals are planned for 1.15.0, with a small set-up that should take any wheel your PC sees as a
-joystick. Nobody has tried a real one with it yet, so if you have a wheel, tell me on [Discord](https://discord.gg/VZeJYfNZgz).
+Yes, since 1.15.0: **Wheel and pedals** in F2 sets up any wheel your PC sees as a joystick. A pad works too, with its triggers as the pedals. I'd love to
+hear from people with a real wheel, so tell me on [Discord](https://discord.gg/VZeJYfNZgz).
 
 ### Can I play keyboard games with a pad?
 
-On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick today. For a game played at the keyboard, press **Ctrl+Alt+K**,
-or use the **Keyboard** row in F2, then Options: the real keyboard goes to the computer and a real pad keeps the joystick. Press it again to go back to the
-game controls ([how it works](CONTROLS.md#keyboard-games-on-a-computer)). The choice is kept for each game. Putting any key of the computer on a pad
-button is planned for 1.15.0.
+Yes. On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick, and since 1.15.0 you can put any key of the computer on a pad
+button, in F2's gamepad page ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)). To play at the real keyboard, press **Ctrl+Alt+K**, or use the **Keyboard** row in F2,
+then Options ([how it works](CONTROLS.md#keyboard-games-on-a-computer)). The choice is kept for each game.
 
 ## Windows, Linux and the rest
 
@@ -262,7 +268,7 @@ Not today. I'd like to do both, together, after the main retro machines. There i
 
 ### Does the project use AI?
 
-Yes, for the code, and for the texts and the videos too. This isn't a project one person can build by hand: it's 33 machines, and
+Yes, for the code, and for the texts and the videos too. This isn't a project one person can build by hand: it's more than thirty machines, and
 without AI it just wouldn't exist. I do my best with it. What was checked, and what wasn't, is [written
 down](QUALIFICATION.md#progress-through-the-qualification-list).
 

@@ -427,6 +427,20 @@ mod tests {
     }
 
     #[test]
+    fn removing_rows_takes_those_only_and_the_failed_ones_are_found_again() {
+        let mut queue = Queue { rows: vec![row("a", "alpha", 1), row("b", "beta", 1), row("c", "gamma", 1), row("d", "delta", 1)], ..Default::default() };
+        for (key, status) in [("a", "created"), ("b", "error"), ("c", "stopped"), ("d", "converting")] {
+            queue.get_mut(key).unwrap().status = status.into();
+        }
+        assert_eq!(queue.failed_keys(), ["b", "c"], "what Retry converts: never a game that ended well or still runs");
+        queue.selected = ["b", "d"].iter().map(|key| key.to_string()).collect();
+        queue.remove(&["b".to_string()].into_iter().collect());
+        assert_eq!(queue.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["a", "c", "d"]);
+        assert_eq!(queue.selected_keys(), ["d"], "the rest of the selection stays");
+        assert_eq!(Row::status_of(&Json::parse(r#"{"status":"something new"}"#).unwrap()), "error", "an unknown end is never shown as a success");
+    }
+
+    #[test]
     fn statuses_follow_the_results() {
         let result = Json::parse(r#"{"status":"success","route_verdict":{"kind":"black"}}"#).unwrap();
         assert_eq!(Row::status_of(&result), "created_look");

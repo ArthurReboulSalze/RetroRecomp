@@ -15,12 +15,9 @@ MAX_BYTES = 2 * 1024 * 1024
 # Phase 1 runs standard 10/12 MHz boards: 68000, Z80, YM2151, OKI MSM6295.
 REASONS = {
     'qsound': 'This Chinese bootleg board uses neither the QSound chip nor the CPS-1 sound hardware.',
-    'dial': 'Forgotten Worlds boards need the rotary dial controller, which is not supported yet.',
-    'eeprom': 'Pang! 3 boards (serial EEPROM, encrypted graphics) are not supported yet.',
     'timekeeper': 'Ganbare! Marine Kun boards (timekeeper RAM, raster interrupt) are not supported yet.',
     'bootleg_or_hack': 'Bootleg and modified sets are outside the supported CPS-1 scope.',
     'not_working': 'This set is not working in its reference description.',
-    'cps_changer': 'CPS Changer home cartridges are outside the supported CPS-1 scope.',
     'special_init': 'This revision needs board-specific start-up handling that is not supported yet.',
     'other_hardware': 'This set uses modified hardware outside the supported CPS-1 scope.',
     'incomplete_dump': 'Part of this set has never been dumped.'}

@@ -3907,13 +3907,14 @@ static void held_script(void) {
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
     case 35:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); held_menu = ui->menu; held_shake = 0;
-        axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_wait = 2; return;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = SDL_GetTicks64(); held_wait = 2; return;
     case 36:
         axis(SDL_CONTROLLER_AXIS_LEFTX, held_shake % 2 ? 24500 : 27500);
         if (++held_shake < 8) { --held_part; held_wait = 1; return; }
         held_wait = 1; return;
     case 37:
-        CHECK(ui->menu == held_menu && rrhk_option_selected() >= 1 && rrhk_option_selected() <= 3);
+        CHECK(ui->menu == held_menu);
+        CHECK(held_paced(rrhk_option_selected()));      /* one press and its repeats, no more: the time is read, a busy PC is slower */
         axis(SDL_CONTROLLER_AXIS_LEFTY, 4000); axis(SDL_CONTROLLER_AXIS_LEFTX, 30000); held_wait = 4; return;
     case 38:    /* pushed frankly to the side: the other direction, at once */
         CHECK(ui->menu != held_menu);

@@ -262,21 +262,16 @@ pub fn draw_name(c: &mut Canvas, text: &mut Text, name: &str, x: i32, y: i32, st
     let Some(colours) = looks.name_colours(count, phase) else {
         return text.draw(c, name, x, y, style, plain);
     };
-    let mut pen = x;
-    let mut piece = String::new();
-    let mut current = 0usize;
-    for (character, owner) in name.chars().zip(owners) {
-        if owner != current && !piece.is_empty() {
-            pen += text.draw(c, &piece, pen, y, style, colours[current]) - if style.bold { (style.px / 14.0).round().max(1.0) as i32 } else { 0 };
-            piece.clear();
-        }
-        current = owner;
-        piece.push(character);
+    // each letter where the plain name has it, so that a styled name is as wide as it was measured
+    let mut start = 0usize;
+    for (index, colour) in colours.iter().enumerate().take(count) {
+        let piece: String = name[start..].chars().zip(&owners[name[..start].chars().count()..]).take_while(|(_, owner)| **owner == index)
+            .map(|(character, _)| character).collect();
+        let pen = x + if start == 0 { 0 } else { text.width(&name[..start], style) };
+        text.draw(c, &piece, pen, y, style, *colour);
+        start += piece.len();
     }
-    if !piece.is_empty() {
-        pen += text.draw(c, &piece, pen, y, style, colours[current]);
-    }
-    pen - x
+    text.width(name, style)
 }
 
 fn badge_metrics(text: &mut Text, style: Style, scale: f32) -> (i32, i32) {
@@ -697,6 +692,18 @@ pub fn effect_picture(effect: Effect, diameter: i32, progress: f32, scale: f32) 
 mod tests {
     use super::*;
     use crate::json::Json as J;
+
+    #[test]
+    fn a_styled_name_takes_the_width_it_was_measured_at() {
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let looks = Looks::from_json(&J::parse(r##"{"name_style":{"style":"gradient","colors":["#ff0000","#00ff00"]}}"##).unwrap());
+        let (name, style) = ("Commandant Pixel", Style::bold(20.0));
+        let width = text.width(name, style);
+        let mut pixels = vec![0u32; 400 * 40];
+        assert_eq!(draw_name(&mut Canvas::new(&mut pixels, 400, 40), &mut text, name, 0, 4, style, 0xffffff, &looks, 0.0), width);
+        let last = (0..400).rev().find(|x| (0..40).any(|y| pixels[y * 400 + x] != 0)).unwrap() as i32;
+        assert!((width - last).abs() <= 4, "its last letter ends where the name was said to: {last} of {width}");
+    }
 
     #[test]
     fn a_fitted_frame_is_drawn_over_its_circle_and_a_shifted_picture_leaves_no_gap() {

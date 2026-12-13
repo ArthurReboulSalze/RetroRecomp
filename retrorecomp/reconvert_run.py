@@ -15,15 +15,14 @@ def reconvert_options(preferences: dict, level=None):
     """(options, use_shared, per_console) of a reconversion from the window's preferences: always rebuilt, but only the
     player shell when nothing else changed; "Go further" (`level`) runs a discovery at that level, whatever the console's
     setting. The compression option is set for the games this reconversion publishes."""
-    from .gui_common import INTERFACE_PREFERENCES
+    from .gui_common import run_options
     from .packing import set_compression
-    options = dict(preferences)
-    set_compression(options.get('compress_games', True))
-    use_shared = options.pop('use_shared_base', False)
+    set_compression(preferences.get('compress_games', True))
+    use_shared = preferences.get('use_shared_base', False)
     # Games converted at once per console (the line's limit), as in the queue.
-    per_console = options.get('console_jobs') or {}
-    for key in (*INTERFACE_PREFERENCES, 'output', 'jobs', 'overwrite'):
-        options.pop(key, None)
+    per_console = preferences.get('console_jobs') or {}
+    options = run_options(preferences)
+    options.pop('overwrite', None)
     options['force'] = True
     options['rediscover'] = False
     if level:
