@@ -227,7 +227,8 @@ They are host inputs: the host stamps of every machine move, no game or build st
 A game with no cover takes its machine's icon, else Retro-Recomp's cartridge ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
 `retrorecomp/artwork.py` changes and `retrorecomp/machine_icons.py` is new, both host inputs of every machine: the host
 stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
-The preference `machine_icon_always` is in no request.
+The preference `machine_icon_always` is in no request. The table of the icons themselves (`machine_icon_pins.py`: the
+set's commit, one file and SHA-256 a machine) is in no stamp: adding or changing a machine's icon moves nothing.
 
 ## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
 

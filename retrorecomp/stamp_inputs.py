@@ -237,6 +237,10 @@ JUDGE_MODULES = frozenset((
     # known formats nobody reads, said with their reason (13 December 2026). It answers before the machines do and decides which of
     # them reads a file, never what a machine reads.
     'format_routing',
+    # The commit of the public icon set and, for each machine, its file and SHA-256: which picture stands for a game that has
+    # no cover. It is presentation, as a cover is (in no request either): adding or changing a machine's icon moves no stamp
+    # and leaves earlier exports current. The code that fetches, draws and embeds it (machine_icons, artwork) is host.
+    'machine_icon_pins',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
