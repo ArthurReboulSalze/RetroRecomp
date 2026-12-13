@@ -209,6 +209,7 @@ bool rrhk_script_open(const RrhkMachine *machine);
 void rrhk_script_close(void);
 uint16_t rrhk_script_word(int player, uint64_t frame);
 bool rrhk_script_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
+bool rrhk_script_gun(int gun, uint64_t frame, RrhkPointer *out);      /* the aim a test script gives this gun; false: none */
 
 /* input.c */
 void rrhk_settings_path(void);
@@ -337,6 +338,9 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
 /* The border a camera gun looks for (D41): pixels the picture leaves free at each edge of the output, 0 for none; and its drawing,
  * over everything else of the frame, menus included. */
 void rrhk_border_load(void);
+/* D64 (rrhk_flash.inc, in rrhk_video.c): a trigger as the machine is given it; a picture a gun game draws to find its gun (1 white, 2 black, 0 the game's own). */
+void rrhk_flash_trigger(int gun, bool fire);
+int rrhk_flash_picture(const uint32_t *pixels, int width, int height, int pitch);
 int rrhk_border_room(int output_height);
 void rrhk_border_draw(SDL_Renderer *renderer);
 /* A match's reticles (display only): gun `player` drawn at `pointer` (this seat's own aim) until the next call, NULL: at the
