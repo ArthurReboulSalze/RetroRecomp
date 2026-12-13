@@ -272,8 +272,16 @@ def _lzh(data: bytes, size: int, dict_bits: int) -> bytes:
                 p = (1 << (p - 1)) + bits.get(p - 1)
             src = len(out) - p - 1
             if src < 0:
-                raise LhaError('match before the start of the data')
-            if p + 1 >= length:
+                # LHA's window starts full of spaces: a match may begin before the first byte, and reads spaces there.
+                if p >= 1 << dict_bits:
+                    raise LhaError('match beyond the window')
+                blanks = min(length, -src)
+                out += b' ' * blanks
+                length -= blanks
+                src = 0
+                for k in range(length):
+                    out.append(out[k])
+            elif p + 1 >= length:
                 out += out[src:src + length]
             else:
                 for k in range(length):
