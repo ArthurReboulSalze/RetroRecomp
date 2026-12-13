@@ -172,6 +172,12 @@ the imports from each profile's convert hook; the per-machine branches of shared
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
 stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
 
+## Every machine with the host kit: a held direction repeats in the menus (next release)
+
+A direction held in a game menu moves once, then repeats after a short delay (Arthur, 13 December 2026): arrow keys, the D-pad and the
+left stick, which moved nothing in the menus before. A, B, Start, a binding capture, a wheel setup and the chat never repeat.
+`rrhk_events.c` moves the **host** stamp of every machine on the kit ([HOST_KIT D57](HOST_KIT.md#d57)).
+
 ## The handhelds: a soft LCD screen, and a calmer real screen (next release)
 
 The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture

@@ -29,6 +29,107 @@ bool rrhk_fkeys_guest(void) {
     return m && m->machine_fkeys > 0 && (!rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false) || (m->keyboard_pad && !m->keyboard_pad()));
 }
 
+/* 1.15.0 (Arthur, 13 December 2026): a direction held in a menu moves once, then again every REPEAT_MS after REPEAT_DELAY_MS. A
+ * held arrow key, D-pad button or left stick: the stick, which moved nothing in the menus before, presses the D-pad's button here.
+ * What repeats is the press itself, given to the loop like a real one, so no menu changes. Never in play (no menu), never A, B or
+ * Start, never while a key or button is being captured, a wheel is set up or the chat is open. Left and Right repeat only where they
+ * move within a page (graphics, wheel, the F2 tiles, the saves, Give): elsewhere they turn the F2 pages. */
+#define REPEAT_DELAY_MS 400
+#define REPEAT_MS 110
+#define STICK_ENGAGE 16000          /* about half way: a stick at rest, or drifting, presses nothing */
+#define STICK_RELEASE 10000
+static struct {
+    int kind;                       /* 0: nothing held, 1: an arrow key, 2: a D-pad button, 3: a left stick */
+    int code;                       /* the scancode, or the D-pad button (the stick's too) */
+    SDL_JoystickID which;
+    int menu;                       /* the page the press was on: a new page forgets it */
+    Uint64 at;                      /* the next repeat */
+} held;
+static struct { bool seen; SDL_JoystickID which; Sint16 x, y; int button; } sticks[RRHK_MAX_PLAYERS];
+static int stick_press = -1;        /* a stick's press to give to the loop: its slot */
+static bool repeat_mine;            /* the event in hand is one of ours */
+static int event_player(SDL_JoystickID which);
+
+static bool repeat_allowed(void) {
+    return rrhk.menu && !rrhk.capturing && !rrhk_combo_busy() && !rrhk_chat_open() && !rrhk_wheel_learning() && rrhk.menu != RRHK_MENU_QUIT;
+}
+static bool repeat_direction(int code, bool key) {
+    const bool vertical = key ? code == SDL_SCANCODE_UP || code == SDL_SCANCODE_DOWN
+                              : code == SDL_CONTROLLER_BUTTON_DPAD_UP || code == SDL_CONTROLLER_BUTTON_DPAD_DOWN;
+    const bool sideways = key ? code == SDL_SCANCODE_LEFT || code == SDL_SCANCODE_RIGHT
+                              : code == SDL_CONTROLLER_BUTTON_DPAD_LEFT || code == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+    if (vertical) return true;
+    return sideways && !rrhk.on_title && (rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_WHEEL ||
+                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE);
+}
+static void repeat_hold(int kind, int code, SDL_JoystickID which) {
+    held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = SDL_GetTicks64() + REPEAT_DELAY_MS;
+}
+/* The left stick's direction from its two axes, a D-pad button, or -1; the dominant axis, with hysteresis. */
+static int stick_button(int x, int y, int now) {
+    const int ax = SDL_abs(x), ay = SDL_abs(y), limit = now >= 0 ? STICK_RELEASE : STICK_ENGAGE;
+    if (ax < limit && ay < limit) return -1;
+    if (ax > ay) return x < 0 ? SDL_CONTROLLER_BUTTON_DPAD_LEFT : SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+    return y < 0 ? SDL_CONTROLLER_BUTTON_DPAD_UP : SDL_CONTROLLER_BUTTON_DPAD_DOWN;
+}
+/* Every real event, before the menus read it: what is held now. */
+static void repeat_observe(const SDL_Event *event) {
+    if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+        const int code = event->key.keysym.scancode;
+        if (repeat_allowed() && repeat_direction(code, true)) repeat_hold(1, code, 0);
+    } else if (event->type == SDL_KEYUP) {
+        if (held.kind == 1 && event->key.keysym.scancode == held.code) held.kind = 0;
+    } else if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        if (repeat_allowed() && repeat_direction(event->cbutton.button, false)) repeat_hold(2, event->cbutton.button, event->cbutton.which);
+    } else if (event->type == SDL_CONTROLLERBUTTONUP) {
+        if (held.kind == 2 && event->cbutton.button == held.code && event->cbutton.which == held.which) held.kind = 0;
+    } else if (event->type == SDL_CONTROLLERDEVICEREMOVED) {
+        if (held.kind >= 2 && held.which == event->cdevice.which) held.kind = 0;
+        for (int i = 0; i < RRHK_MAX_PLAYERS; ++i)
+            if (sticks[i].which == event->cdevice.which) sticks[i].seen = false;
+    } else if (event->type == SDL_CONTROLLERAXISMOTION &&
+               (event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)) {
+        const int p = event_player(event->caxis.which);
+        if (p < 0 || p >= RRHK_MAX_PLAYERS) return;
+        if (!sticks[p].seen || sticks[p].which != event->caxis.which) {
+            sticks[p].seen = true; sticks[p].which = event->caxis.which; sticks[p].x = sticks[p].y = 0; sticks[p].button = -1;
+        }
+        *(event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX ? &sticks[p].x : &sticks[p].y) = event->caxis.value;
+        const int now = stick_button(sticks[p].x, sticks[p].y, sticks[p].button);
+        if (now == sticks[p].button) return;
+        /* the position is followed even where nothing may repeat: a stick held through a capture presses nothing after it */
+        sticks[p].button = now;
+        if (held.kind == 3 && held.which == sticks[p].which) held.kind = 0;
+        if (now >= 0 && repeat_allowed()) stick_press = p;
+    }
+}
+/* The next press of ours, as an event: the stick's first press at once, then the held direction's repeats. */
+static bool repeat_next(SDL_Event *event) {
+    int kind = held.kind, code = held.code;
+    SDL_JoystickID which = held.which;
+    if (stick_press >= 0) {
+        const int p = stick_press;
+        stick_press = -1;
+        if (!repeat_allowed() || sticks[p].button < 0) return false;
+        repeat_hold(3, sticks[p].button, sticks[p].which);
+        kind = 3; code = sticks[p].button; which = sticks[p].which;
+    } else {
+        if (!kind || SDL_GetTicks64() < held.at) return false;
+        if (!repeat_allowed() || held.menu != rrhk.menu || !repeat_direction(code, kind == 1)) { held.kind = 0; return false; }
+        held.at = SDL_GetTicks64() + REPEAT_MS;
+    }
+    SDL_zerop(event);
+    if (kind == 1) {
+        event->type = SDL_KEYDOWN; event->key.state = SDL_PRESSED;
+        event->key.keysym.scancode = (SDL_Scancode)code; event->key.keysym.sym = SDL_GetKeyFromScancode((SDL_Scancode)code);
+    } else {
+        event->type = SDL_CONTROLLERBUTTONDOWN; event->cbutton.which = which;
+        event->cbutton.button = (Uint8)code; event->cbutton.state = SDL_PRESSED;
+    }
+    repeat_mine = true;
+    return true;
+}
+
 /* The player whose gamepad this event came from, -1 for a gamepad no player holds. */
 static int event_player(SDL_JoystickID which) {
     for (int p = 0; p < rrhk.machine->table_players; ++p)
@@ -383,7 +484,10 @@ void rrhk_toggle_menu(int kind) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
-    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
+    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
+        const bool ours = repeat_mine;
+        repeat_mine = false;
+        if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);
         rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */

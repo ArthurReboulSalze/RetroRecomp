@@ -1526,6 +1526,12 @@ X68000 too, without asking again**.
     (the Mega Drive's lazy Z80 rendezvous) it is what keeps the seats together. It never undoes an unlock: those stay rows of their own. The precision inventory
     (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
+    **A held direction repeats** (Arthur, 13 December 2026; `rrhk_events.c`): an arrow key, a D-pad button or the left stick (about half
+    way; it moved nothing in the menus before) moves once, then every 110 ms after 400 ms, in every menu. What repeats is the press
+    itself, given to the loop like a real one, so no page changes. Never in play, never A, B or Start, never while a key or button is
+    being captured, a wheel is set up, the chat is open or « Quit? » is asked. Left and Right repeat only where they move within a
+    page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. Checked by the capabilities
+    self-test's held-direction script.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
