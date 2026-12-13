@@ -332,7 +332,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     if ui.wall.open {
         l.header = Rect::default();
         l.corner = crate::account::Corner::default();
-        let logo = s.px(32.0);
+        // at the left edge, smaller than the buttons beside it
+        let logo = s.px(24.0);
         l.logo = Rect::new(edge, bar_top + (button_h - logo) / 2, logo, logo);
     }
     // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)

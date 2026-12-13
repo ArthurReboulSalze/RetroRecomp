@@ -87,6 +87,7 @@ pub(crate) enum XPending {
     /// The options' values, read for a BIOS search made from the ROM folders sheet; then saved with the paths found.
     RomsOptions,
     RomsSaved(usize),
+    RomsPaste,
 }
 
 impl Ui {
@@ -187,6 +188,9 @@ impl App {
             Panel::Progress(progress) => progress.hits.at(x, y),
             Panel::Roms(roms) => roms.press(x, y),
         };
+        if let Some(Panel::Roms(_)) = self.ui.extras.panels.last() {
+            self.roms_pressed(&act);
+        }
         if let Some(act) = act {
             self.extra_act(act);
         }
@@ -261,7 +265,10 @@ impl App {
             },
             Panel::Report(_) => escape.then_some(XAct::Close),
             Panel::Progress(progress) => (escape && progress.cancel.is_some()).then_some(XAct::Cancel),
-            Panel::Roms(_) => escape.then_some(XAct::RomsCancel),
+            Panel::Roms(_) => {
+                self.roms_key(key, typed);
+                None
+            }
         };
         if let Some(act) = act {
             self.extra_act(act);
@@ -445,6 +452,7 @@ impl App {
                 }
             }
             XPending::RomsSaved(count) => self.roms_bios_saved(count, error),
+            XPending::RomsPaste => self.roms_paste(answer.get("text").str()),
             XPending::Paste => {
                 if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
                     report.memo.insert(answer.get("text").str());

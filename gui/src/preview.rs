@@ -234,6 +234,9 @@ fn preview() {
         } else if name.starts_with("roms") {
             let mut sheet = crate::roms::Roms::default();
             sheet.take(&rom_folders(name == "roms-model"));
+            if name == "roms-least" {
+                sheet.typing_for_preview("gb", "GameBoy");
+            }
             ui.extras.panels.push(crate::extras_app::Panel::Roms(Box::new(sheet)));
             if name == "roms" {
                 ui.tooltip = Some((ui.tr("roms_model_tip"), (330, 300)));

@@ -6,13 +6,15 @@
 use crate::app::{Action, App, Pending};
 use crate::extras::{button, button_width, buttons_right, frame, Hits, XAct};
 use crate::extras_app::{Panel, XPending};
+use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
 use crate::i18n::{Arg, Strings};
 use crate::icons::Icon;
 use crate::json::{obj, Json};
 use crate::overlay::{Dropdown, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Look, Paint, State};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use winit::keyboard::{Key, NamedKey};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Machine {
@@ -54,6 +56,11 @@ pub struct Roms {
     pub message: String,
     /// The machine whose folder is being chosen and what its list offers.
     list: Option<(String, Vec<Entry>)>,
+    /// The machine whose folder is being typed, and its text so far.
+    typing: Option<(String, String, Editing)>,
+    /// Something was changed since the opening, and the machines whose folder was.
+    changed: bool,
+    named: BTreeSet<String>,
     scroll: i32,
     view: Rect,
     bar: Rect,
@@ -87,15 +94,12 @@ impl Roms {
         }
     }
 
-    /// The request that puts back what the sheet opened with; None when nothing changed.
+    /// The request that puts back what the sheet opened with; None when nothing was changed. It goes by what was asked, not by
+    /// what was answered: an answer may still be on its way.
     fn undo(&self) -> Option<Json> {
-        let before = self.before.as_ref()?;
-        let now = self.choices();
-        if *before == now {
-            return None;
-        }
-        let mut folders: Vec<(String, Json)> = now.folders.iter().filter(|(id, _)| !before.folders.iter().any(|(kept, _)| kept == id))
-            .map(|(id, _)| (id.clone(), "".into())).collect();
+        let before = self.before.as_ref().filter(|_| self.changed)?;
+        let mut folders: Vec<(String, Json)> = self.named.iter().filter(|id| !before.folders.iter().any(|(kept, _)| kept == *id))
+            .map(|id| (id.clone(), "".into())).collect();
         folders.extend(before.folders.iter().map(|(id, name)| (id.clone(), name.clone().into())));
         Some(obj([("root", before.root.clone().into()), ("model", before.model.clone().into()), ("folders", Json::Obj(folders))]))
     }
@@ -129,6 +133,30 @@ impl Roms {
         }
         entries.extend(folders.iter().cloned().map(Entry::Folder));
         entries
+    }
+
+    /// The folder of `id` is being typed.
+    fn typing_in(&self, id: &str) -> bool {
+        self.typing.as_ref().is_some_and(|(typing, _, _)| typing == id)
+    }
+
+    /// Give the keys to a machine's folder, its name selected; a second click on it changes nothing.
+    fn type_in(&mut self, id: &str) {
+        if self.typing_in(id) {
+            return;
+        }
+        if let Some(folder) = self.machine(id).map(|machine| machine.folder.clone()) {
+            let editing = Editing::new(id.to_string(), &folder);
+            self.typing = Some((id.to_string(), folder, editing));
+        }
+    }
+
+    /// The typing ends: the machine and the name to set; None when it says what the row already shows, so that a model's name is
+    /// never saved as the player's own.
+    fn typed(&mut self) -> Option<(String, String)> {
+        let (id, text, _) = self.typing.take()?;
+        let text = text.trim().to_string();
+        (self.machine(&id)?.folder != text).then_some((id, text))
     }
 
     fn most(&self) -> i32 {
@@ -276,7 +304,15 @@ impl Roms {
                 let cell = Rect::new(row.x + folder_x, row.y + p.px(3.0), state_x - p.px(12.0) - row.x - folder_x, control);
                 let room = cell.w - p.px(14.0);
                 let folder = p.text.elide(&machine.folder, room, body);
-                p.text_field(cell, &folder, false, body, State { disabled: machine.folder.is_empty(), ..State::default() }, None);
+                let act = XAct::RomsType(machine.id.clone());
+                let state = State { hover: rows.is(&act), disabled: !self.root_ok, ..State::default() };
+                match self.typing.as_mut().filter(|(id, _, _)| *id == machine.id) {
+                    Some((_, text, editing)) => p.text_field(cell, text, false, body, state, Some(editing)),
+                    None => p.text_field(cell, &folder, false, body, state, None),
+                }
+                if self.root_ok {
+                    rows.push(cell, act);
+                }
                 let (state, ink) = match self.notes.get(&machine.id) {
                     Some(note) => (note.clone(), pal.gold),
                     None if machine.exists => (t("roms_found"), pal.success),
@@ -329,6 +365,17 @@ impl Roms {
     }
 }
 
+#[cfg(test)]
+impl Roms {
+    /// A name under the fingers, for the pictures (preview.rs).
+    pub fn typing_for_preview(&mut self, id: &str, name: &str) {
+        self.type_in(id);
+        if let Some((_, text, editing)) = &mut self.typing {
+            editing.insert(text, name);
+        }
+    }
+}
+
 impl App {
     /// The sheet while it is open, under whatever panel covers it.
     fn roms(&mut self) -> Option<&mut Roms> {
@@ -349,6 +396,10 @@ impl App {
     }
 
     fn roms_set(&mut self, fields: Json) {
+        if let Some(roms) = self.roms() {
+            roms.changed = true;
+            roms.named.extend(fields.get("folders").obj().iter().map(|(id, _)| id.clone()));
+        }
         self.x_request("rom_library_set", fields, XPending::Roms);
     }
 
@@ -356,15 +407,15 @@ impl App {
     pub(crate) fn roms_answer(&mut self, answer: &Json, error: Option<String>) {
         let failed = answer.get("failed").arr().len();
         let failure = if failed > 0 { self.ui.strings.f("roms_create_failed", &[("count", failed.into())]) } else { String::new() };
-        let Some(roms) = self.roms() else { return };
         if let Some(error) = error {
-            // without a first answer there is nothing to show
-            if roms.before.is_none() {
+            // without a first answer there is nothing to show; a name refused after Save is said all the same
+            if self.roms().is_some_and(|roms| roms.before.is_none()) {
                 self.roms_close();
             }
             self.message(error);
             return;
         }
+        let Some(roms) = self.roms() else { return };
         roms.take(answer);
         roms.message = failure;
     }
@@ -376,8 +427,54 @@ impl App {
         }
     }
 
+    /// A press in the sheet: a name being typed ends there, set unless the press is Cancel.
+    pub(crate) fn roms_pressed(&mut self, act: &Option<XAct>) {
+        let same = matches!(act, Some(XAct::RomsType(id)) if self.roms().is_some_and(|roms| roms.typing_in(id)));
+        if *act != Some(XAct::RomsCancel) && !same {
+            self.roms_typed();
+        }
+    }
+
+    fn roms_typed(&mut self) {
+        if let Some((id, name)) = self.roms().and_then(|roms| roms.typed()) {
+            self.roms_set(obj([("folders", Json::Obj(vec![(id, name.into())]))]));
+        }
+    }
+
+    /// A key for the name being typed, else Escape, which is Cancel.
+    pub(crate) fn roms_key(&mut self, key: &Key, typed: Option<&str>) {
+        let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+        let escape = matches!(key, Key::Named(NamedKey::Escape));
+        let Some(roms) = self.roms() else { return };
+        let Some((_, text, editing)) = &mut roms.typing else {
+            if escape {
+                self.roms_act(XAct::RomsCancel);
+            }
+            return;
+        };
+        match editing.key(text, key, typed, control, shift, false) {
+            Edit::Done if escape => roms.typing = None,
+            Edit::Done | Edit::Next(_) => self.roms_typed(),
+            Edit::Paste => self.x_request("clipboard_get", Json::Obj(Vec::new()), XPending::RomsPaste),
+            Edit::Copy(chosen) => self.request("clipboard_set", obj([("text", chosen.into())]), Pending::Ignore),
+            Edit::Nothing | Edit::Changed | Edit::Moved => {}
+        }
+    }
+
+    pub(crate) fn roms_paste(&mut self, pasted: &str) {
+        let pasted: String = pasted.trim().chars().filter(|c| !c.is_control()).collect();
+        if let Some((_, text, editing)) = self.roms().and_then(|roms| roms.typing.as_mut()) {
+            editing.insert(text, &pasted);
+        }
+    }
+
     pub(crate) fn roms_act(&mut self, act: XAct) {
         match act {
+            XAct::RomsType(id) => {
+                if let Some(roms) = self.roms() {
+                    roms.type_in(&id);
+                }
+            }
             XAct::RomsRoot => {
                 let ui = &self.ui;
                 let words = PickerWords {
@@ -526,10 +623,29 @@ mod tests {
         roms.take(&state("", "gb"));
         assert!(roms.undo().is_none(), "nothing changed");
         roms.take(&state("batocera", "handheld"));
+        (roms.changed, roms.named) = (true, ["gb".to_string()].into());
         let undo = roms.undo().expect("a change to put back");
         assert_eq!((undo.get("root").str(), undo.get("model").str()), ("D:/Retro", ""));
         assert_eq!(undo.get("folders").obj().len(), 1);
         assert_eq!(undo.get("folders").get("gb").opt_str(), Some(""), "a folder named since is cleared, never frozen");
+    }
+
+    #[test]
+    fn a_typed_name_is_set_and_a_models_name_left_alone_is_not() {
+        let mut roms = Roms::default();
+        roms.take(&state("batocera", "gb"));
+        roms.type_in("snes");
+        assert_eq!(roms.typed(), None, "the model's own name is not the player's");
+        roms.type_in("cdi");
+        let (_, text, editing) = roms.typing.as_mut().expect("a machine without a folder is typed too");
+        editing.insert(text, " Mes CD-i ");
+        roms.type_in("cdi");
+        assert_eq!(roms.typed(), Some(("cdi".into(), "Mes CD-i".into())));
+        assert!(roms.typing.is_none());
+        roms.type_in("gb");
+        let (_, text, editing) = roms.typing.as_mut().unwrap();
+        editing.insert(text, "");
+        assert_eq!(roms.typed(), Some(("gb".into(), String::new())), "an emptied name is cleared");
     }
 
     #[test]
