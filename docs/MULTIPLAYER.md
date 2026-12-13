@@ -25,6 +25,10 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
+- **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
+  let in to play (**Let in**) or to watch (**Watch**), without starting again. It works on fifteen machines: the Master System, the Game Gear,
+  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2, the Amiga 500
+  and the Atari ST. On the others, the room says that the newcomer plays from the next start.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
@@ -74,9 +78,9 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | PC Engine CD | smooth | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
 | Neo Geo | smooth | 2 | |
 | CPS-1, CPS-1.5, CPS-2 | smooth | up to 4 | |
-| Sega System 24 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
-| Sega Y Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
-| Sega X Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
+| Sega System 24 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
+| Sega Y Board | smooth | up to 2, one-player games in turns or shared | automatic runs on one PC only |
+| Sega X Board | smooth | up to 2, one-player games in turns or shared | automatic runs on one PC only |
 | Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
 | Sega System 32 | smooth | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | smooth | 2 | the host types on the keyboard |
