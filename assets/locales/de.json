@@ -1627,7 +1627,7 @@
     "fmt_cpc_snapshot": "Dieses .sna ist ein Amstrad-CPC-Snapshot. CPC-Snapshots werden nicht gelesen; nur .dsk-Disketten.",
     "fmt_atari_dim": "Diese .dim ist eine Atari-ST-Diskette (keine X68000). Atari-ST-.dim werden nicht gelesen; nimm .st, .msa, .stx oder .ipf.",
     "fmt_sufami": "Diese .st ist ein Sufami-Turbo-Modul (keine Atari-ST-Diskette). Sie braucht das Sufami-Turbo-Basismodul, das nicht unterstützt wird.",
-    "fmt_msx_disk": "Diese Diskette ist weder eine Amstrad-CPC- noch eine MSX-Diskette (360 oder 720 KiB mit FAT12-Bootsektor). Sie wird nicht gelesen.",
+    "fmt_msx_disk": "Diese Diskette ist weder eine Amstrad-CPC- noch eine MSX-Diskette (360 oder 720 KiB). Sie wird nicht gelesen.",
     "fmt_group": "{reason} Übersprungen: {count}."
   },
   "runtime": {

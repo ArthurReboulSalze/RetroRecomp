@@ -1627,7 +1627,7 @@
     "fmt_cpc_snapshot": "这个 .sna 是 Amstrad CPC 快照。不读取 CPC 快照，只读取 .dsk 磁盘。",
     "fmt_atari_dim": "这个 .dim 是 Atari ST 磁盘（不是 X68000）。不读取 Atari ST 的 .dim；请使用 .st、.msa、.stx 或 .ipf。",
     "fmt_sufami": "这个 .st 是 Sufami Turbo 卡带（不是 Atari ST 磁盘）。它需要 Sufami Turbo 主卡带，而该卡带暂不支持。",
-    "fmt_msx_disk": "这个磁盘既不是 Amstrad CPC 磁盘，也不是 MSX 磁盘（360 或 720 KiB，带 FAT12 引导区）。不读取。",
+    "fmt_msx_disk": "这个磁盘既不是 Amstrad CPC 磁盘，也不是 MSX 磁盘（360 或 720 KiB）。不读取。",
     "fmt_group": "{reason} 已跳过：{count}。"
   },
   "runtime": {

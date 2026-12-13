@@ -1627,7 +1627,7 @@
     "fmt_cpc_snapshot": "Este .sna es una captura de Amstrad CPC. Las capturas de CPC no se leen; solo los discos .dsk.",
     "fmt_atari_dim": "Este .dim es un disco de Atari ST (no de X68000). Los .dim de Atari ST no se leen; usa .st, .msa, .stx o .ipf.",
     "fmt_sufami": "Este .st es un cartucho de Sufami Turbo (no un disco de Atari ST). Necesita el cartucho base de Sufami Turbo, que no es compatible.",
-    "fmt_msx_disk": "Este disco no es ni un disco de Amstrad CPC ni un disco de MSX (360 o 720 KiB con un sector de arranque FAT12). No se lee.",
+    "fmt_msx_disk": "Este disco no es ni un disco de Amstrad CPC ni un disco de MSX (360 o 720 KiB). No se lee.",
     "fmt_group": "{reason} Omitidos: {count}."
   },
   "runtime": {

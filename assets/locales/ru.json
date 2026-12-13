@@ -1627,7 +1627,7 @@
     "fmt_cpc_snapshot": "Этот .sna — снимок Amstrad CPC. Снимки CPC не читаются; только диски .dsk.",
     "fmt_atari_dim": "Этот .dim — диск Atari ST (не X68000). Файлы .dim для Atari ST не читаются; используйте .st, .msa, .stx или .ipf.",
     "fmt_sufami": "Этот .st — картридж Sufami Turbo (не диск Atari ST). Ему нужен базовый картридж Sufami Turbo, который не поддерживается.",
-    "fmt_msx_disk": "Этот диск — не диск Amstrad CPC и не диск MSX (360 или 720 КиБ с загрузочным сектором FAT12). Он не читается.",
+    "fmt_msx_disk": "Этот диск — не диск Amstrad CPC и не диск MSX (360 или 720 КиБ). Он не читается.",
     "fmt_group": "{reason} Пропущено: {count}."
   },
   "runtime": {

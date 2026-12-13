@@ -1627,7 +1627,7 @@
     "fmt_cpc_snapshot": "この .sna は Amstrad CPC のスナップショットです。CPC のスナップショットは読み込めません。読み込めるのは .dsk のディスクだけです。",
     "fmt_atari_dim": "この .dim は Atari ST のディスクです（X68000 ではありません）。Atari ST の .dim は読み込めません。.st、.msa、.stx、.ipf を使ってください。",
     "fmt_sufami": "この .st は Sufami Turbo のカートリッジです（Atari ST のディスクではありません）。Sufami Turbo の本体カートリッジが必要ですが、対応していません。",
-    "fmt_msx_disk": "このディスクは Amstrad CPC のディスクでも MSX のディスク（FAT12 のブートセクタを持つ 360 または 720 KiB）でもありません。読み込めません。",
+    "fmt_msx_disk": "このディスクは Amstrad CPC のディスクでも MSX のディスク（360 または 720 KiB）でもありません。読み込めません。",
     "fmt_group": "{reason} スキップ：{count} 件。"
   },
   "runtime": {

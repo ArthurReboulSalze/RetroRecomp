@@ -179,7 +179,7 @@ class SharedNames(Folder):
             plus3[0x118 + 8 * index:0x120 + 8 * index] = bytes((0, 0, index + 1, 2, 0, 0, 0, 2))
         self.refused_with(self.write('plus3.dsk', bytes(plus3)), 'zxs_refused_disk')         # the CPC's signature, the Spectrum +3's sectors
         self.refused_with(self.write('apple.dsk', bytes(143360)), 'fmt_msx_disk')            # an Apple II disk
-        self.refused_with(self.write('blank.dsk', bytes(737280)), 'fmt_msx_disk')            # the right size, no FAT12
+        self.assertEqual(profile_for_path(self.write('blank.dsk', bytes(737280))), get_profile('msx2plus'))      # a set's disk without a boot sector
         # A disk the player chose MSX2+ for is the MSX2+ reader's, as before.
         self.assertEqual(profile_for_path(self.write('chosen.dsk', bytes(143360)), 'msx2plus'), get_profile('msx2plus'))
 
