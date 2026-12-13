@@ -307,6 +307,18 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   Auto ».
 - **A converter of lobby 7** (from before this change) is refused by the room as « update Retro-Recomp on both PCs ».
 
+## Host kit: Precision mode in a multiplayer match (next release)
+
+- **The host's value for every seat.** A machine with a Precision row (G10) plays a match with the host's choice: the kit adds
+  its own line « precision=0|1 » to the run-changing options the host already sends (session ABI 9's text, no new field, ABI 11
+  unchanged, not in the engine identity). A guest's row is faded and says « Set by the host in multiplayer »; the host's press is
+  kept, as alone, and the match starts again for everyone with it.
+- **A guest's own choice is the same after the match.** `RrhkMachine.precision(set)`: -1 reads, 0 and 1 set and keep, 2 and 3
+  (`RRHK_PRECISION_MATCH + value`) set for the run only and never save; the kit applies the host's value with 2 and 3.
+- **Stamps.** `hostkit.h`, `shell/rrhk_session.inc` and `shell/rrhk_options.c` move the host stamp of every machine (the next
+  release allows it). No machine sets the row on lead/wave3 yet; the NES, GB, Mega Drive and SNES adapters join with their
+  specialists. A seat built before this change refuses the « precision » line cleanly (RRHK_REFUSED_OPTION).
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.

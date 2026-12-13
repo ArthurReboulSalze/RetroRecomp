@@ -610,8 +610,9 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
     }
     if (own == RRHK_KEY_PRECISION) {
         const RrhkMachine *m = rrhk.machine;
-        /* review S4: it changes the run, so never by one seat in a match (the host's relaunch is to come with the first machine) */
-        if (rrhk_session_on) rrhk_notice(rr_tr(rrhk_session_guest() ? "Set by the host in multiplayer" : "Not during a multiplayer game"), 1800);
+        /* It changes the run: in a match the host's value is every seat's (rrhk_session.inc, « precision=0|1 »). A guest's row says
+         * so; the host's press is kept as alone, and the session's option check then starts the match again for everyone. */
+        if (rrhk_session_on && rrhk_session_guest()) rrhk_notice(rr_tr("Set by the host in multiplayer"), 1800);
         else if (m->precision) rrhk_notice(rr_tr(m->precision(!m->precision(-1)) ? "Precision mode ON" : "Precision mode OFF"), 1800);
         return -1;
     }

@@ -1516,9 +1516,14 @@ X68000 too, without asking again**.
     Precision's notice: notices are not drawn over a menu) shows on the list's hint line until the next change, as the graphics
     page had it. A shared row the list does not place by name still comes, at the end of Misc.
   * **Precision (G10).** `RrhkMachine.precision`: a machine whose exact paths are selectable (rule 13) sets it; the row « Precision
-    mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run: in a match no
-    seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
-    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. The precision inventory
+    mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run. In a match the
+    host's value is every seat's (the lead's decision of 7 December 2026): the kit adds its own line « precision=0|1 » to the
+    run-changing options of session ABI 9 (no new field, not in the engine identity) and applies it on every seat with
+    `precision(RRHK_PRECISION_MATCH + value)`, which never saves, so a guest's own choice is the same after the match; a guest's
+    row is faded and says « Set by the host in multiplayer »; the host's press is kept as alone and starts the match again for
+    everyone. The contract of `precision(set)`: -1 reads, 0 and 1 set and keep, 2 and 3 set 0 and 1 for this run only. On a
+    machine whose exact paths give the same hashes (NES, GB, SNES) the host's change costs one restart; on one where they do not
+    (the Mega Drive's lazy Z80 rendezvous) it is what keeps the seats together. It never undoes an unlock: those stay rows of their own. The precision inventory
     (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per

@@ -163,7 +163,7 @@ class Game:
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
-                 image: bool = False):
+                 image: bool = False, precision: int | None = None, precision_at: int = 0):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -224,6 +224,12 @@ class Game:
             env['SESSION_FAKE_SAVE'] = str(save)
         if sticks:
             env['SESSION_FAKE_STICKS'] = '1'
+        env.pop('SESSION_FAKE_PRECISION', None)
+        env.pop('SESSION_FAKE_PRECISION_AT', None)
+        if precision is not None:                       # a machine with a Precision row (G10), its saved choice
+            env['SESSION_FAKE_PRECISION'] = str(precision)
+        if precision_at:
+            env['SESSION_FAKE_PRECISION_AT'] = str(precision_at)
         env.pop('SESSION_FAKE_IMAGE', None)
         if image:                                       # a machine whose late-join state is not its snapshot (image_*)
             env['SESSION_FAKE_IMAGE'] = '1'
@@ -558,6 +564,7 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     passed.extend(gun_scenarios(executable, out))
     passed.extend(save_scenarios(executable, out))
     passed.extend(abi9_scenarios(executable, out))
+    passed.extend(precision_scenarios(executable, out))
     passed.extend(late_scenarios(executable, out))
     return passed
 
@@ -1374,6 +1381,59 @@ def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
     for name, data in files.items():
         assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
     passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')
+    return passed
+
+
+def precision_scenarios(executable: Path, out: Path) -> list[str]:
+    """Precision mode in a match (G10, the lead's rule of 7 December 2026): the kit's own line « precision=0|1 » among the
+    run-changing options. The host's value is every seat's, applied for the match only (a guest's saved choice is the same
+    after it); a guest's press is refused; the host's press is kept and asks for the relaunch."""
+    passed = []
+
+    def hello_options(game: Game) -> str:
+        hello = game.expect('RRHK_MSG_HELLO')
+        at = 13 + hello[12]
+        length = struct.unpack_from('<H', hello, at)[0]
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        return hello[at + 2:at + 2 + length].decode('ascii')
+
+    # A guest whose own saved choice is OFF plays the host's ON, presses the row at frame 5 (refused, no RELAUNCH), and still has
+    # OFF saved after the match: precision() was never called to keep anything.
+    game = Game(executable, out, precision=0, precision_at=5)
+    assert hello_options(game) == 'speed=1\nprecision=0'
+    setup(game, seat=1, guest=True, options='speed=1\nprecision=1')
+    history: list = []
+    for frame in range(12):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    check_digest(game, history)
+    stop(game)
+    code, result, text = game.finish()
+    assert code == 0 and 'RELAUNCH' not in text, (code, result, text)
+    assert (result['precision'], result['saved'], result['saves'], result['refused']) == ('1', '0', '0', '1'), result
+    passed.append("precision, guest: the host's ON for the match, its own press refused, its saved OFF unchanged after it")
+
+    # The host presses the row at frame 6: its choice is kept (as alone) and the match asks to start again with it.
+    game = Game(executable, out, precision=0, precision_at=6)
+    setup(game, options=hello_options(game))
+    history = []
+    for frame in range(6):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    payload = game.expect('RRHK_MSG_RELAUNCH')
+    length = struct.unpack_from('<H', payload)[0]
+    assert payload[2:2 + length] == b'speed=1\nprecision=1', payload
+    game.send('RRHK_MSG_STOP', struct.pack('<H', CONSTANTS['RRHK_STOP_RELAUNCH']))
+    game.expect('RRHK_MSG_EXIT')
+    code, result, text = game.finish()
+    assert code == 0 and (result['precision'], result['saved'], result['saves']) == ('1', '1', '1'), (code, result, text)
+    # A value the kit does not know, or a precision line for a machine without the row, is refused as any option.
+    for options, precise in (('speed=1\nprecision=2', 0), ('speed=1\nprecision=1', None)):
+        game = Game(executable, out, precision=precise)
+        setup(game, options=options)
+        refused = game.expect('RRHK_MSG_REFUSED')
+        assert struct.unpack_from('<H', refused)[0] == CONSTANTS['RRHK_REFUSED_OPTION'], refused
+        assert refused[3:3 + refused[2]] == b'precision', refused
+        game.finish()
+    passed.append("precision, host: its press kept and a RELAUNCH with « precision=1 »; a bad value or no row refused")
     return passed
 
 

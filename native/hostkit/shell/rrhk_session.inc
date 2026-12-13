@@ -324,17 +324,38 @@ static void copy_name(char *out, size_t cap, const uint8_t *text, size_t length)
 
 /* ---- opening ---- */
 
-/* The run-changing options of this game: the kit's own lines (a computer's keys on the pad, D48), then the machine's. One place for HELLO, the
- * match's baseline and the host's check for a change, so that the three always compare the same text. */
-static bool has_options(const RrhkMachine *m) { return m->guest_keys || m->session_options; }
+/* The run-changing options of this game: the kit's own lines (a computer's keys on the pad, D48), then the machine's, then the kit's
+ * « precision=0|1 » for a machine with a Precision row (G10: the host's value for every seat). One place for HELLO, the match's
+ * baseline and the host's check for a change, so that the three always compare the same text. */
+static bool has_options(const RrhkMachine *m) { return m->guest_keys || m->session_options || m->precision; }
 static size_t all_options(const RrhkMachine *m, char *out, size_t capacity) {
     size_t length = rrhk_pad_keys_options(out, capacity);
-    if (length > capacity || !m->session_options) return length;
-    const size_t at = length ? length + 1 : 0;
-    const size_t more = at < capacity ? m->session_options(out + at, capacity - at) : capacity;
-    if (!more) return length;
-    if (length) out[length] = '\n';
-    return at + more;
+    if (length > capacity) return length;
+    if (m->session_options) {
+        const size_t at = length ? length + 1 : 0;
+        const size_t more = at < capacity ? m->session_options(out + at, capacity - at) : capacity;
+        if (more > capacity) return more;
+        if (more) {
+            if (length) out[length] = '\n';
+            length = at + more;
+        }
+    }
+    if (m->precision) {
+        const size_t at = length ? length + 1 : 0;
+        if (at + 11 > capacity) return capacity + 1;            /* « precision=1 » does not fit: the caller sees it too long */
+        if (length) out[length] = '\n';
+        memcpy(out + at, m->precision(-1) ? "precision=1" : "precision=0", 11);
+        length = at + 11;
+    }
+    return length;
+}
+/* The kit's precision line, on every seat at the match's start and at each restart: the host's value for this run only, never
+ * saved on this PC (RRHK_PRECISION_MATCH). 1 taken, 0 not this line, -1 refused. */
+static int precision_option(const RrhkMachine *m, const char *key, const char *value) {
+    if (strcmp(key, "precision")) return 0;
+    if (!m->precision || (strcmp(value, "0") && strcmp(value, "1"))) return -1;
+    m->precision(RRHK_PRECISION_MATCH + (value[0] - '0'));
+    return 1;
 }
 /* SETUP's options, at the match's start and at every restart inside it. The kit's lines never reach the machine. */
 static bool apply_options(const RrhkMachine *m, const uint8_t *text, size_t length) {
@@ -351,7 +372,8 @@ static bool apply_options(const RrhkMachine *m, const uint8_t *text, size_t leng
             char *equal = strchr(line, '=');
             if (!equal) { refuse(RRHK_REFUSED_OPTION, line); return false; }
             *equal = 0;
-            const int kit = rrhk_pad_keys_option(line, equal + 1);
+            int kit = rrhk_pad_keys_option(line, equal + 1);
+            if (!kit) kit = precision_option(m, line, equal + 1);
             if (kit > 0) { start = end + 1; continue; }
             if (kit < 0 || !m->session_option || !m->session_option(line, equal + 1)) { refuse(RRHK_REFUSED_OPTION, line); return false; }
         }

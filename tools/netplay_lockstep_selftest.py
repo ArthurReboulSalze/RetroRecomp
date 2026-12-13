@@ -634,11 +634,15 @@ def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
     return run_scenarios(SCENARIOS, out, only, AT_ONCE, TIMED)
 
 
+TIMING_RUNS = 3          # a scenario that misses a wall-clock check runs at most this many times
+
+
 def run_scenarios(scenarios, out: Path, only: str | None = None, at_once: int = 1, alone=()) -> tuple[int, str, float]:
     """The runner of this check and of the rollback tier's (tools/netplay_rollback_selftest.py): `at_once` scenarios at a time
     (each in its own folder, with its own links and games: nothing shared), then the ones named in `alone` one after another
     with nothing else of the check running; all reported in their order. One that missed a wall-clock check (TimingMiss) runs
-    once more and the report says so; any other failure starts no new scenario."""
+    again, up to TIMING_RUNS in all, and the report says so; any other failure starts no new scenario. Three runs, not two, since
+    full suite 45 (7 December 2026): a heavy night load made one scenario miss twice in a row, and pass alone three times."""
     import concurrent.futures
     started = time.perf_counter()
     lines, retried = [], []
@@ -648,11 +652,20 @@ def run_scenarios(scenarios, out: Path, only: str | None = None, at_once: int = 
         if stop.is_set():
             return None
         try:
-            try:
-                return scenario(executable, out)
-            except TimingMiss as first:          # the wall clock only: run it once more, and say so; anything else fails at once
-                retried.append(name)
-                return f'{scenario(executable, out)} (second run: the first missed a timing check on a busy PC: {first})'
+            misses = []
+            while True:
+                try:
+                    line = scenario(executable, out)
+                    break
+                except TimingMiss as miss:       # the wall clock only: run it again, and say so; anything else fails at once
+                    misses.append(miss)
+                    if len(misses) >= TIMING_RUNS:
+                        raise
+            if not misses:
+                return line
+            retried.append(name)
+            return (f'{line} (run {len(misses) + 1}: the earlier ones missed a timing check on a busy PC: '
+                    f'{"; ".join(str(miss) for miss in misses)})')
         except BaseException:
             stop.set()
             raise
