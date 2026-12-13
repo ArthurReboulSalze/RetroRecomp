@@ -88,7 +88,6 @@ struct RrAmigaSession {
     int prior_lof = -1;
     uint64_t prior_frame = 0;
     bool view_seen = false;
-    std::vector<uint32_t> next_rows;   // the next picture's rows on their way into a session's snapshot (its room is kept)
     int view[4] = {};          // union of the display windows opened so far: left, top, right, bottom (picture columns, rows)
     bool observing = false, native = false;
     std::set<std::pair<uint32_t, std::string>> observed;
@@ -1149,10 +1148,11 @@ static uint32_t *working_row(RrAmigaSession *s, int y) {
     return (uint32_t *)tex.pixels.ptr + (size_t)((s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) + y) * Tex::width + FIRST_TEXEL;
 }
 
-static void rows_save(RrAmigaSession *s, uint32_t *out, int rows) {
+static void rows_save(RrAmigaSession *s, void *out, int rows) {
+    uint8_t *p = (uint8_t *)out;                                  // a session's snapshot: after its saves, aligned on nothing
     for (int y = 0; y < rows; y++) {
         const uint32_t *row = working_row(s, y);
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) *out++ = 0xFF000000u | row[2 * x];
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { const uint32_t pixel = 0xFF000000u | row[2 * x]; memcpy(p, &pixel, 4); }
     }
 }
 
@@ -1383,15 +1383,11 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     memcpy(out + at, s->overlay.data(), s->overlay_used);
     head.overlay = (uint32_t)s->overlay_used;
     at += s->overlay_used;
-    // The rows of the next picture already drawn, as a quick state (the overlay's bytes before them may end anywhere).
+    // The rows of the next picture already drawn, as a quick state.
     head.rows = (uint32_t)rows_drawn(s);
     const size_t rows = (size_t)head.rows * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t);
     if (rows > capacity - at) return 0;
-    if (rows) {
-        s->next_rows.resize(rows / sizeof(uint32_t));
-        rows_save(s, s->next_rows.data(), (int)head.rows);
-        memcpy(out + at, s->next_rows.data(), rows);
-    }
+    rows_save(s, out + at, (int)head.rows);
     at += rows;
     head.magic = SNAP_MAGIC;
     head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2;
