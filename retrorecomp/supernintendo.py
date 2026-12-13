@@ -187,6 +187,16 @@ LIVENESS_MIN_FRAMES = 1200
 LIVENESS_FIELDS = ('last_picture_change_frame', 'last_device_frame', 'last_audible_frame')
 
 
+def _passed_the_screen(check) -> bool:
+    """A device route that pressed buttons (not the demo) and, at its end, still had a changing picture, device instructions and sound."""
+    frames = check.get('frames', 0)
+    if (check.get('scenario') in (None, 'demo') or check.get('cartridge_chip') in (None, 'none')
+            or check.get('coprocessor_mode') != 'interpreted' or frames < LIVENESS_MIN_FRAMES):
+        return False
+    return all(isinstance(check.get(field), int) and not isinstance(check.get(field), bool)
+               and frames - check[field] < max(600, frames // 4) for field in LIVENESS_FIELDS)
+
+
 def validate_device_liveness(checks):
     """Refuse a device cartridge whose picture, device and sound all stopped.
 
@@ -198,8 +208,13 @@ def validate_device_liveness(checks):
     did not change AND the device executed nothing AND no sample was audible.
     A static screen that keeps its music, or a silent one whose device or
     picture still moves, is never refused. Ordinary cartridges are not checked.
+
+    One exception: the demo route presses nothing. A European cartridge that opens on a language choice waits there for ever, so a
+    still demo is accepted when a route that presses buttons, on the same build, left that screen and kept its picture, its device
+    and its sound alive to the end (_passed_the_screen). Still on both routes, it stays refused.
     """
     from .core import ConversionError
+    pressed_through = any(_passed_the_screen(check) for check in checks)
     for check in checks:
         if check.get('cartridge_chip') in (None, 'none') or check.get('coprocessor_mode') != 'interpreted':
             continue
@@ -211,6 +226,8 @@ def validate_device_liveness(checks):
                                   'previous export preserved.')
         alive = max(check[field] for field in LIVENESS_FIELDS)
         if frames - alive >= max(600, frames // 4):
+            if check.get('scenario') == 'demo' and pressed_through:
+                continue
             raise ConversionError(
                 f"The {check['cartridge_chip'].upper()} cartridge stopped doing anything in the "
                 f"{check.get('scenario', 'test')} run: no picture change, no device instruction and no sound "

@@ -44,7 +44,7 @@ pub struct Game {
 
 /// The statuses a row is to review for (compiled_games_view.ATTENTION), and the calm ones « Report missing » replaces.
 const ATTENTION: [&str; 4] = ["new_hints", "fallback", "changed", "unreadable"];
-const CALM: [&str; 2] = ["no_hints", "covered"];
+const CALM: [&str; 3] = ["no_hints", "covered", "chip"];
 /// How many file names the status line gives for games found without their report.
 const NAMED: usize = 3;
 
@@ -829,6 +829,10 @@ mod tests {
         row.status = "fallback".into();
         assert_eq!(row.status_key(), "game_fallback");
         assert!(row.attention());
+        // Only the cartridge chip interpreted: said, never an alarm.
+        let chip = game("B", "snes", "chip", false);
+        assert_eq!(chip.status_key(), "game_chip");
+        assert!(!chip.attention());
     }
 
     #[test]

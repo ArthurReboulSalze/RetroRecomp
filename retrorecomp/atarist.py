@@ -15,6 +15,7 @@ import struct
 import zipfile
 from pathlib import Path
 
+from . import recovered
 from .atarist_disk import order_disks
 from .core import ConversionError
 from .paths import ASSETS
@@ -116,6 +117,7 @@ class AtariStInput:
     size: int
     title: str
     disks: tuple[AtariStDisk, ...]
+    content_sha256: str = ''      # the file's own digest when it was rebuilt from the game's export ('' = the identity)
 
     @property
     def game_key(self) -> str:
@@ -124,7 +126,7 @@ class AtariStInput:
     def disk_data(self) -> list[bytes]:
         """The disks' bytes, in order, checked again against the identity read at the start."""
         blob = self.path.read_bytes()
-        if hashlib.sha256(blob).hexdigest() != self.sha256:
+        if hashlib.sha256(blob).hexdigest() != (self.content_sha256 or self.sha256):
             raise ConversionError(f'{self.path.name} changed during the conversion.')
         return [data for _, data in _disks(self.path, blob)]
 
@@ -169,4 +171,8 @@ def read_input(path) -> AtariStInput:
                   for name, data in _disks(path, blob))
     if any(not d.size for d in disks):
         raise ConversionError(f'{path.name}: an empty floppy image.')
-    return AtariStInput(path, hashlib.sha256(blob).hexdigest(), size, clean_title(path.name), disks)
+    digest = hashlib.sha256(blob).hexdigest()
+    claim = recovered.claimed(path, digest)      # a ZIP rebuilt from the game's export keeps the game's identity
+    if claim is None:
+        return AtariStInput(path, digest, size, clean_title(path.name), disks)
+    return AtariStInput(path, claim.identity, size, clean_title(path.name), disks, content_sha256=digest)

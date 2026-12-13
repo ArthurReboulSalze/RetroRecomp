@@ -187,6 +187,8 @@ pub struct Dropdown {
     pub items: Vec<String>,
     pub selected: usize,
     pub pick: fn(usize) -> Action,
+    /// One more entry under the list, always in view (its index follows the last item's).
+    pub footer: Option<(crate::icons::Icon, String)>,
     hover: Option<usize>,
     first: usize,
     frame: Rect,
@@ -199,23 +201,25 @@ const DROPDOWN_ROWS: usize = 14;
 impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
         let first = selected.saturating_sub(DROPDOWN_ROWS / 2);
-        Dropdown { anchor, items, selected, pick, hover: Some(selected), first, frame: Rect::default(), row: 0, shown: 0 }
+        Dropdown { anchor, items, selected, pick, footer: None, hover: Some(selected), first, frame: Rect::default(), row: 0, shown: 0 }
     }
 
     fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
         let style = Style::ui(s.pt(9.0));
         self.row = s.px(24.0);
         let width = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0) + s.px(28.0);
-        let width = width.max(self.anchor.w).min(window.0 - 4);
-        let below = window.1 - self.anchor.bottom() - 4;
-        let above = self.anchor.y - 4;
+        let foot_w = self.footer.as_ref().map_or(0, |(_, words)| text.width(words, style) + s.px(44.0));
+        let foot = if self.footer.is_some() { self.row + s.px(7.0) } else { 0 };
+        let width = width.max(foot_w).max(self.anchor.w).min(window.0 - 4);
+        let below = window.1 - self.anchor.bottom() - 4 - foot;
+        let above = self.anchor.y - 4 - foot;
         let wanted = self.items.len().min(DROPDOWN_ROWS);
         let fit_below = (below / self.row).max(0) as usize;
         let fit_above = (above / self.row).max(0) as usize;
         let (shown, down) = if fit_below >= wanted || fit_below >= fit_above { (wanted.min(fit_below).max(1), true) } else { (wanted.min(fit_above).max(1), false) };
         self.shown = shown;
         self.first = self.first.min(self.items.len().saturating_sub(shown));
-        let height = shown as i32 * self.row + 2;
+        let height = shown as i32 * self.row + 2 + foot;
         let x = self.anchor.x.min(window.0 - width - 2).max(2);
         let y = if down { self.anchor.bottom() + 1 } else { self.anchor.y - height - 1 };
         self.frame = Rect::new(x, y, width, height);
@@ -241,14 +245,30 @@ impl Dropdown {
             p.text_left(Rect::new(rect.x + p.px(8.0), rect.y, rect.w - p.px(12.0), rect.h), item, style, ink);
         }
         if scrolls {
-            let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.frame.h - 2);
+            let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row);
             p.scrollbar(track, self.first as f32, self.shown as f32, self.items.len() as f32, false);
+        }
+        if let Some((icon, words)) = &self.footer {
+            let rect = Rect::new(self.frame.x + 1, self.frame.bottom() - 1 - self.row, self.frame.w - 2, self.row);
+            let line = p.px(4.0);
+            p.c.fill(Rect::new(rect.x + p.px(6.0), rect.y - line, rect.w - p.px(12.0), 1), pal.subtle_border);
+            let lit = self.hover == Some(self.items.len());
+            if lit {
+                p.c.fill(rect, pal.selected);
+            }
+            let size = p.px(16.0);
+            p.icon(*icon, pal.gold, size, false, (rect.x + p.px(16.0), rect.y + rect.h / 2));
+            let words_rect = Rect::new(rect.x + p.px(30.0), rect.y, rect.w - p.px(32.0), rect.h);
+            p.text_left(words_rect, words, style, if lit { pal.gold_hover } else { pal.gold });
         }
     }
 
     fn at(&self, x: i32, y: i32) -> Option<usize> {
         if !self.frame.contains(x, y) {
             return None;
+        }
+        if self.footer.is_some() && y >= self.frame.y + 1 + self.shown as i32 * self.row {
+            return (y >= self.frame.bottom() - 1 - self.row).then_some(self.items.len());
         }
         let index = self.first + ((y - self.frame.y - 1).max(0) / self.row.max(1)) as usize;
         (index < self.items.len()).then_some(index)
@@ -277,7 +297,7 @@ impl Dropdown {
     }
 
     pub fn key(&mut self, key: &Key) -> Outcome {
-        let last = self.items.len().saturating_sub(1);
+        let last = (self.items.len() + self.footer.is_some() as usize).saturating_sub(1);
         let current = self.hover.unwrap_or(self.selected);
         let next = match key {
             Key::Named(NamedKey::ArrowDown) => (current + 1).min(last),
@@ -291,7 +311,7 @@ impl Dropdown {
         if next < self.first {
             self.first = next;
         } else if next >= self.first + self.shown.max(1) {
-            self.first = next + 1 - self.shown.max(1);
+            self.first = (next + 1).min(self.items.len()).saturating_sub(self.shown.max(1));
         }
         Outcome::Redraw
     }

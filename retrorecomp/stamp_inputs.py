@@ -203,6 +203,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
+    # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
+    'recovered',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
@@ -230,6 +233,10 @@ JUDGE_MODULES = frozenset((
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
+    # Which machine a file belongs to when its extension is not enough (the playlists, the names several machines share) and the
+    # known formats nobody reads, said with their reason (13 December 2026). It answers before the machines do and decides which of
+    # them reads a file, never what a machine reads.
+    'format_routing',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
@@ -407,6 +414,7 @@ HOST_NATIVE_PREFIXES = ('hostkit/words/',)
 # distribution, is embedded in no game since 1.7.3 (each game embeds the notices of its own components, notices.py).
 HOST_FILES = frozenset()
 HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.ico',
+                 'assets/Retro-Recomp-cartridge-256.png', 'assets/Retro-Recomp-cartridge.ico',
                  'assets/tag-shooting.png')
 
 
@@ -508,6 +516,8 @@ def _resolve(entries: dict) -> dict:
 INPUTS = _resolve({
     # (No licence file is listed below: the notices a game embeds come from the profiles, see _resolve.)
     ALL: (
+        'assets/Retro-Recomp-cartridge-256.png',
+        'assets/Retro-Recomp-cartridge.ico',
         'assets/Retro-Recomp-icon-128.png',
         'assets/Retro-Recomp-icon-16.png',
         'assets/Retro-Recomp-icon-20.png',
@@ -1034,6 +1044,7 @@ INPUTS = _resolve({
         'retrorecomp.zxs_snapshot',
         'retrorecomp.zxs_starts',
         'retrorecomp.zxs_tape',
+        'retrorecomp.zxs_tzx',
     ),
     # The SG-1000 (experimental, developer only): its converter modules, the cartridge reader and the conversion, the machine (our own
     # C), the glue of the banked Z80 chain, the player (stage 3: the game's main and its quick states) and the native and reference
@@ -1323,6 +1334,7 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_eeprom.c',
         'native/sys32_machine/sys32_extra.c',
         'native/sys32_machine/sys32_extra.h',
+        'native/sys32_machine/sys32_gun_save.c',
         'native/sys32_machine/sys32_native.cpp',
         'native/sys32_machine/sys32_native.h',
         'native/sys32_machine/sys32_sched.c',

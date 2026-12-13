@@ -186,19 +186,27 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Reconvert or update a cartridge without its ROM (next release)
+## Reconvert or update a game without its original (next release)
 
-When a reconversion or an update cannot find a cartridge's ROM, the converter now takes it back from the game's own exported
-executable instead of asking for it (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is unpacked on a
-scratch copy with the bundled UPX, and the cartridge is read from the program (its embedded resource on Windows, its symbols on
-Linux; for the Master System, Game Gear, Game Boy and Color, where the cartridge is a C array in the code, by the marks the
-cartridge itself carries). The bytes are used only when their SHA-256 is the game's recorded identity, live in a scratch folder
-for the time of that conversion, and the log says where they came from; the game keeps naming the player's own file as its
-source. Covered: Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy
-Advance, Nintendo 64, PC Engine and MSX cartridges, from the exports already delivered. Not covered: ZX Spectrum (the game
-embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, which ask for the file as before.
+When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
+exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
+unpacked on a scratch copy with the bundled UPX, and the bytes are read from the program. They are used only when they are proved
+to be the game's, live in a scratch folder for the time of that conversion, and the log says where they came from; the game keeps
+naming the player's own file as its source, and keeps its identity, so its saves, cover and library entry are still found.
 
-**Moves:** no stamp (converter only; no exported game changes).
+| Machine | What the export holds | Proof | Exports already delivered |
+|---|---|---|---|
+| Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
+| PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
+| Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
+| Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+
+A PlayStation disc needs its size free on the scratch disk (plus 512 MB), checked first. Not covered: ZX Spectrum (the game
+embeds a machine image, not the file), MSX disks, PC Engine CD and the other CD machines, arcade and Neo Geo, which ask for the
+file as before.
+
+**Moves:** no stamp for the cartridge machines and PlayStation. The Amiga and Atari ST game stamps move (their readers know a
+rebuilt archive, and the Amiga's report gains the record); no exe grows.
 
 ## Every machine: the new logo (next release)
 
@@ -208,10 +216,26 @@ They are host inputs: the host stamps of every machine move, no game or build st
 
 ## Every machine: the machine's icon for a game with no cover (next release)
 
-A game with no cover takes its machine's icon, else Retro-Recomp's ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
+A game with no cover takes its machine's icon, else Retro-Recomp's cartridge ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
 `retrorecomp/artwork.py` changes and `retrorecomp/machine_icons.py` is new, both host inputs of every machine: the host
 stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
 The preference `machine_icon_always` is in no request.
+
+## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
+
+PlayStation `.m3u` playlists are read (they went to the X68000's wrong sentence); raw Saturn and Mega-CD images are claimed by their first sector
+(developer-only machines); a Nintendo 64 cartridge can sit in a ZIP; `.swc`, `.lzh`, `.di1`, `.di2` are read as `.smc`, `.lha`, `.dsk`; a `.dsk` that is
+neither a CPC nor an MSX disk is named, not sent to the MSX2+. `.fds`, Amiga disks, C64 files, `.7z`, `.mds`, `.nrg`, `.cdt`, `.cas`, `.ndd`, `.sgx` and
+the shared names of another machine are said with their reason in eight languages (one line per format in a folder). The Super Nintendo, Amiga,
+MSX2+ and Nintendo 64 readers changed: their game stamps move (inside the 1.15.0 move already declared). See [FORMATS.md](FORMATS.md).
+
+## ZX Spectrum: `.szx` snapshots and `.tzx` tapes (next release)
+
+- **`.szx` snapshots** and **`.tzx` tapes** are converted ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)). Disks
+  (`.trd`, `.scl`), +2A and +3 snapshots and the `.tzx` blocks that cannot be played are refused with a sentence.
+- A tape that is loading stops earlier when it cannot succeed, and only a loader moves it (not the ROM's keyboard scan).
+
+**Stamps**: the ZX Spectrum's game stamp; nothing else.
 
 ## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
 
@@ -228,6 +252,12 @@ Two controllers that did not answer in players' reports of 13 December 2026:
 
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
+
+## Game Boy and Game Boy Color: a scanline wait that stopped a build (next release)
+
+Some cartridges stopped with « use of undeclared label »: the shortcut over a « wait for a scanline » loop jumped to an instruction
+translated elsewhere. The shortcut is now left out in that case only (player report #232, `gameboy_runtime.py`). A game that built
+before builds the same code. **What moves:** the Game Boy's and Game Boy Color's game stamps.
 
 ## Nintendo 64: the quick state keeps the picture on screen (next release)
 
@@ -329,6 +359,16 @@ shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged
 
 **What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
 locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
+
+## Super Nintendo: a European Super FX or CX4 cartridge that opens on a language choice (next release)
+
+A cartridge with its own interpreted chip is refused when its picture, chip and sound all stop (a game stuck on a notice). The demo
+route presses nothing, so Super Mario World 2 - Yoshi's Island (Europe, En/Fr/De) stopped on its language choice and was refused
+although the play route ran it. A still demo is now accepted when a route that presses buttons, on the same build, leaves that screen
+and keeps the picture, the chip and the sound alive to the end. Still on both routes, the game stays refused.
+
+- **What moves:** the `snes` game stamp (`retrorecomp/supernintendo.py`). Nothing changes in the game itself: a cartridge that
+  converted before converts the same way.
 
 ## Mega Drive: Precision mode (next release)
 
@@ -1137,10 +1177,12 @@ release: allowed). The converter's controller bridge (`player_gamepad.c`) needs 
 
 ## Arcade boards: a gun game starts calibrated (next release)
 
-On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost
-(System 18) no longer asks for two players' buttons together, and Alien3 (System 32) sets the gun limits its blank EEPROM lacks. With the two-mice rule, one mouse
+On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Alien3
+(System 32) sets the gun limits its blank EEPROM lacks, and a saved EEPROM that still holds the game's empty limits (the game closed during that first start, or a save
+from before it) gets them set when it is loaded, its own settings and scores kept (`sys32_gun_save.c`; the System 32 game stamp moves). Laser Ghost (System 18) needs no such run: its board starts adjusted whenever the memory holds no setting, a
+save that stayed on the adjustment screen included ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md), « Laser Ghost's guns »). With the two-mice rule, one mouse
 remembered on gun 2 takes gun 1 when gun 1 is nobody's, and a device without a name takes no gun (`rrhk_mice.inc`, host stamps). The rows are inputs only, carried in `arcade_game.c`. **What moves:** the game stamps of the arcade boards
-(`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). A saved memory made before is
+(`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). Any other saved memory made before is
 kept as it is.
 
 ## Every machine on the kit: the mouse's wheel reloads a gun (next release)
@@ -2787,7 +2829,7 @@ below). The image an export embeds changes only where a search now finds one.
 ## ZX Spectrum: `.tap` tapes, and a conversion that uses the PC's cores (1.11.0)
 
 - **`.tap` tapes** (and a ZIP of one) are converted: loaded on the reference machine, then snapshotted
-  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap)).
+  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)).
 - **The order of a conversion:** the start choice, the comparison and the packed replay take their processes from the common
   CPU budget; the first generation runs beside the start choice, and the game is built beside the comparison. What is built
   does not change: Manic Miner's report checks and its executables, compressed or not, were byte-identical before and after.

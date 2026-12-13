@@ -902,18 +902,27 @@ def _machine_picture(game: Path, system_id: str, picture: bytes | None, tags, ta
     return True
 
 
-def _retro_recomp_icon(game: Path, report: dict, emit) -> None:
-    """Retro-Recomp's own icon (its hand-made sizes, copied as they are): neither a cover nor a machine icon."""
+# Our own pictures, which a machine may hand over as a game's "cover" when it found none (ScummVM's folder_cover).
+STAND_INS = ('assets/Retro-Recomp-icon-256.png', 'assets/Retro-Recomp-cartridge-256.png')
+
+
+def _is_stand_in(path: Path) -> bool:
+    return any(Path(path) == ASSETS / name for name in STAND_INS)
+
+
+def _cartridge_icon(game: Path, report: dict, emit) -> None:
+    """Retro-Recomp's cartridge, copied as it is: neither a cover nor a machine icon. Never the logo, which stands for
+    the converter only (Arthur, 13 December 2026)."""
     try:
-        data = (ASSETS / "assets/Retro-Recomp.ico").read_bytes()
+        data = (ASSETS / "assets/Retro-Recomp-cartridge.ico").read_bytes()
         _atomic(game / "game.ico", data)
-        _atomic(game / "game-icon.png", (ASSETS / "assets/Retro-Recomp-icon-256.png").read_bytes())
+        _atomic(game / "game-icon.png", (ASSETS / "assets/Retro-Recomp-cartridge-256.png").read_bytes())
         (game / "game_resources.rc").write_text('#pragma code_page(65001)\n101 ICON "game.ico"\n', encoding="utf-8")
     except OSError as exc:
-        emit(f"Icône de Retro-Recomp indisponible : {exc}. La conversion continue.")
+        emit(f"Icône de la cartouche indisponible : {exc}. La conversion continue.")
         return
-    report.update(embedded=True, stand_in="retro_recomp", icon_sha256=hashlib.sha256(data).hexdigest(), resource_id=101)
-    emit("Icône : celle de Retro-Recomp.")
+    report.update(embedded=True, stand_in="cartridge", icon_sha256=hashlib.sha256(data).hexdigest(), resource_id=101)
+    emit("Icône : la cartouche Retro-Recomp.")
 
 
 def _cover_icon(game: Path, rom_path: Path, title: str, directory: Path, report: dict, *, explicit, online, cache_directory,
@@ -958,7 +967,7 @@ def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, exp
                  system_id: str = 'sms', settings: dict | None = None, machine_icon: bool | None = None,
                  emit=print) -> dict:
     """The game's icon in `game` (game.ico, game-icon.png, the resource line): its cover, else its machine's icon, else
-    Retro-Recomp's. `machine_icon` True puts the machine's icon whatever the cover (None: the player's preference); a
+    Retro-Recomp's cartridge. `machine_icon` True puts the machine's icon whatever the cover (None: the player's preference); a
     stand-in is named in report["stand_in"], and report["source"] still says why the cover is not there."""
     resource, icon = game / "game_resources.rc", game / "game.ico"
     # Always replace the generated resource description, including when a
@@ -966,6 +975,8 @@ def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, exp
     resource.write_text("/* Generated optional game icon. */\n", encoding="ascii")
     report = {"embedded": False, "source": "disabled" if not enabled else "missing",
         "online_enabled": online, "image": None, "url": None, "tags": [], "requested_tags": list(tags)}
+    if explicit is not None and _is_stand_in(explicit):
+        explicit = None
     forced = machine_icons.forced() if machine_icon is None else machine_icon
     picture = machine_icons.icon(system_id, online) if forced else None
     if _machine_picture(game, system_id, picture, tags, tag_directory, report, emit):
@@ -979,5 +990,5 @@ def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, exp
         if not forced:
             picture = machine_icons.icon(system_id, online)
         if not _machine_picture(game, system_id, picture, tags, tag_directory, report, emit):
-            _retro_recomp_icon(game, report, emit)
+            _cartridge_icon(game, report, emit)
     return report

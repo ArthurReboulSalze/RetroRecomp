@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import game_titles
 from .batch import BatchItem, identify_all, system_output
+from .format_routing import group_lines, split_unread
 from .publishing import is_pending
 from .report_schema import fallback_summary
 from .systems.registry import discover_games, folder_profiles
@@ -114,7 +115,10 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
                     # files inside such a folder are the game's data and are not queued as cartridges.
                     before = len(unavailable)
                     roms, games = discover_games(path, unavailable, notice)
-                    if not roms and not games and len(unavailable) == before:
+                    # The files of a format no machine reads are said once per format with their number, never one row each.
+                    roms, skipped = split_unread(roms)
+                    logs.extend(group_lines(skipped, tr))
+                    if not roms and not games and not skipped and len(unavailable) == before:
                         logs.append(tr('import_folder_empty', folder=path.name or str(path)))
                     for profile in folder_profiles():
                         for game in games:

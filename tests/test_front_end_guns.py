@@ -37,5 +37,19 @@ class GunGames(unittest.TestCase):
         self.assertEqual(self.inventory.gun_games(games), set())
 
 
+class StandIns(unittest.TestCase):
+    def test_a_machines_icon_stands_in_and_the_online_covers_choice_decides_the_fetch(self):
+        from unittest.mock import patch
+        from retrorecomp import ui_bridge_front_end
+        services = ui_bridge_front_end.FrontEndServices()
+        services.saved = {'online_cover': False}
+        with patch('retrorecomp.machine_icons.icon', side_effect=lambda system, online: b'png' if system == 'sms' else None) as icon, \
+                patch.object(ui_bridge_front_end, 'thumbnail', side_effect=lambda payload: 'sms.png' if payload else None):
+            self.assertEqual(services.op_wall_icon('sms'), {'path': 'sms.png'})
+            self.assertEqual(services.op_wall_icon('unknown'), {'path': None}, 'the window then shows the cartridge')
+        icon.assert_called_with('unknown', False)
+        self.assertTrue(services.op_wall_icon.background, 'the network never holds the requests behind it')
+
+
 if __name__ == '__main__':
     unittest.main()
