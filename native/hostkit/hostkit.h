@@ -163,6 +163,7 @@ typedef struct RrhkUi {
     char status[80];
     Uint64 status_until;
     int pointer_shape, pointer_size, pointer_color, pointer_turbo;     /* shape: 0 cross, 1 dot, 2 hidden (a real gun needs none) */
+    int hide_flash;                  /* D64: the flash a gun game draws at each shot is not shown (the machine still draws it): this PC's, [LightGun] */
     int border, border_color;        /* D41: the border around a gun game in fullscreen, for a gun with a camera: this PC's, [LightGun] */
     /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).

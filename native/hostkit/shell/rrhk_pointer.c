@@ -296,6 +296,8 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     RrhkPointer off = {.x = -1, .y = -1, .offscreen = true};
     if (player == 0) mouse_off = true;
     if (player < 0 || player >= guns() || rrhk.menu) return off;
+    RrhkPointer scripted;
+    if (rrhk_script_on && rrhk_script_gun(player, frame, &scripted)) return scripted;       /* a test run's shots */
     SDL_GameController *controller = rrhk_gun_pad(player) ? rrhk.pads[player] : NULL;
     const bool pad_now = pad_used(player, controller);
     const uint16_t word = player == 0 ? pad : start_word(player);
@@ -338,6 +340,7 @@ void rrhk_pointer_apply(int player, RrhkPointer in) {
     const RrhkMachine *m = rrhk.machine;
     if (player < 0 || player >= RRHK_GUNS || !rrhk_gun_plugged()) return;
     rrhk.gun[player] = in;
+    rrhk_flash_trigger(player, in.fire);
     if (player < guns()) m->pointer_input(player, in);
 }
 
@@ -470,6 +473,7 @@ void rrhk_border_load(void) {
     const int size = rr_ini_int(L"LightGun", L"border", 0, rrhk_base_read_file()), color = rr_ini_int(L"LightGun", L"border_color", 0, rrhk_base_read_file());
     rrhk.border = size >= 0 && size < BORDER_SIZES ? size : 0;
     rrhk.border_color = color >= 0 && color < BORDER_COLORS ? color : 0;
+    rrhk.hide_flash = rr_ini_int(L"LightGun", L"hide_flash", 1, rrhk_base_read_file()) != 0;       /* D64: hidden unless the player says otherwise */
 }
 /* Set, it is drawn whatever aims: a camera gun, a mouse or the pad (Arthur, 7 December 2026: « set to ON, the border must show whatever
  * is plugged in »; from the review of 3 December 2026 to then it went away while the pad aimed, and the row said « while a gun aims »).
@@ -492,9 +496,9 @@ void rrhk_border_draw(SDL_Renderer *renderer) {
 
 /* ---- the gun page of F2 ---- */
 enum { ROW_SHAPE, ROW_SIZE, ROW_COLOR, ROW_TURBO, ROW_SPEED, ROW_FIRE, ROW_AUX, ROW_SECONDARY, ROW_RELOAD, ROW_PRECISE, ROW_MICE, ROW_BORDER,
-       ROW_BORDER_COLOR, ROW_MOTION, ROW_KINDS = ROW_MOTION + MOTION_ROWS };     /* ROW_MOTION + MOTION_*: the gyro's and the touchpad's (D47) */
+       ROW_BORDER_COLOR, ROW_FLASH, ROW_MOTION, ROW_KINDS = ROW_MOTION + MOTION_ROWS };     /* ROW_MOTION + MOTION_*: the gyro's and the touchpad's (D47) */
 static const int role_of[ROW_MOTION] = {-1, -1, -1, -1, -1, RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_RELOAD,
-                                        RRHK_GUN_PAD_PRECISE, -1, -1, -1};
+                                        RRHK_GUN_PAD_PRECISE, -1, -1, -1, -1};
 static const wchar_t *const pad_keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise", L"pad_reload"};
 /* The buttons a gun button cycles through; -1: none (never for the trigger). */
 static const int pad_choices[] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
@@ -504,7 +508,9 @@ enum { PAD_CHOICES = (int)(sizeof pad_choices / sizeof pad_choices[0]) };
 /* The rows of this machine's page, in order. A trigger-only gun has no middle button, and its aux row is the shot off the screen. */
 static int page_rows(const RrhkUi *ui, int kinds[ROW_KINDS]) {
     int n = 0;
-    kinds[n++] = ROW_SHAPE; kinds[n++] = ROW_SIZE; kinds[n++] = ROW_COLOR;
+    kinds[n++] = ROW_SHAPE;
+    if (ui->pointer_shape != 2) { kinds[n++] = ROW_SIZE; kinds[n++] = ROW_COLOR; }       /* a hidden crosshair has neither */
+    kinds[n++] = ROW_FLASH;
     if (ui->machine->pointer == RRHK_POINTER_SCOPE) kinds[n++] = ROW_TURBO;
     kinds[n++] = ROW_SPEED;
     if (ui->pointer_speed > 0) {
@@ -544,6 +550,11 @@ static void pointer_option(RrhkUi *ui, int direction) {
     if (kind >= ROW_MOTION) { motion_option(true, kind - ROW_MOTION, direction); return; }
     const wchar_t *key = NULL;
     int value = 0;
+    if (kind == ROW_FLASH) {                                   /* D64: this PC's, as the border */
+        ui->hide_flash = !ui->hide_flash;
+        if (rrhk_base_write_ready()) rr_ini_set(L"LightGun", L"hide_flash", ui->hide_flash ? L"1" : L"0", rrhk_base_file());
+        return;
+    }
     if (kind == ROW_BORDER || kind == ROW_BORDER_COLOR) {      /* this PC's, in the base file (D36) */
         int *value_of = kind == ROW_BORDER ? &ui->border : &ui->border_color;
         const int count = kind == ROW_BORDER ? BORDER_SIZES : BORDER_COLORS;
@@ -614,7 +625,8 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
             continue;
         }
         switch (kinds[i]) {
-        case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape == 2 ? rr_tr("Hidden") : ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
+        case ROW_SHAPE: snprintf(line, sizeof line, rr_tr("Crosshair: %s"), rr_tr(ui->pointer_shape == 2 ? "Hidden" : ui->pointer_shape ? "Dot" : "Cross")); break;
+        case ROW_FLASH: snprintf(line, sizeof line, rr_tr("Shot flash: %s"), rr_tr(ui->hide_flash ? "Hidden" : "Shown")); break;
         case ROW_BORDER: {
             char size[48];
             snprintf(size, sizeof size, !ui->border ? "%s" : !ui->fullscreen ? rr_tr("%s (in fullscreen)") : "%s",
@@ -646,6 +658,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
     }
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE - 12, 228, kinds[ui->row] >= ROW_MOTION ? motion_hint_text(true, kinds[ui->row] - ROW_MOTION) :
+                  kinds[ui->row] == ROW_FLASH ? rr_tr(ui->hide_flash ? "Hidden from you: the game still sees it" : "For a real gun on a CRT") :
                   m->pointer_players > RRHK_MATCH_GUNS && rrhk_session_on ? rr_tr("Player 3 shoots here, but cannot aim") :
                   ui->pointer_speed > 0 ? (guns() > 2 ? rr_tr("Guns: mouse/pad 1, pads 2 and 3") : guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
                                         : rr_tr("Pad aiming off: the pad plays the game"), RR_MENU_HINT);

@@ -21,6 +21,7 @@
  *     page is not offered, the stick and A are the pad word's and port 2 is read; the gun plugged again, everything is back.
  *   - "gyro", "gyro2", "optional", "bluetooth", "pointer", "pictures": a pad's gyro and touchpad (D47, motion.inc beside this file).
  *   - "light": a pad's light (D61), below motion.inc.
+ *   - "flash": a gun's flash hidden from the player, drawn by the machine all the same (D64).
  *   - "geometry": a gyro's degree and a touchpad's swipe the same on the screen across and down, and the reticle's size, on four machines.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
@@ -514,6 +515,54 @@ static void light_script(void) {
  * Master System, 256 x 192), one without (the NES, 256 x 240), a high-resolution one (640 x 480) and a 3D one (a PlayStation's 320 x 240
  * aim, its picture drawn at 4x), each on a 16:9 screen with bars, in a 4:3 window and stretched. */
 static bool geometry_case;
+
+/* "flash" (D64, rrhk_flash.inc): what the player is shown when the machine draws a gun's flash, the pixel read from each presented frame.
+ * One white frame after the trigger, and black / black with a white box / black after its release (Duck Hunt), are not shown: the last normal
+ * picture is, and the machine's own stays white. A white frame without a shot, a coloured one after a shot (« you are hit »), a white that
+ * lasts (an explosion: from its ninth frame) and everything once the row says Shown are shown. */
+enum { NORMAL = 0xFF305070, ORANGE = 0xFFFF6000, WHITE = 0xFFFFFFFF, BLACK = 0xFF000000, FLASH_FRAMES = 170 };
+static bool flash_case, flash_read;
+static uint32_t flash_made[FLASH_FRAMES], flash_seen[FLASH_FRAMES];
+static void flash_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int f = (int)frames;
+    if (f >= FLASH_FRAMES) return;
+    if (!f) { ui->pads[0] = pad[0]; CHECK(ui->hide_flash); }                 /* the default: hidden */
+    if (f == 20 || f == 80 || f == 120 || f == 144) button(0, SDL_CONTROLLER_BUTTON_A, true);
+    if (f == 24 || f == 84 || f == 124 || f == 148) button(0, SDL_CONTROLLER_BUTTON_A, false);
+    if (f == 140) ui->hide_flash = 0;
+    uint32_t color = NORMAL + (uint32_t)(f & 7);                               /* the game moves: each normal frame is its own */
+    const bool box = f == 28;
+    if (f == 30) color = 0xFF60A0FF;                                           /* Duck Hunt's sky alone, then the whole picture */
+    if (f == 22) color = 0xFFAAAAAA;                                           /* a Master System's grey flash (Space Gun) */
+    if (f == 60 || (f >= 86 && f < 106) || f == 146) color = WHITE;
+    if (f >= 27 && f <= 29) color = BLACK;
+    if (f == 122) color = ORANGE;
+    const bool own = color == NORMAL + (uint32_t)(f & 7);                    /* a game's picture has more than one colour */
+    for (int i = 0; i < W * H; ++i) picture[i] = own && i % W >= W / 2 ? color ^ 0x00204000u : color;
+    if (box) for (int y = 40; y < 60; ++y) for (int x = 200; x < 220; ++x) picture[y * W + x] = WHITE;
+    flash_made[f] = color; flash_read = true;
+}
+static void flash_present(SDL_Renderer *renderer) {
+    const int f = (int)frames - 1;                                           /* run_frame has counted it */
+    if (!flash_read || f < 0 || f >= FLASH_FRAMES) return;
+    flash_read = false;
+    const SDL_Rect at = rrhk_game_rect(renderer), one = {at.x + at.w / 16, at.y + at.h / 16, 1, 1};
+    CHECK(SDL_RenderReadPixels(renderer, &one, SDL_PIXELFORMAT_ARGB8888, &flash_seen[f], 4) == 0);
+    flash_seen[f] |= 0xFF000000u;
+    CHECK(picture[0] == flash_made[f]);                                    /* the machine's own picture is never written */
+}
+static void flash_checks(void) {
+    for (int f = 10; f < 22; ++f) CHECK(flash_seen[f] == flash_made[f]);
+    CHECK(flash_seen[22] == flash_made[21] && flash_seen[23] == flash_made[23]);     /* one white frame: the one before again */
+    for (int f = 27; f <= 29; ++f) CHECK(flash_seen[f] == flash_made[26]);          /* black, its white box, black, after the release */
+    CHECK(flash_seen[30] == flash_made[26] && flash_seen[31] == flash_made[26]);    /* the background alone, and the picture not yet whole */
+    CHECK(flash_seen[32] == flash_made[32]);
+    CHECK(flash_seen[60] == WHITE);                                         /* no shot: shown */
+    for (int f = 86; f < 106; ++f) CHECK(flash_seen[f] == (f <= 93 ? flash_made[85] : WHITE));      /* a white that lasts: eight frames late */
+    CHECK(flash_seen[122] == ORANGE);                                       /* a hit's colour */
+    CHECK(flash_seen[146] == WHITE);                                        /* the row on Shown */
+}
 static void geometry_checks(void) {
     static const int machines[][2] = {{256, 192}, {256, 240}, {640, 480}, {320, 240}};
     static const SDL_Rect shown[] = {{240, 0, 1440, 1080}, {0, 0, 1024, 768}, {0, 0, 1920, 1080}};
@@ -547,6 +596,7 @@ static void border_tick(SDL_Renderer *renderer) {
     static SDL_Rect plain[4];
     static int mode;
     int w, h;
+    if (flash_case) { flash_present(renderer); return; }
     if (pictures) { pictures_tick(renderer); return; }
     if (motion_case) { motion_present(); return; }
     if (!border) return;
@@ -611,6 +661,7 @@ static void border_tick(SDL_Renderer *renderer) {
 static bool run_frame(uint16_t p1, uint16_t p2) {
     last_p1 = p1;
     if (light_case) { light_script(); ++frames; return true; }
+    if (flash_case) { flash_script(); ++frames; return true; }
     if (geometry_case) { if (!step) { geometry_checks(); step = 1; } ++frames; return true; }
     if (choice) { choice_script(p1, p2); ++frames; return true; }
     if (three) { three_script(); ++frames; return true; }
@@ -656,6 +707,7 @@ int main(int argc, char **argv) {
     motion_case = motion_two || motion_optional || bluetooth || mouse_case || pictures || lone || !strcmp(name, "gyro");
     light_case = !strcmp(name, "light");
     geometry_case = !strcmp(name, "geometry");
+    flash_case = !strcmp(name, "flash");
     if (light_case) {   /* the choice of this run, as a player's (a test run leaves the pads alone otherwise) */
 #ifdef _WIN32
         _putenv("RETRORECOMP_HOST_PAD_LIGHT=orange");
@@ -677,6 +729,7 @@ int main(int argc, char **argv) {
     const int code = rrhk_main(&machine, "Gun game", 2);
     if (light_case) CHECK(step == 6);
     else if (geometry_case) CHECK(step == 1);
+    else if (flash_case) flash_checks();
     else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 10);
@@ -716,7 +769,7 @@ int main(int argc, char **argv) {
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
            "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"fraction_moved\":%d,\"step\":%d}\n",
-           motion_case || light_case || geometry_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
+           motion_case || light_case || geometry_case || flash_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
            hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, fraction_moved, step);
     return 0;
 }

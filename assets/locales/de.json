@@ -1733,7 +1733,6 @@
     "Soft screen": "Weicher Bildschirm",
     "Grid": "Raster",
     "Select": "Select",
-    "Shape": "Form",
     "Shape: %s": "Form: %s",
     "Sharp pixels": "Scharfe Pixel",
     "Shift Select; two controllers": "Umschalt Select; zwei Controller",
@@ -2200,7 +2199,12 @@
     "Higher: less tilt needed": "Höher: weniger neigen",
     "Higher: shorter swipe. 2 fingers: right": "Höher: kürzer wischen. 2 Finger: rechts",
     "Bluetooth: turns on full mode": "Bluetooth: schaltet vollen Modus ein",
-    "DirectInput loses the pad until reconnect": "DirectInput verliert ihn bis Neuverbindung"
+    "DirectInput loses the pad until reconnect": "DirectInput verliert ihn bis Neuverbindung",
+    "Crosshair: %s": "Fadenkreuz: %s",
+    "Shot flash: %s": "Schussblitz: %s",
+    "Shown": "Sichtbar",
+    "Hidden from you: the game still sees it": "Unsichtbar: das Spiel sieht ihn weiter",
+    "For a real gun on a CRT": "Für eine echte Lichtpistole am CRT"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",

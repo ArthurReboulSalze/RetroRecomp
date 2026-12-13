@@ -167,6 +167,18 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## PlayStation: the light guns shoot with the graphics card (next release)
+
+With the graphics card's renderer, the default, the core gave a light gun no picture to read: no shot ever counted, in any gun game (Maximum Force, Arthur,
+13 December 2026). `psx_beetle.py` now hands the gun its line from the software copy of video memory: Maximum Force empties its clip, asks for a reload and
+plays as it does with the CPU renderer. **What moves:** the PlayStation's game stamp; a game without a gun plays the same.
+
+## Every gun machine: the flash of a shot is hidden, and the crosshair's row is named (next release)
+
+The white or black screen a gun game draws at each shot is no longer shown: the last normal picture is, and the game still gets its own ([HOST_KIT D64](HOST_KIT.md#d64)).
+« Shot flash: Shown » on the gun page brings it back. « Shape » is named « Crosshair: Cross / Dot / Hidden ». `rrhk_flash.inc` (new), `rrhk_video.c`,
+`rrhk_pointer.c`, `hostkit.h`, the game strings: **host stamps of every machine with the kit**.
+
 ## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
 
 Two controllers that did not answer in players' reports of 13 December 2026:
