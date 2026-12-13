@@ -160,7 +160,8 @@ Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj`
 In WSL (Debian 13), 3 December 2026: the eleven sets of the table convert at the extended level with nothing interpreted on their routes, and the traces of the three routes of each one (registers, memories, picture
 and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, line ends apart. The eight stick games ran from `bb17f9ad` as on Windows, 24 of 24, the corrected long routes and City Bomber's controls included; the three with a wheel
 ran from main `f27bca80`, 9 of 9, whose routes are those of the table.
-The chips' 52 checks and the 23 of the save files pass there too. No real Linux window was opened and the WSL has no display of its own.
+`kittenk` again on 13 December, from `spec/konami-exit`, with the corrected timers of its YM3812: 3 of 3.
+The chips' 57 checks and the 23 of the save files pass there too. No real Linux window was opened and the WSL has no display of its own.
 
 ### 4.2 Matches on one PC
 
