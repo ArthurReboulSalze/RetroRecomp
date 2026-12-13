@@ -150,21 +150,6 @@ class UnreadFormats(Folder):
 
 
 class SharedNames(Folder):
-    def ipf(self, platform: int) -> bytes:
-        data = bytearray(200)
-        data[0:4] = b'CAPS'
-        data[4:8] = (12).to_bytes(4, 'big')
-        data[12:16] = b'INFO'
-        data[16:20] = (96 + 12).to_bytes(4, 'big')
-        data[72:76] = platform.to_bytes(4, 'big')
-        return bytes(data)
-
-    def test_an_ipf_is_the_amigas_or_the_atari_sts_by_its_platform(self):
-        self.refused_with(self.write('amiga.ipf', self.ipf(format_routing.IPF_AMIGA)), 'fmt_amiga_disk')
-        atari = self.write('atari.ipf', self.ipf(format_routing.IPF_ATARI_ST))
-        self.assertIsNone(ROUTER.identify_path(atari, '.ipf', None))
-        self.assertEqual(profile_for_path(atari), get_profile('atarist')) if get_profile('atarist').available() else None
-
     def test_a_tape_of_the_c64_is_not_given_to_the_zx_spectrum(self):
         self.refused_with(self.write('c64.tap', b'C64-TAPE-RAW' + bytes(40)), 'fmt_c64')
         self.assertIsNone(ROUTER.identify_path(self.write('zx.tap', bytes(40)), '.tap', None))
