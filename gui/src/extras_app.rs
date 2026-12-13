@@ -24,6 +24,7 @@ pub enum Panel {
     Notes(Notes),
     Report(Report),
     Progress(Progress),
+    Roms(Box<crate::roms::Roms>),
 }
 
 /// A software update the last look found.
@@ -80,6 +81,13 @@ pub(crate) enum XPending {
     FirmwareSearch,
     FirmwareUse,
     Paste,
+    Roms,
+    RomsList(String),
+    RomsAdd(String),
+    /// The options' values, read for a BIOS search made from the ROM folders sheet; then saved with the paths found.
+    RomsOptions,
+    RomsSaved(usize),
+    RomsPaste,
 }
 
 impl Ui {
@@ -90,7 +98,7 @@ impl Ui {
 }
 
 impl App {
-    fn x_request(&mut self, op: &str, fields: Json, pending: XPending) {
+    pub(crate) fn x_request(&mut self, op: &str, fields: Json, pending: XPending) {
         self.request(op, fields, Pending::Extra(pending));
     }
 
@@ -115,6 +123,7 @@ impl App {
                 }
                 Panel::Report(report) => report.paint(p, size, &ui.strings),
                 Panel::Progress(progress) => progress.paint(p, size),
+                Panel::Roms(roms) => roms.paint(p, size, &ui.strings, !ui.options.firmware_in_place, ui.may_add()),
             }
         }
         ui.extras.panels = panels;
@@ -142,7 +151,15 @@ impl App {
     /// The pointer moved: true when a panel took it (whether or not it needs drawing again, said by `redraw`).
     pub(crate) fn panel_moved(&mut self, x: i32, y: i32) -> Option<bool> {
         let panel = self.ui.extras.panels.last_mut()?;
+        if let Panel::Roms(roms) = panel {
+            let changed = roms.moved(x, y);
+            if changed {
+                self.ui.tooltip = roms.tip(&self.ui.strings).map(|text| (text, (x, y)));
+            }
+            return Some(changed);
+        }
         Some(match panel {
+            Panel::Roms(_) => false,
             Panel::Help(help) => help.moved(x, y),
             Panel::Credits(credits) => credits.moved(x, y),
             Panel::Notices(notices) => notices.view.dragged(y) || notices.hits.moved(x, y),
@@ -169,7 +186,11 @@ impl App {
                 act
             }
             Panel::Progress(progress) => progress.hits.at(x, y),
+            Panel::Roms(roms) => roms.press(x, y),
         };
+        if let Some(Panel::Roms(_)) = self.ui.extras.panels.last() {
+            self.roms_pressed(&act);
+        }
         if let Some(act) = act {
             self.extra_act(act);
         }
@@ -189,6 +210,7 @@ impl App {
                     }
                 }
                 Panel::Progress(_) => {}
+                Panel::Roms(roms) => roms.release(),
             }
         }
     }
@@ -208,6 +230,7 @@ impl App {
                 }
             }
             Panel::Progress(_) => {}
+            Panel::Roms(roms) => roms.wheel(lines, step),
         }
         true
     }
@@ -242,6 +265,10 @@ impl App {
             },
             Panel::Report(_) => escape.then_some(XAct::Close),
             Panel::Progress(progress) => (escape && progress.cancel.is_some()).then_some(XAct::Cancel),
+            Panel::Roms(_) => {
+                self.roms_key(key, typed);
+                None
+            }
         };
         if let Some(act) = act {
             self.extra_act(act);
@@ -313,6 +340,7 @@ impl App {
             XAct::Patch(system, on_file) => self.patch_pick(system, on_file),
             XAct::PatchAs(system) => self.patch_apply(system),
             XAct::FirmwareUse => {}
+            act => self.roms_act(act),
         }
     }
 
@@ -394,12 +422,37 @@ impl App {
             }
             XPending::FirmwareSearch => self.firmware_found(answer, error),
             XPending::FirmwareUse => {
-                if let Json::Obj(values) = answer.get("values") {
-                    for (option, path) in values.clone() {
+                if let Some(error) = error {
+                    self.message(error);
+                    return;
+                }
+                let values = answer.get("values").obj().to_vec();
+                let count = values.len();
+                if self.ui.options_open {
+                    for (option, path) in values {
                         self.option_path_picked(option, vec![path.str().to_string()]);
                     }
+                } else if count > 0 {
+                    for (option, path) in values {
+                        self.ui.options.set_text(&option, path.str().to_string());
+                    }
+                    self.roms_bios_found(count);
                 }
             }
+            XPending::Roms => self.roms_answer(answer, error),
+            XPending::RomsList(id) => self.roms_listed(id, answer, error),
+            XPending::RomsAdd(id) => self.roms_added(id, answer, error),
+            XPending::RomsOptions => {
+                if let Some(error) = error {
+                    self.message(error);
+                } else {
+                    let mode = self.ui.system_mode.clone();
+                    self.ui.options.load(answer, &self.ui.strings, &mode);
+                    self.firmware_pick();
+                }
+            }
+            XPending::RomsSaved(count) => self.roms_bios_saved(count, error),
+            XPending::RomsPaste => self.roms_paste(answer.get("text").str()),
             XPending::Paste => {
                 if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
                     report.memo.insert(answer.get("text").str());
@@ -832,6 +885,10 @@ impl App {
                 }
                 true
             }
+            "rom_root" => {
+                self.roms_root_picked(paths);
+                true
+            }
             "firmware_search" => {
                 if let Some(folder) = paths.into_iter().next() {
                     self.firmware_search(folder);
@@ -941,7 +998,7 @@ impl App {
         // each option has two rows in the sheet: its tick box, then its file
         let ticked: Vec<(String, Json)> = options.iter().enumerate()
             .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index * 2).copied().unwrap_or(false)))).collect();
-        self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked))]), XPending::FirmwareUse);
+        self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked)), ("copy", (!self.ui.options.firmware_in_place).into())]), XPending::FirmwareUse);
     }
 }
 
