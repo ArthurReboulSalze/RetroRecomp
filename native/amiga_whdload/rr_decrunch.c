@@ -57,6 +57,8 @@ uint32_t rr_pack_packed_size(const uint8_t *d, size_t size) {
     if ((f == RR_PACK_RNC1 || f == RR_PACK_RNC2) && size >= 12) return 18 + be32(d + 8);
     if (f == RR_PACK_CRM && size >= 14) return 14 + be32(d + 10);
     if (f == RR_PACK_IMP && size >= 12) return be32(d + 8) + 0x32;      /* the stream's end, then the 0x32 bytes of the trailer */
+    /* TPWM says nothing of its stream's size: the longest it can be for its output (all literals, a flag byte every eight). */
+    if (f == RR_PACK_TPWM && size >= 8) { uint32_t n = be32(d + 4); return n < 0x200000 ? 8 + n + n / 8 + 16 : 0; }
     return 0;
 }
 
@@ -135,9 +137,9 @@ static int huff_read(Bits *b, const Huff *h, uint32_t *out) {
 
 static uint32_t rnc1(const uint8_t *data, size_t size, uint8_t *out, size_t cap, const char **why) {
     uint32_t unpacked = be32(data + 4), packed = be32(data + 8);
-    if (18 + (size_t)packed > size) { *why = "RNC1 data shorter than its header says"; return 0; }
+    if (18 + (size_t)packed > size) { *why = "RNC1 data shorter than its header says (an older RNC1 with a 12-byte header)"; return 0; }
     if (unpacked > cap) { *why = "RNC1 output larger than the room given"; return 0; }
-    if (crc16(data + 18, packed) != be16(data + 14)) { *why = "RNC1 packed CRC mismatch"; return 0; }
+    if (crc16(data + 18, packed) != be16(data + 14)) { *why = "RNC1 packed CRC mismatch (an older RNC1 without checksums, or a protected file)"; return 0; }
     Bits b = {data + 18, data + 18 + packed, 0, 0, 0};
     bits_init(&b);
     if (bits_read(&b, 1)) { *why = "RNC1 with a lock bit"; }       /* the lock flag: no effect on unpacking */
@@ -172,6 +174,118 @@ static uint32_t rnc1(const uint8_t *data, size_t size, uint8_t *out, size_t cap,
         if (b.bad) { *why = "RNC1 stream ends early"; return 0; }
     }
     if (crc16(out, unpacked) != be16(data + 12)) { *why = "RNC1 unpacked CRC mismatch"; return 0; }
+    return unpacked;
+}
+
+/* ---- RNC method 2 ------------------------------------------------------------------------------------------- */
+/* Fixed codes, bits most significant first, raw bytes interleaved with the bit bytes; the unpacked CRC-16 of the header
+ * proves the result (rnc2 checks it, as rnc1 does). */
+typedef struct Msb { const uint8_t *p, *end; uint32_t buf; int count, bad; } Msb;
+
+static uint32_t msb_byte(Msb *b) {
+    if (b->p >= b->end) { b->bad = 1; return 0; }
+    return *b->p++;
+}
+static uint32_t msb_bit(Msb *b) {
+    if (!b->count) { b->buf = msb_byte(b); b->count = 8; }
+    uint32_t bit = (b->buf >> 7) & 1;
+    b->buf = (b->buf << 1) & 0xff;
+    b->count--;
+    return bit;
+}
+static uint32_t msb_offset(Msb *b) {
+    uint32_t offset = 0;
+    if (msb_bit(b)) {
+        offset = msb_bit(b);
+        if (msb_bit(b)) {
+            offset = (offset << 1 | msb_bit(b)) | 4;
+            if (!msb_bit(b)) offset = offset << 1 | msb_bit(b);
+        } else if (!offset) {
+            offset = msb_bit(b) + 2;
+        }
+    }
+    return (offset << 8 | msb_byte(b)) + 1;
+}
+
+static uint32_t rnc2(const uint8_t *data, size_t size, uint8_t *out, size_t cap, const char **why) {
+    uint32_t unpacked = be32(data + 4), packed = be32(data + 8);
+    if (18 + (size_t)packed > size) { *why = "RNC2 data shorter than its header says"; return 0; }
+    if (unpacked > cap) { *why = "RNC2 output larger than the room given"; return 0; }
+    if (crc16(data + 18, packed) != be16(data + 14)) { *why = "RNC2 packed CRC mismatch"; return 0; }
+    Msb b = {data + 18, data + 18 + packed, 0, 0, 0};
+    uint32_t o = 0;
+    msb_bit(&b);                                                    /* the lock flag: no effect on unpacking */
+    if (msb_bit(&b)) { *why = "RNC2 encrypted with a key is not unpacked"; return 0; }
+    while (o < unpacked && !b.bad) {
+        for (;;) {
+            uint32_t length, offset;
+            if (b.bad) break;
+            if (!msb_bit(&b)) {
+                if (o >= unpacked) { *why = "RNC2 literal out of range"; return 0; }
+                out[o++] = (uint8_t)msb_byte(&b);
+                continue;
+            }
+            if (msb_bit(&b)) {
+                if (msb_bit(&b)) {
+                    if (msb_bit(&b)) {
+                        length = msb_byte(&b) + 8;
+                        if (length == 8) { msb_bit(&b); break; }    /* the end of a chunk */
+                    } else {
+                        length = 3;
+                    }
+                    offset = msb_offset(&b);
+                } else {
+                    length = 2;
+                    offset = msb_byte(&b) + 1;
+                }
+            } else {
+                length = msb_bit(&b) + 4;
+                if (msb_bit(&b)) length = ((length - 1) << 1) + msb_bit(&b);
+                if (length == 9) {                                   /* a run of literals */
+                    uint32_t n = 0;
+                    for (int i = 0; i < 4; i++) n = n << 1 | msb_bit(&b);
+                    n = (n << 2) + 12;
+                    if (o + n > unpacked) { *why = "RNC2 literal run out of range"; return 0; }
+                    while (n--) out[o++] = (uint8_t)msb_byte(&b);
+                    continue;
+                }
+                offset = msb_offset(&b);
+            }
+            if (offset > o || o + length > unpacked) { *why = "RNC2 match out of range"; return 0; }
+            for (uint32_t i = 0; i < length; i++, o++) out[o] = out[o - offset];
+        }
+    }
+    if (b.bad) { *why = "RNC2 stream ends early"; return 0; }
+    if (o != unpacked) { *why = "RNC2 wrong unpacked size"; return 0; }
+    if (crc16(out, unpacked) != be16(data + 12)) { *why = "RNC2 unpacked CRC mismatch"; return 0; }
+    return unpacked;
+}
+
+/* ---- TPWM ---------------------------------------------------------------------------------------------------- */
+/* "TPWM", the unpacked size, then flag bytes (most significant bit first): 0, one byte as it is; 1, two bytes: a distance of
+ * 12 bits (the high nibble of the first, then the second) and a length of the low nibble + 3. No size of the stream, no CRC. */
+static uint32_t tpwm(const uint8_t *data, size_t size, uint8_t *out, size_t cap, const char **why) {
+    uint32_t unpacked = be32(data + 4);
+    if (!unpacked || unpacked > cap) { *why = "TPWM output larger than the room given"; return 0; }
+    size_t at = 8;
+    uint32_t o = 0;
+    while (o < unpacked) {
+        if (at >= size) { *why = "TPWM stream ends early"; return 0; }
+        uint32_t flags = data[at++];
+        for (int bit = 7; bit >= 0 && o < unpacked; bit--) {
+            if (flags >> bit & 1) {
+                if (at + 2 > size) { *why = "TPWM stream ends early"; return 0; }
+                uint32_t offset = (uint32_t)(data[at] & 0xf0) << 4 | data[at + 1];
+                uint32_t length = (data[at] & 0x0f) + 3;
+                at += 2;
+                if (!offset || offset > o) { *why = "TPWM match out of range"; return 0; }
+                while (length-- && o < unpacked) { out[o] = out[o - offset]; o++; }
+            } else {
+                if (at >= size) { *why = "TPWM stream ends early"; return 0; }
+                out[o++] = data[at++];
+            }
+        }
+    }
     return unpacked;
 }
 
@@ -376,6 +490,8 @@ uint32_t rr_unpack(const uint8_t *data, size_t size, uint8_t *out, size_t cap, c
     *why = NULL;
     if (f == RR_PACK_RNC1 && size >= 18) return rnc1(data, size, out, cap, why);
     if (f == RR_PACK_CRM && size >= 20) return crm(data, size, out, cap, why);
+    if (f == RR_PACK_RNC2 && size >= 18) return rnc2(data, size, out, cap, why);
+    if (f == RR_PACK_TPWM && size >= 8) return tpwm(data, size, out, cap, why);
     if (f == RR_PACK_IMP && size >= 0x32) return imp(data, size, out, cap, why);
     *why = f == RR_PACK_NONE ? "not a packed format" : "this packed format is not unpacked yet";
     return 0;

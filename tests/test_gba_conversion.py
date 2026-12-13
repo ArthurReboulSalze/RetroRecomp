@@ -448,10 +448,22 @@ class ConversionTests(unittest.TestCase):
             self.assertIn('not the 16 KiB image', str(caught.exception))
 
     def test_the_pins_are_the_ones_the_engine_records(self):
-        self.assertEqual(len({gba_conversion.ENGINE_REV, gba_conversion.ARM_CORE_REV, gba_conversion.NET_REV,
-                              gba_conversion.RBENGINE_REV}), 4)
-        self.assertEqual([path for path, _ in engine.SUBMODULES],
-                         ['external/arm-recomp-core', 'external/recomp-net', 'external/rbengine'])
+        self.assertNotEqual(gba_conversion.ENGINE_REV, gba_conversion.ARM_CORE_REV)
+        self.assertEqual([path for path, _ in engine.SUBMODULES], ['external/arm-recomp-core'])   # only what the build compiles
+        self.assertEqual(engine.NETPLAY_SUBMODULES, ('external/recomp-net', 'external/rbengine'))
+
+
+class NetplaySubmoduleTests(unittest.TestCase):
+    def test_the_staged_copy_leaves_the_netplay_folders_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, project = root / 'engine', root / 'project'
+            for name in ('external/arm-recomp-core/a.c', 'external/recomp-net/b.c', 'external/rbengine/c.c', 'src/d.c'):
+                (source / name).parent.mkdir(parents=True, exist_ok=True)
+                (source / name).write_text('x', encoding='utf-8')
+            target, _ = engine.stage(project, source, ())
+            staged = sorted(path.relative_to(target).as_posix() for path in target.rglob('*') if path.is_file())
+        self.assertEqual(staged, ['external/arm-recomp-core/a.c', 'src/d.c'])
 
 
 class DeliveryEvidenceTests(unittest.TestCase):
@@ -474,14 +486,21 @@ class DeliveryEvidenceTests(unittest.TestCase):
             stdout = '[host] frames=600 audio_samples=1 audio_nonzero=0 audio_peak=0 interpreted=12\n'
 
         def fake_spawn(command, **options):
-            seen.update(options['env'], cwd=options['cwd'])
+            seen.update(options['env'], cwd=options['cwd'], command=command)
             Path(options['env']['RETRORECOMP_GBA_ROWS']).write_bytes(b'1,a,b,1\n')
             Path(options['env']['RETRORECOMP_GBA_DUMP']).write_bytes(b'P6 picture')
             return Done()
 
         with tempfile.TemporaryDirectory() as folder, patch.object(build, 'spawn', fake_spawn), \
                 patch.dict('os.environ', {'RETRORECOMP_GBA_STATE': 'load@1', 'RETRORECOMP_GBA_SELFTEST': '1'}):
-            run = build.run_player(Path('game.exe'), Path(folder) / 'one', 600, Path('script.txt'))
+            game = Path(folder) / 'game.exe'
+            game.write_bytes(b'player')
+            stale = Path(folder) / 'one' / 'datas' / 'saves' / 'Game-0123456789ab.sav'
+            stale.parent.mkdir(parents=True)
+            stale.write_bytes(b'an earlier run')
+            run = build.run_player(game, Path(folder) / 'one', 600, Path('script.txt'))
+            self.assertEqual(seen['command'], [Path(folder) / 'one' / 'game.exe'])          # a copy of its own, never the build beside its save
+            self.assertFalse(stale.exists())
         self.assertEqual((run.returncode, run.frames, run.interpreted, run.rows), (0, 600, 12, b'1,a,b,1\n'))
         self.assertEqual(len(run.picture_sha256), 64)
         self.assertEqual((seen['SDL_VIDEODRIVER'], seen['SDL_AUDIODRIVER'], seen['RETRORECOMP_HOST_TEST_FRAMES']), ('dummy', 'dummy', '600'))

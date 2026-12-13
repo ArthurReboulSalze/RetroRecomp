@@ -120,17 +120,22 @@ def no_install_reason(path: Path) -> str:
 
 def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
     """True when the install's slave (`slave`, else the one `slave_member` chooses) asks for a 68020 or for AGA (its WHDLF_Req68020
-    or WHDLF_ReqAGA flag): it is an Amiga 1200's. A slave that tests the machine itself without either flag is told by the folder or
-    the player's choice instead."""
-    from . import amiga_whdload
+    or WHDLF_ReqAGA flag), or accepts only Kickstart images built for a 68020: it is an Amiga 1200's. A slave that tests the machine
+    itself without any of them is told by the folder or the player's choice instead."""
+    from . import amiga_kickstart, amiga_lha, amiga_whdload
     path = Path(path)
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
             return False
-        install = amiga_whdload.install(path.read_bytes(), choose=slave)
-    except (OSError, ValueError):
+        blob = path.read_bytes()
+        install = amiga_whdload.install(blob, choose=slave)
+        if {'Req68020', 'ReqAGA'} & set(install.slave.flag_names):
+            return True
+        member = next(m for m in amiga_lha.members(blob) if m.name == install.slave_path)
+        request = amiga_kickstart.request_of_slave(amiga_lha.extract(blob, member))
+    except (OSError, ValueError, StopIteration):
         return False
-    return bool({'Req68020', 'ReqAGA'} & set(install.slave.flag_names))
+    return amiga_kickstart.needs_68020(request if request.mode else None)
 
 
 @dataclass(frozen=True)

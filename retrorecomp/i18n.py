@@ -1102,6 +1102,8 @@ STRINGS = {
         'C-BIOS ne démarre pas de disquette : « Trouver les firmwares dans un dossier… », dans les Options, cherche les fichiers d’un MSX2+ Panasonic.'),
     # Mega Drive refusals (megadrive_rom.megadrive_unsupported): said in English there, translated at display time.
     'md_realtec_mapper': ('Realtec mapper, not supported.', 'Mapper Realtec, non pris en charge.'),
+    'md_mapper_chip': ('Cartridge above 4 MiB with its own mapper chip (such as Paprium), not supported.',
+                       'Cartouche de plus de 4 Mio avec sa propre puce (comme Paprium), non prise en charge.'),
     'megacd_jp_needs_mega_cd_2': ('Japanese discs need a Mega-CD 2 BIOS (2.00 or later).',
                                   'Les disques japonais demandent un BIOS Mega-CD 2 (2.00 ou plus récent).'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
@@ -1791,7 +1793,7 @@ LOG_PATTERNS = [
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
-                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
+                 'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
