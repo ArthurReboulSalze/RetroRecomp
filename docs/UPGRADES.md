@@ -254,10 +254,11 @@ Two controllers that did not answer in players' reports of 13 December 2026:
   the pad twice in a frame saw it saturated: directions gone, and the last nibble read as « no controller ». It now also
   resets after about 1.5 ms (24 lines) without a TH change, as the real pad does (`retrorecomp/megadrive_multitap.py`, the
   time is the 68000's own stamp; the rollback snapshot carries it).
-- **A game known only by its 4 Way Play probe (#220).** A homebrew's controller library carries the probe even when the game
-  does not use a multitap; the converter then answered port A as a Team Player too, and a plain read saw Left and Right held.
-  Such a game now gets the 4 Way Play alone (two plain pads until it selects the adapter); a game whose header declares the
-  Team Player keeps both.
+- **A game known only by its 4 Way Play probe (#220, Bonk's Revenge homebrew).** A common homebrew controller library carries the
+  probe even when the game reads its two pads directly; the converter plugged a 4 Way Play, and no key reached the game. A game
+  known only by the probe now starts with two plain pads; the 4 Way Play is plugged when a third or fourth gamepad is connected
+  at the game's start, or in a multiplayer session of three or four players. A game whose header declares the Team Player keeps
+  both adapters as before.
 
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
