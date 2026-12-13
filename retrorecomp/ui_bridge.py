@@ -21,7 +21,7 @@ from . import core_budget, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
-from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE
+from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, run_options
 from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
@@ -230,6 +230,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.converting = False
         self.conversion_pause = None
         self.recovered_batch = None
+        self.reload_covers: dict = {}       # the box art chosen in the queue, while its rows are read again
         self.compiled_inventory = Inventory()
         self.scan_cancel = threading.Event()
         self.base_notice_given = False
@@ -435,6 +436,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                                 refused.add(path)
                             known.add(prepared['item'].path)
                             rows = [row for row in prepared_rows(prepared) if queue_key(row['item']) not in queued]
+                            for row in rows:
+                                row['item'].cover = row['item'].cover or self.reload_covers.pop(queue_key(row['item']), None)
                             if not rows:
                                 again.append(str(path.resolve()))
                             batch.extend(self.row(row) for row in rows)
@@ -452,6 +455,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 logs.append(f'{type(exc).__name__}: {exc}')
             for line in logs:
                 self.log(line)
+            self.reload_covers = {}
             self.channel.event('scan_done', again=again)
             self.learn_titles()
 
@@ -501,11 +505,16 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             rows.append(self.row({'item': item, 'status': 'invalid' if item.error else 'waiting', 'result': None}))
         return {'rows': rows}
 
-    def op_remove(self, keys):
+    def op_remove(self, keys, reload=False):
+        """Take rows out of the queue. `reload`: the window reads the same files again at once (another console or games
+        folder): a row's chosen box art waits for it, and a recovered run still holds the rows, which nobody removed."""
+        if reload:
+            self.reload_covers = {queue_key(self.items[key]): self.items[key].cover for key in keys
+                                  if key in self.items and self.items[key].cover}
         for key in keys:
             item = self.items.pop(key, None)
             self.results.pop(key, None)
-            if item is None or self.recovered_batch is None:
+            if item is None or self.recovered_batch is None or reload:
                 continue
             journal = self.recovered_batch
             for index, saved in enumerate(journal.definition['items']):
@@ -551,10 +560,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         per_console = options.get('console_jobs') or {}
         shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
         use_shared = options.pop('use_shared_base', False)
-        # What the Tk window's preferences hold, less its interface's own (gui_conversion.batch_settings): nothing else.
-        known = {key.name for _, key in console_options('path', 'choice')}
-        known.update(key.name for _, key in console_options('flag') if key.label)
-        options = {key: value for key, value in options.items() if key in known or key in CONVERSION_KEYS}
+        options = run_options(options)
         check_firmware([self.items[key] for key in keys], options, self.language, self.tr)
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
@@ -765,12 +771,6 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         server = getattr(self, 'instance_server', None)
         if server is not None:
             server.close()
-
-
-# What a run reads besides the machines' own options: the keys of the Tk window's preferences that are not its interface's
-# (gui_common.INTERFACE_PREFERENCES), output, jobs and use_shared_base being taken out before.
-CONVERSION_KEYS = frozenset(('language', 'backend', 'console_scan', 'passes', 'frames', 'use_cover', 'online_cover', 'icon_tags',
-                             'overwrite', 'force'))
 
 
 def memory_layout(profile):
