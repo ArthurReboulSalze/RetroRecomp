@@ -1156,15 +1156,17 @@ static uint32_t next_picture(const RrAmigaSession *s) {
 }
 static bool next_valid(const RrAmigaSession *s, uint32_t next) { return !(next & ~(NEXT_ROWS | NEXT_LOF)) && (next & NEXT_ROWS) <= (uint32_t)s->lines; }
 
-// The size of what is saved of the next picture: Denise's border buffer, then the rows. vAmiga keeps the buffer's description in a snapshot
-// (borderBufferIsDirty, bBufferBplDatBegin, bBufferDiwOpen) but not the buffer, so a state taken in the display area (Shufflepuck Cafe, 66
-// lines down) drew the rest of that picture with the borders of the timeline left.
-static constexpr size_t BORDER_BYTES = sizeof(Denise::bBuffer);
-static size_t next_bytes(uint32_t next) { return BORDER_BYTES + (size_t)(next & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t); }
+// The size of what is saved of the next picture: the bitplane pixels of the line being drawn (Denise::dBuffer, empty at a line's start) and
+// its borders (Denise::bBuffer), then the rows. vAmiga keeps the buffer's description in a snapshot
+// (borderBufferIsDirty, bBufferBplDatBegin, bBufferDiwOpen) but neither buffer, so a state taken in the display area (Shufflepuck Cafe, 66
+// lines down) lost the line being drawn, and drew the rest of that picture with the borders of the timeline left.
+static constexpr size_t LINE_BYTES = sizeof(Denise::dBuffer), BORDER_BYTES = sizeof(Denise::bBuffer);
+static size_t next_bytes(uint32_t next) { return LINE_BYTES + BORDER_BYTES + (size_t)(next & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t); }
 
 static void rows_save(RrAmigaSession *s, void *out, int rows) {
-    memcpy(out, s->amiga->denise.bBuffer, BORDER_BYTES);
-    uint8_t *p = (uint8_t *)out + BORDER_BYTES;                                  // a session's snapshot: after its saves, aligned on nothing
+    uint8_t *p = (uint8_t *)out;
+    memcpy(p, s->amiga->denise.dBuffer, LINE_BYTES); p += LINE_BYTES;
+    memcpy(p, s->amiga->denise.bBuffer, BORDER_BYTES); p += BORDER_BYTES;         // a session's snapshot: after its saves, aligned on nothing
     for (int y = 0; y < rows; y++) {
         const uint32_t *row = working_row(s, y);
         for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { const uint32_t pixel = 0xFF000000u | row[2 * x]; memcpy(p, &pixel, 4); }
@@ -1172,8 +1174,9 @@ static void rows_save(RrAmigaSession *s, void *out, int rows) {
 }
 
 static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
-    memcpy(s->amiga->denise.bBuffer, in, BORDER_BYTES);
-    const uint8_t *p = (const uint8_t *)in + BORDER_BYTES;
+    const uint8_t *p = (const uint8_t *)in;
+    memcpy(s->amiga->denise.dBuffer, p, LINE_BYTES); p += LINE_BYTES;
+    memcpy(s->amiga->denise.bBuffer, p, BORDER_BYTES); p += BORDER_BYTES;
     s->amiga->denise.pixelEngine.getWorkingBuffer().lof = (next & NEXT_LOF) != 0;
     for (int y = 0; y < (int)(next & NEXT_ROWS); y++) {
         uint32_t *row = working_row(s, y);
