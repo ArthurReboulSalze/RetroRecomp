@@ -1008,7 +1008,9 @@ void rr_ppu_lazy_reset(void)
      * the dot's own CPU cycle, and while the IRQ is enabled the room carries a
      * deadline in CPU cycles (rr_ppu_mmc3_deadline) so the CPU never runs past
      * a cycle where a deferred dot would assert. */
-    bool mmc3 = RR_NES_MAPPER == 4;
+    /* MC-ACC (submapper 3) counts falling edges, which the deadline does not
+     * model: it stays on the eager clock. */
+    bool mmc3 = RR_NES_MAPPER == 4 && hw_cart.info.submapper != 3;
     rr_ppu_lazy = !rr_nes_exact && !RR_NES_ZAPPER && (!hw_cart.watch_ppu_addr || mmc1 || mmc3) &&
                   !hw_cart.watch_cpu && RR_NES_MAPPER != 5;
     /* CHR latches (MMC2/4), nametable ROM, CHR enables and cartridge
