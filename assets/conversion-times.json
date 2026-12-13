@@ -119,6 +119,9 @@
   },
   "cpc": {
    "standard": {"seconds": [79, 87, 90], "longest": 92, "reports": 3, "versions": "1.9.1..1.9.1"}
+  },
+  "cdi": {
+   "standard": {"seconds": [248, 263, 284], "longest": 302, "reports": 5, "versions": "1.12.1..1.12.1"}
   }
  },
  "with_paths": {

@@ -732,7 +732,7 @@
     "tip_psx_static_discovery": "既定ではオフ。ディスクにあるコード(パックされたオーバーレイを含む)も、ゲームが実行する前にネイティブコードにします。変換で遊ばなかった場面でインタプリタを使うことが大きく減ります。ゲームは55〜80 MB大きくなり、変換は数分長くなります(2本のゲームで測定)。ゲームが重くなることもあります。Gran Turismo 2 では1フレームの時間が11〜20 %長くなりました(測定)。映像は同じで、レポートはこれらの命令を別に数えます。",
     "psx_bios": "PlayStation BIOS（ファイル）",
     "options_cdi": "Philips CD-i",
-    "options_cdi_note": "Philips CD-i プロファイル（開発中、開発者専用）：ディスク（CHD、CUE/BIN）。自分のプレイヤー ROM が必要です（ハッシュで確認、同梱はしません）。まだディスクと ROM を認識するだけで、何も変換しません。",
+    "options_cdi_note": "Philips CD-i：ディスク（CHD、CUE/BIN）。自分のプレイヤー ROM（CD-i 220 F2 または 200）が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。",
     "cdi_player_rom": "Philips CD-i ROM（ファイル、ZIP またはフォルダー）",
     "options_megacd": "Mega-CD",
     "options_megacd_note": "開発中の実験的プロファイル：Mega-CD / Sega CD のディスク（CHD、CUE/BIN、ISO）を起動セクタで識別します。変換はまだできません。ディスクの地域の BIOS はユーザー自身のものが必要です。ROM は配布・取得しません。",
@@ -770,7 +770,7 @@
     "scan_note_cps2": "推奨：標準。デモ画面とクレジット投入付きのプレイルート。高速はプレイルートのみ、拡張は 18,000 フレームの疑似ランダムルートを 1 本、詳細は 2 本追加します。",
     "scan_note_pce": "推奨：標準：デモ画面とプレイ用ルートを実行し、各ルートを新しいインタプリタ実行と比較します。ルートが通らないコードはインタプリタのままで、数えられます。",
     "scan_note_psx": "推奨：標準：デモ画面とプレイ用ルートを実行し、各ルートを新しいインタプリタ実行と比較します。ルートが通らないコードはインタプリタのままで、数えられます。",
-    "scan_note_cdi": "まだ変換しません：Philips CD-i は開発中のため、スキャンレベルは使われません。ディスクは認識され、拒否されます。",
+    "scan_note_cdi": "推奨：標準。何も操作せずにディスクを起動した場合と、ポインターを動かす場合を、新しいインタープリター実行と比較します。上のレベルは長いルートを追加します。",
     "scan_note_pcecd": "推奨：標準：起動と短いプレイ用ルートを実行し、各ルートを新しいインタプリタ実行と比較します。ディスクでは最初の画面で止まることがよくあります。拡張はメニューの先へ進もうとする長いルートを加えるため、ずっと時間がかかります。ルートが通らないコードはインタプリタのままで、数えられます。",
     "recompile_new_paths": "新しい経路 ({count})",
     "tip_recompile_new_paths": "前回の変換以降のプレイで新しい経路が見つかったゲーム（終了時に保存されたヒント）だけを、Retro-Recomp を閉じるときと同じように再変換します。ROM が見つからないゲームは次回に回されます。",
@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  ちらつき軽減",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "マウスをキャプチャしました（中クリックで解除）",
+    "Mouse released (click to take it back)": "マウスを解除しました（クリックで戻す）",
+    "Mouse/arrows: pointer; buttons S/D": "マウス／矢印：ポインター、ボタン S/D",
+    "Middle click releases the mouse": "中クリックでマウスを解除",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 でジャンプ、2 でドアを閉める",
+    "Up: lift. Shut every door to clear a floor": "上：エレベーター。全部のドアを閉める"
   }
 }

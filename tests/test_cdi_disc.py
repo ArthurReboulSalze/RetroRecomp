@@ -242,19 +242,18 @@ class PlayerRomTests(Scratch):
 
 
 class ProfileTests(Scratch):
-    def test_the_profile_is_in_development_and_offered_nowhere(self):
+    def test_the_profile_is_supported_and_offered(self):
         profile = get_profile('cdi')
         self.assertEqual((profile.name, profile.status, profile.developer_only, profile.linux, profile.available()),
-                         ('Philips CD-i', 'experimental', True, 'witnessed', False))
-        self.assertNotIn('cdi', [p.id for p in registry.convertible_profiles()])
+                         ('Philips CD-i', 'supported', False, 'witnessed', True))
+        self.assertIn('cdi', [p.id for p in registry.convertible_profiles()])
         with self.assertRaisesRegex(core.ConversionError, 'your own player ROM'):
             cdi_conversion.convert(write_cue(self.folder, label()))
 
     def test_a_disc_is_claimed_by_what_it_holds_and_refused_with_its_reason(self):
         disc = write_cue(self.folder, label())
-        self.assertIsNone(get_profile('cdi').identify_path(disc, '.cue', None))    # nothing is announced to a player
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'Philips CD-i disc; the CD-i is in development'):
-            get_profile('cdi').identify_path(disc, '.cue', 'cdi')
+        self.assertIs(get_profile('cdi').identify_path(disc, '.cue', None), get_profile('cdi'))    # claimed by its label
+        self.assertIs(get_profile('cdi').identify_path(disc, '.cue', 'cdi'), get_profile('cdi'))
         with self.assertRaisesRegex(UnsupportedConsoleError, 'Bridge'):
             get_profile('cdi').identify_path(write_cue(self.folder, label(b'CD001', b'CD-RTOS CD-BRIDGE'), name='bridge'), '.cue', 'cdi')
 

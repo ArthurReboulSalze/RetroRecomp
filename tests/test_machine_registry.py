@@ -102,7 +102,10 @@ DECLINED = {
     # do not name, and its bytes cannot travel (QUALIFICATION.md, "PC Engine CD, the exit"), with G16 `-`.
     # The Sega System 16 and 18 (proposed 13 Dec 2026, the owner's to decide): nothing is learned to share. 32 conversions from an empty
     # library record 0 runtime candidates, 0 observed Z80 places and 0 interpreted instructions on the final routes (docs/QUALIFICATION.md).
-    'path_sharing': {'sys16', 'sys18', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd'},
+    # The Philips CD-i: declined on its measure of 13 December 2026, the owner's to confirm: every conversion reaches 0 interpreted instructions on its own routes, so a
+    # received path could only reach what a longer route leaves to the interpreter (0.00 to 1.39 % on the eight discs, median 0.05 %), with no pass saved (the CD-i
+    # records no path yet: a sharing path would have to be written) (docs/CDI.md), with G16 `-`.
+    'path_sharing': {'sys16', 'sys18', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

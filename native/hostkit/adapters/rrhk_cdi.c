@@ -16,6 +16,8 @@
 #include "cdi_game.h"
 #include "cdi_host.h"
 #include "hostkit/hostkit.h"
+#include "runtime_i18n.h"
+#include "hostkit/words/cdi.inc"   /* its own game-menu words (rr_words_add) */
 
 #define PADS(button) {button, button, button, button}
 enum { ONE, TWO, UP, DOWN, LEFT, RIGHT, ACTIONS };
@@ -47,7 +49,7 @@ static bool pointer_event(const SDL_Event *e, bool *running) {
     if (e->type != SDL_MOUSEBUTTONDOWN || rrhk_ui()->menu || rrhk_ui()->capturing) return false;
     if (e->button.button == SDL_BUTTON_MIDDLE && grab) {
         grab = false;
-        rrhk_notice(rrhk_tr("Mouse released", "Souris liberee"), 2000);
+        rrhk_notice(rrhk_tr("Mouse released (click to take it back)", "Souris liberee (clic pour la reprendre)"), 2000);
         return true;
     }
     if (e->button.button == SDL_BUTTON_LEFT && !grab) { grab = true; return true; }
@@ -163,11 +165,9 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     rrhk_menu_line(ctx, y, rrhk_tr("Mouse/arrows: pointer; buttons S/D", "Souris/fleches : pointeur ; boutons S/D"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
     /* A disc whose controls a player cannot guess has two lines of its own (cdi_build.HELP) */
-#ifdef RR_CDI_HELP_0
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_0));
-#endif
-#ifdef RR_CDI_HELP_1
-    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_1));
+#ifdef RR_CDI_HELP_HOTEL_MARIO
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Hotel Mario: 1 jumps, 2 shuts a door", "Hotel Mario : 1 saute, 2 ferme une porte"));
+    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("Up: lift. Shut every door to clear a floor", "Haut : ascenseur. Ferme toutes les portes"));
 #endif
 }
 
@@ -176,6 +176,7 @@ const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"CDi", .console_name = "Philips CD-i",
+            .words = RR_WORDS_CDI_ROWS, .word_count = RR_WORDS_CDI_COUNT,
             .table_players = 4, .players = players,
             .actions = actions, .action_count = ACTIONS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = ONE,

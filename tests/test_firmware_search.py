@@ -298,11 +298,11 @@ class SearchTests(unittest.TestCase):
         from retrorecomp.systems import ALL_PROFILES
         from retrorecomp.systems.registry import in_development
         hidden = {profile.name for profile in ALL_PROFILES if in_development(profile)}
-        self.assertIn('Philips CD-i', hidden)
+        self.assertNotIn('Philips CD-i', hidden)                  # supported: its player ROM is searched
         self.assertNotIn('Sharp X68000', hidden)                  # developer only, and published
         shown = fs.path_options()
         self.assertFalse(hidden & {machine for _, _, machines in shown for machine in machines})
-        self.assertNotIn('cdi_player_rom', [name for name, _, _ in shown])
+        self.assertIn('cdi_player_rom', [name for name, _, _ in shown])
         self.assertIn('x68_ipl', [name for name, _, _ in shown])
         asked = []
         unused = fs.Check(lambda size, suffix: asked.append(size) or False, lambda path: [])

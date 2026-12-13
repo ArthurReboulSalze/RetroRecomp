@@ -960,6 +960,11 @@ Checked on the interpreted reference, 4,000 frames, on the owner's disks and on 
 does not hold; it now names them as plain text. No code changes. **What moves:** the X68000 game stamp, which the sections above
 already move.
 
+## Philips CD-i: supported (next release)
+
+The Philips CD-i leaves the experimental tier: every installation lists it, searches its player ROM in the firmware folder and converts its discs (CHD, or CUE and BIN). Its options note says what
+it needs. No export of an earlier release exists to upgrade. Only the CD-i's game stamp moves.
+
 ## Philips CD-i: the pad moves the pointer as a player expects (next release)
 
 Arthur's first games (3 December 2026): the pointer crept up by itself, and the pad's directions felt as if they needed several presses.

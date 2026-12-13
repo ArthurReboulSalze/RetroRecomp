@@ -732,7 +732,7 @@
     "tip_psx_static_discovery": "Desactivado por defecto. Convierte también en código nativo el código hallado en el disco (incluidos los overlays comprimidos) antes de que el juego lo ejecute: las partes que la conversión no jugó usan mucho menos el intérprete. El juego pesa de 55 a 80 MB más y la conversión tarda unos minutos más (medido con dos juegos). El juego también puede ir más lento: Gran Turismo 2 tarda de un 11 a un 20 % más por imagen (medido). Mismas imágenes; el informe cuenta aparte esas instrucciones.",
     "psx_bios": "BIOS de PlayStation (archivo o carpeta)",
     "options_cdi": "Philips CD-i",
-    "options_cdi_note": "Perfil Philips CD-i (en desarrollo, solo para el desarrollador): discos en CHD o CUE/BIN, en sectores sin procesar. Tu propia ROM del reproductor, comprobada por su hash, será necesaria y nunca se incluye. Por ahora solo reconoce los discos y las ROM del reproductor y no convierte nada.",
+    "options_cdi_note": "Philips CD-i: discos en CHD o CUE/BIN, en sectores sin procesar. Se necesita tu propia ROM del reproductor (CD-i 220 F2 o 200), comprobada por su hash, que nunca se incluye. El disco va dentro del juego.",
     "cdi_player_rom": "ROM del reproductor Philips CD-i (archivo, ZIP o carpeta)",
     "options_megacd": "Mega-CD",
     "options_megacd_note": "Perfil experimental en desarrollo: los discos Mega-CD / Sega CD (CHD, CUE/BIN, ISO) de todas las zonas se reconocen por su sector de arranque, todavía no se convierte nada. Hará falta tu propio BIOS de la zona del disco, comprobado por su hash. No se descarga ni se incluye nada.",
@@ -770,7 +770,7 @@
     "scan_note_cps2": "Recomendado: Estándar: el modo demo más una ruta de juego con crédito. Rápido conserva solo la ruta de juego; Extendido añade una ruta pseudoaleatoria de 18.000 fotogramas, Exhaustivo dos.",
     "scan_note_pce": "Recomendado: Estándar: la demo más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_psx": "Recomendado: Estándar: el arranque más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
-    "scan_note_cdi": "Aún sin convertir: el Philips CD-i está en desarrollo, así que no se aplica ningún nivel de análisis. Sus discos se reconocen y se rechazan.",
+    "scan_note_cdi": "Recomendado: Estándar: el disco arrancado sin tocar nada y después una ruta con el puntero, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_pcecd": "Recomendado: Estándar: el arranque más un recorrido de juego corto, cada uno comparado con una ejecución interpretada nueva; en un disco suele quedarse en las primeras pantallas. Ampliado añade un recorrido largo que intenta pasar los menús y tarda mucho más. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "recompile_new_paths": "Caminos nuevos ({count})",
     "tip_recompile_new_paths": "Reconvierte solo los juegos en los que tus partidas encontraron caminos nuevos desde su última conversión (pistas guardadas al cerrar el juego), como al cerrar Retro-Recomp. Los juegos cuya ROM no se encuentre esperan a otra ocasión.",
@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Menos parpadeo",
     "Sprite flicker reduction: %s": "Reducir parpadeo: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Ratón capturado (clic central para soltarlo)",
+    "Mouse released (click to take it back)": "Ratón liberado (clic para recuperarlo)",
+    "Mouse/arrows: pointer; buttons S/D": "Ratón/flechas: puntero; botones S/D",
+    "Middle click releases the mouse": "Clic central: suelta el ratón",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 salta, 2 cierra una puerta",
+    "Up: lift. Shut every door to clear a floor": "Arriba: ascensor. Cierra todas las puertas"
   }
 }
