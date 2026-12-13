@@ -319,7 +319,7 @@ class Console16Tests(unittest.TestCase):
             with self.assertRaisesRegex(ConversionError, 'enhancement chip'):
                 prepare16(self.source('SA-1.sfc', payload), 'snes')
             large = md() + bytes(0x400000)
-            with self.assertRaisesRegex(ConversionError, 'bank mapper'):
+            with self.assertRaisesRegex(ConversionError, 'own mapper chip'):
                 prepare16(self.source('Banked.md', large), 'md')
             payload = bytearray(md()); payload[0x100:0x110] = b'SEGA 32X'.ljust(16, b' ')
             with self.assertRaisesRegex(ConversionError, '32X'):
