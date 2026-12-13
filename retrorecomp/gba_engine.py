@@ -3,7 +3,7 @@
 The checkout (`.deps/gbarecomp`) is `mstan/gbarecomp` at `gba_conversion.ENGINE_REV` with the one submodule the build
 compiles (`external/arm-recomp-core`); it is never edited. The two netplay submodules the engine also records
 (`external/recomp-net`, `external/rbengine`) are only compiled with `GBARECOMP_NETPLAY`, which stays off: they are never
-fetched (a player's report of 13 Dec 2026: the fetch of one stalled for 15 minutes) and never staged. A conversion copies what the build needs into its own project folder (`stage`) and applies our
+fetched (fewer downloads) and never staged. A conversion copies what the build needs into its own project folder (`stage`) and applies our
 patches there (`gba_patches.PATCHES`, anchored text replacements: a pinned engine whose text moved is refused, not patched
 blindly). The copy is written file by file with `write_if_changed`, so an unchanged file keeps its timestamp and a second
 pass recompiles nothing.
@@ -12,9 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import shutil
-import stat
 from collections import defaultdict
 from pathlib import Path
 from typing import Callable, Iterable
@@ -26,8 +23,8 @@ from .paths import ASSETS, ROOT
 
 # The submodules the build compiles, and the revision each must be at.
 SUBMODULES = (('external/arm-recomp-core', ARM_CORE_REV),)
-# The submodules of the engine's netplay, compiled only with GBARECOMP_NETPLAY (off): not fetched, not staged, and a half-made
-# one left by an earlier attempt never counts as a local change.
+# The submodules of the engine's netplay, compiled only with GBARECOMP_NETPLAY (off): not fetched, not staged, and whatever an
+# earlier version fetched of them never counts as a local change.
 NETPLAY_SUBMODULES = ('external/recomp-net', 'external/rbengine')
 # What a build never reads: the checkout's own history, the engine's documents, packaging for other platforms and
 # the oracle tooling (it links an emulator we do not use).
@@ -67,36 +64,10 @@ def checkout(emit: Callable[[str], None]) -> Path:
         if len(recorded) < 3 or recorded[0] != '160000' or recorded[2] != revision:
             raise ConversionError(f'The engine records another revision of {path} than the one pinned here.')
         if not (engine / path / 'CMakeLists.txt').is_file():
-            _discard_submodule(engine, path, git)          # what a stopped attempt left would block the next one
-            try:
-                git('submodule', 'update', '--init', '--depth', '1', path)
-            except BaseException:
-                _discard_submodule(engine, path, git)
-                raise
+            git('submodule', 'update', '--init', '--depth', '1', path)
         if run(['git', '-C', engine / path, 'rev-parse', 'HEAD'], timeout=60).strip() != revision:
             raise ConversionError(f'The {path} submodule is not at its pinned revision.')
     return engine
-
-
-def _discard_submodule(engine: Path, path: str, git) -> None:
-    """Removes what a submodule fetch that did not finish left (its folder and its repository under `.git/modules`), so that
-    the next attempt starts clean. Never raises: it only clears the way."""
-    try:
-        git('submodule', 'deinit', '--force', path, timeout=60)
-    except Exception:
-        pass
-    for leftover in (engine / '.git' / 'modules' / path, engine / path):
-        shutil.rmtree(leftover, onexc=_writable_again)
-    (engine / path).mkdir(parents=True, exist_ok=True)
-
-
-def _writable_again(function, path, error):
-    """git marks its objects read-only, which Windows refuses to delete."""
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        function(path)
-    except OSError:
-        pass
 
 
 def added_text(source: str) -> bytes:

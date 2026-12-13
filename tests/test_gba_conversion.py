@@ -465,22 +465,6 @@ class NetplaySubmoduleTests(unittest.TestCase):
             staged = sorted(path.relative_to(target).as_posix() for path in target.rglob('*') if path.is_file())
         self.assertEqual(staged, ['external/arm-recomp-core/a.c', 'src/d.c'])
 
-    def test_a_half_made_submodule_is_cleared_for_the_next_try(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            half = root / '.git' / 'modules' / 'external' / 'arm-recomp-core'
-            half.mkdir(parents=True)
-            (half / 'pack').write_bytes(b'x')
-            os.chmod(half / 'pack', 0o400)                       # git's objects are read-only
-            (root / 'external' / 'arm-recomp-core').mkdir(parents=True)
-            (root / 'external' / 'arm-recomp-core' / '.git').write_text('gitdir: x', encoding='utf-8')
-
-            def git(*arguments, **options):
-                raise ConversionError('nothing to deinit')
-            engine._discard_submodule(root, 'external/arm-recomp-core', git)
-            self.assertFalse(half.exists())
-            self.assertEqual(list((root / 'external' / 'arm-recomp-core').iterdir()), [])
-
 
 class DeliveryEvidenceTests(unittest.TestCase):
     """Gates G5 and G8: the player's per-frame rows, its run, and the compressed copy compared with the build."""
