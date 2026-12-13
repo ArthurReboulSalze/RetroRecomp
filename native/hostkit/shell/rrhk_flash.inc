@@ -9,6 +9,7 @@
  *   - only near a shot: from a trigger pressed until FLASH_AFTER frames after it is let go. Duck Hunt shoots at the release. A white
  *     explosion or a black screen away from a shot is never touched;
  *   - only a picture of a gun's flash: nearly all white, or nearly all black but for white boxes (rrhk_flash_picture);
+ *   - unless the scene itself is so when the shot starts (Assault City's results, white words on black): that is the normal picture then;
  *   - and the way back from a black one: a NES game shows its background's one colour for a frame, then a picture not yet whole (Hogan's
  *     Alley's people come back one by one, Gumshoe's box is still there): those two too;
  *   - never longer than FLASH_HELD frames after the last normal picture: a white or black picture that lasts (an explosion, a cut to a
@@ -24,6 +25,7 @@ static struct {
     bool held[RRHK_GUNS], shot;   /* the triggers; one moved since the last picture */
     bool near_shot;
     uint64_t until;               /* near a shot up to this frame */
+    int scene;                    /* the kind the game's own scene is (rrhk_flash_picture), from the picture the shot started on */
     bool back;                    /* a black one was just hidden: the game's picture is coming back */
 } flash;
 
@@ -65,13 +67,15 @@ static const uint32_t *flash_shown(const RrhkRun *run, const uint32_t *pixels, i
     if (!rrhk.hide_flash || !rrhk_gun_plugged()) { flash.valid = flash.near_shot = flash.shot = false; return pixels; }
     const uint64_t frame = run->frame;
     if (frame < flash.frame) { flash.valid = flash.near_shot = flash.back = false; flash.frame = 0; }        /* the machine started again */
+    const bool starts = flash.shot && !flash.near_shot;
     if (flash.shot) { flash.shot = false; flash.near_shot = true; flash.until = frame + FLASH_AFTER; }
     if (!flash.near_shot) return pixels;
     if (frame > flash.until || frame + FLASH_AFTER < flash.until) { flash.near_shot = flash.valid = flash.back = false; return pixels; }   /* over, or a state loaded */
     const bool same = flash.valid && flash.width == width && flash.height == height && flash.pitch == pitch &&
                       frame >= flash.frame && frame - flash.frame <= FLASH_HELD;
     const int kind = rrhk_flash_picture(pixels, width, height, pitch);
-    if (kind) {
+    if (starts || !kind) flash.scene = kind;
+    if (kind != flash.scene) {
         flash.back = same && kind == 2;
         return same ? flash.pixels : pixels;
     }

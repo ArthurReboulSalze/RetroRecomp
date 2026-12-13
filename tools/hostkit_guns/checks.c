@@ -520,7 +520,7 @@ static bool geometry_case;
  * One white frame after the trigger, and black / black with a white box / black after its release (Duck Hunt), are not shown: the last normal
  * picture is, and the machine's own stays white. A white frame without a shot, a coloured one after a shot (« you are hit »), a white that
  * lasts (an explosion: from its ninth frame) and everything once the row says Shown are shown. */
-enum { NORMAL = 0xFF305070, ORANGE = 0xFFFF6000, WHITE = 0xFFFFFFFF, BLACK = 0xFF000000, FLASH_FRAMES = 170 };
+enum { NORMAL = 0xFF305070, ORANGE = 0xFFFF6000, WHITE = 0xFFFFFFFF, BLACK = 0xFF000000, FLASH_FRAMES = 200 };
 static bool flash_case, flash_read;
 static uint32_t flash_made[FLASH_FRAMES], flash_seen[FLASH_FRAMES];
 static void flash_script(void) {
@@ -528,9 +528,10 @@ static void flash_script(void) {
     const int f = (int)frames;
     if (f >= FLASH_FRAMES) return;
     if (!f) { ui->pads[0] = pad[0]; CHECK(ui->hide_flash); }                 /* the default: hidden */
-    if (f == 20 || f == 80 || f == 120 || f == 144) button(0, SDL_CONTROLLER_BUTTON_A, true);
-    if (f == 24 || f == 84 || f == 124 || f == 148) button(0, SDL_CONTROLLER_BUTTON_A, false);
+    if (f == 20 || f == 80 || f == 120 || f == 144 || f == 180) button(0, SDL_CONTROLLER_BUTTON_A, true);
+    if (f == 24 || f == 84 || f == 124 || f == 148 || f == 184) button(0, SDL_CONTROLLER_BUTTON_A, false);
     if (f == 140) ui->hide_flash = 0;
+    if (f == 160) ui->hide_flash = 1;
     uint32_t color = NORMAL + (uint32_t)(f & 7);                               /* the game moves: each normal frame is its own */
     const bool box = f == 28;
     if (f == 30) color = 0xFF60A0FF;                                           /* Duck Hunt's sky alone, then the whole picture */
@@ -538,6 +539,7 @@ static void flash_script(void) {
     if (f == 60 || (f >= 86 && f < 106) || f == 146) color = WHITE;
     if (f >= 27 && f <= 29) color = BLACK;
     if (f == 122) color = ORANGE;
+    if (f >= 165) color = f == 182 ? WHITE : BLACK;                            /* a black scene of the game's own, and a flash on it */
     const bool own = color == NORMAL + (uint32_t)(f & 7);                    /* a game's picture has more than one colour */
     for (int i = 0; i < W * H; ++i) picture[i] = own && i % W >= W / 2 ? color ^ 0x00204000u : color;
     if (box) for (int y = 40; y < 60; ++y) for (int x = 200; x < 220; ++x) picture[y * W + x] = WHITE;
@@ -561,6 +563,7 @@ static void flash_checks(void) {
     CHECK(flash_seen[60] == WHITE);                                         /* no shot: shown */
     for (int f = 86; f < 106; ++f) CHECK(flash_seen[f] == (f <= 93 ? flash_made[85] : WHITE));      /* a white that lasts: eight frames late */
     CHECK(flash_seen[122] == ORANGE);                                       /* a hit's colour */
+    for (int f = 165; f < FLASH_FRAMES - 1; ++f) CHECK(flash_seen[f] == BLACK);
     CHECK(flash_seen[146] == WHITE);                                        /* the row on Shown */
 }
 static void geometry_checks(void) {
