@@ -122,10 +122,19 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
 }
 
 static bool adapter(uint32_t a) { return a < 0x100 || (a >= 0x840000 && a < 0xa00000) || (a >= 0xa130ec && a < 0xa130f0) || (a >= 0xa15100 && a < 0xa15400); }
+/* The windows on the cartridge are nobody's clock: most of what the 68000 reads is its own instructions there. */
+static bool window(uint32_t a, unsigned size, unsigned *value)
+{
+    if (a < 0x880000 || a >= 0xa00000 || !board.aden || board.rv) return false;
+    const uint32_t at = a < 0x900000 ? a & 0x7ffff : (uint32_t)board.bank << 20 | (a & 0xfffff);
+    *value = sh2c_load(rom + (at & (sizeof rom - 1)), size);
+    return true;
+}
 bool rr_s32x_access(bool write, uint32_t address, unsigned size, unsigned *value)
 {
     uint32_t v = *value, wait;
     address &= 0xffffff;
+    if (!write && window(address, size, value)) return true;
     if (!adapter(address) || !s32x_m68k(&board, now(), write, address, size, &v, &wait)) return false;
     *value = v;
     if (wait) machine_vdp_wait((wait + 2) / 3);                             /* a 68000 clock is three of the SH-2's */
@@ -145,7 +154,8 @@ uint32_t rr_s32x_place(uint32_t pc)
 bool rr_s32x_peek(uint32_t address, unsigned size, unsigned *value)
 {
     address &= 0xffffff;
-    if (!board.aden || !(address < 0x100 || (address >= 0x880000 && address < 0xa00000))) return false;
+    if (window(address, size, value)) return true;
+    if (!board.aden || address >= 0x100) return false;
     uint32_t v = 0, wait;
     if (!s32x_m68k(&board, board.now, false, address, size, &v, &wait)) return false;
     *value = v;

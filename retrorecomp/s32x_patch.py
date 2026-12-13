@@ -41,6 +41,11 @@ def interpreter(text: str) -> str:
     text = replace_once(text, '    if (addr < ROM_SIZE)   return g_rom[addr];\n    return 0xFFu;\n',
                            '    { unsigned s32x = 0; if (rr_s32x_peek(addr, 1, &s32x)) return (uint8_t)s32x; }\n    if (addr < ROM_SIZE)   return g_rom[addr];\n    return 0xFFu;\n')
     text = replace_once(text, '    return pc < ROM_SIZE || pc >= 0xE00000u;\n', '    return pc < ROM_SIZE || pc >= 0xE00000u || rr_s32x_place(pc) != UINT32_MAX;\n')
+    # A step runs at the window's address while its translation carries the cartridge's: the moved copy depends on the step and the address alone, so it is kept.
+    text = replace_once(text, 'static const M68KInstr *rr_md_decode_view(', 'static struct { const RrMdNativeStep *op; M68KInstr ins; } rr_s32x_moved[4096];\nstatic const M68KInstr *rr_md_decode_view(')
+    text = replace_once(text, '                *scratch=*ins;rr_md_relocate_instruction(scratch,pc);ins=scratch;\n',
+                           '                M68KInstr *moved=&rr_s32x_moved[pc>>1&4095].ins;\n                if(rr_s32x_moved[pc>>1&4095].op!=op || moved->addr!=pc) {\n'
+                           '                    *moved=*ins;rr_md_relocate_instruction(moved,pc);rr_s32x_moved[pc>>1&4095].op=op;\n                }\n                ins=moved;\n')
     return '#include "s32x_md.h"\n' + text
 
 
