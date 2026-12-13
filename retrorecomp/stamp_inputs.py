@@ -350,7 +350,7 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
 HOST_MODULES = frozenset((
     # Embedded artwork, box icons and Windows executable information.
     'artwork', 'cover_keyring', 'cover_references', 'cover_settings', 'cover_sources',
-    'cover_titles', 'metadata', 'languages',
+    'cover_titles', 'machine_icons', 'metadata', 'languages',
     # Placing the finished EXE beside the others, and the identity trailer appended to it (its bytes are part of the
     # published file: a change of its layout or SCHEMA rebuilds every export).
     'publishing', 'windows', 'export_identity',
@@ -577,6 +577,7 @@ INPUTS = _resolve({
         'retrorecomp.knowledge',
         'retrorecomp.languages',
         'retrorecomp.library',
+        'retrorecomp.machine_icons',
         'retrorecomp.metadata',
         'retrorecomp.notices',
         'retrorecomp.packing',

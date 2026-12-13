@@ -131,6 +131,8 @@ class Cards:
                 self.set_cover(game,cover['data'],source=cover.get('source_page',''),report_stamp=stamp)
                 return cover['data']
         except (OSError, ValueError):pass
+        if _stand_in_icon(game):
+            return cached       # its icon is the machine's or Retro-Recomp's, never to be shown as its box
         if game.report:
             choices = list((Path(game.report).parent/'artwork').glob('*-icon.png'))
         else:choices = []
@@ -253,6 +255,15 @@ def cover_input(game, cache: Path) -> Path:
             if name and name not in ('.', '..'):
                 return gone / name
     return gone / (game.title + '.rom')
+
+
+def _stand_in_icon(game) -> bool:
+    """True when the conversion report says the game's icon is not its cover (artwork.prepare_icon, "stand_in")."""
+    try:
+        art = read_json(game.report).get('artwork')
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+    return isinstance(art, dict) and bool(art.get('stand_in'))
 
 
 def pe_icon(path):

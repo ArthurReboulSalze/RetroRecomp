@@ -1744,7 +1744,11 @@ LOG_STEP_KEYS = {
 }
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
+    (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
+    (r'^Icône : celle de Retro-Recomp\.$', r"Icon: Retro-Recomp's."),
     (r'^Icône : (.*)$', r'Icon: \1'),
+    (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
+    (r'^Icône de Retro-Recomp indisponible : (.*)\. La conversion continue\.$', r"Retro-Recomp's icon unavailable: \1. Conversion continues."),
     (r'^Cover locale inutilisable : (.*)$', r'Local box art unusable: \1'),
     (r'^Icône de cover indisponible : (.*). La conversion continue.$', r'Box art icon unavailable: \1. Conversion continues.'),
     (r'^Image de cover illisible : (.*)$', r'Unreadable box art image: \1'),

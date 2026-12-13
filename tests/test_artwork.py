@@ -65,7 +65,7 @@ class ArtworkTests(unittest.TestCase):
                 patch("retrorecomp.artwork._get", side_effect=AssertionError("no libretro request for this machine")):
             report = prepare_icon(self.game, self.root / "1941.zip", "1941: Counter Attack", self.art,
                                   system_id='cps1', settings=defaults())
-        self.assertFalse(report["embedded"])
+        self.assertEqual(report["stand_in"], "retro_recomp")
         self.assertEqual(report["source"], "missing")
 
     def test_arcadeitalia_comes_after_the_libretro_boxes_and_before_any_title_screen(self):
@@ -345,7 +345,7 @@ class ArtworkTests(unittest.TestCase):
         with patch('retrorecomp.artwork._get', side_effect=urllib.error.URLError('blocked')) as client:
             for _ in range(4):
                 report = prepare_icon(self.game, self.rom, 'Game', self.art, emit=lambda text: None)
-                self.assertFalse(report['embedded'])
+                self.assertEqual(report["stand_in"], "retro_recomp")
         self.assertFalse(any('thumbnails.libretro.com' in call.args[0] for call in client.call_args_list))
         # two hosts (the raw files and the API), each asked HOST_FAILURES times, then neither again
         self.assertEqual(client.call_count, 2 * cover_sources.HOST_FAILURES)
@@ -446,7 +446,7 @@ class ArtworkTests(unittest.TestCase):
                     raise urllib.error.HTTPError(url, 404, 'missing', {}, None)
                 with patch('retrorecomp.artwork._get', side_effect=request):
                     report = prepare_icon(self.game, self.rom, 'Game', directory, emit=lambda text: None)
-                self.assertEqual(report['embedded'], correct_title)
+                self.assertEqual('stand_in' not in report, correct_title)
                 if correct_title:
                     self.assertEqual(report['media_style'], 'snapshot')
 
@@ -454,7 +454,7 @@ class ArtworkTests(unittest.TestCase):
         for failure in (b"<html>not a cover</html>", urllib.error.URLError("offline")):
             with patch("retrorecomp.artwork._get", **({"side_effect": failure} if isinstance(failure, Exception) else {"return_value": failure})):
                 report = prepare_icon(self.game, self.rom, "Game", self.art)
-            self.assertFalse(report["embedded"])
+            self.assertEqual(report["stand_in"], "retro_recomp")
             self.assertIn("warning", report)
             self.assertFalse((self.art / "Downloaded/Game (Europe).png").exists())
 
@@ -466,8 +466,8 @@ class ArtworkTests(unittest.TestCase):
         self.assertTrue(prepare_icon(self.game, self.rom, "Game", self.art, online=False)["embedded"])
         with patch("retrorecomp.artwork._get", side_effect=AssertionError("disabled art must not use the network")):
             report = prepare_icon(self.game, self.rom, "Game", self.art, enabled=False)
-        self.assertFalse(report["embedded"])
-        self.assertNotIn("101 ICON", (self.game / "game_resources.rc").read_text())
+        self.assertEqual(report["stand_in"], "retro_recomp")
+        self.assertIn("101 ICON", (self.game / "game_resources.rc").read_text())
 
     def test_shooting_tag_preserves_source_and_composes_bottom_left_at_each_size(self):
         self.art.mkdir()
@@ -514,9 +514,9 @@ class ArtworkTests(unittest.TestCase):
             self.assertEqual(report["tags"], [])
             self.assertIn("tag_warnings", report)
         disabled = prepare_icon(self.game, self.rom, "Game", self.art, enabled=False, tags=("shooting",))
-        self.assertFalse(disabled["embedded"])
+        self.assertEqual((disabled["source"], disabled["stand_in"]), ("disabled", "retro_recomp"))
         self.assertEqual(disabled["tags"], [])
-        self.assertNotIn("101 ICON", (self.game / "game_resources.rc").read_text())
+        self.assertIn("101 ICON", (self.game / "game_resources.rc").read_text())
 
     @unittest.skipUnless(os.name == "nt", "Windows curl transport")
     def test_frozen_windows_https_transport_checks_status_and_size(self):

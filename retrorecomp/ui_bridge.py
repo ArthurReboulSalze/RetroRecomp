@@ -92,6 +92,7 @@ def conversion_preferences(saved: dict) -> dict:
         console_jobs=normalize_console_jobs(saved.get('console_jobs')),
         use_cover=bool(saved.get('use_cover', True)), online_cover=bool(saved.get('online_cover', True)),
         icon_tags=bool(saved.get('icon_tags', True)), ask_missing_cover=saved.get('ask_missing_cover', True) is not False,
+        machine_icon_always=saved.get('machine_icon_always') is True,
         use_shared_base=saved.get('use_shared_base', True) is not False,
         send_after_batch=saved.get('send_after_batch', True) is not False,
         compress_games=compression_from_preferences(saved),

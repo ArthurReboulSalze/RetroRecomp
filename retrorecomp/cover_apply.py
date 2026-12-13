@@ -500,8 +500,10 @@ def icon_files(image: bytes, report: dict, system: str, folder: Path) -> tuple[b
         picture.convert('RGBA').save(source, format='PNG')
     art = report.get('artwork') if isinstance(report.get('artwork'), dict) else {}
     tags = tuple(tag for tag in art.get('tags', ()) if isinstance(tag, str))
+    # machine_icon False: the image given here is the icon, also when the player asked for machine icons (plan() hands
+    # over the machine's picture itself then).
     built = prepare_icon(folder, folder / 'game.rom', 'Game', folder, explicit=source, online=False, tags=tags,
-                         system_id=system, settings=defaults(), emit=lambda text: None)
+                         system_id=system, settings=defaults(), machine_icon=False, emit=lambda text: None)
     if not built.get('embedded'):
         raise ApplyRefused('cover_apply_image_unusable', str(built.get('warning', '')))
     return (folder / 'game.ico').read_bytes(), (folder / 'game-icon.png').read_bytes()
@@ -695,23 +697,32 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
 def plan(games, busy=lambda game: False) -> dict:
     """{'ready': [(game, image)], 'without': [...], 'busy': [...], 'same': [...]} for `games`: the image is the cover the
     front-end shows from the game's card (found online or chosen); a game without one, converting, or already showing that
-    very image in its executable is left out. The window's « Apply the front-end covers » and `covers apply` both ask this."""
+    very image in its executable is left out. The window's « Apply the front-end covers » and `covers apply` both ask this.
+    With the preference « machine icons » (machine_icons.PREFERENCE) the image is the machine's icon for every game, cover
+    or not: this is how games already converted take it without a reconversion."""
+    from . import machine_icons
     from .game_details import Cards
+    from .paths import load_preferences
     cards, result = Cards(), {'ready': [], 'without': [], 'busy': [], 'same': []}
+    forced = machine_icons.forced()
+    online = forced and load_preferences().get('online_cover', True) is not False
     for game in games:
-        chosen = cards.override(game)
-        if chosen is None:
+        picture = machine_icons.icon(game.system, online) if forced else None
+        chosen = None if picture else cards.override(game)
+        if picture is None and chosen is None:
             result['without'].append(game)
             continue
         if busy(game):
             result['busy'].append(game)
             continue
-        image = chosen.read_bytes()
+        image = picture or chosen.read_bytes()
         try:
-            applied = read_report(game)[1].get('cover_applied') or {}
+            report = read_report(game)[1]
         except ApplyRefused:
-            applied = {}
-        if applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
+            report = {}
+        applied, art = report.get('cover_applied') or {}, report.get('artwork') or {}
+        converted_with_it = picture is not None and not applied and art.get('stand_in') == 'machine'
+        if converted_with_it or applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
             result['same'].append(game)
             continue
         result['ready'].append((game, image))

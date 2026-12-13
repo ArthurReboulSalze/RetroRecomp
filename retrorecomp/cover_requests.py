@@ -37,9 +37,9 @@ def box_art_missing(report: dict) -> bool:
     art = report.get('artwork') if isinstance(report, dict) else None
     if not isinstance(art, dict):
         return False
-    if art.get('source') in ('disabled', 'explicit'):
+    if art.get('source') in ('disabled', 'explicit', 'forced'):
         return False
-    if not art.get('embedded'):
+    if art.get('stand_in') or not art.get('embedded'):      # a machine's or Retro-Recomp's icon is not the box
         return art.get('source') == 'missing'
     return art.get('media_style') in ('title', 'snapshot')
 

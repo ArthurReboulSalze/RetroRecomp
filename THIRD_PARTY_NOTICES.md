@@ -187,6 +187,13 @@ it is in this repository, the converter or its installers, and Retro-Recomp redi
 each DAT into the player's cache, sends nothing about the player or the games (a whole DAT per machine, matched on the PC),
 and keeps only a table of names by checksum. See [BOXART.md](docs/BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
 
+## Machine icons
+
+A game with no cover takes its machine's icon from
+[retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons), by Arthur Reboul Salze, MIT licence.
+No file of the set is in this repository, the converter or its installers: the player's converter fetches the one it
+needs from a pinned commit, checks it and keeps it in its cache ([BOXART.md](docs/BOXART.md#the-machines-icon-when-there-is-no-cover)).
+
 ## Linux menu bitmap font
 
 Linux protected cover accounts use SecretStorage. See [licenses/Linux-desktop.md](licenses/Linux-desktop.md).

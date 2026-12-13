@@ -66,6 +66,9 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
+                         # « Machine icons » (machine_icons.PREFERENCE): artwork.prepare_icon reads it itself, so that it is
+                         # no part of any request and changing it asks for no reconversion.
+                         'machine_icon_always',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
                          'low_priority_conversions',
                          # The compiled-code cache (object_store): read from the preferences file when a conversion starts.
