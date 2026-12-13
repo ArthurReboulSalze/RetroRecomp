@@ -158,10 +158,15 @@ impl Welcome {
         let wrapped = if frame.typed > 0 { p.text.wrap(&shown, room, base) } else { Vec::new() };
         let gap = p.px(6.0);
         let news_gap = p.px(8.0);
-        let height = LOGO.len() as i32 * line + gap + base_line + if wrapped.is_empty() { 0 } else { news_gap + wrapped.len() as i32 * base_line };
+        // a panel too low for the logo over the whole message goes without the logo: never the lower half of it
+        let whole: String = chars.iter().map(|(c, _)| *c).collect();
+        let message = |lines: usize| if lines == 0 { 0 } else { news_gap + lines as i32 * base_line };
+        let logo_h = LOGO.len() as i32 * line + gap;
+        let logo = logo_h + base_line + message(if whole.is_empty() { 0 } else { p.text.wrap(&whole, room, base).len() }) <= area.h;
+        let height = if logo { logo_h } else { 0 } + base_line + message(wrapped.len());
         let mut y = area.y - (height - area.h).max(0);
         let logo_colour = if frame.logo_lit { pal.gold } else { pal.field };
-        for row in LOGO {
+        for row in LOGO.iter().filter(|_| logo) {
             let visible: String = row.chars().take(frame.columns).collect();
             p.text.draw(p.c, &visible, area.x, y, style, logo_colour);
             if (frame.columns as i32) < width {
@@ -169,7 +174,7 @@ impl Welcome {
             }
             y += line;
         }
-        y += gap;
+        y += if logo { gap } else { 0 };
         if frame.subtitle > 0.0 {
             p.text.draw(p.c, &self.subtitle, area.x, y, base, mix(pal.field, pal.muted, frame.subtitle));
         }

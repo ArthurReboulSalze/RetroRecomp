@@ -71,7 +71,7 @@ class Base(unittest.TestCase):
             owner.update_base_told = lambda error=error: {'error': error}
             text = owner.op_update_base()['error']
             self.assertEqual(owner.lines, [text])
-            self.assertTrue(text.startswith(tr('base_update_error', 'en', error='')[:10]), text)
+            self.assertTrue(text.startswith(tr('base_update_failed', 'en', error='')[:10]), text)
             self.assertFalse(owner.updating)
 
         def raising():
