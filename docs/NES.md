@@ -55,7 +55,7 @@ behaviour or zero latency is made.
 | Host | Window, audio, menus, quick states | The NES adapter of the shared [host kit](HOST_KIT.md) |
 
 Mappers named in this page with recorded evidence: 0 (NROM), 1 (MMC1/MMC1A),
-2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), 9 (MMC2), 11 (Color
+2 (UxROM), 3 (CNROM), 4 (MMC3, and MC-ACC, its submapper 3), 5 (MMC5), 7 (AxROM), 9 (MMC2), 11 (Color
 Dreams), 16, 21/22/23/25 (VRC2/VRC4), 26 (VRC6), 40, 66 (GxROM), 69 (FME-7),
 10 (MMC4), 19 (Namco 163), 64 (Tengen RAMBO-1), 71 (Camerica), 78, 80/207 (Taito X1-005), 82/552 (Taito X1-017),
 118 (TxSROM), 153 and 155.
@@ -227,6 +227,11 @@ counter listens to the PPU's address line 12, so every pending dot keeps the CPU
 counter's interrupt is enabled the CPU is never let past the earliest cycle that could raise it
 (`native/nes_ppu_lazy.inc`). `--exact` keeps the tick by tick clock. The other boards that watch that line (118, 119 and
 the rest) are unchanged.
+
+**MC-ACC (mapper 4, submapper 3; next release).** Acclaim's MMC3 counts the falls of address line 12 through a
+divide-by-8 counter that a write to $C001 restarts, without the MMC3's filter; banking is the MMC3's. It stays on the
+tick by tick clock. The model follows krikzz's published measurements (also Mesen2's); no comparison with hardware was
+made here.
 
 ### The reference machine: `--exact`
 
@@ -478,7 +483,7 @@ same engine's internal CPU and bus; they do not certify physical hardware.
 | `python tools/nes_native_selftest.py` | All 256 opcodes of authored fixtures across CPU slots, mapper modes (default 0, 1, 2, 3, 4, 5, 7, 9, 11, 26, 66, 69, 71, 78: fourteen families), PAL and NTSC, flag/alignment variants, page crossings, boundary operands, wrapping PC, NMI and IRQ |
 | `python tools/nes_guarded_selftest.py` | Authored RAM guards and PPU-driven mapper fetch comparisons (mappers 0, 5, 69, 1, 153, 155): all 256 opcodes, changed operands, RAM mirrors, RAM/ROM and RAM/register boundaries, NMI/IRQ, OAM and DMC DMA, pending reset, changed-opcode rejection |
 | `python tools/nes_windows_selftest.py` | Lower-ROM selection, protected cartridge RAM (mappers 40, 69, 10, 19, 21, 22, 23, 25, 68, 73, 80, 207, 82, 85, 210, 552), bank boundaries, DMC/OAM DMA, pending IRQ/NMI/reset; altered ROM fetches must keep visible fallback and must not pollute upper-address ROM seeds |
-| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), then modes for the APU alone over long runs (`apu`), sprites on every line (`sprites`) and which boards run the deferred clock (`engaged`); the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM. For the MMC3 (`irq`, alone with `--irq`), an authored 6502 program arms the scanline interrupt while it moves the pattern tables, 8x16 sprites, rendering and A12: every rise of the interrupt on the same CPU cycle with the same CPU trace as the original, NTSC and PAL; a build whose catch-up deadline is one cycle late must differ and must stop the debug check |
+| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), then modes for the APU alone over long runs (`apu`), sprites on every line (`sprites`) and which boards run the deferred clock (`engaged`); the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM. For MC-ACC (`acc`), the count of A12 falls, on both machines. For the MMC3 (`irq`, both alone with `--irq`), an authored 6502 program arms the scanline interrupt while it moves the pattern tables, 8x16 sprites, rendering and A12: every rise of the interrupt on the same CPU cycle with the same CPU trace as the original, NTSC and PAL; a build whose catch-up deadline is one cycle late must differ and must stop the debug check |
 | `python tools/nes_static_mapper_selftest.py` | The machine with the cartridge's mapper number as a compile-time constant against the run-time number, 2,800 checkpoints for each of eight mappers, NTSC without the Zapper and PAL with it; also checks that a constant-mapper build refuses another mapper |
 | `python tools/nes_ram_sweep_selftest.py` | The end-of-run completion of RAM routines on authored code in internal RAM and in cartridge RAM: executed entries, the fall-through past a taken branch, a never-taken branch, `JSR`/`JMP` targets, and what must not be added (data after a jump or a return, an illegal opcode, an address outside the windows); a second sweep changes nothing |
 | `python tools/nes_mmc1_selftest.py` | The MMC1 with the PPU A12 table rebuild skipped against the original, step by step on 13 authored boards (bank tables, mirroring, work RAM bank and enables after each of 15,165 register writes and A12 changes) |

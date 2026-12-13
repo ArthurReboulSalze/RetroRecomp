@@ -633,6 +633,11 @@ converted games: the same per-frame picture, sound and state hashes over 2,400 f
 Adventure and Mega Man 2. This is a comparison with our own reference path, not a measure of hardware fidelity. Speed measured on
 a PC in use, for development only: about 45 % less time per frame on the two MMC3 games, no change on Mega Man 2 (mapper 1).
 
+## NES: MC-ACC cartridges (next release)
+
+Games whose header says mapper 4, submapper 3 (Acclaim's MC-ACC, for instance the two WWF cartridges players reported) were
+refused; they now convert. The NES game stamp moves once with the entry above, no other machine's.
+
 ## NES: a snapshot that goes to another process (next release)
 
 The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that
