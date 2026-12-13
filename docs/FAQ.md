@@ -101,11 +101,11 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-33 machines, plus the ScummVM adventures: the [table](../README.md#console-support) has them all. 26 of them are in 1.12.1, and
-the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board come with 1.15.0. Also on their way: the Mega-CD, the 32X
-and Konami's 68000 boards. I still have to play them properly, so there is no date. The Saturn has started (on mstan's
-engine, and a first game runs in my tests), and the Commodore 64 is at its first tests
-([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+28 machines are statically recompiled, five more run on an emulator core inside the game, and the ScummVM adventures come on top: the
+[table](../README.md#console-support) has them all. The Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board are new in
+1.15.0. Also on their way: the Mega-CD, the 32X and Konami's 68000 boards. I still have to play them properly, so there is no
+date. The Saturn has started (on mstan's engine, and a first game runs in my tests), and the Commodore 64 is at its first
+tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### Can it turn any MAME game into a program?
 
@@ -262,7 +262,7 @@ Not today. I'd like to do both, together, after the main retro machines. There i
 
 ### Does the project use AI?
 
-Yes, for the code, and for the texts and the videos too. This isn't a project one person can build by hand: it's 33 machines, and
+Yes, for the code, and for the texts and the videos too. This isn't a project one person can build by hand: it's more than thirty machines, and
 without AI it just wouldn't exist. I do my best with it. What was checked, and what wasn't, is [written
 down](QUALIFICATION.md#progress-through-the-qualification-list).
 
