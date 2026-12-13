@@ -1,8 +1,9 @@
 # Mega-CD / Sega CD
 
-**Experimental and in development** (`megacd`, from 2 December 2026): discs and BIOS files are identified, and a **developer** can convert a disc into an
-executable that plays in a window. **No installation lists the machine**. The owner has played converted discs (7 December 2026): that is an impression, not a measured validation of a whole game. This page says what the machine
-converts, by which route, what was checked and what is not decided. Licences: [segacdrecomp.md](../licenses/segacdrecomp.md).
+**Supported** (`megacd`, in development from 2 December 2026, supported from 13 December 2026): your own disc and your own BIOS become one Windows or Linux
+program. The owner played five converted discs and accepted the machine: that is an impression, not a measured validation of a whole game. This page says what
+the machine converts, by which route, what was checked and what [« supported » means here](#8-what-supported-means-here). Licences:
+[segacdrecomp.md](../licenses/segacdrecomp.md).
 
 ## 1. What is converted and what is not
 
@@ -91,7 +92,7 @@ code included, with two positive controls.
 
 ## 4. A conversion
 
-`megacd_conversion.convert`, started by a developer: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
+`megacd_conversion.convert`: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
 interprets everything and records the distinct instructions of both 68000; these become native steps; the same routes must then give, at every frame, the same
 digest of the three processors, the memories, the VDP, the picture and every sound event, first on a probe without a window, then on the delivered executable. The
 Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8 KiB of RAM, each step is guarded by the live bytes. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: blocks of eight sectors, each compressed on its own, the data with zstd 1.5.7 and the CD audio in FLAC; of a raw Mode 1 sector, the 2,048 bytes of data alone when the other 304 follow from them, and the game makes them again: Sonic CD 601 to 340 MB, Final Fight CD 448 to 257 MB).
@@ -363,3 +364,18 @@ middle value of the three. **No real console was measured and nobody has listene
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
 exactness; 6,764 independent 68000 vectors with no difference (§4). Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.
+
+## 8. What "supported" means here
+
+A Mega-CD disc that you own, with your own BIOS of its zone, becomes one Windows or Linux program that holds the disc. The conversion translates what its routes
+reach of both 68000 and of the Z80, and compares every route with a fully interpreted run. It does not promise more than that. Known limits:
+
+- **The BIOS is yours and is needed.** It must be of the disc's zone; it is never downloaded or supplied. **A Japanese disc needs a Mega-CD 2 BIOS** (2.00 or later).
+- **Code the routes never reached** is interpreted and counted when you play it, on any of the three processors. F12 records it, and converting again translates
+  it. On some discs that is most of the instructions until then.
+- **Not converted:** the RAM cartridge, a Mega Drive cartridge played with a disc, CD+G, the mouse, 32X discs, changing discs during play. Corpse Killer plays
+  with pads only.
+- **Multiplayer** is in the delay tier, two players; its matches ran automatically, none was played by people.
+- **Light guns:** on the discs listed in section 4; nobody has aimed with a mouse.
+- The pictures, the sound and the drive are compared with MAME 0.289 and ares, emulators, not with a console. No route reaches the end of a game. Frame cost and
+  physical latency are not measured.

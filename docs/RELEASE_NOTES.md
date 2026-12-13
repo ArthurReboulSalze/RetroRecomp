@@ -10,6 +10,10 @@ covers stay where they are.
 
 - **Philips CD-i** ([CDI.md](CDI.md)): discs as a CHD, or a CUE sheet with its BIN files, with your own player ROM (CD-i 220 F2 or CD-i 200). The disc is
   compressed inside the game. Not converted: discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
+- **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone,
+  never supplied; a Japanese disc needs a Mega-CD 2 BIOS (2.00 or later). The disc is held inside the game. Not converted: the RAM cartridge, CD+G, the mouse,
+  a Mega Drive cartridge with a disc, 32X discs and changing discs. A part of a game the conversion did not reach runs on the counted interpreter until you
+  convert it again.
 - **Sega System 16 and System 18** ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)): 119 romsets of the System 16A, 16B and 18, encrypted ones included. Laser Ghost takes
   up to three guns.
 - **Sega System 24** ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)): 26 romsets, the floppy-disk games included (Hot Rod, Bonanza Bros., Gain Ground).

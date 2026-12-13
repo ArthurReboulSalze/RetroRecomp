@@ -375,7 +375,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     knowledge = megacd_knowledge.conclude(item.sha256, item.path, bios_bytes, fresh, offered, received, hints_used, len(z80_seen['ram']), title)
     timings['knowledge'] = round(time.perf_counter() - phase, 3)
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
-    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
+    report = {**base_report(item, level, rows), 'status': 'completed' if covered else 'experimental', 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
               'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
@@ -403,6 +403,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     return game
 
 
-def developer_available() -> bool:
-    """Whether this installation offers the Mega-CD. Not yet: the profile stays developer-only until its stages are done."""
-    return False
+def converter_available() -> bool:
+    """True when this installation carries the Mega-CD's own native files (a frozen converter keeps its Python modules inside the executable)."""
+    from . import megacd_build, megacd_player
+    from .paths import ASSETS
+    names = (*megacd_build.MACHINE, *megacd_build.MACHINE_HEADERS, 'megacd_no_steps.c', *megacd_player.PLAYER)
+    return all((ASSETS / 'native/megacd_machine' / name).is_file() for name in names)

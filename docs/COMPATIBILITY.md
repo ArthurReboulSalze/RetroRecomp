@@ -317,8 +317,10 @@ writes on its disk keeps a copy of it beside the game. Not converted: tapes and 
 GX4000; a game on several disks plays its first disk only (no disk swap yet). Hardware was compared with MAME 0.289 only, gameplay validation
 is the owner's play of three games, and physical latency is not measured.
 
-The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
-their boot sector and the BIOS files by their hash, and converts them with the player's own BIOS of the disc's zone; only a developer can convert a disc, and no installation lists it. A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later).
+The **Mega-CD** profile (`megacd`) is supported ([limits](MEGACD.md#8-what-supported-means-here)): it converts Mega-CD / Sega CD discs of every zone (CHD,
+CUE with its BIN files, or ISO), recognised by their boot sector, with your own BIOS of the disc's zone, checked by its hash and never supplied. A Japanese disc needs a
+Mega-CD 2 BIOS (2.00 or later). The RAM cartridge, CD+G, the mouse and changing discs are not converted; code a route never reached is interpreted and counted, and
+hardware fidelity and physical latency are unmeasured.
 
 The **Konami 68000** profile (`konami`) is supported ([limits](KONAMI.md#9-what-supported-means-here)): it converts the MAME and FBNeo romsets of the
 Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun on one screen (68 sets). Six of the games need the starting contents of their EEPROM, a file of recent romsets, never supplied.

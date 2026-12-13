@@ -180,16 +180,18 @@ class BiosTests(Discs):
 
 
 class ProfileTests(Discs):
-    def test_the_profile_is_developer_only_and_claims_discs_by_content(self):
+    def test_the_profile_is_offered_and_claims_discs_by_content(self):
         profile = get_profile('megacd')
-        self.assertTrue(profile.developer_only and not profile.available())
-        self.assertNotIn(profile, PROFILES)
-        self.assertIn(profile, ALL_PROFILES)
+        self.assertTrue(profile.status == 'supported' and not profile.developer_only and profile.available())
+        self.assertIn(profile, PROFILES)
         self.assertIn(profile, registry.path_stage())
         disc = self.disc('Game')
-        self.assertIsNone(profile.identify_path(disc, '.cue', None))               # nothing is announced to a player
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-            profile.identify_path(disc, '.cue', 'megacd')
+        self.assertIs(profile.identify_path(disc, '.cue', None), profile)
+        self.assertIs(profile.identify_path(disc, '.cue', 'megacd'), profile)
+        with mock.patch('retrorecomp.megacd_conversion.converter_available', return_value=False):
+            self.assertIsNone(profile.identify_path(disc, '.cue', None))           # an installation without its files announces nothing
+            with self.assertRaisesRegex(UnsupportedConsoleError, 'does not carry'):
+                profile.identify_path(disc, '.cue', 'megacd')
         with self.assertRaises(UnsupportedConsoleError) as refused:
             profile_for_path(self.disc('Nobody', system=b'PLAYSTATIO'))
         self.assertNotIn('Mega-CD', str(refused.exception))

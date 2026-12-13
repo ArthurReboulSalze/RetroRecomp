@@ -673,8 +673,8 @@ class OtherProcessorsTests(unittest.TestCase):
     def test_only_a_released_machine_with_more_processors_has_such_a_section(self):
         from retrorecomp.systems import ALL_PROFILES
         released = {profile.id for profile in ALL_PROFILES if not profile.developer_only and any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}
-        # The Sega boards count their second and third 68000 apart (supported from 13 December 2026).
-        self.assertLessEqual(released, {'sys24', 'xboard', 'yboard'})
+        # The Sega boards count their second and third 68000 apart, the Mega-CD the CD unit's (supported from 13 December 2026).
+        self.assertLessEqual(released, {'sys24', 'xboard', 'yboard', 'megacd'})
         self.assertNotIn('other_cpus', report_schema.fallback_summary(cps1_report()))
 
 
