@@ -23,8 +23,10 @@ three are not claimed).
 from __future__ import annotations
 
 import collections
+import copy
 import hashlib
 import json
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -216,7 +218,12 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     capped, config_stats = set(), {}                                      # the caps that refused something: counted in the report, never silent
     learned_total, built_learned = analysis.Observations(), analysis.Observations()   # what this conversion's passes learned, and what the last pass built of it
     total = passes + SETTLING_PASSES
-    for number in range(1, total + 1):
+    # What each pass was built from, so that a pass whose run never ends goes back to the last one that did (below).
+    last_good, reverted, number = None, False, 0
+    while number < total:
+        number += 1
+        pass_inputs = (analysis.Observations(set(observations.roots), set(observations.spans)), copy.deepcopy(ram_code),
+                       analysis.Observations(set(learned_total.roots), set(learned_total.spans)))
         timings.begin_pass(number)
         built_learned = analysis.Observations(set(learned_total.roots), set(learned_total.spans))
         in_build = analysis.Observations(observations.roots | received.roots | link_roots, observations.spans | received.spans)
@@ -241,9 +248,20 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         # The scenarios run side by side (each in its own folder, the ROM and the probe read-only); what they returned is folded in scenario order, as the sequential
         # loop did it: the numbering of the RAM code versions, the paths learned and the report do not depend on which run ended first.
         # The phase is opened here, around the pool: one opened by a pool thread is not the recorder's and would leave the time in `other`.
-        with timings.phase('native_runs'):
-            outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
-                                     workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+        try:
+            with timings.phase('native_runs'):
+                outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
+                                         workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+        except subprocess.TimeoutExpired:
+            # A probe that never ends after a pass that did (a player's report of 13 Dec 2026: the third pass, one new entry, then 15 minutes on 600
+            # frames): what this pass added is what changed. It is built again from the entries of the last pass that ran, and those are kept.
+            if last_good is None or reverted:
+                raise
+            observations, ram_code, learned_total = last_good
+            reverted, total = True, max(total, number + 1)
+            emit(f'Game Boy Advance: a run of pass {number} never ended; rebuilding the last pass that ran, without the entries that came after it.')
+            continue
+        last_good = pass_inputs
         for (name, count, _), outcome in zip(scenarios, outcomes):
             runs[name] = outcome
             capped.update(address for address, _kept in outcome.capped)
@@ -272,6 +290,9 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
                  + (f", {outcome.coverage['healed_native']} healed natively (the engine's label counts a heal as not fully static)"
                     if outcome.coverage.get('healed_native') else '')
                  + (f'; stopped: {outcome.aborted}' if outcome.aborted else '.'))
+        if reverted:
+            emit('Game Boy Advance: no further entry is learned; the remaining fallback stays reported.')
+            break                           # learning again would bring back the entry that made the run hang
         new = len(learned.roots - in_build.roots) + len(learned.spans - in_build.spans) + fresh
         observations.merge(learned)
         learned_total.merge(learned)
