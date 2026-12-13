@@ -120,6 +120,22 @@ class LhaTest(unittest.TestCase):
         (m,) = amiga_lha.members(blob)
         self.assertEqual(amiga_lha.extract(blob, m), data)
 
+    def test_a_match_before_the_first_byte_reads_spaces(self):
+        """LHA's window starts full of spaces (40 player reports of December 2026: « match before the start of the data »)."""
+        # distance 17 at offset 2, then at offset 12: entirely, then partly before the data
+        symbols = [*b'AB', ('match', 10, 0), ('match', 20, 0), *b'end']
+        window = bytearray(b' ' * 32)
+        for s in symbols:
+            if isinstance(s, tuple):
+                for _ in range(s[1]):
+                    window.append(window[-(16 + s[2]) - 1])
+            else:
+                window.append(s)
+        data = bytes(window[32:])
+        self.assertTrue(data.startswith(b'AB          '))
+        blob = level1('d', data, method='-lh5-', packed=lh5_stream(symbols)) + b'\x00'
+        self.assertEqual(amiga_lha.extract(blob, amiga_lha.members(blob)[0]), data)
+
     def test_a_wrong_crc_is_refused(self):
         blob = level1('f', b'abc', crc=0x1234) + b'\x00'
         with self.assertRaisesRegex(amiga_lha.LhaError, 'CRC'):

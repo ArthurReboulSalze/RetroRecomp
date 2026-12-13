@@ -463,14 +463,22 @@ def executable_name(title: str, *, suffix: str = '') -> str:
     return (value.rstrip(' .') or 'Game') + suffix + ('.exe' if os.name == 'nt' else '')
 
 
+def git_environment() -> dict:
+    """The environment of a git step: it never waits for a password nobody can type, and a download that stalls for a minute fails
+    (a player's GBA conversion waited 15 minutes on one, 12 December 2026). The player's own settings win."""
+    return {'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never', 'GIT_HTTP_LOW_SPEED_LIMIT': '1000', 'GIT_HTTP_LOW_SPEED_TIME': '60',
+            **os.environ}
+
+
 def run(args: list[str | Path], *, cwd: Path = ROOT, log: Path | None = None,
         emit: Callable[[str], None] = print, timeout: int = 600) -> str:
     command = [str(arg) for arg in args]
     from .toolchain import reset_incompatible_cache
     reset_incompatible_cache(command, cwd)
+    extra = {'env': git_environment()} if Path(command[0]).stem.lower() == 'git' else {}
     result = run_process(command, cwd=cwd, stdout=subprocess.PIPE, progress=True,
         stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout,
-        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0, **extra)
     if log:
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as out:

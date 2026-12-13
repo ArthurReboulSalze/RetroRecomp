@@ -1,7 +1,8 @@
 # Sega System 16 and System 18
 
-**Experimental, for developers only, and in development since 2 December 2026** (machine ids `sys16` and `sys18`): Sega's arcade boards
-of 1985 to 1992. The interface does not offer them. System 16A, 16B and System 18 sets convert through the shared arcade player in the developer's hands. No person has played a converted game: gameplay validation and physical latency are unknown, and none is claimed.
+**Supported from 13 December 2026**, on the owner's play test (machine ids `sys16` and `sys18`): Sega's arcade boards of 1985 to 1992. Opened on 2 December 2026
+as an experimental machine. System 16A, 16B and System 18 sets convert through the shared arcade player. The owner played three sets of each machine
+(section 6); nobody else has, and physical latency and hardware fidelity are not established.
 
 Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
@@ -44,7 +45,7 @@ called unverified or guessed there.
 |---|---|
 | 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
 | 2. The System 16B board model, compared with MAME | done for its five ROM boards |
-| 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); not offered by the interface |
+| 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)) |
 | 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089A and FD1089B too since the evening of 3 December: the decrypted programs of four sets are MAME's, and 6,000 played pictures of each |
 | 5. Microcontrollers, the maths chips of the 171-5797 board | done |
 | 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
@@ -362,3 +363,22 @@ Nothing below was done. Each line needs a person, the window, or hardware.
 5. A match over a network between two PCs, and Passing Shot or D. D. Crew with four players.
 6. Whether a real board kept its work RAM without power.
 7. A real board beside the game, for the speed and the timing MAME calls unverified.
+
+## 6. What "supported" means here
+
+**Proved** (the gates and their evidence are in [QUALIFICATION.md](QUALIFICATION.md)): games of the four ROM boards of the System 18 and of the five of the
+System 16B, and System 16A sets, convert from an empty library with 0 interpreted instructions on the 68000 and Z80 on the final routes; the same final checks
+on Windows and in WSL (Debian 13) on fifteen sets; comparisons with MAME 0.289, an emulator, not a board. **Owner's play test (13 December 2026)**: Aurail,
+Wonder Boy III - Monster Lair and Golden Axe (System 16), Shadow Dancer, Michael Jackson's Moonwalker and D. D. Crew (System 18), rewind and resume included:
+« c'est le oui final de la G14 ».
+
+**Known limits:**
+
+- Romsets only, identified by their ROM CRCs. Encrypted sets need the key file of the player's own romset. Sets out of scope (trackball and other special
+  controls, bootlegs, undumped microcontrollers, the 315-5177 sound processor, System 16C and the Korean boards) are refused by name (section 1).
+- The baseball sets (bat controls) are converted and refused until the owner has tried the bat; Heavyweight Champ is not done.
+- Laser Ghost asks for its gun adjustment on a first start; the window sets it, and the light-gun aim has only been judged by the owner's earlier tries.
+- The work RAM is kept between runs; no game has been shown to keep its scores in it, and whether a real board kept it is unknown.
+- No set at hand holds the FD1089B on a 16A board nor the small 171-5358 ROM board with an FD1089: both are built and not run.
+- Some pictures differ from MAME's by 1 to 7 frames on several sets (section 3); sound on the 16A has MAME's level, the 16B's filters are worked out from the circuit.
+- No player's record beyond the owner's, no Linux PC with a real display, no received paths (G16: nothing is learned to share).

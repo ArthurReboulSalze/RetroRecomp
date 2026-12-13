@@ -1,9 +1,9 @@
-"""Sega System 16 (16A and 16B) and System 18 arcade board profiles (experimental, developer only: docs/SEGA_SYSTEM16.md).
+"""Sega System 16 (16A and 16B) and System 18 arcade board profiles (supported on the owner's play test of 13 December 2026: docs/SEGA_SYSTEM16.md).
 
 A 68000 at 10 MHz, in many sets encrypted with the player's own key file, and a sound Z80. The System 16 profile covers the 16B boards
 (315-5195 memory mapper, YM2151, uPD7759) and the 16A ones; the System 18 has the Mega Drive's video chip beside the System 16 layers, two
-YM3438 and an RF5C68, so it is a machine of its own. Both convert in the developer's hands only (`available()` is false): the profiles identify romsets
-by the CRC of their program ROMs (`sys16.py`) and hold the registries of the machines.
+YM3438 and an RF5C68, so it is a machine of its own. The profiles identify romsets by the CRC of their program ROMs (`sys16.py`), convert them
+through the shared arcade player and hold the registries of the machines.
 """
 from __future__ import annotations
 
@@ -28,12 +28,11 @@ class SegaBoardProfile(SystemProfile):
     """What the two machines have in common."""
     extensions = ('.zip',)
     video_modes = ('arcade',)
-    status = 'experimental'
+    status = 'supported'       # the owner's decision of 13 December 2026 after his play test (G14; docs/SEGA_SYSTEM16.md)
     netplay_session = True
     netplay_seats = 4               # what the arcade player seats; a set says its own number (Passing Shot and D. D. Crew have four, Moonwalker three)
     netplay_seats_ceiling = True
-    linux = 'pending'
-    developer_only = True
+    linux = 'witnessed'
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -54,11 +53,8 @@ class SegaBoardProfile(SystemProfile):
     stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
 
-    def available(self) -> bool:
-        return False                    # no conversion loop yet
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Arcade romsets are recognised by their program ROM CRCs, never by name. Nothing is claimed while nothing can be converted.
+        # Arcade romsets are recognised by their program ROM CRCs, never by name.
         if suffix != '.zip' or selected_system not in (None, self.id) or not self.available():
             return None
         from ..sys16 import looks_like_zip
@@ -101,7 +97,7 @@ class SegaSystem16Profile(SegaBoardProfile):
     id = 'sys16'
     name = 'Sega System 16'
     export_folder = 'Sega System 16'
-    scope_note = 'Sega System 16B and 16A romsets with joystick controls; not offered yet: the machine is in development'
+    scope_note = 'Sega System 16B and 16A romsets with joystick controls; encrypted sets need their own key file'
     path_spec = _paths(28, 'sys16', 0x100000, 0x100000)
     report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
@@ -111,7 +107,6 @@ class SegaSystem16Profile(SegaBoardProfile):
     identify = Identify(path_order=26)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..sys16_board import MACHINE
         return convert(MACHINE, path, **options)
@@ -121,7 +116,7 @@ class SegaSystem18Profile(SegaBoardProfile):
     id = 'sys18'
     name = 'Sega System 18'
     export_folder = 'Sega System 18'
-    scope_note = 'Sega System 18 romsets with joystick controls; not offered yet: the machine is in development'
+    scope_note = 'Sega System 18 romsets with joystick controls and light guns; encrypted sets need their own key file'
     path_spec = _paths(29, 'sys18', 0x200000, 0x200000)
     report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
@@ -130,7 +125,6 @@ class SegaSystem18Profile(SegaBoardProfile):
     identify = Identify(path_order=27)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..sys18_board import MACHINE
         return convert(MACHINE, path, **options)
