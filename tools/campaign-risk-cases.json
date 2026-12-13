@@ -228,6 +228,12 @@
       {"title": "Bump 'N' Jump", "category": "sprite-limit", "reason": "Starts from the keypad; redraws the playfield during display and puts five to eight sprites on a line when it jumps, as in MAME (27 November 2026)", "source": "docs/COLECOVISION.md"},
       {"title": "2010 - The Graphic Action Game", "category": "guarded-code", "reason": "A 32 KiB cartridge with the most steps run through byte guards on the panel", "source": "docs/COLECOVISION.md"},
       {"title": "Donkey Kong", "category": "regression-baseline", "reason": "The first ColecoVision cartridge converted and the first delivered: the game-select screen of the BIOS, then play, with sound after about fifteen seconds", "source": "docs/COLECOVISION.md"}
+    ],
+    "sys24": [
+      {"title": "Hot Rod", "set": "hotrod", "category": "dials-pedals-disk-save", "reason": "Four seats on steering dials and pedals; the game writes its records on its disk, which is the save", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Gain Ground", "set": "gground", "category": "fd1094-disk", "reason": "Floppy game with an FD1094-encrypted second 68000, decrypted at conversion; its key never enters the export", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Bonanza Bros.", "set": "bnzabros", "category": "rom-board-and-disk", "reason": "A ROM board beside the disk, a set played to its first level and compared with MAME", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Quiz Rouka Ni Tattenasai", "set": "qrouka", "category": "coin-chute-switch", "reason": "Its coin slots follow the chute switch of the cabinet (four players)", "source": "docs/SEGA_SYSTEM24.md"}
     ]
   }
 }
