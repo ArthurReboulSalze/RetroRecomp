@@ -149,7 +149,7 @@ static void msx_route_events(void)
 {
     for (; route_next_event < route_event_count && route_events[route_next_event].frame <= machine.frames; ++route_next_event) {
         const MsxRouteEvent *e = &route_events[route_next_event];
-        if (e->joy == 2) { route_disk_now = (unsigned)e->a; msx_route_disk((unsigned)e->a); }
+        if (e->joy == 2) { route_disk_now = (unsigned)e->a; msx_route_disk((unsigned)e->a); rr_media_changed(&route_media); }
         else if (e->joy) msx_joystick(&machine, e->a, (uint8_t)e->b);
         else msx_key(&machine, e->a, e->b, e->c);
     }

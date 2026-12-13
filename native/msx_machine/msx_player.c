@@ -68,6 +68,15 @@ static unsigned disk_index;
 static MsxFdc fdc;
 static char disk_folder[1024];
 static int disk_copies;                          /* 0 in a headless run: nothing is written beside the game */
+#if RR_MSX_DISKS > 1
+#include "media_request.h"
+/* In play, the game's own disk requests are answered as a route answers them (msx_route.inc, media_request.h): the next disk
+ * goes in drive A and the player is told. Page Up / Page Down stay the player's: a change made by hand drops a request still
+ * waiting for its quiet frames. */
+static RrMediaRequest play_media;
+static uint32_t play_media_commands, play_media_boot;
+static int play_media_ready;
+#endif
 
 static int disk_copy_path(unsigned n, wchar_t *out)
 {
@@ -135,6 +144,9 @@ static void disks_swap(void)
     disk_take_written();
     disk_index = (disk_index + RR_MSX_DISKS + (swap_direction < 0 ? RR_MSX_DISKS - 1u : 1u)) % RR_MSX_DISKS;
     msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
+#if RR_MSX_DISKS > 1
+    rr_media_changed(&play_media);
+#endif
     char text[96];
     snprintf(text, sizeof text, rrhk_tr("Disk %u of %u in drive A", "Disquette %u sur %u dans le lecteur A"), disk_index + 1u,
              (unsigned)RR_MSX_DISKS);
@@ -193,12 +205,6 @@ static int headless;                           /* --headless: a route replayed, 
  * (not one frame later). */
 static int handed_this_frame;                  /* one hand-over per frame even when R#9 LN changes mid-frame */
 #if RR_MSX_DISKS > 1
-/* In play, the game's own disk requests are answered as a route answers them (msx_route.inc, media_request.h): the next disk
- * goes in drive A and the player is told. Page Up / Page Down stay the player's. */
-static RrMediaRequest play_media;
-static uint32_t play_media_commands, play_media_boot;
-static int play_media_ready;
-
 static void play_disk_request(void)
 {
     if (!play_media_ready) {
