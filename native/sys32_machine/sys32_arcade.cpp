@@ -108,6 +108,14 @@ bool init(const ArcadeRegion *regions, int count, char *error, size_t error_byte
     return true;
 }
 
+/* A saved EEPROM coming back (the save file, a match's host): a gun set's empty limits are set (sys32_gun_save.c). */
+void eeprom_load(const uint8_t *in) {
+    uint8_t image[128];
+    std::memcpy(image, in, sizeof image);
+    if (config.guns) sys32_eeprom_set_empty_guns(image);
+    sys32_eeprom_put(image);
+}
+
 /* The EEPROM keeps its contents (sys32_eeprom_power_on). */
 void reset() { sys32_board_start(); }
 
@@ -214,7 +222,7 @@ extern "C" const ArcadeBoard *arcade_board(void) {
     board.write_observed = write_observed;
     board.each_observed = each_observed;
     board.stopped = sys32_v60_stop_reason;
-    board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put};
+    board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, eeprom_load};
     board.save_count = 1;
     return &board;
 }

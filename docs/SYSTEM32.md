@@ -293,6 +293,11 @@ not measured). `alien3` without the EEPROM of the factory has no gun adjustment 
 script that makes it, for the conversion to keep the EEPROM it writes as the first-start save: proven 4 December 2026, the EEPROM then holds X 00 to FF and Y 01 to FF for both guns); the figures above are
 after it. A pad, a mouse or a light gun in a real window was not tried.
 
+With empty limits the cursor of `alien3` does not follow the gun (off the screen, or stuck at its bottom edge). A game closed during that first start left exactly such a save, which no later start mended (seen on 13 December 2026:
+the adjustment runs only while there is no save). A saved EEPROM that holds the game's empty limits (81 7F for the four) in a copy whose check word is sound now gets the
+adjustment's values and a new check word when it is loaded (`sys32_gun_save.c`); any other value is the player's. The file keeps its old bytes until the game next writes its memory, and is mended again at each start until then. Jurassic Park needs none: its limits are its own
+defaults, written in the first quarter of a second of its first start (a close within it leaves one of them at FFFF; not mended).
+
 **What a play teaches (F12, [ARCADE_PLAYER.md](ARCADE_PLAYER.md#what-a-play-teaches-f12)).** The sound Z80 gives its places: an offset in a sample bank, without any byte of the
 ROM, or the four bytes of an instruction in the RAM shared with the V60. The V60 gives none, and this is on purpose: its whole program ROM has its steps already, and the
 translation has no form for an instruction in RAM, so no row could change the next conversion (an instruction has up to 22 bytes, a record 16). No V60 code in RAM was seen on the

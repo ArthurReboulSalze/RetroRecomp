@@ -22,7 +22,7 @@ TRACKBALLS = ('TRACKX1', 'TRACKY1', 'TRACKX2', 'TRACKY2', 'TRACKX3', 'TRACKY3')
 # The sound Z80: the fixed ROM is translated at every position; banks and RAM where a run executed them.
 SOUND = (z80_boards.BoardZ80(swept=((0, 0xa000),), observed=((0xa000, 0x400000),), ram=((0xe000, 0x10000),)),)
 NATIVE = ('sys32_arcade.cpp', 'sys32_board.c', 'sys32_extra.c', 'sys32_video.c', 'sys32_sound.c', 'sys32_state.c', 'sys32_walk.c', 'sys32_sched.c', 'sys32_eeprom.c',
-          'sys32_v60.cpp', 'sys32_native.cpp')
+          'sys32_gun_save.c', 'sys32_v60.cpp', 'sys32_native.cpp')
 SHARED = ('cps1_eeprom.c', 'rf5c68/rf5c68.c', 'sega_arcade/sega_io_5296.c')
 
 
