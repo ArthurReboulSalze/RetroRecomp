@@ -10,14 +10,13 @@ is left out.
   steps, with a counted interpreter for what they do not reach (0 instructions on every route tried). The V25 of `ga2` and `arabfgt` is **emulated** and counted
   apart, the FD1149 modules are **simulated after MAME**. Up to four players, quick states, the controls pages, CRT looks, multiplayer rollback.
 * **What backs it.** An agreement with MAME 0.289 on seventeen sets (memories and, on all but `f1lapj`, pictures), the converter's own fresh interpreted
-  reference on every conversion, and the owner's play of F1 Super Lap (« perfect »). It is not hardware fidelity: nothing was compared with a real board, and
+  reference on every conversion, and the owner's play of F1 Super Lap, Alien3 and Jurassic Park (« perfect »). It is not hardware fidelity: nothing was compared with a real board, and
   the V60 has no independent test vectors (the Z80's pass, `tools/z80_boards_selftest.py`).
 * **Known limits.**
   * Rad Rally (`radr`) is refused: « no picture was produced » (its ZIP lacks two sound ROMs and the factory EEPROM; with substitutes, MAME shows black too).
   * Burning Rival (`brival`) and Dragon Ball Z: V.R. V.S. (`dbzvrvs`) were never run: no romset here matches the catalogue.
   * Games on two linked boards, the quiz boards with a CD-ROM drive, and the Multi 32 are not included.
-  * Nobody has listened to the sound against a board, and no person has tried a gun in a real window.
-  * Jurassic Park was delivered but not tried by a person.
+  * Nobody has listened to the sound against a board. The two gun games were played with a mouse, not with a light gun.
   * No path sharing: the whole program is translated at once and a conversion learns nothing to share (gate G16).
 
 ## 1. Scope
@@ -291,7 +290,7 @@ a player aims at into the value that brings the cursor there, from points measur
 of `jpark` was within about 2 pixels of the aim for both guns, and that of `alien3` within about 2 pixels across and down for the first gun (the second was
 not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu (`sys32_machine.gun_setting` gives the
 script that makes it, for the conversion to keep the EEPROM it writes as the first-start save: proven 4 December 2026, the EEPROM then holds X 00 to FF and Y 01 to FF for both guns); the figures above are
-after it. A pad, a mouse or a light gun in a real window was not tried.
+after it. The owner played both games with a mouse (13 December 2026: « parfaits, sans flash, impeccables »); a pad or a light gun in a real window was not tried.
 
 With empty limits the cursor of `alien3` does not follow the gun (off the screen, or stuck at its bottom edge). A game closed during that first start left exactly such a save, which no later start mended (seen on 13 December 2026:
 the adjustment runs only while there is no save). A saved EEPROM that holds the game's empty limits (81 7F for the four) in a copy whose check word is sound now gets the
@@ -338,8 +337,8 @@ for the pedals, and the switch page of a gun set.
 
 Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. **Native code**: 0 interpreted instructions of the V60
 and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; no independent V60
-vectors. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap (13 December 2026); no
-other set has been played through by a person. **Physical latency**: not measured.
+vectors. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap, Alien3 and Jurassic Park
+(13 December 2026); no set has been played through by a person. **Physical latency**: not measured.
 
 ## 4. Licences and upstreams
 

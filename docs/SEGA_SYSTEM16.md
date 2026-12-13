@@ -371,7 +371,7 @@ Nothing below was done. Each line needs a person, the window, or hardware.
 **Proved** (the gates and their evidence are in [QUALIFICATION.md](QUALIFICATION.md)): games of the four ROM boards of the System 18 and of the five of the
 System 16B, and System 16A sets, convert from an empty library with 0 interpreted instructions on the 68000 and Z80 on the final routes; the same final checks
 on Windows and in WSL (Debian 13) on fifteen sets; comparisons with MAME 0.289, an emulator, not a board. **Owner's play test (13 December 2026)**: Aurail,
-Wonder Boy III - Monster Lair and Golden Axe (System 16), Shadow Dancer, Michael Jackson's Moonwalker and D. D. Crew (System 18), rewind and resume included:
+Wonder Boy III - Monster Lair and Golden Axe (System 16), Shadow Dancer, Michael Jackson's Moonwalker and D. D. Crew (System 18), resuming in the game included:
 « c'est le oui final de la G14 ».
 
 **Known limits:**
