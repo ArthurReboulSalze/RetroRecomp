@@ -31,6 +31,15 @@ def traces_for(project, config, mapper, args, timeout, stem):
     return traces
 
 
+def mcacc_counter(project, config):
+    """MC-ACC (`4 acc`): falls of A12 through the divide-by-8 counter, on the reference and on the fast machine."""
+    for name in ('baseline', 'optimized'):
+        said = run([build_executable(project / 'build', f'{name}{config}'), '4', 'acc'], timeout=300).strip()
+        if said != 'acc ok':
+            raise AssertionError(f'MC-ACC counter, {name}{config}: {said}')
+    return dict(config=config, mapper=4, submapper=3, counter='falls of A12, one clock per eight')
+
+
 def mmc3_irq(project, config):
     """The authored MMC3 program (`4 irq`): the original, the deferred clock and --exact raise every interrupt on the same CPU
     cycle with the same CPU trace; a deadline one cycle late is told apart by the traces, and stops the debug check."""
@@ -111,6 +120,7 @@ target_link_libraries({name}{config} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
     if only_irq:
         for pal in (0, 1):
             print(json.dumps(mmc3_irq(project, f'{pal}0')), flush=True)
+            print(json.dumps(mcacc_counter(project, f'{pal}0')), flush=True)
         return
     results = []
     for pal, zapper in configs:
@@ -166,6 +176,7 @@ target_link_libraries({name}{config} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
         print(json.dumps(dict(pal=pal, zapper=zapper, deferred_mappers=[0, 1, 2, 4] if not zapper else [])), flush=True)
         if not zapper:
             results.append(mmc3_irq(project, config))
+            results.append(mcacc_counter(project, config))
             print(json.dumps(results[-1]), flush=True)
         # Host-only extra sprites (F5): deferred (Zapper off) and eager clocks.
         text = run([build_executable(project / 'build', f'optimized{config}'), '0', 'extra'], timeout=240)
