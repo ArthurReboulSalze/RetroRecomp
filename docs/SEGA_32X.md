@@ -18,8 +18,6 @@ the machine is offered in no installation until the owner's play test. This page
   - No one has played a game through; the multiplayer was played by scripts only, and with the two cartridges that have a serial memory not at all.
   - **Virtua Fighter cannot be played yet**: it shows « Press Start » and ignores the pads. The cause is known: it detects the pads a second time just after a six-button read, and our pad then keeps answering its
     last phase instead of going back to an ordinary one, so the game finds no pad. The change belongs to the Mega Drive's own code and is not in this one.
-  - In Knuckles' Chaotix a square of eight points can flicker in the picture. The cause is known: the Mega Drive's video chip keeps a word sent under a read command, where ares and MAME drop it. The change belongs
-    to the Mega Drive's own code and is not in this one.
   - 32X discs, the analogue stick of After Burner and cartridges that use the serial link between the two SH-2 are left out. A 256-point Mega Drive picture is widened in place.
   - Player feedback and path sharing are off.
 
