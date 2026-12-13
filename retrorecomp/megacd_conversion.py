@@ -234,7 +234,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     output.mkdir(parents=True, exist_ok=True)
     from .feedback import ingest, records
     feedback = ingest('megacd', item.sha256, output, emit=emit)           # the record of the player's own game, and what an export's receipt needs
-    offered, offered_z80 = hints(records('megacd', item.sha256), bios.path.read_bytes())
+    bios_bytes = bios.path.read_bytes()
+    offered, offered_z80 = hints(records('megacd', item.sha256), bios_bytes)
+    from . import megacd_knowledge
+    received, hints_used = megacd_knowledge.receive(item.sha256, item.path, bios_bytes)     # shared, imported and library paths: build input only
     video = item.identity.video
     gun = guns16.disc_gun(item.identity.serial)
     gun_notice = guns16.disc_gun_notice(item.identity.serial, 'G' in item.identity.devices)
@@ -294,9 +297,15 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 data = part.read_bytes()
                 seen.update(data[at:at + 28] for at in range(0, len(data), 28))
         played = len(seen)
+        fresh = set(seen)
         seen |= offered
         if len(seen) > played or offered_z80['ram']:
             emit(f'Mega-CD: {len(seen) - played} instructions of the 68000s and {len(offered_z80["ram"])} places of the Z80 more, from the record of your own game.')
+        before = len(seen)
+        fed = before > played or bool(offered_z80['ram'])          # what the player's own record added, not the shared paths
+        seen |= received
+        if len(seen) > before:
+            emit(f'Mega-CD: {len(seen) - before} instructions of the 68000s more, from shared paths rebuilt from your own disc and BIOS.')
         observed.write_bytes(b''.join(sorted(seen)))
         z80_seen = megacd_build.merge_z80([*z80_parts, offered_z80])
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
@@ -362,6 +371,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     warnings = route_warnings(rows)                    # a route that never left the BIOS or a title says so
     for text in warnings:
         emit(f'Mega-CD {text}: the game may not have started on this route.')
+    phase = time.perf_counter()
+    knowledge = megacd_knowledge.conclude(item.sha256, item.path, bios_bytes, fresh, offered, received, hints_used, len(z80_seen['ram']), title)
+    timings['knowledge'] = round(time.perf_counter() - phase, 3)
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
     report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
               'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
@@ -376,8 +388,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
-              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
-              'backup_ram': backup, 'input_players': 2,
+              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': fed},
+              'backup_ram': backup, 'input_players': 2, 'knowledge': knowledge,
               'peripheral': {'pad': 'six_button' if item.identity.six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
                              'header_names_a_gun': 'G' in item.identity.devices, **({'gun_notice': gun_notice} if gun_notice else {}),
                              **({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns,
