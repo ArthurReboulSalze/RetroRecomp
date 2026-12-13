@@ -104,7 +104,8 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
 - **The SH-2 code** is what the routes of the conversion ran, and what it leads to: the other side of its branches, what follows, the calls whose address is loaded just before (`s32x_sh2.followed`), in the cartridge and in the part of it
   that the boot copies to SDRAM. That part never ran: a run compares the words in place before it is used, whoever found them. On two routes of 12,000 frames that no conversion had seen (13 December 2026, standard level), Doom interpreted
-  nothing, where 5.9 and 6.5 % of its master's instructions were before; Virtua Racing Deluxe still 4.5 and 5.8 %: the code it loads over other code is not followed. The routes of a conversion changed in between too.
+  nothing, where 5.9 and 6.5 % of its master's instructions were before; Virtua Racing Deluxe still 4.5 and 5.8 %: about a third of that is code outside the cartridge and that
+  copy, the rest is in them, at places no branch or loaded address of the code seen leads to. The routes of a conversion changed in between too.
 - **The picture chip** is the Mega Drive's staged text, the address bits of its window and sprite tables included (the fix for Rolling Thunder 2, checked by `tools/megadrive_raster_selftest.py`). A conversion stops
   when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
