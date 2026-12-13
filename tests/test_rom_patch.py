@@ -667,10 +667,12 @@ class MediaTests(unittest.TestCase):
 
         def identify(path, system=None):
             return SimpleNamespace(error='', system='cps1', title='Brawl', sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
-        with mock('retrorecomp.rom_patch._identify', side_effect=identify):
+        # The authored set is in no catalogue: the CPS-1 profile's own naming (capcom_sets.patched_set_name) is stood in for.
+        with mock('retrorecomp.rom_patch._identify', side_effect=identify), \
+                mock('retrorecomp.systems.cps1.Cps1Profile.patched_set_name', return_value='brawlae', create=True):
             game = rom_patch.apply(archive, patches, name='AE', directory=self.store)
             again = rom_patch.apply(archive, list(reversed(patches)), name='AE', directory=self.store)
-        self.assertEqual((game.title, game.path.suffix, game.system), ('Brawl [AE]', '.zip', 'cps1'))
+        self.assertEqual((game.title, game.path.name, game.system), ('Brawl [AE]', 'brawlae.zip', 'cps1'))
         self.assertEqual([entry['member'] for entry in game.record['patches']], ['br_36.11f', 'br_42.11h'])
         self.assertEqual(again.path, game.path)
 
