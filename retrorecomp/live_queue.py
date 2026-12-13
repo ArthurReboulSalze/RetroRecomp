@@ -74,7 +74,6 @@ class LiveLine:
         self.units: list[Unit] = []
         self.threads = 0
         self.closed = False
-        self.failure = None
 
     # --- additions (any thread) --------------------------------------------------------------------------------
 
@@ -84,7 +83,7 @@ class LiveLine:
         the room. `on_taken(start, count)` runs under the line's lock once the rows are taken and before any unit can
         use them: what the caller writes for them (the recovery journal's count) follows the line's acceptance."""
         with self.condition:
-            if self.closed or self.cancel.is_set() or self.failure is not None:
+            if self.closed or self.cancel.is_set():
                 return None
             start = len(self.rows)
             if on_taken is not None:
@@ -104,7 +103,7 @@ class LiveLine:
         line has closed or was stopped (nothing was taken). `on_taken()` runs under the line's lock once they are
         taken, before any of them can start."""
         with self.condition:
-            if self.closed or self.cancel.is_set() or self.failure is not None:
+            if self.closed or self.cancel.is_set():
                 return False
             if on_taken is not None:
                 on_taken()
@@ -124,7 +123,7 @@ class LiveLine:
 
     def accepting(self):
         with self.condition:
-            return not (self.closed or self.cancel.is_set() or self.failure is not None)
+            return not (self.closed or self.cancel.is_set())
 
     def pending_tasks(self):
         """Tasks not finished yet (waiting or running); after Stop, only the running ones."""
@@ -148,13 +147,13 @@ class LiveLine:
     # --- the line's own thread -----------------------------------------------------------------------------------
 
     def run(self):
-        """Run until nothing is waiting or running (after Stop or a failure: until nothing runs). Returns the units
+        """Run until nothing is waiting or running (after Stop: until nothing runs; a failed game or unit never stops it). Returns the units
         in the order they were formed (their record, or their error)."""
         with self.condition:
             while True:
                 self._launch()
                 if not self.active and not self.threads and (
-                        not self.waiting or self.cancel.is_set() or self.failure is not None):
+                        not self.waiting or self.cancel.is_set()):
                     self.closed = True
                     return list(self.units)
                 self.condition.wait()
@@ -170,7 +169,7 @@ class LiveLine:
         return not any(other.keys & entry.keys for other in self.active if other not in beside)
 
     def _launch(self):
-        if self.closed or self.cancel.is_set() or self.failure is not None:
+        if self.closed or self.cancel.is_set():
             return
         forming = []
         for entry in list(self.waiting):
@@ -222,12 +221,10 @@ class LiveLine:
                     self._finish(entry)
         try:
             unit.record = self.convert_unit([entry.index for entry in unit.entries], forward, unit.first)
-        except Exception as exc:              # the line ends as convert_in_groups does: the others finish first
+        except Exception as exc:              # said at the line's end; what waits is still converted
             unit.error = exc
         finally:
             with self.condition:
-                if unit.error is not None and self.failure is None:
-                    self.failure = unit.error
                 for entry in unit.entries:      # rows that never started (Stop) leave the room
                     if entry.state in ('reserved', 'running'):
                         self._finish(entry, started=entry.state == 'running')

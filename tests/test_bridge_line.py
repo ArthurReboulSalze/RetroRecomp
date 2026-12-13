@@ -102,10 +102,23 @@ class Line(unittest.TestCase):
         self.assertIsNone(end['fatal'])
         self.assertEqual(self.results(), {'a': 'success', 'b': 'error'})
 
-    def test_a_failure_of_the_first_unit_still_ends_the_run(self):
-        self.converter.fail_after = 0
-        self.bridge.op_convert(['a'])
-        self.assertTrue(self.done()['fatal'])
+    def test_a_failure_of_the_first_unit_is_its_rows_and_the_line_goes_on(self):
+        converter = self.converter
+
+        def convert(items, output, **options):
+            if any(item.title == 'a' for item in items):
+                converter.started.set()
+                converter.release.wait(WAIT)
+                converter.calls.append([item.title for item in items])
+                raise OSError('the build tools vanished')
+            return converter(items, output, **options)
+        with patch('retrorecomp.conversion_run.convert_batch', convert):
+            self.bridge.op_convert(['a', 'b'])
+            self.assertTrue(converter.started.wait(WAIT))
+            self.bridge.op_convert(['c'])
+            end = self.done()
+        self.assertIsNone(end['fatal'])
+        self.assertEqual(self.results(), {'a': 'error', 'b': 'success', 'c': 'success'})
         self.assertIsNone(self.bridge.line)
 
     def test_stop_leaves_the_rows_that_never_started_to_the_recovery(self):
