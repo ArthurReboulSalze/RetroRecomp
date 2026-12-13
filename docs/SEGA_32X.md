@@ -53,6 +53,9 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
   **Until 13 December 2026** the two took turns of 16 clocks, and SDRAM was ordered to that only; `RETRO_RECOMP_S32X_TURNS=16` builds a game that way again, until the release.
   **Not modelled**: the bus the two share. An access costs its clocks whether or not the other is on the bus at that moment, and the order of two accesses at one clock is ours. Looser than the rest: the fetch
   of code from SDRAM is not ordered, and what one SH-2 does to the other's request lines is seen by it at its next such access, or at the end of the slice.
+- **Waits are jumped.** The two SH-2 spend most of their time waiting: 41 to 91 % of the instructions of one SH-2 on the routes of three games. A loop that only counts a register down is done at once, as far as the next event; a program
+  that came back to the same place with the same registers, wrote nothing and read at most one shared word goes to the next event, or stops until the other SH-2 is about to write that word. The clocks, the counts and what is read are those of the loop run
+  turn by turn: the interpreters run every turn, and every conversion compares the two. `RR_S32X_PLAIN=1` runs every turn with the native code too.
 - **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master sets the bus registers, clears SDRAM, copies the program the module header names, writes
   the cartridge's sum and `M_OK` to the communication ports, turns the cache on and starts; the slave answers `S_OK`.
   The two programs never share an address, so that each has its own native code.

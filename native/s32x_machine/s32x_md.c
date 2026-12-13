@@ -105,6 +105,9 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
     interpret = reference && *reference == '1';
 #if RR_S32X_RUNS
     board.native = !interpret;
+    const char *plain = getenv("RR_S32X_PLAIN");                              /* the checks' switch: every turn of every wait is run */
+    board.jump = !RR_S32X_TURNS && !interpret && !(plain && *plain == '1');
+    for (unsigned i = 0; i < 2; ++i) board.cpu[i].jump = board.jump;
     for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
 #endif
     if (getenv("RR_S32X_OBSERVE") && !notes) { notes = calloc(NOTES, sizeof *notes); contents = calloc(LINES, sizeof *contents); }
@@ -434,8 +437,8 @@ void rr_s32x_report(FILE *f)
         uint64_t h = hash(14695981039346656037ull, c->core.state.r, sizeof c->core.state.r);
         const uint32_t rest[] = {c->core.state.pc, c->core.state.sr, c->core.state.gbr, c->core.state.vbr, c->core.state.mach, c->core.state.macl, c->core.state.pr};
         h = hash(h, rest, sizeof rest);
-        fprintf(f, ",\"%s\":{\"pc\":%u,\"sr\":%u,\"hash\":\"%016llx\",\"native\":%llu,\"interpreted\":%llu,\"exceptions\":%llu,\"refused\":%llu}", names[i], c->core.state.pc, c->core.state.sr,
-                (unsigned long long)h, (unsigned long long)c->native, (unsigned long long)c->interpreted, (unsigned long long)c->exceptions, (unsigned long long)c->refused);
+        fprintf(f, ",\"%s\":{\"pc\":%u,\"sr\":%u,\"hash\":\"%016llx\",\"native\":%llu,\"interpreted\":%llu,\"jumped\":%llu,\"exceptions\":%llu,\"refused\":%llu}", names[i], c->core.state.pc, c->core.state.sr,
+                (unsigned long long)h, (unsigned long long)c->native, (unsigned long long)c->interpreted, (unsigned long long)c->jumped, (unsigned long long)c->exceptions, (unsigned long long)c->refused);
     }
     fputs("}", f);
 }

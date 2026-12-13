@@ -38,7 +38,7 @@ SHORT_SEEDS = tuple(range(1, 7))
 SLICES = 3000
 THROUGH = 0x20000000
 LEAST_SHARE = .8                        # of a program's words that must run with the cache on: below it the program turns in a corner and proves little
-KINDS = 21                              # the kinds of `Program.special`
+KINDS = 22                              # the kinds of `Program.special`
 
 
 class Program:
@@ -230,6 +230,8 @@ class Program:
             self._timers(n)
         elif kind == 19:
             self._divider(n, m)
+        elif kind == 21:
+            self._count_down(n)
         else:
             self._rewritten_branch(n)
 
@@ -274,6 +276,19 @@ class Program:
                   (0xFFFFFE17, 1, r.choice((0, 0x10))), (0xFFFFFE14, 1, r.randrange(1, 4)), (0xFFFFFE15, 1, r.randrange(256)),
                   (0xFFFFFE10, 1, r.choice((0, 8, 4, 2, 14))), (0xFFFFFE11, 1, r.randrange(2)), (0xFFFFFE80, 2, 0xA520 | r.randrange(4)))
         self.emit(0xED12, 0x7D00, 0xE0FE, 0x4018, 0x7012, 0x8400, 0x6003 | n << 8)      # R0 = 0xFFFFFE12; its byte to a register
+
+    def _count_down(self, n: int) -> None:
+        """The loops that only count a register down: their turns are jumped, as far as the next event."""
+        form = self.r.randrange(3)
+        self.emit(0xE000 | n << 8 | self.r.randrange(1, 128), *([0x4008 | n << 8] * self.r.randrange(3)))      # MOV #x,Rn ; SHLL2 Rn
+        top = self.pc
+        if form == 0:
+            self.emit(*[0x0009] * self.r.randrange(4), 0x4010 | n << 8)                                     # NOP ; DT Rn ; BF top
+        else:
+            self.emit(0x4010 | n << 8 if form == 1 else 0x2008 | n << 8 | n << 4)                           # DT Rn, or TST Rn,Rn ; BF/S top
+        self.emit((0x8F00 if form else 0x8B00) | (top - self.pc - 4) // 2 & 255)
+        if form:
+            self.emit(0x0009 if form == 1 else 0x70FF | n << 8)                                             # NOP, or ADD #-1,Rn
 
     def _divider(self, n: int, m: int) -> None:
         """A division, some by zero with the interrupt on, and its result read at once."""
@@ -448,7 +463,7 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
     native = native or ROOT / 'native' / 'sh2_chain'
     sh2_core.stage(project / 'core')
     cases = sh2_chain.operation_cases((project / 'core/src/operation_cases.inc').read_text(encoding='utf-8'))
-    names, kinds, programs, shares, array, through, dma = [], Counter(), {}, [], [], [], 0
+    names, kinds, programs, shares, array, through, dma, jumped = [], Counter(), {}, [], [], [], 0, 0
     for seed in seeds:
         program = Program(seed)
         program.write(project / f'p{seed}', cases, chain)
@@ -474,6 +489,7 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
                 array += [int(value) for value in next((line.split()[1:] for line in text.splitlines() if line.startswith('array ')), (0, 0))]
             through += [int(value) for value in next((line.split()[1:] for line in text.splitlines() if line.startswith('through ')), (0, 0))]
             dma += next((int(line.split()[1]) for line in text.splitlines() if line.startswith('dma ')), 0)
+            jumped += next((int(line.split()[1]) for line in text.splitlines() if line.startswith('jumped ')), 0)
             share = covered / sum(CODE <= address < ARRAY for address in programs[name].words)
             shares.append(share)
             if good and mode == '1' and share < LEAST_SHARE:
@@ -489,6 +505,8 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
         failures.append(f'data array: {left_there} of {run_there} instructions left to the interpreter')
     if not sum(through[::2]) or sum(through[1::2]) > sum(through[::2]) / 5:
         failures.append(f'around the cache: {sum(through[1::2])} of {sum(through[::2])} instructions left to the interpreter')
+    if not jumped:
+        failures.append('no wait was jumped in any program')
     if not dma:
         failures.append('no DMA unit ran in any program')
     operations = {instruction.name for instruction in (sh2_decode.decode(int(word, 16)) for word in seen) if instruction}
@@ -513,6 +531,9 @@ DEFECTS = (
     ('TAS.B reads its byte in the cache', 'sh2_native_ops.h', '(set_flag) ? to | 0x20000000u : to', 'to'),
     ('a version of the data array is taken without looking at its words', 'sh2_runtime.c', '&& !(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return', '&& (g || a || b)) return'),
     ('a version that waited is finished by another', 'sh2_runtime.c', 'if (c->started == 1 && version_at(c, s->pc | s->delay_pending) != UINT16_MAX) c->started = 3;', ''),
+    ('a loop that counts down is jumped one turn too far', 'sh2_native_ops.h', 'if (k_ >= state->r[rn]) k_ = state->r[rn] - 1;', 'if (k_ >= state->r[rn]) k_ = state->r[rn];'),
+    ('the first turn of a loop is taken for a settled one', 'sh2_native_ops.h', 'if (w_->pc == (head) && cyc - w_->at == (clocks) && c->jump', 'if (c->jump'),
+    ('a jump goes past the next event', 'sh2_native_ops.h', 'k_ = (c->deadline - 1 - cyc) / (clocks);', 'k_ = (c->deadline + 40 - cyc) / (clocks);'),
     ('a DMA unit that waited begins again', 'sh2_onchip.c', 'if (r == SH2_STEP_WAIT) return r;', 'if (r == SH2_STEP_WAIT) { c->dma_done = 0; return r; }'),
 )
 

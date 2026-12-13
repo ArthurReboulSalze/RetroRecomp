@@ -245,6 +245,38 @@ static void sh2_register_write(S32xBoard *b, unsigned id, unsigned r, uint16_t v
     else if (r >= 0x20) shared_write(b, id, r, v, hi, lo, now);
 }
 
+/* ---- the order of the two SH-2. An access to what they share is made at its own clock, the master first at the same one. The SH-2 that is ahead runs the other up to where that one
+   needs it in turn, then goes on. So each runs until it really needs the other, and the result does not depend on where the slices are cut. What one does to the other's request
+   lines (the data port, the PWM's) is seen by it at its next such access at the latest. */
+static void stuck(S32xBoard *b, Sh7604 *c, Sh2StepResult r, uint64_t to);
+static bool comm(uint32_t a) { return (a & 0x1ffffff0) == 0x4020; }
+/* Whether an access of one SH-2 may change what the other, parked in a loop that reads one word, reads or is asked. */
+static bool touches(const Sh7604 *parked, bool write, uint32_t a)
+{
+    if (a >= 0x06000000) return write && (a & 0x1ffffffc) == parked->idle.address;
+    if (a >= 0x04000000) return false;                                      /* no loop is parked on the frame buffer */
+    if (comm(a)) return write && ((a ^ parked->idle.address) & ~3u) == 0;
+    return write || ((a & 0x3fe) != 0x10a);
+}
+static bool order(Sh7604 *c, bool write, uint32_t a)
+{
+    S32xBoard *b = c->board;
+    Sh7604 *const y = c->peer;
+    for (unsigned turn = 0; turn < 2; ++turn) {
+        if (y->idle.parked) {
+            if (!touches(y, write, a)) return true;
+            sh2c_unpark(y, c->core.state.cycles);
+        }
+        if (sh2c_passed(c)) return true;
+        if (turn || b->nested || !b->jump || y->core.state.cycles >= b->stop) return false;
+        b->nested = true;
+        stuck(b, y, sh2c_run(y, b->stop, b->native), b->stop);
+        b->nested = false;
+        if (sh2c_in_order(c)) return true;
+    }
+    return false;
+}
+
 static Sh2BusResult device(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32_t *v, unsigned *cost)
 {
     S32xBoard *b = c->board;
@@ -252,8 +284,10 @@ static Sh2BusResult device(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32
     const uint64_t now = c->core.state.cycles;
     /* Applied when nothing can come before it: by time, then by number; and after the events up to it. */
     const bool held = write && c->locked;                                   /* TAS.B has the bus since its read */
-    if (!held && !sh2c_passed(c)) return SH2_BUS_WAIT;
+    if (!held && !sh2c_in_order(c) && !order(c, write, a)) return SH2_BUS_WAIT;
     if (!held && ((b->events && b->event[0].time <= now) || b->pwm_next <= now)) return SH2_BUS_WAIT;
+    /* What a loop may read again and again: the ports, and the picture's status once the frame buffer is free (it changes with an event or the other SH-2's doing). */
+    if (!write && n < 4 && (comm(a) || ((a & ~1u) == 0x410a && now >= b->busy_until))) { --c->idle.other; ++c->idle.reads; c->idle.address = a & ~3u; c->idle.time = now; c->idle.read_in = c->idle.slice; }
     uint32_t wait = 0;
     if (a >= 0x4000 && a < 0x4400) {
         const unsigned r = a & 0x3fe;
@@ -298,7 +332,7 @@ void s32x_init(S32xBoard *b, const uint8_t *rom, uint32_t rom_size, bool pal, co
         Sh7604 *c = &b->cpu[id];
         sh2c_init(c, id);
         c->board = b; c->device = device; c->dma_taken = dma_taken; c->low = b->boot[id];
-        c->peer = &b->cpu[id ^ 1]; c->second = (uint8_t)id; c->shared = !RR_S32X_TURNS;
+        c->peer = &b->cpu[id ^ 1]; c->order = order; c->second = (uint8_t)id; c->shared = !RR_S32X_TURNS;
         for (unsigned p = 0; p < 16; ++p) {                                 /* 4 MiB, the cartridge repeated */
             c->rpage[(0x02000000 >> PAGE_SHIFT) + p] = (uint8_t *)rom + ((p << PAGE_SHIFT) & (rom_size - 1));
             c->pcost[(0x02000000 >> PAGE_SHIFT) + p] = ROM_COST;
@@ -329,11 +363,13 @@ void s32x_run(S32xBoard *b, uint64_t until)
             if (m->core.state.cycles < b->stop) m->core.state.cycles = b->stop;
             if (s->core.state.cycles < b->stop) s->core.state.cycles = b->stop;
         }
-        /* The one that is behind runs until it needs the other: then that one is behind, and runs. */
         while (m->core.state.cycles < b->stop || s->core.state.cycles < b->stop) {
-            Sh7604 *const x = m->core.state.cycles <= s->core.state.cycles ? m : s;
+            Sh7604 *x = m->core.state.cycles <= s->core.state.cycles ? m : s, *const y = x == m ? s : m;
+            if (x->idle.parked) {                                           /* its loop waits for a word: the other first, then all its turns at once */
+                if (y->idle.parked || y->core.state.cycles >= b->stop) { sh2c_unpark(x, b->stop); continue; }
+                x = y;
+            }
 #if RR_S32X_TURNS
-            Sh7604 *const y = x == m ? s : m;
             const uint64_t lead = y->core.state.cycles + RR_S32X_TURNS;
             const Sh2StepResult r = sh2c_run(x, lead < b->stop ? lead : b->stop, b->native);
             if (r == SH2_STEP_WAIT && x->core.state.cycles < b->stop) {
@@ -345,6 +381,8 @@ void s32x_run(S32xBoard *b, uint64_t until)
             stuck(b, x, sh2c_run(x, b->stop, b->native), b->stop);
 #endif
         }
+        if (m->idle.parked) sh2c_unpark(m, b->stop);
+        if (s->idle.parked) sh2c_unpark(s, b->stop);
         const uint64_t event = next_event(b);
         if (event <= b->stop) {                                             /* several may be at one time */
             if (b->events && b->event[0].time == event) { const S32xEvent e = b->event[0]; memmove(b->event, b->event + 1, (--b->events) * sizeof *b->event); apply(b, &e); }
@@ -473,17 +511,18 @@ unsigned s32x_mix(const S32xBoard *b, unsigned y, const uint32_t *md, const uint
 }
 
 /* ---- states */
-#define CPU_ADDRESSES(X) X(peer) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(versions) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
+#define CPU_ADDRESSES(X) X(peer) X(order) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(versions) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
 void s32x_save(const S32xBoard *b, void *out)
 {
     S32xBoard *s = out;
     memcpy(s, b, sizeof *s);
-    s->rom = NULL; s->stop = 0;
+    s->rom = NULL; s->jump = false; s->stop = 0;
     for (unsigned i = 0; i < 2; ++i) {
 #define CLEAR(field) memset(&s->cpu[i].field, 0, sizeof s->cpu[i].field);
         CPU_ADDRESSES(CLEAR)
 #undef CLEAR
-        s->cpu[i].native = s->cpu[i].interpreted = 0;                       /* how it was run is no state */
+        s->cpu[i].native = s->cpu[i].interpreted = s->cpu[i].jumped = s->cpu[i].jump = 0;       /* how it was run is no state */
+        memset(&s->cpu[i].idle, 0, sizeof s->cpu[i].idle);
         s->cpu[i].fl_addr = SH2C_NO_LINE; s->cpu[i].fl_mask = s->cpu[i].fl_val = s->cpu[i].fl_none = s->cpu[i].fl_set = s->cpu[i].fl_way = 0;
         s->cpu[i].deadline = s->cpu[i].until = s->cpu[i].onchip_next = 0;                     /* looked at again at once: sh2c_after_load */
     }
@@ -500,14 +539,14 @@ void s32x_load(S32xBoard *b, const void *in)
 {
     static Sh7604 live[2];
     const uint8_t *const rom = b->rom;
-    const bool native = b->native;
+    const bool native = b->native, jump = b->jump;
     memcpy(live, b->cpu, sizeof live);
     memcpy(b, in, sizeof *b);
-    b->rom = rom; b->native = native;
+    b->rom = rom; b->native = native; b->jump = jump;
     for (unsigned i = 0; i < 2; ++i) {
 #define KEEP(field) memcpy(&b->cpu[i].field, &live[i].field, sizeof live[i].field);
         CPU_ADDRESSES(KEEP)
-        KEEP(native) KEEP(interpreted)
+        KEEP(native) KEEP(interpreted) KEEP(jumped) KEEP(jump)
 #undef KEEP
         sh2c_after_load(&b->cpu[i]);
     }

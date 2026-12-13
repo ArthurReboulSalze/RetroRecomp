@@ -32,7 +32,7 @@ RUN_TIMEOUT = 3600
 PROBE_MB = 128        # core_budget; the peak committed memory of one run, measured on 3 December 2026 (Doom, 11 runs): 60 to 84 MB
 LIVENESS_FIELDS = {name: name for name in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'distinct_sound_blocks')}
 LATE_STOP = 2 / 3     # a picture that stops for good before this share of a route is said too: Virtua Racing Deluxe froze after 80 seconds
-COUNTS = ('native', 'interpreted', 'observed', 'observed_lost')     # how a run was made, and the totals of a process: nothing two runs must share
+COUNTS = ('native', 'interpreted', 'jumped', 'observed', 'observed_lost')     # how a run was made, and the totals of a process: nothing two runs must share
 
 
 def _system() -> dict:

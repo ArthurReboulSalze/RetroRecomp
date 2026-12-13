@@ -20,6 +20,20 @@ typedef struct { uint32_t line; uint32_t pad; uint64_t w0, w1, m0, m1; } Sh2Line
 typedef struct { uint32_t at; Sh2Run run; const Sh2Line *line; } Sh2Version;
 typedef struct { uint16_t first[4097]; Sh2Version *item; } Sh2Versions;             /* the items of `at & 0xfff` begin at first[at & 0xfff] */
 
+/* How a run jumps the waits of a program (sh2c_idle, COUNT): the turn of the loop under way, as it was at its last branch back. Speed only: the clocks, the counts and
+   what the program reads are those of the loop run turn by turn. Never part of a state. */
+typedef struct {
+    uint32_t r[16], sr, pc;             /* the registers at the branch back to pc */
+    uint64_t at, odd, made;             /* its time; what else had happened to the CPU by then: interrupts, exceptions, DMA units; the instructions made by then */
+    uint32_t reads, seen, other, known; /* reads of shared memory so far, and at `at`; writes and other accesses that cannot be jumped so far, and at `at` */
+    uint32_t address;                   /* of the last shared read: physical, the long word that holds it */
+    uint64_t time;                      /* and when */
+    uint32_t slice, read_in;            /* slices begun; the one of that read: between two, the peer may have written the word */
+    uint64_t period, deadline;          /* parked: the clocks of a turn, and the time no turn may begin at */
+    uint64_t count;                     /* instructions of a turn */
+    uint8_t parked;                     /* the loop reads one word again and again: it goes on when the peer is about to write it, or at the end of the slice */
+} Sh2Idle;
+
 #define SH2C_NO_LINE 0xffffffffu
 #define PAGE_SHIFT 18
 enum { PAGES = 0x08000000 >> PAGE_SHIFT, RUN_PAGES = 2 * (0x08000000 >> 12) };     /* the code seen through the cache, then around it */
@@ -53,12 +67,16 @@ struct Sh7604 {
     void (*accepted)(Sh7604 *c, unsigned level, unsigned vector);    /* an interrupt was taken, when set: some boards drop their line */
     void (*dma_taken)(Sh7604 *c, unsigned channel);                  /* a DMA unit is done, when set */
     void *board;
-    /* The other CPU of the board, when they share the memory of their writable pages (`shared`) or its registers: an access is made in the order of its own time, the first CPU before
-       the second at the same time; a CPU that is ahead waits. NULL: alone. */
+    /* The other CPU of the board when they share the memory of their writable pages: each access to it is made in the order of its own time, the first CPU before the second
+       at the same time. `order` is called when the peer is behind: true when the access may be made now, false to wait. NULL: alone. */
     Sh7604 *peer;
+    bool (*order)(Sh7604 *c, bool write, uint32_t address);
     uint8_t second;                     /* 1: the second of the two */
-    uint8_t shared;
+    uint8_t shared;                     /* 1: their memory is ordered so; 0: only what the board orders itself */
     uint8_t locked;                     /* TAS.B holds the bus from its read to its write: the write is made in the read's turn, whatever the peer's time */
+    uint8_t jump;                       /* waits are jumped; 0: every turn is run (the plain path, the same results) */
+    uint64_t jumped;                    /* instructions counted in jumped turns; they are in `native` too */
+    Sh2Idle idle;
     Sh7604Cache cache;
     Sh7604System sys;
     Sh7604Divu divu;
@@ -90,8 +108,15 @@ int sh2c_fetch_line(Sh7604 *c, const Sh2Line *g, uint32_t pc);
 int sh2c_fetch_word(Sh7604 *c, uint32_t pc, uint32_t word);
 void sh2c_kick(Sh7604 *c);
 static inline void sh2c_shorten(Sh7604 *c, uint64_t until) { if (c->until > until) c->until = until; if (c->deadline > until) c->deadline = until; }
-/* The peer is past this CPU's time: nothing it does now can come before an access of this one. */
+/* At a taken branch back to pc, `made` instructions into the program: the instructions of the turns that were jumped (the states are advanced), 0 when the program is not known to wait.
+   A turn is whatever the CPU did since it last was there: the small loop, or a larger one around it. */
+uint64_t sh2c_idle(Sh7604 *c, uint32_t pc, uint64_t made);
+/* A parked loop goes on: its turns whose read comes before `time` are made, and it runs again. */
+void sh2c_unpark(Sh7604 *c, uint64_t time);
+/* The peer is past this CPU's time. */
 static inline bool sh2c_passed(const Sh7604 *c) { return c->second ? c->peer->core.state.cycles > c->core.state.cycles : c->peer->core.state.cycles >= c->core.state.cycles; }
+/* Nothing to look at before an access: the peer is past it, and not parked in a loop that reads what this access may change. */
+static inline bool sh2c_in_order(const Sh7604 *c) { return !c->peer->idle.parked && sh2c_passed(c); }
 /* The board's interrupt line (0: none) and DMA requests, held until it changes them (an edge request is taken by its transfer). */
 void sh2c_irl(Sh7604 *c, unsigned level);
 void sh2c_dreq(Sh7604 *c, unsigned channel, bool on);

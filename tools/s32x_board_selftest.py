@@ -105,7 +105,7 @@ def run_checks(project: Path, board: Path | None = None) -> tuple[int, list[str]
 
 # (what, the text of s32x_board.c, the text with the mistake)
 DEFECTS = (
-    ('the accesses of the two SH-2 are not ordered', '    if (!held && !sh2c_passed(c)) return SH2_BUS_WAIT;\n', ''),
+    ('the accesses of the two SH-2 are not ordered', '    if (!held && !sh2c_in_order(c) && !order(c, write, a)) return SH2_BUS_WAIT;\n', ''),
     ('TAS.B lets the other in between its read and its write', 'c->shared && !(write && c->locked) && c->wpage', 'c->shared && c->wpage'),
     ('memory is not ordered, only the registers', 'c->shared = !RR_S32X_TURNS;', 'c->shared = 0;'),
     ('an access does not wait for the events before it', 'if (!held && ((b->events && b->event[0].time <= now) || b->pwm_next <= now)) return SH2_BUS_WAIT;', ''),
@@ -115,8 +115,8 @@ DEFECTS = (
     ('a surplus word is counted as a loss', '++b->fifo_surplus; return;', '++b->fifo_lost; return;'),
     ('a zero byte is written', 'if (byte) p[i] = byte;', 'p[i] = byte;'),
     ('a state keeps where the old board was', ' X(core.bus) X(core.user)', ''),
-    ('a state forgets the ports', '    const bool native = b->native;\n    memcpy(live, b->cpu, sizeof live);\n    memcpy(b, in, sizeof *b);\n',
-     '    const bool native = b->native;\n    memcpy(live, b->cpu, sizeof live);\n    uint16_t ports[8];\n    memcpy(ports, b->comm, 16);\n    memcpy(b, in, sizeof *b);\n    memcpy(b->comm, ports, 16);\n'),
+    ('a state forgets the ports', '    const bool native = b->native, jump = b->jump;\n    memcpy(live, b->cpu, sizeof live);\n    memcpy(b, in, sizeof *b);\n',
+     '    const bool native = b->native, jump = b->jump;\n    memcpy(live, b->cpu, sizeof live);\n    uint16_t ports[8];\n    memcpy(ports, b->comm, 16);\n    memcpy(b, in, sizeof *b);\n    memcpy(b->comm, ports, 16);\n'),
     ('a PWM request does not end with its unit', 'if (channel) sh2c_dreq(c, 1, false); else', 'if (!channel)'),
 )
 

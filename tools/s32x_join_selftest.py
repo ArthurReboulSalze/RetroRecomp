@@ -64,7 +64,7 @@ def main_programs() -> tuple[bytes, bytes]:
 
 def sub_program(cpu: int) -> list:
     """Waits for the 68000's go. The master first gives the picture: the packed mode, every line at word $100, its points $01 to $FF in turn, a palette; then each
-    mixes the 68000's port and the picture's status and writes its own port."""
+    mixes the 68000's port and the picture's status and writes its own port, waits a time that depends on it, writes its turn in SDRAM and reads the other's there until it is as far."""
     lines = [('lit', 8, s32x_board.PORTS), 'wait', 0x6082, 0x2008, ('bf', 'wait')]                      # MOV.L @R8,R0 ; TST R0,R0
     if cpu == 0:
         lines += [('lit', 1, 0x20004000), 0xE080, 0x2100,                                             # MOV.B R0,@R1: the video side is the SH-2's
@@ -77,9 +77,11 @@ def sub_program(cpu: int) -> list:
                   ('lit', 1, 0x20004100), 0xE001, 0x8110,                                             # MOV.W R0,@(0,R1): the packed mode
                   0xE001, 0x801B]                                                                     # MOV.B R0,@($B,R1): the other buffer
     port = 5 if cpu == 0 else 7
-    return lines + [('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu,
+    return lines + [('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu, 0xEA00, ('lit', 11, 0x26030000 + 4 * cpu), ('lit', 12, 0x26030004 - 4 * cpu),
                     'talk', 0x8584, 0x230A, 0x4304, 0x6191, 0x331C, 0x6033, 0x8180 | port,            # MOV.W @(8,R8),R0 ; XOR R0,R3 ; ROTL R3 ; MOV.W @R9,R1 ; ADD R1,R3 ; MOV R3,R0 ; MOV.W R0,@(port,R8)
-                    0xE203 + 4 * cpu, 'rest', 0x4210, ('bf', 'rest'), ('bra', 'talk'), 0x0009]
+                    0xC91F, 0x7003 + 4 * cpu, 0x6203, 'rest', 0x4210, ('bf', 'rest'),                 # AND #31,R0 ; ADD #x,R0 ; MOV R0,R2 ; DT R2
+                    0x7A01, 0x2BA2, 'hand', 0x60C2, 0x0009, 0x0009, 0x0009, 0x0009, 0x30A2, ('bf', 'hand'),     # ADD #1,R10 ; MOV.L R10,@R11 ; MOV.L @R12,R0 ; CMP/HS R10,R0
+                    ('bra', 'talk'), 0x0009]
 
 
 def cartridge() -> bytes:
@@ -140,7 +142,7 @@ def differences(one: tuple[dict, list[dict]], other: tuple[dict, list[dict]]) ->
     """What two runs do not have in common, the counts of native and interpreted instructions left out."""
     (a, rows), (b, more) = one, other
     found = [f'frame {i + 1} {key}' for i, (x, y) in enumerate(zip(rows, more, strict=True)) for key in x if key not in ('native', 'interpreted') and x[key] != y[key]]
-    counts = ('native', 'interpreted', 'observed')
+    counts = ('native', 'interpreted', 'jumped', 'observed')
     for key, value in a['s32x'].items():
         if isinstance(value, dict):
             found += [f'{key} {name}' for name in value if name not in counts and value[name] != b['s32x'][key][name]]
@@ -187,6 +189,10 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
     game = s32x_build.build(project, sdl)
     reference, native = probe(game, folder, 'reference', GENESIS_FORCE_INTERP='1'), probe(game, folder, 'native')
     wrong = [f'the reference and the native run differ: {item}' for item in differences(reference, native)[:8]]
+    plain = probe(game, folder, 'plain', RR_S32X_PLAIN='1')
+    wrong += [f'the reference and a native run that jumps no wait differ: {item}' for item in differences(reference, plain)[:8]]
+    if not native[0]['s32x']['slave']['jumped'] or plain[0]['s32x']['slave']['jumped']:
+        wrong.append('not true: the native run jumps the waits and the plain one does not')
     wrong += [f'a game without native code and the reference differ: {item}' for item in differences(learned, reference)[:8]]
     try:
         back = probe(game, folder, 'rollback', '--rollback-check')
@@ -224,10 +230,12 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
 DEFECTS = (
     ('the snapshot of a match forgets the caches of the SH-2', 's32x_board.c', 'X(core.bus)', 'X(cache) X(core.bus)'),
     ('the digest of a match does not see the master SH-2', 's32x_md.c', 'digest_cpu(digest_cpu(rr16_md_digest(), &board.cpu[0]), &board.cpu[1])', 'digest_cpu(rr16_md_digest(), &board.cpu[1])'),
-    ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 7, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,', 'immediate = 6, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,'),
+    ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 1, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe301,', 'immediate = 2, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe301,'),
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
     ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    return true;\n', '    return true;\n'),
+    ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c);', 'return sh2c_passed(c);'),
+    ('a wait is jumped after a pause in which the word may have been written', 'sh2_runtime.c', '|| w->read_in != w->slice', ''),
     ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
     ("the 68000's time comes from the engine's 32-bit clock", 's32x_md.c', '    const uint64_t t = clock32(line_start + machine_vdp_phase());', '    extern uint64_t machine_cart_stamp(void); const uint64_t t = clock32(machine_cart_stamp());'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
