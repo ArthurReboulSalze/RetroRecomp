@@ -17,6 +17,7 @@ and the observations of the conversions so far.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -427,9 +428,14 @@ def game_entry(source) -> Path:
 
 
 # -------------------------------------------------------------------------------------------------------- conversion
-def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3600, scan_level=None,
-            emit=print, qualification_events=None, **unused):
-    from .n64 import converter_available, read_input
+def convert(path, **options):
+    with ExitStack() as held:          # what lasts as long as the conversion (a zipped cartridge's file) goes with it, whatever the result
+        return _convert(held, path, **options)
+
+
+def _convert(held, path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3600,
+             scan_level=None, emit=print, qualification_events=None, **unused):
+    from .n64 import cartridge_file, clean_leftovers, converter_available, read_input
     from . import feedback, n64_native
     if not converter_available():
         raise ConversionError('The Nintendo 64 converter files are missing from this installation.')
@@ -438,6 +444,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         raise ConversionError('Nintendo 64 timing follows the cartridge\'s country; overrides do not apply.')
     started = time.perf_counter()
     level = resolve_scan_level(scan_level)
+    clean_leftovers()
     source = read_input(path)
     title = title or source.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
@@ -467,7 +474,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         if play:
             routes.append(('play', *play))
         scripts = {name: write_events(work / f'inputs-{name}.txt', events) for name, _, events in routes}
-        # The ROM is read in place by the reference player (its own byte order is put right in memory); nothing is copied.
+        # The ROM is read in place by the reference player (its own byte order is put right in memory); nothing is copied, except a
+        # zipped cartridge's image, written for the time of this conversion.
+        rom_file = held.enter_context(cartridge_file(source))
         lengths = ', '.join(f'{name} {frames_}' for name, frames_, _ in routes)
         emit(f'Nintendo 64: fresh reference runs (routes and frames: {lengths}; VR4300 on the pure interpreter, observed).')
         names = [name for name, _, _ in routes]
@@ -475,7 +484,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         def reference_runs(**kind) -> dict:
             def one(route):
                 name, frames_, _ = route
-                return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], rom=source.path, **kind)
+                return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], rom=rom_file, **kind)
             return dict(zip(names, replay_routes(routes, one, workers=route_workers(len(routes)))))
         with timings.phase('reference_runs'):
             expected = reference_runs(observe=True)
@@ -504,7 +513,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
         payload_dir.mkdir(parents=True, exist_ok=True)
-        artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
+        artwork = prepare_icon(payload_dir, rom_file, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id='n64', cache_directory=boxart_cache_directory('n64'), emit=emit)
         metadata = payload(payload_dir, source, title, native)
         if native:

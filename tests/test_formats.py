@@ -16,8 +16,10 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import format_routing, i18n, n64, queue_import
+from retrorecomp.batch import identify
 from retrorecomp.format_routing import ROUTER, UnreadFormatError
 from retrorecomp.languages import LANGUAGES
+from retrorecomp.paths import data_directory
 from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, get_profile, profile_for_path, registry
 from retrorecomp.systems.mega_cd import MEGA_CD
 from retrorecomp.systems.sega_saturn import SEGA_SATURN
@@ -237,8 +239,36 @@ class NintendoZip(Folder):
                 self.assertIs(profile_for_path(archive), profile)
                 rom = profile.read_rom(archive)
                 self.assertEqual(rom.sha256, profile.read_rom(loose).sha256)
-                self.assertNotEqual(rom.path.parent, archive.parent)          # unpacked into the data folder, never beside the player's file
+                self.assertEqual((rom.path, rom.title), (archive, 'Game'))    # read in memory, named after the image
+                self.assertEqual(rom.data(), big)
         self.assertEqual(sorted(path.name for path in self.root.iterdir() if path.suffix == '.zip'), ['n64.zip', 'v64.zip', 'z64.zip'])
+
+    def unpacked_files(self) -> list[str]:
+        root = data_directory() / n64.CACHE_FOLDER
+        return sorted(path.name for path in root.rglob('*') if path.is_file() and path.name != 'entry.lock') if root.is_dir() else []
+
+    def test_dropping_zipped_cartridges_writes_nothing(self):
+        archives = [self.zip(f'{letter}.zip', Game_z64=n64_image(code=f'N{letter}XE'.encode())) for letter in 'ABCDE']
+        for archive in archives:
+            self.assertEqual(identify(archive).system, 'n64')
+        self.assertEqual(self.unpacked_files(), [])
+
+    def test_a_conversions_copy_is_removed_and_a_killed_runs_is_swept(self):
+        big = n64_image()
+        rom = n64.read_input(self.zip('one.zip', Game_v64=as_order(big, 'v64')))
+        other = n64.read_input(self.zip('two.zip', Other_z64=big))
+        with self.assertRaises(KeyError), n64.cartridge_file(rom) as written:
+            self.assertEqual((written.name, written.read_bytes()), ('Game.v64', as_order(big, 'v64')))
+            with n64.cartridge_file(other):                  # a second conversion beside it leaves the first one's file
+                n64.clean_leftovers()
+                self.assertEqual(self.unpacked_files(), ['Game.v64', 'Other.z64'])
+            raise KeyError('the conversion failed')
+        self.assertEqual(self.unpacked_files(), [])
+        killed = data_directory() / n64.CACHE_FOLDER / 'killed'
+        killed.mkdir(parents=True)
+        (killed / 'Left.z64').write_bytes(big)
+        n64.clean_leftovers()
+        self.assertFalse(killed.exists())
 
     def test_a_zip_of_two_images_or_of_something_else_is_not_claimed(self):
         big = n64_image()
