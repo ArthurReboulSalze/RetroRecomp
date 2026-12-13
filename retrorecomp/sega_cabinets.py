@@ -24,11 +24,26 @@ def rest(control: dict) -> int:
     return control['min'] + control['max'] - control['default'] if control['reverse'] and control['kind'].startswith('pedal') else control['default']
 
 
+# A held key or D-pad moves a stick or a wheel by MAME's own step a frame (its KEYDELTA, 4 on these cabinets) and lets it come back by the same step, as MAME does with a
+# keyboard. A pad's stick is at full travel at once, so on the widest controls the D-pad felt far slower than it (Galaxy Force 2, 13 December 2026: 32 frames from the
+# centre to the end). A control that would take more than SLOW_KEYS frames (24: Power Drift's wheel, found good in play) takes QUICK_KEYS instead (16: After Burner II's
+# vertical axis). The stick itself is not touched: it says the position.
+SLOW_KEYS, QUICK_KEYS = 24, 16
+
+
+def key_step(control: dict) -> int:
+    """The step a frame of a held direction on this control (the catalogue's KEYDELTA, quicker where it would take too long)."""
+    if control['kind'] not in ('ad_stick_x', 'ad_stick_y', 'paddle'):
+        return control['key_delta']
+    travel = max(control['max'] - rest(control), rest(control) - control['min'])
+    return control['key_delta'] if travel <= SLOW_KEYS * control['key_delta'] else -(-travel // QUICK_KEYS)
+
+
 def controls(game: dict) -> dict:
     """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
     # A spring goes to its high end with the stick pulled down (arcade_core.h): turned, the stick pushed up gives the high value, the faster one on these cabinets.
     rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']) ^ (c['kind'] == 'ad_stick_z'), int(c['kind'] == 'pedal'), c['min'], c['max'], rest(c),
-             c['sensitivity'], c['key_delta']) for c in game['analogue'] if c['kind'] in KINDS]
+             c['sensitivity'], key_step(c)) for c in game['analogue'] if c['kind'] in KINDS]
     rows.sort(key=lambda row: not row[4])                   # the accelerator gets the first button that the game does not read, the brake the next one
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 

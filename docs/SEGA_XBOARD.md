@@ -139,6 +139,10 @@ Last Survivor. With the shared arcade player, the left stick or the directions m
 height moves the throttle, and so do the first two buttons of the pad that the game does not read (the second one pushes it up); let go, it comes back to the middle.
 Last Survivor's eight-position knob is not there yet, so that set is refused.
 
+**A held direction** moves the stick or the wheel by MAME's own step, 4 a frame, and lets it come back by the same step: After Burner II takes 24 frames to the side
+and 16 up or down, Power Drift 24, Super Monaco GP 18. The widest controls would take 32 (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider): they take 16
+instead (13 December 2026, `sega_cabinets.key_step`), because the D-pad felt far slower than the stick. The stick is not touched: it says the position at once.
+
 **The throttle comes back to the middle speed** (6 December 2026, `sega_cabinets.KINDS`: the arcade core's spring). Until then it stayed where it was put, the
 right stick moved it up to 79 steps a frame (MAME's keyboard step), and nothing on the screen said where it was: a pad player could not find the middle again. The
 middle is MAME's resting value, 128, and it is the middle speed: with the value held by a script from the start of a game, After Burner II's speed gauge shows

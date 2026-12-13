@@ -102,6 +102,17 @@ class BoardTests(unittest.TestCase):
         rows = yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['analogs']
         self.assertEqual([(row[0], row[2], row[4]) for row in rows], [('ARCADE_PEDAL', 4, 1), ('ARCADE_PEDAL', 3, 0), ('ARCADE_WHEEL', 5, 0)])
 
+    def test_a_held_direction_crosses_no_stick_or_wheel_slower_than_24_frames(self):
+        steps = lambda rows: sorted({row[9] for row in rows if row[0] in ('ARCADE_STICK_X', 'ARCADE_STICK_Y', 'ARCADE_WHEEL')})
+        sets = {**xboard_catalogue.by_set(), **yboard_catalogue.by_set()}
+        # Galaxy Force 2 and Thunder Blade: MAME's 4 would take 32 frames. After Burner II and Power Drift stay as MAME has them (24 frames at most).
+        self.assertEqual([steps(sega_cabinets.controls(sets[name])['analogs']) for name in ('gforce2', 'thndrbld', 'gpriders', 'aburner2', 'pdrift', 'smgp')],
+                         [[8], [8], [8], [4], [4], [4]])
+        for name, game in sets.items():
+            for row in sega_cabinets.controls(game)['analogs']:
+                if row[0] in ('ARCADE_STICK_X', 'ARCADE_STICK_Y', 'ARCADE_WHEEL'):
+                    self.assertLessEqual(max(row[6] - row[7], row[7] - row[5]), 24 * row[9], (name, row[0]))
+
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()
         turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_SPRING'] for name in ('gforce2', 'gloc')}
