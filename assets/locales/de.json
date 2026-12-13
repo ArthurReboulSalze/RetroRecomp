@@ -624,6 +624,7 @@
     "firmware_search_progress": "Suche… {files} Dateien geprüft.",
     "firmware_search_note": "Hake die Pfade an, die verwendet werden sollen. Ein bereits gesetzter Pfad bleibt, wie er ist, außer du hakst ihn an. Deine Dateien werden weder kopiert noch verschoben noch verändert.",
     "firmware_search_same": "Bereits auf diese Datei gesetzt.",
+    "rom_folder_bad_name": "„{name}“ ist kein Ordnername in deinem ROM-Ordner.",
     "firmware_search_folder": "Ein ganzer Ordner: Der Konverter nimmt daraus das Abbild, das jedes Spiel braucht.",
     "firmware_search_already": "Bereits gesetzt: {path}",
     "firmware_search_several": "{count} Kandidaten: wähle vor dem Anhaken den richtigen.",

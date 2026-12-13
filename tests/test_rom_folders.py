@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from retrorecomp import firmware_store, rom_folder_map as rfm, rom_sources
+from retrorecomp.i18n import tr
 from retrorecomp.paths import export_directory, load_preferences, save_preferences
 from retrorecomp.systems import ALL_PROFILES
 from retrorecomp.systems.registry import in_development
@@ -132,6 +133,9 @@ class Host(RomFolderServices):
         self.saved = {}
         self.scans = []
 
+    def tr(self, key, **values):
+        return tr(key, 'fr', **values)
+
     def set_preferences(self, values):
         self.saved = {**load_preferences(), **values}
         save_preferences(self.saved)
@@ -153,7 +157,7 @@ class BridgeTests(Tree):
         self.assertEqual(host.scans, [([self.root / 'handheld' / 'gb'], 'gb')])
         host.op_rom_library_set(folders={'gb': ''})
         self.assertEqual(load_preferences()['rom_folder_names'], {})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, '« ../out » n’est pas un nom de dossier'):
             host.op_rom_library_set(folders={'gb': '../out'})
         with self.assertRaises(ValueError):
             host.op_rom_library_set(model='launchbox')

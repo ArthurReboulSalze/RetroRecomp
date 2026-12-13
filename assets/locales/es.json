@@ -624,6 +624,7 @@
     "firmware_search_progress": "Buscando… {files} archivos examinados.",
     "firmware_search_note": "Marca las rutas que quieras usar. Una ruta ya configurada se queda como está salvo que la marques. Tus archivos no se copian, ni se mueven, ni se modifican.",
     "firmware_search_same": "Ya configurado con este archivo.",
+    "rom_folder_bad_name": "«{name}» no es un nombre de carpeta dentro de tu carpeta de ROM.",
     "firmware_search_folder": "Una carpeta entera: el conversor toma de ella la imagen que necesita cada juego.",
     "firmware_search_already": "Ya configurado: {path}",
     "firmware_search_several": "{count} candidatos: elige el correcto antes de marcar.",

@@ -37,7 +37,7 @@ class RomFolderServices:
                 if name:
                     names[system] = name
                 elif str(raw or '').strip():
-                    raise ValueError(f'not a folder name inside the ROM folder: {raw}')
+                    raise ValueError(self.tr('rom_folder_bad_name', name=str(raw).strip()))
                 else:
                     names.pop(system, None)
             changes['rom_folder_names'] = names

@@ -421,6 +421,7 @@ STRINGS = {
     'firmware_search_note': ('Tick the paths to use. A path already set stays as it is unless you tick it. Your files are not copied, moved or changed.', 'Coche les chemins à utiliser. Un chemin déjà réglé reste tel quel sauf si tu le coches. Tes fichiers ne sont ni copiés, ni déplacés, ni modifiés.'),
     'firmware_search_same': ('Already set to this file.', 'Déjà réglé sur ce fichier.'),
     'firmware_search_folder': ('A whole folder: the converter takes the image each game needs from it.', "Un dossier entier : le convertisseur y prend l'image qu'il faut à chaque jeu."),
+    'rom_folder_bad_name': ('“{name}” is not a folder name inside your ROM folder.', '« {name} » n’est pas un nom de dossier dans ton dossier de ROMs.'),
     'firmware_search_already': ('Already set to: {path}', 'Déjà réglé : {path}'),
     'firmware_search_several': ('{count} candidates: choose the right one before ticking.', '{count} candidats : choisis le bon avant de cocher.'),
     'firmware_search_none': ('No firmware known to the converter was found in this folder.', 'Aucun firmware connu du convertisseur n’a été trouvé dans ce dossier.'),

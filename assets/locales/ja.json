@@ -624,6 +624,7 @@
     "firmware_search_progress": "検索中… {files} 個のファイルを確認しました。",
     "firmware_search_note": "使うパスにチェックを入れてください。設定済みのパスは、チェックしない限りそのままです。ファイルのコピー、移動、変更は行いません。",
     "firmware_search_same": "すでにこのファイルに設定されています。",
+    "rom_folder_bad_name": "「{name}」はROMフォルダー内のフォルダー名ではありません。",
     "firmware_search_folder": "フォルダー全体です。コンバーターがゲームごとに必要なイメージを選びます。",
     "firmware_search_already": "設定済み: {path}",
     "firmware_search_several": "{count} 個のファイルが見つかりました: チェックする前に正しいものを選んでください。",
