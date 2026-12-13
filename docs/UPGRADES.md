@@ -19,6 +19,14 @@ now reads the machines the IPF itself names (its INFO record): a disk set whose 
 row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
 no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
 
+## CPS-1: Forgotten Worlds, Pang! 3 and the CPS Changer (next release)
+
+Three reports of 13 December 2026: the sets excluded for the rotary dial, the serial EEPROM and the CPS Changer now convert, in the
+experimental tier ([CPS1.md](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer)). `native/cps1_machine.*` and `cps1_host.c` move the
+**CPS-1 and CPS-2 game stamps** (they share the board code). The catalogue gained sets, so CPS-1 leaves `LEGACY_GAME_STAMPS`:
+**CPS-1 exports of 1.12 convert again** (CPS-2 and the other machines keep their quick upgrade). Quick states of CPS-1 games are unchanged
+except on the new boards, which had none.
+
 ## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
 
 - **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
@@ -219,7 +227,8 @@ They are host inputs: the host stamps of every machine move, no game or build st
 A game with no cover takes its machine's icon, else Retro-Recomp's cartridge ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
 `retrorecomp/artwork.py` changes and `retrorecomp/machine_icons.py` is new, both host inputs of every machine: the host
 stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
-The preference `machine_icon_always` is in no request.
+The preference `machine_icon_always` is in no request. The table of the icons themselves (`machine_icon_pins.py`: the
+set's commit, one file and SHA-256 a machine) is in no stamp: adding or changing a machine's icon moves nothing.
 
 ## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
 
@@ -245,10 +254,11 @@ Two controllers that did not answer in players' reports of 13 December 2026:
   the pad twice in a frame saw it saturated: directions gone, and the last nibble read as « no controller ». It now also
   resets after about 1.5 ms (24 lines) without a TH change, as the real pad does (`retrorecomp/megadrive_multitap.py`, the
   time is the 68000's own stamp; the rollback snapshot carries it).
-- **A game known only by its 4 Way Play probe (#220).** A homebrew's controller library carries the probe even when the game
-  does not use a multitap; the converter then answered port A as a Team Player too, and a plain read saw Left and Right held.
-  Such a game now gets the 4 Way Play alone (two plain pads until it selects the adapter); a game whose header declares the
-  Team Player keeps both.
+- **A game known only by its 4 Way Play probe (#220, Bonk's Revenge homebrew).** A common homebrew controller library carries the
+  probe even when the game reads its two pads directly; the converter plugged a 4 Way Play, and no key reached the game. A game
+  known only by the probe now starts with two plain pads; the 4 Way Play is plugged when a third or fourth gamepad is connected
+  at the game's start, or in a multiplayer session of three or four players. A game whose header declares the Team Player keeps
+  both adapters as before.
 
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
@@ -9971,4 +9981,11 @@ a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy F
   ([AMSTRAD_CPC.md](AMSTRAD_CPC.md)). The picture window is blanked each frame, which fixes « F9 continuation differs from
   its saved timeline » on games whose screen does not cover the whole window (Feud, The Living Daylights, Bonanza Bros).
 - **What moves:** the Amstrad CPC's game stamp (the Gate Array is game code): a CPC export reconverts once.
+
+## Line of Fire: the guns are set on a first start (next release)
+
+- **What changes:** the window plays Line of Fire's own gun adjustment unseen on a first start; before, the game stayed on « GUN ADJUSTMENT ». No arcade game now keeps the
+  memory, a state or the last session of an adjustment that was interrupted.
+- **What moves:** the X Board's Line of Fire sets carry the rows (their game stamp); the host change reaches every game on the shared arcade player. No published X Board export
+  exists. A Line of Fire built from a development branch and already started has a memory without limits: delete its file under `datas/saves` once.
 

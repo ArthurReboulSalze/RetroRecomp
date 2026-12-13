@@ -26,7 +26,7 @@ extern "C" {
 
 enum { CPS1_IN0, CPS1_IN1, CPS1_IN2, CPS1_IN3, CPS1_DSWA, CPS1_DSWB, CPS1_DSWC, CPS1_PORTS };
 /* The CPS-2 games with a turning control: Eco Fighters' spinners (12-bit counters) and Puzz Loop 2's paddles (8-bit). */
-enum { CPS1_DIAL_NONE, CPS1_DIAL_SPINNER, CPS1_DIAL_PADDLE };
+enum { CPS1_DIAL_NONE, CPS1_DIAL_SPINNER, CPS1_DIAL_PADDLE, CPS1_DIAL_UPD4701 };
 
 typedef struct cps1_range { int type, start, end, bank; } cps1_range;
 
@@ -44,8 +44,10 @@ typedef struct cps1_board {
     int qsound;               /* 1: the QSound board (CPS-1.5), see cps1_machine.c; also set on the CPS-2 board, which has the same sound side */
     int cps2;                 /* 1: the CPS-2 board (encrypted 68000 opcodes, object chip, 16-bit EEPROM), see cps1_machine.c */
     uint32_t z80_clock;       /* sound CPU clock: CPS1_YM_CLOCK, or 8 MHz on the QSound board */
-    int dial;                 /* CPS-2: CPS1_DIAL_SPINNER or CPS1_DIAL_PADDLE (cps1_cps2_board.inc), 0 on every other board */
+    int dial;                 /* CPS-2: CPS1_DIAL_SPINNER or CPS1_DIAL_PADDLE (cps1_cps2_board.inc); Forgotten Worlds: CPS1_DIAL_UPD4701,
+                               * two 12-bit counters read through a uPD4701 (MAME's forgottn); 0 on every other board */
     int no_digital_volume;    /* CPS-2 single board: the volume register answers as a board without the slider */
+    int serial_eeprom;        /* Pang! 3: a 93C46 (16-bit words) at 0x80017a, on a board without QSound */
     uint16_t port_default[CPS1_PORTS];
     uint8_t port_present[CPS1_PORTS];
 } cps1_board;

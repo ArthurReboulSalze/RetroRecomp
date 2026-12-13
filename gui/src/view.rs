@@ -1169,7 +1169,7 @@ mod tests {
         let mut u = ui();
         u.player.available = true;
         u.player.signed = true;
-        u.player.name = if long { "A player whose pseudonym is rather long".into() } else { "Arthur".into() };
+        u.player.name = if long { "A player whose name is very long".into() } else { "Arthur".into() };
         u.player.title = Json::parse(r#"{"id":"t","name":{"en":"Interpreter engineer of the very long title"}}"#).unwrap();
         u.player.total = 204_100;
         u.player.rank = Some(7);
@@ -1211,8 +1211,8 @@ mod tests {
     }
 
     #[test]
-    fn the_account_corner_holds_the_small_values_left_of_the_name_and_a_portrait_as_high_as_the_header() {
-        // Arthur, 13 Dec 2026: the numbers leave the lines under the name for small values at its left, and the portrait grows
+    fn the_account_corner_is_one_group_the_name_large_against_the_portrait_and_the_small_values_left_of_it() {
+        // Arthur, 13 Dec 2026: the portrait with air around it, the name the first thing read, the values small at its left
         let mut text = text();
         for (long, framed, scale, size) in [(false, false, 1.0, (1100, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
                                             (false, true, 2.0, (2200, 1600))] {
@@ -1226,18 +1226,29 @@ mod tests {
             let title = corner.title.as_ref().expect("a title").1;
             assert_eq!(corner.numbers.len(), 4, "points, rank, coins and what waits at {size:?}");
             let side = if framed { crate::looks::frame_side(0.65, corner.portrait.w).unwrap() } else { corner.portrait.w };
-            assert!(side <= l.header.h && side * 10 >= l.header.h * 8, "the portrait fills the header: {side} of {}", l.header.h);
+            assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
+            assert!(corner.name.right() == title.right(), "the name and the title end together");
+            let badge = corner.badge.expect("a badge");
+            let gap = corner.name.x - badge.right();
+            assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
+            assert!(corner.pin.expect("a pin").right() < title.x, "the pin keeps the title's line");
             assert!(title.y >= corner.name.bottom() && corner.notes.iter().all(|(_, rect)| rect.y >= title.bottom()), "no line over another");
-            for pair in corner.numbers.windows(2) {
-                assert!(pair[0].2.right() < pair[1].2.x && pair[0].2.y == pair[1].2.y, "the values stand side by side");
-            }
+            let cells: Vec<(crate::gfx::Rect, crate::gfx::Rect)> = corner.numbers.iter().map(|(_, _, value, word)| (*value, *word)).collect();
+            assert!(cells[0].0.y == cells[1].0.y && cells[2].0.y == cells[3].0.y && cells[2].0.y >= cells[0].0.bottom(), "two by two");
+            assert!(cells[0].0.x == cells[2].0.x && cells[0].1.x == cells[2].1.x && cells[1].1.x == cells[3].1.x && cells[0].1.right() < cells[1].0.x, "in aligned columns");
             let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).collect::<Vec<_>>();
             let first = corner.numbers[0].2.x;
-            assert!(lines.iter().all(|rect| rect.x > corner.numbers[3].2.right()), "and left of the name");
+            assert!(lines.iter().chain([&badge]).all(|rect| rect.x > cells[1].1.right()), "and left of the name");
             assert!(first >= l.wordmark_right, "nothing over the wordmark at {size:?}");
             let ring = (side - corner.portrait.w) / 2;
             assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y));
             assert!(corner.portrait.right() + ring <= corner.board.x, "the frame stays off the buttons");
+            let mut bare = signed_corner(long);
+            bare.player.looks.badges.clear();
+            bare.player.frame = u.player.frame.take();
+            let without = layout(&bare, &mut text, Scale(scale), size).corner;
+            u.player.frame = bare.player.frame.take();
+            assert!(without.badge.is_none() && without.name.right() == corner.name.right(), "without a badge the name keeps its place");
             assert_eq!(hit(&u, &l, corner.numbers[0].2.centre().0, corner.numbers[0].2.centre().1), Some(Target::PlayerLines));
         }
     }
