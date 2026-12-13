@@ -70,7 +70,7 @@ typedef struct { uint32_t pc; uint16_t word; uint8_t slot; } Sh2Site;
 #define SH2_MODIFY_BYTE(x, addr, keep, toggle, set_flag) do { uint32_t to = (addr), byte; \
     if (CTX->byte_write_opcode == OP_WORD && CTX->byte_write_pc == OP_PC) { to = CTX->byte_write_address; byte = CTX->byte_write_value; } \
     else { if ((set_flag) && to >> 30) STOP(SH2_STEP_ADDRESS_ERROR); SH2_READ((set_flag) ? to | 0x20000000u : to, 1, byte); }        /* TAS.B reads around the cache */ \
-    state->cycles = cyc; const Sh2StepResult w_ = sh2c_write(c, to, 1, ((byte & (keep)) ^ (toggle)) & 0xff); cyc = state->cycles; \
+    state->cycles = cyc; c->locked = (set_flag); const Sh2StepResult w_ = sh2c_write(c, to, 1, ((byte & (keep)) ^ (toggle)) & 0xff); c->locked = 0; cyc = state->cycles; \
     if (w_) { if (w_ == SH2_STEP_WAIT) { CTX->byte_write_opcode = OP_WORD; CTX->byte_write_pc = OP_PC; CTX->byte_write_address = to; CTX->byte_write_value = (uint8_t)byte; } STOP(w_); } \
     CTX->byte_write_opcode = 0; if (set_flag) sh2_op_t(x, (byte & 0xff) == 0); cost += (set_flag) ? 3 : 2; } while (0)
 

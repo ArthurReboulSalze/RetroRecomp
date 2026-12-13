@@ -5,6 +5,7 @@ anchor must be found the expected number of times, else the conversion stops.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from .conversion_common import replace_counted
@@ -144,6 +145,9 @@ def probe(text: str) -> str:
 
 def cmake(text: str, runs: list[str]) -> str:
     sources = ['s32x_board.c', 's32x_md.c', 'sh2_runtime.c', 'sh2_onchip.c', *runs]
+    turns = os.environ.get('RETRO_RECOMP_S32X_TURNS', '')              # a developer's way back to the order by turns (s32x_board.h)
+    if turns.isdigit():
+        text += f'\ntarget_compile_definitions(game PRIVATE RR_S32X_TURNS={int(turns)})\n'
     return text + ('\nfile(GLOB SH2_CORE CONFIGURE_DEPENDS "sh2core/src/*.c")\ntarget_sources(game PRIVATE ' + ' '.join(sources) + ' ${SH2_CORE})\n'
                    'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n')
 
