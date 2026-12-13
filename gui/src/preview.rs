@@ -93,10 +93,10 @@ fn preview() {
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
-             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false)];
+             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false)];
     if language != "en" {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "board"
-                                          | "wall" | "wall-least"
+                                          | "wall" | "wall-least" | "wall-icons"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
@@ -185,9 +185,11 @@ fn preview() {
             let grid = wall.grid;
             let bound = (grid.cover_w, grid.cover_h);
             let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
-            for cover in ui.wall.covers.images.values_mut() {
+            for (key, cover) in ui.wall.covers.images.iter_mut() {
                 let source = cover.grown.clone();
+                let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_app::ICON_SHARE } else { 1.0 };
                 let scaled = |bound: (i32, i32)| {
+                    let bound = ((bound.0 as f32 * share) as i32, (bound.1 as f32 * share) as i32);
                     let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);
                     crate::png::resize(&source, w as usize, h as usize)
                 };
@@ -320,6 +322,24 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         game.favorite = index % 5 == 0;
         ui.games.list.push(game);
     }
+    let machines = [("gb", "Game Boy"), ("snes", "Super Nintendo"), ("md", "Mega Drive"), ("ng", "Neo Geo"), ("psx", "PlayStation"), ("sys18", "System 18"),
+                    ("cdi", "Philips CD-i"), ("amiga", "Commodore Amiga"), ("gba", "Game Boy Advance"), ("unknown", "No icon yet")];
+    if name == "wall-icons" {
+        // one game of several machines, none with a cover; the last one's machine has no icon
+        ui.games.list.truncate(1);
+        ui.wall.covers.clear();
+        for (id, label) in machines {
+            let mut game = ui.games.list[0].clone();
+            (game.key, game.system) = (format!("/export/{id}"), id.to_string());
+            game.title = format!("{label} game");
+            ui.games.list.push(game);
+            if let Some(mut system) = ui.systems.get("sms").cloned() {
+                (system.name, system.label) = (label.into(), label.into());
+                ui.systems.insert(id.into(), system);
+                ui.system_order.push(id.into());
+            }
+        }
+    }
     let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
     let order = ui.system_order.clone();
     let wall = &mut ui.wall;
@@ -329,15 +349,30 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
-    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else { "sms" });
+    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));
     wall.pad = name != "wall";
     wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
-    let picture = std::fs::read(root.join("assets/Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
+    // sample art for the covers: a plain sunset, 0.7 wide for 1 high, as a box is
+    let picture = Some(crate::gfx::Image { width: 280, height: 400, pixels: (0..280 * 400).map(|at: u32| {
+        let (x, y) = ((at % 280) as i32, (at / 280) as i32);
+        if (x - 140).pow(2) + (y - 190).pow(2) < 70 * 70 { 0xffff_d060 } else if y > 250 { 0xff1c_2a4a } else { 0xff40_2060 + ((y as u32 / 2) << 16) }
+    }).collect() });
+    // RETRO_RECOMP_PREVIEW_ICONS: a folder of machine icons, « <id>.png »; the cartridge for the others
+    let icons = std::env::var("RETRO_RECOMP_PREVIEW_ICONS").unwrap_or_default();
+    for system in machines.iter().map(|(id, _)| *id).chain(["sms", "nes"]) {
+        let file = std::fs::read(std::path::Path::new(&icons).join(format!("{system}.png")))
+            .or_else(|_| std::fs::read(root.join("assets").join(crate::wall_app::CARTRIDGE)));
+        if let Some(image) = file.ok().and_then(|file| crate::png::decode(&file)) {
+            let key = crate::wall::icon_key(system);
+            wall.covers.paths.insert(key.clone(), Some(String::new()));
+            wall.covers.keep(key, Cover { normal: image.clone(), grown: image, bound: (-1, -1) });
+        }
+    }
     for (position, &at) in wall.games.iter().enumerate() {
         let key = ui.games.list[at].key.clone();
-        if position % 3 == 2 {
+        if position % 3 == 2 || name == "wall-icons" {
             wall.covers.paths.insert(key, None);
         } else if let Some(picture) = &picture {
             wall.covers.paths.insert(key.clone(), Some(String::new()));
@@ -364,7 +399,6 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
 }
 
-/// A signed-in player with a band, a sparkling name, a badge and a pin.
 /// The ROM folders sheet's state, without a folder model or with one. RETRO_RECOMP_PREVIEW_ROMS: two answers of the converter's
 /// `rom_library` to show instead, in a JSON list.
 fn rom_folders(modelled: bool) -> Json {
@@ -381,6 +415,7 @@ fn rom_folders(modelled: bool) -> Json {
         if modelled { "batocera" } else { "" }, machines.join(","))).unwrap()
 }
 
+/// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
         "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche"},"rank":12,"total":48210,"pending":3,"coins":1250,

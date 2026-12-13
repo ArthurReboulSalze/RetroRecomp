@@ -652,7 +652,10 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
         None => {
             let rect = Rect::new(x, y, width, height);
             if matches!(wall.covers.paths.get(&game.key), Some(None)) {
-                placeholder(ui, z, p, game, rect, focus);
+                match wall.covers.images.get(&crate::wall::icon_key(&game.system)) {
+                    Some(icon) => stand_in(ui, z, p, game, if focus { &icon.grown } else { &icon.normal }, rect, focus, grid.title_lines > 0),
+                    None => placeholder(ui, z, p, game, rect, focus),
+                }
             } else {
                 p.c.fill(rect, pal.subtle_border);
                 p.c.fill(rect.inset(1, 1), pal.field);
@@ -692,7 +695,31 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     }
 }
 
-/// A game without a cover: its console, its title and « + Add a cover ».
+/// A game without a cover: its machine's icon (the cartridge for a machine without one), with the machine's name above and
+/// « + Add a cover » under it where the slot leaves room; the title where no line under the slot says it.
+fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: &crate::gfx::Image, rect: Rect, focus: bool, titled: bool) {
+    let pal = p.pal;
+    p.c.fill(rect, pal.subtle_border);
+    p.c.fill(rect.inset(1, 1), pal.panel);
+    let (w, h) = (icon.width as i32, icon.height as i32); // made for the slot already (the decoder's share of it)
+    p.c.image(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
+    let small = z.ui(8.0);
+    let line = p.text.line_height(small);
+    let inner = rect.w - z.px(16.0);
+    if (rect.h - h) / 2 < line + z.px(12.0) {
+        return;
+    }
+    let system = ui.systems.get(&game.system).map_or(String::new(), |system| system.label.to_uppercase());
+    let top = if titled { system } else { game.title.clone() };
+    let add = format!("+ {}", ui.tr("front_end_add_cover"));
+    for (words, y, ink) in [(top, rect.y + z.px(8.0), pal.gold), (add, rect.bottom() - z.px(8.0) - line, if focus { pal.gold_hover } else { pal.muted })] {
+        let words = p.text.elide(&words, inner, small);
+        let width = p.text.width(&words, small);
+        p.text.draw(p.c, &words, rect.x + (rect.w - width) / 2, y, small, ink);
+    }
+}
+
+/// The same before its machine's icon is there: its console, its title and « + Add a cover ».
 fn placeholder(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, rect: Rect, focus: bool) {
     let pal = p.pal;
     p.c.fill(rect, pal.subtle_border);

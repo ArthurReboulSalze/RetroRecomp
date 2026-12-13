@@ -240,7 +240,7 @@ MEDIAS/RetroRecomp_learning_cycle.png
 MEDIAS/TAG_SHOOTING.png assets/tag-shooting.png
 profiles/example.sms.toml
 assets/Retro-Recomp-banner.png assets/Retro-Recomp.ico
-assets/Retro-Recomp-consoles.png
+assets/Retro-Recomp-consoles.png assets/Retro-Recomp-cartridge.png
 assets/Retro-Recomp-icon-16.png assets/Retro-Recomp-icon-20.png
 assets/Retro-Recomp-icon-24.png assets/Retro-Recomp-icon-32.png
 assets/Retro-Recomp-icon-40.png assets/Retro-Recomp-icon-48.png
