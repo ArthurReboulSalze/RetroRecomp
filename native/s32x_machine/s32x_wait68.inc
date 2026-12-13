@@ -170,11 +170,12 @@ static void w68_head(void)
 }
 static bool w68_runs_again(void) { return w68.returning; }
 /* A bus cycle or internal clocks of the turn run again: true when it is passed already. */
-static bool w68_again(unsigned clocks)
+static bool w68_again(unsigned kind, unsigned clocks)
 {
     if (!w68.returning) return false;
-    if (!w68.replay) { if (w68.how == W68_BUS) w68_arrived(); return false; }
-    if (w68.op[w68.at - w68.replay--].kind == W68_BUS) rr_md_cpu_transaction = g_audio_cycle_counter;
+    if (!w68.replay) { if (kind == W68_BUS || w68.how != W68_IDLE) w68_arrived(); return false; }
+    --w68.replay;
+    if (kind == W68_BUS) rr_md_cpu_transaction = g_audio_cycle_counter;
     g_audio_cycle_counter += clocks; g_cycle_accumulator += clocks; rr_cpu_bus_cycles += clocks;
     return true;
 }
@@ -196,6 +197,7 @@ static unsigned w68_rest_of(unsigned clocks)
 static bool w68_end(void)
 {
     if (!w68.returning) return false;
+    if (!w68.replay) { w68_arrived(); return false; }                  /* not where it stood: it cannot be, the turn is the same */
     if (!--w68.replay && w68.how == W68_END) w68_arrived();
     return true;
 }

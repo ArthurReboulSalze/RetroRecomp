@@ -73,9 +73,9 @@ def glue(text: str) -> str:
         ('        check_cycle_budget();\n        /* NOTE: legacy function-AOT', '        if (!w68_end()) check_cycle_budget();\n        /* NOTE: legacy function-AOT'),
         ('    /* A sound-CPU checkpoint can run this same scheduler call directly.\n', '    if (w68_chunk()) { s_interleave_active = 0; return; }\n    /* A sound-CPU checkpoint can run this same scheduler call directly.\n'),
         ('static unsigned rr_cpu_bus_cycles;\n', 'static unsigned rr_cpu_bus_cycles;\nstatic int rr_cpu_bus_locked;\n#include "s32x_wait68.inc"\n'),
-        ('    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    while(gvdp_dma_blocks_cpu', '    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    if (w68_again(4)) return;\n    while(gvdp_dma_blocks_cpu'),
+        ('    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    while(gvdp_dma_blocks_cpu', '    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    if (w68_again(W68_BUS, 4)) return;\n    while(gvdp_dma_blocks_cpu'),
         ('    g_audio_cycle_counter+=4;g_cycle_accumulator+=4;rr_cpu_bus_cycles+=4;\n', '    g_audio_cycle_counter+=4;g_cycle_accumulator+=4;rr_cpu_bus_cycles+=4;\n    w68_note(W68_BUS, 4);\n'),
-        ('    if(!rr_md_prefetch_active())return;\n    while(clocks) {\n', '    if(!rr_md_prefetch_active() || !clocks)return;\n    if (w68_again(clocks)) return;\n    w68_note(W68_IDLE, clocks);\n    clocks = w68_rest_of(clocks);\n    while(clocks) {\n'),
+        ('    if(!rr_md_prefetch_active())return;\n    while(clocks) {\n', '    if(!rr_md_prefetch_active() || !clocks)return;\n    if (w68_again(W68_IDLE, clocks)) return;\n    w68_note(W68_IDLE, clocks);\n    clocks = w68_rest_of(clocks);\n    while(clocks) {\n'),
         ('    return cycles>paid?cycles-paid:0;\n', '    w68_note(W68_END, cycles>paid?cycles-paid:0);\n    return cycles>paid?cycles-paid:0;\n'),
         ('void rr_md_cpu_iack(unsigned level) {\n', 'void rr_md_cpu_iack(unsigned level) {\n    rr_s32x_main_busy();\n'),
     ):

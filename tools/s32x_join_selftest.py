@@ -281,7 +281,10 @@ def main() -> int:
             for index, defect in enumerate(DEFECTS):
                 place = folder / f'defect{index}'
                 place.mkdir(exist_ok=True)
-                wrong = check(arguments.engine, arguments.compiler, arguments.sdl, place, defect)
+                try:
+                    wrong = check(arguments.engine, arguments.compiler, arguments.sdl, place, defect)
+                except ProbeStopped as stop:                            # a run that stops is seen as well
+                    wrong = [str(stop)]
                 print(f'  {defect[0]}: {len(wrong)} wrong; first: {wrong[0] if wrong else None}', flush=True)
                 missed += [] if wrong else [defect[0]]
             print(f'{len(DEFECTS) - len(missed)} of {len(DEFECTS)} defects seen' + (f'; NOT SEEN: {missed}' if missed else ''))
