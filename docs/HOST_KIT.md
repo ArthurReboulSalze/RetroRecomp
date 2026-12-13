@@ -1716,12 +1716,14 @@ X68000 too, without asking again**.
   The machine's picture is read, never written, so what its gun sees, the states, the replays, the rewind and every digest stay what they were; nothing
   of it enters a match (each PC chooses). **Shot flash: Hidden** (the default) **/ Shown**, a row of the gun page, this PC's (`[LightGun] hide_flash`, base-only, D36).
   * **What the games draw** (measured frame by frame with scripted shots, 13 December 2026). Operation Wolf, Gangster Town, Safari Hunt (Master System),
-    Lethal Enforcers (Mega Drive): one white frame, two to four frames after the trigger. Space Gun, Assault City, Rescue Mission (Master System): one or two
-    frames of light grey (170 of 255), Space Gun again every four frames while the trigger is held. Maximum Force (PlayStation, 30 pictures a second): two white
-    frames. Duck Hunt, Hogan's Alley, Gumshoe (NES): black, then black with a white box per target, then one frame of the background's one colour, then a
-    picture not yet whole, and Duck Hunt starts at the trigger's **release**. The Menacer's six games, the Super Scope's games, Alien3 and Jurassic Park: no flash.
+    Lethal Enforcers (Mega Drive): one white frame a few frames after the trigger. Space Gun, Assault City, Rescue Mission (Master System): one or two
+    frames of light grey (170 of 255), Space Gun again every four frames while the trigger is held. Maximum Force (PlayStation, 30 pictures a second): two
+    white frames. Duck Hunt, Hogan's Alley, Gumshoe (NES): black, then black with a white box per target, then one frame of the background's one colour, then
+    a picture not yet whole, and Duck Hunt starts at the trigger's **release**. The Menacer's Pest Control: no flash; Arthur saw none on the Super Nintendo, Alien3
+    and Jurassic Park either.
   * **When a picture is not shown.** All of: near a shot (from a trigger pressed until 12 frames after it is let go); nearly all light grey or white (60 % of it, 95 % with the
-    black), or nearly all black but for white boxes (90 %), or the two frames that end a black one; and within 8 frames of the last normal picture.
+    black), or nearly all black but for white boxes (90 %), or the two frames that end a black one; not the kind the scene already was when the shot started
+    (Assault City's results are white words on black); and within 8 frames of the last normal picture.
   * **What stays visible.** A white or black picture away from a shot (an explosion, a cut): untouched. One that starts near a shot and lasts: shown from its ninth
     frame, an eighth of a second late. A coloured flash (Lethal Enforcers' orange « you are hit »): untouched. A short white flash of the game's own within
     12 frames of a shot is hidden with the gun's: accepted, and the row shows it again.
@@ -1730,7 +1732,10 @@ X68000 too, without asking again**.
     reads the light of a tube needs the flash: the row's help says « For a real gun on a CRT » on Shown.
   * **Elsewhere:** Sinden's players use a ReShade filter of the same idea (« Flash Guard », a picture held for a set number of frames, set game by game), and Saturn
     players patch the games (Area 51, Maximum Force) one by one. Here the machine's own trigger opens the window, so no setting is needed per game.
-  * **Proof:** `tools/hostkit_guns_selftest.py`, case `flash` (the presented pixel of each frame against the machine's); the panel above, shown and hidden.
+  * **Proof:** `tools/hostkit_guns_selftest.py`, case `flash` (the presented pixel of each frame against the machine's). Operation Wolf, Duck Hunt, Lethal Enforcers and
+    Maximum Force, the same shots with the row on Shown then Hidden: every flash frame gone, every other presented frame the same to the byte, the last one
+    included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
+    the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
