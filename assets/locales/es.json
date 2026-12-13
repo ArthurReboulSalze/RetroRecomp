@@ -422,6 +422,8 @@
     "invalid": "ROM no válida",
     "unrecognized": "Consola desconocida · omitida",
     "amiga_several_games": "Varios juegos · no convertido",
+    "pce_supergrafx": "SuperGrafx · no compatible",
+    "pce_supergrafx_why": "es un juego de SuperGrafx: la SuperGrafx aún no es compatible, solo las tarjetas de PC Engine y TurboGrafx-16.",
     "skipped": "Otra consola · omitida",
     "created": "Listo",
     "existing": "Ya generado",

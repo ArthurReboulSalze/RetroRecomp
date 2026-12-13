@@ -422,6 +422,8 @@
     "invalid": "ROM non valida",
     "unrecognized": "Console sconosciuta · ignorata",
     "amiga_several_games": "Più giochi · non convertito",
+    "pce_supergrafx": "SuperGrafx · non supportato",
+    "pce_supergrafx_why": "è un gioco SuperGrafx: il SuperGrafx non è ancora supportato, solo le schede PC Engine e TurboGrafx-16.",
     "skipped": "Console diversa · ignorata",
     "created": "Pronto",
     "existing": "Già generato",

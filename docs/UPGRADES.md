@@ -12,6 +12,18 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
+
+- **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
+  last one. Our drive stopped the run (« invalid BCD CD directory track », « CD audio track is outside attached TOC »). It now answers
+  as Mednafen's drive does (engine patch 14). An export that already works is unchanged.
+- **A HuCard that stopped on « Observation profiles require complete lossless inputs »** (Youkai Douchuuki) converts: a few
+  instructions ran from memory the capture cannot read and the history tool refused the whole capture. They stay interpreted and
+  counted.
+- **The five SuperGrafx-only games** (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are refused when
+  added, with the reason, instead of failing after a conversion with « no picture was produced ».
+- **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
+
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only

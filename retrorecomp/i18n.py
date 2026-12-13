@@ -1107,6 +1107,8 @@ STRINGS = {
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
+    'pce_supergrafx_why': ('is a SuperGrafx game: the SuperGrafx is not supported yet, only PC Engine and TurboGrafx-16 cards are.',
+        "est un jeu SuperGrafx : la SuperGrafx n'est pas encore prise en charge, seules les cartes PC Engine et TurboGrafx-16 le sont."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
         "ScummVM n'a pas pu être compilé sur cet ordinateur : rien n'a été converti. Réessaie ; les détails sont dans {log}"),
     'step_timed_out': ("A conversion step was stopped at its time limit ({limit}): {step}. The computer may be slow or busy (an antivirus scanning the build folder, another heavy program). Try again; if it stops again, send this message with the conversion log.",
@@ -1409,6 +1411,7 @@ STRINGS = {
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown console · skipped', 'Console inconnue · ignorée'),
     'amiga_several_games': ('Several games · not converted', 'Plusieurs jeux · non converti'),
+    'pce_supergrafx': ('SuperGrafx · not supported', 'SuperGrafx · non pris en charge'),
     'skipped': ('Different console · skipped', 'Autre console · ignorée'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),
@@ -1789,7 +1792,7 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line

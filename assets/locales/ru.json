@@ -422,6 +422,8 @@
     "invalid": "Некорректная ROM",
     "unrecognized": "Неизвестная консоль · пропущено",
     "amiga_several_games": "Несколько игр · не конвертировано",
+    "pce_supergrafx": "SuperGrafx · не поддерживается",
+    "pce_supergrafx_why": "— игра для SuperGrafx: SuperGrafx пока не поддерживается, только карты PC Engine и TurboGrafx-16.",
     "skipped": "Другая консоль · пропущено",
     "created": "Готово",
     "existing": "Уже создано",

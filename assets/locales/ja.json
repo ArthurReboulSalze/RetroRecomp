@@ -422,6 +422,8 @@
     "invalid": "無効なROM",
     "unrecognized": "不明な機種 · スキップ",
     "amiga_several_games": "複数のゲーム · 未変換",
+    "pce_supergrafx": "SuperGrafx · 未対応",
+    "pce_supergrafx_why": "は SuperGrafx のゲームです。SuperGrafx はまだ対応していません。対応するのは PC Engine と TurboGrafx-16 のカードだけです。",
     "skipped": "別の機種 · スキップ",
     "created": "準備完了",
     "existing": "生成済み",

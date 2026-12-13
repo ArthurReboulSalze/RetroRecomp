@@ -13,23 +13,46 @@ nothing. This reader is where Retro-Recomp chooses them, with three written rule
   cards of the maintainer's library are linear, and they start with SEI).
 * **Board.** 8 KiB to 1 MiB decoded is the standard map (`base`); exactly 2.5 MiB is the Street Fighter II
   mapper (`sf2`). The Populous RAM board, the SuperGrafx and CD images are not recognised: a size decides
-  nothing else, and no title or checksum list is consulted.
+  nothing else, and no title or checksum list is consulted, except the five SuperGrafx games, which are refused (`supergrafx_only`).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+import zlib
 
 BANK = 0x2000
 HEADER = 512
 MAX_BASE_BYTES = 1024 * 1024
 SF2_BYTES = 2621440
 MAX_FILE_BYTES = SF2_BYTES + HEADER
+# The five games made for the SuperGrafx alone (players' reports of 13 December 2026: on the PC Engine their picture never
+# appears). The SuperGrafx is not emulated, so they are refused before a conversion. A card names no machine: the list is every
+# dump of them that Geargrafx's game database knows (CRC32 of the ROM without copier header), and the SHA-256 of the files the
+# reports came from. A card that also runs on the PC Engine (Darius Plus, Darius Alpha) is not listed.
+SUPERGRAFX_CRC32 = frozenset((
+    0x3B13AF61, 0x6D97373E, 0x130A2E77,                                                          # Battle Ace
+    0xB486A8ED, 0x3334202A, 0xB9F758E4, 0xB5BEE732, 0x0E81080A, 0x7E4D6CAF, 0xD6722C04,          # Daimakaimura
+    0x1F041166, 0x6B0C982E,                                                                      # Madou King Granzort
+    0x8C4588E2, 0xCD854B38,                                                                      # 1941 - Counter Attack
+    0x4C2126B0, 0xFF30DC62, 0x33A92136,                                                          # Aldynes
+))
+SUPERGRAFX_SHA256 = frozenset((
+    '41e06beeacfd05c837c9bb76da73c28d14dc2f66250a245b6931712f36c4e457', '482fff401f8a0f4248af16224c31bc166a583b491413559a89c425165420a9dd',
+    '9b57cdf0d0b110f4128b863419d5be99a3708bfb11cfbe1696f25449b991026d', '5006f2da9cb645312a0c589044df50d3f97106d2d2291bf9883dacf98960c2fe',
+    '5f3b430e34c79218a9f89a403a286037b2fb172b528373df5ba70aedbecd36d7',
+))
+SUPERGRAFX_SENTENCE = 'is a SuperGrafx game: the SuperGrafx is not supported yet, only PC Engine and TurboGrafx-16 cards are.'
 _REVERSED = bytes(int(f'{value:08b}'[::-1], 2) for value in range(256))
 # The first instruction of the reset code: SEI ($78), NOP ($EA) or CSH ($D4) starts 282 of the 286 HuCards of the
 # maintainer's library (176, 94 and 12); only a tie between the two bit orders is decided by it.
 _RESET_OPCODES = frozenset((0x78, 0xEA, 0xD4))
+
+
+def supergrafx_only(card: 'HuCard') -> bool:
+    """Is this one of the five games that only the SuperGrafx runs?"""
+    return bool({card.sha256, card.decoded_sha256} & SUPERGRAFX_SHA256) or zlib.crc32(card.data) in SUPERGRAFX_CRC32
 
 
 class PcEngineRomError(ValueError):
