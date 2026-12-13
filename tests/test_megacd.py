@@ -180,16 +180,18 @@ class BiosTests(Discs):
 
 
 class ProfileTests(Discs):
-    def test_the_profile_is_developer_only_and_claims_discs_by_content(self):
+    def test_the_profile_is_offered_and_claims_discs_by_content(self):
         profile = get_profile('megacd')
-        self.assertTrue(profile.developer_only and not profile.available())
-        self.assertNotIn(profile, PROFILES)
-        self.assertIn(profile, ALL_PROFILES)
+        self.assertTrue(profile.status == 'supported' and not profile.developer_only and profile.available())
+        self.assertIn(profile, PROFILES)
         self.assertIn(profile, registry.path_stage())
         disc = self.disc('Game')
-        self.assertIsNone(profile.identify_path(disc, '.cue', None))               # nothing is announced to a player
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-            profile.identify_path(disc, '.cue', 'megacd')
+        self.assertIs(profile.identify_path(disc, '.cue', None), profile)
+        self.assertIs(profile.identify_path(disc, '.cue', 'megacd'), profile)
+        with mock.patch('retrorecomp.megacd_conversion.converter_available', return_value=False):
+            self.assertIsNone(profile.identify_path(disc, '.cue', None))           # an installation without its files announces nothing
+            with self.assertRaisesRegex(UnsupportedConsoleError, 'does not carry'):
+                profile.identify_path(disc, '.cue', 'megacd')
         with self.assertRaises(UnsupportedConsoleError) as refused:
             profile_for_path(self.disc('Nobody', system=b'PLAYSTATIO'))
         self.assertNotIn('Mega-CD', str(refused.exception))
@@ -248,6 +250,19 @@ class ProfileTests(Discs):
 
 
 class PinTests(unittest.TestCase):
+    def test_a_reviewed_disc_gets_its_route_after_the_walks_above_quick(self):
+        for identity, (frames, presses) in megacd_routes.REVIEWED.items():
+            self.assertEqual(len(identity), 64)
+            routes = megacd_routes.routes(identity, 'extended')
+            self.assertEqual([name for name, _, _ in routes], ['attract', 'play', 'long-1', 'reviewed'])
+            self.assertEqual(routes[-1][1], frames)
+            at = [int(line.split()[0]) for line in routes[-1][2].splitlines()]
+            self.assertEqual(at, sorted(at))
+            self.assertLess(at[-1], frames)
+            self.assertEqual([name for name, _, _ in megacd_routes.routes(identity, 'quick')], ['play'])
+            standard = [name for name, _, _ in megacd_routes.routes(identity, 'standard')]
+            self.assertEqual('reviewed' in standard, frames <= megacd_routes.LONG_FRAMES)
+
     def test_the_pins_are_full_revisions_and_declared_with_the_machine(self):
         for revision in (megacd_engine.SEGACD_REV, megacd_engine.GENESIS_REV, megacd_engine.M68K_REV):
             self.assertRegex(revision, r'^[0-9a-f]{40}$')

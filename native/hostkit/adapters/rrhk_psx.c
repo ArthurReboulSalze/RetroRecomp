@@ -36,7 +36,7 @@ int rr_psx_host_card_commit(void);
 void rr_psx_host_effects(int allowed);
 uint64_t rr_psx_host_digest(void);
 RrPsxSession *rr_psx_host_session(void);
-void rr_psx_host_gun(int port, int x, int y, unsigned buttons);
+void rr_psx_host_gun(int port, int x, int y, unsigned buttons);   /* 0 to RR_PSX_GUN_SPAN - 1 across the shown picture */
 int rr_psx_host_gun_plugged(void);
 void rr_psx_host_plug_gun(int gun);
 void rr_psx_host_keep_gun(int gun);
@@ -155,11 +155,14 @@ static int chosen[GFX_COUNT];   /* each row's value, given again to a session op
  *   "renderer" (card or cpu), sent only when the host's PGXP is On: with PGXP the renderer changes the run (Ape Escape, 3,300
  *   frames: the card's run differs from the CPU's from frame 2,429 on, the card's own resolution and multisampling do not); with
  *   PGXP Off it does not (the eight discs' gate of 16 November 2026). A seat takes the host's renderer before frame 0; a seat
- *   that cannot draw with a card refuses "renderer=card", so the match is refused with that reason.
+ *   that cannot draw with a card refuses "renderer=card", so the match is refused with that reason. A light-gun game sends it always;
+ *   "aspect", "crop" (the rows' index), a light-gun game only: a player's aim is a place in the picture shown, so its shape and its
+ *   crop are part of where the console's gun points. Everywhere else they change only the picture.
  * Not pushed (a host that sends nothing): the export's defaults on every seat (PGXP and its textures On, the CPU at 1x). The
  * renderer and multisampling are not changed in play (both open the core again through a quick state). The player's choices
  * stay saved, unused until the game is played alone. The card's own rows (its resolution, anti-aliasing, filtering), dithering,
  * aspect and crop stay each seat's: they change only the picture. */
+#define GUN_GAME (RR_PSX_GUN1 || RR_PSX_GUN2)
 static bool in_match;
 static int host_value[GFX_COUNT] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};   /* -1: not pushed */
 static int host_cpu_resolution = 0;   /* the row index (0 1x, 1 2x, 2 4x) the host's CPU draws at */
@@ -170,7 +173,9 @@ static int host_renderer = -1;        /* -1 not pushed, 0 the CPU, 1 the card */
 static int wanted_card = -1;          /* the host's renderer row changed in a match: 1 the card, 0 the CPU; -1 the renderer in force */
 static bool card_failed;              /* the card was asked and refused on this PC (no usable Vulkan device): the CPU draws */
 static bool match_host(void) { return in_match && !rrhk_session_guest(); }
-static bool run_row(int option) { return option == GFX_PGXP || option == GFX_PGXP_TEXTURE; }
+static bool run_row(int option) {
+    return option == GFX_PGXP || option == GFX_PGXP_TEXTURE || (GUN_GAME && (option == GFX_ASPECT || option == GFX_CROP));
+}
 /* The value a row has in force: the host's for a row that changes the run during a match, the player's otherwise. */
 static int row_value(int option) {
     if (in_match && run_row(option)) return host_value[option] >= 0 ? host_value[option] : gfx_options[option].def;
@@ -379,9 +384,11 @@ static void feed_gun(void) {
         if (!kinds[port]) continue;
         const RrhkPointer *in = &pointers[port];
         int x = -1, y = -1;
-        if (!in->offscreen && dw > 0 && rh > 0 && in->x >= 0 && in->y >= 0) {
-            x = (int)((int64_t)in->x * visible_width() / dw);
-            y = (int)((int64_t)in->y * visible_height() / rh);
+        /* The place in the shown picture, as a fraction of it: never through the drawn picture's own size (the card's resolution),
+         * which is each seat's in a match and moved the aim of the machine by a part of a pixel. */
+        if (!in->offscreen && dw > 1 && rh > 1 && in->x >= 0 && in->y >= 0 && in->x < dw && in->y < rh) {
+            x = (int)((int64_t)in->x * (RR_PSX_GUN_SPAN - 1) / (dw - 1));
+            y = (int)((int64_t)in->y * (RR_PSX_GUN_SPAN - 1) / (rh - 1));
         }
         const unsigned buttons = (in->fire ? RR_PSX_GUN_TRIGGER : 0u) | (in->aux ? RR_PSX_GUN_A : 0u) |
                                  (in->secondary ? RR_PSX_GUN_B : 0u) | (x < 0 ? RR_PSX_GUN_OFFSCREEN : 0u);
@@ -476,6 +483,12 @@ static bool session_option(const char *key, const char *value) {
     const bool bit = !strcmp(value, "0") || !strcmp(value, "1");
     if (!strcmp(key, "pgxp") && bit) { host_value[GFX_PGXP] = value[0] - '0'; return true; }
     if (!strcmp(key, "pgxp_texture") && bit) { host_value[GFX_PGXP_TEXTURE] = value[0] - '0'; return true; }
+    if (GUN_GAME && (!strcmp(key, "aspect") || !strcmp(key, "crop"))) {
+        const int option = key[0] == 'a' ? GFX_ASPECT : GFX_CROP;
+        if (value[0] < '0' || value[0] >= '0' + gfx_options[option].count || value[1]) return false;
+        host_value[option] = value[0] - '0';
+        return true;
+    }
     if (!strcmp(key, "renderer") && (!strcmp(value, "card") || !strcmp(value, "cpu"))) {
         host_renderer = value[1] == 'a';
         /* Before frame 0: the session opens again on the host's renderer (nothing to carry yet). */
@@ -501,9 +514,11 @@ size_t rr_psx_session_values(char *out, size_t capacity) {
     /* the renderer in force, or the one the host chose in the match (the card only where it was not refused here) */
     const int card = wanted_card >= 0 ? wanted_card && !card_failed : rr_psx_renderer(rr_psx_host_session());
     const int cpu = card ? 1 : 1 << (chosen[GFX_RESOLUTION] > 2 ? 2 : chosen[GFX_RESOLUTION]);
-    const int written = snprintf(out, capacity, "pgxp=%d\npgxp_texture=%d\ncpu_resolution=%d\n%s%s", chosen[GFX_PGXP] ? 1 : 0,
-                                 chosen[GFX_PGXP] && chosen[GFX_PGXP_TEXTURE] ? 1 : 0, cpu,
-                                 !chosen[GFX_PGXP] ? "" : card ? "renderer=card\n" : "renderer=cpu\n",
+    char picture[32] = "";
+    if (GUN_GAME) snprintf(picture, sizeof picture, "aspect=%d\ncrop=%d\n", chosen[GFX_ASPECT], chosen[GFX_CROP]);
+    const int written = snprintf(out, capacity, "pgxp=%d\npgxp_texture=%d\ncpu_resolution=%d\n%s%s%s", chosen[GFX_PGXP] ? 1 : 0,
+                                 chosen[GFX_PGXP] && chosen[GFX_PGXP_TEXTURE] ? 1 : 0, cpu, picture,
+                                 !chosen[GFX_PGXP] && !GUN_GAME ? "" : card ? "renderer=card\n" : "renderer=cpu\n",
                                  !RR_PSX_GUN_CHOICE ? "" : gun_chosen() ? (GUN_PORT ? "port2=gun\n" : "port1=gun\n") :
                                  GUN_PORT ? "port2=pad\n" : "port1=pad\n");
     return written > 0 && (size_t)written < capacity ? (size_t)written : 0;
@@ -538,11 +553,13 @@ static int visible_width(void) { int w = 0; rr_psx_picture(rr_psx_host_session()
 static int visible_height(void) { int h = 0; rr_psx_picture(rr_psx_host_session(), NULL, &h, NULL); return h ? h : 240; }
 /* The shape the picture is shown at: the console's rows (the picture's divided by the internal resolution) and the width the
  * core's display aspect gives them (4:3 on a television; a 480-line picture is two fields of a 4:3 screen). */
-static int raster_height(void) { const int h = visible_height() / scale; return h > 0 ? h : 240; }
+/* While the console shows nothing the card gives a black 64x64 picture, whatever the resolution: a full one is meant. */
+static bool no_display(void) { return visible_width() < 128; }
+static int raster_height(void) { const int h = visible_height() / scale; return h > 0 && !no_display() ? h : 240; }
 static int display_width(void) {
     double aspect = 0;
     rr_psx_picture(rr_psx_host_session(), NULL, NULL, &aspect);
-    if (aspect <= 0) aspect = 4.0 / 3.0;
+    if (aspect <= 0 || no_display()) aspect = 4.0 / 3.0;
     const int h = raster_height();
     return (int)(aspect * (h > 288 ? h / 2 : h) + 0.5) * (h > 288 ? 2 : 1);
 }

@@ -7,6 +7,7 @@ packs. The expected bytes come from the authored dumps, not from the pack.
     python tools/disc_pack_selftest.py
 
 Nothing is written outside .build/disc-pack-selftest and a temporary folder."""
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -112,6 +113,31 @@ def main() -> int:
             packed = disc_pack.write_for_game(discs, small)
             assert {codec for codec, _, _ in packed.blocks} == {disc_pack.STORED, disc_pack.ZSTD, disc_pack.FLAC, disc_pack.DATA}, 'every codec'
             assert packed.version == disc_pack.COMPRESSED and packed.discs == pack.discs, 'this Python does not compress'
+            # A frame of CD audio is the same from every system: an authored block of integers (two saw waves and a generator's noise) against its pinned hash.
+            from retrorecomp.disc_encoder import Encoder
+            seed, block = 1, bytearray()
+            for n in range(8 * 2352 // 4):
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff
+                for value in ((n * 97 % 20000) - 10000 + (seed >> 20), (n * 331 % 14000) - 7000 - (seed >> 21)):
+                    block += (value & 0xffff).to_bytes(2, 'little')
+            with Encoder(1) as encoder:
+                frame = encoder.sound(bytes(block))
+            assert hashlib.sha256(frame).hexdigest() == '54bd6afb7d709e640f4b409e21c8b701a53b667edba296bb4cedcae00397808e', (len(frame), hashlib.sha256(frame).hexdigest())
+            checks += 1
+            # The converter's take-back helper (disc_unpack): the sectors of a game's one disc, track by track, as the dump holds them.
+            from retrorecomp import disc_unpack
+            one = folder / 'one.pack'
+            disc_pack.write_for_game(discs[:1], one)
+            alone = folder / ('seul é' + exe.suffix)
+            disc_pack.attach(exe, one, alone)
+            taken = folder / 'taken'
+            taken.mkdir()
+            disc_unpack.unpack(alone, taken)
+            for number, track in enumerate(discs[0].tracks, 1):
+                unit = 2048 if track.mode == 'MODE1/2048' else 2352
+                held = b''.join(track.source.read(track.offset + sector * track.source.stride, unit) for sector in range(-track.stored_pregap, track.length))
+                assert (taken / f'{number}.bin').read_bytes() == held, ('take-back', number)
+                checks += 1
             disc_pack.attach(exe, small, game)
             for done in (read(small), read('-', game)):
                 assert done.returncode == 0 and done.stdout.splitlines() == lines, 'version 2: ' + done.stdout[-400:]
@@ -144,7 +170,6 @@ def main() -> int:
             assert read(damaged).returncode == 3
             checks += 1
             # A table that is valid for its digest but names sectors outside the pack.
-            import hashlib
             import struct
             table_at = pack.size - struct.unpack('<I', good[-16:-12])[0]
             table = bytearray(good[table_at:pack.size])

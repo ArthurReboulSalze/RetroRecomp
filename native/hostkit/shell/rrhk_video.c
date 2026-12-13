@@ -233,14 +233,65 @@ double rrhk_picture_shape(void) {
     return w > 0 && h > 0 ? (m->widescreen && rrhk.widescreen ? 16.0 / 9.0 : (double)w / h) : 0.0;
 }
 
-/* The picture's place in the output; inside the border of a camera gun when there is one (D41), else the whole output as always. */
-SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
-    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+/* The place the display mode gives the picture in an output of w x h, before the player's own size (D65): inside the border of a
+ * camera gun when there is one (D41). */
+static SDL_Rect mode_rect(int w, int h) {
     const int room = rrhk_border_room(h);
     if (room <= 0 || w <= 4 * room || h <= 4 * room) return placed(w, h);
     SDL_Rect rect = placed(w - 2 * room, h - 2 * room);
     rect.x += room; rect.y += room;
     return rect;
+}
+/* The picture as shown: that place at the player's width and height (D65), about its centre. A picture larger than the output is
+ * clipped by the renderer; the mapping of the pointer and the guns into the picture stays linear over this rectangle. */
+SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Rect rect = mode_rect(w, h);
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
+    if (wide == 100 && tall == 100) return rect;
+    const int fw = (int)(((int64_t)rect.w * wide + 50) / 100), fh = (int)(((int64_t)rect.h * tall + 50) / 100);
+    return (SDL_Rect){rect.x + (rect.w - fw) / 2, rect.y + (rect.h - fh) / 2, fw, fh};
+}
+
+/* D65, « Frame on this screen »: the black borders of the picture the machine shows now. A pixel is lit when a channel is above
+ * FIT_DARK; a row or a column with fewer than two lit pixels is black (a stray dot does not stop the framing). Of each axis the
+ * smaller border is taken off both sides, so nothing lit is cut. The answer is the size, the same for width and height (no
+ * distortion), that makes what is left as large on an output of out_w x out_h as the whole picture was, never past the output:
+ * 100 (nothing to gain) to 150. 0: nothing to frame (a black screen, or what is lit is under half the picture: a title on black). */
+int rrhk_fit_measure(int out_w, int out_h) {
+    enum { FIT_DARK = 16 };
+    const RrhkMachine *m = rrhk.machine;
+    const uint32_t *pixels = m->pixels();
+    const int w = m->visible_width(), h = m->visible_height(), pitch = m->pixel_pitch ? m->pixel_pitch() : m->max_width;
+    if (!pixels || w <= 0 || h <= 0 || out_w <= 0 || out_h <= 0) return 0;
+    uint8_t *columns = (uint8_t *)calloc((size_t)w, 1);
+    if (!columns) return 0;
+    int top = -1, bottom = -1, left = -1, right = -1;
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *row = pixels + (size_t)y * pitch;
+        int lit = 0;
+        for (int x = 0; x < w; ++x) {
+            const uint32_t p = row[x];
+            if (((p >> 16) & 255) <= FIT_DARK && ((p >> 8) & 255) <= FIT_DARK && (p & 255) <= FIT_DARK) continue;
+            ++lit;
+            if (columns[x] < 2) ++columns[x];
+        }
+        if (lit >= 2) { if (top < 0) top = y; bottom = y; }
+    }
+    for (int x = 0; x < w; ++x) if (columns[x] >= 2) { if (left < 0) left = x; right = x; }
+    free(columns);
+    if (top < 0 || left < 0) return 0;
+    const int cw = w - 2 * SDL_min(left, w - 1 - right), ch = h - 2 * SDL_min(top, h - 1 - bottom);
+    if (cw * 2 < w || ch * 2 < h) return 0;
+    const int room = rrhk_border_room(out_h);
+    if (room > 0 && out_w > 4 * room && out_h > 4 * room) { out_w -= 2 * room; out_h -= 2 * room; }
+    const SDL_Rect base = placed(out_w, out_h);
+    if (base.w <= 0 || base.h <= 0) return 0;
+    const double framed = SDL_min(out_w * (double)w / ((double)base.w * cw), out_h * (double)h / ((double)base.h * ch));
+    const double whole = SDL_min(out_w / (double)base.w, out_h / (double)base.h);
+    const int size = (int)(framed / whole * 100.0 + 0.001);
+    return SDL_max(100, SDL_min(RRHK_FIT_MAX, size));
 }
 
 /* Scale2x doubles the store. A picture that grows (pixel_pitch) past half the renderer's largest texture is shown without it,
@@ -322,10 +373,20 @@ static const uint32_t *lcd_response(RrhkRun *run, const uint32_t *pixels, int wi
 }
 
 /* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as presented (reticle, menus, notices and a camera gun's
- * border included: rrhk_main.c calls it just before the present), on the last 16 frames (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
+ * border included: rrhk_main.c calls it just before the present), on the last 16 frames (the last one written wins), or every frame of
+ * RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<first>-<last>, each in <file.bmp>.<frame>.bmp. For the before/after pictures of a change to what
+ * the kit draws over the game; never in play. */
 void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren) {
     const char *path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL;    /* never read in play */
-    if (!path || run->frame + 16 < run->test_frames) return;     /* a fast test run presents one frame in eight */
+    if (!path) return;
+    const char *range = getenv("RETRORECOMP_HOST_TEST_CAPTURE_FRAMES");
+    unsigned long long first = 0, last = 0;
+    char one[1024];
+    if (range && sscanf(range, "%llu-%llu", &first, &last) == 2) {
+        if (run->frame < first || run->frame > last) return;
+        snprintf(one, sizeof one, "%s.%llu.bmp", path, (unsigned long long)run->frame);
+        path = one;
+    } else if (run->frame + 16 < run->test_frames) return;     /* a fast test run presents one frame in eight */
     int w, h;
     if (SDL_GetRendererOutputSize(ren, &w, &h) != 0) return;
     SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -334,6 +395,8 @@ void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren) {
         fprintf(stderr, "[host] test capture %dx%d: %s\n", w, h, path);
     SDL_FreeSurface(shot);
 }
+
+#include "rrhk_flash.inc"     /* D64: the flash of a light gun's shot, not shown */
 
 /* Draw the last picture, with the filter and the reticle, into the back buffer. */
 void rrhk_present_picture(RrhkRun *run) {
@@ -348,6 +411,7 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren);
         return;
     }
+    pixels = flash_shown(run, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width);
     /* D35: the style of the look (the CRT style; the LCD's panel, -1 for its grid), and the real screen's slow response */
     const int style = rrhk_look_style();
     const int keep = rrhk.filter == RR_FILTER_LCD && style >= 0 ? rr_lcd_panel(style)->ghost : 0;
@@ -409,6 +473,7 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_Texture *half = rr_look_reduce(ren, &run->look, run->tex, &source, halvings, &reduced);
         if (half) { look_texture = half; look_source = reduced; }
     }
+    run->look.moving = rrhk_fit_held();        /* D65: the overlays of the picture's size wait a little while the bar's slider moves */
     if (smooth) SDL_RenderCopy(ren, smooth, NULL, &dst);
     else if (look < 0 || !rr_look_draw(ren, &run->look, look_texture, &look_source, &dst, m->raster_height(), look, run->software, style))
         SDL_RenderCopy(ren, run->tex, &source, &dst);

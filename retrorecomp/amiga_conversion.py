@@ -1081,7 +1081,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     more |= observed
                     more_kick |= observed_kick
             if not results['main']['nonblack_frames']:
-                raise ConversionError('Amiga validation did not produce a usable picture.')
+                raise ConversionError('Amiga validation did not produce a usable picture.' +
+                                      (' Some installs need a faster processor: try it as an Amiga 1200 game.' if model is A500 else ''))
             interpreted = sum(result['interpreted'] for result in results.values())
             if not interpreted or not ((exact_pairs(more - samples, model.isa) - received_ram) or (more_kick - kick_observed)):
                 break
@@ -1230,7 +1231,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                                                    'generator': 'computer_routes.long_events'} for name, frames_, events in routes if name.startswith('long-')]},
             'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': True, 'slots': 1,
                             'compatibility': 'the exact install and the build that wrote the state; refused between builds',
-                            'schema': 'RRAMIGA-STATE-7', 'machine': model.machine, 'rom_identity': source.sha256,
+                            'schema': 'RRAMIGA-STATE-8', 'machine': model.machine, 'rom_identity': source.sha256,
                             'validation': {'process': 'fresh', 'compressed_copy': True, 'saved_at_frame': state_frame,
                                            'continuation_frames': STATE_SETTLE, 'continuation_matches': True,
                                            **{key: state_check[key] for key in ('fresh_process_match', 'truncated_state_rejected',

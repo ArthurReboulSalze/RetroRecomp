@@ -1,7 +1,7 @@
-"""Konami's GX400 family of arcade boards (experimental, in development: see docs/KONAMI_GX400.md).
+"""Konami's GX400 family of arcade boards (in development from 2 December 2026, supported from 13 December 2026: see docs/KONAMI_GX400.md).
 
 The catalogue read from MAME's nemesis.cpp, the romset reader and the board model of the ten boards in scope exist; they
-convert through the shared arcade loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
+convert through the shared arcade loop.
 
 What it is for: the GX400 board (TwinBee, Gradius...) and the boards that came from it (Nemesis, Salamander, Black Panther, City Bomber, Hyper Crash...): a 68000
 and a sound Z80 around two tilemaps and zoomed sprites whose shapes are in RAM. The games of the Bubble System are outside it.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -23,10 +23,10 @@ class KonamiGx400Profile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'Konami GX400'
     video_modes = ('arcade',)
-    status = 'experimental'
-    linux = 'pending'
-    scope_note = ('Konami arcade boards of the GX400 family (MAME or FBNeo romsets), in development: '
-                  'every board type in scope converts for development')
+    status = 'supported'       # the owner's decision of 13 December 2026, after his play test (G14; docs/QUALIFICATION.md)
+    linux = 'witnessed'        # December 2026: the same frame traces on Windows and in WSL (docs/KONAMI_GX400.md)
+    scope_note = ('Konami arcade boards of the GX400 family (MAME or FBNeo romsets); '
+                  'the Bubble System games are not converted')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -36,12 +36,11 @@ class KonamiGx400Profile(SystemProfile):
     default_frames = 3600
     quick_frames = 2400
     title_from_romset = True
-    developer_only = True
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
-    # The per-game generated files of the simulation identity: the translated steps and the set's board description.
-    simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
+    # The per-game generated files of the simulation identity: the translated steps of the 68000 (m68000_boards), as on the other arcade boards. The ROMs are in it by the set's own hash.
+    simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The 68000 program as the CPU addresses it and the sound program. The GX400 runs its game and its loader from RAM.
     path_spec = PathSpec(order=36, sections=(('m68k', 'gx400'), ('z80', 'gx400-sound')),
                          source_bounds=(('maincpu', (0x10000, 0x80000)), ('audiocpu', (0x2000, 0x8000))),
@@ -63,24 +62,16 @@ class KonamiGx400Profile(SystemProfile):
     # Before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=21)
 
-    def available(self) -> bool:
-        return False                    # for development only: the interface offers nothing
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Recognised by the CRC of the program ROMs, never by name.
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..gx400 import looks_like_zip
         try:
             detected = selected_system == self.id or looks_like_zip(path)
         except ValueError:
             detected = False
-        if not detected:
-            return None
-        if not self.available():
-            raise UnsupportedConsoleError('The experimental Konami GX400 profile is unavailable in this installation.')
-        return self
+        return self if detected else None
 
     def read_rom(self, path: Path):
         from ..gx400 import read_set
@@ -105,7 +96,6 @@ class KonamiGx400Profile(SystemProfile):
         return catalogue_sets(games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..gx400_board import MACHINE
         return convert(MACHINE, path, **options)

@@ -284,8 +284,8 @@ play on their long route, Xak III answers its disk request and loads its third d
 its birth-date entry; no game has been played through (gameplay validation: none), and hardware fidelity and latency are not claimed.
 
 The **ZX Spectrum** profile (`zxs`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](ZX_SPECTRUM.md)): it
-converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, and from the next release `.szx`, or a ZIP holding one) and `.tap` tapes, from the
-next release `.tzx` tapes too ([loaded, then snapshotted](ZX_SPECTRUM.md#8-tapes-tap-tzx)), with the ULA's memory contention and the
+converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, and from the next release `.szx`, or a ZIP holding one) and `.tap` tapes, and
+from the next release `.tzx` tapes too ([loaded, then snapshotted](ZX_SPECTRUM.md#8-tapes-tap-tzx)), with the ULA's memory contention and the
 floating bus modelled from published timings. The +2A, the +3 and disks (`.trd`, `.scl`, +3 `.dsk`) are not converted, and are
 refused with a sentence that says so. Panel of eight: seven reach play with no
 interpreted instruction on their routes; Elite's snapshot halts in its own decryption, in MAME 0.289 too, and its report says so.
@@ -317,14 +317,16 @@ writes on its disk keeps a copy of it beside the game. Not converted: tapes and 
 GX4000; a game on several disks plays its first disk only (no disk swap yet). Hardware was compared with MAME 0.289 only, gameplay validation
 is the owner's play of three games, and physical latency is not measured.
 
-The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
-their boot sector and the BIOS files by their hash; only a developer can convert a disc, and no installation lists it.
+The **Mega-CD** profile (`megacd`) is supported ([limits](MEGACD.md#8-what-supported-means-here)): it converts Mega-CD / Sega CD discs of every zone (CHD,
+CUE with its BIN files, or ISO), recognised by their boot sector, with your own BIOS of the disc's zone, checked by its hash and never supplied. A Japanese disc needs a
+Mega-CD 2 BIOS (2.00 or later). The RAM cartridge, CD+G, the mouse and changing discs are not converted; code a route never reached is interpreted and counted, and
+hardware fidelity and physical latency are unmeasured.
 
-The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
-Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
+The **Konami 68000** profile (`konami`) is supported ([limits](KONAMI.md#9-what-supported-means-here)): it converts the MAME and FBNeo romsets of the
+Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun on one screen (68 sets). Six of the games need the starting contents of their EEPROM, a file of recent romsets, never supplied.
 
-The **Konami GX400** profile (`gx400`) is experimental and in development ([status](KONAMI_GX400.md)): it identifies the MAME and FBNeo romsets of Konami's GX400
-family of boards (19 sets in scope) the same way. They convert for a developer only, and no installation lists it.
+The **Konami GX400** profile (`gx400`) is supported ([limits](KONAMI_GX400.md#8-what-supported-means-here)): it converts the MAME and FBNeo romsets of Konami's GX400 family of boards (19 sets).
+The games of the Bubble System are outside it. On both machines, code a route never reached is interpreted and counted; hardware fidelity and physical latency are unmeasured.
 
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the

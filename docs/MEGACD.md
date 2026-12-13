@@ -1,8 +1,9 @@
 # Mega-CD / Sega CD
 
-**Experimental and in development** (`megacd`, from 2 December 2026): discs and BIOS files are identified, and a **developer** can convert a disc into an
-executable that plays in a window. **No installation lists the machine**. The owner has played converted discs (7 December 2026): that is an impression, not a measured validation of a whole game. This page says what the machine
-converts, by which route, what was checked and what is not decided. Licences: [segacdrecomp.md](../licenses/segacdrecomp.md).
+**Supported** (`megacd`, in development from 2 December 2026, supported from 13 December 2026): your own disc and your own BIOS become one Windows or Linux
+program. The owner played five converted discs and accepted the machine: that is an impression, not a measured validation of a whole game. This page says what
+the machine converts, by which route, what was checked and what [« supported » means here](#8-what-supported-means-here). Licences:
+[segacdrecomp.md](../licenses/segacdrecomp.md).
 
 ## 1. What is converted and what is not
 
@@ -23,7 +24,14 @@ A disc whose mark is none of these is refused with the mark. The BIOS is the pla
 `megacd_bios.py` (the values of MAME 0.289), and it must be of the disc's own zone: a disc whose zone has no BIOS given is refused with that sentence. A BIOS of
 another zone is never used in its place, and there is no region bypass: the BIOS itself refuses a console of another zone.
 
-Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc, CD+G, the light guns and the mouse, 32X discs, changing discs during play.
+Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc, CD+G, the mouse, 32X discs, changing discs during play.
+
+**Known limits** (13 December 2026).
+
+- A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later); with a first-model Japanese BIOS alone it is refused with that sentence (§4).
+- Corpse Killer plays with pads only: its gun is held back (§4, light guns).
+- A route goes as far as it goes: a game played further meets code no run observed, which the game runs on its counted interpreter, on any of the three processors. On some discs that is most of the instructions until the disc is converted again with what play recorded (§4, F12).
+- Nobody has listened to the sound against a console, no route reaches the end of a game, and the speed has not been measured on a quiet PC.
 
 ## 2. Route
 
@@ -84,7 +92,7 @@ code included, with two positive controls.
 
 ## 4. A conversion
 
-`megacd_conversion.convert`, started by a developer: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
+`megacd_conversion.convert`: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
 interprets everything and records the distinct instructions of both 68000; these become native steps; the same routes must then give, at every frame, the same
 digest of the three processors, the memories, the VDP, the picture and every sound event, first on a probe without a window, then on the delivered executable. The
 Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8 KiB of RAM, each step is guarded by the live bytes. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: blocks of eight sectors, each compressed on its own, the data with zstd 1.5.7 and the CD audio in FLAC; of a raw Mode 1 sector, the 2,048 bytes of data alone when the other 304 follow from them, and the game makes them again: Sonic CD 601 to 340 MB, Final Fight CD 448 to 257 MB).
@@ -129,7 +137,7 @@ the first two. What the captures show of the route that plays (looked at; nobody
 | Final Fight CD (Japan) | standard, quick | **no play** on the BIOS 1.00P and 1.11 (the stated limit below); starts with a Mega-CD 2 JP BIOS (2.11) |
 
 The two European ones were made before the YM2612's timers were corrected at 50 Hz (below), then **converted again with the correction** (6c29e63c, same day, same levels: Sonic CD 32,400 frames, Final Fight CD 14,400): nothing
-interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. **Reaching play, counted (7 December 2026):** 8 of the 11 discs of the panel reach play by themselves. AH-3 Thunderstrike (its pilot's notebook), Lunar: Eternal Blue (its save slots) and Silpheed (its title) stop at a menu or title on today's 7,200-frame walk too (`megacd_routes.walk`). What they would run beyond is not converted ahead: it stays counted interpreter fallback in play, as on every machine. A reviewed route per disc (by its hash) is the way forward; it is not done.
+interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. **Reaching play, counted (7 December 2026):** 8 of the 11 discs of the panel reach play by themselves. AH-3 Thunderstrike (its pilot's notebook), Lunar: Eternal Blue (its save slots) and Silpheed (its title) stop at a menu or title on today's 7,200-frame walk too (`megacd_routes.walk`). What they would run beyond is not converted ahead: it stays counted interpreter fallback in play, as on every machine. **Reviewed routes (13 December 2026).** These three discs now have their way into play written down by disc identity (`megacd_routes.REVIEWED`), played after the others: AH-3 Thunderstrike flies and fires in its first mission, Silpheed plays stage 1 (both from the standard level), Lunar: Eternal Blue reaches the first dungeon (39,000 frames, from the extended level: at the standard one it took a conversion to 44 minutes). Converted with them on Windows, nothing is interpreted on the routes played and every route equals its reference. A game played further still meets code no run observed.
 
 **Linux on the head of the branch** (7 December 2026, WSL Debian, the same archive as on Windows, Sonic CD (US) at the standard level): the same simulation identity, and 79 of the 80 counts, hashes and digests of the report equal to Windows' (instruction counts of the three processors, sound, pictures, snapshots); the one apart is the packed file. On that Linux the disc went into the export without FLAC (disc pack version 1, 615 MB against 351 MB): a packing difference to look at, not a difference of the run.
 
@@ -163,7 +171,18 @@ word RAM (`$200400`) put to zero by hand brought the cursor back, but no word is
 `datas/fallbacks/megacd-<disc>.rrfb`: the address and the words of a 68000 instruction in RAM, four bytes at a Z80 address, and for the BIOS the address and the length only, no byte. The numbers are the Mega Drive's (5, 6, 7), in
 this machine's own file. The next conversion of the disc makes those places native and checks its result as always; a row that is not one of ours is left out. Measured on Final Fight CD (USA): a game converted from a route
 of 900 frames played a 4,200-frame session with 36.2 and 53.1 million interpreted instructions of the two 68000; converted again with the record of that session, the same session has none on the three processors and the
-same machine at every frame. The record stays on your PC: the machine shares nothing. A multiplayer match records nothing.
+same machine at every frame. The record stays on your PC. A multiplayer match records nothing.
+
+**Shared paths** (13 December 2026, `megacd_knowledge.py`). The Mega-CD shares its paths in the experimental tier of the base, like the Amiga and the
+PlayStation, and one line withdraws it (`path_profiles.EXPERIMENTAL_SHARED`). A path is a number about the player's own images, never a byte of them: an
+instruction's address, its length and where its bytes lie in the data track of the disc (user data from its first sector) or in the BIOS, in the section of its
+68000 (`m68k` for the console's, `m68k-sub` for the CD unit's, each checked against its own windows). A record names the disc by its digest, which is
+also the game's key, and the BIOS by its SHA-256; rows of two BIOS never mix. It is made only from the fresh reference runs of a conversion that passed every
+check and from the instructions your game ran in play (F12) that this conversion made native, and written into your library (`compilation.json`); received
+paths (the qualified base for its engine revision, an imported file, your library) are rebuilt from your own disc and BIOS and only tell the build where to
+make native code, checked like the rest. The search is bounded: the first 256 MiB of the data track, at most 128 searches, 32 in a row that find nothing end it
+(about 0.1 s each on a 256 MiB image, measured). The CD unit's BIOS (unpacked into its program RAM) and the Z80's places stay private, counted. A path is
+qualified for the engine revision that validated it (`GENERATOR_REVISION`, pinned in `tests/megacd_generator_pins.json`).
 
 **The clocks that turn over** (3 December 2026, after the 32X froze on a 32-bit count of master clocks, 80 s into a game). Read: every absolute time of this machine has 64 bits (the two 68000, the Z80, the drive, the CD controller,
 the PCM, the CD audio, the sound output); the bus's 32-bit stamps begin again at each frame. Run: the self-test begins a machine's clocks just before they turn over, and 1,200 frames are those of a machine begun at zero;
@@ -173,6 +192,9 @@ profiles, the same at both rounds of its demonstration; that silence was not com
 
 **The YM2612's timers at 50 Hz** (same day, found by that reading): the engine rebuilt their time from the number of the frame with 262 lines, so it went back at each frame of 313 and the timers ran 16 % slow. An authored
 program polls timer A: 2,782 overflows in 100 frames where 3,318 are due, and now 3,318. European games made before this correction have the fault.
+
+A data word sent to the VDP under a read or undefined command changes no memory (13 December 2026, after ares and MAME 0.289; Knuckles' Chaotix showed the fault on the
+32X, the same chip). The address still steps, as in ares; MAME 0.289 does not step it. Open: no test on a console or test ROM here settles that step.
 
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
@@ -333,11 +355,27 @@ middle value of the three. **No real console was measured and nobody has listene
 | A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS, the first model is a stated limit (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
 | Each sound source compared with MAME; proportions chosen | done; the owner heard the discs played (7 December 2026), no console was measured |
-| Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
+| Quick states, multiplayer snapshot and digest, six-button pad | done; matches run automatically, none played by people |
 | Speed measured | next, on a quiet PC |
-| Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
+| Light guns | done on the discs listed in §4; nobody has aimed with a mouse |
+| Reset keeping the disc's state, mouse, RAM cartridge, per-game profiles | after it |
 | Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
-exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
+exactness; 6,764 independent 68000 vectors with no difference (§4). Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.
+
+## 8. What "supported" means here
+
+A Mega-CD disc that you own, with your own BIOS of its zone, becomes one Windows or Linux program that holds the disc. The conversion translates what its routes
+reach of both 68000 and of the Z80, and compares every route with a fully interpreted run. It does not promise more than that. Known limits:
+
+- **The BIOS is yours and is needed.** It must be of the disc's zone; it is never downloaded or supplied. **A Japanese disc needs a Mega-CD 2 BIOS** (2.00 or later).
+- **Code the routes never reached** is interpreted and counted when you play it, on any of the three processors. F12 records it, and converting again translates
+  it. On some discs that is most of the instructions until then.
+- **Not converted:** the RAM cartridge, a Mega Drive cartridge played with a disc, CD+G, the mouse, 32X discs, changing discs during play. Corpse Killer plays
+  with pads only.
+- **Multiplayer** is in the delay tier, two players; its matches ran automatically, none was played by people.
+- **Light guns:** on the discs listed in section 4; nobody has aimed with a mouse.
+- The pictures, the sound and the drive are compared with MAME 0.289 and ares, emulators, not with a console. No route reaches the end of a game. Frame cost and
+  physical latency are not measured.

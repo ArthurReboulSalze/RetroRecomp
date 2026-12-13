@@ -314,6 +314,20 @@ impl Ui {
         self.converting || self.scanning.is_some() || self.options.cleaning || self.knowledge.busy
     }
 
+    /// What closing the window must ask first, the most costly first: a room open (leaving ends a match for this player; its yes
+    /// closes again), then a running line, then an update. `waiting`: the player already chose to close once the games in hand end.
+    pub fn closing(&self, waiting: bool) -> Closing {
+        if self.mp.role.is_some() {
+            Closing::Room
+        } else if self.converting && !waiting {
+            Closing::Line
+        } else if self.extras.updating {
+            Closing::Update
+        } else {
+            Closing::Now
+        }
+    }
+
     /// Rows may be given to the converter: to a new line, or to the running one.
     pub fn may_add(&self) -> bool {
         self.scanning.is_none() && !self.stopping && !self.options.cleaning && !self.knowledge.busy
@@ -413,6 +427,15 @@ impl Ui {
 /// own error is `game_error`): the window takes the key for a failed request, closes what it was opening and says why.
 pub(crate) fn failure_of(answer: &Json) -> Option<String> {
     answer.get("error").opt_str().map(str::to_string)
+}
+
+/// Ui::closing's answer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Closing {
+    Room,
+    Line,
+    Update,
+    Now,
 }
 
 pub struct App {
@@ -967,7 +990,7 @@ impl App {
                     continue;
                 }
                 if matches!(row.status.as_str(), "waiting" | "converting") {
-                    lines.push(format!("{} : {duplicate}", row.title));
+                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.tr("label_colon")));
                 } else {
                     join.push(row.key.clone());
                 }
@@ -1206,7 +1229,8 @@ impl App {
             }
         }
         let keys: Vec<String> = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-        self.request("remove", obj([("keys", keys.into())]), Pending::Ignore);
+        // the same files again: their chosen box art is kept for them, and a recovered run keeps its rows
+        self.request("remove", obj([("keys", keys.into()), ("reload", true.into())]), Pending::Ignore);
         self.ui.queue.rows.clear();
         self.ui.queue.selected.clear();
         self.ui.table_first = 0;
@@ -2265,26 +2289,26 @@ impl ApplicationHandler<UserEvent> for App {
 impl App {
     /// The close button, or « Quit » of the front-end: a running conversion asks first.
     fn close_window(&mut self, event_loop: &ActiveEventLoop) {
-        // a room open asks first: leaving ends a match for this player (the question names the converter closing)
-        if self.mp_may_close() {
-            self.redraw();
-            return;
+        match self.ui.closing(self.close_when_idle) {
+            Closing::Room => {
+                self.mp_may_close();
+            }
+            Closing::Line => self.stop_dialog(Action::CloseNow, Action::CloseWait),
+            Closing::Update => {
+                // closing stops it at its next step, and what it downloaded is removed (gui_updates.update_may_close)
+                let ui = &self.ui;
+                let choices = vec![
+                    Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
+                    Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+                ];
+                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), ui.tr("close_during_update"), choices, Action::None)));
+            }
+            Closing::Now => {
+                self.act(Action::CloseNow, event_loop);
+                return;
+            }
         }
-        if self.ui.converting && !self.close_when_idle {
-            self.stop_dialog(Action::CloseNow, Action::CloseWait);
-            self.redraw();
-        } else if self.ui.extras.updating && !matches!(self.ui.overlay, Some(Overlay::Dialog(_))) {
-            // an update runs: closing stops it at its next step, and what it downloaded is removed (gui_updates.update_may_close)
-            let ui = &self.ui;
-            let choices = vec![
-                Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
-                Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
-            ];
-            self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), ui.tr("close_during_update"), choices, Action::None)));
-            self.redraw();
-        } else {
-            self.act(Action::CloseNow, event_loop);
-        }
+        self.redraw();
     }
 
     fn idle(&mut self, event_loop: &ActiveEventLoop) {
@@ -2383,6 +2407,47 @@ mod protocol_tests {
         assert_eq!(failure_of(&failed_game), None, "a game that failed is still a report to write");
         assert_eq!(failure_of(&Json::parse(r#"{"re":6,"error":"the service is unreachable"}"#).unwrap()).as_deref(), Some("the service is unreachable"));
         assert_eq!(failure_of(&Json::parse(r#"{"re":7,"error":null}"#).unwrap()), None);
+    }
+
+    #[test]
+    fn closing_asks_about_a_room_then_a_running_line_then_an_update() {
+        let mut ui = Ui::new();
+        assert_eq!(ui.closing(false), Closing::Now);
+        ui.extras.updating = true;
+        assert_eq!(ui.closing(false), Closing::Update);
+        ui.converting = true;
+        assert_eq!(ui.closing(false), Closing::Line, "a conversion is never lost without a question");
+        ui.mp.role = Some("host".into());
+        assert_eq!(ui.closing(false), Closing::Room);
+        (ui.mp.role, ui.extras.updating) = (None, false);
+        assert_eq!(ui.closing(true), Closing::Now, "« when the games in hand end » was chosen: a second close does not wait");
+    }
+
+    #[test]
+    fn what_a_running_line_allows_and_what_waits_for_its_end() {
+        let mut ui = Ui::new();
+        ui.ready = true;
+        let row = |key: &str, status: &str| {
+            let mut row = Row::from_json(&Json::parse(&format!(r#"{{"key":"{key}","path":"/roms/{key}.sms","title":"{key}","system":"sms","status":"{status}"}}"#)).unwrap());
+            row.status = status.into();
+            row
+        };
+        ui.queue.rows = vec![row("a", "converting"), row("b", "error")];
+        ui.queue.selected.insert("b".into());
+        for btn in [Btn::ConvertAll, Btn::Convert, Btn::Retry, Btn::Clear, Btn::Options, Btn::Update, Btn::Sign] {
+            let expected = btn != Btn::Sign; // no service known in this test
+            assert_eq!(ui.enabled(btn), expected, "idle");
+        }
+        assert!(!ui.enabled(Btn::Stop) && !ui.enabled(Btn::Pause));
+        ui.converting = true;
+        assert!(ui.enabled(Btn::AddRoms) && ui.enabled(Btn::ConvertAll) && ui.enabled(Btn::Convert) && ui.enabled(Btn::Retry), "games join the line");
+        assert!(ui.enabled(Btn::Stop) && ui.enabled(Btn::Pause));
+        assert!(!ui.enabled(Btn::Clear) && !ui.enabled(Btn::Options) && !ui.enabled(Btn::Update), "what would pull the line's rows or tools away");
+        ui.stopping = true;
+        assert!(!ui.enabled(Btn::ConvertAll) && !ui.enabled(Btn::Convert) && !ui.enabled(Btn::Retry), "a stopped line takes nothing");
+        assert!(!ui.enabled(Btn::Stop) && !ui.enabled(Btn::Pause));
+        (ui.converting, ui.stopping, ui.scanning) = (false, false, Some((0, 0, 0)));
+        assert!(!ui.enabled(Btn::ConvertAll) && !ui.enabled(Btn::Convert) && !ui.enabled(Btn::Clear), "the queue is being read");
     }
 
     #[test]

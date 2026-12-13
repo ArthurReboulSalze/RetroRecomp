@@ -57,6 +57,17 @@ class SessionOptionNamesTests(unittest.TestCase):
         self.assertIn('!strncmp(key, "beetle_psx_hw_", 14)', self.SESSION)
         self.assertIn('snprintf(plain, sizeof plain, "beetle_psx_%s", key + 14);', self.SESSION)
 
+    def test_a_gun_reads_the_consoles_line_and_aims_in_the_shown_picture(self):
+        # 13 December 2026: the line a gun reads comes from the software copy of VRAM whenever no drawn line is at hand (the card, a
+        # 480-line picture with the CPU), the beam is the console's under the dynamic crop, the aim follows the picture's own window.
+        new = ''.join(after for name, _, after in beetle.REPLACEMENTS if name == 'mednafen/psx/gpu.c')
+        self.assertIn('if (   !dest && GPU.upscale_shift <= 3\n', new)
+        self.assertNotIn('rhi_intf_is_type() != RHI_SOFTWARE', new)
+        self.assertIn('(int32_t)GPU.HorizStart - RHI_CROP_WIN_START(GPU.crop_window)', new)
+        self.assertIn('void rr_psx_gun_window(int *x, int *w, int *y, int *h)', new)
+        aim = ''.join(after for name, _, after in beetle.REPLACEMENTS if name == 'input.c')
+        self.assertIn('rr_psx_gun_window(&window_x, &scale_x, &window_y, &scale_y);', aim)
+
     def test_the_software_renderer_draws(self):
         self.assertIn('{"beetle_psx_renderer", "software"},', self.SESSION)
 

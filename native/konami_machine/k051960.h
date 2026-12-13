@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "sprite_cell.h"
+#include "konami_walk.h"
 
 /* What the board's wiring makes of a sprite: its ROM code, its colour and its place against the tilemaps (a mask for the boards that use
  * the priority bitmap, 0 for the others). `shadow` comes preloaded by the chip. */
@@ -39,4 +40,8 @@ void k051960_vblank(k051960 *chip, uint64_t ticks);       /* the start of VBLANK
 
 /* Every sprite: the highest priority code last, or first on a target with a priority bitmap. */
 void k051960_draw(k051960 *chip, const sprite_target *target);
+
+/* Its part of a quick state, and its two RAMs with the memories. */
+enum { K051960_STATE_BYTES = 3 + 2 + 4 + 8 + 1, K051960_MEMORY_BYTES = 2 * 0x400 };
+void k051960_walk(k051960 *chip, walk *w);
 #endif

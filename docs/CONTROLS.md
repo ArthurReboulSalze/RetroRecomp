@@ -19,7 +19,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Key | Action |
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
-| F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back |
+| F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65): its width and height, and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
 | F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
@@ -92,6 +92,7 @@ F1 in a game lists the keys of that game, as you set them. The machines in devel
 | NES |  | [NES.md](NES.md#5-controls-and-options) |
 | Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Sega 32X | the Mega Drive's keys and pads, up to four players on the games that read the Team Player | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Mega-CD | the Mega Drive's keys and pad | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
@@ -166,15 +167,18 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 ### Sega System 16 and System 18
 
-In development: the machines are not playable yet, so there are no keys to list ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
+The keys and the pad are the CPS-1's above (S/D/F are buttons 1 to 3, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and
+**Service** (key 9). Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
+Quartet). **Laser Ghost** takes up to three guns: the mouse or a pad's pointer ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
 ### Sega System 24
 
-In development, offered in no installation ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
+The shared arcade player's keys, as above. The left stick or the directions turn the wheel of **Hot Rod** and **Rough Racer**; Hot Rod's race starts with the
+pedal. The golf games' club is a pedal, pressed for the swing ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
 
 ### Sega System 32
 
-In development, offered in no installation ([SYSTEM32.md](SYSTEM32.md)). The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
 buttons 1 to 3, E/R/T buttons 4 to 6, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and **Service** (key 9) buttons: Test
 opens a game's test menu, where the settings are kept in its EEPROM.
 
@@ -182,19 +186,42 @@ opens a game's test menu, where the settings are kept in its EEPROM.
   brakes; by button it is the first two buttons the game does not read: 2 and 3 on Slip Stream and Rad Rally, 3 and 4 on Rad Mobile, 4 and 5 on F1 Super Lap. Button 1 of Slip Stream and
   Rad Rally is the two-position gear lever: each press changes the gear, and Slip Stream's own dial shows LOW or HIGH.
 - **SegaSonic The Hedgehog**: the left stick or the arrows roll the trackball, for up to three players. The mouse does not roll it yet.
-- **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. Alien 3 without the EEPROM of the factory needs its gun adjustment once, in the test menu.
+- **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. A gun game starts calibrated; its own adjustment stays in the test menu ([SYSTEM32.md](SYSTEM32.md)).
 
 ### Sega X Board
 
-In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
+The shared arcade player's keys, as above. The left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet). On a
+flight cabinet the right stick's height is the throttle, which comes back to the middle speed when you let go. In a racing game R2 accelerates and L2
+brakes. **Line of Fire** takes two guns ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
+
+### Konami 68000
+
+The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+buttons 1 to 3, Enter is Start, Shift or Back a coin), with a page for each of up to four players.
+
+- **Cabinets without a Start button** (the four-player Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders, Punk Shot): put a coin in, then press an attack button. Start
+  presses button 1 too, so it works as on the other games. Each player has his own coin.
+- **X-Men** has three buttons: attack, jump and the mutant power. Its self-test lasts about 18 seconds and takes no coin.
+- **Run and Gun** takes no coin before its version screen has gone, about 23 seconds. It starts as a game for two; for four players set **Number of players** on the DIP switches page
+  and restart with Shift+F1.
+- **Settings** are on the DIP switches page for Teenage Mutant Ninja Turtles, M.I.A., Punk Shot and Lightning Fighters, and in the game's own test menu (key 0, then key 9 and the stick) for those that keep them in their EEPROM: Thunder Cross II, Bells &
+  Whistles, Sunset Riders, Turtles in Time, X-Men and Run and Gun.
 
 ### Konami GX400
 
-In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)).
+The same keys. TwinBee, Gradius, Galactic Warriors and Red Fighter first show their « WARMING UP NOW » screen and count down
+for about 20 seconds, as the board did: it is the game's own, and the coin counts after it.
+
+- **Konami GT and Red Fighter**: the left stick or the arrows turn the wheel, button 1 accelerates, button 2 brakes. On Konami GT button 3 is the gear lever: each press changes the gear, and the
+  window says which one.
+- **Hyper Crash**: the left stick or the arrows steer, the right stick pushed up or button 1 accelerates, buttons 2 and 3 are the cabinet's own. Leave its « Cabinet » switch on WEC Le Mans 24: the two Konami GT cabinets
+  of that switch have a wheel that this machine does not drive.
+- **City Bomber** is played with the joystick and three buttons. Leave its « Device Type » switch on Joystick: nothing turns the wheel here.
 
 ### Sega Y Board
 
-In development, offered in no installation ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).
+As on the X Board. **Rail Chase** takes two guns. **Power Drift**'s gear lever stays where you put it: each press of Button 3 moves it, and the window says
+« Gear: High » or « Gear: Low » ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).
 
 ### PC Engine
 
@@ -240,7 +267,7 @@ the F2 options page, not F5: Ctrl+F5 held stays fast loading, as on the other co
 
 ### SG-1000
 
-In development (experimental, developer only): a conversion delivers the game, and no player has played it. The pad is the console's own: the D-pad and
+The pad is the console's own: the D-pad and
 buttons 1 and 2, on two pads, and **Pause**, the console's NMI. Player 1: the arrow keys, **S** is button 1, **D** is button 2 and **Enter** is Pause;
 player 2: the numeric keypad (5, 2, 1, 3 move, 8 and 9 are the buttons, 7 is Pause). On a controller, the D-pad moves, A is button 1, B is button 2 and
 Start is Pause. Pause raises the console's NMI once: the game's own pause routine runs, the kit's Pause menu is not used. Every key can be changed in F2
@@ -249,7 +276,7 @@ Start is Pause. Pause raises the console's NMI once: the game's own pause routin
 
 ### ColecoVision
 
-In development (experimental, developer only): a conversion delivers the game, and no player has played it. The controls (decided 21 November 2026): the stick on the
+The stick is on the
 arrow keys, the two fire buttons on **D** and **S**, the keypad's digits on the top-row and numeric-pad digit keys, `*` and `#` on the `[` and `]` keys (and the
 numeric pad's `*` and `/`); on a gamepad, the D-pad moves, A and B are the fire buttons, and Y opens a short on-screen keypad (the D-pad moves on it, A presses a key, B or Y
 closes it; the game keeps running). Player 2 plays on I J K L, U (fire 1) and O (fire 2), with the numeric pad's digits for the keypad. The console has no Pause button. Every key can
@@ -454,11 +481,13 @@ turn stays small; **Threshold**: all or nothing), the buttons the pedals press, 
 A light gun that acts as a mouse (OpenFIRE, GUN4IR, Sinden with its own software) aims the games that have a gun page. Nobody has tried one
 with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each console's page.
 
-- **Reticle:** choose the shape **Hidden**.
+- **Crosshair:** the first row of the gun page: **Cross**, **Dot** or **Hidden** (a real gun needs none, and some games draw their own).
+- **Shot flash** (next release): most gun games flash the screen white or black at each shot, that is how they see where the gun points. **Hidden**, the
+  default, keeps the flash for the game and shows you the picture before it; **Shown** gives it back, for a real gun that reads a tube television.
+  Details: [HOST_KIT D64](HOST_KIT.md#d64).
 - **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
   blue) are rows of the gun page. It shows in fullscreen only, at the edges of the screen, and the game is drawn inside it. Switch off the
-  border of the gun's own software then. It goes away while a gamepad aims, and in a game whose gun is an option once player 1 plays it with the pad or the
-  keyboard (a direction or a fire button); moving the gun or pulling its trigger brings it back.
+  border of the gun's own software then. Once set, it shows whatever aims, a gun, a mouse or a gamepad.
 - **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.

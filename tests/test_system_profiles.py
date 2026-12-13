@@ -317,9 +317,9 @@ class ProfileContractTests(unittest.TestCase):
         # input routes (mouse, keyboard) are found by replaying them and are not carried by the shared paths. The MSX2+ replays its routes whatever it received
         # (its RAM windows that are not in the cartridge or the disks stay private), and so does the PlayStation (one pass; code a game decompresses stays private).
         declined = {p.id for p in ALL_PROFILES if p.shared_knowledge and not p.shared_knowledge.quick_check_from_shared}
-        self.assertEqual(declined, {'x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc'})
+        self.assertEqual(declined, {'x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc', 'megacd'})
         for profile in ALL_PROFILES:
-            if profile.shared_knowledge and profile.id not in ('x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc'):
+            if profile.shared_knowledge and profile.id not in ('x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc', 'megacd'):
                 self.assertIs(profile.shared_knowledge.quick_check_from_shared, True, profile.id)
 
     def test_host_adapter_equals_the_host_kit_table(self):
@@ -359,9 +359,9 @@ class ProfileContractTests(unittest.TestCase):
 
     def test_identification_orders_follow_the_documented_priority(self):
         from retrorecomp.systems import registry
-        # A game folder (Adventure (ScummVM)) is claimed first; a file is never that machine's. A CPC disk (its signature)
+        # The format table first (no machine: format_routing). A game folder (Adventure (ScummVM)) is claimed next; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['formats', 'scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

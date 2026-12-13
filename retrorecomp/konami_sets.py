@@ -24,7 +24,7 @@ def display_title(title: str) -> str:
 class KonamiSet(capcom_sets.CapcomSet):
     """A set of a Konami board. `board` is the catalogue's board type; `mapper` is unused (the Capcom boards' column)."""
     system_id: str = 'konami'
-    tier: str = 'experimental'
+    tier: str = 'supported'
     # The starting contents of the board's EEPROM when the archive carries them: a record like a member's. None: a blank chip, or a
     # board without one. Not a member: the same ROMs are the same game with or without it.
     eeprom: dict | None = None
@@ -88,7 +88,7 @@ def eeprom_bytes(game_set: KonamiSet) -> bytes | None:
 def read_set(path: Path, games: list[dict] | None = None, *, set_name: str | None = None) -> KonamiSet:
     """Identify, then hash every required file; CRC and SHA-1 must both agree."""
     found = capcom_sets.read_set(FAMILY, path, games, set_name, lambda game: display_title(game['title']), 'konami',
-                                 lambda game: 'experimental')
+                                 lambda game: 'supported')
     known = {game['set']: game for game in games} if games is not None else konami_catalogue.by_set()
     result = KonamiSet(**{name: getattr(found, name) for name in found.__dataclass_fields__})
     return replace(result, eeprom=_eeprom(path, known[result.set_name]))

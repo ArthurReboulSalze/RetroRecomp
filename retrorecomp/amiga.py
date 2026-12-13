@@ -119,10 +119,19 @@ def no_install_reason(path: Path) -> str:
     return f'{Path(path).name} holds no WHDLoad slave (.Slave): not an Amiga WHDLoad install.'
 
 
+# Slaves that need a faster processor than the 68000 and do not say so in their flags, by the SHA-256 of the slave file. Each was run on
+# both machines (13 December 2026): no picture on the Amiga 500, the game on the Amiga 1200.
+SLAVES_FOR_A_68020 = {
+    '6dd9704f2308e00a900bf04a6848338bcd90fcad9704a7e9b8029864a99577a4': 'BMX Simulator: its OSEmu runs TRAPEQ, an instruction of the 68020',
+    '286e7dcb077988fcc698026f4b77a8fb75caa5ef11d883e490fcae9c5e147c77': 'Suspicious Cargo: takes 8 bytes off an exception frame, 6 on a 68000',
+    '8e1808647d7db44aa6eb2713c98ec5afb1ec609d16dbebc6bef5589139d2e12d': 'Raider: waits for line 0 in a loop a 68000 is too slow for',
+}
+
+
 def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
     """True when the install's slave (`slave`, else the one `slave_member` chooses) asks for a 68020 or for AGA (its WHDLF_Req68020
-    or WHDLF_ReqAGA flag), or accepts only Kickstart images built for a 68020: it is an Amiga 1200's. A slave that tests the machine
-    itself without any of them is told by the folder or the player's choice instead."""
+    or WHDLF_ReqAGA flag), accepts only Kickstart images built for a 68020, or is one of SLAVES_FOR_A_68020: it is an Amiga 1200's. A slave
+    that tests the machine itself without any of them is told by the folder or the player's choice instead."""
     from . import amiga_kickstart, amiga_lha, amiga_whdload
     path = Path(path)
     try:
@@ -133,7 +142,10 @@ def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
         if {'Req68020', 'ReqAGA'} & set(install.slave.flag_names):
             return True
         member = next(m for m in amiga_lha.members(blob) if m.name == install.slave_path)
-        request = amiga_kickstart.request_of_slave(amiga_lha.extract(blob, member))
+        content = amiga_lha.extract(blob, member)
+        if hashlib.sha256(content).hexdigest() in SLAVES_FOR_A_68020:
+            return True
+        request = amiga_kickstart.request_of_slave(content)
     except (OSError, ValueError, StopIteration):
         return False
     return amiga_kickstart.needs_68020(request if request.mode else None)

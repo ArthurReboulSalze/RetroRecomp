@@ -313,8 +313,8 @@ class AdoptionTests(unittest.TestCase):
 
     def test_the_module_is_owned_by_the_machines_that_own_the_gates_it_calls(self):
         from retrorecomp import compilation_inputs as inputs
-        gates = {system for system in inputs.SYSTEMS if 'retrorecomp.conversion_gates' in inputs.manifest_names(system)}
-        owners = {system for system in inputs.SYSTEMS if 'retrorecomp.delivery_evidence' in inputs.manifest_names(system)}
+        gates = {system for system in inputs.SYSTEMS if 'retrorecomp.conversion_gates' in inputs.machine_names(system)}
+        owners = {system for system in inputs.SYSTEMS if 'retrorecomp.delivery_evidence' in inputs.machine_names(system)}
         self.assertEqual(owners, gates)
         self.assertTrue({'ng', 'x68', 'cps1'} <= owners)
 

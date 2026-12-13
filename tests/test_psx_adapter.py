@@ -184,6 +184,15 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertIn('if (in_match && run_row(option)) return host_value[option] >= 0 ? host_value[option] : gfx_options[option].def;',
                       ADAPTER)
         self.assertIn('if (in_match && !card) resolution = host_cpu_resolution;', ADAPTER)
+        # A light-gun game (13 December 2026): the picture an aim is a place in is the host's, and the renderer is always pushed.
+        self.assertIn('(GUN_GAME && (option == GFX_ASPECT || option == GFX_CROP))', ADAPTER)
+        self.assertIn('if (GUN_GAME && (!strcmp(key, "aspect") || !strcmp(key, "crop"))) {', ADAPTER)
+        self.assertIn('!chosen[GFX_PGXP] && !GUN_GAME ? "" :', ADAPTER)
+        # ... and an aim never goes through the drawn picture's size, which is the seat's own resolution.
+        feed = ADAPTER[ADAPTER.index('static void feed_gun(void) {'):]
+        feed = feed[:feed.index('\n}\n')]
+        self.assertIn('RR_PSX_GUN_SPAN', feed)
+        self.assertNotIn('visible_width()', feed)
         self.assertIn('rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000);', ADAPTER)
         # Session ABI 9: the host's change is kept and reported (the kit relaunches the match), never applied in it; a guest's is refused.
         self.assertIn('static bool match_host(void) { return in_match && !rrhk_session_guest(); }', ADAPTER)

@@ -1,8 +1,7 @@
-/* The Konami 68000 boards of the Teenage Mutant Ninja Turtles family, X-Men and Run and Gun: a 68000, a sound Z80 and Konami's chips.
+/* Konami's 68000 arcade boards: a 68000, a sound Z80 and Konami's chips.
  *
- * The memory maps, the interrupts, the wiring of the chips and the mix of the sound follow MAME's src/mame/konami/tmnt.cpp, tmnt2.cpp and xmen.cpp
- * (BSD-3-Clause, copyright-holders: Nicola Salmoria) and rungun.cpp (BSD-3-Clause, copyright-holders: R. Belmont) at the revision of the Konami catalogue;
- * see licenses/konami-machine.md.
+ * The memory maps, the interrupts, the wiring of the chips and the mix of the sound follow MAME's drivers of src/mame/konami (BSD-3-Clause), at the revision of the Konami
+ * catalogue: each family's file names its own and its copyright holders; see licenses/konami-machine.md.
  *
  * The 68000 runs on the shared piece of the arcade boards (m68000_board_sched.h). The Z80 runs behind it and is brought up to it at
  * every 68000 access to something the two share (docs/KONAMI.md, "How the two processors are kept in step"). One machine a process. */
@@ -15,37 +14,23 @@
 #define KONAMI_MAX_WIDTH 416
 #define KONAMI_HEIGHT 224
 
-/* Input ports, by MAME's names; a board reads some of them. */
-enum { KONAMI_COINS, KONAMI_P1, KONAMI_P2, KONAMI_P3, KONAMI_P4, KONAMI_DSW1, KONAMI_DSW2, KONAMI_DSW3,
-       KONAMI_EEPROM, KONAMI_DSW1_DSW2, KONAMI_COINS_DSW3, KONAMI_P1_P2, KONAMI_P3_P4, KONAMI_P1_COINS, KONAMI_P2_EEPROM, KONAMI_P1_P3, KONAMI_P2_P4,
-       KONAMI_SYSTEM, KONAMI_DSW, KONAMI_PORTS };
+enum { KONAMI_PORT_DEFAULTS = 24 };
 
 typedef struct {
     char set[32], board[16];
     int rotation, players;
-    uint16_t port_default[KONAMI_PORTS];
+    uint16_t port_default[KONAMI_PORT_DEFAULTS];        /* by the number `konami_port` gives */
 } konami_config;
 
-typedef struct {
-    const uint8_t *maincpu; size_t maincpu_size;
-    const uint8_t *audiocpu; size_t audiocpu_size;
-    const uint8_t *tiles; size_t tiles_size;            /* as the 051962 receives them (retrorecomp/konami_board.py) */
-    const uint8_t *sprites; size_t sprites_size;        /* as the 051937 receives them */
-    const uint8_t *k007232; size_t k007232_size;
-    const uint8_t *upd; size_t upd_size;
-    const uint8_t *title; size_t title_size;
-    const uint8_t *k053260; size_t k053260_size;
-    const uint8_t *k054539; size_t k054539_size;
-    const uint8_t *eeprom; size_t eeprom_size;          /* the starting contents, when the romset has them */
-    const uint8_t *roz; size_t roz_size;                /* Run and Gun: the tiles of the 053936's layer, as MAME's region */
-    const uint8_t *text; size_t text_size;              /* Run and Gun: the tiles of the text layer */
-} konami_regions;
+/* A region of the game's ROMs, by the name retrorecomp/konami_board.py gives it. « maincpu » and « audiocpu » are every board's, the others its family's. */
+typedef struct { const char *name; const uint8_t *data; size_t size; } konami_region;
+enum { KONAMI_REGIONS = 24 };
 
 /* The board description written by retrorecomp/konami_board.py. */
 int konami_config_parse(konami_config *config, const char *text, char *error, size_t error_size);
-int konami_port(const char *name);                      /* -1: no such port */
+int konami_port(const char *name);                      /* an input port by MAME's name; -1: the family has none of that name */
 
-int konami_init(const konami_config *config, const konami_regions *regions);      /* 0: refused */
+int konami_init(const konami_config *config, const konami_region *regions, int count);      /* 0: refused */
 void konami_reset(void);
 void konami_shutdown(void);
 void konami_set_port(int port, uint16_t value);         /* as the board reads it: active low */
@@ -57,8 +42,9 @@ const uint32_t *konami_framebuffer(void);               /* konami_width() x KONA
 int konami_width(void);
 const int16_t *konami_audio(size_t *samples);           /* pairs (left, right), one a sample of the YM2151; a mono board gives the same on both */
 uint32_t konami_audio_clock(void);                      /* the YM2151's clock: 64 times the rate of the sound */
-uint64_t konami_ram_hash(void);                         /* the memories of both processors, the tile, sprite and palette RAM */
+uint64_t konami_ram_hash(void);                         /* the memories of both processors and of the chips */
 uint32_t konami_main_pc(void);
+enum { KONAMI_EEPROM_BYTES = 128 };
 int konami_has_eeprom(void);                            /* the 128 bytes the cabinet keeps */
 void konami_eeprom_get(uint8_t *out);
 void konami_eeprom_put(const uint8_t *in);

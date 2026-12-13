@@ -128,6 +128,16 @@ def unit_stamps(system) -> dict:
     return {unit: inputs.role_stamps(system, unit) for unit in (inputs.stamp_units(system) or ('',))}
 
 
+def every_stamp(system) -> tuple:
+    """The engine stamps and the role stamps of one machine, of each of its units."""
+    return {unit: inputs.engine_stamp(system, unit) for unit in (inputs.stamp_units(system) or ('',))}, unit_stamps(system)
+
+
+def machine_of(key: str) -> str:
+    """The machine of a 'machine' or 'machine/unit' key."""
+    return key.split('/')[0]
+
+
 def owners_of(name) -> set:
     return {system for system in inputs.SYSTEMS if name in machine_names(system)}
 
@@ -503,9 +513,9 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
                     after = self.games()
                 finally:
                     path.write_bytes(original)
-                self.assertNotEqual(after[system], before[system])
-                self.assertEqual({key: value for key, value in after.items() if key != system},
-                                 {key: value for key, value in before.items() if key != system})
+                moved = {key for key in before if after[key] != before[key]}
+                self.assertTrue(moved)                              # of a machine with units, the units that own the file (test_stamp_growth)
+                self.assertEqual({machine_of(key) for key in moved}, {system})
         self.assertGreaterEqual(tried, 15)      # the others own no file alone (their profile values are tested below)
 
     def test_a_value_one_machine_sets_on_its_profile_moves_its_game_stamp_only(self):
@@ -513,9 +523,7 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
         for profile in ALL_PROFILES:
             with self.subTest(system=profile.id), patch.object(profile, 'scope_note', profile.scope_note + ' (edited)'):
                 after = self.games()
-                self.assertNotEqual(after[profile.id], before[profile.id])
-                self.assertEqual({key: value for key, value in after.items() if key != profile.id},
-                                 {key: value for key, value in before.items() if key != profile.id})
+                self.assertEqual({key for key in before if after[key] != before[key]}, {key for key in before if machine_of(key) == profile.id})
 
 
 class ProfileFieldTests(unittest.TestCase):
@@ -539,7 +547,7 @@ class ProfileFieldTests(unittest.TestCase):
         with patch.object(SystemProfile, 'feedback_limit', 8192):
             after = self.stamps()
         moved = {system for system in before if before[system]['game'] != after[system]['game']}
-        self.assertEqual(moved, keeping)
+        self.assertEqual(moved, {key for key in before if machine_of(key) in keeping})
         self.assertTrue(moved)
 
     def test_the_value_hashed_modules_hold_no_logic(self):
@@ -595,7 +603,7 @@ def literal(node, types=frozenset()) -> bool:
 class NewMachineTests(unittest.TestCase):
     def test_registering_one_more_machine_moves_no_existing_stamp(self):
         from retrorecomp.systems import Cpu, registry
-        before = {system: (inputs.engine_stamp(system), inputs.role_stamps(system)) for system in sorted(inputs.SYSTEMS)}
+        before = {system: every_stamp(system) for system in sorted(inputs.SYSTEMS)}
 
         class Dummy(SystemProfile):
             id = 'dummy16'
@@ -627,7 +635,7 @@ class NewMachineTests(unittest.TestCase):
                     patch.object(inputs, 'SYSTEMS', inputs.SYSTEMS | {'dummy16'}):
                 self.assertIn('native/m68000_backend.c', inputs.manifest_names('dummy16'))
                 inputs.role_stamps('dummy16')
-                after = {system: (inputs.engine_stamp(system), inputs.role_stamps(system)) for system in before}
+                after = {system: every_stamp(system) for system in before}
         finally:
             registry.unregister('dummy16')
             importlib.reload(stamp_inputs)
@@ -640,7 +648,7 @@ class JudgeModuleTests(unittest.TestCase):
         for module in stamp_inputs.JUDGE_MODULES:
             self.assertIsNotNone(importlib.util.find_spec('retrorecomp.' + module), module)
             self.assertNotIn('retrorecomp.' + module, listed)
-        before = {system: inputs.role_stamps(system) for system in sorted(inputs.SYSTEMS)}
+        before = {system: unit_stamps(system) for system in sorted(inputs.SYSTEMS)}
         real = inputs._code_digest
 
         def edited(name, *rest):
@@ -650,7 +658,7 @@ class JudgeModuleTests(unittest.TestCase):
         manifest = {**inputs.INPUTS, stamp_inputs.ALL: (*inputs.INPUTS[stamp_inputs.ALL],
                                                         *('retrorecomp.' + name for name in sorted(stamp_inputs.JUDGE_MODULES)))}
         with patch.object(inputs, '_code_digest', side_effect=edited), patch.object(inputs, 'INPUTS', manifest):
-            self.assertEqual({system: inputs.role_stamps(system) for system in before}, before)
+            self.assertEqual({system: unit_stamps(system) for system in before}, before)
 
     def test_the_judges_are_the_reviewed_ones(self):
         # imported_store (1 December 2026): where other players' paths are kept, one file per game; the readers it binds
@@ -664,7 +672,7 @@ class JudgeModuleTests(unittest.TestCase):
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:
-            self.assertIn('retrorecomp.export_identity', inputs.manifest_names(system))
+            self.assertIn('retrorecomp.export_identity', machine_names(system))
         self.assertIn('platforms', stamp_inputs.BUILD_MODULES)
         self.assertEqual(inputs.role('retrorecomp.platforms'), 'build')
         # What the batch publishes, and how, stayed on a stamped side: the host's publication.
@@ -724,7 +732,7 @@ class SharedByAllTests(unittest.TestCase):
         # excerpt of rrhk_input.c that ScummVM copies (stamp_inputs, ('family:shell', 'scummvm')).
         everyone = None
         for system in inputs.SYSTEMS:
-            game = {name for name in inputs.manifest_names(system)
+            game = {name for name in machine_names(system)
                     if inputs.role(name) == 'game' and name.rsplit('.', 1)[-1] not in stamp_inputs.INTERFACE_MODULES}
             everyone = game if everyone is None else everyone & game
         self.assertEqual(everyone, {

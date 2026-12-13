@@ -1,7 +1,7 @@
 /* Retro-Recomp: unpackers of the formats resload_Decrunch provides (MIT, written from the formats' descriptions).
  *
  * Provided: Rob Northen ProPack method 1 ("RNC\1"), checked against the CRC-16 of the packed and unpacked data that its
- * header carries; Crunch-Mania ("CrM!", "CrM2", "Crm!", "Crm2": standard and LZH modes, delta-coded or not; the format has no
+ * header carries, and its older form without them (a 12-byte header, the stream and the output must end together); Crunch-Mania ("CrM!", "CrM2", "Crm!", "Crm2": standard and LZH modes, delta-coded or not; the format has no
  * checksum, so a stream is checked by its end landing exactly on the start of the output); Imploder ("IMP!", "ATN!", 1.7.7), checked by
  * the 32-bit checksum that closes it. RNC method 2 (bit-reader codes of its own, the unpacked CRC proves it) and TPWM (no checksum, no stream size).
  */

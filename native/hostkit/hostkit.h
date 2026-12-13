@@ -67,6 +67,9 @@ extern "C" {
 #define RRHK_MENU_GIVE 9           /* 1.9.0: multiplayer, turns: the host gives the controller to a seat (from the F2 tiles) */
 #define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
 #define RRHK_MENU_SAVES 11         /* the save menu: numbered slots with their pictures, undo and redo (the first F2 tile) */
+#define RRHK_MENU_FIT 12           /* D65: « Fit the picture », the bar at the bottom (from F2's options) */
+#define RRHK_FIT_MIN 50            /* D65: the picture's size, per cent of the place its display mode gives it */
+#define RRHK_FIT_MAX 150
 
 /* The sticks of a player (RrhkMachine.analog_sticks, rrhk_pad_axes): -32767..32767 since 1.7.6 (SDL's -32768 is given as -32767, a
  * recorded replay's axes as recorded), centre 0, SDL's axes (Y down positive). */
@@ -151,6 +154,7 @@ typedef struct RrhkUi {
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
     int fullscreen_last;       /* D45: the fullscreen mode Alt+Enter goes to (1 to 3), [<Console>.Video] fullscreen_mode */
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
+    int fit_w[2], fit_h[2];    /* D65: the picture's width and height, per cent (100: unchanged): [0] in the window, [1] in full screen */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
     int paused;                /* F11 (X68000): the machine does not run, the picture stays, "Paused" is drawn */
@@ -163,6 +167,7 @@ typedef struct RrhkUi {
     char status[80];
     Uint64 status_until;
     int pointer_shape, pointer_size, pointer_color, pointer_turbo;     /* shape: 0 cross, 1 dot, 2 hidden (a real gun needs none) */
+    int hide_flash;                  /* D64: the flash a gun game draws at each shot is not shown (the machine still draws it): this PC's, [LightGun] */
     int border, border_color;        /* D41: the border around a gun game in fullscreen, for a gun with a camera: this PC's, [LightGun] */
     /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).

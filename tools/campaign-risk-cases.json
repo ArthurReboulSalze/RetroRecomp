@@ -15,6 +15,13 @@
       {"title": "Laser Ghost", "set": "lghost", "category": "light-guns", "reason": "Three light guns whose adjustment the save keeps and a first start sets", "source": "docs/SEGA_SYSTEM16.md"},
       {"title": "Shadow Dancer", "set": "shdancer", "category": "plain-5873", "reason": "An unencrypted set of the 171-5873 ROM board with the Mega Drive video chip beside the tiles", "source": "docs/SEGA_SYSTEM16.md"}
     ],
+    "megacd": [
+      {"title": "Sonic CD", "category": "regression-baseline", "reason": "The owner's play test (G14); video scenes, rotating stages, the backup memory and CD audio looping", "source": "docs/MEGACD.md"},
+      {"title": "Lunar - Eternal Blue", "category": "cd-unit-word-ram", "reason": "The main 68000 reads word RAM the CD unit holds, which once stopped the run; the most code left to the interpreter after the opening", "source": "docs/MEGACD.md"},
+      {"title": "Final Fight CD", "category": "track-jump", "reason": "A track jump once reported the old position; scaled sprites; a Japanese disc and a European disc on a BIOS of their own", "source": "docs/MEGACD.md"},
+      {"title": "Batman Returns", "category": "cd-interrupt", "reason": "The interrupt handler of the CD controller once ran again until it overwrote its stack", "source": "docs/MEGACD.md"},
+      {"title": "Mad Dog McCree II - The Lost Gold", "category": "light-gun-video", "reason": "Full-screen video and the light gun; the game waits on the H counter before it writes its colours", "source": "docs/MEGACD.md"}
+    ],
     "cdi": [
       {"title": "Hotel Mario", "category": "regression-baseline", "reason": "The owner's play test (G14); its title menu reads the pointer's travel, which the pad's directions must answer", "source": "docs/CDI.md"},
       {"title": "Zelda's Adventure", "category": "long-load", "reason": "Code loaded all along the game and a name page that only an opening of presses passes; a timer defect of the pinned engine once froze it", "source": "docs/CDI.md"},
@@ -273,6 +280,18 @@
       {"title": "Power Drift", "set": "pdrift", "category": "wheel-gear-lever", "reason": "Wheel, two pedals and a gear lever that keeps its place; its counters stay in the battery-backed memory", "source": "docs/SEGA_YBOARD.md"},
       {"title": "G-LOC Air Battle", "set": "gloc", "category": "flight-stick-second-board", "reason": "A second flight cabinet of the board with another stick range", "source": "docs/SEGA_YBOARD.md"},
       {"title": "Rail Chase", "set": "rchase", "category": "light-guns", "reason": "Two analogue guns", "source": "docs/SEGA_YBOARD.md"}
+    ],
+    "konami": [
+      {"title": "Teenage Mutant Ninja Turtles", "set": "tmnt", "category": "title-music-rom", "reason": "The title music is a ROM of its own beside the YM2151, the K007232 and the uPD7759; four players and no Start button", "source": "docs/KONAMI.md"},
+      {"title": "Sunset Riders", "set": "ssriders", "category": "protection", "reason": "A protection chip simulated after MAME; needs the starting contents of its EEPROM", "source": "docs/KONAMI.md"},
+      {"title": "X-Men", "set": "xmen", "category": "four-player-start", "reason": "Two Starts in one frame bring up its I/O check; a banked sound ROM; needs its EEPROM", "source": "docs/KONAMI.md"},
+      {"title": "Run and Gun", "set": "rungun", "category": "rotating-layer", "reason": "The widest picture, a rotating layer by line, two K054539; its first coin comes after frame 1,300", "source": "docs/KONAMI.md"}
+    ],
+    "gx400": [
+      {"title": "TwinBee", "set": "twinbee", "category": "code-in-ram", "reason": "The game runs from RAM: a learning pass, then the copied pages are translated; its warm-up screen comes first", "source": "docs/KONAMI_GX400.md"},
+      {"title": "Salamander", "set": "salamand", "category": "speech", "reason": "A VLM5030 speech chip beside the YM2151 and the K007232", "source": "docs/KONAMI_GX400.md"},
+      {"title": "Hyper Crash", "set": "hcrash", "category": "wheel-pedal", "reason": "A wheel and a pedal through a converter; its play route parts from MAME at a DIVS", "source": "docs/KONAMI_GX400.md"},
+      {"title": "City Bomber", "set": "citybomb", "category": "ym3812-timers", "reason": "A YM3812 whose timers give the tempo; joystick by default, not its wheel", "source": "docs/KONAMI_GX400.md"}
     ]
   }
 }

@@ -6,6 +6,7 @@
 #define RR_KONAMI_K053260_H
 #include <stddef.h>
 #include <stdint.h>
+#include "konami_walk.h"
 
 typedef struct {
     uint32_t position, start;
@@ -27,4 +28,9 @@ void k053260_main_write(k053260 *chip, unsigned offset, uint8_t value);
 uint8_t k053260_read(k053260 *chip, unsigned offset);
 void k053260_write(k053260 *chip, unsigned offset, uint8_t value);
 void k053260_sample(k053260 *chip, int32_t out[2]);             /* left and right, each within 16 bits */
+
+/* Its part of a quick state; `plausible`: what its code relies on, every other value is one the game could have written. */
+enum { K053260_STATE_BYTES = 4 * 21 + 6 };
+void k053260_walk(k053260 *chip, walk *w);
+int k053260_plausible(const k053260 *chip);
 #endif

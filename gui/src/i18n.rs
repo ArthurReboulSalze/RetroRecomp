@@ -59,7 +59,13 @@ impl Strings {
         format(self.raw(key), &[])
     }
 
+    /// The template with its fields. A sentence that counts may have a second one for a count of one (`<key>_one`).
     pub fn f(&self, key: &str, args: &[(&str, Arg)]) -> String {
+        if args.iter().any(|(name, value)| *name == "count" && matches!(value, Arg::N(count) if *count == 1.0)) {
+            if let Some(one) = self.templates.get(&format!("{key}_one")) {
+                return format(one, args);
+            }
+        }
         format(self.raw(key), args)
     }
 }
@@ -115,6 +121,16 @@ pub fn format(template: &str, args: &[(&str, Arg)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_of_one_has_its_own_sentence_where_there_is_one() {
+        let mut strings = Strings::default();
+        strings.set([("games", "{count} games"), ("games_one", "{count} game"), ("paths", "{count} paths")].iter()
+            .map(|(key, text)| (key.to_string(), text.to_string())).collect());
+        assert_eq!(strings.f("games", &[("count", 1usize.into())]), "1 game");
+        assert_eq!(strings.f("games", &[("count", 2usize.into())]), "2 games");
+        assert_eq!(strings.f("paths", &[("count", 1usize.into())]), "1 paths");
+    }
 
     #[test]
     fn python_fields() {

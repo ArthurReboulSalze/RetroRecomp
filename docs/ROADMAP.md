@@ -11,10 +11,9 @@ fallback stays counted and shown wherever it is used.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Where things stand
 
-Release 1.11.0 reached the goals set for this stage of the project: 26 machines supported, each with multiplayer (the
-ScummVM adventures stay a category of their own). Seven more are supported since 13 December 2026 and come with the next version, 1.15.0,
-which has no date: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board. The others on their way are in
-[Next machines](#next-machines-order-of-1-december-2026).
+Release 1.11.0 reached the goals set for that stage of the project: 26 machines supported, each with multiplayer (the
+ScummVM adventures stay a category of their own). Release 1.15.0 adds seven: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and
+Y Board. The others on their way are in [Next machines](#next-machines-order-of-1-december-2026).
 
 | Machine | Status | Next step |
 | --- | --- | --- |
@@ -46,6 +45,8 @@ which has no date: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board an
 | ZX Spectrum | supported (since 1.10.0) | tapes, the +2A and +3; a two-player game on two PCs; an optimisation pass |
 | Amstrad CPC | supported (since 1.10.0) | disk timing for the protections that measure it, a game on several disks, the optimisations left out of 1.10.0 |
 | Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
+| Konami 68000 and Konami GX400 | supported (13 December 2026) | known limits in [KONAMI.md](KONAMI.md#9-what-supported-means-here) and [KONAMI_GX400.md](KONAMI_GX400.md#8-what-supported-means-here) |
+| Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#console-support) and in
@@ -219,20 +220,21 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. **Eight lines are in progress since December 2026**, side by side. Several of
-them already convert games for development, but no installation offers any of them, and no date is promised.
+list, multiplayer and an optimisation pass. Work on eight of the nine lines started in December 2026, side by side. **Four
+of them are done and come with 1.15.0.** The others marked « in progress » convert games for development or run their first tests, but no
+installation offers them, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
 | Order | Machine | Status | Processors | Difficulty | What is reused | What is new |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Sega System 16 A/B and System 18 | supported (13 December 2026) | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
-| 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; engine gate passed, experimental profile begun ([MEGACD.md](MEGACD.md)) |
-| 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men and the GX400 boards convert for development ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
-| 4 | Sega X Board, System 24 and Y Board | supported (13 December 2026) | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
+| 2 | Mega-CD | supported (13 December 2026) | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; discs of every zone, with your own BIOS ([MEGACD.md](MEGACD.md)) |
+| 3 | Konami arcade boards (68000 + Z80) | supported (13 December 2026) | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men, Run and Gun and the GX400 boards ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
+| 4 | Sega X Board, System 24 and Y Board | supported (13 December 2026) | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
 | 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
-| 6 | Sega System 32 | supported (1.15.0) | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
-| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route; mstan shared his private Saturn work with us | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
+| 6 | Sega System 32 | supported (13 December 2026) | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler we know of handled |
+| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
 | 8 | Philips CD-i | supported (13 December 2026) | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
@@ -240,8 +242,8 @@ The Multi 32 was taken off the list on 3 December 2026: another processor (V70),
 Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done and the first tests have started;
 it comes after the machines in progress.
-Work on the Sega Saturn started in December 2026, on a native route: mstan shared his private Saturn work with us. A first game
-runs in private tests. The Saturn is in no installation, and no date is promised.
+Work on the Sega Saturn started in December 2026, on a native route. A first game runs in our own tests. The
+Saturn is not in 1.15.0 nor in any installation, and no date is promised.
 Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

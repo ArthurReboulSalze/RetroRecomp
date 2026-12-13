@@ -110,3 +110,6 @@ void k053245_draw(const k053245 *chip, const sprite_target *t, int priority_shad
         }
     }
 }
+
+void k053245_walk(k053245 *chip, walk *w) { block(w, chip->regs, 16); FIELD(chip->rom_bank, 1); }
+void k053245_walk_memories(k053245 *chip, walk *w) { for (int n = 0; n < 0x400; n++) { FIELD(chip->ram[n], 2); FIELD(chip->buffer[n], 2); } }

@@ -145,3 +145,17 @@ void k054539_sample(k054539 *chip, int32_t out[2])
     out[0] = (int32_t)left;
     out[1] = (int32_t)right;
 }
+
+void k054539_walk(k054539 *p, walk *w)
+{
+    block(w, p->regs, sizeof p->regs); block(w, p->latch[0], sizeof p->latch);
+    for (int n = 0; n < 8; n++) { FIELD(p->voice[n].pos, 4); FIELD(p->voice[n].pfrac, 4); FIELD(p->voice[n].val, 4); FIELD(p->voice[n].pval, 4); }
+    FIELD(p->reverb_at, 4); FIELD(p->pointer, 4); FIELD(p->bank, 1);
+}
+void k054539_walk_memories(k054539 *chip, walk *w) { for (int n = 0; n < 0x4000; n++) FIELD(chip->reverb[n], 2); }
+int k054539_plausible(const k054539 *chip)
+{
+    if (chip->reverb_at > 0x1fff || chip->pointer > 0x1ffff) return 0;
+    for (int n = 0; n < 8; n++) if (chip->voice[n].pfrac > 1 << 28 || chip->voice[n].pfrac < -(1 << 28)) return 0;
+    return 1;
+}

@@ -156,9 +156,11 @@ static void crc_and_control(void) {
 static void packed_formats(void) {
     static const unsigned char rnc2_data[] = {0x52,0x4e,0x43,0x02,0,0,0,9,0,0,0,7,0x0f,0xa6,0xb3,0xca,0,1,0x04,0x61,0x62,0x63,0x9e,0x02,0x00};
     static const unsigned char tpwm_data[] = {0x54,0x50,0x57,0x4d,0,0,0,9,0x10,0x61,0x62,0x63,0x03,0x03};
-    const unsigned char *sets[2] = {rnc2_data, tpwm_data};
-    const uint32_t sizes[2] = {sizeof rnc2_data, sizeof tpwm_data};
-    for (int n = 0; n < 2; n++) {
+    /* The older RNC1: a 12-byte header without checksums, read backwards. Authored, as the two above. */
+    static const unsigned char old_rnc1[] = {0x52,0x4e,0x43,0x01,0x00,0x00,0x00,0x09,0x00,0x00,0x00,0x07,0x00,0x41,0x05,0x61,0x62,0x63,0xdb};
+    const unsigned char *sets[3] = {rnc2_data, tpwm_data, old_rnc1};
+    const uint32_t sizes[3] = {sizeof rnc2_data, sizeof tpwm_data, sizeof old_rnc1};
+    for (int n = 0; n < 3; n++) {
         RrResload r = make(17, 0);
         uint32_t regs[16] = {0};
         memcpy(mem + 0x8000, sets[n], sizes[n]);
@@ -167,6 +169,13 @@ static void packed_formats(void) {
         CHECK(rr_resload_call(&r, 0x18, regs) == RR_RESLOAD_RETURN && regs[0] == 9);
         CHECK(!memcmp(mem + 0x9000, "abcabcabc", 9));
     }
+    /* One bit of it changed: its stream no longer ends with its output, the only proof it has. */
+    RrResload r = make(17, 0);
+    uint32_t regs[16] = {0};
+    memcpy(mem + 0x8000, old_rnc1, sizeof old_rnc1);
+    mem[0x8000 + sizeof old_rnc1 - 1] ^= 0x20;
+    regs[8] = 0x8000; regs[9] = 0x9000;
+    CHECK(rr_resload_call(&r, 0x18, regs) == RR_RESLOAD_REFUSED && strstr(r.message, "RNC1"));
 }
 
 static void refusals(void) {
@@ -242,6 +251,8 @@ static void patches(void) {
     CMD(7, 0xA4); W(0x4444);
     W(0x4000 | 40);
     CMD(41, 0xA6); W(0x114);              /* PL_VB from L+0x114 */
+    CMD(4, 0xB0); W(0);                   /* PL_S  of 2 bytes, then one on the word after it */
+    CMD(4, 0xB2); W(0x0008);
     CMD(17, 0); W(0x180);                 /* PL_NEXT -> list at L+0x180 */
     put16(L + 0x114, 0x7700);
     p = L + 0x180;
@@ -265,6 +276,7 @@ static void patches(void) {
     CHECK(get32(L + 0x110) == D + 0x90);
     CHECK(get16(D + 0xA0) == 0x2222 && get16(D + 0xA2) == 0xAAAA && get16(D + 0xA4) == 0x4444);
     CHECK(mem[D + 0xA6] == 0x77);
+    CHECK(get16(D + 0xB0) == 0x4E71 && get16(D + 0xB2) == 0x6000 && get16(D + 0xB4) == 8);
     CHECK(get16(D + 0xA8) == 0x5555 && get32(D + 0xAC) == L + 0x190);
     /* an unbalanced list and a debugging command are refused */
     p = 0x11000; W(0x4000 | 28); W(0);
@@ -522,6 +534,15 @@ static void examine_and_list(void) {
     CHECK(fib_is(fib, -3, "Slot3", 300));                                    /* the failed call left the FIB alone */
     RrResload strict2 = make(17, 0x2);                                       /* the end is not an error that stops the slave */
     CHECK(rr_resload_call(&strict2, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0);
+    /* the same walk with each name turned into a BCPL string between two calls, as a slave's file system does */
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN);
+    for (int n = 0; n < 3; n++) {
+        CHECK(rr_resload_call(&r, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0xFFFFFFFFu);
+        CHECK(!strcmp((const char *)mem + fib + 8, n == 0 ? "slot1" : n == 1 ? "SLOT2" : "Slot3"));
+        memmove(mem + fib + 9, mem + fib + 8, 6);
+        mem[fib + 8] = 5;
+    }
+    CHECK(rr_resload_call(&r, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0 && next[1] == RR_DOS_NO_MORE_ENTRIES);
     /* folders among the entries; the data folder; two walks at once */
     uint32_t fib2 = 0xA000;
     puts_at(0x2000, ""); regs[9] = fib;

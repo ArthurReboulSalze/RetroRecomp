@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import simulation_identity as identity
+from retrorecomp import compilation_inputs, simulation_identity as identity
 from retrorecomp.report_schema import OPTIONAL_ON_DISK, REQUIRED_KEYS, read_report, with_schema_v2
 from retrorecomp.systems import ALL_PROFILES, OptionKey, SimulationSource, get_profile
 
@@ -266,9 +266,19 @@ class EngineContentTest(unittest.TestCase):
                 self.assertEqual(pins, expected)
                 self.assertTrue(pins)
                 self.assertTrue(all(isinstance(value, str) and value for value in pins.values()))
-                content = identity.engine_content(profile.id)
-                self.assertEqual(len(content['sha256']), 64)
-                self.assertEqual(content['pins'], pins)
+                contents = [identity.engine_content(profile.id, unit) for unit in (compilation_inputs.stamp_units(profile.id) or ('',))]
+                for content in contents:
+                    self.assertEqual(len(content['sha256']), 64)
+                    self.assertEqual(content['pins'], pins)
+                self.assertEqual(len({content['sha256'] for content in contents}), len(contents))
+
+    def test_a_set_of_a_machine_with_units_takes_its_own_family_s_engine(self):
+        profile, seen = get_profile('konami'), []
+        with mock.patch.object(identity, 'compute', side_effect=lambda *args, **options: seen.append(options['unit'])):
+            for rom in ({'set': 'xmen'}, {'set': 'rungun'}, {'set': 'tmnt'}, {'set': 'nothing of the kind'}, {}):
+                identity.for_conversion(profile, 'a' * 64, {}, {'rom': rom})
+            identity.for_conversion(get_profile('gx400'), 'a' * 64, {}, {'rom': {'set': 'gradius'}})
+        self.assertEqual(seen, ['xmen', 'rungun', 'base', '', '', ''])
 
     def test_a_pin_is_read_from_the_module_when_the_source_is_not_on_disk(self):
         from retrorecomp import upstreams
@@ -302,6 +312,14 @@ class ProfileDeclarationsTest(unittest.TestCase):
                     self.assertEqual(profile.simulation_sources, ())
                 else:
                     self.assertTrue(profile.simulation_sources)
+
+    def test_the_boards_of_the_shared_68000_look_in_its_folders(self):
+        # m68000_boards writes native/cpu<n>/steps/*.c; a pattern that finds no file gives a game no room can match.
+        boards = [profile for profile in ALL_PROFILES if 'm68000_boards' in profile.stamp_groups]
+        self.assertGreater(len(boards), 5)
+        for profile in boards:
+            with self.subTest(machine=profile.id):
+                self.assertIn('native/cpu*/steps/*.c', [source.pattern for source in profile.simulation_sources])
 
     def test_patterns_are_relative_and_never_name_what_must_not_count(self):
         banned = ('.ico', '.png', '.bmp', '.rc', 'notices', 'legal', 'hostkit', 'build/', 'artwork', 'cover', '.log',

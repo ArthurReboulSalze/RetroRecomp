@@ -725,15 +725,15 @@ class GameModuleTests(unittest.TestCase):
     def test_it_is_a_game_module_every_console_stamp_hashes(self):
         self.assertNotIn('path_profiles', compilation_inputs.INTERFACE_MODULES)
         for system in sorted(compilation_inputs.SYSTEMS):
-            names = {name for name, _ in compilation_inputs._module_inputs(system)}
-            self.assertIn('retrorecomp.path_profiles', names, system)
+            for unit, rows in compilation_inputs.per_unit(compilation_inputs._module_inputs, system).items():
+                self.assertIn('retrorecomp.path_profiles', {name for name, _ in rows}, (system, unit))
             self.assertEqual(compilation_inputs.role('retrorecomp.path_profiles'), 'game')
 
     def test_the_sharing_lists_and_key_patterns_follow_one_list(self):
         from retrorecomp import knowledge_build, knowledge_exchange, online
         self.assertEqual(knowledge_exchange.SYSTEMS, pp.SHARED_SYSTEMS)
         self.assertEqual(knowledge_exchange.SYSTEMS, (*knowledge_build.SYSTEMS, 'ng', *pp.EXPERIMENTAL_SHARED))
-        self.assertEqual(pp.SCHEMA3_ONLY, ('cps1', 'x68', 'cps2', 'pce', 'gba', 'amiga', 'atarist', 'psx', 'msx2plus', 'a1200', 'gbc'))
+        self.assertEqual(pp.SCHEMA3_ONLY, ('cps1', 'x68', 'cps2', 'pce', 'gba', 'amiga', 'atarist', 'psx', 'msx2plus', 'a1200', 'gbc', 'megacd'))
         digest = '0123456789abcdef' * 4
         for pattern in (online._ROM_KEY, knowledge_exchange._GAME_KEY):
             for system in pp.SHARED_SYSTEMS:

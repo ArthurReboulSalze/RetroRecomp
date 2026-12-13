@@ -1,12 +1,11 @@
-"""Mega-CD / Sega CD profile (experimental, developer only, from 2 December 2026: see docs/MEGACD.md).
+"""Mega-CD / Sega CD profile (in development from 2 December 2026, supported from 13 December 2026: see docs/MEGACD.md).
 
-What it will convert: a Mega-CD disc as the player gives it (a CHD, or a CUE sheet with its BIN files, or an ISO), from every zone (US, Europe at
+What it converts: a Mega-CD disc as the player gives it (a CHD, or a CUE sheet with its BIN files, or an ISO), from every zone (US, Europe at
 50 Hz, Japan), with the player's own BIOS of the disc's zone (checked by its hash, never shipped). The machine is the Mega Drive's picture, sound and
 Z80 around two 68000: the console's own and the CD unit's, with the drive, its controller, the RF5C164 sample chip and the rotation and scaling chip.
 
-Today the profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash, and converts nothing: the machine is offered nowhere
-(developer only, `available` false) until its conversion loop exists. Its engine is mstan's segacdrecomp, pinned; the engine gate of 2 December 2026
-booted the panel's discs with it.
+The profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash; `megacd_conversion.py` converts it. Its engine is mstan's
+segacdrecomp, pinned.
 
 The Mega-CD is a machine of its own: it reuses the Mega Drive's files as they are and changes none of them.
 """
@@ -15,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
-from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape, SharedKnowledge
 
 # Where code may run. The main 68000: the BIOS, the window on the CD unit's program RAM, the word RAM and the console's work RAM. The CD unit's
 # 68000: its program RAM and the word RAM as it sees it. The Z80: its own 8 KiB.
@@ -30,11 +29,9 @@ class MegaCdProfile(SystemProfile):
     claimed_by_content = ('.bin', '.img')      # a bare raw image: claimed by its boot sector only, never by the extension stage
     export_folder = 'Mega-CD'
     video_modes = ('ntsc', 'pal')
-    status = 'experimental'
-    linux = 'pending'
-    developer_only = True
-    scope_note = ("Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone; not converted yet: the machine is in "
-                  'development')
+    status = 'supported'       # the owner's decision of 13 December 2026, after his play test (G14; docs/QUALIFICATION.md)
+    linux = 'witnessed'        # December 2026: Sonic CD converted on Debian 13 (WSL), same simulation identity (docs/MEGACD.md)
+    scope_note = "Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone (a Japanese disc: a Mega-CD 2 BIOS)"
     # Three processors, three counters that are never added. The CD unit's 68000 has the role `sub` (decided for every machine with several main CPUs).
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('disc',)
@@ -45,7 +42,8 @@ class MegaCdProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch')
+    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch',
+                   'path_records')
     # The Mega Drive's numbers in this machine's own file: 5 an instruction of the BIOS (its address and its length, no byte), 6 a 68000 instruction in RAM, 7 the Z80's
     # RAM; the processor is in the high byte of the auxiliary word (native/megacd_machine/megacd_main.c, megacd_conversion.hints).
     feedback_kinds = frozenset({5, 6, 7})
@@ -73,6 +71,10 @@ class MegaCdProfile(SystemProfile):
                                                                  address_align=2)),
                                  ('z80', 'megacd-sound', dict(roles=('disc', 'bios'), caps={'insn': 32768}, windows=((0, 0x2000),),
                                                               length=(1, 4), guard='derived'))))
+    # The paths travel as the experimental tier of the base (retrorecomp/megacd_knowledge.py): rows of the player's disc and BIOS for both 68000,
+    # qualified for the engine revision that validated them, withdrawn with the machine's name (path_profiles.EXPERIMENTAL_SHARED). The quick
+    # check is not taken from received paths: what a route reaches is found by playing it.
+    shared_knowledge = SharedKnowledge('experimental', withdrawable=True, quick_check_from_shared=False, module='megacd_knowledge')
     report_shape = ReportShape('megacd_conversion', 'megacd_checks')
     # The cover folder of libretro was checked on 2 December 2026. ScreenScraper, TheGamesDB and IGDB are not reviewed yet (None).
     catalogues = Catalogues(libretro='libretro-thumbnails/Sega_-_Mega-CD_-_Sega_CD', screenscraper=20, thegamesdb=21,        # read 2 December 2026
@@ -82,11 +84,11 @@ class MegaCdProfile(SystemProfile):
     identify = Identify(path_order=62)
 
     def available(self) -> bool:
-        from ..megacd_conversion import developer_available
-        return developer_available()
+        from ..megacd_conversion import converter_available
+        return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        # Nothing is claimed, opened or announced by an installation without the machine's files; a chosen console says why.
         if suffix not in self.extensions + self.claimed_by_content + ('.zip',) or selected_system != self.id and not self.available():
             return None
         if suffix == '.zip':
@@ -101,7 +103,7 @@ class MegaCdProfile(SystemProfile):
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; the Mega-CD is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; this installation does not carry the Mega-CD files.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Mega-CD; choose Automatic or Mega-CD.', self.id)
         return self

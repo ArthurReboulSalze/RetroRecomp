@@ -71,6 +71,18 @@ class ProfileTests(unittest.TestCase):
                 self.assertIs(profile_for_path(path), get_profile('a1200'))
                 self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))      # the console menu still decides
 
+    def test_a_slave_known_to_need_a_68020_is_the_amiga_1200s(self):
+        # Its flags say nothing, so the Amiga 500 took it and showed nothing (Raider, BMX Simulator, Suspicious Cargo).
+        path = self.write(install('Game/Game.Slave'))
+        known = hashlib.sha256(hunk_file(slave_code(kick=None))).hexdigest()
+        with patch.dict(amiga.SLAVES_FOR_A_68020, {known: 'authored'}):
+            self.assertIs(profile_for_path(path), get_profile('a1200'))
+            self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))          # the console menu still decides
+        self.assertIs(profile_for_path(path), get_profile('amiga'))
+        for digest, reason in amiga.SLAVES_FOR_A_68020.items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertTrue(reason)
+
     def test_another_header_level_and_the_extension_case_do_not_matter(self):
         for name, blob in (('level0.LHA', level0('Game.Slave', hunk_file(slave_code())) + b'\x00'),
                            ('level2.lha', level2('Game.Slave', hunk_file(slave_code()), 'Game') + b'\x00')):

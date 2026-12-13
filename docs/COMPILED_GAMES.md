@@ -28,7 +28,7 @@ Two existing exports in separate folders remain separate collection entries.
 
 ## Front-end (1.8.0)
 
-The **Front-end** button, left of Knowledge, shows the same compiled games as a wall of box art, one console at a time, each
+The **Front-end** button, in the middle of the toolbar, shows the same compiled games as a wall of box art, one console at a time, each
 game's name under its cover, made to be used from the sofa with a gamepad (keyboard and mouse work too):
 
 | Gamepad | Keyboard | What it does |
@@ -43,8 +43,12 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | | Ctrl+F or F3 | Search a title |
 
+The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
+console. The front-end opens on your favourites the first time, then where you left it. In the window its bar keeps a small logo and the middle
+buttons only, and the cross at the left of the strip closes it.
+
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
-the gamepad. A game whose box art is not saved yet shows its name on a plain card; **Find missing covers** (Actions menu) fetches
+the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Options › Common** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
@@ -73,22 +77,24 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The queue/collection switch is the toolbar's first button and keeps its place
-and width. It reads **Compiled Games** in the conversion queue and
-**Conversion queue** in the collection. The buttons of the visible view follow
-it: **Add ROMs…**, then pictures for Add games ROM folder (a folder with a
-cartridge), Remove and Clear list in the queue; **Play game**, then pictures
-for Scan games, Add games exe folder (a folder with a play sign) and Stop in
-the collection. A picture's hover hint names it first. **Open folder** and **New paths (N)**
-come next in both views. **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
-**Knowledge** book (a book with an arrow going in; a click shows four choices: import the base, export the base, update the base,
-Game memory), Options, updates, credits and **Report a problem** (a plain pictogram, no frame) stay on the right. Every language fits at the default window
-width. In the conversion queue Convert all and Convert stand in a narrow panel at the left of the list, with **Pause**, Stop and Retry
-stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
-window's one information text is just below. At the foot of that panel stand a tip (one of twenty, picked at random at each start;
-the small arrow shows the next) and, under it, the selected game's **video timing** (a small screen and Auto / PAL / NTSC). The log is
-never folded: a small handle between the list and it moves the split up and down (half and half the first time, remembered
-afterwards, and kept exactly through Compiled Games, Options, the front-end and a resize). **Pause** suspends every process the running conversions started (builds,
+The toolbar has three groups of pictures. A picture's hover hint names it first.
+
+- **At the left, the buttons of the visible view.** In the conversion queue: Add ROMs, Add games ROM folder and Clear list. In
+  Compiled Games: Play game, Scan games, Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
+- **In the middle:** the switch between the conversion queue and **Compiled Games**, **Front-end** and **Multiplayer**, in gold, then the small
+  **Visible** toggle of Multiplayer.
+- **At the right:** Discord, **Knowledge** (a click shows four choices: import the base, export the base, update the base, Game memory), Options,
+  updates, Help, the credits and **Report a problem**.
+
+In the conversion queue, a narrow panel stands at the left of the list: Convert all and Convert, with **Pause**, Stop and Retry beside them. Under them
+come the console field (Automatic, or the machine you choose; the small « i » explains it), then a small spinning circle and
+« 3 running · 7/11 », which count the conversions, and the window's one information text. At the foot of the panel stand a tip (picked at random
+at each start; the small arrow shows the next), the selected game's **video timing** (Auto / PAL / NTSC) and the language.
+
+A handle between the list and the log moves the split, and the window remembers it. Dragged to the bottom edge, it hides the log; dragged up again, the
+log comes back. The log's text is selected with the mouse (Shift extends the selection) and copied with Ctrl+C; a right click offers both.
+
+**Pause** suspends every process the running conversions started (builds,
 validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
 meanwhile. The indicator says « Pausing… » until every process of the conversions is suspended, then « Paused » (a conversion
 inside its own code generation goes on until its next step, which then waits). A game that fails after a pause is converted again
@@ -121,6 +127,9 @@ the search. The exact normalized cartridge identity must match. Neo Geo sets
 are revalidated with their parent-set context. The search runs in a worker and
 does not write beside ROMs. `datas/rom-index.json` caches unchanged candidates;
 conversion independently checks the selected source before using it.
+
+When no source is found, Reconvert takes the original back from the converted game itself, on the machines that allow it
+([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original-next-release)).
 
 When Reconvert still finds no source for some games, it no longer asks for each
 ROM file in turn. It asks once per console for the **folder** that holds that

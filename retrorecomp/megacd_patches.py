@@ -28,6 +28,7 @@ FINAL_FIGHT_EU = 'Final Fight CD (Europe, BIOS 1.00): the introduction stayed bl
 MADDOG = 'Mad Dog McCree: waits for a place in the line on the H counter, which only knew 0 and 128, before it writes its colours'
 GUN = 'the light guns of port 2 (native/gun16.c): nothing in a game without one'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
+DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
@@ -221,6 +222,10 @@ PATCHES = (
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)', 1, TABLES),
+
+    # A data word sent under a read or undefined command changes no memory (ares and MAME drop it); the address still steps, as in ares.
+    (VDP, '        default:              vram_write_word(v, v->address, value); break;\n', '        default:              break;\n', 1, DROPPED),
+    (VDP, '        default:               vram_write_word(v, v->address, value); break;\n', '        default:               break;\n', 1, DROPPED),
 
     # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
     *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),

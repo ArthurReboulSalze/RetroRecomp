@@ -49,7 +49,11 @@ typedef struct RrLook {
     int mask_w, mask_h, mask_kind, grid_w, grid_h, grid_sw, grid_sh, grid_kind;
     SDL_Texture *half[3];              /* D35, a 3D machine's Console resolution: the picture halved one, two, three times */
     int half_w[3], half_h[3];
+    bool moving;                       /* the picture's size is being changed by hand: an overlay of its size is made again only */
+    Uint32 made;                       /* every RR_LOOK_MOVING_MS, stretched meanwhile (a whole overlay is computed pixel by pixel) */
 } RrLook;
+#define RR_LOOK_MOVING_MS 300
+static bool rr_look_wait(const RrLook *look) { return look->moving && SDL_GetTicks() - look->made < RR_LOOK_MOVING_MS; }
 
 static void rr_look_destroy(RrLook *look) {
     SDL_Texture *all[] = {look->rows, look->picture, look->glow, look->beams, look->frame, look->mask, look->grid,
@@ -107,6 +111,9 @@ static SDL_Texture *rr_look_reduce(SDL_Renderer *renderer, RrLook *look, SDL_Tex
 typedef uint32_t (*RrLookTexel)(int x, int y, const int *args);
 static SDL_Texture *rr_look_overlay(SDL_Renderer *renderer, SDL_Texture **slot, int w, int h, SDL_BlendMode blend,
                                     SDL_ScaleMode scale, RrLookTexel texel, const int *args) {
+    SDL_RendererInfo card;             /* larger than the card's textures: refused before its pixels are computed */
+    if (SDL_GetRendererInfo(renderer, &card) == 0 && ((card.max_texture_width && w > card.max_texture_width) ||
+                                                      (card.max_texture_height && h > card.max_texture_height))) return NULL;
     uint32_t *pixels = (uint32_t *)SDL_malloc((size_t)w * h * sizeof(uint32_t));
     if (!pixels) return NULL;
     for (int y = 0; y < h; ++y)
@@ -181,18 +188,27 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
     if (!rr_look_lcd_fits(dst, source->w, source->h)) return false;
     const int key = kind == RR_LOOK_LCD ? -1 : panel;
     const bool light = key >= 0 && rr_lcd_kind(key) == RR_PANEL_DMG;
-    if (!look->grid || look->grid_w != dst->w || look->grid_h != dst->h || look->grid_sw != source->w || look->grid_sh != source->h ||
-        look->grid_kind != key) {
+    if (!look->grid || ((look->grid_w != dst->w || look->grid_h != dst->h) && !rr_look_wait(look)) ||
+        look->grid_sw != source->w || look->grid_sh != source->h || look->grid_kind != key) {
         const int args[5] = {dst->w, dst->h, source->w, source->h, panel};
         if (!rr_look_overlay(renderer, &look->grid, dst->w, dst->h, light ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_MOD,
                              SDL_ScaleModeNearest, key < 0 ? rr_look_grid_texel : rr_look_real_texel, args))
             return false;
         look->grid_w = dst->w; look->grid_h = dst->h; look->grid_sw = source->w; look->grid_sh = source->h; look->grid_kind = key;
+        look->made = SDL_GetTicks();
     }
     SDL_RenderCopy(renderer, texture, source, dst);
     if (key >= 0 && rr_lcd_panel(panel)->boost) rr_look_boost(renderer, texture, source, dst, rr_lcd_panel(panel)->boost);
     SDL_RenderCopy(renderer, look->grid, NULL, dst);
     return true;
+}
+
+/* A look's screen mask (out_w x out_h) over the picture's rectangle. A picture larger than the screen (D65) is clipped first: SDL
+ * clips a source rectangle to its texture and would stretch what is left over the whole destination. */
+static void rr_look_mask_copy(SDL_Renderer *renderer, SDL_Texture *mask, const SDL_Rect *dst, int out_w, int out_h) {
+    const SDL_Rect whole = {0, 0, out_w, out_h};
+    SDL_Rect seen;
+    if (SDL_IntersectRect(dst, &whole, &seen)) SDL_RenderCopy(renderer, mask, &seen, &seen);
 }
 
 /* Draw the picture (source of texture) into dst with a look. lines: the console's lines in the picture (beams); style: the CRT
@@ -230,15 +246,16 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
         SDL_RenderCopy(renderer, texture, source, dst);
         rr_look_boost(renderer, texture, source, dst, style->boost);
         SDL_RenderCopy(renderer, look->beams, NULL, dst);
-        SDL_RenderCopy(renderer, look->mask, dst, dst);
+        rr_look_mask_copy(renderer, look->mask, dst, out_w, out_h);
         return true;
     }
     const int frame_key = kind * RR_CRT_STYLES + style_key;
-    if (!look->frame || look->frame_w != dst->w || look->frame_h != dst->h || look->frame_kind != frame_key) {
+    if (!look->frame || ((look->frame_w != dst->w || look->frame_h != dst->h) && !rr_look_wait(look)) || look->frame_kind != frame_key) {
         const int args[4] = {dst->w, dst->h, kind == RR_LOOK_CRT_CURVED, style_key};
         if (!rr_look_overlay(renderer, &look->frame, dst->w, dst->h, SDL_BLENDMODE_MOD, SDL_ScaleModeLinear, rr_look_frame_texel, args))
             return false;
         look->frame_w = dst->w; look->frame_h = dst->h; look->frame_kind = frame_key;
+        look->made = SDL_GetTicks();
     }
     /* sharp style: the rows are drawn at a whole multiple of the picture's width (nearest), then stretched linear: the blend
      * across stays within the last fraction of each pixel */
@@ -283,7 +300,7 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
     SDL_SetTextureScaleMode(b, SDL_ScaleModeLinear);
     if (kind == RR_LOOK_CRT_CURVED) rr_look_curve(renderer, b, dst, style);
     else SDL_RenderCopy(renderer, b, NULL, dst);
-    SDL_RenderCopy(renderer, look->mask, dst, dst);
+    rr_look_mask_copy(renderer, look->mask, dst, out_w, out_h);
     return true;
 }
 #endif

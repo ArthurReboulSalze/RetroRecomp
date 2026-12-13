@@ -213,7 +213,7 @@ MAME = Upstream(
            'src/mame/capcom/cps2.cpp', 'src/mame/capcom/cps2crypt.cpp',
            'src/devices/sound/okim6295.cpp', 'src/mame/capcom/kabuki.cpp', 'src/devices/sound/qsoundhle.cpp',
            'src/devices/sound/qsoundhle.h', 'src/devices/machine/eepromser.cpp', 'src/devices/machine/eeprom.cpp',
-           'src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/nemesis.cpp', 'src/mame/konami/konamipt.h',
+           'src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/xmen.cpp', 'src/mame/konami/rungun.cpp', 'src/mame/konami/nemesis.cpp', 'src/mame/konami/konamipt.h',
            'src/mame/sega/segas16a.cpp', 'src/mame/sega/segas16b.cpp', 'src/mame/sega/segas18.cpp', 'src/mame/sega/segaipt.h',
            'src/mame/sega/315_5296.cpp', 'src/devices/sound/rf5c68.cpp', 'src/devices/sound/upd7759.cpp'))
 # The Sega System 32 reads MAME at a revision of its own (the catalogue was adapted from a later driver than the CPS-1's): the same

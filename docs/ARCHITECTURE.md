@@ -157,8 +157,8 @@ five measures stay separate: native code, CPU fidelity, hardware fidelity, gamep
 Seven converters write `conversion-report.json` in seven shapes: Master System
 and Game Gear, Game Boy, NES, Mega Drive and Super Nintendo, Neo Geo, CPS-1 and
 X68000. They count the interpreter in cycles (Master System, Game Gear, Game
-Boy, NES) or in opcodes, under several key names, and the one-line fallback
-summary is computed twice, in `batch.py` and in the window (`gui_queue.py`).
+Boy, NES) or in opcodes, under several key names. The one-line fallback
+summary used to be computed twice, in `batch.py` and in the window.
 `retrorecomp/report_schema.py` defines schema 2, the one builder the writers go
 through and the one reader of every shape. It is an interface module: no stamp
 hashes it, because the report does not change what a game is or does.
@@ -422,7 +422,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `queue_import.py`, `conversion_run.py`, `shared_run.py` | what a queued path becomes, a conversion line, the sends after a batch |
 
 All of them are interface modules: no stamp hashes them (`INTERFACE_MODULES` in `retrorecomp/stamp_inputs.py`).
-`branding.py`, the old Tk window's colours, is imported by nothing but stays unchanged because every host stamp hashes it.
+`branding.py`, the colours of the window before 1.15.0, is imported by nothing but stays unchanged because every host stamp hashes it.
 
 AI exploration is a future direction. The current converter learns from
 fixed conversion scripts; it does not ship a local LLM or AI player.

@@ -342,8 +342,9 @@ int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]) {
         double aspect = 0;
         rr_psx_picture(session, &width, &height, &aspect);
         for (int port = 0; port < 2; ++port) {
+            /* a script aims in the picture's own pixels, the window in fractions of it (rrhk_psx.c, feed_gun) */
             const GunInput *gun = scripted ? &script_guns[port] : &host_guns[port];
-            rr_psx_gun(session, port, gun->x, gun->y, width, height, gun->buttons);
+            rr_psx_gun(session, port, gun->x, gun->y, scripted ? width : RR_PSX_GUN_SPAN, scripted ? height : RR_PSX_GUN_SPAN, gun->buttons);
         }
     }
     rr_psx_pad(session, 0, words[0], scripted || !axes ? NULL : axes[0]);

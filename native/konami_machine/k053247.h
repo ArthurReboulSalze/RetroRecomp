@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "sprite_cell.h"
+#include "konami_walk.h"
 
 typedef struct { unsigned color; uint32_t priority; } k053247_sprite;                   /* as k053245_sprite */
 typedef void (*k053247_wiring)(void *board, k053247_sprite *sprite);
@@ -32,4 +33,9 @@ void k053247_free(k053247 *chip);
 void k053247_reset(k053247 *chip);
 uint8_t k053246_read(const k053247 *chip, unsigned offset);     /* the sprite ROM, when the board asks for it */
 void k053247_draw(const k053247 *chip, const sprite_target *target);
+
+/* Its part of a quick state, and its RAM with the memories. */
+enum { K053247_STATE_BYTES = 9, K053247_MEMORY_BYTES = 0x1000 };
+void k053247_walk(k053247 *chip, walk *w);
+void k053247_walk_memories(k053247 *chip, walk *w);
 #endif

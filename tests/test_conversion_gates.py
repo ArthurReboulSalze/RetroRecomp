@@ -1013,14 +1013,14 @@ class AdoptionTests(unittest.TestCase):
                                                                       path.read_text(encoding='utf-8'))]
         self.assertTrue(importers)
         expected = {system for system in inputs.SYSTEMS for name in importers
-                    if 'retrorecomp.' + name in inputs.manifest_names(system)}
-        owners = {system for system in inputs.SYSTEMS if 'retrorecomp.conversion_gates' in inputs.manifest_names(system)}
+                    if 'retrorecomp.' + name in inputs.machine_names(system)}
+        owners = {system for system in inputs.SYSTEMS if 'retrorecomp.conversion_gates' in inputs.machine_names(system)}
         self.assertEqual(owners, expected, importers)
         # The Super Nintendo joined with stamp algorithm v3: its evidence module calls delivery_evidence, which calls the gates.
         self.assertEqual(owners & {'sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1', 'x68'},
                          {'sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1', 'x68'})
         common = {system for system in inputs.SYSTEMS
-                  if 'retrorecomp.conversion_common' in inputs.manifest_names(system)}
+                  if 'retrorecomp.conversion_common' in inputs.machine_names(system)}
         self.assertEqual(common, set(inputs.SYSTEMS))  # every console, a machine registered later included
 
 
