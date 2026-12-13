@@ -1791,7 +1791,8 @@ Players' reports of 13 December 2026: 14 games refused by the quick state check,
 - **Quick states keep the picture's first rows.** A frame ends between two instructions; one that waits for a large blit ends some lines
   into the next frame, and the rows drawn by then were lost by a load. They are in the state now (`RRAMIGA-STATE-8`). Toki and
   Fernandez Must Die. On an interlaced screen the state also keeps which field comes next: the first fields after a load were woven the
-  wrong way round (Shufflepuck Cafe, Hollywood Poker Pro, Uridium 2, Apano Sin, Hired Guns). The check itself is unchanged.
+  wrong way round (Hollywood Poker Pro, Uridium 2, Apano Sin, Hired Guns). And it keeps the borders of the line being drawn, for a
+  state taken in the middle of a picture (Shufflepuck Cafe). The check itself is unchanged.
 - **The machine a slave starts on.** The two CIA event counters run from 0, as WHDLoad's autodoc says (they were stopped: Sierra Soccer
   waited for ever), and the Blitter's word masks are open, as a Kickstart leaves them (Hammer Boy copied its screens as zeros).
 - **WHDLoad services.** A patch list's skip of 2 bytes leaves the next word alone (John Madden Football); a folder listing goes on when the
