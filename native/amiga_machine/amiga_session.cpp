@@ -1148,6 +1148,14 @@ static uint32_t *working_row(RrAmigaSession *s, int y) {
     return (uint32_t *)tex.pixels.ptr + (size_t)((s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) + y) * Tex::width + FIRST_TEXEL;
 }
 
+// Which field the next picture is (Texture::lof, set when vAmiga starts drawing it): no snapshot keeps it either, and the weave of an
+// interlaced screen took the first field after a load for the other one (Hollywood Poker Pro, Uridium 2). In the same word as the rows.
+static constexpr uint32_t NEXT_ROWS = 0xFFFFu, NEXT_LOF = 0x10000u;
+static uint32_t next_picture(const RrAmigaSession *s) {
+    return (uint32_t)rows_drawn(s) | (s->amiga->denise.pixelEngine.getWorkingBuffer().lof ? NEXT_LOF : 0u);
+}
+static bool next_valid(const RrAmigaSession *s, uint32_t next) { return !(next & ~(NEXT_ROWS | NEXT_LOF)) && (next & NEXT_ROWS) <= (uint32_t)s->lines; }
+
 static void rows_save(RrAmigaSession *s, void *out, int rows) {
     uint8_t *p = (uint8_t *)out;                                  // a session's snapshot: after its saves, aligned on nothing
     for (int y = 0; y < rows; y++) {
@@ -1156,9 +1164,10 @@ static void rows_save(RrAmigaSession *s, void *out, int rows) {
     }
 }
 
-static void rows_load(RrAmigaSession *s, const void *in, int rows) {
+static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
     const uint8_t *p = (const uint8_t *)in;
-    for (int y = 0; y < rows; y++) {
+    s->amiga->denise.pixelEngine.getWorkingBuffer().lof = (next & NEXT_LOF) != 0;
+    for (int y = 0; y < (int)(next & NEXT_ROWS); y++) {
         uint32_t *row = working_row(s, y);
         for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { memcpy(&row[2 * x], p, 4); row[2 * x + 1] = row[2 * x]; }
     }
@@ -1250,10 +1259,10 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         const uint32_t prior_info = held_info && s->prior_lof >= 0 && s->prior_frame + 1 == s->held_frame && s->prior.size() == s->held.size()
                                     ? 1u | (uint32_t)s->prior_lof << 1 : 0u;
         const size_t prior_bytes = prior_info ? s->prior.size() * sizeof(uint32_t) : 0;
-        // Then the rows of the next picture already drawn: their number, then their pixels.
-        const uint32_t next_rows = (uint32_t)rows_drawn(s);
-        std::vector<uint32_t> next((size_t)next_rows * RR_AMIGA_PICTURE_WIDTH);
-        rows_save(s, next.data(), (int)next_rows);
+        // Then the next picture: its field and the number of its rows already drawn, then their pixels.
+        const uint32_t next_rows = next_picture(s);
+        std::vector<uint32_t> next((size_t)(next_rows & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH);
+        rows_save(s, next.data(), (int)(next_rows & NEXT_ROWS));
         const size_t next_bytes = next.size() * sizeof(uint32_t);
         uint64_t sum = fnv(14695981039346656037ull, &head, sizeof head);
         sum = fnv(sum, &s->rl, sizeof s->rl);
@@ -1310,8 +1319,8 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     if (ok && prior_info) { prior.resize((size_t)RR_AMIGA_PICTURE_WIDTH * s->lines); ok = fread(prior.data(), sizeof(uint32_t), prior.size(), f) == prior.size(); }
     uint32_t next_rows = 0;
     std::vector<uint32_t> next;
-    ok = ok && fread(&next_rows, sizeof next_rows, 1, f) == 1 && next_rows <= (uint32_t)s->lines;
-    if (ok && next_rows) { next.resize((size_t)next_rows * RR_AMIGA_PICTURE_WIDTH); ok = fread(next.data(), sizeof(uint32_t), next.size(), f) == next.size(); }
+    ok = ok && fread(&next_rows, sizeof next_rows, 1, f) == 1 && next_valid(s, next_rows);
+    if (ok && (next_rows & NEXT_ROWS)) { next.resize((size_t)(next_rows & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH); ok = fread(next.data(), sizeof(uint32_t), next.size(), f) == next.size(); }
     uint8_t extra;
     ok = ok && fread(&extra, 1, 1, f) == 0;      // nothing after the fields
     fclose(f);
@@ -1340,7 +1349,7 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     s->prior = std::move(prior);
     s->prior_lof = prior_info ? (int)(prior_info >> 1 & 1u) : -1;
     s->prior_frame = head.frame - 1;
-    rows_load(s, next.data(), (int)next_rows);
+    rows_load(s, next.data(), next_rows);
     return 0;
 }
 
@@ -1384,10 +1393,10 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     head.overlay = (uint32_t)s->overlay_used;
     at += s->overlay_used;
     // The rows of the next picture already drawn, as a quick state.
-    head.rows = (uint32_t)rows_drawn(s);
-    const size_t rows = (size_t)head.rows * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t);
+    head.rows = next_picture(s);
+    const size_t rows = (size_t)(head.rows & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t);
     if (rows > capacity - at) return 0;
-    rows_save(s, out + at, (int)head.rows);
+    rows_save(s, out + at, (int)(head.rows & NEXT_ROWS));
     at += rows;
     head.magic = SNAP_MAGIC;
     head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2;
@@ -1406,14 +1415,14 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     if (!buffer || size < sizeof head + sizeof rl) return 0;
     memcpy(&head, in, sizeof head);
     memcpy(&rl, in + sizeof head, sizeof rl);
-    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() || head.rows > (uint32_t)s->lines ||
+    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() || !next_valid(s, head.rows) ||
         sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay +
-        (size_t)head.rows * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t) != size) return 0;
+        (size_t)(head.rows & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t) != size) return 0;
     const uint8_t *machine = in + sizeof head + sizeof rl;
     if (!machine_load(s, machine, head.vamiga, true, machine + head.vamiga, head.audio)) return 0;
     memcpy(s->overlay.data(), machine + head.vamiga + head.audio, head.overlay);
     s->overlay_used = head.overlay;
-    rows_load(s, machine + head.vamiga + head.audio + head.overlay, (int)head.rows);
+    rows_load(s, machine + head.vamiga + head.audio + head.overlay, head.rows);
     after_load(s, rl, head.frame, head.joy, head.joy2, (int)head.mouse_left, (int)head.mouse_right, (int)head.port1_joystick, head.keys);
     s->amiga->keyboard.rrSetKeysDown(head.keys_down);   // exactly the keyboard's (a full queue may not have taken a held key)
     // The picture's held fields belong to the timeline left (no allocation: the buffers keep their room).
