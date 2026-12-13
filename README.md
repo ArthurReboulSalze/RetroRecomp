@@ -4,12 +4,12 @@
     <img src="MEDIAS/RetroRecomp_header_light.png?v=68deebe9ce81" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
-<p align="center"><strong>Static recompiler for 28 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
+<p align="center"><strong>Static recompiler for 30 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/release-1.12.1-d4a737" alt="Release version 1.12.1">
-  <img src="https://img.shields.io/badge/recompiled_machines-28-626262" alt="28 statically recompiled machines">
+  <img src="https://img.shields.io/badge/recompiled_machines-30-626262" alt="30 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
   <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
@@ -138,7 +138,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Console support
 
-28 machines are statically recompiled. Five more are supported on an emulator core inside the game, with native code for their main CPU (the asterisk),
+30 machines are statically recompiled. Five more are supported on an emulator core inside the game, with native code for their main CPU (the asterisk),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 New in 1.15.0: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board ([what each version brought](docs/RELEASE_NOTES.md)).
 The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
@@ -158,6 +158,8 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.44 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | Advanced rollback · link cable | [Win 1.02 ms · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
 | [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced rollback · link cable | [Win 0.37 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [Konami 68000](docs/KONAMI.md) | supported | `█████` 97 % | Advanced rollback | not measured |
+| [Konami GX400](docs/KONAMI_GX400.md) | supported | `█████` 96 % | Advanced rollback | not measured |
 | [Master System](docs/MASTER_SYSTEM.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.31 ms (−4 %) · Linux 0.31 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Mega Drive](docs/MEGADRIVE.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.66 ms (±0 %) · Linux 1.58 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
 | [MSX](docs/MSX.md) | supported | `█████` 93 % | Advanced rollback | [Win 0.27 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
@@ -180,8 +182,6 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `████░` 83 % | Advanced rollback | not measured |
-| [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 82 % | Advanced rollback | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | Standard synchronised | not measured |
 | [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
 | [Sega Saturn](docs/ROADMAP.md) | experimental (developer-only) | `░░░░░` 0 % | not offered | not measured |

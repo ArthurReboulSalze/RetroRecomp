@@ -1,8 +1,7 @@
 # Konami GX400 arcade boards
 
-**Experimental and in development** (`gx400`, from 2 December 2026). The ten board types in scope convert through the shared arcade player
-([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what is converted, what was measured and
-what is not decided. Sources and licences: [konami-gx400.md](../licenses/konami-gx400.md).
+**Supported from 13 December 2026**, on the owner's play test (`gx400`, in development from 2 December 2026). The ten board types in scope convert through the shared arcade player
+([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what is converted and what was measured; what "supported" covers and what it does not is in [section 8](#8-what-supported-means-here). Sources and licences: [konami-gx400.md](../licenses/konami-gx400.md).
 
 ## 1. What is converted and what is not
 
@@ -12,13 +11,13 @@ recognised by the CRC of their program ROMs, never by name, then checked file by
 
 | Board type | Sets | Games | 68000 | Z80 | Sound | State |
 |---|---|---|---|---|---|---|
-| `salamand` | 5 | Salamander, Life Force | 9.216 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts for development |
-| `blkpnthr` | 1 | Black Panther | 9.216 MHz | 3.58 MHz | YM2151, K007232 | converts for development |
-| `nemesis` | 2 | Nemesis | 9.216 MHz | 1.79 MHz | two AY-3-8910, K005289, RC filters | converts for development |
-| `gx400`, `gradius` | 3 | TwinBee, Galactic Warriors, Gradius | 9.216 MHz, code in RAM | 1.79 MHz | the same, VLM5030 | convert for development |
-| `konamigt`, `rf2_gx400` | 2 | Konami GT, Red Fighter | 9.216 MHz | 1.79 MHz | the same, VLM5030 on the second | convert for development; a steering wheel |
-| `hcrash` | 2 | Hyper Crash | 6.144 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts for development; a wheel and a pedal |
-| `citybomb`, `nyanpani` | 4 | City Bomber, Kitten Kaboodle | 9.216 MHz | 3.58 MHz | YM3812, K007232, K051649 | convert for development; City Bomber with its joysticks, not its wheel |
+| `salamand` | 5 | Salamander, Life Force | 9.216 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts |
+| `blkpnthr` | 1 | Black Panther | 9.216 MHz | 3.58 MHz | YM2151, K007232 | converts |
+| `nemesis` | 2 | Nemesis | 9.216 MHz | 1.79 MHz | two AY-3-8910, K005289, RC filters | converts |
+| `gx400`, `gradius` | 3 | TwinBee, Galactic Warriors, Gradius | 9.216 MHz, code in RAM | 1.79 MHz | the same, VLM5030 | convert |
+| `konamigt`, `rf2_gx400` | 2 | Konami GT, Red Fighter | 9.216 MHz | 1.79 MHz | the same, VLM5030 on the second | convert; a steering wheel |
+| `hcrash` | 2 | Hyper Crash | 6.144 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts; a wheel and a pedal |
+| `citybomb`, `nyanpani` | 4 | City Bomber, Kitten Kaboodle | 9.216 MHz | 3.58 MHz | YM3812, K007232, K051649 | convert; City Bomber with its joysticks, not its wheel |
 
 That is 19 of the 24 sets of the driver; all 19 are on a board the model has. The five sets of the Bubble System (`bubsys`, `bs_gradius`, `bs_gwarrior`, `bs_rf2`, `bs_twinbee`) are identified and refused:
 MAME only simulates the controller of their bubble memory and marks them so.
@@ -209,3 +208,16 @@ pictures, sound and counts unchanged). `salamand` left no record: nothing of it 
 `retrorecomp/systems/konami_gx400.py` (profile), `retrorecomp/gx400.py` (romsets), `gx400_catalogue.py` with `assets/gx400-catalogue.json` (made by
 `tools/build_gx400_catalogue.py`), `gx400_board.py` (the arcade machine), `konami_routes.py` (the scripted routes, shared with the Konami 68000 boards), `native/gx400_machine/`. Tests: `tests/test_gx400.py`.
 Comparison: `tools/konami_mame_compare.py`, with `native/konami_machine/konami_probe.c` built with `GX400`.
+
+## 8. What "supported" means here
+
+A romset of these boards that you own becomes one Windows or Linux program: the 68000 and the Z80 are translated to native code, the code a GX400 game loads in RAM is learned by the conversion itself (a first pass runs it, a second one translates it), and every
+route played is compared with a fully interpreted run. It does not promise more than that. Known limits:
+
+- **19 of the 24 sets** convert; the five games of the Bubble System are refused, since MAME only simulates the controller of their memory.
+- **The warm-up.** TwinBee, Gradius, Galactic Warriors and Red Fighter count down for about 20 seconds on their own « WARMING UP NOW » screen before they take a coin, as the board did (section 3).
+- **Hyper Crash and City Bomber** are for one cabinet each, the default of their switch: WEC Le Mans 24 for the first (the two Konami GT cabinets of the switch have a dial and a button that this machine does not give), the joystick for the second.
+- **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
+- **Controls**: keyboard and pad, a steering wheel for the driving games; nobody has tried a real wheel.
+- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. Full-game coverage and physical latency are not claimed.

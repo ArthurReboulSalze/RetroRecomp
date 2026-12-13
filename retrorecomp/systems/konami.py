@@ -1,13 +1,12 @@
-"""Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md): a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
+"""Konami 68000 arcade boards (in development from 2 December 2026, supported from 13 December 2026: see docs/KONAMI.md): a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
 
-The catalogue read from MAME's drivers, the romset reader and the board models exist; they convert through the shared arcade loop, for development. The machine is a
-developer-only profile: the window and the batch do not list it. This module is in the stamp of every family of boards: it names none (konami_unit.py).
+The catalogue read from MAME's drivers, the romset reader and the board models exist; they convert through the shared arcade loop. This module is in the stamp of every family of boards: it names none (konami_unit.py).
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -20,9 +19,9 @@ class KonamiProfile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'Konami 68000'
     video_modes = ('arcade',)
-    status = 'experimental'
-    linux = 'pending'
-    scope_note = 'Konami 68000 arcade boards (MAME or FBNeo romsets), in development: they convert for development'
+    status = 'supported'       # the owner's decision of 13 December 2026, after his play test (G14; docs/QUALIFICATION.md)
+    linux = 'witnessed'        # December 2026: the same frame traces on Windows and in WSL (docs/KONAMI.md)
+    scope_note = 'Konami 68000 arcade boards (MAME or FBNeo romsets); the sets with an EEPROM need its file'
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -32,7 +31,6 @@ class KonamiProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 2400
     title_from_romset = True
-    developer_only = True
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
@@ -63,24 +61,16 @@ class KonamiProfile(SystemProfile):
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)
 
-    def available(self) -> bool:
-        return False                    # for development only: the interface offers nothing
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Recognised by the CRC of the program ROMs, never by name.
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..konami_sets import looks_like_konami_zip
         try:
             detected = selected_system == self.id or looks_like_konami_zip(path)
         except ValueError:
             detected = False
-        if not detected:
-            return None
-        if not self.available():
-            raise UnsupportedConsoleError('The experimental Konami 68000 profile is unavailable in this installation.')
-        return self
+        return self if detected else None
 
     def read_rom(self, path: Path):
         from ..konami_sets import read_set
@@ -105,7 +95,6 @@ class KonamiProfile(SystemProfile):
         return catalogue_sets(games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..konami_machine import machine_for
         return convert(machine_for(path), path, **options)

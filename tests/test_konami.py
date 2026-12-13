@@ -9,7 +9,7 @@ import zlib
 
 from retrorecomp import cps1, cps2, konami_catalogue, konami_sets
 from retrorecomp.core import ConversionError
-from retrorecomp.systems import ALL_PROFILES, PROFILES, UnsupportedConsoleError, get_profile, profile_for_path
+from retrorecomp.systems import ALL_PROFILES, PROFILES, get_profile, profile_for_path
 from tools import build_konami_catalogue as builder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,7 +124,7 @@ class IdentificationTests(RomsetCase):
     def test_a_complete_set_with_and_without_its_eeprom_file_is_the_same_game(self):
         full = konami_sets.read_set(self.archive('demo.zip', *self.PARENT, 'n.nv'), self.games)
         self.assertEqual((full.set_name, full.system_id, full.tier, full.supported, full.board, full.title, len(full.members)),
-                         ('demo', 'konami', 'experimental', True, 'unmodelled', 'Demo - Test', 4))
+                         ('demo', 'konami', 'supported', True, 'unmodelled', 'Demo - Test', 4))
         self.assertEqual(konami_sets.eeprom_bytes(full), self.data['n.nv'])
         bare = konami_sets.read_set(self.archive('old.zip', *self.PARENT), self.games)
         self.assertEqual(bare.sha256, full.sha256)
@@ -161,21 +161,21 @@ class IdentificationTests(RomsetCase):
 
 
 class ProfileTests(RomsetCase):
-    def test_the_profile_is_developer_only_and_listed_nowhere(self):
+    def test_the_profile_is_supported_and_listed(self):
         profile = get_profile('konami')
         self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only, profile.available()),
-                         ('Konami 68000', 'experimental', 'pending', True, False))
+                         ('Konami 68000', 'supported', 'witnessed', False, True))
         self.assertIn(profile, ALL_PROFILES)
-        self.assertNotIn(profile, PROFILES)
+        self.assertIn(profile, PROFILES)
         self.assertEqual(profile.feedback_kinds, frozenset({14, 15, 16}))
         self.assertEqual((profile.netplay_session, profile.netplay_seats, profile.netplay_seats_ceiling), (True, 4, True))        # docs/KONAMI.md, section 5.2
 
-    def test_a_romset_is_claimed_by_its_roms_and_said_unavailable(self):
+    def test_a_romset_is_claimed_by_its_roms(self):
         path = self.archive('demo.zip', *self.PARENT)
         with mock.patch.object(konami_catalogue, 'games', return_value=self.games):
-            self.assertIsNone(get_profile('konami').identify_path(path, '.zip', None))      # nothing is announced to a player
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'Konami 68000 profile is unavailable'):
-                profile_for_path(path, 'konami')
+            self.assertIs(get_profile('konami').identify_path(path, '.zip', None), get_profile('konami'))
+            self.assertIs(profile_for_path(path, 'konami'), get_profile('konami'))
+            self.assertIsNone(get_profile('konami').identify_path(path, '.zip', 'cps1'))
         # with the real catalogue the same archive is nobody's, and the Konami profile does not claim it
         self.assertIsNone(get_profile('konami').identify_path(path, '.zip', None))
 

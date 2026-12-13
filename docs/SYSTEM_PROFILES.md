@@ -100,13 +100,13 @@ The **Mega-CD** profile (`megacd`, experimental and developer-only from 2 Decemb
 conversion. It will export to `Games/Mega-CD`. Its path sections are `m68k/megacd`, `m68k-sub/megacd-sub` (the CD unit's 68000) and `z80/megacd-sound` (sources `disc` and
 `bios`), path order 31. It has no gameplay feedback kind yet. See [Mega-CD](MEGACD.md).
 
-The **Konami 68000** profile (`konami`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the MAME and FBNeo
-romset ZIPs of the Teenage Mutant Ninja Turtles family of boards and of X-Men by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo; they convert for
-development only. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
+The **Konami 68000** profile (`konami`, supported from 13 December 2026) identifies the MAME and FBNeo
+romset ZIPs of the Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo.
+It exports to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
 its gameplay feedback kinds are the arcade player's (14 to 16). See [Konami 68000](KONAMI.md).
 
-The **Konami GX400** profile (`gx400`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the romset ZIPs of Konami's GX400 family
-of boards by the CRC of their program ROMs, at the identification order 21. It will export to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
+The **Konami GX400** profile (`gx400`, supported from 13 December 2026) identifies the romset ZIPs of Konami's GX400 family
+of boards by the CRC of their program ROMs, at the identification order 21. It exports to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
 (sources `maincpu` and `audiocpu`), path order 36; its quick states have the number 16. The profile is `retrorecomp/systems/konami_gx400.py`; see [Konami GX400](KONAMI_GX400.md).
 
 The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by

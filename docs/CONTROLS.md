@@ -194,7 +194,7 @@ brakes. **Line of Fire** takes two guns ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-contr
 
 ### Konami 68000
 
-In development, offered in no installation ([KONAMI.md](KONAMI.md)). The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
 buttons 1 to 3, Enter is Start, Shift or Back a coin), with a page for each of up to four players.
 
 - **Cabinets without a Start button** (the four-player Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders, Punk Shot): put a coin in, then press an attack button. Start
@@ -207,7 +207,7 @@ buttons 1 to 3, Enter is Start, Shift or Back a coin), with a page for each of u
 
 ### Konami GX400
 
-In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)). The same keys. TwinBee, Gradius, Galactic Warriors and Red Fighter first show their « WARMING UP NOW » screen and count down
+The same keys. TwinBee, Gradius, Galactic Warriors and Red Fighter first show their « WARMING UP NOW » screen and count down
 for about 20 seconds, as the board did: it is the game's own, and the coin counts after it.
 
 - **Konami GT and Red Fighter**: the left stick or the arrows turn the wheel, button 1 accelerates, button 2 brakes. On Konami GT button 3 is the gear lever: each press changes the gear, and the

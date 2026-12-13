@@ -1084,6 +1084,13 @@ The machine is the first to take the stamp units of « Arcade families » below:
 - **What a player sees or hears:** nothing. Same pictures, samples and instruction counts, frame by frame, on one set of each family and more (KONAMI.md, section 8). The GX400 games' stamps move with the licence page they share.
 - **Quick states** hold the chips of the board alone and are smaller; those made before are refused cleanly.
 
+## Konami 68000 and Konami GX400 leave the experimental tier (next release)
+
+Both machines are supported from 13 December 2026 on the owner's play test; they are listed in every installation and convert from the window.
+
+- **Stamps:** only the Konami 68000 and Konami GX400 game stamps move (their profiles); no other machine's.
+- **Saved files:** neither machine was offered before, so no player has exports to upgrade.
+
 ## Konami 68000 and Konami GX400: the sound, checked before the exit (next release)
 
 Both machines are in development, for developers only: no player has a game of theirs.

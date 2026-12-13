@@ -1,7 +1,7 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026). All ten board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
-convert, by which route, what was measured and what is not decided.
+**Supported from 13 December 2026**, on the owner's play test (`konami`, in development from 2 December 2026). All ten board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what the machine converts,
+by which route and what was measured; what "supported" covers and what it does not is in [section 9](#9-what-supported-means-here).
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
 ## 1. What is converted and what is not
@@ -59,10 +59,10 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
 | X-Men: the K053246/K053247 sprites, the K054539, the K054321 | runs (stage 5), sections 4 and 5 |
 | Run and Gun: the K053936 and its line RAM, the K055673, the text layer, two K054539 and the timer of the first, the K053252 kept as written | runs (stage 6), section 4 |
-| Native code and player, on the shared arcade player | all ten board types convert for development (stages 3 to 6), section 5 |
+| Native code and player, on the shared arcade player | all ten board types convert (stages 3 to 6), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
 | A match between two PCs | not done |
-| A person's play test | the owner played Run and Gun, X-Men and Turtles in Time on 7 December 2026 and reported no fault; his decision on the status (G14) is not given yet |
+| A person's play test | the owner played Run and Gun, X-Men and Turtles in Time on 7 December 2026 and reported no fault, then the five games of 13 December 2026: « Konami, les cinq jeux marchent parfaitement » (G14, [QUALIFICATION.md](QUALIFICATION.md)) |
 
 ## 3. How the two processors are kept in step
 
@@ -253,7 +253,7 @@ No window was opened: the display and the sound device are SDL's dummy drivers.
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
 Until 13 December 2026 a game converted by the window had no multiplayer identity (the profile named a folder nobody writes), so a room would have refused it: found by a conversion through the player's own command, corrected for this machine and the
-GX400, with a test. These runs do not go through a room. The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+GX400, with a test. These runs do not go through a room. The profile declares a session of four seats on this evidence. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
 ### 5.3 What a play teaches (F12)
@@ -315,3 +315,16 @@ The trunk names no family (a test says so). The boards refused today have a unit
 The cut of 13 December 2026 moved code and changed nothing else: on `tmnt`, `ssriders`, `tmnt2`, `xmen` and `rungun`, the three routes of 3,600, 3,600 and 18,000 frames, every picture and every sound sample is the one of the games built before it, and so are the
 counts of instructions. The quick states keep the chips of the board alone, in another order, so their hashes are not the old ones: a witness, the sources of before with the same fields hashed in the new order beside its own, gives the old hashes and, frame by
 frame, those of the new code. The five other boards (`mia`, `punkshot`, `lgtnfght`, `blswhstl`, `thndrx2`) convert with the counts of section 5.
+
+## 9. What "supported" means here
+
+A romset of these boards that you own becomes one Windows or Linux program: the whole program of the 68000 and of the Z80 is translated to native code, and every route played by the conversion is compared with a fully interpreted run. It does
+not promise more than that. Known limits:
+
+- **68 of the 87 sets** of the four drivers convert; the others are refused with their reason (section 1): bootlegs, the two-screen cabinets, Premier Soccer, Golfing Greats, Cue Brick.
+- **The EEPROM's file.** Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time, X-Men and Run and Gun need the starting contents of their EEPROM (a small `.nv` file of the romset). Romsets of 2020 lack it and are refused with its name; recent MAME and FBNeo
+  romsets have it. It is never supplied.
+- **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
+- **Run and Gun** is four times louder than in MAME, on purpose (section 6), starts as a game for two (a switch makes it four) and takes no coin in its first 23 seconds.
+- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- The protections of Sunset Riders and Turtles in Time are simulated after MAME. The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. Full-game coverage and physical latency are not claimed.
