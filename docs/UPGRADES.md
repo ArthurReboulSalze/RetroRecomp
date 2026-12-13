@@ -186,19 +186,27 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Reconvert or update a cartridge without its ROM (next release)
+## Reconvert or update a game without its original (next release)
 
-When a reconversion or an update cannot find a cartridge's ROM, the converter now takes it back from the game's own exported
-executable instead of asking for it (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is unpacked on a
-scratch copy with the bundled UPX, and the cartridge is read from the program (its embedded resource on Windows, its symbols on
-Linux; for the Master System, Game Gear, Game Boy and Color, where the cartridge is a C array in the code, by the marks the
-cartridge itself carries). The bytes are used only when their SHA-256 is the game's recorded identity, live in a scratch folder
-for the time of that conversion, and the log says where they came from; the game keeps naming the player's own file as its
-source. Covered: Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy
-Advance, Nintendo 64, PC Engine and MSX cartridges, from the exports already delivered. Not covered: ZX Spectrum (the game
-embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, which ask for the file as before.
+When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
+exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
+unpacked on a scratch copy with the bundled UPX, and the bytes are read from the program. They are used only when they are proved
+to be the game's, live in a scratch folder for the time of that conversion, and the log says where they came from; the game keeps
+naming the player's own file as its source, and keeps its identity, so its saves, cover and library entry are still found.
 
-**Moves:** no stamp (converter only; no exported game changes).
+| Machine | What the export holds | Proof | Exports already delivered |
+|---|---|---|---|
+| Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
+| PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
+| Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
+| Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+
+A PlayStation disc needs its size free on the scratch disk (plus 512 MB), checked first. Not covered: ZX Spectrum (the game
+embeds a machine image, not the file), MSX disks, PC Engine CD and the other CD machines, arcade and Neo Geo, which ask for the
+file as before.
+
+**Moves:** no stamp for the cartridge machines and PlayStation. The Amiga and Atari ST game stamps move (their readers know a
+rebuilt archive, and the Amiga's report gains the record); no exe grows.
 
 ## Every machine: the new logo (next release)
 

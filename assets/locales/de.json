@@ -1556,7 +1556,7 @@
     "saturn_bios": "Sega-Saturn-BIOS (Datei oder Ordner)",
     "scan_note_saturn": "Noch nicht konvertiert: Die Sega Saturn ist in Entwicklung, daher gilt keine Analysestufe.",
     "saturn_bios_needed": "Dieses BIOS kann noch keine Saturn-Spiele starten. Verwende MPR-17933, das nordamerikanische BIOS 1.01 (eine Datei mit 512 KiB).",
-    "rom_from_export": "{title}: ROM aus dem exportierten Spiel gelesen."
+    "rom_from_export": "{title}: Original aus dem exportierten Spiel gelesen."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Fallback-Hinweise",

@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 
 from .batch import identify
-from . import rom_from_export
+from . import recovered, rom_from_export
 from .systems import get_profile
 
 
@@ -53,16 +53,19 @@ def retire_rebuilt(game, written: Path) -> bool:
         return False
 
 
-def keep_original_source(report_path: Path, source: str) -> None:
-    """A report of a cartridge read back from the export names the player's own file, not the scratch copy that is gone."""
+def keep_original_source(report_path: Path, source: str, original: dict | None = None) -> None:
+    """A report of an original read back from the export names the player's own file, not the scratch copy that is gone, with
+    the name, size and format the earlier report recorded (`original`, its `rom`)."""
     from .compiled_games import read_json
     from .library import atomic_json
     try:
         data = read_json(report_path)
         data['source_rom'] = source
         rom = data.get('rom')
-        if isinstance(rom, dict) and 'path' in rom:
-            rom['path'] = source
+        if isinstance(rom, dict):
+            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format') if key in (original or {})})
+            if 'path' in rom:
+                rom['path'] = source
         atomic_json(report_path, data)
     except (OSError, ValueError, TypeError):
         pass                    # the next search skips the missing path anyway
@@ -111,11 +114,14 @@ class ReconvertSide:
                 return convert_from(game, source)
             import tempfile
             with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
-                recovered = rom_from_export.write(game, folder)
-                if recovered is None:
-                    raise ValueError(window.tr('source_mismatch', title=game.title))
-                window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
-                return convert_from(game, recovered, recovered_from_export=True)
+                try:
+                    taken = rom_from_export.write(game, folder)
+                    if taken is None:
+                        raise ValueError(window.tr('source_mismatch', title=game.title))
+                    window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
+                    return convert_from(game, taken, recovered_from_export=True)
+                finally:
+                    recovered.forget(folder)
 
         def convert_from(game, source, recovered_from_export=False):
             from .queue_state import console_jobs
@@ -126,7 +132,7 @@ class ReconvertSide:
             item = identify(source,game.system,identity=game.identity)
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
-            # A cartridge read back from the export lives only for this conversion: the game keeps its own source.
+            # An original read back from the export lives only for this conversion: the game keeps its own source.
             kept_source = game.source if recovered_from_export else str(source.resolve())
             game.source = kept_source
             window.compiled_inventory.remember(game)
@@ -162,7 +168,7 @@ class ReconvertSide:
             window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
             if result['status'] in ('success','current'):
                 if recovered_from_export:
-                    keep_original_source(Path(result['report']), kept_source)
+                    keep_original_source(Path(result['report']), kept_source, report.get('rom'))
                 retire_rebuilt(game, Path(result['report']))
                 game = game_from_report(Path(result['report']),target.parent,source=kept_source)
                 window.compiled_inventory.remember(refresh(game,{}))

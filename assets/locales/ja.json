@@ -1556,7 +1556,7 @@
     "saturn_bios": "セガサターン BIOS（ファイルまたはフォルダー）",
     "scan_note_saturn": "まだ変換できません：セガサターンは開発中のため、解析レベルはありません。",
     "saturn_bios_needed": "この BIOS ではまだサターンのゲームを起動できません。アメリカ版 BIOS 1.01 の MPR-17933（512 KiB のファイル）を使ってください。",
-    "rom_from_export": "{title}: 書き出したゲームから ROM を取り出しました。"
+    "rom_from_export": "{title}: 書き出したゲームから元のデータを取り出しました。"
   },
   "runtime": {
     "F12  Fallback hints": "F12  フォールバック記録",
