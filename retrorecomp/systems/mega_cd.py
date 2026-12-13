@@ -1,12 +1,11 @@
 """Mega-CD / Sega CD profile (experimental, developer only, from 2 December 2026: see docs/MEGACD.md).
 
-What it will convert: a Mega-CD disc as the player gives it (a CHD, or a CUE sheet with its BIN files, or an ISO), from every zone (US, Europe at
+What it converts: a Mega-CD disc as the player gives it (a CHD, or a CUE sheet with its BIN files, or an ISO), from every zone (US, Europe at
 50 Hz, Japan), with the player's own BIOS of the disc's zone (checked by its hash, never shipped). The machine is the Mega Drive's picture, sound and
 Z80 around two 68000: the console's own and the CD unit's, with the drive, its controller, the RF5C164 sample chip and the rotation and scaling chip.
 
-Today the profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash, and converts nothing: the machine is offered nowhere
-(developer only, `available` false) until its conversion loop exists. Its engine is mstan's segacdrecomp, pinned; the engine gate of 2 December 2026
-booted the panel's discs with it.
+The profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash. The conversion exists (`megacd_conversion.py`) and is
+offered nowhere yet: developer only, `available` false, until the lead opens the machine. Its engine is mstan's segacdrecomp, pinned.
 
 The Mega-CD is a machine of its own: it reuses the Mega Drive's files as they are and changes none of them.
 """
@@ -33,8 +32,8 @@ class MegaCdProfile(SystemProfile):
     status = 'experimental'
     linux = 'pending'
     developer_only = True
-    scope_note = ("Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone; not converted yet: the machine is in "
-                  'development')
+    scope_note = ("Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone (a Japanese disc: a Mega-CD 2 BIOS); "
+                  'in development: no installation offers it yet')
     # Three processors, three counters that are never added. The CD unit's 68000 has the role `sub` (decided for every machine with several main CPUs).
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('disc',)
@@ -106,7 +105,7 @@ class MegaCdProfile(SystemProfile):
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; the Mega-CD is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; the Mega-CD is in development and no installation offers it yet.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Mega-CD; choose Automatic or Mega-CD.', self.id)
         return self
