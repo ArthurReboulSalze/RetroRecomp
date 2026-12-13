@@ -69,6 +69,7 @@ static MsxFdc fdc;
 static char disk_folder[1024];
 static int disk_copies;                          /* 0 in a headless run: nothing is written beside the game */
 #if RR_MSX_DISKS > 1
+#include "media_request.h"
 /* In play, the game's own disk requests are answered as a route answers them (msx_route.inc, media_request.h): the next disk
  * goes in drive A and the player is told. Page Up / Page Down stay the player's: a change made by hand drops a request still
  * waiting for its quiet frames. */
