@@ -9973,3 +9973,10 @@ a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy F
   its saved timeline » on games whose screen does not cover the whole window (Feud, The Living Daylights, Bonanza Bros).
 - **What moves:** the Amstrad CPC's game stamp (the Gate Array is game code): a CPC export reconverts once.
 
+## Line of Fire: the guns are set on a first start (next release)
+
+- **What changes:** the window plays Line of Fire's own gun adjustment unseen on a first start; before, the game stayed on « GUN ADJUSTMENT ». No arcade game now keeps the
+  memory, a state or the last session of an adjustment that was interrupted.
+- **What moves:** the X Board's Line of Fire sets carry the rows (their game stamp); the host change reaches every game on the shared arcade player. No published X Board export
+  exists. A Line of Fire built from a development branch and already started has a memory without limits: delete its file under `datas/saves` once.
+

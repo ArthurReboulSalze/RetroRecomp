@@ -166,4 +166,6 @@ MACHINE = ArcadeMachine(
     hints=lambda identity: arcade_hints.document('xboard', identity, ('main', 'sub', 'z80', 'z80_2')), ports=PORTS, dips=xboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=sega_cabinets.controls)
+    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=sega_cabinets.controls,
+    # D49: Line of Fire stops on its gun adjustment with a blank memory, and leaving it takes both guns: the window plays it unseen on a first start.
+    gun_setting=lambda game: gun_setting().split('\n') if game['setup'] == 'loffire' else None)

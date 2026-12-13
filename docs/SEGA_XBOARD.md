@@ -109,6 +109,10 @@ again on the player that has the window's side; the German version was not. Thun
 bottom right), the same for the second gun, then both missile buttons together. Its battery keeps the setting. The scripted routes do this first; without it the conversion was refused, since no sound came. Once set,
 the shots of gun 1 fall within 8 pixels of the two places aimed at. Start is the trigger.
 
+A player with one mouse cannot leave that screen (it asks for both guns' missile buttons). In the window, a first start (no saved memory) therefore plays the adjustment unseen, the
+picture dark under a notice, from the same rows as the routes (13 December 2026, the player's D49). Until it has run to its end nothing of the board is kept: a game closed
+during it plays it again at the next start. Checked without a screen on the window's own start path: before, every start stayed on « GUN ADJUSTMENT »; after, the game starts.
+
 **The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
 writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
 **Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
