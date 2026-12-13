@@ -29,7 +29,7 @@ That is 68 of the 87 sets of the four drivers. All but `rng` have K052109 and K0
 |---|---|
 | `cuebrick` | a board without a sound processor |
 | `prmrsocr`, `prmrsocrj` | a rotating layer and another sound chip |
-| `glfgreat` and its two clones | not working in MAME |
+| `glfgreat` and its two clones | MAME marks them as not working, so there is nothing to check them against |
 | `tmntucbl`, `ssridersb`, `ssriders2`, `xmenabl` | bootlegs |
 | `xmen6p`, `xmen6pu` | the six-player X-Men: two screens, and more players than the host kit seats |
 | `rungund`, `rungunad`, `rungunbd`, `rungunubad`, `slmdunkjd` | Run and Gun or Slam Dunk on two screens: the same ROMs convert as the one-screen set of the same version |
@@ -61,7 +61,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Run and Gun: the K053936 and its line RAM, the K055673, the text layer, two K054539 and the timer of the first, the K053252 kept as written | runs (stage 6), section 4 |
 | Native code and player, on the shared arcade player | all ten board types convert for development (stages 3 to 6), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
-| A match between two PCs, a person's play test | not done |
+| A match between two PCs | not done |
+| A person's play test | the owner played Run and Gun, X-Men and Turtles in Time on 7 December 2026 and reported no fault; his decision on the status (G14) is not given yet |
 
 ## 3. How the two processors are kept in step
 
@@ -151,6 +152,26 @@ entries included.
 
 15 of the 16 sets of the two board types start on the model and show a moving picture; the sixteenth (`tmntua`) was incomplete in the library read.
 
+### 4.1 The sound of the converted games
+
+13 December 2026, branch `spec/konami-exit`: the converted executables themselves against MAME 0.289, 6,000 frames of play with the same controls, every player in play. The earlier figures compared one-second levels and one averaged
+spectrum, both sides mixed. Here each side has its own level, the spectrum is cut in 220 bands of pitch and 1,800 moments, and the delay between the two sounds is followed along the route. A cell of that picture counts when it is within 60 dB of the loudest.
+Nobody's ear is in these figures.
+
+| Set | Pictures identical, 1 in 60 | Level against MAME, left and right | Cells off by 10 dB or more | Delay along the route | Long route: loudness of the median second, peak |
+|---|---|---|---|---|---|
+| `tmnt` | 100 of 100 | +0.02 dB (mono) | 1.4 % | -4 to +1 ms, no drift | 2,163, 27,972 |
+| `ssriders` | 100 of 100 | -0.02 dB (mono) | 0.2 % | 0 to +1 ms | 3,587, 26,658 |
+| `tmnt2` | 100 of 100 | -0.04 dB (mono) | 0.0 % | 0 to +1 ms | 4,436, 32,768 |
+| `xmen` | 98 of 100 | -0.02 and -0.02 dB | 0.0 % | +8 ms from end to end | 2,587, 22,683 |
+| `rungun` | 99 of 100 | +0.01 and 0.00 dB, its 12 dB taken off | 1.1 % | +7 to +9 ms, no drift | 1,450, 11,818 |
+
+So every note, sample and voice of MAME's sound is in ours at the same moment and the same level, on these routes; the two sides of X-Men and of Run and Gun are the right way round. The pictures that differ are MAME's default colours before the
+game writes its own. Turtles in Time reaches the end of the scale in its loudest moments (722 samples in five minutes), as it does in MAME (17 samples on the short route on both sides). What is left of the differences is a few milliseconds of
+jitter between a voice and the next: the 68000's write acts at the start of its instruction (section 3).
+
+**Run and Gun's level is ours, not MAME's** (section 6). At the factory the game's own volume is at 15 of 30 (test menu, Sound Options), X-Men's at 24 of 30.
+
 ## 5. The conversions
 
 One set of each board type, on 3 December 2026, commit `bb17f9ad`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
@@ -192,12 +213,19 @@ Run and Gun, 6 December 2026, commit `44acde89`, at the extended level, `rungun`
 The only other set among the player's archives, `slmdunkj` (an archive of 2020), has no contents file for its EEPROM and is refused as section 1 says; on the probe, with Test held at power-on, the
 game writes it, then shows its attract mode and a match. `runguna`, `rungunb` and `rungunuba` were not at hand.
 
+**What the EEPROM keeps**, 13 December 2026, on `tmnt2`, `ssriders`, `xmen` and `rungun`, hidden windows and scripted keys: the cabinet's Test button opens the game's menu, a setting is changed (the lives, Run and Gun's difficulty) and saved, the game
+is closed. The save file appears then and not before; a second start shows the changed setting and leaves the file as it is; a file with one damaged byte is set aside under another name and the game starts with the factory's settings.
+`thndrx2` and `blswhstl` have the same chip and were not tried.
+
 Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
 
 Sets with the monitor on its side: the seven of Lightning Fighters and Bells & Whistles (ROT90); `lgtnfght` and `blswhstl` were looked at and stand upright. No set is turned over (ROT180 or mirrored) and the 75 entries of the catalogue agree with MAME's.
 
 The sound program of X-Men has 128 KiB behind a bank: the first 32 KiB are translated at every byte, the banks only where a reference run executes code. None did on these routes. The first
 coin of its play route comes at frame 1,100 (600 on the others): its self-test takes none before.
+
+The sample check of 13 December 2026, branch `spec/konami-exit`: `tmnt`, `ssriders`, `tmnt2`, `xmen` and `rungun` converted again from an empty library on the code of that day, extended level: the same counts of native
+instructions as in the two tables, 0 interpreted, the same gates passed.
 
 The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
 no match was made between two PCs and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
@@ -220,10 +248,11 @@ No window was opened: the display and the sound device are SDL's dummy drivers.
 | `tmnt2` | 4 | 3,000 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 | `ssriders`, `punkshot`, `tmnt` | 4 | 2,400 | the same | a save, a load |
 | `mia` | 2 | 2,400 | the same | a save, a load |
+| `rungun` | 4 | 3,000 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a save, a load |
 | `xmen` | 4 | 2,400 | none simulated, delay tier | nothing |
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
-The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
 ### 5.3 What a play teaches (F12)
@@ -242,6 +271,8 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 * Run and Gun's K053252 (CCU) is not modelled: no source of it was used (MAME's is LGPL). The program writes its sixteen registers once, in its third frame, and never reads them (seen on
   6,000 frames of attract mode and of play). What those writes do to MAME's picture was measured on MAME's pictures: its 416 columns start at 72, not at the 88 of the driver's screen, and the
   model shows the same columns. A set that wrote other values would not move our picture.
+* Run and Gun plays four times (12 dB) louder than in MAME, on purpose. At MAME's level its loudest sample in five minutes of play is 2,955 of 32,767, 14 dB or more under the other boards: a player would have to turn the
+  volume up for this game alone. How loud a cabinet plays is the setting of its amplifier, which no source gives.
 * Run and Gun on two screens is refused: the board shows the two monitors' pictures in turn, one field each, and the host kit has one window.
 
 ## 7. The five measures
@@ -250,8 +281,8 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 |---|---|
 | Native code | no interpreted instruction on the three routes of each of the ten converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
-| Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
-| Gameplay validation | none |
+| Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards. One difference is chosen: Run and Gun is four times louder than in MAME (section 6) |
+| Gameplay validation | the owner's play of three games on 7 December 2026, an impression and not a measure |
 | Physical latency | not measured |
 
 ## 8. In the project

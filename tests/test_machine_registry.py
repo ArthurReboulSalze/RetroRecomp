@@ -112,7 +112,10 @@ DECLINED = {
     # Sega System 24: proposed on its measure of 13 December 2026, the owner's to confirm: Hot Rod from an empty library takes a learning pass (the code its disk
     # puts in RAM), a library that was given those records takes one pass: the same 0 interpreted instructions, about 45 s saved of 200 s, once for a floppy
     # game (QUALIFICATION.md, "Sega System 24, the exit"), with G16 `-`.
-    'path_sharing': {'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Konami 68000 and GX400 (proposed 13 December 2026, the owner's to confirm): on the 68000 boards every set converts in one pass with 0 interpreted and an empty
+    # observations.json, the whole program being translated at once: nothing to send, nothing to gain. On the GX400 only the four games that load their code in RAM take a
+    # learning pass; a library that was given those records saves it, with the same native code and 0 interpreted either way (docs/QUALIFICATION.md), with G16 `-`.
+    'path_sharing': {'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

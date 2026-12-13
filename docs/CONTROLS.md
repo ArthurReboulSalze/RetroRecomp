@@ -187,9 +187,29 @@ opens a game's test menu, where the settings are kept in its EEPROM.
 
 In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
 
+### Konami 68000
+
+In development, offered in no installation ([KONAMI.md](KONAMI.md)). The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+buttons 1 to 3, Enter is Start, Shift or Back a coin), with a page for each of up to four players.
+
+- **Cabinets without a Start button** (the four-player Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders, Punk Shot): put a coin in, then press an attack button. Start
+  presses button 1 too, so it works as on the other games. Each player has his own coin.
+- **X-Men** has three buttons: attack, jump and the mutant power. Its self-test lasts about 18 seconds and takes no coin.
+- **Run and Gun** takes no coin before its version screen has gone, about 23 seconds. It starts as a game for two; for four players set **Number of players** on the DIP switches page
+  and restart with Shift+F1.
+- **Settings** are on the DIP switches page for Teenage Mutant Ninja Turtles, M.I.A., Punk Shot and Lightning Fighters, and in the game's own test menu (key 0, then key 9 and the stick) for those that keep them in their EEPROM: Thunder Cross II, Bells &
+  Whistles, Sunset Riders, Turtles in Time, X-Men and Run and Gun.
+
 ### Konami GX400
 
-In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)).
+In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)). The same keys. TwinBee, Gradius, Galactic Warriors and Red Fighter first show their « WARMING UP NOW » screen and count down
+for about 20 seconds, as the board did: it is the game's own, and the coin counts after it.
+
+- **Konami GT and Red Fighter**: the left stick or the arrows turn the wheel, button 1 accelerates, button 2 brakes. On Konami GT button 3 is the gear lever: each press changes the gear, and the
+  window says which one.
+- **Hyper Crash**: the left stick or the arrows steer, the right stick pushed up or button 1 accelerates, buttons 2 and 3 are the cabinet's own. Leave its « Cabinet » switch on WEC Le Mans 24: the two Konami GT cabinets
+  of that switch have a wheel that this machine does not drive.
+- **City Bomber** is played with the joystick and three buttons. Leave its « Device Type » switch on Joystick: nothing turns the wheel here.
 
 ### Sega Y Board
 
