@@ -221,8 +221,9 @@ class ExtrasServices:
         """Once the window is open: what an earlier converter closed during an update left on the disk, the reports kept
         while the service could not take them, and what a first conversion would still need (the queue's estimate)."""
         def worker():
-            from . import knowledge_exchange, updater
+            from . import knowledge_exchange, n64, updater
             try:
+                n64.clean_leftovers()
                 knowledge_exchange.clean_leftovers()
                 if getattr(sys, 'frozen', False):
                     updater.clean_leftovers(program())
