@@ -252,7 +252,7 @@ DEFECTS = (
     ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 1, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe301,', 'immediate = 2, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe301,'),
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
-    ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    return true;\n', '    return true;\n'),
+    ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    rr_s32x_stacks_clean();\n', '    rr_s32x_stacks_clean();\n'),
     ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c);', 'return sh2c_passed(c);'),
     ('a wait is jumped after a pause in which the word may have been written', 'sh2_runtime.c', '|| w->read_in != w->slice', ''),
     ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
