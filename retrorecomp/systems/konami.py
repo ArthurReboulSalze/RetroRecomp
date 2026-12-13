@@ -42,7 +42,7 @@ class KonamiProfile(SystemProfile):
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
     # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
-    simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
+    simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM of the boards is 16 KiB at
     # a different address on each (two blocks on the M.I.A. board): the window below covers them all.
     path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),

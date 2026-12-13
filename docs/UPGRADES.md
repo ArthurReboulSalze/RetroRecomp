@@ -197,6 +197,12 @@ pushes and starts at vector 4. The converter now accepts exactly that start (`me
 state, in the native game and in its reference. Every other bad vector is still refused. `megadrive.py` and `megadrive_bus.py` move the
 **Mega Drive and 32X game stamps**; the other games start as before.
 
+## System 16 and System 18: a multiplayer room matches the games (next release)
+
+The two profiles looked for the translated 68000 code in a folder the shared module does not use, so a converted game had no simulation identity
+and no room could match it. The pattern is right now, a test compares it with the module on every board, and `tools/release_check.py` reports a game
+without an identity. The **System 16, System 18, Konami 68000 and GX400 game stamps** move; what a game does is unchanged.
+
 ## The converter: a new window, written in Rust (next release)
 
 popcar2 rewrote the converter's window in Rust (GitHub pull request 17). It replaces the former window, written with Tk; the converter behind it is the same

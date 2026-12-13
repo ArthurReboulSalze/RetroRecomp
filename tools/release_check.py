@@ -217,6 +217,10 @@ def check_report(report: dict, console: str | None, level: str, max_fallback: in
     problems = []
     if found != console:
         problems.append(f"system is {found!r}, not {console!r}")
+    # A game without it converts and plays, but no room can match it (System 16 and 18 until 13 December 2026: a file pattern).
+    record = report.get('simulation_identity')
+    if isinstance(record, dict) and not record.get('identity'):
+        problems.append(f"no multiplayer identity: {record.get('reason') or 'no reason given'}")
     if data is None:
         problems.append('unknown report shape')
         return {'shape': None, 'gates': gates, 'counts': {}, 'problems': problems}
