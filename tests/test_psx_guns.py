@@ -101,5 +101,20 @@ class GunTable(unittest.TestCase):
                          {'RR_PSX_PAD': psx_guns.PAD, 'RR_PSX_GUNCON': psx_guns.GUNCON, 'RR_PSX_JUSTIFIER': psx_guns.JUSTIFIER})
 
 
+class GraphicsCard(unittest.TestCase):
+    """Arthur's Maximum Force, 13 December 2026: with the graphics card's renderer Beetle hands its guns no line (« pixels is always NULL
+    outside the SW renderer »), so no shot counted. The line comes from the software copy of VRAM, which the session keeps current."""
+
+    def test_a_gun_reads_its_line_with_a_hardware_renderer(self):
+        from retrorecomp import psx_beetle
+        line = [new for name, old, new in psx_beetle.REPLACEMENTS if name == 'mednafen/psx/gpu.c' and 'rr_gun_line' in new]
+        self.assertEqual(len(line), 1)
+        self.assertIn('!dest && rhi_intf_is_type() != RHI_SOFTWARE', line[0])
+        self.assertIn('FrontIO_LineNeedsPixels(PSX_FIO, GPU.scanline == 0)', line[0])      # a game without a gun scans nothing more
+        self.assertIn('GPU.vram', line[0])
+        session = (psx_beetle.OWN / 'psx_session.c').read_text(encoding='utf-8')
+        self.assertIn('set_option(s, "beetle_psx_renderer_software_fb", "enabled");', session)
+
+
 if __name__ == '__main__':
     unittest.main()
