@@ -18,7 +18,8 @@ from pathlib import Path
 from . import psx_disc
 
 DiscError = psx_disc.DiscError
-EXTENSIONS = ('.chd', '.cue', '.iso')
+# A bare raw image (.bin or .img) is claimed by its boot sector's signature, through the common raw reader.
+EXTENSIONS = ('.chd', '.cue', '.iso', '.bin', '.img')
 SYSTEM = b'SEGADISCSYSTEM'
 BOOT_BYTES = 2048
 ZONE_MARK = 0x20b

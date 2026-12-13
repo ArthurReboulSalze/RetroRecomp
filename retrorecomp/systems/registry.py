@@ -132,9 +132,12 @@ def rom_candidate_extensions() -> frozenset:
 
 
 def path_stage() -> tuple[SystemProfile, ...]:
-    """The profiles that look at the file itself, in the order they are asked."""
-    return tuple(sorted((profile for profile in _REGISTERED if profile.identify.path_order is not None),
-                        key=lambda profile: profile.identify.path_order))
+    """The profiles that look at the file itself, in the order they are asked. The format router comes first (format_routing: the
+    known formats no machine reads, said with their reason, and the playlists given to the machine of their first file); it is no
+    machine and is registered nowhere."""
+    from ..format_routing import ROUTER
+    return (ROUTER, *sorted((profile for profile in _REGISTERED if profile.identify.path_order is not None),
+                            key=lambda profile: profile.identify.path_order))
 
 
 def content_stage() -> tuple[SystemProfile, ...]:
@@ -185,7 +188,13 @@ def discover_games(folder, unavailable: list | None = None, notice=None) -> tupl
     The files of a folder a machine recognised as a game are that game's data, not cartridges: a `.bin` of an
     adventure's data is never offered as a ROM of its own (it would be an unrecognised row, or an error)."""
     from . import discover_roms
+    from ..format_routing import unread_extensions
     roms = discover_roms(Path(folder))
+    # The files of a format no machine reads are listed too, so that the folder says what it skipped (queue_import, the command line);
+    # `rom_candidate_extensions` is not changed: ScummVM's look at a folder reads it.
+    unread = unread_extensions()
+    extra = [path for path in Path(folder).rglob('*') if path.suffix.casefold() in unread and path.is_file()]
+    roms = sorted({*roms, *extra}, key=lambda path: str(path).casefold())
     games = discover_folders(folder, unavailable, notice)
     roots = [Path(game) for game in games]
     tracks = sheet_tracks(roms)

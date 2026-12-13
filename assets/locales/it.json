@@ -1561,7 +1561,22 @@
     "saturn_bios": "BIOS Sega Saturn (file o cartella)",
     "scan_note_saturn": "Non ancora convertito: il Sega Saturn è in sviluppo, quindi non si applica alcun livello di analisi.",
     "saturn_bios_needed": "Questo BIOS non può ancora avviare i giochi Saturn. Usa MPR-17933, il BIOS nordamericano 1.01 (un file da 512 KiB).",
-    "rom_from_export": "{title}: ROM ripresa dal gioco esportato."
+    "rom_from_export": "{title}: ROM ripresa dal gioco esportato.",
+    "fmt_fds": ".fds: i dischi del Famicom Disk System non vengono letti. Si leggono solo le cartucce NES (.nes).",
+    "fmt_amiga_disk": "I dischi Amiga (.adf, .adz, .dms, .ipf) non vengono letti. Si leggono solo le installazioni WHDLoad (.lha).",
+    "fmt_hdf": ".hdf: le immagini di hard disk non vengono lette.",
+    "fmt_c64": "I file Commodore 64 (.d64, .t64, .g64, .crt, .tap) non vengono letti: il Commodore 64 non è ancora supportato.",
+    "fmt_archive": "Gli archivi 7z e RAR non vengono aperti. Estraili, poi aggiungi i file.",
+    "fmt_disc_image": "Le immagini disco di Alcohol (.mds, .mdf) e Nero (.nrg) non vengono lette. Usa .cue con .bin, .iso o .chd.",
+    "fmt_cdt": ".cdt: le cassette dell'Amstrad CPC non vengono lette. Si leggono solo i dischi .dsk.",
+    "fmt_cas": ".cas: le immagini di cassetta non vengono lette.",
+    "fmt_ndd": ".ndd: i dischi del Nintendo 64DD non vengono letti. Si leggono solo le cartucce.",
+    "fmt_sgx": ".sgx: i giochi SuperGrafx non vengono letti. Si leggono solo le HuCard del PC Engine (.pce).",
+    "fmt_cpc_snapshot": "Questo .sna è uno snapshot Amstrad CPC. Gli snapshot CPC non vengono letti; solo i dischi .dsk.",
+    "fmt_atari_dim": "Questo .dim è un disco Atari ST (non X68000). I .dim Atari ST non vengono letti; usa .st, .msa, .stx o .ipf.",
+    "fmt_sufami": "Questo .st è una cartuccia Sufami Turbo (non un disco Atari ST). Richiede la cartuccia base Sufami Turbo, che non è supportata.",
+    "fmt_msx_disk": "Questo disco non è né un disco Amstrad CPC né un disco MSX (360 o 720 KiB con un settore di avvio FAT12). Non viene letto.",
+    "fmt_group": "{reason} Saltati: {count}."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Indizi fallback",

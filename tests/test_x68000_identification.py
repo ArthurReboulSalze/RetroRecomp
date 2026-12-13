@@ -75,7 +75,7 @@ class X68000IdentificationTests(unittest.TestCase):
                            ('chd.m3u', 'Game.chd\n'),
                            ('mixed.m3u', 'Game (Disk 1).dim\nGame (Disc 2).cue\n'),
                            ('empty.m3u', '# nothing\n')):
-            with self.subTest(name), self.assertRaisesRegex(UnsupportedConsoleError, 'not an X68000 disk set'):
+            with self.subTest(name), self.assertRaisesRegex(UnsupportedConsoleError, 'not an X68000 disk set|which is not there'):
                 profile_for_path(self.make(name, text), None)
 
     def test_a_playlist_that_names_msx_disks_stays_the_msx2_plus(self):

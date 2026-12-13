@@ -27,6 +27,7 @@ class MegaCdProfile(SystemProfile):
     id = 'megacd'
     name = 'Mega-CD'
     extensions = ('.chd', '.cue', '.iso')
+    claimed_by_content = ('.bin', '.img')      # a bare raw image: claimed by its boot sector only, never by the extension stage
     export_folder = 'Mega-CD'
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
@@ -86,7 +87,7 @@ class MegaCdProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions + ('.zip',) or selected_system != self.id and not self.available():
+        if suffix not in self.extensions + self.claimed_by_content + ('.zip',) or selected_system != self.id and not self.available():
             return None
         if suffix == '.zip':
             from ..disc_zip import disc_view

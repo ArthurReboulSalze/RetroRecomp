@@ -21,6 +21,9 @@ class SegaSaturnProfile(SystemProfile):
     id = 'saturn'
     name = 'Sega Saturn'
     extensions = ('.chd', '.cue', '.iso')
+    # Claimed by what the disc holds only (identify_path), never by the extension stage: a `.bin` or `.img` is a cartridge or another
+    # machine's disc, a `.m3u` a playlist of any machine.
+    claimed_by_content = ('.ccd', '.img', '.bin', '.m3u')
     export_folder = 'Sega Saturn'
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
@@ -69,7 +72,7 @@ class SegaSaturnProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions or selected_system != self.id and not self.available():
+        if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
             return None
         from ..saturn import recognise
         verdict = recognise(path)

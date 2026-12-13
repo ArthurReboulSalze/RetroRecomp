@@ -213,6 +213,14 @@ A game with no cover takes its machine's icon, else Retro-Recomp's ([BOXART.md](
 stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
 The preference `machine_icon_always` is in no request.
 
+## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
+
+PlayStation `.m3u` playlists are read (they went to the X68000's wrong sentence); raw Saturn and Mega-CD images are claimed by their first sector
+(developer-only machines); a Nintendo 64 cartridge can sit in a ZIP; `.swc`, `.lzh`, `.di1`, `.di2` are read as `.smc`, `.lha`, `.dsk`; a `.dsk` that is
+neither a CPC nor an MSX disk is named, not sent to the MSX2+. `.fds`, Amiga disks, C64 files, `.7z`, `.mds`, `.nrg`, `.cdt`, `.cas`, `.ndd`, `.sgx` and
+the shared names of another machine are said with their reason in eight languages (one line per format in a folder). The Super Nintendo, Amiga,
+MSX2+ and Nintendo 64 readers changed: their game stamps move (inside the 1.15.0 move already declared). See [FORMATS.md](FORMATS.md).
+
 ## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
 
 Two controllers that did not answer in players' reports of 13 December 2026:
