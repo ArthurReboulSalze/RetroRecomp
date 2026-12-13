@@ -292,8 +292,25 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 | Profile | `retrorecomp/systems/konami.py` |
 | Catalogue | `assets/konami-catalogue.json`, built by `tools/build_konami_catalogue.py` from pinned MAME sources; read by `retrorecomp/konami_catalogue.py` |
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
-| Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c` |
+| Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c`; what a family declares: `retrorecomp/konami_unit.py` |
 | Memory regions and board description | `retrorecomp/konami_board.py`, on the loader of the arcade machines (`arcade_regions.py`) |
-| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), `konami_board3.c` (X-Men's), `konami_board4.c` (Run and Gun's), one file a chip, `konami_probe.c` (headless runner) |
+| Board model | `native/konami_machine/`: `konami_board.c` (the trunk: the frame, the processors, the mix, the state), one file a family and one a chip, `konami_layers.c` (the layers and the colours two families share), `konami_probe.c` (headless runner) |
 | Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
-| Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |
+| Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py`, `tests/test_stamp_growth.py` (the families' stamps) |
+
+**The four families.** A game is built with the trunk and the files of its own board's family, never with another's. Each family is a stamp unit ([UPGRADES.md](UPGRADES.md), « Arcade families »): an edit of its files converts its games again, and
+a new family is new files, which move no other game.
+
+| Unit | Boards | Module, model | Its chips |
+|---|---|---|---|
+| `konami/base` | `mia`, `tmnt` | `konami_base.py`, `konami_board1.c` | K052109, K051960, K007232, uPD7759 |
+| `konami/tmnt2` | `punkshot`, `lgtnfght`, `blswhstl`, `ssriders`, `tmnt2`, `thndrx2` | `konami_tmnt2.py`, `konami_board2.c` | K052109, K051960, K053245, K053260, K054000, ER5911 |
+| `konami/xmen` | `xmen` | `konami_xmen.py`, `konami_board3.c` | K052109, K053247, K054539, K054321, ER5911 |
+| `konami/rungun` | `rng` | `konami_rungun.py`, `konami_board4.c` | K055673, K053936, K054539, K054321, ER5911 |
+
+A new family takes: its module and its model file, the chips no other has, its boards in `retrorecomp/stamp_units.py`, its owners in `retrorecomp/stamp_inputs.py`, and a licence page of its own (`Unit.notices`) if it follows other sources.
+The trunk names no family (a test says so). The boards refused today have a unit already, so that their sets are refused with the catalogue's reason.
+
+The cut of 13 December 2026 moved code and changed nothing else: on `tmnt`, `ssriders`, `tmnt2`, `xmen` and `rungun`, the three routes of 3,600, 3,600 and 18,000 frames, every picture and every sound sample is the one of the games built before it, and so are the
+counts of instructions. The quick states keep the chips of the board alone, in another order, so their hashes are not the old ones: a witness, the sources of before with the same fields hashed in the new order beside its own, gives the old hashes and, frame by
+frame, those of the new code.

@@ -83,27 +83,29 @@ int main(int argc, char **argv)
     char *text = (char *)load_file(directory, "board.txt", &size, 1), error[128];
     K(config) config;
     if (!K(config_parse)(&config, text, error, sizeof error)) { fprintf(stderr, "%s\n", error); return 3; }
-    K(regions) regions = {0};
+#ifdef GX400
+    gx400_regions regions = {0};
     regions.maincpu = load_file(directory, "maincpu.bin", &regions.maincpu_size, 1);
     regions.audiocpu = load_file(directory, "audiocpu.bin", &regions.audiocpu_size, 1);
-#ifdef GX400
     regions.vlm = load_file(directory, "vlm.bin", &regions.vlm_size, 0);
     regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
     regions.maindata = load_file(directory, "maindata.bin", &regions.maindata_size, 0);
     regions.k005289 = load_file(directory, "k005289.bin", &regions.k005289_size, 0);
+    const int started = gx400_init(&config, &regions);
 #else
-    regions.tiles = load_file(directory, "tiles.bin", &regions.tiles_size, 0);
-    regions.sprites = load_file(directory, "sprites.bin", &regions.sprites_size, 1);
-    regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
-    regions.upd = load_file(directory, "upd.bin", &regions.upd_size, 0);
-    regions.title = load_file(directory, "title.bin", &regions.title_size, 0);
-    regions.k053260 = load_file(directory, "k053260.bin", &regions.k053260_size, 0);
-    regions.k054539 = load_file(directory, "k054539.bin", &regions.k054539_size, 0);
-    regions.eeprom = load_file(directory, "eeprom.bin", &regions.eeprom_size, 0);
-    regions.roz = load_file(directory, "roz.bin", &regions.roz_size, 0);
-    regions.text = load_file(directory, "text.bin", &regions.text_size, 0);
+    /* the files a family may ask for: one it does not know is left aside */
+    static const char *const names[] = {"maincpu", "audiocpu", "sprites", "tiles", "k007232", "upd", "title", "k053260", "k054539", "eeprom", "roz", "text"};
+    enum { NAMES = sizeof names / sizeof *names };
+    konami_region regions[NAMES];
+    for (int n = 0; n < NAMES; n++) {
+        char file[32];
+        snprintf(file, sizeof file, "%s.bin", names[n]);
+        regions[n] = (konami_region){names[n], load_file(directory, file, &size, n < 3), 0};
+        regions[n].size = size;
+    }
+    const int started = konami_init(&config, regions, NAMES);
 #endif
-    if (!K(init)(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
+    if (!started) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
 
     FILE *trace = trace_path ? fopen(trace_path, "w") : NULL, *pcm = pcm_path ? fopen(pcm_path, "wb") : NULL;
     if ((trace_path && !trace) || (pcm_path && !pcm)) { fprintf(stderr, "cannot write the outputs\n"); return 5; }

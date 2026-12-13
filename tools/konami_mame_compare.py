@@ -24,12 +24,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import gx400_board, gx400_catalogue, konami_catalogue
-from retrorecomp.konami_machine import BOARDS, COIN_FRAME
+from retrorecomp.konami_machine import unit
+from retrorecomp.stamp_units import units
 
-COIN_FRAMES = {**COIN_FRAME, **gx400_board.COIN_FRAME}
+BOARDS = {name: board for family in units('konami') for name, board in unit(family).boards.items()}
+COIN_FRAMES = {**{name: board.coin_frame for name, board in BOARDS.items()}, **gx400_board.COIN_FRAME}
 AUDIO_RATES = {'xmen': 62500, 'rng': 48000}                           # the others: 3,579,545 / 64
-GAINS = {'rng': 4}                                                   # ours is that many times louder on purpose (konami_board.c, pcm_gain): taken off before comparing
-WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius', 'konamigt', 'rf2_gx400', 'hcrash', 'citybomb', 'nyanpani'), 256)}
+GAINS = {'rng': 4}                                                   # ours is that many times louder on purpose (konami_board4.c, pcm_gain): taken off before comparing
+WIDTHS = {**{name: board.width for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius', 'konamigt', 'rf2_gx400', 'hcrash', 'citybomb', 'nyanpani'), 256)}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
 PORT_ADDRESSES = {

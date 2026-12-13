@@ -139,3 +139,11 @@ void k052109_line(const k052109 *chip, int layer, int y, int x, int count, int x
         out[i] = (uint16_t)((color + pen) | (pen ? 0u : K052109_CLEAR));
     }
 }
+
+void k052109_walk(k052109 *t, walk *w)
+{
+    block(w, t->rom_bank, 4); block(w, t->rom_bank_test, 4);
+    FIELD(t->tile_flip, 1); FIELD(t->rmrd, 1); FIELD(t->irq_control, 1); FIELD(t->rom_sub_bank, 1); FIELD(t->scroll_control, 1); FIELD(t->address_map, 1);
+    FIELD(t->extra_ram, 1); FIELD(t->latched_control, 1); FIELD(t->irq, 1);
+    block(w, t->latched_x[0], sizeof t->latched_x); block(w, t->latched_y[0], sizeof t->latched_y);
+}

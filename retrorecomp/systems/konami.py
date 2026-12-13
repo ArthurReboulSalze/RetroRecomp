@@ -1,10 +1,7 @@
-"""Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md).
+"""Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md): a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
 
-The catalogue read from MAME's drivers, the romset reader and the board model of the ten board types exist; they convert through the shared arcade
-loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
-
-What it converts: the boards of MAME's tmnt.cpp and tmnt2.cpp (Teenage Mutant Ninja Turtles, M.I.A., Punk Shot, Lightning Fighters,
-Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time...), X-Men (xmen.cpp) and Run and Gun (rungun.cpp): a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
+The catalogue read from MAME's drivers, the romset reader and the board models exist; they convert through the shared arcade loop, for development. The machine is a
+developer-only profile: the window and the batch do not list it. This module is in the stamp of every family of boards: it names none (konami_unit.py).
 """
 from __future__ import annotations
 
@@ -25,8 +22,7 @@ class KonamiProfile(SystemProfile):
     video_modes = ('arcade',)
     status = 'experimental'
     linux = 'pending'
-    scope_note = ('Konami 68000 arcade boards of the Teenage Mutant Ninja Turtles family (MAME or FBNeo romsets), X-Men and Run and Gun, in development: '
-                  'ten board types convert for development')
+    scope_note = 'Konami 68000 arcade boards (MAME or FBNeo romsets), in development: they convert for development'
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -43,19 +39,17 @@ class KonamiProfile(SystemProfile):
     # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
     # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
-    # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM of the boards is 16 KiB at
-    # a different address on each (two blocks on the M.I.A. board, 128 KiB on Run and Gun's): the windows below cover them all.
+    # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM is at a different address on each board, and this module is in
+    # the stamp of every family: the window is the whole space above the smallest program, so that a new board has nothing to change here.
     path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),
-                         source_bounds=(('maincpu', (0x1000, 0x300000)), ('audiocpu', (0x8000, 0x30000))),
+                         source_bounds=(('maincpu', (0x1000, 0x400000)), ('audiocpu', (0x8000, 0x40000))),
                          required_sources=('maincpu', 'audiocpu'), hashed_sources=('maincpu', 'audiocpu'),
                          shapes=(('m68k', 'konami', dict(roles=('maincpu',), caps={'insn': 4096},
-                                                         windows=((0x040000, 0x044000), (0x060000, 0x064000), (0x080000, 0x084000),
-                                                                  (0x090000, 0x094000), (0x100000, 0x108000), (0x110000, 0x114000), (0x204000, 0x208000),
-                                                                  (0x380000, 0x3a0000)),
+                                                         windows=((0x040000, 0x1000000),),
                                                          contained=True, length=(2, 16), length_align=2, offset_align=2,
                                                          address_align=2)),
                                  ('z80', 'konami-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096},
-                                                              windows=((0x8000, 0x8800), (0xc000, 0xe000), (0xf000, 0xf800)), length=(4, 4),
+                                                              windows=((0x8000, 0x10000),), length=(4, 4),
                                                               guard='mask'))))
     # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
     notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',

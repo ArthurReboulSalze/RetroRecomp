@@ -74,3 +74,15 @@ unsigned er5911_read(const er5911 *chip, uint64_t now)
 {
     return (chip->state == READING ? chip->shift >> 31 : 1u) | (now >= chip->ready_at ? 2u : 0u);
 }
+
+void er5911_load(er5911 *chip, const uint8_t *contents, size_t size)
+{
+    memset(chip->data, 0xff, ER5911_BYTES);
+    if (size == ER5911_BYTES) memcpy(chip->data, contents, ER5911_BYTES);
+}
+void er5911_walk(er5911 *e, walk *w)
+{
+    block(w, e->data, ER5911_BYTES); FIELD(e->state, 1); FIELD(e->command, 1); FIELD(e->locked, 1); FIELD(e->cs, 1); FIELD(e->clk, 1); FIELD(e->di, 1); FIELD(e->bits, 1);
+    FIELD(e->address, 1); FIELD(e->accumulator, 2); FIELD(e->shift, 4); FIELD(e->cs_rise, 8); FIELD(e->ready_at, 8);
+}
+int er5911_plausible(const er5911 *e) { return e->state <= 5 && e->address < ER5911_BYTES && e->di <= 1; }

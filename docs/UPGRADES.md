@@ -1042,6 +1042,15 @@ and its own file) moves no existing unit nor another machine, an edit moves exac
 unit's stamp and refuses a set without one, the release table holds one key per unit); `tests/test_stamp_isolation.py`
 (the unit coverage check and its negative control); every machine's stamps compared before and after.
 
+## Konami 68000: four stamp units (next release)
+
+The machine is the first to take the stamp units of « Arcade families » below: `konami/base`, `konami/tmnt2`, `konami/xmen` and `konami/rungun` ([KONAMI.md](KONAMI.md), section 8). `konami_board.c` and
+`konami_internal.h`, which held every chip and every board, are a trunk that names none; a game is compiled with its own family alone.
+
+- **What moves:** every Konami 68000 game's stamp, once, in this release. After it, a new board family moves no game of another family, nor of another machine (`tests/test_stamp_growth.py`).
+- **What a player sees or hears:** nothing. Same pictures, samples and instruction counts, frame by frame, on one set of each family and more (KONAMI.md, section 8). The GX400 games' stamps move with the licence page they share.
+- **Quick states** hold the chips of the board alone and are smaller; those made before are refused cleanly.
+
 ## Konami 68000 and Konami GX400: the sound, checked before the exit (next release)
 
 Both machines are in development, for developers only: no player has a game of theirs.

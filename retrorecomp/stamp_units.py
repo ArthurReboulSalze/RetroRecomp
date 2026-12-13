@@ -12,12 +12,19 @@ the machine is in every unit's. A machine with units has no whole-machine stamp 
 here reads a catalogue (catalogue_record); a set whose value is not mapped has no unit and its request is refused.
 `BUILDS`: {machine: 'module:function'}, the function giving, for one unit, the native files its build stages or compiles
 (manifest paths); tests/test_stamp_isolation.py checks that a unit's stamp covers them and that a unit's own files are used
-by its build. Empty until a family takes units (Konami at its model files, System 16/18 as 16A, 16B and System 18), each by
-its specialist with its build following: docs/UPGRADES.md, « Arcade families: stamp units inside a machine ».
+by its build. Konami is cut at its model files (docs/KONAMI.md, section 8); System 16/18 (16A, 16B and System 18) may follow, by its
+specialist with its build: docs/UPGRADES.md, « Arcade families: stamp units inside a machine ».
 """
 
-UNITS: dict[str, tuple[str, dict[str, str]]] = {}
-BUILDS: dict[str, str] = {}
+UNITS: dict[str, tuple[str, dict[str, str]]] = {
+    # The boards the converter refuses have a unit too, so that their sets are refused with the catalogue's reason. One that is modelled later in files of its own
+    # takes a unit of its own here: its sets move, and they alone.
+    'konami': ('board', {'mia': 'base', 'tmnt': 'base', 'cuebrick': 'base', 'tmntucbl': 'base',
+                         'punkshot': 'tmnt2', 'lgtnfght': 'tmnt2', 'blswhstl': 'tmnt2', 'ssriders': 'tmnt2', 'tmnt2': 'tmnt2', 'thndrx2': 'tmnt2',
+                         'sunsetbl': 'tmnt2', 'glfgreat': 'tmnt2', 'prmrsocr': 'tmnt2',
+                         'xmen': 'xmen', 'xmen6p': 'xmen', 'xmenabl': 'xmen', 'rng': 'rungun', 'rng_dual': 'rungun'}),
+}
+BUILDS: dict[str, str] = {'konami': 'retrorecomp.konami_machine:unit_files'}
 
 
 def units(system: str) -> tuple:

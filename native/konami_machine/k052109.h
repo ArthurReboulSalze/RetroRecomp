@@ -7,6 +7,7 @@
 #define RR_KONAMI_K052109_H
 #include <stddef.h>
 #include <stdint.h>
+#include "konami_walk.h"
 
 /* What the board's wiring makes of a tile: the ROM code, the colour (palette bank of 16) and the horizontal flip it asks for. */
 typedef struct { uint32_t code; unsigned color; int flip_x; } k052109_tile;
@@ -37,4 +38,15 @@ void k052109_vblank(k052109 *chip, int started);
  * (K052109_CLEAR) for a pixel of pen 0. `x_extent` is the sum of the first and last visible columns plus one: the centre of the flip. */
 #define K052109_CLEAR 0x8000u
 void k052109_line(const k052109 *chip, int layer, int y, int x, int count, int x_extent, uint16_t *out);
+
+/* Its part of a quick state, and its RAM with the memories. */
+enum { K052109_STATE_BYTES = 8 + 9 + 2 * 0x200 + 2 * 0x40, K052109_MEMORY_BYTES = 0x6000 };
+void k052109_walk(k052109 *chip, walk *w);
+
+/* A12 of the 68000 is not connected on the boards that give it an address space of 32 KiB: the chip spans twice its range. */
+static inline uint32_t k052109_offset(uint32_t address)
+{
+    const uint32_t offset = (address & 0x7fff) >> 1;
+    return (offset & 0x3000) >> 1 | (offset & 0x07ff);
+}
 #endif
