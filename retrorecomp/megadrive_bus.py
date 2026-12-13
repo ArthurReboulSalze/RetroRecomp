@@ -29,6 +29,19 @@ def fiber(source):
     return rollback_fiber(source)
 
 
+def illegal_start(source):
+    """A cartridge whose reset PC is 0 (megadrive.illegal_start): leave the machine as the illegal-instruction exception of
+    its first word does. SR keeps the reset's $2700, the six bytes pushed go nowhere, 34 clocks pass, and the program runs
+    from the vector. The reference run is the same build, so it starts the same way."""
+    old = '        uint32_t entry = m68k_read32(4) & 0xFFFFFFu;   /* 68K reset vector */\n'
+    return replace(source, old, '''#ifdef RR_MD_ILLEGAL_START
+        uint32_t entry = RR_MD_ENTRY;   /* vector 4, from the cartridge */
+        g_cpu.A[7] -= 6;
+        g_audio_cycle_counter += 34u; g_cycle_accumulator += 34u;
+#else
+''' + old + '#endif\n')
+
+
 def nested_glue(source):
     return replace(source,'''    instruction_watchdog_reset();
     fiber_switch(s_game_fiber);
@@ -205,7 +218,7 @@ unsigned rr_md_cpu_retire_cycles(unsigned cycles) {
         '        if (RR_MD_STEP_AOT || now > s_budget_cyc_seen)\n'
         '            s_cycle_budget -= (int32_t)(now - s_budget_cyc_seen);')
     from .megadrive_rollback import glue as rollback_glue
-    return rollback_glue(nested_glue(source))
+    return illegal_start(rollback_glue(nested_glue(source)))
 
 
 def bus(source):
