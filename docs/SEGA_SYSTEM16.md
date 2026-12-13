@@ -282,9 +282,11 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
 
 - **The cabinet**: an MSM6253 converter at `3010` of the I/O space reads the guns' potentiometers, and the bit at `3020` gives its last two channels to player 2 or to player 3. Two buttons a player, no Start: the trigger starts.
   The recoil motors are not carried.
-- **The first start asks for the « GUN ADJUSTMENT »**, the work RAM being blank, in MAME too: pull the trigger, shoot at the two circles (top left, bottom right), then press Button 2 (the special weapon) of **any two players together**. One gun
-  set is enough to leave and play; with none the game stays there. The work RAM keeps the setting when the cabinet is switched off and on (checked in the probe, and below through the save file of the window).
-  A person alone has to press the second player's Button 2 too.
+- **With a blank memory the game asks for « GUN ADJUSTMENT »**, in MAME too: pull the trigger, shoot at the two circles (top left, bottom right), then press Button 2 (the special weapon) of **any two players together**. With no gun
+  set, that press does nothing. One player with a mouse could not leave (the owner, 13 December 2026), so the converted game **starts adjusted**: when the work RAM holds no setting, at power on or in a loaded save,
+  `set_guns` of `native/sys16_board.c` writes what the adjustment itself writes for guns aimed at the two circles (two copies of 12 bytes and the game's check word for them at `de`; at power on the game empties a memory whose check word does not fit). A setting already there is left alone, and
+  a save made by an earlier export that stayed on that screen is completed the same way.
+- **A calibration on purpose** is the game's own and needs one gun: the test menu (key 0), Service (key 9) moves to GUN ADJUSTMENT, Test runs it; trigger, the two circles, and **the test button alone leaves**.
 - **The aim**: MAME corrects players 1 and 3 with lines fitted by hand that it calls « not perfect yet ». They are in the probe only, where they let the game be compared (`native/sys16_probe_guns.h`, equal to MAME's
   functions on all 65,536 places of each gun). The converted game has a table of our own (`native/sys18_guns.h`): 1,195 shots read back from the game's sights in its work RAM, 590 used, a third-degree fit at 9 x 8 places a gun. On those 590 the median error
   is 1.4 to 1.8 units of 255 (MAME's lines: 3 to 5) and the worst 12 (33). Near the top and the bottom the game itself saturates or moves by steps of 8 lines. In the converted game, set by the route, the sights of the three guns were seen on
@@ -292,7 +294,7 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
 - **Against MAME 0.289**, 6,000 frames with the three guns set, three coins and random shots: the work RAM below the stack is equal on every frame, 5,790 pictures are equal, 209 others differ by 24 pixels at most, and frame 6 whole (MAME's
   screen is 256 pixels wide there). 0 interpreted. Sound: median correlation 0.985.
 - **The conversion** (standard level, tree `6636bc6d`): attract and play of 3,600 frames, 0 interpreted, native, delivered file and reference equal, the state continued, 36 of 36 snapshots, no problem for `release_check.check_report`.
-  The routes set the guns first, or attract would stay on the adjustment screen.
+  The routes of that tree set the guns first; today's board starts set and its routes begin with the coins.
 - **The save file of the window** keeps the adjustment: hidden runs of the window's own loop, the adjustment brought in by a quick state, the file written at the close, and a new start that goes to the presentation; without the file the same start stays on the
   adjustment screen.
 - **A match:** three seats, 2,000 frames, random aims, equal digests (a match carries two guns: player 3 shoots and does not aim); two seats with rollback and off-picture aims, digests compared every two frames.
@@ -377,7 +379,7 @@ Wonder Boy III - Monster Lair and Golden Axe (System 16), Shadow Dancer, Michael
 - Romsets only, identified by their ROM CRCs. Encrypted sets need the key file of the player's own romset. Sets out of scope (trackball and other special
   controls, bootlegs, undumped microcontrollers, the 315-5177 sound processor, System 16C and the Korean boards) are refused by name (section 1).
 - The baseball sets (bat controls) are converted and refused until the owner has tried the bat; Heavyweight Champ is not done.
-- Laser Ghost asks for its gun adjustment on a first start; the window sets it, and the light-gun aim has only been judged by the owner's earlier tries.
+- Laser Ghost starts with its guns set (above); the light-gun aim has only been judged by the owner's earlier tries.
 - The work RAM is kept between runs; no game has been shown to keep its scores in it, and whether a real board kept it is unknown.
 - No set at hand holds the FD1089B on a 16A board nor the small 171-5358 ROM board with an FD1089: both are built and not run.
 - Some pictures differ from MAME's by 1 to 7 frames on several sets (section 3); sound on the 16A has MAME's level, the 16B's filters are worked out from the circuit.
