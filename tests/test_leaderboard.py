@@ -165,6 +165,55 @@ class FrameFit(unittest.TestCase):
             self.assertIsNone(portrait_shift(catalog, url), url)
 
 
+class Loading(unittest.TestCase):
+    """What the loader gives, in order (board_data.board_messages): the board never waits for a picture, nor fails for one."""
+
+    def messages(self, *, kept=None, board=None, held=(), failing=()):
+        from retrorecomp import board_data
+        self.asked = []
+
+        def portrait(path, download=True, **_):
+            self.asked.append((path, download))
+            if path in failing:
+                raise OSError('broken')
+            return b'png' if download or path in held else None
+        with patch.object(online, 'kept_board', return_value=kept), patch.object(online, 'cached_shop', return_value={}), \
+                patch.object(online, 'shop', return_value={}), patch.object(online, 'board_portrait', side_effect=portrait), \
+                patch.object(online, 'board', side_effect=board if isinstance(board, Exception) else None, return_value=board):
+            return list(board_data.board_messages('all', lambda error: 'no connection'))
+
+    def entries(self, count=5):
+        return {'entries': [entry for entry, _gems in rows(*range(900, 900 - count, -1))]}
+
+    def test_the_board_comes_first_and_only_the_podium_s_missing_portraits_are_downloaded_after_it(self):
+        board = self.entries()
+        (kind, (answer, error, _shop), pictures), (after, found) = self.messages(board=board, held=('/avatars/p1.webp',))
+        self.assertEqual((kind, answer, error, list(pictures)), ('board', board, None, ['/avatars/p1.webp']))
+        self.assertEqual((after, sorted(found)), ('portraits', ['/avatars/p2.webp', '/avatars/p3.webp']))
+        self.assertEqual({path for path, _download in self.asked}, {f'/avatars/p{index}.webp' for index in (1, 2, 3)})
+        self.assertEqual(len(self.messages(board=board, held=tuple(f'/avatars/p{index}.webp' for index in (1, 2, 3)))), 1)
+
+    def test_a_portrait_that_raises_is_only_a_missing_one(self):
+        board, pictures = self.messages(board=self.entries(), failing=('/avatars/p2.webp',))
+        self.assertEqual(board[0], 'board')
+        self.assertEqual(sorted(pictures[1]), ['/avatars/p1.webp', '/avatars/p3.webp'])
+
+    def test_an_unreachable_board_is_said_once_and_the_kept_one_stays_with_its_date(self):
+        down = online.ServiceConnectionError('offline')
+        self.assertEqual(self.messages(board=down), [('board', (None, 'no connection', {}), {})])
+        self.assertEqual(self.asked, [], 'no portrait is asked for')
+        kept = (self.entries(), 1_700_000_000)
+        first, then = self.messages(kept=kept, board=down)
+        self.assertEqual((first[0], first[1][:2], then), ('kept', kept, ('stale', kept[1])))
+        self.assertFalse(any(download for _path, download in self.asked), 'what is kept shows without a request')
+
+    def test_a_player_who_hides_their_numbers_shows_none(self):
+        from tests.bridge_host import bridge
+        board = {'entries': [{'rank': 1, 'pseudonym': 'Ann', 'total': 9, 'games': 0, 'numbers': False}, {'rank': 2, 'pseudonym': 'Bo', 'total': 5}]}
+        event = bridge().board_event('board', [(board, None, {}), {}])
+        self.assertEqual([entry['shared'] for entry in event['entries']], [False, True])
+
+
 class SimpleEvent:
     def __init__(self, widget):
         self.widget = widget
