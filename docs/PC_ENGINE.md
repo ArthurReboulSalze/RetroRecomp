@@ -89,7 +89,7 @@ is built from the engine's runtime plus the machine bridge and the host kit's ad
 | `licenses/pcenginerecomp.md` | The engine's notices |
 | `retrorecomp/stamp_inputs.py` | Roles and owners of these files ([AGENTS_GUIDE.md](AGENTS_GUIDE.md)) |
 
-**Eight engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches, since 28 November 2026 the
+**Nine engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches, since 28 November 2026 the
 removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed), and since 1 December 2026
 five more cheaper-frame patches (patches 9 to 13: the CD drive's and the timer's clocks, the instruction-start sync, the CD audio cursor, the bus-trace
 observer), each byte-equal in its results. Modules are emitted in
@@ -153,7 +153,7 @@ saved with F8 is loaded in a fresh process and must continue the saved timeline;
 |---|---|
 | Native on the routes played, 0 interpreted, 0 guard misses, traces equal, packed replay equal, F8/F9 in a fresh process | Bonk's Adventure, Blazing Lazers, Raiden, Space Harrier, Splatterhouse, Bomberman '93, Gradius, Santatlantean |
 | Partly native, the rest interpreted, counted and reported; traces equal | Street Fighter II' Champion Edition |
-| Refused: the picture never appears (a SuperGrafx game, one video chip only) | Dai Makaimura |
+| Refused before converting (SuperGrafx only, not supported) | Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes |
 
 - **What "100 % native" means here:** on the played routes, every instruction that ran was translated code. Code the
   routes did not reach stays interpreted and counted in the report when a player reaches it. It says nothing about

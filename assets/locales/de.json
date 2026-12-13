@@ -422,6 +422,8 @@
     "invalid": "Ungültige ROM",
     "unrecognized": "Unbekannte Konsole · übersprungen",
     "amiga_several_games": "Mehrere Spiele · nicht konvertiert",
+    "pce_supergrafx": "SuperGrafx · nicht unterstützt",
+    "pce_supergrafx_why": "ist ein SuperGrafx-Spiel: Die SuperGrafx wird noch nicht unterstützt, nur Karten für PC Engine und TurboGrafx-16.",
     "skipped": "Andere Konsole · übersprungen",
     "created": "Bereit",
     "existing": "Bereits erstellt",

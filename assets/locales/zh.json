@@ -422,6 +422,8 @@
     "invalid": "无效 ROM",
     "unrecognized": "未知主机 · 已跳过",
     "amiga_several_games": "多个游戏 · 未转换",
+    "pce_supergrafx": "SuperGrafx · 不支持",
+    "pce_supergrafx_why": "是 SuperGrafx 游戏：暂不支持 SuperGrafx，只支持 PC Engine 和 TurboGrafx-16 卡带。",
     "skipped": "其他主机 · 已跳过",
     "created": "就绪",
     "existing": "已生成",
