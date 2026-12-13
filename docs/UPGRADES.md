@@ -323,6 +323,16 @@ shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged
 **What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
 locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
 
+## Super Nintendo: a European Super FX or CX4 cartridge that opens on a language choice (next release)
+
+A cartridge with its own interpreted chip is refused when its picture, chip and sound all stop (a game stuck on a notice). The demo
+route presses nothing, so Super Mario World 2 - Yoshi's Island (Europe, En/Fr/De) stopped on its language choice and was refused
+although the play route ran it. A still demo is now accepted when a route that presses buttons, on the same build, leaves that screen
+and keeps the picture, the chip and the sound alive to the end. Still on both routes, the game stays refused.
+
+- **What moves:** the `snes` game stamp (`retrorecomp/supernintendo.py`). Nothing changes in the game itself: a cartridge that
+  converted before converts the same way.
+
 ## Mega Drive: Precision mode (next release)
 
 The F2 row « Precision mode » (HOST_KIT G10) now exists on the Mega Drive, and on the 32X for its Mega Drive half. It
