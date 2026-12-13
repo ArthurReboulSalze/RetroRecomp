@@ -117,7 +117,7 @@ static bool choosing(void) {      /* only the chooser takes the release-less B o
     SDL_Event probe;
     memset(&probe, 0, sizeof probe);
     probe.type = SDL_KEYDOWN; probe.key.repeat = 1;
-    return rrhk_pad_key_event(&probe);
+    return rrhk_pad_key_event(&probe, false);
 }
 #define PRESS(b) button(0, SDL_CONTROLLER_BUTTON_##b, true)
 #define LET_GO(b) button(0, SDL_CONTROLLER_BUTTON_##b, false)

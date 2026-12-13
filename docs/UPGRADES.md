@@ -1384,6 +1384,8 @@ Report 31 (Fight Fever). `fightfev.zip` is a merged archive whose `060-s1.s1` ha
 converter read it as the clone and asked for « a separate fightfev.zip parent » although the archive was the parent. It now says a
 component is in the archive with another CRC (another dump, or a damaged file) and that another dump is needed; when a parent really is
 missing it says to put it in the same folder as the clone. The refusal itself is unchanged: no game starts to convert that did not.
+The sentences about a missing or different component are translated in the eight languages, and a variant saved under its parent
+set's name is told to rename it (a second file of that name cannot sit beside it).
 
 **What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other console. Quick states: not concerned.
 

@@ -277,7 +277,7 @@ int rrhk_pad_keys_option(const char *key, const char *value);   /* 0 not one, 1 
 bool rrhk_pad_keys_differ(void);               /* the match's map is not this PC's */
 void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
 void rrhk_pad_key_close(void);
-bool rrhk_pad_key_event(const SDL_Event *event);
+bool rrhk_pad_key_event(const SDL_Event *event, bool repeated);      /* repeated: a held direction's own press (events.c), no button held */
 void rrhk_key_rows_settle(void);               /* input.c: a « Key » row's default button that something else uses is dropped */
 unsigned rrhk_combo_buttons(void);             /* options.c: every pad button the player's combinations use */
 
