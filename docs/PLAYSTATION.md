@@ -37,7 +37,15 @@ compared with the figures of a machine whose game code is translated, and it say
   page: shape, size, colour); the core's own cursor is off. Both guns read how bright the console's own line is under their
   aim; Beetle gives them that line with its software renderer only, so until the next release no shot counted with the graphics card, the default
   (Maximum Force, Arthur, 13 December 2026: the clip never emptied). The line is now read from the software copy of video memory, kept beside the card: a gun sees
-  the same with both renderers (`retrorecomp/psx_beetle.py`). Which device each port holds is a reviewed table keyed by the disc's
+  the same with both renderers (`retrorecomp/psx_beetle.py`), in a 480-line picture too (read only: no gun scene in 480 lines was met).
+  Where a shot lands (13 December 2026): Beetle scaled an aim over a fixed window and reported the beam of the cropped line, so a game
+  whose display range is its own was shot beside the reticle; the aim now follows the picture's own window and the beam is the console's
+  (Die Hard Trilogy: 6 to 8 columns of 512 too far left before, within 2 after; its shots land 6 lines of 234 below the aim, 3
+  before, which is left as it is: the game's own offset). Maximum Force, whose range is the standard one, runs the same to the byte.
+  Die Hard Trilogy 2 reads a GunCon 40 columns of 512 to the right and 7 lines high until it is **calibrated**, as a game may on the
+  console: Options, Controls, Calibrate Gun, one shot at the centre of the target (then Save Settings); after it the shots land within
+  about 10 columns and 2 lines. Checked with the graphics card at 1x and 2x and at 16:9; on both games RAM, CPU, sound and video
+  memory are the same with both renderers on every frame at 1x. Which device each port holds is a reviewed table keyed by the disc's
   serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
@@ -425,11 +433,16 @@ DualShock's own 8-bit precision), and the profile answers a session (`netplay_se
   power-on as a restart): `pgxp` and `pgxp_texture` (the owner, 17 November 2026: PGXP is not turned off, the host sets it for everyone);
   `cpu_resolution` (1, 2 or 4: the CPU renderer's internal resolution changes the emulated drawing time; the host sends 1 when its
   card draws, and a seat whose card draws switches to the CPU when the host's is more); `renderer` (card or CPU), sent only when
-  the host's PGXP is On. A host that sends nothing: the export's defaults on every seat (PGXP and its textures On, the CPU at 1x).
+  the host's PGXP is On, and always by a light-gun game; `aspect` and `crop`, a light-gun game only: an aim is a place in the picture
+  shown, so its shape and its crop decide where the console's gun points. A host that sends nothing: the export's defaults on every seat
+  (PGXP and its textures On, the CPU at 1x).
 - **Not during a match**: switching the renderer on a guest, or the multisampling on any seat (both open the core again through
   a quick state; the host's renderer starts the match again instead, above), and the Analog button (it is not in the pad words a
   session carries).
-- **Each seat's own**: the card's resolution, anti-aliasing and texture filtering, dithering, aspect and crop.
+- **Each seat's own**: the card's resolution, anti-aliasing and texture filtering, dithering, aspect and crop (these two the host's in a
+  light-gun game). The card's resolution does not move a gun: an aim travels as a fraction of the picture (13 December 2026; before,
+  Die Hard Trilogy with one seat at 1x and the other at 2x left step at its first shots, frame 6,899; after, 7,740 frames equal, also
+  with another crop and aspect on the guest's PC).
 
 **What it rests on** (17 November 2026, Ape Escape, 3,300 frames headless, a digest every 60 frames as the session takes them,
 `--match` playing as a match does):

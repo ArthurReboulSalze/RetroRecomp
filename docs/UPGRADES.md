@@ -236,7 +236,10 @@ except on the new boards, which had none.
 
 With the graphics card's renderer, the default, the core gave a light gun no picture to read: no shot ever counted, in any gun game (Maximum Force, Arthur,
 13 December 2026). `psx_beetle.py` now hands the gun its line from the software copy of video memory: Maximum Force empties its clip, asks for a reload and
-plays as it does with the CPU renderer. **What moves:** the PlayStation's game stamp; a game without a gun plays the same.
+plays as it does with the CPU renderer. A 480-line picture gives its line too, with both renderers. An aim now follows the picture's own place on the screen
+(`psx_beetle.py`, `input.c` and `gpu.c`): Die Hard Trilogy's shots landed 6 to 8 columns beside the reticle. In a match, the host's aspect and crop are everyone's in a
+light-gun game, and an aim no longer depends on a seat's resolution: two PCs at different resolutions left step at the first shot
+(`rrhk_psx.c`, `psx_main.c`, `psx_session.h`). **What moves:** the PlayStation's game stamp; a game without a gun plays the same.
 
 ## Every gun machine: the flash of a shot is hidden, and the crosshair's row is named (next release)
 

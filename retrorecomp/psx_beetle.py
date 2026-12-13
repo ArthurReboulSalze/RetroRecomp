@@ -326,6 +326,25 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '            /* Retro-Recomp modification (GPL-2.0, like this file): the Analog button. */\n'
      '            p_input->u8[ 2 ] = rr_psx_analog_held[ iplayer ] ? 1 : 0;\n'
      '            break;\n\n         case RETRO_DEVICE_PS_GUNCON:\n'),
+    # The aim of a light gun over the picture's own window (gpu.c, rr_psx_gun_window below), no longer a fixed one.
+    ('input.c',
+     'static void input_handle_lightgun( INPUT_DATA *p_input, int iplayer, retro_input_state_t input_state_cb )\n',
+     'void rr_psx_gun_window(int *x, int *w, int *y, int *h);   /* Retro-Recomp: mednafen/psx/gpu.c */\n\n'
+     'static void input_handle_lightgun( INPUT_DATA *p_input, int iplayer, retro_input_state_t input_state_cb )\n'),
+    ('input.c',
+     '      const int scale_x = (crop_overscan ? 2560 : 2800);\n      const int scale_y = (content_is_pal ? 288 : 240);\n\n'
+     '      shot_type = 0x1; /*  on-screen shot */\n',
+     '      /* Retro-Recomp modification (GPL-2.0, like this file): the picture\'s own window (see retrorecomp/psx_beetle.py). */\n'
+     '      int window_x, scale_x, window_y, scale_y;\n'
+     '      rr_psx_gun_window(&window_x, &scale_x, &window_y, &scale_y);\n\n'
+     '      shot_type = 0x1; /*  on-screen shot */\n'),
+    ('input.c',
+     '      gun_x = (( ( gun_x_raw + 0x7fff ) * scale_x ) / (0x7fff << 1)) + (crop_overscan ? 120 : 0);\n'
+     '      gun_y = ( ( gun_y_raw + 0x7fff ) * scale_y ) / (0x7fff << 1) + (content_is_pal ? 4 : 0);\n   }\n\n   /*  position */\n'
+     '   p_input->gun_pos[ 0 ] = gun_x;\n',
+     '      gun_x = (( ( gun_x_raw + 0x7fff ) * scale_x ) / (0x7fff << 1)) + window_x;\n'
+     '      gun_y = ( ( gun_y_raw + 0x7fff ) * scale_y ) / (0x7fff << 1) + window_y;\n   }\n\n   /*  position */\n'
+     '   p_input->gun_pos[ 0 ] = gun_x;\n'),
     # With the mode toggle enabled (the session's choice: a DualShock powers on in digital mode, as the console's pad does),
     # Beetle switches the mode on a button combination only; the Analog button switches it too, as on the real pad.
     ('mednafen/psx/frontio.c',
@@ -399,6 +418,27 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'static GPU_ScanoutCacheEntry scanout_cache[GPU_DEST_LINE_MAX];\n'
      '/* Retro-Recomp modification (GPL-2.0, like this file): the scanline shown on the first row of the picture. */\n'
      'static int32_t rr_psx_first_visible_line;\n'),
+    # A light gun's aim is a place in the picture shown: Beetle scales it over a fixed window (2,560 clocks by 240 lines from line 16), but
+    # with the dynamic crop, our default, the picture follows the game's own display range. Die Hard Trilogy (USA) starts 8 lines lower and
+    # 40 clocks later: its shots landed beside the aim. The picture's own window is asked for instead (input.c below), from the
+    # GPU's registers alone, so a quick state or a match gives the same aim.
+    ('mednafen/psx/gpu.c',
+     'void GPU_FlushDeferredScanout(MDFN_Surface *target)\n{\n',
+     '/* Retro-Recomp modification (GPL-2.0, like this file): the picture as a light gun aims at it: its start after clock 488\n'
+     ' * and its width in GPU clocks, its first line counted from line 16 and its lines (GPU_Update\'s own crop). */\n'
+     'void rr_psx_gun_window(int *x, int *w, int *y, int *h)\n{\n'
+     '   const int      full  = GPU.HardwarePALType ? 288 : 240;\n'
+     '   const uint32_t win   = rhi_common_crop_window(crop_overscan, (int32_t)GPU.HorizStart, (int32_t)GPU.HorizEnd);\n'
+     '   int            first = (int)GPU.VertStart;\n'
+     '   int            lines = (int)GPU.VertEnd - first - (full - 1 - (int)GPU.LineVisLast) - (int)GPU.LineVisFirst;\n\n'
+     '   if (crop_overscan != 2 || lines <= 0 || lines > full)\n   {\n'
+     '      first = GPU.HardwarePALType ? 20 : 16;\n'
+     '      lines = (int)GPU.LineVisLast + 1 - (int)GPU.LineVisFirst;\n   }\n'
+     '   *x = crop_overscan ? RHI_CROP_WIN_START(win) - 488 : 0;\n'
+     '   *w = crop_overscan ? RHI_CROP_WIN_WIDTH(win) : 2800;\n'
+     '   *y = (int)GPU.LineVisFirst + first - 16;\n'
+     '   *h = lines;\n}\n\n'
+     'void GPU_FlushDeferredScanout(MDFN_Surface *target)\n{\n'),
     ('mednafen/psx/gpu.c',
      '               /* One crop window for the whole frame */\n               if (GPU.scanline == FirstVisibleLine)\n',
      '               rr_psx_first_visible_line = (int32_t)FirstVisibleLine;\n\n'
@@ -408,11 +448,14 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
     # always NULL outside the SW renderer »), so no gun game could hit anything with the card, our default. The software copy of VRAM is kept
     # current beside the card (the session's software_fb option): the line a gun reads is scanned out of it, so the gun sees what it sees
     # with the CPU renderer, and the machine stays the same with both. Lines no gun reads cost one test, and a game without a gun none.
+    # The CPU renderer passes no line either in a 480-line picture drawn whole (our deinterlacer setting): the same copy serves it, so a
+    # gun works there too and both renderers stay one machine (the read of 13 December 2026).
     ('mednafen/psx/gpu.c',
      '               dmw_width = dmw;\n               pix_clock_offset = (488 - 146) / DotClockRatios[dmc];\n',
      '               /* Retro-Recomp modification (GPL-2.0, like this file): the line a light gun reads, from the software copy of\n'
-     '                * VRAM, when a hardware renderer draws the picture (see retrorecomp/psx_beetle.py). */\n'
-     '               if (   !dest && rhi_intf_is_type() != RHI_SOFTWARE && GPU.upscale_shift <= 3\n'
+     '                * VRAM, when no drawn line is at hand: a hardware renderer, or a 480-line picture drawn whole (see\n'
+     '                * retrorecomp/psx_beetle.py). */\n'
+     '               if (   !dest && GPU.upscale_shift <= 3\n'
      '                   && FrontIO_LineNeedsPixels(PSX_FIO, GPU.scanline == 0))\n'
      '               {\n'
      '                  static uint32_t rr_gun_line[1024 << 3];\n'
@@ -426,7 +469,11 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '                        dx_start << us, dx_end << us, (uint32_t)dmw << us, fb_x << us, us, 1u << us, false);\n'
      '                  dest = rr_gun_line;\n'
      '               }\n\n'
-     '               dmw_width = dmw;\n               pix_clock_offset = (488 - 146) / DotClockRatios[dmc];\n'),
+     '               dmw_width = dmw;\n'
+     '               /* Retro-Recomp modification (GPL-2.0, like this file): where the beam is. The dynamic crop moves the picture to the\n'
+     '                * start of the crop window; a gun reports the beam of the console, which draws it at GPU.HorizStart. */\n'
+     '               pix_clock_offset = (488 - 146 + ((crop_overscan == 2 && GPU.HorizStart < 938)\n'
+     '                     ? (int32_t)GPU.HorizStart - RHI_CROP_WIN_START(GPU.crop_window) : 0)) / (int32_t)DotClockRatios[dmc];\n'),
     ('mednafen/psx/gpu.c',
      'void GPU_FlushDeferredScanout(MDFN_Surface *target)\n{\n',
      '/* Retro-Recomp modification (GPL-2.0, like this file): the rows a display wrapping past the end of VRAM reads before the\n'
