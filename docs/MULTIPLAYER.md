@@ -25,6 +25,10 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
+- **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
+  let in to play (**Let in**) or to watch (**Watch**), without starting again. It works on fifteen machines: the Master System, the Game Gear,
+  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2, the Amiga 500
+  and the Atari ST. On the others, the room says that the newcomer plays from the next start.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
