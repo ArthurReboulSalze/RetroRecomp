@@ -1333,6 +1333,7 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_eeprom.c',
         'native/sys32_machine/sys32_extra.c',
         'native/sys32_machine/sys32_extra.h',
+        'native/sys32_machine/sys32_gun_save.c',
         'native/sys32_machine/sys32_native.cpp',
         'native/sys32_machine/sys32_native.h',
         'native/sys32_machine/sys32_sched.c',
