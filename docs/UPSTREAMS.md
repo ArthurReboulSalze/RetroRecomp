@@ -712,6 +712,8 @@ To propose upstream (the maintainer posts, on Arthur's word): the rounding check
 `libretro/mupen64plus-libretro-nx`; it helps every build whose `fesetround` is costly. A bump of the pin re-checks the anchors
 before anything else.
 
+Merged upstream, 7 December 2026: [mupen64plus-core pull request 1210](https://github.com/mupen64plus/mupen64plus-core/pull/1210) (`eb40331`, "savestates: save the addresses of the two queued AI DMAs (version 1.10)"), from our pull request of 15 November 2026. It writes `ai.fifo[0].address` and `ai.fifo[1].address` into the core's own state and raises its format to 1.10. We do not carry it as an anchored replacement: our quick state keeps the two addresses itself, in the extra block of `rr_n64_core_extra` (`native/n64_machine/n64_cpu.c`), so nothing in `n64_core.REPLACEMENTS` is to be removed. The pinned tree (`15bada8`) and the head of `libretro/mupen64plus-libretro-nx` of 24 November 2026 (`8623e49`) still hold the 1.9 format (`savestate_latest_version = 0x00010900`): the change reaches the libretro core only when it syncs its copy of `mupen64plus-core`. At a bump to a revision that holds `0x00010A00`, the two addresses may leave our extra block (a smaller block, so a new quick-state format that refuses old states cleanly), once the Banjo-Tooie resume check shows the same frames as before; until then the block stays, and keeping it does no harm (it restores the same values the core restores).
+
 ## Deferred
 
 Upstream work that is worth having but not taken yet, with the event that brings it back. Time measurements need a
