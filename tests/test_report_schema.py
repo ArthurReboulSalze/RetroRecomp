@@ -650,10 +650,11 @@ class OtherProcessorsTests(unittest.TestCase):
         self.assertIn('i8751: emulated (40 i8751 instructions)', fallback_text(fallback_figures(report)))
 
 
-    def test_a_released_machine_has_no_such_section(self):
+    def test_only_a_released_machine_with_more_processors_has_such_a_section(self):
         from retrorecomp.systems import ALL_PROFILES
-        found = {profile.id for profile in ALL_PROFILES if any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}
-        self.assertTrue(all(profile.developer_only for profile in ALL_PROFILES if profile.id in found), found)
+        released = {profile.id for profile in ALL_PROFILES if not profile.developer_only and any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}
+        # The Sega boards count their second and third 68000 apart (supported from 13 December 2026).
+        self.assertLessEqual(released, {'sys24', 'xboard', 'yboard'})
         self.assertNotIn('other_cpus', report_schema.fallback_summary(cps1_report()))
 
 

@@ -119,6 +119,9 @@
   },
   "cpc": {
    "standard": {"seconds": [79, 87, 90], "longest": 92, "reports": 3, "versions": "1.9.1..1.9.1"}
+  },
+  "sys24": {
+   "standard": {"seconds": [190, 211, 229], "longest": 240, "reports": 6, "versions": "1.12.1..1.12.1"}
   }
  },
  "with_paths": {
