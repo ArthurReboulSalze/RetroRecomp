@@ -284,7 +284,7 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
   The recoil motors are not carried.
 - **With a blank memory the game asks for « GUN ADJUSTMENT »**, in MAME too: pull the trigger, shoot at the two circles (top left, bottom right), then press Button 2 (the special weapon) of **any two players together**. With no gun
   set, that press does nothing. One player with a mouse could not leave (the owner, 13 December 2026), so the converted game **starts adjusted**: when the work RAM holds no setting, at power on or in a loaded save,
-  `set_guns` of `native/sys16_board.c` writes what the adjustment itself writes for guns aimed at the two circles (two copies of 12 bytes, and the byte that asks cleared). A setting already there is left alone, and
+  `set_guns` of `native/sys16_board.c` writes what the adjustment itself writes for guns aimed at the two circles (two copies of 12 bytes and the game's check word for them at `de`; at power on the game empties a memory whose check word does not fit). A setting already there is left alone, and
   a save made by an earlier export that stayed on that screen is completed the same way.
 - **A calibration on purpose** is the game's own and needs one gun: the test menu (key 0), Service (key 9) moves to GUN ADJUSTMENT, Test runs it; trigger, the two circles, and **the test button alone leaves**.
 - **The aim**: MAME corrects players 1 and 3 with lines fitted by hand that it calls « not perfect yet ». They are in the probe only, where they let the game be compared (`native/sys16_probe_guns.h`, equal to MAME's

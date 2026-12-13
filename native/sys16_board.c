@@ -21,19 +21,20 @@ static void work_get(uint8_t *out) { uint32_t bytes; memcpy(out, sys16_work_ram(
 
 /* Laser Ghost with a blank memory shows GUN ADJUSTMENT before anything else, and that screen is left by the special weapon buttons of two players together (so does
  * MAME): one player with a mouse cannot. The cabinet therefore starts as one its operator has set up, with what the game's own adjustment writes for guns aimed at its
- * two circles through sys18_guns.h (left, centre, right: left edge, top, right edge, bottom), in its two copies, and the byte that asks for the adjustment cleared.
- * Only a memory with no setting at all is completed: one made from the test menu (left by the test button alone) is the player's. */
+ * two circles through sys18_guns.h (left, centre, right: left edge, top, right edge, bottom), in its two copies, and the game's check word for those bytes (at power on the
+ * game empties a memory whose check word is not theirs). Only a memory with no setting at all is completed: one made from the test menu (left by the test button alone)
+ * is the player's. */
 static void set_guns(void)
 {
     static const uint8_t setting[12] = {0x08, 0xf4, 0xf9, 0x09, 0x07, 0xf6, 0xf9, 0x0a, 0x07, 0xf5, 0xf8, 0x0a};
-    enum { SETTING = 0x3c, COPY = 0x9c, ASKS = 0x107 };
+    enum { SETTING = 0x3c, COPY = 0x9c, CHECK = 0xde };
     static uint8_t ram[WORK_BYTES];
     if (!guns) return;
     work_get(ram);
     for (int n = 0; n < (int)sizeof setting; ++n) if (ram[SETTING + n] || ram[COPY + n]) return;
     memcpy(ram + SETTING, setting, sizeof setting);
     memcpy(ram + COPY, setting, sizeof setting);
-    ram[ASKS] = 0;
+    ram[CHECK] = 0x09; ram[CHECK + 1] = 0xba;
     sys16_set_work_ram(ram);
 }
 static void work_put(const uint8_t *bytes) { sys16_set_work_ram(bytes); set_guns(); }
