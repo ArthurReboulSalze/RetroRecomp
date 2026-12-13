@@ -1,0 +1,1403 @@
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index e490b89..1c0ff6c 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -46,7 +46,12 @@ static bool copy_data(const SaturnDiscSource *disc, uint32_t fad, uint8_t *out,
+ static const char *load_first_read(const SaturnDiscSource *disc, uint8_t *high_ram, uint32_t ip_size,
+                                    uint32_t address, uint32_t requested)
+ {
+-    if ((address & 3) || address < HIGH_RAM + IP_OFFSET + ip_size || address >= FIRST_READ_LIMIT)
++    /* The console loads the IP, then the first-read file over whatever follows. A file may therefore start in the IP's
++     * all-zero tail: memory ends the same (Sega Rally declares a 0x8000-byte IP whose data stops before 0x06004000). */
++    uint32_t ip_used = ip_size;
++    while (ip_used > SYSTEM_ID_BYTES && !high_ram[IP_OFFSET + ip_used - 1])
++        --ip_used;
++    if ((address & 3) || address < HIGH_RAM + IP_OFFSET + ip_used || address >= FIRST_READ_LIMIT)
+         return "invalid first-read destination";
+     SaturnDiscFileInfo files[SATURN_DISC_DIRECTORY_WINDOW];
+     unsigned count;
+@@ -80,7 +85,9 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     if (!memchr(ip + 0x40, SATURN_SMPC_NORTH_AMERICA_AREA, 10))
+         return "disc region does not match the North American console";
+     const uint32_t ip_size = saturn_read_be(ip + 0xe0, 4);
+-    if (ip_size < 0x1000 || ip_size > 0x8000 || (ip_size & 3) ||
++    /* The smallest Initial Program holds the System ID, the security code and one area code
++       (0xe20 bytes; Power Slave declares 0xe2c): the application test below checks the rest. */
++    if (ip_size < SYSTEM_ID_BYTES + SECURITY_BYTES + AREA_BYTES || ip_size > 0x8000 || (ip_size & 3) ||
+         !copy_data(disc, fad + 1, ip + DATA_BYTES, ip_size - DATA_BYTES))
+         return "invalid or unreadable Saturn Initial Program";
+     if (fingerprint(ip + SYSTEM_ID_BYTES, SECURITY_BYTES) != UINT64_C(0xe056f7985d43eb3c))
+diff --git a/engine/cd_block.c b/engine/cd_block.c
+index 229f129..0e3c1b7 100644
+--- a/engine/cd_block.c
++++ b/engine/cd_block.c
+@@ -453,6 +453,7 @@ static void advance_drive(SaturnCdBlock *cd, uint64_t clocks)
+             return;
+         const unsigned slot = (cd->audio_head + cd->audio_count) % SATURN_CD_AUDIO_SECTORS;
+ #ifdef SATURNLLR_DIRECT_DISC
++        cd->audio_fad[slot] = cd->fad;
+         cd->audio[slot] = view_host_sector(cd, cd->fad);
+         medium_ok = cd->audio[slot] != NULL;
+ #else
+diff --git a/engine/cd_block.h b/engine/cd_block.h
+index caf53c9..34396e5 100644
+--- a/engine/cd_block.h
++++ b/engine/cd_block.h
+@@ -57,6 +57,7 @@ typedef struct {
+     uint8_t free_slots[SATURN_CD_BUFFERS];
+ #ifdef SATURNLLR_DIRECT_DISC
+     const uint8_t *audio[SATURN_CD_AUDIO_SECTORS];
++    uint32_t audio_fad[SATURN_CD_AUDIO_SECTORS]; /* The FAD each audio slot views, to view it again after a state file. */
+ #else
+     uint8_t audio[SATURN_CD_AUDIO_SECTORS][SATURN_CD_RAW_BYTES];
+ #endif
+diff --git a/engine/disc.cpp b/engine/disc.cpp
+index 6386585..1481e0a 100644
+--- a/engine/disc.cpp
++++ b/engine/disc.cpp
+@@ -31,7 +31,8 @@ DiscHeader Disc::read_saturn_header()
+     if (field(sector, 0, 16) != "SEGA SEGASATURN")
+         throw std::runtime_error("Missing Saturn System ID on track 1");
+     const auto size = big_endian_word(sector, 0xe0);
+-    if (size < 0x1000 || size > 0x8000 || (size & 3) ||
++    /* System ID, security code and one area code at least (Power Slave declares 0xe2c). */
++    if (size < 0xe20 || size > 0x8000 || (size & 3) ||
+         (size + DataSector{}.size() - 1) / DataSector{}.size() > tracks().front().end_lba)
+         throw std::runtime_error("Invalid Saturn Initial Program size");
+     return {field(sector, 0x20, 10), field(sector, 0x2a, 6),
+diff --git a/engine/execution_map.h b/engine/execution_map.h
+index 68e2417..593e301 100644
+--- a/engine/execution_map.h
++++ b/engine/execution_map.h
+@@ -28,8 +28,10 @@ typedef struct {
+         size_t size;
+         uint8_t *bytes;
+         bool *captured;
++        uint64_t not_before;  /* the first field at which the image may be taken (0: the entry's first reach) */
+     } images[16];
+     unsigned image_count;
++    uint64_t field;           /* the machine's field count, for images taken from a given field on */
+     uint8_t rom_bits[SATURN_EXEC_ROM_BYTES / 16];
+     uint8_t low_bits[SATURN_EXEC_RAM_BYTES / 16], high_bits[SATURN_EXEC_RAM_BYTES / 16];
+     bool low_seen[SATURN_EXEC_RAM_BYTES / SATURN_EXEC_PAGE_BYTES];
+@@ -56,7 +58,7 @@ static inline void saturn_execution_mark(SaturnExecutionMap *map, uint32_t physi
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     for (unsigned i=0;i<map->image_count;++i) {
+-        if (physical==map->images[i].entry && !*map->images[i].captured) {
++        if (physical==map->images[i].entry && !*map->images[i].captured && map->field>=map->images[i].not_before) {
+             const uint32_t base=map->images[i].base;
+             const uint8_t *bank=base>=0x06000000 ? high_ram : low_ram;
+             memcpy(map->images[i].bytes,bank+(base & (SATURN_EXEC_RAM_BYTES-1)),map->images[i].size);
+diff --git a/engine/machine.c b/engine/machine.c
+index 9cf3acb..56a7c51 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -379,6 +379,36 @@ static bool park_slave_wait(SaturnMachine *machine, SaturnCpu *cpu)
+ }
+ #endif
+ 
++static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint32_t value);
++
++static uint32_t dmac_address(uint32_t address)
++{
++    /* The controller bypasses the cache: a cached-area address goes to the cache-through mirror. */
++    return address >> 29 ? address : address | 0x20000000;
++}
++
++static Sh2BusResult dmac_read(void *user, uint32_t address, unsigned size, uint32_t *value)
++{
++    return read(user, dmac_address(address), size, false, true, value);
++}
++
++static Sh2BusResult dmac_write(void *user, uint32_t address, unsigned size, uint32_t value)
++{
++    return write_data(user, dmac_address(address), size, value);
++}
++
++static void run_dmac(SaturnCpu *cpu)
++{
++    /* Auto-request channels run to their end as soon as they are enabled; the Saturn wires no DREQ
++     * to the SH-2s. The transfer takes no CPU time yet, and the transfer-end interrupt is not raised. */
++    const Sh2Bus bus = {.read = dmac_read, .write = dmac_write};
++    for (;;) {
++        const unsigned channel = sh7604_dmac_next(&cpu->dmac, 0);
++        if (channel == SH7604_DMAC_NONE || sh7604_dmac_step(&cpu->dmac, channel, &bus, cpu) != SH2_BUS_OK)
++            return;
++    }
++}
++
+ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint32_t value)
+ {
+     unsigned wait = 0;
+@@ -389,12 +419,15 @@ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint
+     }
+     if (address >= SH7604_SERIAL_MODE && address <= SH7604_SERIAL_RX)
+         sh7604_system_advance_serial(&cpu->system, cpu->stats.elapsed_clocks);
++    if (sh7604_dmac_write(&cpu->dmac, address, size, value)) {
++        run_dmac(cpu);
++        return true;
++    }
+     if (sh7604_cache_address_write(&cpu->cache, &cpu->system, address, size, value) ||
+         sh7604_bsc_write(&cpu->bsc, address, size, value) ||
+         sh7604_cache_purge_write(&cpu->cache, address, size) ||
+         sh7604_cache_array_write(&cpu->cache, address, size, value) ||
+         sh7604_frt_write(&cpu->frt, address, size, cpu->stats.elapsed_clocks, value) ||
+-        sh7604_dmac_write(&cpu->dmac, address, size, value) ||
+         sh7604_divu_write(&cpu->divu, address, size, cpu->stats.elapsed_clocks, value, &wait)) {
+         cpu->stats.elapsed_clocks += wait;
+         sh7604_bsc_advance(&cpu->bsc, wait);
+@@ -410,6 +443,14 @@ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint
+         cpu->machine->sdram_mode = mode;
+         return true;
+     }
++    /* A word written to the 8-bit on-chip module area (0xFFFFFE00-0xFFFFFEFF), e.g. Guardian Heroes (MK-81035) writing
++       0x0000 to CCR at 0xFFFFFE92 at boot: the bus carries it as two bytes, the even address taking the high byte (MAME's
++       sh7604 map). A byte with no register there is ignored, as a byte write to it already is. */
++    if (size == 2 && !(address & 1) && address - UINT32_C(0xFFFFFE00) < 0x100) {
++        const bool high = write_internal(cpu, address, 1, (value >> 8) & 0xff);
++        const bool low = write_internal(cpu, address + 1, 1, value & 0xff);
++        return high || low;
++    }
+     return false;
+ }
+ 
+@@ -1363,6 +1404,9 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     if (video_edges & SATURN_VBLANK_OUT) {
+         machine->vblank = false;
+         ++machine->frames;
++#if SATURNLLR_DEBUG_RINGS
++        machine->execution->field = machine->frames;
++#endif
+         machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
+     }
+     if (video_edges & SATURN_HBLANK_IN)
+@@ -2151,6 +2195,12 @@ bool saturn_machine_write_execution_map(const SaturnMachine *machine, FILE *outp
+ 
+ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured)
++{
++    return saturn_machine_capture_code_image_after(machine, entry, base, size, bytes, captured, 0);
++}
++
++bool saturn_machine_capture_code_image_after(SaturnMachine *machine, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before)
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     const bool low=base>=0x00200000 && base<0x00300000;
+@@ -2162,11 +2212,11 @@ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, u
+     SaturnExecutionMap *map=machine->execution;
+     const unsigned i=map->image_count++;
+     map->images[i].entry=entry;map->images[i].base=base;map->images[i].size=size;
+-    map->images[i].bytes=bytes;map->images[i].captured=captured;
++    map->images[i].bytes=bytes;map->images[i].captured=captured;map->images[i].not_before=not_before;
+     *captured=false;
+     return true;
+ #else
+-    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;
++    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;(void)not_before;
+     return false;
+ #endif
+ }
+@@ -2530,3 +2580,452 @@ bool saturn_machine_render_wide_frame(const SaturnMachine *machine, unsigned mar
+     saturn_machine_perf_frontend(machine, SATURN_PERF_COMPOSE, saturn_perf_now() - start);
+     return ok;
+ }
++
++
++struct SaturnMachineState {
++    const SaturnMachine *owner;
++#ifdef SATURNLLR_FUNCTION_CPU
++    uint8_t *binding;
++    size_t binding_count;
++#endif
++    SaturnMachine machine;
++};
++
++static bool park_function_cpus(SaturnMachine *machine)
++{
++#ifdef SATURNLLR_FUNCTION_CPU
++    for (unsigned i = 0; i < 2; ++i) {
++        SaturnCpu *cpu = &machine->cpu[i];
++        if (cpu->fiber && cpu->function.fault_delay_pending)
++            return false;
++    }
++    for (unsigned i = 0; i < 2; ++i) {
++        SaturnCpu *cpu = &machine->cpu[i];
++        if (!cpu->fiber)
++            continue;
++        if (cpu->interpreter_fallback) {
++            /* The interpreter owns the state; the parked fiber is stale and is only ever destroyed. */
++            saturn_function_fiber_destroy(cpu->fiber);
++            cpu->fiber = NULL;
++            continue;
++        }
++        /* A fiber's host stack cannot be kept: publish its registers and restart from them on the next turn. */
++        charge_function(cpu);
++        publish_function(cpu, &cpu->context.state);
++        clear_function_execution(cpu);
++    }
++#else
++    (void)machine;
++#endif
++    return true;
++}
++
++SaturnMachineState *saturn_machine_save_state(SaturnMachine *machine)
++{
++#ifdef SATURNLLR_GPU_VIDEO
++    (void)machine;
++    return NULL;
++#else
++    if (!machine || !park_function_cpus(machine))
++        return NULL;
++    SaturnMachineState *state = malloc(sizeof(*state));
++    if (!state)
++        return NULL;
++    state->owner = machine;
++    memcpy(&state->machine, machine, sizeof(*machine));
++#ifdef SATURNLLR_FUNCTION_CPU
++    state->binding_count = machine->functions.binding ? machine->functions.count : 0;
++    state->binding = NULL;
++    if (state->binding_count) {
++        state->binding = malloc(state->binding_count);
++        if (!state->binding) {
++            free(state);
++            return NULL;
++        }
++        memcpy(state->binding, machine->functions.binding, state->binding_count);
++    }
++#endif
++    return state;
++#endif
++}
++
++bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState *state)
++{
++#ifdef SATURNLLR_GPU_VIDEO
++    (void)machine;
++    (void)state;
++    return false;
++#else
++    if (!machine || !state || state->owner != machine)
++        return false;
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (state->binding_count != (machine->functions.binding ? machine->functions.count : 0))
++        return false;
++    for (unsigned i = 0; i < 2; ++i)
++        clear_function_execution(&machine->cpu[i]);
++#endif
++    /* Host plumbing set since the save stays as it is now: sinks, input, presentation. */
++    const SaturnPadPoll pad_poll = machine->pad_poll, smpc_pad_poll = machine->smpc.pad_poll;
++    void *const pad_user = machine->pad_user, *const smpc_pad_user = machine->smpc.pad_user;
++    const SaturnCdCommandSink cd_command_sink = machine->cd_command_sink, cd_sink = machine->cd.command_sink;
++    void *const cd_command_user = machine->cd_command_user, *const cd_user = machine->cd.command_user;
++    const SaturnAudioSink audio_sink = machine->audio_sink;
++    void (*const sound_sink)(void *, int16_t, int16_t) = machine->sound.audio_sink;
++    void *const audio_user = machine->audio_user, *const sound_user = machine->sound.audio_user;
++#ifdef SATURNLLR_SH2_DIAGNOSTIC_FALLBACK
++    const SaturnSh2MissSink miss_sink = machine->miss_sink;
++    void *const miss_user = machine->miss_user;
++#endif
++    const unsigned target_width = machine->video_target_width, target_height = machine->video_target_height;
++    const unsigned margin_320 = machine->video_margin_320, margin_352 = machine->video_margin_352;
++    const bool wide_quad_x = machine->wide_quad_x, wide_timing = machine->vdp1.wide_timing;
++    uint8_t *const wide_frames = machine->vdp1.wide_frames;
++    const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
++
++    memcpy(machine, &state->machine, sizeof(*machine));
++
++    machine->pad_poll = pad_poll;
++    machine->pad_user = pad_user;
++    machine->smpc.pad_poll = smpc_pad_poll;
++    machine->smpc.pad_user = smpc_pad_user;
++    machine->cd_command_sink = cd_command_sink;
++    machine->cd_command_user = cd_command_user;
++    machine->cd.command_sink = cd_sink;
++    machine->cd.command_user = cd_user;
++    machine->audio_sink = audio_sink;
++    machine->audio_user = audio_user;
++    machine->sound.audio_sink = sound_sink;
++    machine->sound.audio_user = sound_user;
++#ifdef SATURNLLR_SH2_DIAGNOSTIC_FALLBACK
++    machine->miss_sink = miss_sink;
++    machine->miss_user = miss_user;
++#endif
++    machine->video_target_width = target_width;
++    machine->video_target_height = target_height;
++    machine->video_margin_320 = margin_320;
++    machine->video_margin_352 = margin_352;
++    machine->wide_quad_x = wide_quad_x;
++    machine->vdp1.wide_timing = wide_timing;
++    machine->vdp1.wide_frames = wide_frames;
++    machine->vdp2.wide_hud = wide_hud;
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (state->binding_count)
++        memcpy(machine->functions.binding, state->binding, state->binding_count);
++#endif
++    return true;
++#endif
++}
++
++void saturn_machine_free_state(SaturnMachineState *state)
++{
++    if (!state)
++        return;
++#ifdef SATURNLLR_FUNCTION_CPU
++    free(state->binding);
++#endif
++    free(state);
++}
++
++enum { STATE_FILE_VERSION = 1, STATE_FILE_PREFIX = 24 };
++
++typedef struct {
++    char magic[16];
++    uint32_t version, header_bytes;
++    uint32_t options, reserved;
++    uint64_t machine_bytes, binding_count, payload_hash, bios_hash, disc_hash;
++    char machine[16], engine[64], title[64], build[192];
++} StateFileHeader;
++
++static const char state_file_magic[16] = "SATURNLLR-STATE";
++
++static uint32_t state_file_options(void)
++{
++    /* Compile-time choices that change the machine's layout or behaviour. */
++    uint32_t options = 0;
++#ifdef SATURNLLR_FUNCTION_CPU
++    options |= 1u << 0;
++#endif
++#ifdef SATURNLLR_SH2_INTERPRETER
++    options |= 1u << 1;
++#endif
++#ifdef SATURNLLR_DIRECT_DISC
++    options |= 1u << 2;
++#endif
++#ifdef SATURNLLR_DIRECT_BOOT
++    options |= 1u << 3;
++#endif
++#ifdef SATURNLLR_BLOCK_AUDIO
++    options |= 1u << 4;
++#endif
++#ifdef SATURNLLR_GPU_VIDEO
++    options |= 1u << 5;
++#endif
++#ifdef SATURNLLR_BOARD_DEADLINES
++    options |= 1u << 6;
++#endif
++#ifdef SATURNLLR_FRT_WAIT_HLE
++    options |= 1u << 7;
++#endif
++#ifdef SATURNLLR_INDEXED_NATIVE_DISPATCH
++    options |= 1u << 8;
++#endif
++#ifdef SATURNLLR_SH2_DIAGNOSTIC_FALLBACK
++    options |= 1u << 9;
++#endif
++    return options;
++}
++
++static uint64_t state_file_hash(uint64_t hash, const void *data, size_t bytes)
++{
++    const uint8_t *byte = data;
++    for (size_t i = 0; i < bytes; ++i)
++        hash = (hash ^ byte[i]) * UINT64_C(0x100000001b3);
++    return hash;
++}
++
++static void state_file_text(char *field, size_t size, const char *text)
++{
++    memset(field, 0, size);
++    if (text)
++        strncpy(field, text, size - 1);
++}
++
++static void state_file_identity(const SaturnMachine *machine, const SaturnStateIdentity *identity, StateFileHeader *header)
++{
++    memset(header, 0, sizeof(*header));
++    memcpy(header->magic, state_file_magic, sizeof(header->magic));
++    header->version = STATE_FILE_VERSION;
++    header->header_bytes = sizeof(*header);
++    header->options = state_file_options();
++    header->machine_bytes = sizeof(SaturnMachine);
++#ifdef SATURNLLR_FUNCTION_CPU
++    header->binding_count = machine->functions.binding ? machine->functions.count : 0;
++#endif
++    const uint64_t basis = UINT64_C(0xcbf29ce484222325);
++    header->bios_hash = machine->bios ? state_file_hash(basis, machine->bios, SATURN_BIOS_SIZE) : 0;
++    header->disc_hash = state_file_hash(basis, &machine->disc.layout, sizeof(machine->disc.layout));
++    state_file_text(header->machine, sizeof(header->machine), "saturn");
++    state_file_text(header->engine, sizeof(header->engine), identity ? identity->engine : NULL);
++    state_file_text(header->title, sizeof(header->title), identity ? identity->title : NULL);
++    state_file_text(header->build, sizeof(header->build), identity ? identity->build : NULL);
++}
++
++bool saturn_machine_write_state_file(const SaturnMachine *machine, const SaturnMachineState *state,
++                                     const SaturnStateIdentity *identity, FILE *file)
++{
++    if (!machine || !state || state->owner != machine || !file)
++        return false;
++    StateFileHeader header;
++    state_file_identity(machine, identity, &header);
++    uint64_t hash = state_file_hash(UINT64_C(0xcbf29ce484222325), &state->machine, sizeof(state->machine));
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (state->binding_count != header.binding_count)
++        return false;
++    hash = state_file_hash(hash, state->binding, state->binding_count);
++#endif
++    header.payload_hash = hash;
++    bool ok = fwrite(&header, sizeof(header), 1, file) == 1 &&
++              fwrite(&state->machine, sizeof(state->machine), 1, file) == 1;
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (ok && state->binding_count)
++        ok = fwrite(state->binding, state->binding_count, 1, file) == 1;
++#endif
++    return ok && fflush(file) == 0;
++}
++
++/* A file holds another process's addresses: every pointer comes back from the live machine, and the CD block views
++   its sectors again by FAD. Caches that rebind by themselves are cleared. */
++static const char *relocate_state(SaturnMachine *image, const SaturnMachine *live)
++{
++#ifdef SATURNLLR_SH2_DIAGNOSTIC_FALLBACK
++    image->miss_sink = live->miss_sink;
++    image->miss_user = live->miss_user;
++#endif
++    image->bios = live->bios;
++    image->firmware = live->firmware;
++    image->copies = live->copies;
++    image->copy_count = live->copy_count;
++    image->ram_catalogs = live->ram_catalogs;
++    image->ram_catalog_count = live->ram_catalog_count;
++#ifdef SATURNLLR_INDEXED_NATIVE_DISPATCH
++    image->native_dispatch = live->native_dispatch;
++#endif
++#ifdef SATURNLLR_FUNCTION_CPU
++    image->functions.code = live->functions.code;
++    image->functions.count = live->functions.count;
++    image->functions.binding = live->functions.binding;
++    image->functions.handoffs = live->functions.handoffs;
++    image->functions.handoff_count = live->functions.handoff_count;
++#endif
++    image->sound_program = live->sound_program;
++    image->additional_sound_programs = live->additional_sound_programs;
++    image->additional_sound_program_count = live->additional_sound_program_count;
++    image->dsp_catalog = live->dsp_catalog;
++    image->scu_dsp_catalog = live->scu_dsp_catalog;
++    image->pad_poll = live->pad_poll;
++    image->pad_user = live->pad_user;
++    image->disc = live->disc;
++#ifdef SATURNLLR_DIRECT_BOOT
++    image->boot_error = live->boot_error;
++#endif
++    image->cd_command_sink = live->cd_command_sink;
++    image->cd_command_user = live->cd_command_user;
++    image->audio_sink = live->audio_sink;
++    image->audio_user = live->audio_user;
++    image->profile = live->profile;
++    image->execution = live->execution;
++    for (unsigned i = 0; i < 2; ++i) {
++        SaturnCpu *cpu = &image->cpu[i];
++        cpu->machine = live->cpu[i].machine;
++        cpu->context.bus = live->cpu[i].context.bus;
++        cpu->context.user = live->cpu[i].context.user;
++#ifdef SATURNLLR_FUNCTION_CPU
++        cpu->function = (Sh2FunctionContext){0};
++        cpu->fiber = NULL;
++#endif
++    }
++    image->scu.dsp.catalog = live->scu.dsp.catalog;
++#ifdef SATURNLLR_FUNCTION_CPU
++    image->scu.dsp.bound = NULL;
++    image->scu.dsp_event.next.catalog = live->scu.dsp_event.next.catalog;
++    image->scu.dsp_event.next.bound = NULL;
++#endif
++    image->smpc.pad_poll = live->smpc.pad_poll;
++    image->smpc.pad_user = live->smpc.pad_user;
++    image->vdp1.profile = live->vdp1.profile;
++    image->vdp1.wide_frames = live->vdp1.wide_frames;
++    image->vdp2.profile = live->vdp2.profile;
++    image->vdp2.wide_hud = live->vdp2.wide_hud;
++
++    SaturnCdBlock *cd = &image->cd;
++    cd->source = live->cd.source;
++    cd->command_sink = live->cd.command_sink;
++    cd->command_user = live->cd.command_user;
++    cd->profile = live->cd.profile;
++#ifdef SATURNLLR_DIRECT_DISC
++    const SaturnDiscSource *disc = cd->source;
++    for (unsigned i = 0; i < SATURN_CD_BUFFERS; ++i)
++        cd->sectors[i].raw = NULL;
++    for (unsigned p = 0; p < SATURN_CD_SELECTORS; ++p) {
++        const SaturnCdPartition *partition = &cd->partitions[p];
++        if (partition->count > SATURN_CD_BUFFERS)
++            return "damaged state file";
++        for (unsigned k = 0; k < partition->count; ++k) {
++            const unsigned slot = partition->slots[k];
++            if (slot >= SATURN_CD_BUFFERS || !disc || !disc->view_sector)
++                return "damaged state file";
++            cd->sectors[slot].raw = disc->view_sector(disc->user, cd->sectors[slot].fad);
++            if (!cd->sectors[slot].raw)
++                return "the disc does not hold this state's sectors";
++        }
++    }
++    for (unsigned i = 0; i < SATURN_CD_AUDIO_SECTORS; ++i)
++        cd->audio[i] = NULL;
++    if (cd->audio_head >= SATURN_CD_AUDIO_SECTORS || cd->audio_count > SATURN_CD_AUDIO_SECTORS)
++        return "damaged state file";
++    for (unsigned i = 0; i < cd->audio_count; ++i) {
++        const unsigned slot = (cd->audio_head + i) % SATURN_CD_AUDIO_SECTORS;
++        cd->audio[slot] = disc && disc->view_sector ? disc->view_sector(disc->user, cd->audio_fad[slot]) : NULL;
++        if (!cd->audio[slot])
++            return "the disc does not hold this state's sectors";
++    }
++#endif
++
++    SaturnScsp *sound = &image->sound;
++    sound->dsp_catalog = live->sound.dsp_catalog;
++#ifdef SATURNLLR_BLOCK_AUDIO
++    sound->dsp_block = live->sound.dsp_block;
++    sound->bound_code = live->sound.bound_code;
++    sound->bound_words = live->sound.bound_words;
++    sound->bound_ram_bytes = live->sound.bound_ram_bytes;
++#else
++    memcpy(sound->dsp_steps, live->sound.dsp_steps, sizeof(sound->dsp_steps));
++#endif
++    sound->dsp_program_dirty = true; /* Its compiled DSP steps are looked up again for the loaded program. */
++    const M68kStepState sound_cpu = sound->cpu.state;
++    sound->cpu = live->sound.cpu;
++    sound->cpu.state = sound_cpu;
++    sound->program = live->sound.program;
++    sound->additional_programs = live->sound.additional_programs;
++    sound->additional_program_count = live->sound.additional_program_count;
++    sound->profile = live->sound.profile;
++    sound->external_source = live->sound.external_source;
++    sound->external_user = live->sound.external_user;
++    sound->audio_sink = live->sound.audio_sink;
++    sound->audio_user = live->sound.audio_user;
++    return NULL;
++}
++
++SaturnMachineState *saturn_machine_read_state_file(SaturnMachine *machine, const SaturnStateIdentity *identity,
++                                                   FILE *file, const char **reason)
++{
++    const char *why = NULL;
++    SaturnMachineState *state = NULL;
++    StateFileHeader header, expected;
++#ifdef SATURNLLR_GPU_VIDEO
++    why = "state files need the software video build";
++#else
++    if (!machine || !file)
++        why = "no machine or no file";
++#endif
++    if (!why) {
++        state_file_identity(machine, identity, &expected);
++        memset(&header, 0, sizeof(header));
++        if (fread(&header, 1, STATE_FILE_PREFIX, file) != STATE_FILE_PREFIX ||
++            memcmp(header.magic, state_file_magic, sizeof(header.magic)))
++            why = "not a saturnllr state file";
++        else if (header.version != STATE_FILE_VERSION)
++            why = "a state file of another format version";
++        else if (header.header_bytes != sizeof(header) ||
++                 fread((char *)&header + STATE_FILE_PREFIX, 1, sizeof(header) - STATE_FILE_PREFIX, file) !=
++                 sizeof(header) - STATE_FILE_PREFIX)
++            why = "damaged state file";
++        else if (memcmp(header.machine, expected.machine, sizeof(header.machine)))
++            why = "a state of another machine";
++        else if (memcmp(header.title, expected.title, sizeof(header.title)))
++            why = "a state of another game";
++        else if (header.options != expected.options || header.machine_bytes != expected.machine_bytes ||
++                 header.binding_count != expected.binding_count ||
++                 memcmp(header.engine, expected.engine, sizeof(header.engine)) ||
++                 memcmp(header.build, expected.build, sizeof(header.build)))
++            why = "a state of another engine build";
++        else if (header.bios_hash != expected.bios_hash)
++            why = "a state made with another BIOS";
++        else if (header.disc_hash != expected.disc_hash)
++            why = "a state of another disc";
++    }
++    if (!why) {
++        state = calloc(1, sizeof(*state));
++        if (!state)
++            why = "out of memory";
++    }
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (!why && header.binding_count && !(state->binding = malloc(header.binding_count)))
++        why = "out of memory";
++    if (state)
++        state->binding_count = why ? 0 : header.binding_count;
++#endif
++    if (!why) {
++        uint64_t hash = UINT64_C(0xcbf29ce484222325);
++        bool ok = fread(&state->machine, sizeof(state->machine), 1, file) == 1;
++        hash = state_file_hash(hash, &state->machine, sizeof(state->machine));
++#ifdef SATURNLLR_FUNCTION_CPU
++        if (ok && state->binding_count) {
++            ok = fread(state->binding, state->binding_count, 1, file) == 1;
++            hash = state_file_hash(hash, state->binding, state->binding_count);
++        }
++#endif
++        if (!ok || fgetc(file) != EOF || hash != header.payload_hash)
++            why = "damaged state file";
++        else
++            why = relocate_state(&state->machine, machine);
++    }
++    if (why) {
++        saturn_machine_free_state(state);
++        if (reason)
++            *reason = why;
++        return NULL;
++    }
++    state->owner = machine;
++    return state;
++}
+diff --git a/engine/scu.c b/engine/scu.c
+index 4c319ac..3ddd729 100644
+--- a/engine/scu.c
++++ b/engine/scu.c
+@@ -274,7 +274,10 @@ static void run_dma(SaturnScu *scu, uint64_t clocks, unsigned triggers,
+             if (ok) {
+                 dma->source = source & DMA_ADDRESS_MASK;
+                 dma->destination = destination & DMA_ADDRESS_MASK;
+-                dma->bytes = transfer_bytes(level, bytes);
++                /* The 12-bit limit of levels 1 and 2 is their count register's; a table entry
++                 * carries a 20-bit count on every level (Guardian Heroes moves 0x23000-byte
++                 * movie pictures to VDP1 through one level-1 entry). */
++                dma->bytes = transfer_bytes(0, bytes);
+                 dma->descriptor = (dma->descriptor + 12) & DMA_ADDRESS_MASK;
+                 dma->final_descriptor = (source >> 31) != 0;
+             }
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 5fe98c6..412580c 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -214,8 +214,13 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+     const bool manual = (video->frame_control & MANUAL_CHANGE) != 0;
+     const bool change = !manual || (video->manual_request && (video->frame_control & REQUEST_CHANGE));
+-    const bool clear = !manual || (video->display_mode & ERASE_IN_VBLANK) ||
+-                       (video->manual_request && !change);
++    /* A manual erase clears the displayed buffer as that field is scanned out: the field still shows the
++     * picture, and the buffer is clear from the next field on (a 30-frame game shows each frame twice). */
++    if (video->erase_after_field && !erase(video, video->draw_buffer ^ 1))
++        return false;
++    video->erase_after_field = manual && video->manual_request && !change &&
++                               !(video->display_mode & ERASE_IN_VBLANK);
++    const bool clear = !manual || (video->display_mode & ERASE_IN_VBLANK);
+     /* The buffer being displayed becomes the next drawing buffer on a change. */
+     if (clear && !erase(video, video->draw_buffer ^ 1))
+         return false;
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index e8e8bcb..b98a316 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -36,7 +36,7 @@ typedef struct {
+     uint32_t return_command;
+     unsigned draw_buffer;
+     int wide_native_width;
+-    bool manual_request, drawing, in_call, wide_projected_x;
++    bool manual_request, erase_after_field, drawing, in_call, wide_projected_x;
+     int local_x, local_y, system_right, system_bottom;
+     int user_left, user_top, user_right, user_bottom;
+     struct SaturnProfiler *profile;
+diff --git a/engine/vdp2_gpu_frame.h b/engine/vdp2_gpu_frame.h
+index 14e7811..0ba78cf 100644
+--- a/engine/vdp2_gpu_frame.h
++++ b/engine/vdp2_gpu_frame.h
+@@ -12,11 +12,11 @@ typedef int32_t SaturnGpuSigned;
+ 
+ #define SATURN_GPU_VDP2_LAYERS 5
+ #define SATURN_GPU_VDP2_LINES 240
+-#define SATURN_GPU_LAYER_SIZE 184
++#define SATURN_GPU_LAYER_SIZE 192
+ #define SATURN_GPU_LINE_SIZE 24
+ #define SATURN_GPU_BACKDROP_SIZE 8
+ #define SATURN_GPU_HUD_REGIONS 8
+-#define SATURN_GPU_LAYERS_OFFSET 232
++#define SATURN_GPU_LAYERS_OFFSET 248
+ #define SATURN_GPU_LINES_OFFSET (SATURN_GPU_LAYERS_OFFSET + SATURN_GPU_VDP2_LAYERS * SATURN_GPU_LAYER_SIZE)
+ #define SATURN_GPU_BACKDROP_OFFSET (SATURN_GPU_LINES_OFFSET + SATURN_GPU_VDP2_LAYERS * SATURN_GPU_VDP2_LINES * SATURN_GPU_LINE_SIZE)
+ #define SATURN_GPU_LAYER_BITMAP 1u
+@@ -33,6 +33,7 @@ typedef struct {
+     SaturnGpuWord coefficient_mode, coefficient_offset;
+     SaturnGpuSigned coefficient_dx, offset_r, offset_g, offset_b;
+     float scale_x, scale_y, translation_x, translation_y;
++    SaturnGpuWord special_priority, window; /* special_priority: mode (bits 1-0), bitmap bit (bit 2). */
+ } SaturnVdp2GpuLayer;
+ 
+ typedef struct {
+@@ -49,6 +50,10 @@ typedef struct {
+     SaturnGpuSigned offset;
+ } SaturnVdp2GpuHudRegion;
+ 
++typedef struct {
++    SaturnGpuWord top_left, bottom_right; /* Inclusive window rectangle, y << 16 | x. */
++} SaturnVdp2GpuWindow;
++
+ typedef struct {
+     SaturnGpuWord native_width, native_height, margin, side_layers;
+     SaturnGpuWord enabled, black, sprites_enabled, color_ram_mode;
+@@ -58,6 +63,7 @@ typedef struct {
+     SaturnGpuWord sprite_priority[8], sprite_ratio[8];
+     SaturnGpuWord hud_layer, hud_count;
+     SaturnVdp2GpuHudRegion hud[SATURN_GPU_HUD_REGIONS];
++    SaturnVdp2GpuWindow window[2];
+ } SaturnVdp2GpuRegisters;
+ 
+ typedef struct {
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index e792ab1..aa7f786 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -25,6 +25,7 @@ typedef struct {
+     unsigned base, map[16], width, height, cell_size, name_bytes, pages_wide, pages_high, maps_wide;
+     unsigned palette, bits_per_pixel, color_mode, priority, mix, scroll_flags, scroll_table;
+     unsigned screen_over, screen_over_name, special_color;
++    unsigned special_priority, bitmap_special_bit, window;
+     unsigned mosaic_x, mosaic_y;
+     int scroll_x, scroll_y, step_x, step_y, color_offset[3];
+     uint16_t pattern_control;
+@@ -146,6 +147,9 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+     const unsigned plane = plane_control & 3;
+     if (depth > 4 || plane == 2)
+         return false;
++    layer->special_priority = (reg(video, 0x0ea) >> (2 * index)) & 3;
++    if (layer->special_priority > 1)
++        return false; /* Per-dot special priority (mode 2) needs the special function codes. */
+     if (rotates && ((reg(video, 0x0b4) >> (8 * select)) & 1) &&
+         ((video->ram_control & 0x8000) || ((reg(video, 0x0b4) >> (8 * select)) & 0x10)))
+         return false; /* CRAM coefficients and per-pixel line colors need separate fetches. */
+@@ -182,7 +186,9 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+         layer->width = rotates ? 512 : 512u << (size >> 1);
+         layer->height = 256u << (size & 1);
+         layer->base = map_bank * 0x20000;
+-        layer->palette += (rotates ? reg(video, 0x02e) & 7 : (reg(video, 0x02c) >> (8 * index)) & 7) * 256;
++        const unsigned bitmap_palette = rotates ? reg(video, 0x02e) : reg(video, 0x02c) >> (8 * index);
++        layer->palette += (bitmap_palette & 7) * 256;
++        layer->bitmap_special_bit = (bitmap_palette >> 5) & 1;
+     } else {
+         layer->pattern_control = reg(video, 0x030 + 2 * index);
+         layer->name_bytes = (layer->pattern_control & 0x8000) ? 2 : 4;
+@@ -324,7 +330,8 @@ static bool source_coordinates(const SaturnVdp2 *video, const Vdp2Layer *layer,
+ }
+ 
+ static unsigned tile_pixel_address(const SaturnVdp2 *video, const Vdp2Layer *layer,
+-                                   unsigned x, unsigned y, bool repeat_name, unsigned *palette, unsigned *pixel)
++                                   unsigned x, unsigned y, bool repeat_name, unsigned *palette, unsigned *pixel,
++                                   unsigned *special_bit)
+ {
+     const unsigned plane_width = layer->pages_wide * 512;
+     const unsigned plane_height = layer->pages_high * 512;
+@@ -343,8 +350,10 @@ static unsigned tile_pixel_address(const SaturnVdp2 *video, const Vdp2Layer *lay
+         character = vram_at(video, address + 2, 2) & 0x7fff;
+         flip = name >> 14;
+         palette_number = name & 0x7f;
++        *special_bit = (name >> 13) & 1;
+     } else {
+         const unsigned auxiliary = layer->pattern_control & 0x1f;
++        *special_bit = (layer->pattern_control >> 9) & 1;
+         const bool twelve_bits = (layer->pattern_control & 0x4000) != 0;
+         const unsigned low = name & (twelve_bits ? 0x0fff : 0x03ff);
+         flip = twelve_bits ? 0 : (name >> 10) & 3;
+@@ -392,7 +401,7 @@ static Vdp2Color palette_color(const SaturnVdp2 *video, unsigned index)
+ }
+ 
+ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+-                             int64_t sx, int64_t sy, Vdp2Color *color)
++                             int64_t sx, int64_t sy, Vdp2Color *color, unsigned *special_bit)
+ {
+     const unsigned size_x = layer->screen_over == 3 ? 512 : layer->width;
+     const unsigned size_y = layer->screen_over == 3 ? 512 : layer->height;
+@@ -403,8 +412,9 @@ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+     const unsigned x = (unsigned)sx & (layer->width - 1), y = (unsigned)sy & (layer->height - 1);
+     unsigned palette = layer->palette;
+     unsigned pixel = y * layer->width + x;
++    *special_bit = layer->bitmap_special_bit;
+     const unsigned source = layer->bitmap ? layer->base :
+-                            tile_pixel_address(video, layer, x, y, repeat_name, &palette, &pixel);
++                            tile_pixel_address(video, layer, x, y, repeat_name, &palette, &pixel, special_bit);
+     if (layer->color_mode >= 2) {
+         const unsigned bytes = layer->bits_per_pixel / 8;
+         const uint32_t data = vram_at(video, source + pixel * bytes, bytes);
+@@ -515,6 +525,7 @@ typedef struct {
+     Vdp2Layer layers[SPRITE_LAYER];
+     unsigned active[SPRITE_LAYER], count;
+     unsigned color_calculation, sprite_control, line_enabled, line_mix, back_table, line_table;
++    unsigned window_left[2], window_top[2], window_right[2], window_bottom[2];
+     int back_offset[3], sprite_offset[3];
+     bool sprites_enabled, back_per_line, line_per_line;
+ } Vdp2Scene;
+@@ -536,13 +547,24 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+         if (!(enabled & (1u << i)))
+             continue;
+-        const unsigned window = reg(video, 0x0d0 + (i & ~1u)) >> (8 * (i & 1));
+-        if ((window & window_enables) || ((reg(video, 0x0ea) >> (2 * i)) & 3) ||
+-            !prepare_layer(video, i, &scene->layers[i]))
++        const unsigned window = (reg(video, 0x0d0 + (i & ~1u)) >> (8 * (i & 1))) & 0xff;
++        if ((window & window_enables & ~0x0au) || !prepare_layer(video, i, &scene->layers[i]))
+             return false;
+-        if (scene->layers[i].priority)
++        for (unsigned w = 0; w < 2; ++w)
++            if ((window & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
++                return false; /* Line windows read a per-line table. */
++        scene->layers[i].window = window & 0x8f;
++        /* With the special priority bit, a layer at priority 0 or 1 can still show priority-1 characters. */
++        if (scene->layers[i].priority || scene->layers[i].special_priority)
+             scene->active[scene->count++] = i;
+     }
++    for (unsigned w = 0; w < 2; ++w) {
++        /* Normal resolution: the horizontal positions count half dots (bits 9-1). */
++        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> 1;
++        scene->window_top[w] = reg(video, 0x0c2 + 8 * w) & 0x1ff;
++        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> 1;
++        scene->window_bottom[w] = reg(video, 0x0c6 + 8 * w) & 0x1ff;
++    }
+     scene->back_table = table_address(video, 0x0ac);
+     scene->back_per_line = (reg(video, 0x0ac) & 0x8000) != 0;
+     scene->line_table = table_address(video, 0x0a8);
+@@ -554,6 +576,29 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     return true;
+ }
+ 
++static bool window_hides(const Vdp2Scene *scene, unsigned window, int x, unsigned y)
++{
++    /* Each enabled window marks its inside (area bit 0) or its outside (area bit 1) as transparent;
++     * the marks combine by OR, or by AND when the logic bit (7) is set. */
++    bool any = false, all = true;
++    for (unsigned w = 0; w < 2; ++w) {
++        if (!(window & (2u << (2 * w))))
++            continue;
++        const bool inside = x >= (int)scene->window_left[w] && x <= (int)scene->window_right[w] &&
++                            y >= scene->window_top[w] && y <= scene->window_bottom[w];
++        const bool marked = inside != ((window >> (2 * w)) & 1);
++        any = any || marked;
++        all = all && marked;
++    }
++    return (window & 0x80) ? all : any;
++}
++
++static unsigned pixel_priority(const Vdp2Layer *layer, unsigned special_bit)
++{
++    /* Special priority mode 1: the character's special priority bit replaces the priority's low bit. */
++    return layer->special_priority ? (layer->priority & 6) | special_bit : layer->priority;
++}
++
+ static void backdrop_colors(const SaturnVdp2 *video, const Vdp2Scene *scene, unsigned y,
+                             uint32_t *back, uint32_t *line)
+ {
+@@ -609,6 +654,10 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+     out->sprite_r = scene.sprite_offset[0];
+     out->sprite_g = scene.sprite_offset[1];
+     out->sprite_b = scene.sprite_offset[2];
++    for (unsigned w = 0; w < 2; ++w) {
++        out->window[w] = (SaturnVdp2GpuWindow){scene.window_top[w] << 16 | scene.window_left[w],
++                                             scene.window_bottom[w] << 16 | scene.window_right[w]};
++    }
+     for (unsigned bank = 0; bank < 8; ++bank) {
+         out->sprite_priority[bank] = sprite_bank_register(video, 0x0f0, bank) & 7;
+         out->sprite_ratio[bank] = 32 - (sprite_bank_register(video, 0x100, bank) & 31);
+@@ -637,7 +686,9 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+             .offset_r = layer->color_offset[0], .offset_g = layer->color_offset[1], .offset_b = layer->color_offset[2],
+             .scale_x = (float)rot->scale[0] / FIXED_ONE, .scale_y = (float)rot->scale[1] / FIXED_ONE,
+             .translation_x = (float)rot->translation[0] / FIXED_ONE,
+-            .translation_y = (float)rot->translation[1] / FIXED_ONE
++            .translation_y = (float)rot->translation[1] / FIXED_ONE,
++            .special_priority = layer->special_priority | layer->bitmap_special_bit << 2,
++            .window = layer->window
+         };
+         for (unsigned m = 0; m < 16; ++m)
+             gpu->map[m] = layer->map[m];
+@@ -726,13 +777,17 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+                 if (!visible)
+                     continue;
+                 const Vdp2Layer *const layer = &scene.layers[i];
++                if ((layer->window & 0x0a) && window_hides(&scene, layer->window, x, y))
++                    continue;
+                 const Vdp2Line *scan = &lines[i];
+                 int64_t sx, sy;
+                 Vdp2Color color;
++                unsigned special_bit = 0, priority;
+                 if (!scan->transparent && source_coordinates(video, layer, scan, sample_x, &sx, &sy) &&
+-                    background_pixel(video, layer, sx, sy, &color))
++                    background_pixel(video, layer, sx, sy, &color, &special_bit) &&
++                    (priority = pixel_priority(layer, special_bit)) != 0)
+                     insert_pixel(stack, (Vdp2Pixel){adjusted_color(color.rgb, layer->color_offset),
+-                                 layer->priority * 8 + tie_order[i], layer->mix, i, layer->color_mode >= 3,
++                                 priority * 8 + tie_order[i], layer->mix, i, layer->color_mode >= 3,
+                                  (color_calculation & (1u << i)) && (!layer->special_color || color.special)});
+             }
+             if (scene.sprites_enabled) {
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index ae8bc50..49c0a8b 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -1,6 +1,7 @@
+ #ifndef SATURNLLR_MACHINE_H
+ #define SATURNLLR_MACHINE_H
+ 
++#include <stdio.h>
+ #include "saturnllr/disc_layout.h"
+ #include "sh2_recomp/step.h"
+ #ifdef SATURNLLR_FUNCTION_CPU
+@@ -51,7 +52,7 @@ typedef enum {
+     SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
+     SATURN_MISS_SOUND_CPU
+ } SaturnNativeMissReason;
+-enum { SATURN_NATIVE_MISS_ROWS = 32 };
++enum { SATURN_NATIVE_MISS_ROWS = 512 };   /* room for the late hot places after the boot's one-off misses */
+ typedef struct {
+     uint32_t target_pc, source_pc;
+     SaturnNativeMissReason reason;
+@@ -134,6 +135,24 @@ const char *saturn_machine_boot_error(const SaturnMachine *machine);
+ /* Apply persistent data immediately after power-on, before executing guest code. */
+ bool saturn_machine_load_battery(SaturnMachine *machine, const SaturnBattery *battery);
+ void saturn_machine_get_battery(SaturnMachine *machine, SaturnBattery *battery);
++/* Whole-machine quick state, in memory: valid for this machine object in this process only (it keeps pointers
++ * to the mounted disc, the title's code tables and the machine's own buffers). Save and load between frames.
++ * A save sends native SH-2 code back through its entry lookup, exactly as a load does, so a run that saves and
++ * one that loads continue the same way. Not available with GPU video: its VDP1 frame buffers live on the GPU. */
++typedef struct SaturnMachineState SaturnMachineState;
++SaturnMachineState *saturn_machine_save_state(SaturnMachine *machine);
++bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState *state);
++void saturn_machine_free_state(SaturnMachineState *state);
++/* A state file for the same title and build. The identity names this executable; a file of another format version,
++ * machine, build, title, BIOS or disc, or a damaged one, is refused with a reason and the machine is not touched.
++ * A file read gives an in-memory state for this machine, to pass to saturn_machine_load_state. */
++typedef struct {
++    const char *engine, *title, *build;
++} SaturnStateIdentity;
++bool saturn_machine_write_state_file(const SaturnMachine *machine, const SaturnMachineState *state,
++                                     const SaturnStateIdentity *identity, FILE *file);
++SaturnMachineState *saturn_machine_read_state_file(SaturnMachine *machine, const SaturnStateIdentity *identity,
++                                                   FILE *file, const char **reason);
+ /* Advance the next eligible SH-2 and any due machine events. */
+ Sh2StepResult saturn_machine_step(SaturnMachine *machine);
+ Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine);
+@@ -164,6 +183,10 @@ const uint8_t *saturn_machine_low_ram(const SaturnMachine *machine, size_t *byte
+    Caller owns the output buffer and captured flag until the machine stops. */
+ bool saturn_machine_capture_code_image(SaturnMachine *, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured);
++/* The same, taken at the entry's first reach on or after a given field: the code a game loads later over an earlier image at the same
++   place, or rewrites in place. */
++bool saturn_machine_capture_code_image_after(SaturnMachine *, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before);
+ const uint8_t *saturn_machine_vdp1_ram(const SaturnMachine *machine, size_t *bytes,
+                                       uint32_t *command_offset);
+ const uint8_t *saturn_machine_vdp1_framebuffers(const SaturnMachine *machine, size_t *bytes,
+diff --git a/runner/bios.c b/runner/bios.c
+index ae54d0f..37d5fea 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -87,6 +87,12 @@ extern const struct SaturnScuDspCatalog saturn_scu_dsp_catalog;
+ #else
+ #define SATURN_LLE "0"
+ #endif
++#ifdef SATURNLLR_EXTERNAL_HOST
++/* A host of its own (a player shell) takes the machine once the runner has set it up: BIOS, native code, sound and DSP
++ * programs, disc and battery. It drives the frames through the machine API and returns the exit code. */
++bool saturn_external_host_requested(void);
++int saturn_external_host(SaturnMachine *machine, const char *battery_path);
++#endif
+ static const char saturn_build_quality[] = "SATURNLLR_BUILD_V1|profile=" SATURNLLR_BUILD_PROFILE_NAME
+     "|rings=" SATURN_STRINGIFY(SATURNLLR_DEBUG_RINGS) "|optimized=" SATURN_OPTIMIZED
+     "|ndebug=" SATURN_NDEBUG "|qa_stop=" SATURN_QA_STOP "|lle=" SATURN_LLE "|END";
+@@ -317,6 +323,68 @@ static bool dump_frame(const FrameImage *image, const char *path)
+     return fclose(output) == 0 && written;
+ }
+ 
++static uint64_t state_check_fold(uint64_t hash, const uint8_t *bytes, size_t count)
++{
++    for (size_t i = 0; i < count; ++i)
++        hash = (hash ^ bytes[i]) * UINT64_C(0x100000001b3);
++    return hash;
++}
++
++static void state_check_audio(void *user, int16_t left, int16_t right)
++{
++    const uint8_t sample[4] = {(uint8_t)left, (uint8_t)((uint16_t)left >> 8), (uint8_t)right, (uint8_t)((uint16_t)right >> 8)};
++    uint64_t *hash = user;
++    *hash = state_check_fold(*hash, sample, sizeof(sample));
++}
++
++/* Save, run `frames` frames hashing each picture and its sound, load, run them again: every frame must match. */
++static bool run_state_check(SaturnMachine *machine, FrameImage *image, uint64_t frames, bool with_state)
++{
++    uint64_t *first = calloc((size_t)frames, sizeof(*first));
++    SaturnMachineState *state = first && with_state ? saturn_machine_save_state(machine) : NULL;
++    if (first && !with_state) {
++        /* Baseline: the same frames with no save, to compare with the first pass of a state check. */
++    } else if (!state) {
++        fputs("state_check: the machine state could not be saved\n", stderr);
++        free(first);
++        return false;
++    }
++    uint64_t audio = 0, differ = 0, first_differ = 0;
++    bool ok = true;
++    saturn_machine_set_audio_sink(machine, state_check_audio, &audio);
++    uint64_t digest = UINT64_C(0xcbf29ce484222325);
++    for (unsigned pass = 0; pass < (with_state ? 2u : 1u) && ok; ++pass) {
++        if (pass && !saturn_machine_load_state(machine, state)) {
++            fputs("state_check: the machine state could not be loaded\n", stderr);
++            ok = false;
++            break;
++        }
++        for (uint64_t k = 0; k < frames; ++k) {
++            audio = UINT64_C(0xcbf29ce484222325);
++            if (saturn_machine_run_frame(machine) != SH2_STEP_OK || !render_frame(machine, image)) {
++                fprintf(stderr, "state_check: pass %u stopped at frame %" PRIu64 "\n", pass + 1, k + 1);
++                ok = false;
++                break;
++            }
++            const uint64_t hash = state_check_fold(audio, image->rgb, (size_t)image->width * image->height * 3);
++            if (!pass) {
++                first[k] = hash;
++                digest = state_check_fold(digest, (const uint8_t *)&hash, sizeof(hash));
++            }
++            else if (first[k] != hash && !differ++)
++                first_differ = k + 1;
++        }
++    }
++    saturn_machine_free_state(state);
++    free(first);
++    if (ok)
++        printf("state_digest first_pass=%016" PRIx64 " frames=%" PRIu64 "\n", digest, frames);
++    if (ok && with_state)
++        printf("state_check frames=%" PRIu64 " differing=%" PRIu64 " first_differing=%" PRIu64 " frame=%" PRIu64 "\n",
++               frames, differ, first_differ, saturn_machine_frame_count(machine));
++    return ok && !differ;
++}
++
+ #ifdef SATURNLLR_DESKTOP
+ typedef struct {
+     FrameImage *image;
+@@ -429,6 +497,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         const char *path;
+         uint8_t *bytes;
+         bool captured;
++        uint64_t not_before;
+     } code_images[16] = {0};
+     unsigned code_image_count=0;
+     SaturnPerfWindow perf_window = {0};
+@@ -441,6 +510,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     const char *miss_path = NULL;
+ #endif
+     uint64_t capture_period = 0, capture_first = 0;
++    uint64_t state_check_at = 0, state_check_frames = 0, save_at = 0, share_every = 0;
++    uint64_t save_file_at = 0, load_file_at = 0;
++    const char *save_file_path = NULL, *load_file_path = NULL;
++    bool state_check_save = true;
++    bool state_check_ok = true;
+     PadPulse pads[2][32];
+     unsigned pad_count[2] = {0};
+     bool fit_to_screen = false;
+@@ -537,12 +611,59 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         }
+         else if (strcmp(argv[i], "--frame") == 0 && !frame_path && i + 1 < argc)
+             frame_path = argv[++i];
++        else if ((strcmp(argv[i], "--save-state-file") == 0 || strcmp(argv[i], "--load-state-file") == 0) &&
++                 frame_mode && i + 2 < argc) {
++            const bool saving = strcmp(argv[i], "--save-state-file") == 0;
++            errno = 0;
++            const uint64_t at = strtoull(argv[++i], &end, 10);
++            if (!at || errno || *end) {
++                fputs("Provide a positive frame number for the state file\n", stderr);
++                return 2;
++            }
++            *(saving ? &save_file_at : &load_file_at) = at;
++            *(saving ? &save_file_path : &load_file_path) = argv[++i];
++        }
++        else if ((strcmp(argv[i], "--save-at") == 0 || strcmp(argv[i], "--share-every") == 0) && frame_mode && i + 1 < argc) {
++            uint64_t *target = strcmp(argv[i], "--save-at") == 0 ? &save_at : &share_every;
++            errno = 0;
++            *target = strtoull(argv[++i], &end, 10);
++            if (!*target || errno || *end) {
++                fputs("Provide a positive frame number\n", stderr);
++                return 2;
++            }
++        }
++        else if ((strcmp(argv[i], "--state-check") == 0 || strcmp(argv[i], "--hash-frames") == 0) &&
++                 frame_mode && !state_check_at && i + 2 < argc) {
++            state_check_save = strcmp(argv[i], "--state-check") == 0;
++            errno = 0;
++            state_check_at = strtoull(argv[++i], &end, 10);
++            const bool at_ok = state_check_at && !errno && !*end;
++            state_check_frames = strtoull(argv[++i], &end, 10);
++            if (!at_ok || !state_check_frames || errno || *end) {
++                fputs("Provide a positive frame and a positive frame count for the state check\n", stderr);
++                return 2;
++            }
++        }
+         else if (strcmp(argv[i], "--frame-times") == 0 && !times_path && i + 1 < argc)
+             times_path = argv[++i];
+         else if (strcmp(argv[i], "--perf") == 0 && !perf_path && i + 1 < argc)
+             perf_path = argv[++i];
+-        else if (strcmp(argv[i], "--capture-code-image") == 0 && code_image_count<16 && i+1<argc) {
++        else if ((strcmp(argv[i], "--capture-code-image") == 0 || strcmp(argv[i], "--capture-code-image-after") == 0) &&
++                 code_image_count<16 && i+1<argc) {
++            /* --capture-code-image-after field:entry:base:size:new-file takes the image at the entry's first reach on or after
++               that field. */
+             const char *part=argv[++i];
++            if (argv[i-1][strlen("--capture-code-image")]) {
++                char *end;
++                errno=0;
++                const unsigned long long field=strtoull(part,&end,0);
++                if (errno || end==part || *end!=':') {
++                    fputs("Expected field:entry:base:size:new-file for a later code image\n",stderr);
++                    return 2;
++                }
++                code_images[code_image_count].not_before=field;
++                part=end+1;
++            }
+             uint32_t values[3];
+             for (unsigned v=0;v<3;++v) {
+                 char *end;
+@@ -923,8 +1044,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     saturn_machine_set_video_target(machine, fit_width, fit_height);
+     for (unsigned c=0;c<code_image_count;++c) {
+         code_images[c].bytes=malloc(code_images[c].size);
+-        if (!saturn_machine_capture_code_image(machine,code_images[c].entry,code_images[c].base,
+-                code_images[c].size,code_images[c].bytes,&code_images[c].captured)) {
++        if (!saturn_machine_capture_code_image_after(machine,code_images[c].entry,code_images[c].base,
++                code_images[c].size,code_images[c].bytes,&code_images[c].captured,code_images[c].not_before)) {
+             fputs("Invalid code image preparation span\n",stderr);
+             for (unsigned image=0;image<=c;++image) free(code_images[image].bytes);
+             saturn_machine_destroy(machine);
+@@ -1021,6 +1142,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     }
+     if (pad_ok && (pad_replay_path || pad_record_path))
+         saturn_machine_set_pad_poll(machine, saturn_pad_replay_poll, &pad_replay);
++#ifdef SATURNLLR_EXTERNAL_HOST
++    if (result == SH2_STEP_OK && saturn_external_host_requested()) {
++        const int code = saturn_external_host(machine, battery_path);
++        saturn_machine_destroy(machine);
++        saturn_cue_close(disc);
++        free(bytes);
++        return code;
++    }
++#endif
+     printf("reset pc=%08" PRIx32 " sp=%08" PRIx32 " sr=%08" PRIx32 "\n",
+            state->pc, state->r[15], state->sr);
+     unsigned pulse[2] = {0};
+@@ -1172,6 +1302,46 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+                 ++failed_frames;
+             }
+         }
++        if (save_at && i + 1 == save_at) {
++            SaturnMachineState *saved = saturn_machine_save_state(machine);
++            printf("save_at frame=%" PRIu64 " saved=%u\n", i + 1, saved != NULL);
++            saturn_machine_free_state(saved);
++        }
++        if ((save_file_at && i + 1 == save_file_at) || (load_file_at && i + 1 == load_file_at)) {
++#ifdef SATURNLLR_TITLE_BUILD_INFO
++            const SaturnStateIdentity identity = {SATURN_TITLE_ENGINE_COMMIT, SATURN_TITLE_SOURCE_COMMIT, saturn_build_quality};
++#else
++            const SaturnStateIdentity identity = {"unknown", "unknown", saturn_build_quality};
++#endif
++            const bool saving = save_file_at && i + 1 == save_file_at;
++            FILE *file = fopen(saving ? save_file_path : load_file_path, saving ? "wb" : "rb");
++            if (saving) {
++                SaturnMachineState *saved = file ? saturn_machine_save_state(machine) : NULL;
++                const bool written = saved && saturn_machine_write_state_file(machine, saved, &identity, file);
++                saturn_machine_free_state(saved);
++                printf("state_file saved=%u frame=%" PRIu64 "\n", written, saturn_machine_frame_count(machine));
++            } else {
++                const char *reason = "the file cannot be opened";
++                SaturnMachineState *loaded = file ? saturn_machine_read_state_file(machine, &identity, file, &reason) : NULL;
++                if (loaded && saturn_machine_load_state(machine, loaded))
++                    printf("state_file loaded frame=%" PRIu64 "\n", saturn_machine_frame_count(machine));
++                else
++                    printf("state_file refused: %s\n", loaded ? "the state could not be loaded" : reason);
++                saturn_machine_free_state(loaded);
++            }
++            if (file)
++                fclose(file);
++        }
++        if (share_every && (i + 1) % share_every == 0) {
++            const SaturnCpuStats master = saturn_machine_cpu_stats(machine, 0), slave = saturn_machine_cpu_stats(machine, 1);
++            printf("share frame=%" PRIu64 " master_native=%" PRIu64 " master_interpreted=%" PRIu64
++                   " slave_native=%" PRIu64 " slave_interpreted=%" PRIu64 "\n", i + 1, master.native_steps,
++                   master.interpreted_steps, slave.native_steps, slave.interpreted_steps);
++        }
++        if (state_check_at && i + 1 == state_check_at) {
++            state_check_ok = run_state_check(machine, &image, state_check_frames, state_check_save);
++            break;
++        }
+     }
+ #ifdef SATURNLLR_DESKTOP
+ review_finished:
+@@ -1295,7 +1465,7 @@ review_finished:
+                    (unsigned)irq, (unsigned)mask);
+         }
+     }
+-    bool dumped = failed_frames == 0 && presentation_ok && miss_log_ok;
++    bool dumped = failed_frames == 0 && presentation_ok && miss_log_ok && state_check_ok;
+     for (unsigned c=0;c<code_image_count;++c) {
+         if (!code_images[c].captured) {
+             fprintf(stderr,"Declared code entry %08x was not reached\n",code_images[c].entry);
+diff --git a/runner/shaders/vdp2.hlsl b/runner/shaders/vdp2.hlsl
+index cf4e7e6..048cdc1 100644
+--- a/runner/shaders/vdp2.hlsl
++++ b/runner/shaders/vdp2.hlsl
+@@ -90,7 +90,7 @@ bool source_coordinates(SaturnVdp2GpuLayer layer, SaturnVdp2GpuLine scan, float
+ }
+ 
+ uint tile_pixel_address(SaturnVdp2GpuLayer layer, uint2 xy, bool repeat_name,
+-                        inout uint palette, out uint pixel)
++                        inout uint palette, out uint pixel, out uint special_bit)
+ {
+     const uint2 plane_size = uint2(layer.pages_wide, layer.pages_high) * 512;
+     const uint2 plane = xy / plane_size;
+@@ -106,8 +106,10 @@ uint tile_pixel_address(SaturnVdp2GpuLayer layer, uint2 xy, bool repeat_name,
+         character = vram_at(address + 2, 2) & 0x7fff;
+         flip = name >> 14;
+         palette_number = name & 0x7f;
++        special_bit = (name >> 13) & 1;
+     } else {
+         const uint auxiliary = layer.pattern_control & 31;
++        special_bit = (layer.pattern_control >> 9) & 1;
+         const bool twelve_bits = (layer.pattern_control & 0x4000) != 0;
+         const uint low = name & (twelve_bits ? 0xfff : 0x3ff);
+         flip = twelve_bits ? 0 : (name >> 10) & 3;
+@@ -131,10 +133,12 @@ uint tile_pixel_address(SaturnVdp2GpuLayer layer, uint2 xy, bool repeat_name,
+     return character * 32;
+ }
+ 
+-bool background_pixel(SaturnVdp2GpuLayer layer, int2 coordinate, uint cram_mode, out uint color, out bool special)
++bool background_pixel(SaturnVdp2GpuLayer layer, int2 coordinate, uint cram_mode, out uint color, out bool special,
++                      out uint special_bit)
+ {
+     color = 0;
+     special = false;
++    special_bit = (layer.special_priority >> 2) & 1;
+     const uint2 size = uint2(layer.width, layer.height);
+     const uint2 cutoff = layer.screen_over == 3 ? uint2(512, 512) : size;
+     const bool outside = any(coordinate < 0) || any((uint2)coordinate >= cutoff);
+@@ -145,7 +149,7 @@ bool background_pixel(SaturnVdp2GpuLayer layer, int2 coordinate, uint cram_mode,
+     uint pixel = xy.y * size.x + xy.x;
+     uint address = layer.base;
+     if (!(layer.flags & SATURN_GPU_LAYER_BITMAP))
+-        address = tile_pixel_address(layer, xy, outside && layer.screen_over == 1, palette, pixel);
++        address = tile_pixel_address(layer, xy, outside && layer.screen_over == 1, palette, pixel, special_bit);
+     const bool opaque = (layer.flags & SATURN_GPU_LAYER_OPAQUE) != 0;
+     if (layer.color_mode >= 2) {
+         const uint bytes = layer.bits_per_pixel / 8;
+@@ -228,6 +232,23 @@ Pixel sprite_pixel(uint word, SaturnVdp2GpuRegisters regs)
+     return result;
+ }
+ 
++bool window_hides(SaturnVdp2GpuRegisters regs, uint window, float x, uint y)
++{
++    bool any = false, all = true;
++    for (uint w = 0; w < 2; ++w) {
++        if (!(window & (2u << (2 * w))))
++            continue;
++        const SaturnVdp2GpuWindow rect = regs.window[w];
++        const int column = (int)floor(x);
++        const bool inside = column >= (int)(rect.top_left & 0xffff) && column <= (int)(rect.bottom_right & 0xffff) &&
++                            y >= (rect.top_left >> 16) && y <= (rect.bottom_right >> 16);
++        const bool marked = inside != (((window >> (2 * w)) & 1) != 0);
++        any = any || marked;
++        all = all && marked;
++    }
++    return (window & 0x80) ? all : any;
++}
++
+ [numthreads(8, 8, 1)]
+ void main(uint3 index : SV_DispatchThreadID)
+ {
+@@ -280,19 +301,25 @@ void main(uint3 index : SV_DispatchThreadID)
+         if (!visible)
+             continue;
+         const SaturnVdp2GpuLayer layer = frame.Load<SaturnVdp2GpuLayer>(SATURN_GPU_LAYERS_OFFSET + layer_index * SATURN_GPU_LAYER_SIZE);
++        if ((layer.window & 0x0a) && window_hides(regs, layer.window, x, y))
++            continue;
+         const uint line_index = layer_index * SATURN_GPU_VDP2_LINES + y;
+         const SaturnVdp2GpuLine scan = frame.Load<SaturnVdp2GpuLine>(SATURN_GPU_LINES_OFFSET + line_index * SATURN_GPU_LINE_SIZE);
+         int2 source;
+-        uint color;
++        uint color, special_bit;
+         bool special;
+         if (!source_coordinates(layer, scan, sample_x, source))
+             continue;
+-        if (!background_pixel(layer, source, regs.color_ram_mode, color, special))
++        if (!background_pixel(layer, source, regs.color_ram_mode, color, special, special_bit))
++            continue;
++        const uint base_priority = layer.rank >> 3;
++        const uint priority = (layer.special_priority & 3) ? (base_priority & 6) | special_bit : base_priority;
++        if (!priority)
+             continue;
+         Pixel background;
+         background.color = (uint3)clamp((int3)unpack_color(color) +
+                                       int3(layer.offset_r, layer.offset_g, layer.offset_b), 0, 255);
+-        background.rank = layer.rank;
++        background.rank = priority * 8 + (layer.rank & 7);
+         background.ratio = layer.mix;
+         background.layer = layer_index;
+         background.direct = layer.color_mode >= 3;
+diff --git a/tests/board.c b/tests/board.c
+index 15db5cb..86f85ed 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -209,6 +209,16 @@ int main(void)
+     CHECK(saturn_vdp1_read(&sprites, 0x05d00010, 4, &value) && value == 0x00010008);
+     CHECK(saturn_vdp1_read(&sprites, 0x05c80024, 2, &value) && value == 0);
+     saturn_vdp1_power_on(&sprites);
++    uint8_t *shown_dot = sprites.framebuffer[sprites.draw_buffer ^ 1];
++    shown_dot[0] = 0x83;
++    shown_dot[1] = 0xe0; /* A dot on the displayed buffer. */
++    CHECK(saturn_vdp1_write(&sprites, 0x05d00002, 2, 2, 0)); /* Manual erase, no change. */
++    CHECK(saturn_vdp1_advance(&sprites, 10, true) == SATURN_VDP1_IDLE);
++    CHECK(sprites.framebuffer[sprites.draw_buffer ^ 1] == shown_dot);
++    CHECK(shown_dot[0] == 0x83 && shown_dot[1] == 0xe0); /* The erase runs while this field is shown... */
++    CHECK(saturn_vdp1_advance(&sprites, 20, true) == SATURN_VDP1_IDLE);
++    CHECK(shown_dot[0] == 0 && shown_dot[1] == 0); /* ...so the dot is gone from the next field. */
++    saturn_vdp1_power_on(&sprites);
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00000, 2, 0x0004, 0));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00004, 4, 0x00c0a118, 0));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c0000c, 4, 0x00010001, 0));
+@@ -288,6 +298,29 @@ int main(void)
+     CHECK(width == 320 && height == 224);
+     CHECK(rgb[0] == 255 && rgb[1] == 0 && rgb[2] == 0); /* Opaque bitmap above the sprite. */
+     CHECK(rgb[3] == 0 && rgb[4] == 0 && rgb[5] == 255); /* Transparent bitmap pen reveals the sprite. */
++    CHECK(saturn_vdp2_write(&video, 0x05f800c4, 2, 1)); /* Window 0 covers dot (0, 0): half-dot positions 0-1. */
++    CHECK(saturn_vdp2_write(&video, 0x05f800d0, 2, 0x02)); /* NBG0: window 0 on, its inside transparent. */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 255); /* The window hides the bitmap dot over the sprite. */
++    CHECK(saturn_vdp2_write(&video, 0x05f800d0, 2, 0x03)); /* Its outside transparent instead. */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 255 && rgb[1] == 0 && rgb[2] == 0);
++    CHECK(saturn_vdp2_write(&video, 0x05f800d0, 2, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f800f0, 2, 4));
++    CHECK(saturn_vdp2_write(&video, 0x05f800f8, 2, 4)); /* Equal priority: the sprite wins the tie. */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 255);
++    CHECK(saturn_vdp2_write(&video, 0x05f800ea, 2, 1)); /* NBG0 special priority per character... */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 255); /* ...with the bitmap bit clear keeps priority 4. */
++    CHECK(saturn_vdp2_write(&video, 0x05f8002c, 2, 0x20)); /* Bitmap special priority bit: priority 5. */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 255 && rgb[1] == 0 && rgb[2] == 0);
++    CHECK(saturn_vdp2_write(&video, 0x05f800ea, 2, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f8002c, 2, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f800f0, 2, 5));
++    CHECK(saturn_vdp2_write(&video, 0x05f800f8, 2, 6));
++    CHECK(saturn_vdp2_write(&video, 0x05f800c4, 2, 0));
+     CHECK(saturn_vdp2_write(&video, 0x05f80022, 2, 0x1101)); /* Each 2x2 area repeats its upper-left dot. */
+     CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
+     const unsigned mosaic_pixel = (width + 1) * 3;
+@@ -350,6 +383,13 @@ int main(void)
+     CHECK(saturn_vdp2_write(&video, 0x05f0004a, 2, 0x03e0));
+     CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
+     CHECK(rgb[0] == 0 && rgb[1] == 255 && rgb[2] == 0 && rgb[4] == 0);
++    CHECK(saturn_vdp2_write(&video, 0x05f800fa, 2, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f800ea, 2, 0x10)); /* NBG2 special priority per character. */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[1] == 0); /* Priority 0 with the name's special bit clear: transparent. */
++    CHECK(saturn_vdp2_write(&video, 0x05e04000, 4, 0xe0020004)); /* The same name with its special bit (13). */
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 0 && rgb[1] == 255 && rgb[2] == 0); /* Priority 1. */
+ 
+     saturn_vdp2_power_on(&video);
+     CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));

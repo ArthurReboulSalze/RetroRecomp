@@ -1,0 +1,196 @@
+/* The Sega Saturn's player shell side. The runner has read the BIOS, set the native code and the programs, mounted the
+ * disc and read the battery; this host keeps the machine, gives the kit its frames, picture and sound, and saves states and the battery. */
+#include "saturn_host.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "platform_io.h"
+#include "saturn_title_build.h"
+#include "saturn_game_config.h"
+#include "battery.h"
+
+#ifndef SATURNLLR_TITLE_NAME
+#define SATURNLLR_TITLE_NAME "saturn"
+#endif
+
+bool rr_saturn_host_mode;
+
+static SaturnMachine *machine;
+static SaturnMachineState *power_on;
+static uint8_t rgb[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT * 3];
+static uint32_t picture[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT];
+static int picture_width, picture_height;
+
+/* The sound the machine gives between two frames, drained by the kit after each frame (a few frames of room). */
+enum { AUDIO_VALUES = 16384 };
+static int16_t audio_ring[AUDIO_VALUES];
+static size_t audio_count;
+
+static void audio_sink(void *user, int16_t left, int16_t right) {
+    (void)user;
+    if (audio_count + 2 <= AUDIO_VALUES) {
+        audio_ring[audio_count++] = left;
+        audio_ring[audio_count++] = right;
+    }
+}
+
+bool saturn_external_host_requested(void) { return rr_saturn_host_mode; }
+
+bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
+    saturn_machine_set_digital_pad(machine, 1, true, pad1);
+    saturn_machine_set_digital_pad(machine, 2, true, pad2);
+    if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
+        return false;
+    unsigned width = 0, height = 0;
+    if (saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width <= RR_SATURN_MAX_WIDTH &&
+        height <= RR_SATURN_MAX_HEIGHT) {
+        for (unsigned y = 0; y < height; ++y) {
+            const uint8_t *in = rgb + (size_t)y * width * 3;
+            uint32_t *out = picture + (size_t)y * RR_SATURN_MAX_WIDTH;
+            for (unsigned x = 0; x < width; ++x, in += 3)
+                out[x] = 0xff000000u | (uint32_t)in[0] << 16 | (uint32_t)in[1] << 8 | in[2];
+        }
+        picture_width = (int)width;
+        picture_height = (int)height;
+    }
+    return true;
+}
+
+const uint32_t *rr_saturn_pixels(int *width, int *height) {
+    *width = picture_width;
+    *height = picture_height;
+    return picture;
+}
+
+size_t rr_saturn_take_audio(int16_t *pcm, size_t capacity) {
+    const size_t n = audio_count < (capacity & ~(size_t)1) ? audio_count : capacity & ~(size_t)1;
+    memcpy(pcm, audio_ring, n * sizeof(*pcm));
+    memmove(audio_ring, audio_ring + n, (audio_count - n) * sizeof(*audio_ring));
+    audio_count -= n;
+    return n;
+}
+
+uint64_t rr_saturn_interpreted(void) {
+    return saturn_machine_cpu_stats(machine, SATURN_MASTER).interpreted_steps + saturn_machine_cpu_stats(machine, SATURN_SLAVE).interpreted_steps;
+}
+
+uint64_t rr_saturn_audio_interpreted(void) {
+    uint64_t native = 0, interpreted = 0;
+    saturn_machine_sound_cpu_coverage(machine, &native, &interpreted);
+    return interpreted;
+}
+
+/* Restart: the machine as the runner handed it over, exactly (an in-memory state of that moment). */
+void rr_saturn_restart(void) {
+    if (power_on)
+        saturn_machine_load_state(machine, power_on);
+    audio_count = 0;
+}
+
+static const SaturnStateIdentity identity = {SATURN_TITLE_ENGINE_COMMIT, SATURN_TITLE_SOURCE_COMMIT, "retrorecomp-saturn-shell-1"};
+
+bool rr_saturn_state_path(wchar_t *path, size_t capacity) {
+    return rr_game_data_file(path, capacity, "states", RR_SATURN_GAME_NAME, RR_SATURN_DISC_SHA, ".rrstate") != 0;   /* non-zero: done */
+}
+
+/* F8 writes the whole machine to a new file beside the old one, then puts it in place (as console16_state.c); F9 reads one back, or
+ * changes nothing when it is refused. */
+bool rr_saturn_state_file(const wchar_t *path, bool load) {
+    if (!path || !path[0])
+        return false;
+    if (load) {
+        FILE *file = rr_fopen(path, L"rb");
+        if (!file)
+            return false;
+        const char *reason = NULL;
+        SaturnMachineState *state = saturn_machine_read_state_file(machine, &identity, file, &reason);
+        fclose(file);
+        const bool loaded = state && saturn_machine_load_state(machine, state);
+        saturn_machine_free_state(state);
+        if (reason)
+            fprintf(stderr, "[saturn] quick state refused: %s\n", reason);
+        if (loaded)
+            audio_count = 0;
+        return loaded;
+    }
+    static wchar_t parent[32768], staged[32768];
+    if (rr_wide_copy(parent, 32768, path) != 0)
+        return false;
+    for (wchar_t *p = parent + 3; *p; ++p)
+        if (*p == L'\\' || *p == L'/') {
+            const wchar_t separator = *p;
+            *p = 0;
+            if (!rr_mkdir(parent))
+                return false;
+            *p = separator;
+        }
+    swprintf(staged, 32768, L"%ls.%lu.tmp", path, rr_process_id());
+    SaturnMachineState *state = saturn_machine_save_state(machine);
+    FILE *file = state ? rr_fopen(staged, L"wb") : NULL;
+    bool ok = file && saturn_machine_write_state_file(machine, state, &identity, file);
+    if (file) {
+        ok = ok && rr_flush_file(file);
+        ok = fclose(file) == 0 && ok;
+    }
+    saturn_machine_free_state(state);
+    if (ok)
+        ok = rr_replace(staged, path);
+    if (!ok)
+        rr_remove(staged);
+    return ok;
+}
+
+static uint64_t picture_hash(void) {
+    uint64_t hash = 1469598103934665603ull;
+    for (int y = 0; y < picture_height; ++y)
+        for (int x = 0; x < picture_width; ++x)
+            hash = (hash ^ picture[(size_t)y * RR_SATURN_MAX_WIDTH + x]) * 1099511628211ull;
+    return hash;
+}
+
+/* A hidden test run of the converter's checks only (RETRORECOMP_HOST_TEST_FRAMES and RR_SATURN_TEST_CHECK=<file.ppm>), after the
+ * kit's last frame: the picture as a PPM, then F8 through the real state file, 30 frames, F9 and the same 30 frames, which must give
+ * the same picture. One line on the error output says what it found. */
+static void test_check(void) {
+    const char *picture_file = getenv("RR_SATURN_TEST_CHECK");
+    if (!picture_file || !getenv("RETRORECOMP_HOST_TEST_FRAMES"))
+        return;
+    FILE *ppm = fopen(picture_file, "wb");
+    if (ppm) {
+        fprintf(ppm, "P6\n%d %d\n255\n", picture_width, picture_height);
+        for (int y = 0; y < picture_height; ++y)
+            for (int x = 0; x < picture_width; ++x) {
+                const uint32_t p = picture[(size_t)y * RR_SATURN_MAX_WIDTH + x];
+                const uint8_t rgb3[3] = {(uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p};
+                fwrite(rgb3, 1, 3, ppm);
+            }
+        fclose(ppm);
+    }
+    wchar_t path[4096];
+    const bool saved = rr_saturn_state_path(path, sizeof(path) / sizeof(*path)) && rr_saturn_state_file(path, false);
+    uint64_t first = 0, again = 0;
+    for (int i = 0; saved && i < 30; ++i)
+        rr_saturn_frame(0, 0);
+    first = picture_hash();
+    const bool loaded = saved && rr_saturn_state_file(path, true);
+    for (int i = 0; loaded && i < 30; ++i)
+        rr_saturn_frame(0, 0);
+    again = picture_hash();
+    fprintf(stderr, "{\"saturn_check\":1,\"picture\":\"%dx%d\",\"saved\":%d,\"loaded\":%d,\"same_after_load\":%d}\n", picture_width,
+            picture_height, saved, loaded, loaded && first == again);
+}
+
+int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
+    machine = handed;
+    saturn_machine_set_audio_sink(machine, audio_sink, NULL);
+    power_on = saturn_machine_save_state(machine);
+    const int code = rr_saturn_sdl_main(SATURNLLR_TITLE_NAME);
+    test_check();
+    if (battery_path && !saturn_battery_write(battery_path, machine))
+        fprintf(stderr, "The Saturn battery could not be written to %s\n", battery_path);
+    saturn_machine_free_state(power_on);
+    power_on = NULL;
+    return code;
+}

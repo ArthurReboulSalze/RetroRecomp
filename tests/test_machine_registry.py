@@ -59,10 +59,12 @@ DECLINED = {
     # The Mega-CD (in development, 2 Dec 2026) waits with it: its routes come with the player.
     # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
+    # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
-    # since 1.7.0 (the Capcom boards use the MAME thumbnails).
-    'artwork': set(),
+    # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
+    # not read yet, and nothing of it is published.
+    'artwork': {'saturn'},
     # Per-console reader of the local library for the memory window (retrorecomp/memory_view.py). The PC Engine
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
@@ -70,7 +72,8 @@ DECLINED = {
     # The Konami boards and the Sega System 16 and 18 (in development) keep no record yet.
     # The Philips CD-i and the Mega-CD (in development): no conversion writes a library record yet, so there is nothing to summarise.
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
+    # The Sega Saturn (in development): no conversion writes a library record yet.
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -105,7 +108,8 @@ DECLINED = {
     # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
     # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
     # The Sega 32X (in development): its format is chosen, nothing is recorded yet.
-    'feedback_kind': {'s32x'},
+    # The Sega Saturn (in development): its engine keeps its own execution map; nothing is recorded yet.
+    'feedback_kind': {'s32x', 'saturn'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

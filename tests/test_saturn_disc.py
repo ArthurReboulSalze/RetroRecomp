@@ -1,0 +1,221 @@
+"""Sega Saturn discs and titles, on authored discs: no game byte is in this repository.
+
+An authored disc holds a Saturn boot header in its first sector, an ISO 9660 volume descriptor at sector 16 and a root directory with two
+files, in raw 2,352-byte sectors; one layout keeps an audio track in the same BIN (the common single-file dump), one gives each track its
+own BIN, one is a plain ISO of 2,048-byte sectors.
+"""
+from __future__ import annotations
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from retrorecomp import saturn, saturn_disc, saturn_title
+from retrorecomp.systems import UnsupportedConsoleError
+from retrorecomp.systems.registry import all_profiles
+from retrorecomp.systems.sega_saturn import SEGA_SATURN
+
+SECTOR = 2352
+DATA_SECTORS = 40
+AUDIO_SECTORS = 12
+
+
+def _field(text: str, size: int) -> bytes:
+    return text.encode('latin-1').ljust(size, b' ')[:size]
+
+
+def header(product='T-00000', version='V1.000', area='U', title='AUTHORED TEST DISC', first_read=0x06004000, first_bytes=0) -> bytes:
+    data = bytearray(2048)
+    data[0x00:0x10] = saturn_disc.HARDWARE_ID
+    data[0x10:0x20] = _field('SEGA TP T-0', 16)
+    data[0x20:0x2A] = _field(product, 10)
+    data[0x2A:0x30] = _field(version, 6)
+    data[0x30:0x38] = _field('20261207', 8)
+    data[0x38:0x40] = _field('CD-1/1', 8)
+    data[0x40:0x50] = _field(area, 16)
+    data[0x50:0x60] = _field('J', 16)
+    data[0x60:0xD0] = _field(title, 112)
+    data[0xE0:0xE4] = (0x1000).to_bytes(4, 'big')
+    data[0xF0:0xF4] = first_read.to_bytes(4, 'big')
+    data[0xF4:0xF8] = first_bytes.to_bytes(4, 'big')
+    return bytes(data)
+
+
+def _record(name: bytes, start: int, size: int, folder: bool = False) -> bytes:
+    length = 33 + len(name) + (len(name) + 1) % 2
+    out = bytearray(length)
+    out[0] = length
+    out[2:6] = start.to_bytes(4, 'little')
+    out[6:10] = start.to_bytes(4, 'big')
+    out[10:14] = size.to_bytes(4, 'little')
+    out[14:18] = size.to_bytes(4, 'big')
+    out[25] = 2 if folder else 0
+    out[32] = len(name)
+    out[33:33 + len(name)] = name
+    return bytes(out)
+
+
+def user_sectors(ip: bytes) -> list[bytes]:
+    sectors = [bytes(2048)] * DATA_SECTORS
+    sectors[0] = ip
+    pvd = bytearray(2048)
+    pvd[0], pvd[1:6], pvd[6] = 1, b'CD001', 1
+    pvd[156:156 + 34] = _record(b'\0', 18, 2048, folder=True)
+    sectors[16] = bytes(pvd)
+    root = (_record(b'\0', 18, 2048, folder=True) + _record(b'\1', 18, 2048, folder=True) +
+            _record(b'MAIN.BIN;1', 30, 9000) + _record(b'0BOOT.BIN;1', 24, 1500))
+    sectors[18] = root.ljust(2048, b'\0')
+    return sectors
+
+
+def raw_sector(lba: int, user: bytes) -> bytes:
+    minutes, rest = divmod(lba + 150, 75 * 60)
+    seconds, frames = divmod(rest, 75)
+    bcd = lambda v: (v // 10) << 4 | v % 10
+    return (b'\0' + b'\xff' * 10 + b'\0' + bytes([bcd(minutes), bcd(seconds), bcd(frames), 1]) + user + bytes(288))
+
+
+def write_disc(folder: Path, name: str, ip: bytes, layout: str = 'single') -> Path:
+    data = b''.join(raw_sector(n, s) for n, s in enumerate(user_sectors(ip)))
+    audio = bytes(SECTOR * AUDIO_SECTORS)
+    if layout == 'iso':
+        path = folder / f'{name}.iso'
+        path.write_bytes(b''.join(user_sectors(ip)))
+        return path
+    cue = folder / f'{name}.cue'
+    if layout == 'single':
+        (folder / f'{name}.bin').write_bytes(data + audio)
+        cue.write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                       f'  TRACK 02 AUDIO\n    INDEX 01 00:00:{DATA_SECTORS:02d}\n', encoding='ascii')
+    else:
+        (folder / f'{name} (Track 1).bin').write_bytes(data)
+        (folder / f'{name} (Track 2).bin').write_bytes(audio)
+        cue.write_text(f'FILE "{name} (Track 1).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                       f'FILE "{name} (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n', encoding='ascii')
+    return cue
+
+
+class DiscTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix='saturn-disc-'))
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def test_both_cue_layouts_give_the_same_identity(self):
+        single = saturn_disc.describe(write_disc(self.folder, 'one', header(), 'single'))
+        split = saturn_disc.describe(write_disc(self.folder, 'two', header(), 'split'))
+        self.assertEqual(single.header, split.header)
+        self.assertEqual(single.first_file, split.first_file)
+        self.assertEqual(len(single.geometry['tracks']), 2)
+        self.assertEqual(single.metadata()['audio_tracks'], 1)
+
+    def test_the_header_fields_are_read(self):
+        found = saturn_disc.describe(write_disc(self.folder, 'disc', header(product='MK-99999', version='V1.002', area='UT')))
+        self.assertEqual((found.header.product, found.header.version, found.header.area), ('MK-99999', 'V1.002', 'UT'))
+        self.assertEqual(found.header.title, 'AUTHORED TEST DISC')
+        self.assertEqual(found.header.first_read_address, 0x06004000)
+        self.assertEqual(found.header.zones, ('North America', 'Asia (NTSC)'))
+
+    def test_the_first_file_is_the_first_on_the_disc_not_in_the_directory(self):
+        found = saturn_disc.describe(write_disc(self.folder, 'disc', header()))
+        self.assertEqual(found.first_file, saturn_disc.SaturnFile('0BOOT.BIN;1', 24, 1500))
+
+    def test_the_video_mode_follows_the_area(self):
+        self.assertEqual(saturn_disc.SaturnHeader.parse(header(area='E')).video_mode, 'pal')
+        self.assertEqual(saturn_disc.SaturnHeader.parse(header(area='EA')).video_mode, 'pal')
+        self.assertEqual(saturn_disc.SaturnHeader.parse(header(area='JUE')).video_mode, 'ntsc')
+
+    def test_a_plain_iso_is_the_saturns_but_refused_with_its_reason(self):
+        path = write_disc(self.folder, 'flat', header(), 'iso')
+        verdict = saturn.recognise(path)
+        self.assertIsInstance(verdict, str)
+        self.assertIn('2,352-byte', verdict)
+
+    def test_another_machines_disc_is_left_alone(self):
+        other = bytearray(header())
+        other[0:16] = b'SEGA SEGAKATANA '
+        self.assertIsNone(saturn.recognise(write_disc(self.folder, 'other', bytes(other))))
+        self.assertIsNone(saturn.recognise(write_disc(self.folder, 'blank', bytes(2048))))
+
+    def test_the_input_holds_the_disc_digest_and_its_files(self):
+        path = write_disc(self.folder, 'disc', header(), 'split')
+        game = saturn.read_input(path)
+        self.assertEqual(len(game.sha256), 64)
+        self.assertEqual(game.size, DATA_SECTORS * SECTOR + AUDIO_SECTORS * SECTOR + path.stat().st_size)
+        self.assertEqual(game.metadata()['first_read_name'], '0BOOT.BIN;1')
+
+
+class TitleTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix='saturn-title-'))
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def test_the_manifest_holds_the_disc_and_no_hand_root(self):
+        identity = saturn_disc.describe(write_disc(self.folder, 'disc', header(product='MK-99999')))
+        manifest = saturn_title.manifest(identity)
+        self.assertEqual(manifest['schema'], 'saturn-title-1')
+        self.assertEqual(manifest['id'], 'saturn-mk-99999')
+        self.assertEqual(manifest['disc']['first_read_name'], '0BOOT.BIN;1')
+        self.assertEqual(manifest['disc']['first_read_bytes'], 1500)
+        self.assertEqual(manifest['disc']['track_count'], 2)
+        self.assertEqual(manifest['bios_sha256'], saturn_title.saturn_bios.MPR_17933)
+        for module in manifest['prepare']['function_modules']:
+            self.assertNotIn('roots', module)
+
+    def test_high_ram_starts_after_the_first_file_on_a_module_boundary(self):
+        identity = saturn_disc.describe(write_disc(self.folder, 'disc', header(first_bytes=0x1A000)))
+        high = {m['symbol']: m for m in saturn_title.modules(identity)}['game_high']
+        self.assertEqual(high['base'], 0x06004000 + 0x1A000)
+        self.assertEqual(high['base'] % saturn_title.MODULE_ALIGN, 0)
+        self.assertEqual(high['offset'] + high['size'], 0x100000)
+
+    def test_the_bios_services_are_where_the_bios_copies_them(self):
+        identity = saturn_disc.describe(write_disc(self.folder, 'disc', header()))
+        late = {m['symbol']: m for m in saturn_title.modules(identity)}['saturn_rom_services_late']
+        self.assertEqual((late['offset'], late['size'], late['base']), (0x1100, 0x700, 0x06001100))
+
+
+class ClaimTests(unittest.TestCase):
+    """A Saturn disc in a mixed folder is claimed by the Saturn alone, and the Saturn claims no other machine's disc."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix='saturn-claim-'))
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        patcher = mock.patch.object(type(SEGA_SATURN), 'available', lambda self: True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def claimants(self, path: Path) -> list[str]:
+        found = []
+        for profile in all_profiles():
+            try:
+                if profile.identify_path(path, path.suffix.lower(), None) is not None:
+                    found.append(profile.id)
+            except UnsupportedConsoleError:
+                found.append(profile.id + ' (refused)')
+        return found
+
+    def test_a_saturn_disc_has_one_claimant(self):
+        self.assertEqual(self.claimants(write_disc(self.folder, 'saturn', header())), ['saturn'])
+
+    def test_the_saturn_claims_no_other_cd_machines_disc(self):
+        from tests import test_cdi_disc
+        cdi = test_cdi_disc.write_cue(self.folder, test_cdi_disc.label(), name='cdigame')
+        other = bytearray(header())
+        other[0:16] = b'SEGADISCSYSTEM  '
+        megacd = write_disc(self.folder, 'megacd', bytes(other))
+        for path in (cdi, megacd):
+            with self.subTest(path.name):
+                self.assertNotIn('saturn', self.claimants(path))
+
+    def test_while_unavailable_a_disc_is_claimed_only_when_the_saturn_is_chosen(self):
+        path = write_disc(self.folder, 'saturn', header())
+        with mock.patch.object(type(SEGA_SATURN), 'available', lambda self: False):
+            self.assertIsNone(SEGA_SATURN.identify_path(path, '.cue', None))
+            with self.assertRaises(UnsupportedConsoleError):
+                SEGA_SATURN.identify_path(path, '.cue', 'saturn')
+
+
+if __name__ == '__main__':
+    unittest.main()

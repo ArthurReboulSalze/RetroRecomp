@@ -1,0 +1,173 @@
+"""The Sega Saturn conversion's learning and report, on authored discs and authored run outputs: no byte of a game, a BIOS
+or the engine."""
+from __future__ import annotations
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from retrorecomp import saturn, saturn_build, saturn_conversion, saturn_title
+from retrorecomp.report_schema import read_report, with_schema_v2
+from tests.test_saturn_disc import header, write_disc
+
+RUN = """reset pc=06002e40 sp=06002000 sr=00000000
+result=ok pc=06004400 native=900 interpreted=100 clocks=5 interrupts=1
+native_share processor=master-sh2 native=900 interpreted=100 percent=90.000000 active=1
+native_share processor=slave-sh2 native=10 interpreted=990 percent=1.000000 active=1
+native_share processor=sound-m68000 native=0 interpreted=500 percent=0.000000 active=1
+native_share processor=scu-dsp native=0 interpreted=0 percent=0.000000 active=0
+native_share processor=scsp-dsp native=0 interpreted=700 percent=0.000000 active=1
+native_miss processor=slave-sh2 target=0600a620 source=0600a620 reason=no-entry first_field=78 hits=1121
+native_miss processor=slave-sh2 target=20000200 source=20000200 reason=no-entry first_field=4 hits=2
+native_miss processor=master-sh2 target=06060000 source=06004546 reason=module-mismatch first_field=77 hits=1
+native_miss processor=master-sh2 target=06002f1c source=06002f1c reason=no-entry first_field=1 hits=4
+native_miss processor=slave-sh2 target=0600f250 source=0600f250 reason=code-write first_field=627 hits=1
+"""
+
+
+class LearningTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='saturn-conversion-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.identity = saturn.read_input(write_disc(self.root, 'disc', header())).identity
+
+    def test_restarts_without_an_entry_become_declared_entries_of_their_module(self):
+        first = self.identity.header.first_read_address
+        roots = saturn_title.discovered_roots(self.identity, [first + 0x10, first + 0x10, 0x20000200, 0x06001200, 0x06002f1c, first + 1,
+                                                             0x00200400, 0x07000000])
+        # Once each; an odd address is never an entry; the cache-through mirror is the same code; the IP runs once (never a module
+        # that must compile); outside every module: nothing.
+        self.assertEqual(roots, [0x200, 0x00200400, 0x06001200, first + 0x10])
+        modules = {module['symbol']: module for module in saturn_title.modules(self.identity, roots)}
+        self.assertEqual(modules['game_first_read']['roots'], [first + 0x10])
+        self.assertEqual(modules['saturn_bios']['roots'], [0x200])
+        self.assertEqual(modules['saturn_rom_services_late']['roots'], [0x06001200])
+        self.assertEqual(modules['game_low']['roots'], [0x00200400])
+
+    def test_declared_entries_and_the_sound_program_reach_the_title(self):
+        manifest = saturn_title.manifest(self.identity, roots=[0x06004100, 0x06004000], sound_ranges=[{'address': 0x1000, 'size': 0x9000}])
+        modules = {module['symbol']: module for module in manifest['prepare']['function_modules']}
+        self.assertEqual(modules['game_first_read']['roots'], [0x06004000, 0x06004100])
+        self.assertNotIn('roots', modules['game_low'])
+        self.assertEqual(manifest['prepare']['sound_ranges'], [{'address': 0x1000, 'size': 0x9000}])
+
+    def _row(self, target, reason='module-mismatch', field=77, hits=1, processor='master-sh2'):
+        return {'processor': processor, 'target': target, 'reason': reason, 'first_field': field, 'hits': hits}
+
+    def test_code_met_other_than_the_modules_becomes_a_span_with_a_later_capture(self):
+        high = next(r for r in saturn_title.regions(self.identity) if r['symbol'] == 'game_high')
+        page = high['base'] + 0x40000
+        rows = [self._row(page + 0x4e0, hits=1723, field=77), self._row(page + 0x20, field=78), self._row(page + 0x2000 + 0x4d4, field=81),
+                self._row(page + 0x1000 + 0x10, reason='no-entry'), self._row(0x06000400), self._row(page + 0x80001, field=5)]
+        spans = saturn_title.learn_overlays(self.identity, rows)
+        # Pages one apart are joined (the empty page between them included); a no-entry restart, the services and an odd place are not
+        # spans; the capture is the earliest place, a few fields after the release run first met it.
+        self.assertEqual(spans, [{'base': page, 'size': 0x3000, 'captures': [{'entry': page + 0x4e0, 'after_field': 77 + saturn_title.CAPTURE_LAG}]}])
+        # A span that still misses next pass gains one more capture; one that does not keeps what it has.
+        again = saturn_title.learn_overlays(self.identity, [self._row(page + 0x2000 + 0x4d4, field=300)], spans)
+        self.assertEqual(again[0]['captures'][1], {'entry': page + 0x24d4, 'after_field': 300 + saturn_title.CAPTURE_LAG})
+        self.assertEqual(saturn_title.learn_overlays(self.identity, [], again), again)
+
+    def test_a_span_is_cut_out_of_its_module_and_given_its_own_and_its_captures(self):
+        high = next(r for r in saturn_title.regions(self.identity) if r['symbol'] == 'game_high')
+        page = high['base'] + 0x40000
+        spans = [{'base': page, 'size': 0x4000, 'captures': [{'entry': page + 0x4e0, 'after_field': 85}]}]
+        modules = saturn_title.modules(self.identity, [page + 0x20, high['base'] + 0x10], spans)
+        cut = [m for m in modules if m['symbol'].startswith(('game_high', 'span_'))]
+        self.assertEqual([(m['symbol'], m['source'], m['base'], m['size']) for m in cut], [
+            (f'game_high_{high["base"]:08x}', 'high_ram', high['base'], 0x40000),
+            (f'span_{page:08x}', 'high_ram', page, 0x4000),
+            (f'span_{page:08x}_at_{page + 0x4e0:08x}_f85', 'capture', page, 0x4000),
+            (f'game_high_{page + 0x4000:08x}', 'high_ram', page + 0x4000, high['base'] + high['size'] - page - 0x4000)])
+        self.assertEqual([m['offset'] for m in cut if m['source'] == 'high_ram'],
+                         [high['offset'], high['offset'] + 0x40000, high['offset'] + 0x44000])
+        self.assertEqual(cut[0]['roots'], [high['base'] + 0x10])
+        self.assertEqual(cut[1]['roots'], [page + 0x20])                    # an entry goes to every module over its place
+        self.assertEqual(cut[2]['roots'], [page + 0x20, page + 0x4e0])      # and a capture's own entry is one
+        self.assertEqual((cut[2]['entry'], cut[2]['after_field']), (page + 0x4e0, 85))
+        self.assertNotIn('roots', cut[3])
+        # Every module a span made may be left out when the run never called into it; the regions it did not touch stay whole and may not.
+        self.assertTrue(all(m['cut'] for m in cut))
+        self.assertNotIn('cut', next(m for m in modules if m['symbol'] == 'game_low'))
+
+    def test_a_span_grows_out_of_the_code_the_preparation_ran_across_its_edges(self):
+        high = next(r for r in saturn_title.regions(self.identity) if r['symbol'] == 'game_high')
+        page = high['base'] + 0x40000
+        # One executed run crosses the page's start, two joined runs its end, one stops right on it; the last one leaves the region.
+        executed = [(page - 0x4c, page + 0xac), (page + 0xf00, page + 0x1010), (page + 0x1010, page + 0x1040), (page + 0x800, page + 0x900)]
+        spans = saturn_title.learn_overlays(self.identity, [self._row(page + 0x20)], (), executed)
+        self.assertEqual((spans[0]['base'], spans[0]['size']), (page - 0x4c, 0x1040 + 0x4c))
+        end = high['base'] + high['size']
+        spans = saturn_title.learn_overlays(self.identity, [self._row(end - 0x20)], (), [(end - 0x1010, end + 0x40)])
+        self.assertEqual((spans[0]['base'], spans[0]['size']), (end - 0x1010, 0x1010))   # never past its region
+
+    def test_a_span_in_the_first_file_cuts_it_from_the_file_itself(self):
+        first = next(r for r in saturn_title.regions(self.identity) if r['symbol'] == 'game_first_read')
+        spans = saturn_title.learn_overlays(self.identity, [self._row(first['base'] + 0x250, reason='code-write', field=627,
+                                                                      processor='slave-sh2')])
+        self.assertEqual(spans[0]['base'], first['base'])
+        self.assertEqual(spans[0]['size'], min(0x1000, first['size']))   # never past the file
+        modules = [m for m in saturn_title.modules(self.identity, (), spans) if m['source'] in ('first_read', 'capture')]
+        self.assertEqual(modules[0], {'symbol': f'span_{first["base"]:08x}', 'source': 'first_read', 'offset': 0,
+                                      'size': spans[0]['size'], 'base': first['base'], 'cut': True})
+
+    def test_the_sound_program_is_read_from_the_drivers_reset_vectors(self):
+        ram = bytearray(saturn_title.SOUND_RAM_BYTES)
+        ram[0:8] = (0xA000).to_bytes(4, 'big') + (0x1000).to_bytes(4, 'big')
+        self.assertEqual(saturn_title.sound_program(bytes(ram)), [{'address': 0x1000, 'size': 0x9000}])
+        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x100)):
+            ram[0:8] = stack.to_bytes(4, 'big') + start.to_bytes(4, 'big')
+            self.assertEqual(saturn_title.sound_program(bytes(ram)), [], (hex(stack), hex(start)))
+        self.assertEqual(saturn_title.sound_program(b''), [])
+
+
+class ReportTests(unittest.TestCase):
+    def test_a_run_is_read_per_processor_and_its_restarts(self):
+        found = self._probe()
+        self.assertEqual(found['shares']['slave-sh2'], {'native': 10, 'interpreted': 990, 'active': True})
+        self.assertFalse(found['shares']['scu-dsp']['active'])
+        self.assertEqual(found['misses'], [0x06002f1c, 0x0600a620, 0x0600f250, 0x20000200])   # no overlay mismatch; each once
+
+    def test_the_report_keeps_every_processor_apart(self):
+        row = saturn_conversion.check_row('final', 1800, self._probe())
+        self.assertEqual((row['native_entries'], row['interpreted_opcodes']), (900, 100))
+        self.assertEqual((row['sub_native_entries'], row['sub_interpreted_opcodes']), (10, 990))
+        self.assertEqual((row['audio_native_opcodes'], row['audio_interpreted_opcodes']), (0, 500))
+        self.assertEqual(row['processors'], [{'role': 'device', 'name': 'SCSP DSP', 'emulated': 700}])   # an idle DSP is not listed
+        document = with_schema_v2({'tool': 'Retro-Recomp', 'version': 'test', 'created_utc': '2026-12-07T00:00:00+00:00',
+                                   'system': {'id': 'saturn', 'name': 'Sega Saturn', 'status': 'experimental'}, 'target': 'windows-x64',
+                                   'rom': {'sha256': 'ab' * 32}, 'saturn_checks': {}, 'final_checks': [row],
+                                   'native_validation': {'passed': None}, 'audio_cpu': 'm68000'})
+        cpus = {cpu['id']: cpu for cpu in read_report(document)['cpus']}
+        self.assertEqual(cpus['main']['scenarios'][0]['interpreted'], 100)
+        self.assertEqual(cpus['sub']['scenarios'][0]['interpreted'], 990)
+        self.assertEqual(cpus['audio']['scenarios'][0]['interpreted'], 500)
+        self.assertTrue(all(cpu['fallback_present'] for cpu in cpus.values()))
+        # No reference run is compared: the CPU-fidelity measure says so, never "agreement".
+        self.assertEqual(read_report(document)['validation']['cpu_fidelity']['claim'], 'not reported')
+
+    def test_a_game_that_never_leaves_its_boot_is_refused(self):
+        # PowerSlave on this engine: the master SH-2 runs native code for 1,800 frames but serves no interrupt (black screen, silence).
+        stalled = RUN.replace('interrupts=1', 'interrupts=0')
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'never left its boot'):
+            saturn_build.read_run(stalled, 0, Path('check.log'))
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'stopped in its check run'):
+            saturn_build.read_run(RUN, 3, Path('check.log'))
+
+    def test_a_capture_the_preparation_never_reached_is_named(self):
+        project = Path(tempfile.mkdtemp(prefix='saturn-capture-'))
+        self.addCleanup(shutil.rmtree, project, ignore_errors=True)
+        inputs = project / 'build' / 'native-inputs'
+        inputs.mkdir(parents=True)
+        self.assertEqual(saturn_build.captures_not_reached(project), set())
+        (inputs / 'prepare-images.log').write_text('frames=3600\nDeclared code entry 060604e0 was not reached\n', encoding='utf-8')
+        (inputs / 'prepare.log').write_text('Declared code entry 0600f250 was not reached\n', encoding='utf-8')
+        self.assertEqual(saturn_build.captures_not_reached(project), {0x060604e0, 0x0600f250})
+        self.assertEqual(saturn_build.CaptureNotReached({0x0600f250}).entries, [0x0600f250])
+
+    def _probe(self):
+        return saturn_build.read_run(RUN, 0, Path('check.log'))
+
+if __name__ == '__main__':
+    unittest.main()

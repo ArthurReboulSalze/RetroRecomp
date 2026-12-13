@@ -1535,7 +1535,12 @@
     "mp_online_block": "Blocca",
     "mp_online_block_confirm": "Bloccare {name}? Questo account non potrà più chiedere di entrare nelle tue stanze.",
     "mp_online_unnamed": "(senza nome)",
-    "mp_notice_firewall_ok": "Un ospite è entrato: il firewall lascia passare i giocatori."
+    "mp_notice_firewall_ok": "Un ospite è entrato: il firewall lascia passare i giocatori.",
+    "options_saturn": "Sega Saturn",
+    "options_saturn_note": "Profilo Sega Saturn (in sviluppo, solo per lo sviluppatore): dischi CUE/BIN, CHD o ISO con il tuo BIOS (per ora MPR-17933, Nord America), verificato tramite hash e mai fornito. Per ora non converte nulla.",
+    "saturn_bios": "BIOS Sega Saturn (file o cartella)",
+    "scan_note_saturn": "Non ancora convertito: il Sega Saturn è in sviluppo, quindi non si applica alcun livello di analisi.",
+    "saturn_bios_needed": "Questo BIOS non può ancora avviare i giochi Saturn. Usa MPR-17933, il BIOS nordamericano 1.01 (un file da 512 KiB)."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Indizi fallback",

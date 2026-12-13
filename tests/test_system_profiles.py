@@ -146,7 +146,7 @@ class ProfileDataTests(unittest.TestCase):
             roles = [cpu.role for cpu in profile.cpus]
             self.assertEqual(roles.count('main'), 1, profile.id)
             # `sub`, `sub2`, `sub3`: the further main CPUs of a machine that has several (the lead's names, 2 December 2026)
-            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}, 'yboard': {'sub', 'sub2'}, 'sys24': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000
+            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}, 'yboard': {'sub', 'sub2'}, 'sys24': {'sub'}, 'saturn': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000
             self.assertTrue(set(roles) <= {'main', 'sound'} | further, profile.id)
             self.assertTrue(all(cpu.unit in ('cycles', 'instructions') for cpu in profile.cpus), profile.id)
         self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('snes').cpus],
@@ -344,7 +344,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # A game folder (Adventure (ScummVM)) is claimed first; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

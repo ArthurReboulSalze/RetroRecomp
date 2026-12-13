@@ -1,0 +1,175 @@
+"""Sega Saturn discs as the player gives them, read in place and never changed.
+
+The containers are read by the converter's common reader (`psx_disc`: a CUE sheet with one BIN or one per track, a CHD, an ISO): this module
+adds only what is the Saturn's, the boot header (« IP ») in the first sectors of the data track and the first file the BIOS loads.
+
+A Saturn disc is recognised by what it holds, never by its extension: the user data of its first sector begins with `SEGA SEGASATURN `. A
+file without it belongs to somebody else and is left to them. A dump of 2,048-byte sectors (a plain ISO) is the Saturn's but refused, with
+the reason: the CD block gives the game raw sectors, and such a dump has also lost the disc's audio tracks.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import psx_disc
+
+DiscError = psx_disc.DiscError
+EXTENSIONS = ('.chd', '.cue', '.iso')
+HARDWARE_ID = b'SEGA SEGASATURN '
+USER = 2048
+PVD_SECTOR = 16
+MAX_ROOT_SECTORS = 32
+# The area symbols of the header, and the zone of each (the BIOS of a zone starts its discs).
+AREAS = {'J': 'Japan', 'T': 'Asia (NTSC)', 'U': 'North America', 'B': 'Brazil', 'K': 'Korea', 'A': 'Asia (PAL)', 'E': 'Europe',
+         'L': 'Latin America'}
+RAW_DUMP = ('a Sega Saturn disc dumped as 2,048-byte sectors (a plain ISO): dump it again in raw 2,352-byte sectors (CUE and BIN, '
+            'or a CHD made from them), which also keeps its audio tracks')
+
+
+def _text(field: bytes) -> str:
+    return field.decode('latin-1').replace('\0', ' ').strip()
+
+
+def _be32(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 4], 'big')
+
+
+def _le32(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 4], 'little')
+
+
+@dataclass(frozen=True)
+class SaturnHeader:
+    """The fields of the boot header a conversion needs (Sega's « IP », at the start of the data track)."""
+    maker: str
+    product: str
+    version: str
+    date: str
+    device: str
+    area: str
+    peripherals: str
+    title: str
+    ip_size: int
+    first_read_address: int
+    first_read_bytes: int          # 0: the first file's own size
+
+    @classmethod
+    def parse(cls, sector: bytes) -> 'SaturnHeader':
+        if len(sector) != USER or sector[:16] != HARDWARE_ID:
+            raise DiscError('no Sega Saturn boot header')
+        return cls(_text(sector[0x10:0x20]), _text(sector[0x20:0x2A]), _text(sector[0x2A:0x30]), _text(sector[0x30:0x38]),
+                   _text(sector[0x38:0x40]), _text(sector[0x40:0x50]), _text(sector[0x50:0x60]), _text(sector[0x60:0xD0]),
+                   _be32(sector, 0xE0), _be32(sector, 0xF0), _be32(sector, 0xF4))
+
+    @property
+    def zones(self) -> tuple[str, ...]:
+        return tuple(AREAS[symbol] for symbol in self.area if symbol in AREAS)
+
+    @property
+    def video_mode(self) -> str:
+        """PAL only for a disc of the PAL zones alone (Europe, PAL Asia); every other disc is NTSC."""
+        symbols = {symbol for symbol in self.area if symbol in AREAS}
+        return 'pal' if symbols and symbols <= {'E', 'A'} else 'ntsc'
+
+
+@dataclass(frozen=True)
+class SaturnFile:
+    name: str
+    start: int                     # first sector (from the disc's start)
+    size: int                      # bytes
+
+
+@dataclass(frozen=True)
+class DiscIdentity:
+    header: SaturnHeader
+    first_file: SaturnFile
+    geometry: dict
+    container: str
+
+    @property
+    def title(self) -> str:
+        return self.header.title
+
+    def metadata(self) -> dict:
+        tracks = self.geometry['tracks']
+        return {'product': self.header.product, 'version': self.header.version, 'area': self.header.area, 'title': self.header.title,
+                'maker': self.header.maker, 'first_read_name': self.first_file.name, 'tracks': len(tracks),
+                'audio_tracks': sum(1 for track in tracks if track[1] == 'AUDIO'), 'leadout': self.geometry['leadout']}
+
+
+def header_sector(disc: psx_disc.Disc) -> bytes:
+    """The 2,048 bytes of user data in the disc's first sector, whatever the container kept of it."""
+    if disc.tracks[0].audio:
+        raise DiscError(f'{disc.path.name}: the first track is CD audio')
+    return disc.user(disc.tracks[0].start)
+
+
+def first_file(disc: psx_disc.Disc) -> SaturnFile:
+    """The first file of the root directory by its place on the disc: the one the BIOS loads at the first-read address."""
+    base = disc.tracks[0].start
+    pvd = disc.user(base + PVD_SECTOR)
+    if pvd[0] != 1 or pvd[1:6] != b'CD001':
+        raise DiscError(f'{disc.path.name}: no ISO 9660 volume descriptor')
+    root = pvd[156:156 + 34]
+    start, size = _le32(root, 2), _le32(root, 10)
+    if not 0 < size <= MAX_ROOT_SECTORS * USER:
+        raise DiscError(f'{disc.path.name}: a root directory of {size} bytes')
+    data = b''.join(disc.user(base + start + n) for n in range(-(-size // USER)))
+    files, offset = [], 0
+    while offset < size:
+        length = data[offset]
+        if length == 0:                       # a record never crosses a sector: the rest of this one is empty
+            offset = (offset // USER + 1) * USER
+            continue
+        record = data[offset:offset + length]
+        offset += length
+        if length < 34 or len(record) < length or 33 + record[32] > length:
+            raise DiscError(f'{disc.path.name}: a damaged directory record in the root')
+        name = record[33:33 + record[32]]
+        if name in (b'\0', b'\1') or record[25] & 2:
+            continue
+        files.append(SaturnFile(name.decode('latin-1'), _le32(record, 2), _le32(record, 10)))
+    if not files:
+        raise DiscError(f'{disc.path.name}: no file in the root directory')
+    return min(files, key=lambda file: file.start)
+
+
+def refusal(disc: psx_disc.Disc) -> str | None:
+    """Why a disc that is the Saturn's cannot be converted; None when it can, or when it is not the Saturn's."""
+    try:
+        SaturnHeader.parse(header_sector(disc))
+    except DiscError:
+        return None
+    return RAW_DUMP if disc.tracks[0].mode == 'MODE1/2048' else None
+
+
+def identity(disc: psx_disc.Disc) -> DiscIdentity:
+    header = SaturnHeader.parse(header_sector(disc))
+    if disc.tracks[0].mode == 'MODE1/2048':
+        raise DiscError(f'{disc.path.name}: {RAW_DUMP}')
+    return DiscIdentity(header, first_file(disc), disc.geometry(), disc.container)
+
+
+def open_disc(path: Path) -> psx_disc.Disc:
+    path = Path(path)
+    if path.suffix.lower() not in EXTENSIONS:
+        raise DiscError(f'{path.name}: not a disc image the Saturn reader knows')
+    return psx_disc.open_disc(path)
+
+
+def describe(path: Path) -> DiscIdentity:
+    disc = open_disc(path)
+    try:
+        return identity(disc)
+    finally:
+        disc.close()
+
+
+def files_of(path: Path) -> list[Path]:
+    """The files the disc is made of: the one given and, for a CUE sheet, its images."""
+    disc = open_disc(path)
+    try:
+        return sorted({Path(path)} | {Path(source.path) for source in disc.sources})
+    finally:
+        disc.close()

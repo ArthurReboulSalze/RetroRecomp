@@ -1,0 +1,258 @@
+"""The title manifest of a Saturn disc, written from what the disc holds.
+
+The engine builds a game from a `title.json` (schema `saturn-title-1`): the disc's identity, the BIOS's hash, and the function modules its
+build compiles from the code a preparation run sees. This writes one for any disc, with no hand-found entry points: the modules cover the
+BIOS and its two service ranges, the IP, the first file the BIOS loads, high work RAM after that file and the whole of low work RAM; the
+engine's build finds every entry from the preparation run's calls, interrupts and indirect jumps. A module the run never enters (a disc's IP
+whose code only passes through) is dropped when the build reports it (step 4c).
+"""
+from __future__ import annotations
+
+from . import saturn_bios
+from .saturn_disc import DiscIdentity
+
+SCHEMA = 'saturn-title-1'
+PREPARE_FRAMES = 3600
+HIGH_RAM = 0x06000000
+HIGH_RAM_END = 0x06100000
+LOW_RAM = 0x00200000
+LOW_RAM_BYTES = 0x100000
+IP_BASE = 0x06002000
+MODULE_ALIGN = 0x2000
+# The BIOS's service code copied to work RAM at start: where it sits in the BIOS image and where it runs (MPR-17933).
+SERVICES = ({'symbol': 'saturn_rom_services', 'source': 'bios', 'offset': 0x600, 'size': 0xB00, 'base': 0x06000000},
+            {'symbol': 'saturn_rom_services_late', 'source': 'bios', 'offset': 0x1100, 'size': 0x700, 'base': 0x06001100})
+
+
+def _align(value: int) -> int:
+    return -(-value // MODULE_ALIGN) * MODULE_ALIGN
+
+
+def spans(identity: DiscIdentity) -> dict[str, tuple[int, int]]:
+    """Where each module's code runs: symbol -> (first address, end), in the order a lookup must try them (the services before the
+    work RAM they sit in)."""
+    header = identity.header
+    first_bytes = header.first_read_bytes or identity.first_file.size
+    high = min(_align(header.first_read_address + first_bytes), HIGH_RAM_END)
+    out = {'saturn_bios': (0, saturn_bios.BIOS_BYTES)}
+    out.update((item['symbol'], (item['base'], item['base'] + item['size'])) for item in SERVICES)
+    out['game_ip'] = (IP_BASE, IP_BASE + header.ip_size)
+    out['game_first_read'] = (header.first_read_address, header.first_read_address + first_bytes)
+    if high < HIGH_RAM_END:
+        out['game_high'] = (high, HIGH_RAM_END)
+    out['game_low'] = (LOW_RAM, LOW_RAM + LOW_RAM_BYTES)
+    return out
+
+
+def regions(identity: DiscIdentity) -> list[dict]:
+    """The work-RAM modules a game's own code lives in, which a learned span may cut (`modules`): the first file (from the file itself),
+    high work RAM after it and the whole of low work RAM (both from the preparation run's RAM at its end). `offset` is into the source."""
+    header = identity.header
+    first_bytes = header.first_read_bytes or identity.first_file.size
+    high = min(_align(header.first_read_address + first_bytes), HIGH_RAM_END)
+    out = [{'symbol': 'game_first_read', 'source': 'first_read', 'base': header.first_read_address, 'size': first_bytes, 'offset': 0}]
+    if high < HIGH_RAM_END:
+        out.append({'symbol': 'game_high', 'source': 'high_ram', 'base': high, 'size': HIGH_RAM_END - high, 'offset': high - HIGH_RAM})
+    out.append({'symbol': 'game_low', 'source': 'low_ram', 'base': LOW_RAM, 'size': LOW_RAM_BYTES, 'offset': 0})
+    return out
+
+
+def _piece(region: dict, first: int, end: int, symbol: str) -> dict:
+    return {'symbol': symbol, 'source': region['source'], 'offset': region['offset'] + first - region['base'], 'size': end - first,
+            'base': first, 'cut': True}
+
+
+def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
+    """The function modules. `roots`: the entries a release run of the game found missing (addresses, `discovered_roots`), each given to
+    every module that holds it. `overlays`: the spans where the game runs code other than the preparation's end image (`learn_overlays`).
+
+    A span is cut out of the module that held it, so a change there no longer refuses the rest of that module (the engine checks a
+    module's code as a whole and drops all of it on one changed word). In its place come one module of the same source (the code there at
+    the preparation's end) and one capture module per capture: the code the preparation run sees there when it first reaches the
+    capture's entry on or after its field. Several modules over one span are tried in turn; the one whose code matches binds. Each such
+    module is marked `cut`: the build leaves one out when the run never entered it by a call (its code only reached by a jump)."""
+    header = identity.header
+    spans_in = sorted((item['base'], item['base'] + item['size'], item) for item in overlays)
+    out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in SERVICES],
+           {'symbol': 'game_ip', 'source': 'ip', 'base': IP_BASE}]
+    for region in regions(identity):
+        start, stop = region['base'], region['base'] + region['size']
+        inside = [(first, end, item) for first, end, item in spans_in if start <= first and end <= stop]
+        if not inside:
+            out.append({'symbol': region['symbol'], 'source': region['source'], 'base': start,
+                        **({} if region['source'] == 'first_read' else {'offset': region['offset'], 'size': region['size']})})
+            continue
+        at = start
+        for first, end, item in inside:
+            if at < first:
+                out.append(_piece(region, at, first, f'{region["symbol"]}_{at:08x}'))
+            out.append(_piece(region, first, end, f'span_{first:08x}'))
+            for capture in item.get('captures', ()):
+                out.append({'symbol': f'span_{first:08x}_at_{capture["entry"]:08x}_f{capture["after_field"]}', 'source': 'capture',
+                            'entry': capture['entry'], 'base': first, 'size': end - first, 'after_field': capture['after_field'],
+                            'cut': True})
+            at = end
+        if at < stop:
+            out.append(_piece(region, at, stop, f'{region["symbol"]}_{at:08x}'))
+    wanted = sorted(set(roots))
+    for module in out:
+        if module['source'] == 'bios' and 'size' not in module:
+            first, end = 0, saturn_bios.BIOS_BYTES
+        elif module['source'] == 'ip':
+            first, end = IP_BASE, IP_BASE + header.ip_size
+        elif 'size' not in module:          # the whole first file
+            first, end = header.first_read_address, header.first_read_address + (header.first_read_bytes or identity.first_file.size)
+        else:
+            first, end = module['base'], module['base'] + module['size']
+        found = {address for address in wanted if first <= address < end and module['symbol'] != 'game_ip'}
+        if module['source'] == 'capture':
+            found.add(module['entry'])
+        if found:
+            module['roots'] = sorted(found)
+    return out
+
+
+# An SH-2 address seen through the cache-through mirror is the same code (0x2xxxxxxx is 0x0xxxxxxx uncached).
+CACHE_THROUGH = 0x20000000
+
+
+def discovered_roots(identity: DiscIdentity, misses) -> list[int]:
+    """Entries to declare from a release run's restarts that found no native entry (`native_miss ... reason=no-entry`), seen by either
+    SH-2; `modules` gives each to every module that holds it. A restart is where native code is re-entered with no native frame left
+    (after a return into a caller that ran interpreted, a service point, a fallback): the preparation's calls never name those, so a
+    game that never declared them by hand runs from there interpreted."""
+    out: set[int] = set()
+    table = spans(identity)
+    for address in misses:
+        address &= ~CACHE_THROUGH
+        if address & 1:
+            continue
+        symbol = next((name for name, (first, end) in table.items() if first <= address < end), None)
+        # The IP runs once at start: a few restarts there cost nothing, and a module with roots must compile (the build leaves an
+        # IP whose code only passes through out only when it has none).
+        if symbol and symbol != 'game_ip':
+            out.add(address)
+    return sorted(out)
+
+
+# What a learned span is made of: whole 4 KiB pages, neighbours one page apart joined.
+SPAN_PAGE = 0x1000
+# The preparation run keeps a slower clock than the release run (one to five fields behind on the routes measured, ledger 8): a capture
+# waits that long after the field the release run first saw the change at, so it takes the new code, not the old.
+CAPTURE_LAG = 8
+CAPTURES_PER_SPAN = 4
+CAPTURES_TOTAL = 16                     # the engine's preparation takes at most 16 images
+SPAN_REASONS = ('module-mismatch', 'code-write')
+
+
+def _runs(executed) -> list[tuple[int, int]]:
+    out: list[list[int]] = []
+    for first, end in sorted(executed):
+        if out and first <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([first, end])
+    return [(first, end) for first, end in out]
+
+
+def _widen(first: int, end: int, runs, region: tuple[int, int]) -> tuple[int, int]:
+    """A span grown until neither edge falls inside a run of code the preparation run executed: the generator follows executed code
+    straight on, and stops a build whose executed code runs past its module's end (`No function-native lowering`)."""
+    for start, stop in runs:
+        if start < first < stop:
+            first = start
+        if start < end < stop:
+            end = stop
+    return max(first, region[0]), min(end, region[1])
+
+
+def learn_overlays(identity: DiscIdentity, rows, previous=(), executed=()) -> list[dict]:
+    """The spans where a release run met code other than the module's (`module-mismatch`: an overlay loaded over the preparation's
+    image) or left native code because the game wrote into it (`code-write`), from the run's miss rows (`saturn_build.read_run`):
+    whole pages around each place, inside the game's work-RAM modules (`regions`), joined with `previous`. Each span that still
+    misses gains one capture: its earliest place, from a few fields after the run first met it (`CAPTURE_LAG`). `executed`: the
+    preparation run's executed ranges (`saturn_build.executed_ranges`), out of which each span's edges are moved (`_widen`)."""
+    limits = [(item['base'], item['base'] + item['size']) for item in regions(identity)]
+    pages: dict[tuple[int, int], list] = {}
+    for row in rows:
+        if row['reason'] not in SPAN_REASONS:
+            continue
+        address = row['target'] & ~CACHE_THROUGH
+        region = next(((first, end) for first, end in limits if first <= address < end), None)
+        if address & 1 or region is None:
+            continue
+        page = address & ~(SPAN_PAGE - 1)
+        pages.setdefault((max(page, region[0]), min(page + SPAN_PAGE, region[1])), []).append({**row, 'target': address})
+    spans_out = [{'base': item['base'], 'size': item['size'], 'captures': [dict(c) for c in item.get('captures', ())], 'rows': []}
+                 for item in previous]
+    for (first, end) in sorted(pages):
+        spans_out.append({'base': first, 'size': end - first, 'captures': [], 'rows': pages[(first, end)]})
+    runs = _runs(executed)
+    for item in spans_out:
+        region = next(((first, end) for first, end in limits if first <= item['base'] < end), None)
+        if region:
+            first, end = _widen(item['base'], item['base'] + item['size'], runs, region)
+            item['base'], item['size'] = first, end - first
+    spans_out.sort(key=lambda item: item['base'])
+    joined: list[dict] = []
+    for item in spans_out:
+        last = joined[-1] if joined else None
+        if last and item['base'] <= last['base'] + last['size'] + SPAN_PAGE and _same_region(limits, last['base'], item['base'] + item['size']):
+            last['size'] = max(last['size'], item['base'] + item['size'] - last['base'])
+            last['captures'] += [c for c in item['captures'] if c not in last['captures']]
+            last['rows'] += item['rows']
+        else:
+            joined.append(item)
+    total = sum(len(item['captures']) for item in joined)
+    for item in joined:
+        if not item['rows'] or len(item['captures']) >= CAPTURES_PER_SPAN or total >= CAPTURES_TOTAL:
+            continue
+        first = min(item['rows'], key=lambda row: (row['first_field'], -row['hits'], row['target']))
+        capture = {'entry': first['target'], 'after_field': first['first_field'] + CAPTURE_LAG}
+        if capture not in item['captures']:
+            item['captures'].append(capture)
+            total += 1
+    return [{'base': item['base'], 'size': item['size'], 'captures': item['captures']} for item in joined]
+
+
+def _same_region(limits, first: int, end: int) -> bool:
+    return any(start <= first and end <= stop for start, stop in limits)
+
+
+SOUND_RAM_BYTES = 0x80000
+
+
+def sound_program(sound_ram: bytes) -> list[dict]:
+    """The sound 68000's program span, from its reset vectors in sound RAM: from the first instruction to the initial stack, the span a
+    Saturn sound driver keeps its code in. The engine compiles it as a guarded catalog (native only where the words are those seen), so
+    data inside the span costs build time, never correctness. Empty when the vectors are not a plausible driver."""
+    if len(sound_ram) < 8:
+        return []
+    stack, start = int.from_bytes(sound_ram[0:4], 'big'), int.from_bytes(sound_ram[4:8], 'big')
+    if start & 1 or not 0x400 <= start < stack <= SOUND_RAM_BYTES or stack - start > 0x40000:
+        return []
+    return [{'address': start, 'size': stack - start}]
+
+
+def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), sound_ranges: list[dict] = ()) -> dict:
+    header, first = identity.header, identity.first_file
+    product = header.product or 'saturn'
+    return {
+        'schema': SCHEMA,
+        'id': 'saturn-' + ''.join(c if c.isalnum() else '-' for c in product.lower()).strip('-'),
+        'version': '0.0.1',
+        'name': header.title or product,
+        'profile_namespace': 'RetroRecomp',
+        'executable': 'game',
+        'region': ', '.join(header.zones) or header.area,
+        'players': 2,
+        'cover': 'assets/cover.png',
+        'bios_sha256': saturn_bios.MPR_17933,
+        'disc': {'product': header.product, 'revision': header.version, 'region': header.area, 'first_read_name': first.name,
+                 'first_read_address': header.first_read_address, 'first_read_bytes': header.first_read_bytes or first.size,
+                 'track_count': len(identity.geometry['tracks'])},
+        'sources': ['src/empty.c'],
+        'widescreen': False,
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays), 'sound_ranges': list(sound_ranges)},
+        'bios_name': 'NTSC-U MPR-17933',
+    }

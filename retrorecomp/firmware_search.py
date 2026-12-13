@@ -277,13 +277,19 @@ def _megacd(path: Path) -> list:
     return [('megacd_bios', f'{megacd_bios.REGIONS[bios.region]} Mega-CD BIOS {bios.known.version}', (0 if bios.known.checked == 'gate' else 1,), bios.sha256)]
 
 
+def _saturn(path: Path) -> list:
+    from . import saturn_bios
+    found = saturn_bios.identify(path)
+    return [('saturn_bios', found[0], (0,), found[1])] if found else []
+
+
 def _sizes(*sizes) -> Callable[[int, str], bool]:
     wanted = frozenset(sizes)
     return lambda size, suffix: size in wanted
 
 
 def _checks() -> dict:
-    from . import amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, megacd_bios, pcecd_card, psx_bios, x68000_media
+    from . import amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, megacd_bios, pcecd_card, psx_bios, saturn_bios, x68000_media
     return {
         'neogeo': Check(lambda size, suffix: suffix == '.zip', _neogeo),
         'qsound': Check(lambda size, suffix: (suffix == '.zip' and size <= cps1_qsound.MAX_ARCHIVE) or size == cps1_qsound.SIZE,
@@ -293,6 +299,7 @@ def _checks() -> dict:
         'pcecd': Check(_sizes(pcecd_card.CARD_BYTES), _pcecd),
         'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
         'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
+        'saturn': Check(_sizes(saturn_bios.BIOS_BYTES), _saturn),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),
         'x68000': Check(_sizes(x68000_media.IPL_BYTES, x68000_media.CGROM_BYTES), _x68000),
@@ -317,6 +324,7 @@ RECOGNISERS = {
     'pcecd_system_card': Recogniser(CHECKS['pcecd'], 'pcecd_card.identify: the SHA-1 table of the known System Cards'),
     'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
     'megacd_bios': Recogniser(CHECKS['megacd'], 'megacd_bios.identify: the SHA-1 table of the known BIOS files', target='folder'),
+    'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of the supported BIOS (MPR-17933)'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',

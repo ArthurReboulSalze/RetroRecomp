@@ -63,8 +63,8 @@ MULTIPLAYER_NOTE = (
 # multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is in
 # development (Arthur, 6 December 2026: work started in December, a first game runs in private tests, it is in no installation).
 # The Commodore 64 is studied (players asked for it on 3 December; its first tests run and it waits behind the machines in progress).
-COMING_MACHINES = {'Sega Saturn': 'in development', 'Commodore 64': 'studied'}
-COMING_NOTES = {'Sega Saturn': 'first tests', 'Commodore 64': 'first tests'}   # a cell that is not « not started »: no gate is passed
+COMING_MACHINES = {'Commodore 64': 'studied'}
+COMING_NOTES = {'Commodore 64': 'first tests'}   # a cell that is not « not started »: no gate is passed
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
 COMING_LEGEND = {

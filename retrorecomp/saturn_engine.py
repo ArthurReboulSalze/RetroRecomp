@@ -1,0 +1,219 @@
+"""The Sega Saturn's engine: its pinned revision, our patches on it, and its staged copy.
+
+The engine is saturnllr by mstan, cloned at the pin into `.deps` when a conversion needs it (`fetch`); none of its files is copied into
+this repository. A conversion uses a staged copy:
+
+* exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
+  reach a game;
+* with our patch series applied (`native/saturn_machine/patches`: the engine's and its SH-2 core's, each generated from the tested tree);
+* with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
+  wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
+
+A staged copy is named after everything that makes it (`identity()`), so it is made once and shared by the conversions that use it.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import os
+import shutil
+import subprocess
+import tarfile
+from pathlib import Path
+
+from .paths import ROOT
+
+# The engine's commit our patches apply to (its title checkout pins the same).
+ENGINE_COMMIT = 'cc19d945637607b67f43f7e60037c39585daa534'
+ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
+PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
+# (patch file, the folder of the staged tree it applies to)
+SERIES = (('engine.patch', ''), ('sh2-core.patch', 'external/sh2-recomp-core'))
+MARKER = '.retrorecomp-staged'
+
+# (file of the engine, ((text found exactly once, its replacement), ...))
+ADAPTATIONS = (
+    ('tools/build_title.py', (
+        # Our build folders live in the converter's data folder, which may be on the system drive.
+        ("    if args.build.drive.lower() == 'c:':\n        raise ValueError('Build output must stay off the system drive')\n", ''),
+        # The core budget bounds the jobs (core_budget.compile_jobs), not a fixed three.
+        ("    if args.jobs < 1 or args.jobs > 3:\n", "    if args.jobs < 1:\n"),
+        # The revisions come from the converter: a staged copy is not a git repository.
+        ("    p.add_argument('--shader-compiler',type=Path)\n",
+         "    p.add_argument('--shader-compiler',type=Path)\n"
+         "    p.add_argument('--rr-engine-id',default='')\n"
+         "    p.add_argument('--rr-core-id',default='')\n"
+         "    p.add_argument('--rr-configure',action='append',default=[])\n"),
+        ("              'engine':subprocess.check_output(['git','-C',str(ENGINE),'rev-parse','HEAD'],text=True).strip()}\n",
+         "              'engine':args.rr_engine_id}\n"),
+        ("             'core':subprocess.check_output(['git','-C',str(ENGINE/'external/sh2-recomp-core'),\n"
+         "                                            'rev-parse','HEAD'],text=True).strip()}\n",
+         "             'core':args.rr_core_id}\n"),
+        # Our toolchain's own configure values (the static runtime, no link timestamp), and the revisions the title records.
+        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct']\n",
+         "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
+         "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
+         "               '-DRR_SATURN_ui_COMMIT=none']\n"),
+        # No byte-code cache in the staged engine.
+        ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
+         "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
+        # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span. So is a piece
+        # a learned span cut a module into (`cut`, saturn_title.modules) that the run entered only by a jump: no observed entry (exit 2).
+        ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
+         "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
+         "                if not (module['source']=='ip' or (module.get('cut') and error.returncode==2)) or module.get('roots'):\n"
+         "                    raise\n"
+         "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
+         "            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n"),
+        # The game runs headless under our shell: software video, no launcher window (no SDL3, no recomp-ui).
+        ("    video=[]\n    if args.profile=='lle':\n", "    video=[]\n    if True:\n"),
+        # Our player shell joins only the game itself (RR_SATURN_HOST, the title's CMake file): never the preparation binary.
+        ("'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=OFF',",
+         "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
+        ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
+         "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
+        # The sound driver's spans are compiled from the captured sound RAM only when the capture runs: a new span (the conversion's second
+        # pass, saturn_title.sound_program) must run it again, or the old catalogs stay (ledger: offered back to the engine's author).
+        ("    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),",
+         "    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),"
+         "'sound_ranges':data['prepare']['sound_ranges'],"),
+        ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
+         "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
+        # A capture module may be taken from a given field on (`after_field`, engine.patch's --capture-code-image-after): the code a
+        # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
+        ("            capture_images.append((path,spec))\n",
+         "            capture_images.append((path,('--capture-code-image-after',hex(item['after_field'])+':'+spec)"
+         " if item.get('after_field') else ('--capture-code-image',spec)))\n"),
+        ("    capture_args=[value for _,spec in capture_images for value in ('--capture-code-image',spec)]\n",
+         "    capture_args=[value for _,spec in capture_images for value in spec]\n"),
+        ("                 *[value for spec in missing for value in ('--capture-code-image',spec)]],\n",
+         "                 *[value for spec in missing for value in spec]],\n"),
+    )),
+    ('cmake/SaturnTitle.cmake', (
+        ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'
+         '                        OUTPUT_VARIABLE ${component}_commit OUTPUT_STRIP_TRAILING_WHITESPACE\n'
+         '                        COMMAND_ERROR_IS_FATAL ANY)\n',
+         '        if(DEFINED RR_SATURN_${component}_COMMIT)\n'
+         '            set(${component}_commit "${RR_SATURN_${component}_COMMIT}")\n'
+         '        else()\n'
+         '            execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'
+         '                            OUTPUT_VARIABLE ${component}_commit OUTPUT_STRIP_TRAILING_WHITESPACE\n'
+         '                            COMMAND_ERROR_IS_FATAL ANY)\n'
+         '        endif()\n'),
+    )),
+)
+
+
+# The licence files of the parts compiled into a game, read from the staged engine at its pinned revision (the full terms go into the
+# game's notices; none is copied into this repository). Globs below the staged tree, in this order; a pattern that finds nothing is an
+# error, so that a moved file never drops a notice silently.
+LICENCE_FILES = ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+                 'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/*',
+                 'external/shared-cores/*/LICENSE', 'external/shared-cores/*/LICENSE-SCOPE.md', 'external/shared-cores/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee][Ss]/*',
+                 'external/musashi/readme.txt')
+
+
+def licence_texts(staged: Path) -> list[tuple[str, str]]:
+    """(title, text) of each licence file of the staged engine, for `notices.notice_text(extra=...)`."""
+    out = []
+    for pattern in LICENCE_FILES:
+        found = sorted(path for path in staged.glob(pattern) if path.is_file())
+        if not found:
+            raise EngineError(f'The staged Saturn engine has no {pattern}: its notices cannot be written.')
+        out += [(f'Sega Saturn engine: {path.relative_to(staged).as_posix()}', path.read_text(encoding='utf-8', errors='replace'))
+                for path in found]
+    return out
+
+
+class EngineError(RuntimeError):
+    """The engine cannot be staged (no checkout, a patch or an adaptation that does not apply)."""
+
+
+def checkout() -> Path:
+    """The engine's checkout: `.deps/saturnllr`, or the one RETRO_RECOMP_SATURN_ENGINE names (used as it is, never fetched)."""
+    return Path(os.environ.get('RETRO_RECOMP_SATURN_ENGINE') or ROOT / '.deps' / 'saturnllr')
+
+
+def fetch(emit=print) -> Path:
+    """The checkout at the pin, cloned or moved to it with its submodules; an override is taken as it is."""
+    path = checkout()
+    if os.environ.get('RETRO_RECOMP_SATURN_ENGINE'):
+        return path
+    from .core import follow_pin, run, serialized_setup
+
+    def get():
+        (ROOT / '.deps').mkdir(exist_ok=True)
+        log = ROOT / '.deps' / 'setup.log'
+        follow_pin(path, ENGINE_URL, ENGINE_COMMIT, log, emit)
+        run(['git', '-C', path, 'submodule', 'update', '--init', '--recursive'], log=log)
+
+    serialized_setup(get)()
+    return path
+
+
+def identity(patches: Path = PATCHES, *, commit: str = ENGINE_COMMIT, series=SERIES, adaptations=ADAPTATIONS) -> str:
+    """Everything that makes a staged copy: the commit, each patch, each adaptation."""
+    digest = hashlib.sha256(b'rr-saturn-engine-2\0' + commit.encode())
+    for name, folder in series:
+        digest.update(f'\0{name}\0{folder}\0'.encode())
+        digest.update((patches / name).read_bytes())
+    digest.update(repr(adaptations).encode())
+    return digest.hexdigest()
+
+
+def adapt(text: str, replacements, name: str) -> str:
+    for old, new in replacements:
+        found = text.count(old)
+        if found != 1:
+            raise EngineError(f'{name}: an adaptation found {found} times instead of once: {old.splitlines()[0][:80]!r}')
+        text = text.replace(old, new)
+    return text
+
+
+def _git(repo: Path, *args: str) -> bytes:
+    return subprocess.run(['git', '-c', 'core.autocrlf=false', '-C', str(repo), *args], check=True, capture_output=True,
+                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0).stdout
+
+
+def export(repo: Path, commit: str, target: Path) -> None:
+    """The tree of `commit` (and of every submodule at the commit it records) into `target`."""
+    with tarfile.open(fileobj=io.BytesIO(_git(repo, 'archive', '--format=tar', commit))) as archive:
+        archive.extractall(target, filter='data')
+    for line in _git(repo, 'ls-tree', '-r', commit).decode('utf-8').splitlines():
+        meta, path = line.split('\t', 1)
+        mode, kind, sha = meta.split()
+        if kind == 'commit':
+            export(repo / path, sha, target / path)
+
+
+def _apply(target: Path, patch: Path, folder: str, commit: str = ENGINE_COMMIT) -> None:
+    command = ['git', 'apply', '--whitespace=nowarn', *(['--directory=' + folder] if folder else []), str(patch)]
+    done = subprocess.run(command, cwd=target, capture_output=True, text=True,
+                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    if done.returncode:
+        raise EngineError(f'{patch.name} does not apply to the engine at {commit[:8]}: {done.stderr.strip()[:400]}')
+
+
+def stage(cache: Path, source: Path | None = None, patches: Path = PATCHES, *, commit: str = ENGINE_COMMIT, series=SERIES,
+          adaptations=ADAPTATIONS) -> Path:
+    """The staged engine of this identity under `cache`, made once."""
+    key = identity(patches, commit=commit, series=series, adaptations=adaptations)
+    target = cache / f'saturn-engine-{key[:16]}'
+    if (target / MARKER).is_file() and (target / MARKER).read_text(encoding='ascii').strip() == key:
+        return target
+    source = source or fetch()
+    if not (source / '.git').exists():
+        raise EngineError(f'The Sega Saturn engine checkout is not at {source} (RETRO_RECOMP_SATURN_ENGINE names another).')
+    work = cache / f'saturn-engine-{key[:16]}.partial'
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    export(source, commit, work)
+    for name, folder in series:
+        _apply(work, patches / name, folder, commit)
+    for name, replacements in adaptations:
+        path = work / name
+        path.write_text(adapt(path.read_text(encoding='utf-8'), replacements, name), encoding='utf-8', newline='\n')
+    (work / MARKER).write_text(key + '\n', encoding='ascii')
+    shutil.rmtree(target, ignore_errors=True)
+    work.rename(target)
+    return target

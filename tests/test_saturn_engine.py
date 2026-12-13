@@ -1,0 +1,178 @@
+"""The Sega Saturn's staged engine and game project, on an authored repository and authored discs.
+
+No byte of the engine is used: a tiny git repository stands in for it, with one patch and one adaptation.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from retrorecomp import saturn, saturn_build, saturn_engine
+from tests.test_saturn_disc import AUDIO_SECTORS, DATA_SECTORS, SECTOR, header, write_disc
+
+PATCH = """diff --git a/engine/a.c b/engine/a.c
+--- a/engine/a.c
++++ b/engine/a.c
+@@ -1 +1 @@
+-int a = 1;
++int a = 2;
+"""
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', '-C', str(repo), *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+class StageTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='saturn-engine-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.repo = self.root / 'engine-repo'
+        (self.repo / 'engine').mkdir(parents=True)
+        (self.repo / 'tools').mkdir()
+        _git(self.repo, 'init', '-q')
+        (self.repo / 'engine' / 'a.c').write_text('int a = 1;\n', encoding='ascii', newline='\n')
+        (self.repo / 'tools' / 'build.py').write_text('LIMIT = 3\n', encoding='ascii', newline='\n')
+        _git(self.repo, 'add', '.')
+        _git(self.repo, 'commit', '-q', '-m', 'pinned')
+        self.commit = _git(self.repo, 'rev-parse', 'HEAD')
+        # A local edit after the pin never reaches a staged copy.
+        (self.repo / 'engine' / 'a.c').write_text('int a = 99;\n', encoding='ascii', newline='\n')
+        self.patches = self.root / 'patches'
+        self.patches.mkdir()
+        (self.patches / 'engine.diff').write_text(PATCH, encoding='ascii', newline='\n')
+        self.options = dict(commit=self.commit, series=(('engine.diff', ''),),
+                            adaptations=(('tools/build.py', (('LIMIT = 3\n', 'LIMIT = 0\n'),)),))
+
+    def test_the_pinned_tree_is_staged_patched_and_adapted(self):
+        target = saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
+        self.assertEqual((target / 'engine' / 'a.c').read_text(encoding='ascii'), 'int a = 2;\n')
+        self.assertEqual((target / 'tools' / 'build.py').read_text(encoding='ascii'), 'LIMIT = 0\n')
+        self.assertFalse((target / '.git').exists())
+        key = saturn_engine.identity(self.patches, **self.options)
+        self.assertEqual((target / saturn_engine.MARKER).read_text(encoding='ascii').strip(), key)
+        self.assertEqual(target.name, f'saturn-engine-{key[:16]}')
+
+    def test_a_staged_copy_is_made_once(self):
+        first = saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
+        (first / 'engine' / 'kept.txt').write_text('still here', encoding='ascii')
+        again = saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
+        self.assertEqual(first, again)
+        self.assertTrue((again / 'engine' / 'kept.txt').exists())
+
+    def test_another_patch_is_another_staged_copy(self):
+        first = saturn_engine.identity(self.patches, **self.options)
+        (self.patches / 'engine.diff').write_text(PATCH.replace('int a = 2;', 'int a = 3;'), encoding='ascii', newline='\n')
+        self.assertNotEqual(first, saturn_engine.identity(self.patches, **self.options))
+
+    def test_a_patch_or_an_adaptation_that_does_not_apply_is_an_error(self):
+        (self.patches / 'engine.diff').write_text(PATCH.replace('-int a = 1;', '-int a = 7;'), encoding='ascii', newline='\n')
+        with self.assertRaises(saturn_engine.EngineError):
+            saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
+        (self.patches / 'engine.diff').write_text(PATCH, encoding='ascii', newline='\n')
+        broken = dict(self.options, adaptations=(('tools/build.py', (('LIMIT = 9\n', 'x'),)),))
+        with self.assertRaises(saturn_engine.EngineError):
+            saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **broken)
+
+    def test_no_checkout_is_a_clear_error(self):
+        with self.assertRaises(saturn_engine.EngineError):
+            saturn_engine.stage(self.root / 'cache', self.root / 'nowhere', self.patches, **self.options)
+
+    def test_the_real_series_and_adaptations_are_well_formed(self):
+        for name, _ in saturn_engine.SERIES:
+            self.assertTrue((saturn_engine.PATCHES / name).is_file(), name)
+        for name, replacements in saturn_engine.ADAPTATIONS:
+            olds = [old for old, _ in replacements]
+            self.assertTrue(all(olds), name)
+            self.assertEqual(len(olds), len(set(olds)), name)
+
+
+class ProjectTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='saturn-project-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def test_the_title_folder(self):
+        disc = write_disc(self.root, 'disc', header(product='MK-99999'))
+        title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'))
+        manifest = json.loads((title / 'title.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['disc']['product'], 'MK-99999')
+        self.assertIn('include("C:/engine/cmake/SaturnTitle.cmake")', (title / 'CMakeLists.txt').read_text(encoding='ascii'))
+        self.assertEqual((title / 'assets' / 'cover.png').read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
+
+    def _licensed_engine(self) -> Path:
+        engine = self.root / 'engine'
+        for name in ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+                     'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/a.txt',
+                     'external/shared-cores/x/LICENSE', 'external/shared-cores/x/LICENSE-SCOPE.md', 'external/shared-cores/x/licenses/b',
+                     'external/musashi/readme.txt'):
+            (engine / name).parent.mkdir(parents=True, exist_ok=True)
+            (engine / name).write_text(f'terms of {name}', encoding='utf-8')
+        return engine
+
+    def test_the_engine_licences_go_whole_into_the_notices_and_a_missing_one_is_an_error(self):
+        engine = self._licensed_engine()
+        host = saturn_build.stage_host(self.root / 'project', 'cd' * 32, engine, 'GAME')
+        notices = (host / 'notices.txt').read_text(encoding='utf-8')
+        for name in ('external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
+            self.assertIn(f'terms of {name}', notices)
+        config = (host / 'saturn_game_config.h').read_text(encoding='utf-8')
+        self.assertIn('#define RR_SATURN_GAME_NAME "GAME"', config)
+        self.assertIn('#define RR_SATURN_DISC_SHA "' + 'cd' * 32 + '"', config)
+        (engine / 'external/musashi/readme.txt').unlink()
+        with self.assertRaisesRegex(saturn_engine.EngineError, 'musashi'):
+            saturn_engine.licence_texts(engine)
+
+    def test_the_player_shell_is_staged_and_joins_the_game_only(self):
+        digest = 'ab' * 32
+        host = saturn_build.stage_host(self.root / 'project', digest, self._licensed_engine())
+        for name in (*saturn_build.HOST_SOURCES, 'saturn_host.h', 'hostkit/hostkit.h', 'hostkit/adapters/rrhk_saturn.c',
+                     'runtime_feedback_config.h', 'notices.txt', 'content.rc'):
+            self.assertTrue((host / name).is_file(), name)
+        self.assertIn(digest.encode(), (host / 'export-identity.bin').read_bytes())
+        before = (host / 'saturn_host.c').stat().st_mtime_ns
+        saturn_build.stage_host(self.root / 'project', digest, self.root / 'engine')
+        self.assertEqual((host / 'saturn_host.c').stat().st_mtime_ns, before, 'an unchanged file keeps its time')
+        disc = write_disc(self.root, 'disc', header())
+        title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'), host)
+        cmake = (title / 'CMakeLists.txt').read_text(encoding='utf-8')
+        # After the title (the engine's target exists then), and only on the game's own configure.
+        self.assertLess(cmake.index('saturnllr_add_title('), cmake.index('if(RR_SATURN_HOST)'))
+        for line in ('SATURNLLR_RUNNER_ENTRY=saturn_runner_main', 'SATURNLLR_EXTERNAL_HOST=1', 'SDL2::SDL2-static',
+                     '"${RR_HOST}/hostkit/adapters/rrhk_saturn.c"', '"${RR_HOST}/saturn_game.c"'):
+            self.assertIn(line, cmake)
+        # The preparation configure turns it off, the game's turns it on (saturn_engine.ADAPTATIONS).
+        build_title = dict(saturn_engine.ADAPTATIONS)['tools/build_title.py']
+        self.assertEqual(sum("'-DRR_SATURN_HOST=ON'" in new for _, new in build_title), 1)
+        self.assertEqual(sum("'-DRR_SATURN_HOST=OFF'" in new for _, new in build_title), 1)
+
+    def test_the_disc_copy_has_one_file_per_track_at_its_index_00(self):
+        disc = write_disc(self.root, 'disc', header(), 'single')
+        game = saturn.read_input(disc)
+        cue = saturn_build.write_disc(disc, self.root / 'project', game.sha256)
+        self.assertEqual((cue.parent / 'track01.bin').stat().st_size, DATA_SECTORS * SECTOR)
+        self.assertEqual((cue.parent / 'track02.bin').stat().st_size, AUDIO_SECTORS * SECTOR)
+        text = cue.read_text(encoding='ascii')
+        self.assertEqual(text.count('FILE '), 2)
+        self.assertIn('TRACK 02 AUDIO', text)
+        self.assertEqual(saturn.read_input(cue).identity.header, game.identity.header)
+        before = (cue.parent / 'track01.bin').stat().st_mtime_ns
+        saturn_build.write_disc(disc, self.root / 'project', game.sha256)
+        self.assertEqual((cue.parent / 'track01.bin').stat().st_mtime_ns, before, 'the same disc is not copied twice')
+
+    def test_the_frozen_converter_refuses_the_build_with_its_reason(self):
+        disc = write_disc(self.root, 'disc', header())
+        game = saturn.read_input(disc)
+        with mock.patch.object(saturn_build.sys, 'frozen', True, create=True):
+            with self.assertRaisesRegex(Exception, 'Python'):
+                saturn_build.build(self.root / 'project', game.identity, disc, game.sha256, self.root / 'bios.bin')
+
+
+if __name__ == '__main__':
+    unittest.main()
