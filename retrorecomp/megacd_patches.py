@@ -29,6 +29,7 @@ MADDOG = 'Mad Dog McCree: waits for a place in the line on the H counter, which 
 GUN = 'the light guns of port 2 (native/gun16.c): nothing in a game without one'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
 DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
+FIFTH = 'the six-button pad gave its extra buttons and terminator past the fourth pulse: a game took that for no controller'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
@@ -226,6 +227,12 @@ PATCHES = (
     # A data word sent under a read or undefined command changes no memory (ares and MAME drop it); the address still steps, as in ares.
     (VDP, '        default:              vram_write_word(v, v->address, value); break;\n', '        default:              break;\n', 1, DROPPED),
     (VDP, '        default:               vram_write_word(v, v->address, value); break;\n', '        default:               break;\n', 1, DROPPED),
+
+    # The six-button pad's fifth pulse and later: ordinary, as on the Mega Drive (retrorecomp/megadrive_multitap.py). The counter restarts each frame here.
+    (BUS, '            if (c >= 3)                        /* ?1CB MXYZ (extras)           */',
+     '            if (c == 3)                        /* ?1CB MXYZ (extras)           */', 1, FIFTH),
+    (BUS, '        if (c >= 4)                            /* ?0SA1111 (terminator)        */',
+     '        if (c == 4)                            /* ?0SA1111 (terminator)        */', 1, FIFTH),
 
     # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
     *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),
