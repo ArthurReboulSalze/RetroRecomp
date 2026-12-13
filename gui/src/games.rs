@@ -31,6 +31,8 @@ pub struct Game {
     pub hints: u64,
     pub status: String,
     pub favorite: bool,
+    /// It reads a light gun (the front-end's « Shoot » shelf).
+    pub gun: bool,
     pub reportless: bool,
     pub rebuilt: bool,
     pub target: String,
@@ -52,7 +54,7 @@ impl Game {
         Game {
             key: text("key"), executable: text("executable"), system: text("system"), identity: text("identity"), title: text("title"),
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
-            status: text("status"), favorite: value.get("favorite").bool(), reportless: value.get("reportless").bool(),
+            status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
         }
     }

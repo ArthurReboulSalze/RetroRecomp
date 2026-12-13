@@ -7,7 +7,7 @@ use crate::app::Ui;
 use crate::gfx::{Image, Rect};
 use crate::i18n::Arg;
 use crate::json::Json;
-use crate::looks::{compact_number, draw_badges, draw_name, draw_pin, ink_on, paint_band, portrait, title_in, Face, Looks, PIN_SIZE};
+use crate::looks::{compact_number, draw_badges, draw_name, draw_pin, ink_on, paint_band, portrait, shift_of, title_in, Face, Hold, Looks, PIN_SIZE};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use crate::view::Target;
@@ -35,7 +35,8 @@ pub struct Player {
     pub chosen: bool,
     pub looks: Looks,
     pub picture: Option<Image>,
-    pub frame: Option<(Image, f64)>,
+    pub frame: Option<(Image, Hold)>,
+    pub shift: [f64; 2],
     /// The portrait at its drawn size, made once: (diameter, picture).
     pub drawn: Option<(i32, Image)>,
     /// A reading of the account runs; a forced one asked for meanwhile follows it.
@@ -69,7 +70,8 @@ impl Player {
         self.looks = Looks::from_json(view.get("looks"));
         self.picture = read(view.get("portrait"));
         let frame = view.get("frame");
-        self.frame = read(frame.get("picture")).map(|image| (image, frame.get("hole").num()));
+        self.frame = read(frame.get("picture")).map(|image| (image, Hold::from_json(frame)));
+        self.shift = shift_of(view);
         self.drawn = None;
     }
 
@@ -155,7 +157,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     corner.sign = Rect::new(right - button_w, top + button_h + s.px(4.0), button_w, button_h);
     // a shop frame is wider than the portrait: its ring takes room on both sides
     let size = s.px(PORTRAIT);
-    let ring = player.frame.as_ref().and_then(|(_, hole)| crate::looks::frame_side(*hole, size)).map_or(0, |side| (side - size) / 2);
+    let ring = player.frame.as_ref().and_then(|(_, hold)| crate::looks::frame_side(hold.hole, size)).map_or(0, |side| (side - size) / 2);
     let account = corner.board.x - s.px(12.0) - ring;
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
     let text_right = corner.portrait.x - s.px(12.0) - ring;
@@ -304,10 +306,10 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     if player.drawn.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
         let initial = player.signed.then(|| player.name.chars().next()).flatten();
         let face = match &player.picture {
-            Some(picture) if player.signed => Face::Picture(picture),
+            Some(picture) if player.signed => Face::Picture(picture, player.shift),
             _ => Face::Initial(initial.or(if player.signed { Some('?') } else { None })),
         };
-        let frame = player.frame.as_ref().filter(|_| player.signed).map(|(image, hole)| (image, *hole));
+        let frame = player.frame.as_ref().filter(|_| player.signed).map(|(image, hold)| (image, *hold));
         let image = portrait(face, size, p.pal.gold, frame, &p.pal, p.text);
         player.drawn = Some((size, image));
     }

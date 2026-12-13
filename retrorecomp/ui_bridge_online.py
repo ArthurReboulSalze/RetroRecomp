@@ -16,6 +16,7 @@ from pathlib import Path
 from . import online
 from .gui_common import BUSY_SEND_RETRY, CLOSING_SEND, SEND_EVERY, SENDING_AVAILABLE
 from .ui_bridge_games import thumbnail
+from .board_data import frame_fit, portrait_shift
 
 # The site's pages the window may open (open_url 'site:<page>'): the window never sends an address of its own.
 SITE_PAGES = ('/account', '/account#shop', '/account#items', '/privacy')
@@ -47,7 +48,7 @@ def shop_looks(catalog, profile) -> dict:
     frame = data('frame')
     return {'name_style': data('name_style'), 'pin': data('pin'), 'header_theme': data('header_theme'),
             'hover': data('hover'), 'badges': badges, 'top': online.top_badges(profile),
-            'frame': {'id': found['frame'].get('id'), 'hole': frame.get('hole')} if frame and frame.get('image') else None}
+            'frame': {'id': found['frame'].get('id'), **frame_fit(frame)} if frame and frame.get('image') else None}
 
 
 def title_names(title) -> dict:
@@ -123,7 +124,11 @@ class OnlineServices:
             title=title_names(profile.get('title')), rank=you.get('rank'), total=you.get('total', 0) or 0,
             pending=you.get('pending', 0) or 0, demo=bool(board.get('demo')), error=data.get('error'),
             coins=coin_balance(profile), chosen=online.pseudonym_chosen(profile), portrait=picture(data.get('avatar')),
-            frame={'picture': frame_png, 'hole': frame['hole']} if frame and frame_png else None, looks=looks)
+            frame={'picture': frame_png, **{key: frame[key] for key in ('hole', 'fit') if key in frame}}
+            if frame and frame_png else None, looks=looks)
+        shift = portrait_shift(data.get('shop') or {}, (profile.get('avatar') or {}).get('url'))
+        if shift:
+            view['shift'] = shift
         return view
 
     def op_account(self, start=False):
@@ -509,8 +514,12 @@ class OnlineServices:
             entries.append({'rank': entry.get('rank'), 'name': entry.get('pseudonym') or '', 'total': entry.get('total', 0) or 0,
                             'games': entry.get('games', 0) or 0, 'shared': entry.get('numbers', True) is not False,
                             'counts': counts, 'title': title_names(entry.get('title')), 'looks': looks,
-                            'portrait': portrait_path(entry), 'frame': {'key': FRAME_KEY + frame['id'], 'hole': frame['hole']}
+                            'portrait': portrait_path(entry),
+                            'frame': {'key': FRAME_KEY + frame['id'], **{key: frame[key] for key in ('hole', 'fit') if key in frame}}
                             if frame and frame.get('id') else None})
+            shift = portrait_shift(shop, portrait_path(entry))
+            if shift:
+                entries[-1]['shift'] = shift
         you = (answer or {}).get('you') or {}
         return {'kind': 'kept' if kind == 'kept' else 'board', 'error': error, 'entries': entries,
                 'date': board_date(when) if when else None,

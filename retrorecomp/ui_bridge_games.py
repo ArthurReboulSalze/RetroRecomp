@@ -69,12 +69,14 @@ def request_key(key) -> str:
     return f'{key[0]}/{key[1]}'
 
 
-def game_record(game, shared=frozenset()) -> dict:
+def game_record(game, shared=frozenset(), guns=frozenset()) -> dict:
     """What the window knows of a compiled game: the fields it shows, filters and sorts on."""
     record = {'key': game.key, 'executable': game.executable, 'system': game.system, 'identity': game.identity,
               'title': game.title, 'level': game.level, 'version': game.version, 'compatible': game.compatible,
               'hints': game.hints, 'status': game.status, 'favorite': game.favorite, 'reportless': game.reportless,
               'rebuilt': game.rebuilt, 'target': game.target, 'modified': game.modified}
+    if game.key in guns:
+        record['gun'] = True
     if game.system in shared:
         record['base_key'] = base_key(game)
     return record
@@ -110,7 +112,9 @@ class GamesServices(CoverApplier):
         return [game for game in (self.compiled_inventory.games.get(key) for key in keys) if game is not None]
 
     def games_records(self):
-        return [game_record(game, STABLE_SHARED) for game in self.compiled_inventory.snapshot()]
+        games = self.compiled_inventory.snapshot()
+        guns = self.compiled_inventory.gun_games(games)
+        return [game_record(game, STABLE_SHARED, guns) for game in games]
 
     def op_games(self):
         """The collection as it is now, and what the status line says of the last scan."""
@@ -120,8 +124,8 @@ class GamesServices(CoverApplier):
                 'rebuilt': len(self.rebuilt_games)}
 
     def games_work(self, callback):
-        """A scan or a rescan in a worker: one at a time, and never while a line or an update runs."""
-        if self.games_running or self.line is not None:
+        """A scan or a rescan in a worker, one at a time; a line may run meanwhile (Arthur, 13 Dec 2026)."""
+        if self.games_running:
             return False
         self.games_running = True
 
@@ -149,7 +153,8 @@ class GamesServices(CoverApplier):
 
         def work():
             found, rebuilt = [], []
-            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt,
+            # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
+            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
                  progress=lambda count: self.channel.event('games_progress', count=count))
             self.unidentified, self.rebuilt_games = found, rebuilt
         return {'started': self.games_work(work)}

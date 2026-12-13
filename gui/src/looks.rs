@@ -472,9 +472,39 @@ pub fn frame_side(hole: f64, portrait: i32) -> Option<i32> {
     Some(side.max(portrait))
 }
 
+/// How a shop frame holds the portrait: by its hole (the portrait drawn on it), or, when the site serves a `fit`, a circle
+/// of its own diameter and centre (fractions of the frame's side) with the frame drawn on top.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hold {
+    pub hole: f64,
+    pub fit: Option<[f64; 3]>,
+}
+
+impl Hold {
+    pub fn from_json(frame: &Json) -> Hold {
+        let fit = frame.get("fit").arr();
+        Hold { hole: frame.get("hole").num(), fit: (fit.len() == 3).then(|| [fit[0].num(), fit[1].num(), fit[2].num()]) }
+    }
+
+    /// The portrait's circle in a frame `side` px wide: its diameter and its top left corner. None without a `fit`.
+    pub fn circle(self, side: i32) -> Option<(i32, i32, i32)> {
+        let [size, x, y] = self.fit?;
+        let side = side as f64;
+        let d = (size * side).round().max(8.0);
+        Some((d as i32, (side / 2.0 + x * side - d / 2.0).round() as i32, (side / 2.0 + y * side - d / 2.0).round() as i32))
+    }
+}
+
+/// The `shift` of a shop portrait (which point of the picture sits in the circle's middle); [0, 0] for every other.
+pub fn shift_of(value: &Json) -> [f64; 2] {
+    let shift = value.get("shift").arr();
+    if shift.len() == 2 { [shift[0].num().clamp(-0.1, 0.1), shift[1].num().clamp(-0.1, 0.1)] } else { [0.0; 2] }
+}
+
 /// What a round portrait shows: a picture of the site, else a quiet fallback.
 pub enum Face<'a> {
-    Picture(&'a Image),
+    /// The picture, and its shift: it is zoomed just enough that no gap shows.
+    Picture(&'a Image, [f64; 2]),
     /// The header's disc with the player's initial in gold; '?' in pixel art when nobody is signed in.
     Initial(Option<char>),
     /// The podium's head and shoulders, tinted by the medal.
@@ -482,17 +512,24 @@ pub enum Face<'a> {
 }
 
 /// A round portrait `diameter` px wide as a picture: `face` clipped to a circle, with the ring in `ring` (no frame), or
-/// inside a shop `frame` (picture, hole) drawn larger around it, as on the site. Returns the picture (its side is the
+/// inside a shop `frame` (picture, hold) drawn larger around it, as on the site. Returns the picture (its side is the
 /// frame's when framed).
-pub fn portrait(face: Face, diameter: i32, ring: Rgb, frame: Option<(&Image, f64)>, pal: &Palette, text: &mut Text) -> Image {
-    let d = diameter.max(8);
+pub fn portrait(face: Face, diameter: i32, ring: Rgb, frame: Option<(&Image, Hold)>, pal: &Palette, text: &mut Text) -> Image {
+    let frame = frame.filter(|(image, hold)| image.width > 0 && frame_side(hold.hole, diameter.max(8)).is_some());
+    // the frame's side follows the portrait asked for; a fit then sets the circle's own diameter in it
+    let side = frame.and_then(|(_, hold)| frame_side(hold.hole, diameter.max(8)));
+    let circle = frame.zip(side).and_then(|((_, hold), side)| hold.circle(side));
+    let d = circle.map_or(diameter.max(8), |(d, _, _)| d);
     let mut pixels = vec![0u32; (d * d) as usize];
     {
         let mut c = Canvas::new(&mut pixels, d, d);
         match face {
-            Face::Picture(image) => {
-                let scaled = crate::png::resize(image, d as usize, d as usize);
-                c.image(&opaque(&scaled), 0, 0);
+            Face::Picture(image, [x, y]) => {
+                let zoom = 1.0 / (1.0 - 2.0 * x.abs().max(y.abs()).min(0.1));
+                let wide = (d as f64 * zoom).round().max(d as f64);
+                let scaled = crate::png::resize(image, wide as usize, wide as usize);
+                let at = |shift: f64| (d as f64 / 2.0 - (0.5 + shift) * wide).round() as i32;
+                c.image(&opaque(&scaled), at(x), at(y));
             }
             Face::Initial(initial) => {
                 c.fill(Rect::new(0, 0, d, d), pal.button);
@@ -542,7 +579,7 @@ pub fn portrait(face: Face, diameter: i32, ring: Rgb, frame: Option<(&Image, f64
         let cover = (radius - distance + 0.5).clamp(0.0, 1.0);
         premultiply(pixel & 0xffffff, (cover * 255.0).round() as u32)
     }).collect();
-    let Some((frame_image, hole)) = frame else {
+    let Some((frame_image, _)) = frame else {
         let width = (d as f32 / 22.0).round().max(2.0);
         for (index, pixel) in round.iter_mut().enumerate() {
             let (x, y) = ((index as i32 % d) as f32 + 0.5, (index as i32 / d) as f32 + 0.5);
@@ -554,10 +591,27 @@ pub fn portrait(face: Face, diameter: i32, ring: Rgb, frame: Option<(&Image, f64
         }
         return Image { width: d as usize, height: d as usize, pixels: round };
     };
-    let Some(side) = frame_side(hole, d).filter(|_| frame_image.width > 0) else {
+    let Some(side) = side else {
         return Image { width: d as usize, height: d as usize, pixels: round };
     };
     let mut framed = crate::png::resize(frame_image, side as usize, side as usize);
+    if let Some((_, left, top)) = circle {
+        // the fitted circle, then the frame over it
+        let mut under = vec![0u32; (side * side) as usize];
+        for y in 0..d {
+            for x in 0..d {
+                let (px, py) = (left + x, top + y);
+                if (0..side).contains(&px) && (0..side).contains(&py) {
+                    under[(py * side + px) as usize] = round[(y * d + x) as usize];
+                }
+            }
+        }
+        for (below, pixel) in under.iter_mut().zip(&framed.pixels) {
+            *below = over(*below, *pixel);
+        }
+        framed.pixels = under;
+        return framed;
+    }
     let offset = (side - d) / 2;
     for y in 0..d {
         for x in 0..d {
@@ -645,6 +699,30 @@ mod tests {
     use crate::json::Json as J;
 
     #[test]
+    fn a_fitted_frame_is_drawn_over_its_circle_and_a_shifted_picture_leaves_no_gap() {
+        let pal = Palette::named("");
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        // a frame transparent but for one opaque green corner block
+        let mut frame = Image { width: 80, height: 80, pixels: vec![0; 80 * 80] };
+        for y in 0..80 {
+            for x in 40..80 {
+                frame.pixels[y * 80 + x] = 0xff00_ff00;
+            }
+        }
+        let red = Image { width: 10, height: 10, pixels: vec![0xffff_0000; 100] };
+        let fit = Hold { hole: 0.7, fit: Some([0.5, 0.0, 0.0]) };
+        let side = frame_side(0.7, 44).unwrap();
+        assert_eq!(fit.circle(side), Some((30, 15, 15)));
+        let drawn = portrait(Face::Picture(&red, [0.1, -0.1]), 44, pal.gold, Some((&frame, fit)), &pal, &mut text);
+        assert_eq!(drawn.width as i32, side);
+        let at = |x: i32, y: i32| drawn.pixels[(y * side + x) as usize];
+        assert_eq!(at(side / 2 - 4, side / 2), 0xffff_0000, "the picture shows left of the frame's block, without a gap");
+        assert_eq!(at(16, side / 2), 0xffff_0000);
+        assert_eq!(at(side / 2 + 4, side / 2), 0xff00_ff00, "the frame lies over the portrait");
+        assert_eq!(at(1, 1), 0);
+    }
+
+    #[test]
     fn a_rank_mark_is_a_disc_with_its_digit_knocked_out() {
         let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
         for height in [14, 20, 28] {
@@ -716,12 +794,12 @@ mod tests {
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         let mut text = Text::load(&assets, false).unwrap();
         let picture = Image { width: 4, height: 4, pixels: vec![0xff11_2233; 16] };
-        let round = portrait(Face::Picture(&picture), 44, pal.gold, None, &pal, &mut text);
+        let round = portrait(Face::Picture(&picture, [0.0; 2]), 44, pal.gold, None, &pal, &mut text);
         assert_eq!((round.width, round.height), (44, 44));
         assert_eq!(round.pixels[0] >> 24, 0, "the corner is outside the circle");
         assert_eq!(round.pixels[22 * 44 + 22], 0xff11_2233, "the middle is the picture");
         let frame = Image { width: 10, height: 10, pixels: vec![0xff00_ff00; 100] };
-        let framed = portrait(Face::Initial(Some('a')), 44, pal.gold, Some((&frame, 0.7)), &pal, &mut text);
+        let framed = portrait(Face::Initial(Some('a')), 44, pal.gold, Some((&frame, Hold { hole: 0.7, fit: None })), &pal, &mut text);
         assert_eq!(framed.width, 60);
         assert_eq!(framed.pixels[0], 0xff00_ff00, "the frame shows around the portrait");
         let spin = effect_picture(Effect::Spin, 44, 0.25, 1.0);

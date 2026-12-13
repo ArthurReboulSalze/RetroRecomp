@@ -90,7 +90,8 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false)];
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("log-folded", 1120, 940, 1.0, false)];
     if language != "en" {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "board"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
@@ -106,6 +107,8 @@ fn preview() {
             ui.queue.rows.clear();
             ui.converting = false;
         }
+        ui.log.selection = (name == "log-selected").then_some(((ui.log.dropped + 33, 12), (ui.log.dropped + 36, 30)));
+        ui.log_hidden = name == "log-folded";
         ui.overlay = None;
         ui.covers = None;
         ui.board = None;
@@ -240,6 +243,14 @@ fn preview() {
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        // the credits' own frames: their card over the kept window
+        if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
+            let started = Instant::now();
+            for _ in 0..10 {
+                credits.paint(&mut paint, (width, height), &ui.strings, &ui.version);
+            }
+            eprintln!("{name}: {:.1} ms a frame of the card alone", started.elapsed().as_secs_f64() * 100.0);
+        }
         let mut file = std::fs::File::create(folder.join(format!("{name}-{language}.ppm"))).unwrap();
         write!(file, "P6\n{width} {height}\n255\n").unwrap();
         let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();
@@ -261,7 +272,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());
@@ -296,7 +307,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, "Favourites", "Search");
+    wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
     wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));

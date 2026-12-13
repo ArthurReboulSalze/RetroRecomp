@@ -14,6 +14,9 @@ use std::time::Instant;
 
 pub const FAVORITES: &str = "favorites";
 pub const SEARCH: &str = "search";
+/// Every console's games, and the games played with a light gun: shelves over every console, after the favourites.
+pub const ALL: &str = "all";
+pub const SHOOT: &str = "shoot";
 pub const ORDERS: [&str; 3] = ["last_played", "title", "converted"];
 pub const DEFAULT_ASPECT: f32 = 0.72;
 const ASPECT_RANGE: (f32, f32) = (0.62, 1.45);
@@ -543,6 +546,8 @@ pub struct FrontEnd {
     pub see_after_layout: bool,
     /// Games given to the box-art window: their covers are read again once it closes.
     pub cover_watch: Vec<String>,
+    /// The shelf shown was chosen with the memory and the collection both read: until then the memory's shelf is wanted.
+    pub placed: bool,
     /// The view the covers were last asked for (shelf, first tile shown, games): asked again when it changes.
     pub asked_view: Option<(String, usize, usize)>,
     pub focused_window: bool,
@@ -558,15 +563,23 @@ impl FrontEnd {
         self.shelves.get(self.shelf).map_or("", |shelf| shelf.id.as_str())
     }
 
-    /// The strip index of a shelf id; the first console when it is not there (the favourites with no console).
+    /// The strip index of a shelf id; the favourites when it is not there.
     pub fn index_of(&self, id: &str) -> usize {
         self.shelves.iter().position(|shelf| shelf.id == id)
-            .or_else(|| self.shelves.iter().position(|shelf| shelf.id != FAVORITES && shelf.id != SEARCH)).unwrap_or(0)
+            .or_else(|| self.shelves.iter().position(|shelf| shelf.id == FAVORITES)).unwrap_or(0)
     }
 
-    /// The strip's entries: the search (while open) and the favourites over every console, then the consoles with games,
-    /// in the order of their names (missing games left out, as front_end.shelves).
-    pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, favourites: &str, searching: &str) {
+    /// The shelf the front-end opens on: the one left last time; the favourites the first time, and after « All machines »
+    /// (too many games to open on: Arthur, 13 Dec 2026).
+    pub fn opening(last: &str) -> String {
+        if last.is_empty() || last == ALL { FAVORITES.into() } else { last.into() }
+    }
+
+    /// The strip's entries: the search (while open), the favourites, every machine's games and the light-gun games over every
+    /// console, then the consoles with games, in the order of their names (missing games left out, as front_end.shelves).
+    /// `words`: the names of the favourites, the search, « All machines » and « Shoot ».
+    pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, words: [&str; 4]) {
+        let [favourites, searching, all, shoot] = words;
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
             let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && game.status != "missing")
@@ -583,6 +596,13 @@ impl FrontEnd {
         }
         let favourite_games = shown.iter().copied().filter(|&index| list[index].favorite).collect();
         shelves.push(Shelf { id: FAVORITES.into(), name: favourites.into(), games: favourite_games });
+        if !shown.is_empty() {
+            let guns: Vec<usize> = shown.iter().copied().filter(|&index| list[index].gun).collect();
+            shelves.push(Shelf { id: ALL.into(), name: all.into(), games: shown });
+            if !guns.is_empty() {
+                shelves.push(Shelf { id: SHOOT.into(), name: shoot.into(), games: guns });
+            }
+        }
         shelves.extend(consoles);
         self.shelves = shelves;
     }
@@ -653,6 +673,8 @@ impl FrontEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const WORDS: [&str; 4] = ["Favourites", "Search", "All machines", "Shoot"];
 
     fn game(title: &str, system: &str, favorite: bool) -> Game {
         Game { key: format!("/{system}/{title}"), title: title.into(), system: system.into(), favorite, identity: "0".repeat(64),
@@ -737,17 +759,27 @@ mod tests {
         let list = vec![game("Zelda", "nes", true), game("Alex Kidd", "sms", false), game("Metroid", "nes", false)];
         let mut wall = FrontEnd::default();
         let names = HashMap::from([("nes".to_string(), "NES".to_string()), ("sms".to_string(), "Master System".to_string())]);
-        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, "Favourites", "Search");
-        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [FAVORITES, "nes", "sms"]);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
+        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [FAVORITES, ALL, "nes", "sms"]);
         assert_eq!(wall.shelves[0].games, vec![0]);
+        assert_eq!(wall.shelves[1].games.len(), 3);
+        let mut gunned = list.clone();
+        gunned[1].gun = true;
+        wall.build_shelves(&gunned, &["nes".into(), "sms".into()], &names, WORDS);
+        assert_eq!(wall.shelves[2].id, SHOOT);
+        assert_eq!(wall.shelves[2].games, vec![1]);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
         wall.memory.order = "title".into();
-        assert_eq!(wall.sorted(&wall.shelves[1].games, &list), vec![2, 0]);
+        assert_eq!(wall.sorted(&wall.shelves[2].games, &list), vec![2, 0]);
         wall.search_open = true;
         wall.query = "kid".into();
-        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, "Favourites", "Search");
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
         assert_eq!(wall.shelves[0].id, SEARCH);
         assert_eq!(wall.shelves[0].games, vec![1]);
-        assert_eq!(wall.index_of("gone"), 2);
+        assert_eq!(wall.index_of("gone"), 1, "a shelf that is gone: the favourites");
+        assert_eq!(FrontEnd::opening(""), FAVORITES);
+        assert_eq!(FrontEnd::opening(ALL), FAVORITES);
+        assert_eq!(FrontEnd::opening("nes"), "nes");
     }
 
     #[test]
