@@ -395,38 +395,55 @@ static void settled(uint8_t *snapshot)
     for (unsigned i = 0; i < 2; ++i) sh2c_settle(&copy.cpu[i]);
     memcpy(snapshot, &copy, sizeof copy);
 }
-/* Eight frames, then the same eight from the snapshot: each frame's digest, picture and sound, and the whole snapshot taken after them, byte for byte. */
+enum { TURN = 8 };                                                          /* frames */
+static bool turn(uint64_t seen[3][TURN], uint16_t p1, uint16_t p2)
+{
+    for (unsigned i = 0; i < TURN; ++i) {
+        if (!rr16_frame(p1, p2)) return false;
+        seen[0][i] = rr_s32x_digest();
+        seen[1][i] = hash(1469, rr16_pixels(), 320 * 224 * 4);
+        seen[2][i] = rr16_audio_frame_fingerprint();
+    }
+    return true;
+}
+static bool alike(uint64_t seen[2][3][TURN], const char *when)
+{
+    static const char *const what[3] = {"digest", "picture", "sound"};
+    for (unsigned k = 0; k < 3; ++k) for (unsigned i = 0; i < TURN; ++i) if (seen[0][k][i] != seen[1][k][i]) {
+        fprintf(stderr, "rollback: another %s, frame %u %s\n", what[k], i + 1, when);
+        return false;
+    }
+    return true;
+}
+/* Eight frames, then the same eight from the snapshot: each frame's digest, picture and sound, and the whole snapshot taken after them, byte for byte. A paused processor's stack has slots that no
+   code reads: the compiler leaves in them what a register held, a count of the process among others, which goes on through a replay. Bytes that differ there only are let pass when
+   the two snapshots, loaded in turn, go on alike for eight frames more. */
 bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
 {
-    enum { FRAMES = 8, POINTS = 320 * 224 * 4 };
     const size_t bound = rr_s32x_snap_bound(), own = rr_s32x_state_size();
     uint8_t *const block = malloc(3 * bound);                               /* before, after the first turn, after the second */
-    uint64_t seen[2][3][FRAMES];
+    uint64_t seen[2][3][TURN];
     size_t size[3] = {block ? rr_s32x_snap_save(block, bound) : 0};
     static bool looked;
     const uint64_t before = rr_s32x_digest();
     bool good = size[0] != 0;
-    for (unsigned turn = 0; turn < 2 && good; ++turn) {
-        for (unsigned i = 0; i < FRAMES && good; ++i) {
-            good = rr16_frame(p1, p2);
-            seen[turn][0][i] = rr_s32x_digest();
-            seen[turn][1][i] = hash(1469, rr16_pixels(), POINTS);
-            seen[turn][2][i] = rr16_audio_frame_fingerprint();
-        }
-        size[1 + turn] = good ? rr_s32x_snap_save(block + (1 + turn) * bound, bound) : 0;
-        good = good && size[1 + turn] && load_over_changes(block, size[0], before);
-        if (size[1 + turn]) settled(block + (1 + turn) * bound);
+    for (unsigned i = 1; i < 3 && good; ++i) {
+        good = turn(seen[i - 1], p1, p2);
+        size[i] = good ? rr_s32x_snap_save(block + i * bound, bound) : 0;
+        good = good && size[i] && load_over_changes(block, size[0], before);
+        if (size[i]) settled(block + i * bound);
     }
     if (!good) fprintf(stderr, "rollback: no frame or no snapshot (%zu, %zu, %zu bytes of %zu)\n", size[0], size[1], size[2], bound);
-    static const char *const what[3] = {"digest", "picture", "sound"};
-    for (unsigned k = 0; good && k < 3; ++k) for (unsigned i = 0; i < FRAMES; ++i) if (seen[0][k][i] != seen[1][k][i]) {
-        fprintf(stderr, "rollback: another %s, frame %u of the replay\n", what[k], i + 1);
-        good = false;
-        break;
-    }
+    good = good && alike(seen, "of the replay");
+    bool unread = false;
     for (size_t i = 0; good && (i < size[1] || size[1] != size[2]); ++i) if (size[1] != size[2] || block[bound + i] != block[2 * bound + i]) {
+        if (size[1] == size[2] && i >= own && rr_s32x_in_a_stack(block + bound + own, i - own)) { unread = true; continue; }
         fprintf(stderr, "rollback: another snapshot, byte %zu of %s (%zu and %zu bytes)\n", i < own ? i : i - own, i < own ? "the board" : "the Mega Drive half", size[1], size[2]);
         good = false;
+    }
+    if (good && unread) {
+        for (unsigned i = 1; i < 3 && good; ++i) good = rr_s32x_snap_load(block + i * bound, size[i]) && turn(seen[i - 1], p1, p2);
+        good = good && alike(seen, "after two snapshots whose stacks differ") && load_over_changes(block, size[0], before);
     }
     free(block);
     good = good && (looked || digest_sees());

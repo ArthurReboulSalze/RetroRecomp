@@ -81,6 +81,8 @@ def glue(text: str) -> str:
     ):
         text = replace_once(text, old, new)
     text = replace_counted(text, '    watchdog_check(byte_addr, 0, 0);\n', '    watchdog_check(byte_addr, 0, 0);\n    w68_read(byte_addr);\n', count=3, error=lambda what: ConversionError('The Mega Drive runtime moved, the 32X cannot be joined: reads.'))
+    text += ('\nbool rr_s32x_in_a_stack(const void *half, size_t at)\n{\n    const uint8_t *b = half;\n    size_t p = 8;\n    for (unsigned part = 0; part <= RR_MD_SNAP_BUS; ++part) {\n        uint32_t n;\n'
+             '        memcpy(&n, b + p, 4); p += 4;\n        if (at >= p && at < p + n) return part == RR_MD_SNAP_EXEC || (part == RR_MD_SNAP_BUS && at >= p + rr_s32x_bus_stack(b + p));\n        p += n;\n    }\n    return false;\n}\n')
     return replace_counted(text, '    watchdog_check(byte_addr, 1, ', '    rr_s32x_main_busy();\n    watchdog_check(byte_addr, 1, ', count=3, error=lambda what: ConversionError('The Mega Drive runtime moved, the 32X cannot be joined: writes.'))
 
 
@@ -98,6 +100,8 @@ def machine(text: str) -> str:
     text = replace_once(text, '        if (line < active_h) {\n            int dbl', '        rr_s32x_line_end();\n        if (line < active_h) {\n            int dbl')
     text = replace_once(text, '                sink(user, row, rowbuf, n);\n',
                            '                n = rr_s32x_row(line, rowbuf, rr_s32x_backdrop, n);\n                sink(user, row, rowbuf, n);\n')
+    text += ('\nsize_t rr_s32x_bus_stack(const uint8_t *part)\n{\n    unsigned used[3];\n    memcpy(used, part, sizeof used);\n'
+             '    return RR_MD_BUS_LIVE(RR_MD_LIVE_SIZE) used[0] * sizeof *rr_lazy_point + used[1] * sizeof *rr_lazy_instruction + used[2] * sizeof *rr_lazy_undo + 4;\n}\n')
     return '#include "s32x_md.h"\nextern uint8_t rr_s32x_backdrop[];\n' + text
 
 

@@ -36,6 +36,9 @@ void rr_s32x_main_wake(void);
 
 /* In the staged fiber_compat.c: what the paused processors left below their stacks is cleared. A snapshot holds the slots of their frames that nothing reads: so that a replay fills them as the first run did. */
 void rr_s32x_stacks_clean(void);
+/* In the staged glue.c and genesis_machine.c: whether a byte of the Mega Drive half's snapshot is in the image of a paused processor's stack. */
+bool rr_s32x_in_a_stack(const void *half, size_t at);
+size_t rr_s32x_bus_stack(const uint8_t *part);
 
 /* The PWM of the frame that ended, added to its FM samples (stereo). */
 void rr_s32x_sound(int16_t *fm, size_t frames);
