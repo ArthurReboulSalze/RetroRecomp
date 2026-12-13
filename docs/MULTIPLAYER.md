@@ -77,7 +77,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega System 24 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
 | Sega Y Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
 | Sega X Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
-| Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
+| Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
 | Sega System 32 | smooth | up to 4 | in development, offered in no installation; automatic runs on one PC only |
 | MSX, MSX2, MSX2+ | smooth | 2 | the host types on the keyboard |
 | SG-1000 | smooth | 2 | Pause is a bit of each seat's word |

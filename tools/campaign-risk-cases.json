@@ -2,6 +2,19 @@
   "schema": 1,
   "note": "Proposed risk cases for the verification campaign, one list per console, in priority order. Titles are matched against the file names of the ROM folder (region and revision tags ignored, USA/World/Europe preferred); arcade sets are matched by set name. A case missing from the folder is listed as unmatched and skipped. Reasons come from the repository documents named in 'source'; a case is a place where the converter is known to be harder to satisfy or to refuse, not a promise that it passes. 'expect': 'refusal' marks a case where the documented outcome is a clean refusal of the cartridge. Trimmed with Arthur on 27 Oct 2026: about half of each list, five at most, plus two random games per console (select --random 2).",
   "consoles": {
+    "sys16": [
+      {"title": "Golden Axe", "set": "goldnaxe", "category": "i8751-16b", "reason": "System 16B with an i8751, run as its own device beside the 68000; maths chips of the 171-5797 ROM board", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Shinobi", "set": "shinobi", "category": "16a-speech", "reason": "System 16A with the uPD7751 speech processor, the second board of the machine", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Aurail", "set": "aurail1", "category": "fd1089b", "reason": "FD1089B 68000 key with ROMs mapped away from their offsets: the case that exposed the wrong decryption address", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Wonder Boy III - Monster Lair", "set": "wb35", "category": "fd1089a-16a", "reason": "FD1089A 68000 key on the System 16A", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Cyber Police ESWAT", "set": "eswat", "category": "fd1094", "reason": "FD1094 68000 key, whose state machine switches the decrypted program during play", "source": "docs/SEGA_SYSTEM16.md"}
+    ],
+    "sys18": [
+      {"title": "Michael Jackson's Moonwalker", "set": "mwalk", "category": "fd1094-i8751", "reason": "FD1094 and an i8751 together on the 171-5874 ROM board", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "D. D. Crew", "set": "ddcrew", "category": "four-coin-chutes", "reason": "Four players and coin chutes that the factory switch moves; 171-5987 ROM board", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Laser Ghost", "set": "lghost", "category": "light-guns", "reason": "Three light guns whose adjustment the save keeps and a first start sets", "source": "docs/SEGA_SYSTEM16.md"},
+      {"title": "Shadow Dancer", "set": "shdancer", "category": "plain-5873", "reason": "An unencrypted set of the 171-5873 ROM board with the Mega Drive video chip beside the tiles", "source": "docs/SEGA_SYSTEM16.md"}
+    ],
     "sms": [
       {"title": "Alex Kidd in Miracle World", "category": "regression-baseline", "reason": "Part of the documented local regression set (strict native checks without fallback); the control case", "source": "docs/COMPATIBILITY.md"},
       {"title": "Operation Wolf", "category": "light-phaser", "reason": "Light Phaser gun title with its pad kept on player 2; peripheral badge and gun scenarios", "source": "docs/LIGHT_PHASER.md"},

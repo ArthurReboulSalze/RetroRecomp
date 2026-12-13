@@ -345,11 +345,11 @@ The **Sega Saturn** profile (`saturn`) is in development (experimental and devel
 nothing yet, and a Saturn disc chosen for it is refused with its reason. Native code, CPU fidelity, hardware fidelity, gameplay and
 physical latency are not established.
 
-The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are experimental, for developers only, and in development
-([status](SEGA_SYSTEM16.md)). They recognise MAME and FBNeo romsets by the CRC of their program ROMs and convert nothing yet: a conversion is
-refused with a sentence before anything is written. No game has been converted, so native code, CPU fidelity, hardware fidelity, gameplay validation and
-physical latency are all unknown, and none is claimed. Encrypted sets need the key file of the player's own romset, never supplied. Trackball and
-light-gun sets, bootlegs and sets whose microcontroller was never dumped are out of scope.
+The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are supported from 13 December 2026
+([page](SEGA_SYSTEM16.md)). They convert MAME and FBNeo romsets recognised by the CRC of their program ROMs, with a joystick, buttons and, for Laser Ghost,
+light guns. Encrypted sets need the key file of the player's own romset, never supplied. Trackball and other special controls, bootlegs and
+sets whose microcontroller was never dumped are out of scope. The owner played three sets of each machine; hardware fidelity and physical latency
+are unknown, and none is claimed.
 
 The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
 recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs, and the interface refuses them with

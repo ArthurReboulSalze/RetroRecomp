@@ -116,7 +116,7 @@ the 16-bit family's, machine number 7. Its CPU is the `scc68070`, a name of its 
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
-The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, experimental and developer-only from 2 December 2026, in development) identify the MAME and FBNeo
+The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo
 romset ZIPs of their catalogues by the CRC of their program ROMs, never by name. They convert for development only, by the shared arcade loop (report shape `arcade_conversion`,
 host-kit adapter `rrhk_arcade.c`). Their CPUs are the 68000 (main) and the sound Z80; their path sections are `m68k/sys16` and `z80/sys16-sound` (path order 28), `m68k/sys18` and
 `z80/sys18-sound` (29). Their gameplay feedback kinds are the arcade player's, 14 to 16, as those of every board on that player (the two Konami profiles, the System 24 and 32, the X Board and
@@ -184,7 +184,7 @@ per game. Dendy remains unsupported; see
 Future profiles require their own hardware/timing and validation decisions.
 There is no shared assumption that every console has exactly PAL and NTSC modes.
 
-The **Sega System 16** and **Sega System 18** profiles (`sys16` and `sys18`, experimental and developer only, stage 1 of the machines) identify MAME
+The **Sega System 16** and **Sega System 18** profiles (`sys16` and `sys18`, supported from 13 December 2026) identify MAME
 and FBNeo romset ZIPs by the CRC of their program ROMs, against `assets/sys16-catalogue.json` and `assets/sys18-catalogue.json`, and check every
 file by SHA-1, the key and microcontroller files included. Their conversion is a refusal until the machines are written, and they will
 export to `Games/Sega System 16` and `Games/Sega System 18`. They have no firmware and no option, and declare no gameplay feedback kind yet. See
