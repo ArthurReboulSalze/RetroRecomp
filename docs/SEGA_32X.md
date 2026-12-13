@@ -10,12 +10,14 @@ the machine is offered in no installation until the owner's play test. This page
 - **What backs it.** On every conversion, the native game equals a fresh run of our own interpreters, frame by frame, for the delivered file too; on two games, MAME 0.289's pictures and sound (section 5). It is not hardware fidelity: nothing was
   compared with a real 32X.
 - **Known limits.**
-  - A conversion learns from short routes. On play it never saw, the interpreter ran up to 11.8 % of a processor's instructions on NBA Jam Tournament Edition, 7.4 % on Doom, 4.9 % on Virtua Racing Deluxe, and under
-    1 % on the 5 other games measured (section 5). Interpreted code is slower. A longer scan level plays longer routes.
+  - A conversion learns from short routes. On play it never saw, the interpreter ran up to 11.8 % of a processor's instructions on NBA Jam Tournament Edition, 7.4 % on Doom, 4.9 % on Virtua Racing Deluxe, 2.3 % on
+    T-Mek, 1.8 % on Star Wars Arcade, and under 0.5 % on ten other games (section 5). Interpreted code is slower. A longer scan level plays longer routes.
   - A frame asks for much more than a Mega Drive's: four processors run. 9 to 12 ms were measured on a loaded PC; a slow PC may not hold full speed. No figure of a quiet PC exists yet.
   - Sixteen cartridges of the 33 looked at were converted (section 5). Seven more only ran for some seconds on the interpreted machine. The others were not tried: BC Racers, Brutal Unleashed, FIFA Soccer '96, Golf
     Magazine 36 Great Holes, RBI Baseball '95, Star Trek Starfleet Academy, Toughman Contest, WWF WrestleMania, World Series Baseball and Zaxxon's Motherbase 2000.
   - No one has played a game through; the multiplayer was played by scripts only, and with the two cartridges that have a serial memory not at all.
+  - **Virtua Fighter cannot be played yet**: it shows « Press Start » and ignores the pads. The cause is known: it detects the pads a second time just after a six-button read, and our pad then keeps answering its
+    last phase instead of going back to an ordinary one, so the game finds no pad. The change belongs to the Mega Drive's own code and is not in this one.
   - In Knuckles' Chaotix a square of eight points can flicker in the picture. The cause is known: the Mega Drive's video chip keeps a word sent under a read command, where ares and MAME drop it. The change belongs
     to the Mega Drive's own code and is not in this one.
   - 32X discs, the analogue stick of After Burner and cartridges that use the serial link between the two SH-2 are left out. A 256-point Mega Drive picture is widened in place.
@@ -150,44 +152,49 @@ The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua R
 The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
 After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
 
-**The panel of 13 December 2026** (the code of commit `401ea28e`, the standard level, read in place, no window). Nine cartridges; After Burner Complete, Darxide, Kolibri, Metal Head, Primal Rage, Star Wars Arcade
-and Virtua Fighter were converted on earlier code only (the table above; Darxide, a PAL cartridge, and Primal Rage the same day at the standard level, 0 interpreted). Each played three routes of 3,600 frames, a
-minute each: no input; a way through the menus
-(Start every two seconds with a button in between, then a direction and a button); and pseudo-random pads made from the exact dump. The checks are those above: native and delivered file equal to the interpreted
-machine on every frame,
-a quick state continued in a fresh process, thirty rewinds. Instructions interpreted, of all those run on the three routes:
+**The panel of 13 December 2026** (the code of commit `401ea28e`, the standard level, read in place, no window). Sixteen cartridges. Each played three routes of 3,600 frames, a minute each: no input; a way through
+the menus (Start every two seconds with a button in between, then a direction and a button); and pseudo-random pads made from the exact dump. The checks are those above: native and delivered file equal to the
+interpreted machine on every frame, a quick state continued in a fresh process, thirty rewinds. Instructions interpreted, of all those run on the three routes:
 
 | Cartridge | 68000 | Master SH-2 | Slave SH-2 | Z80 |
 |---|---|---|---|---|
+| After Burner | 0 of 102.4 M | 69,947 of 2,276.6 M | 0 of 3,232.0 M | 0 of 78.2 M |
 | Amazing Spider-Man, The - Web of Fire | 0 of 110.9 M | 0 of 1,826.5 M | 0 of 2,711.0 M | 0 of 50.0 M |
+| Darxide | 0 of 131.1 M | 0 of 3,057.8 M | 0 of 3,432.6 M | 0 of 101.7 M |
 | Doom | 0 of 105.5 M | 0 of 2,829.9 M | 0 of 2,641.5 M | 0 of 57.4 M |
 | Knuckles' Chaotix | 0 of 123.8 M | 0 of 2,250.4 M | 0 of 2,263.9 M | 0 of 90.9 M |
+| Kolibri | 0 of 100.3 M | 0 of 1,856.0 M | 0 of 1,470.7 M | 0 of 39.1 M |
+| Metal Head | 0 of 93.1 M | 23,401 of 2,688.0 M | 0 of 2,223.0 M | 0 of 74.5 M |
 | Motocross Championship | 0 of 122.7 M | 0 of 2,694.9 M | 0 of 449.7 M | 0 of 66.4 M |
 | NBA Jam Tournament Edition | 0 of 114.0 M | 7,938 of 1,404.6 M | 12 of 2,054.0 M | 0 of 62.6 M |
 | NFL Quarterback Club | 0 of 144.2 M | 0 of 1,926.5 M | 0 of 1,870.3 M | 0 of 64.8 M |
+| Primal Rage | 0 of 123.3 M | 0 of 2,358.4 M | 0 of 2,146.3 M | 0 of 52.4 M |
 | Shadow Squadron | 0 of 110.7 M | 0 of 3,151.0 M | 0 of 2,944.8 M | 0 of 73.5 M |
+| Star Wars Arcade | 0 of 124.4 M | 0 of 2,791.1 M | 0 of 2,796.7 M | 0 of 59.9 M |
 | T-Mek | 0 of 119.2 M | 0 of 2,167.8 M | 0 of 3,122.3 M | 0 of 51.2 M |
+| Virtua Fighter | 0 of 127.5 M | 0 of 3,078.7 M | 0 of 2,480.6 M | 0 of 49.7 M |
 | Virtua Racing Deluxe | 0 of 121.4 M | 0 of 2,272.2 M | 0 of 2,554.6 M | 0 of 70.6 M |
 
-NBA Jam runs its SH-2 code from memory it fills itself; those instructions are still interpreted after the second pass. The PWM of NFL Quarterback Club and Shadow Squadron does not move on these routes. The pictures
-of the two played routes were looked at, at six moments, on six games: Doom, Knuckles' Chaotix, Motocross Championship and Virtua Racing Deluxe are being played; NBA Jam stays in its attract mode and NFL Quarterback
-Club reaches its menus only (it reads no button for its first 40 seconds, so its way through the menus shows what the route without input shows). T-Mek's way through the menus ends on a still picture at frame 1,746,
-just after its last Start: a pause, it seems; the conversion says it.
+NBA Jam runs its SH-2 code from memory it fills itself; those instructions are still interpreted after the second pass. After Burner and Metal Head rewrite a little of their own code. The PWM of NFL Quarterback Club
+and Shadow Squadron does not move on these routes. The pictures of the two played routes were looked at, at six moments, on all of these games. Twelve are being played: Doom, Spider-Man, Knuckles' Chaotix, Motocross
+Championship, Virtua Racing Deluxe, Darxide, Primal Rage, After Burner, Star Wars Arcade, T-Mek, Shadow Squadron and Metal Head (the last three are left paused for half of the way through the menus). NBA Jam stays
+in its attract mode; NFL Quarterback Club (which reads no button for its first 40 seconds) and Kolibri in their menus. Virtua Fighter ignores the pads.
 
 - **Found by this panel, and fixed.** Motocross Championship stopped at its logo: our start answered at once, where the machine's first adds up the cartridge, and the game counts on that time. The start now really adds it up.
   NBA Jam Tournament Edition went on differently from a quick state, which left out the four-player adapter it was reading.
 - **The routes.** The Mega Drive's short play, used until then, presses Start while a 32X game still shows its logos: on three of nine cartridges its pictures were those of the route without input.
-- **Play a conversion never saw**: two pseudo-random routes of 6,000 frames with another seed on each of these games, the highest share of each processor's instructions that was interpreted. Under 0.05 % on every
-  processor: Spider-Man: Web of Fire, Knuckles' Chaotix, Motocross Championship. On three games the same measure, on longer routes, was also made with the former routes: Virtua Racing Deluxe goes from 12.6 to 5.8 %
-  at most, Knuckles' Chaotix from 4.6 to under 0.01 %, Doom hardly changes (from 6.5 to 6.0 %: its short random route missed the code that unseen play needs).
+- **Play a conversion never saw**: two pseudo-random routes of 6,000 frames with another seed on each of these games, the highest share of each processor's instructions that was interpreted. Under 0.5 % on every
+  processor: ten other games (Virtua Fighter, which ignores the pads, is not counted). The extended level adds a route of 18,000 frames and a longer one without input: with it, Virtua Racing Deluxe goes from 4.9 to
+  0.2 % at most on the same measure. On three games the same measure, on longer routes, was also made with the former routes: Virtua Racing Deluxe goes from 12.6 to 5.8 % at most, Knuckles' Chaotix from 4.6 to under
+  0.01 %, Doom hardly changes (from 6.5 to 6.0 %: its short random route missed the code that unseen play needs).
 
 | Cartridge | 68000 | Master SH-2 | Slave SH-2 | Z80 |
 |---|---|---|---|---|
-| Doom | 0.0 % | 7.4 % | 0.0 % | 0.0 % |
 | NBA Jam Tournament Edition | 2.5 % | 0.0 % | 11.8 % | 0.0 % |
-| NFL Quarterback Club | 0.3 % | 0.2 % | 0.2 % | 0.0 % |
-| Shadow Squadron | 0.4 % | 0.0 % | 0.1 % | 0.0 % |
+| Doom | 0.0 % | 7.4 % | 0.0 % | 0.0 % |
 | Virtua Racing Deluxe | 3.7 % | 4.9 % | 2.2 % | 0.0 % |
+| T-Mek | 0.0 % | 2.3 % | 0.0 % | 0.0 % |
+| Star Wars Arcade | 1.8 % | 0.0 % | 0.0 % | 0.0 % |
 
 - **Beside MAME 0.289**, with the player's own start files, no input, one picture in thirty over a minute. Doom: 114 of the 116 pictures that are not black equal one of ours in 99 % of their points or more, and ours
   comes 0 to 79 frames later; that delay grows from 55 to 79 frames in the last scenes: ours runs a little slower there. Knuckles' Chaotix: its first logos are the same; the scenes after them come at other moments,
@@ -195,8 +202,8 @@ just after its last Start: a pause, it seems; the conversion says it.
   one of ares; which is right is not known.
   MAME is another program, not the machine.
 - **Saves.** The battery file of Knuckles' Chaotix and the serial memory of NBA Jam Tournament Edition are written beside the game without F8 or F9, and a second start reads them: NBA Jam repairs the bytes that were
-  damaged on purpose and keeps the others; Chaotix keeps two copies, and formats its memory only when both are damaged. The serial memory of NFL Quarterback Club was not seen written: no route reached its « Save
-  position ».
+  damaged on purpose and keeps the others; Chaotix keeps two copies, and formats its memory only when both are damaged. In NFL Quarterback Club, a season saved from the game's own menu is offered by a second start
+  (« 1994 week 1, 49ers ») and is not when the file is absent.
 - **Quick states.** On Knuckles' Chaotix and NBA Jam Tournament Edition, a missing state, an empty one, two cut ones, a longer one and nine altered ones are refused, and a missing one creates no file.
 - **Linux.** Knuckles' Chaotix, NBA Jam Tournament Edition and Doom, converted again from the same tree on Debian 13 in WSL: the seventeen check files of each (every frame's picture, sound and registers, what the
   SH-2 were seen to run) and the results in the report are those of Windows. No window was opened there.
