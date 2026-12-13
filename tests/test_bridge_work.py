@@ -85,7 +85,7 @@ class WindowWorkers(unittest.TestCase):
         def expand(paths, *rest):
             seen.put(core._window_own())
             return [], []
-        owner = bridge(scan_cancel=threading.Event(), scanning=False, items={}, rows={}, messages=Mock())
+        owner = bridge(scan_cancel=threading.Event(), scanning=False, converting=True, items={}, rows={}, messages=Mock())
         with patch('retrorecomp.ui_bridge.expand_paths', side_effect=expand):
             owner.op_scan(['a.chd'])
             self.assertTrue(seen.get(timeout=30))
