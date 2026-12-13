@@ -696,6 +696,42 @@ static void media_request_checks(void)
     check("media: a picture still for 15 frames is not enough", media_run(&q, &f, 200, 7), 0);
     rr_media_command(&q, f - 1, 1, 1);
     check("media: still long enough later, it is", media_run(&q, &f, 200, 7), 1);
+
+    /* The program took the disk and shows its list of saves, waiting for the player with no other read: the disk stays in. */
+    rr_media_request_init(&q, 60, 16);
+    f = 0;
+    media_run(&q, &f, 100, 1);                                   /* "insert the user disk" */
+    rr_media_command(&q, f - 1, 1, 1);
+    int due = media_run(&q, &f, 16, 1);
+    due += media_run(&q, &f, 400, 2);                            /* the list */
+    check("media: a disk the program took is left in, its menu waiting", due, 0);
+    check("media: and no later return of the first screen takes it out", media_run(&q, &f, 200, 1), 0);
+
+    /* The program refused it: a few frames of feedback, then the screen it was asking on. */
+    rr_media_request_init(&q, 60, 16);
+    f = 0;
+    media_run(&q, &f, 100, 1);
+    rr_media_command(&q, f - 1, 1, 1);
+    due = media_run(&q, &f, 8, 1) + media_run(&q, &f, 8, 3) + media_run(&q, &f, 100, 1);
+    check("media: a refused disk after a flash of feedback is changed", due, 1);
+
+    /* A blinking prompt, in its other phase when the quiet frames end. */
+    rr_media_request_init(&q, 60, 16);
+    f = 0;
+    media_run(&q, &f, 100, 1);
+    rr_media_command(&q, f - 1, 1, 1);
+    due = media_run(&q, &f, 40, 1) + media_run(&q, &f, 30, 4);
+    check("media: a blinking prompt is waited for", due, 0);
+    check("media: and answered when it comes back", media_run(&q, &f, 30, 1), 1);
+
+    /* The player changes the disk while the request waits. */
+    rr_media_request_init(&q, 60, 16);
+    f = 0;
+    media_run(&q, &f, 100, 1);
+    rr_media_command(&q, f - 1, 1, 1);
+    media_run(&q, &f, 20, 1);
+    rr_media_changed(&q);
+    check("media: a change by hand drops the waiting request", media_run(&q, &f, 200, 1), 0);
 }
 
 int main(void)

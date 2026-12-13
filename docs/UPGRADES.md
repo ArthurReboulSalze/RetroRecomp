@@ -656,6 +656,21 @@ that set was not run here), all with the RAM at bank values 8-15. No other game 
 - **Report:** a game with the cartridge lists it in `hardware_devices` (`scc-plus-cartridge`, a C model of the runtime, not validated as hardware). Code run from its
   RAM is learned and translated like any RAM code; what the routes did not reach is the counted interpreter fallback, as always.
 
+## MSX2+: a disk the game took is no longer changed under it (next release)
+
+The automatic disk change (MSX.md, "Disk requests") could take out a disk the game had just accepted. A game that reads the boot sector, takes
+the disk and then waits for the player with no other read had it replaced a second later by the next disk of the set. On SD Snatcher that
+happens on the list of saves of the user disk: a save chosen there was written on the game's disk 1, which the game then no longer
+recognised (issue 14, reproduced on the delivered game). The rule now also asks that the picture is, after its quiet second, as it was when the
+program read: a refused disk gets its request screen back, an accepted one shows something else. A blinking prompt is waited for one more
+second, and a change made with Page Up / Page Down drops a request still waiting.
+
+- **A game disk already written by mistake stays so:** its copy beside the game is read back at every start. Delete that copy,
+  `datas/games/msx2plus-<identity>/disk-1.dsk` for SD Snatcher with its user disk last; the disk built into the game is untouched and is used
+  again. The user disk's copy and the saves on it stay.
+- **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/media_request.h` and `native/msx_machine/`): their exports
+  are outdated once. No host or build stamp moves. Quick states keep their format (F8 files do not hold the rule's state).
+
 ## Every machine: the conversion window's Pause counts in no step limit (next release)
 
 The window's **Pause** suspends the running conversions' processes, and the time it lasts counts in no limit and no timing, however long the pause: `core.run_process` and its runner

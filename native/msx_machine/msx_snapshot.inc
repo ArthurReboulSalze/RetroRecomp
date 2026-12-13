@@ -47,6 +47,7 @@ static void msx_snap_head(RetroStateIO *io, MsxSnapHead *want)
     q.pending = rr_state_word(io, q.pending, 8, UINT64_MAX);
     q.still_frames = (uint32_t)rr_state_word(io, q.still_frames, 4, UINT32_MAX);
     q.picture = (uint32_t)rr_state_word(io, q.picture, 4, UINT32_MAX);
+    q.asked = (uint32_t)rr_state_word(io, q.asked, 4, UINT32_MAX);
     q.have_picture = (int)rr_state_word(io, (uint64_t)q.have_picture, 1, 1);
     q.answered = (uint32_t)rr_state_word(io, q.answered, 4, UINT32_MAX);
     uint32_t seen_commands = (uint32_t)rr_state_word(io, play_media_commands, 4, UINT32_MAX);
