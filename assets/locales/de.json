@@ -112,6 +112,7 @@
     "clear": "Liste leeren",
     "remove_from_list": "Aus der Liste entfernen ({count}) – die ROM-Dateien bleiben auf der Festplatte",
     "select_all": "Alles auswählen",
+    "log_copy": "Kopieren",
     "open_rom_folder": "ROM-Ordner öffnen",
     "open_game_folder": "Spielordner öffnen",
     "check_updates": "Nach Updates suchen",

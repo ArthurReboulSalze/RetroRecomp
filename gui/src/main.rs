@@ -45,6 +45,7 @@ mod wheel_pick;
 mod wall;
 mod wall_app;
 mod wall_draw;
+mod logview;
 mod welcome;
 
 fn main() {

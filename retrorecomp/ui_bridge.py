@@ -298,7 +298,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
-                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 0.95 else 0.5,
+                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,        # 1: the log folded away
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
                 'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),

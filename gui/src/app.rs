@@ -42,6 +42,8 @@ pub enum Action {
     SetVideo(Option<String>),
     Retry,
     AutoCover,
+    LogCopy,
+    LogSelectAll,
     OpenRomFolder,
     OpenGameFolder,
     OpenConversionLog,
@@ -104,6 +106,7 @@ pub(crate) enum Drag {
     Handle { moved: bool },
     TableThumb(i32),
     LogThumb(i32),
+    LogSelect,
     OptionThumb(usize, i32),
     GamesThumb(i32),
     BoardThumb(i32),
@@ -140,6 +143,8 @@ pub struct Ui {
     pub counts: (usize, usize, usize),
     pub scanning: Option<(usize, usize, usize)>,
     pub log_share: f32,
+    /// The log folded away: its handle alone, at the bottom edge.
+    pub log_hidden: bool,
     pub tip: usize,
     pub table_first: usize,
     pub hover: Option<Target>,
@@ -202,7 +207,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, log_share: 0.5, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, log_share: 0.5, log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -736,7 +741,9 @@ impl App {
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
-        ui.log_share = answer.get("log_split").opt_num().unwrap_or(0.5).clamp(0.15, 0.85) as f32;
+        let split = answer.get("log_split").opt_num().unwrap_or(0.5);
+        ui.log_hidden = split >= 0.999;
+        ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
         ui.sending_available = answer.get("sending_available").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
@@ -1052,6 +1059,8 @@ impl App {
                 let key = keys[0].clone();
                 self.request("set_video", obj([("key", key.clone().into()), ("mode", mode.into())]), Pending::SetVideo(key));
             }
+            Action::LogCopy => self.log_copy(),
+            Action::LogSelectAll => self.ui.log.select_all(),
             Action::Retry => {
                 let keys = self.ui.queue.failed_keys();
                 if keys.is_empty() || !self.ui.may_add() {
@@ -1350,8 +1359,9 @@ impl App {
                     let handle = l.handle.h;
                     let reference = (height - handle).max(Scale(self.scale).px(520.0) - handle) as f32;
                     let pointer = (y - top - handle / 2) as f32;
-                    self.ui.log_share = (pointer / reference).clamp(0.05, 0.95);
+                    self.ui.log_share = (pointer / reference).clamp(0.05, 1.0);
                 }
+                Drag::LogSelect => self.log_drag(x, y),
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1482,6 +1492,7 @@ impl App {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
                 Some(Target::Handle) => CursorIcon::NsResize,
+                Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
@@ -1633,6 +1644,7 @@ impl App {
         match (button, target) {
             (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
+            (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
             (MouseButton::Right, Some(Target::Row(index))) => {
                 let key = self.ui.queue.rows[index].key.clone();
                 if !self.ui.queue.selected.contains(&key) {
@@ -1653,6 +1665,9 @@ impl App {
 
     pub(crate) fn press(&mut self, target: Target) {
         let l = self.layout.clone();
+        if !matches!(target, Target::Log | Target::LogBar) {
+            self.ui.log.focused = false;
+        }
         match target {
             Target::Button(_) => self.ui.pressed = Some(target),
             Target::SystemField if self.ui.ready && !self.ui.busy() => {
@@ -1681,7 +1696,11 @@ impl App {
             Target::TableEmpty => self.ui.queue.selected.clear(),
             Target::EmptyState => self.open_picker(false),
             Target::TipArrow => self.ui.tip = (self.ui.tip + 1) % DAILY_TIPS,
+            Target::Log => self.log_press(),
             Target::Handle => {
+                if std::mem::take(&mut self.ui.log_hidden) {
+                    self.ui.log_share = 1.0; // the drag starts from the bottom edge, where the handle is
+                }
                 self.drag = Some(Drag::Handle { moved: false });
                 self.ui.drag_handle = true;
             }
@@ -1714,10 +1733,20 @@ impl App {
     }
 
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(Drag::Handle { moved: true }) = self.drag {
-            self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
-            let share = Json::Num((self.ui.log_share as f64 * 1000.0).round() / 1000.0);
-            self.request("preferences", obj([("values", obj([("log_split", share)]))]), Pending::Ignore);
+        if let Some(Drag::Handle { moved }) = self.drag {
+            // let go low enough, the log is folded away; a press on the folded handle without a move leaves it folded
+            self.fresh_layout();
+            self.ui.log_hidden = self.layout.log.h < Scale(self.scale).px(view::LOG_FOLD);
+            if !self.ui.log_hidden {
+                self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
+            }
+            if moved {
+                let share = if self.ui.log_hidden { 1.0 } else { (self.ui.log_share as f64 * 1000.0).round() / 1000.0 };
+                self.request("preferences", obj([("values", obj([("log_split", Json::Num(share))]))]), Pending::Ignore);
+            }
+        }
+        if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
+            self.ui.log.selection = None;
         }
         self.drag = None;
         self.ui.drag_handle = false;
@@ -1733,7 +1762,7 @@ impl App {
         self.redraw();
     }
 
-    fn scroll_log(&mut self, lines: i32) {
+    pub(crate) fn scroll_log(&mut self, lines: i32) {
         let most = self.ui.log.lines.len().saturating_sub(self.layout.log_rows) as i32;
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
@@ -1903,6 +1932,12 @@ impl App {
             }
             return;
         }
+        let control = self.mods.control_key() || self.mods.super_key();
+        let typing = self.ui.options_open && self.ui.options.editing.is_some() || self.ui.games.open && self.ui.games.editing.is_some();
+        if !typing && !self.ui.games.open && self.log_key(typed, control, matches!(key, Key::Named(NamedKey::Escape))) {
+            self.redraw();
+            return;
+        }
         if self.ui.options_open {
             self.option_key(key, typed);
             self.redraw();
@@ -1912,7 +1947,6 @@ impl App {
             self.redraw();
             return;
         }
-        let control = self.mods.control_key() || self.mods.super_key();
         match key {
             Key::Named(NamedKey::Escape) => self.ui.tooltip = None,
             _ if self.ui.games.open => return,

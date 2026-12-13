@@ -806,6 +806,7 @@ STRINGS = {
     'clear': ('Clear list', 'Vider la liste'),
     'remove_from_list': ('Remove from the list ({count}) — the ROM files stay on disk', 'Retirer de la liste ({count}) — les fichiers ROM restent sur le disque'),
     'select_all': ('Select all', 'Tout sélectionner'),
+    'log_copy': ('Copy', 'Copier'),
     'open_rom_folder': ('Open the ROM folder', 'Ouvrir le dossier de la ROM'),
     'open_game_folder': ('Open the game folder', 'Ouvrir le dossier du jeu'),
     'check_updates': ('Check for updates', 'Vérifier les mises à jour'),

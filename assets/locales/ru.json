@@ -112,6 +112,7 @@
     "clear": "Очистить список",
     "remove_from_list": "Убрать из списка ({count}) — файлы ROM остаются на диске",
     "select_all": "Выбрать всё",
+    "log_copy": "Копировать",
     "open_rom_folder": "Открыть папку ROM",
     "open_game_folder": "Открыть папку игры",
     "check_updates": "Проверить обновления",

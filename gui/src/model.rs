@@ -223,6 +223,9 @@ pub struct Log {
     pub lines: VecDeque<String>,
     pub scroll: usize,       // lines from the bottom (0: follows the end)
     pub welcome: Option<crate::welcome::Welcome>,   // shown while the log is empty; the first line takes it away
+    pub dropped: usize,      // lines that left the panel, so that a selection keeps its text (logview.rs)
+    pub selection: Option<(crate::logview::Pos, crate::logview::Pos)>,
+    pub focused: bool,       // clicked last: Ctrl+A selects its text
 }
 
 impl Log {
@@ -236,10 +239,13 @@ impl Log {
         }
         while self.lines.len() > LOG_KEEP {
             self.lines.pop_front();
+            self.dropped += 1;
         }
     }
     pub fn clear(&mut self) {
         self.welcome = None;
+        self.dropped += self.lines.len();
+        self.selection = None;
         self.lines.clear();
         self.scroll = 0;
     }

@@ -90,7 +90,8 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false)];
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("log-folded", 1120, 940, 1.0, false)];
     if language != "en" {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "board"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
@@ -106,6 +107,8 @@ fn preview() {
             ui.queue.rows.clear();
             ui.converting = false;
         }
+        ui.log.selection = (name == "log-selected").then_some(((ui.log.dropped + 33, 12), (ui.log.dropped + 36, 30)));
+        ui.log_hidden = name == "log-folded";
         ui.overlay = None;
         ui.covers = None;
         ui.board = None;

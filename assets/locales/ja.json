@@ -112,6 +112,7 @@
     "clear": "一覧をクリア",
     "remove_from_list": "リストから外す（{count}）— ROM ファイルはディスクに残ります",
     "select_all": "すべて選択",
+    "log_copy": "コピー",
     "open_rom_folder": "ROM のフォルダーを開く",
     "open_game_folder": "ゲームのフォルダーを開く",
     "check_updates": "更新を確認",

@@ -112,6 +112,7 @@
     "clear": "Vaciar lista",
     "remove_from_list": "Quitar de la lista ({count}): los archivos ROM se quedan en el disco",
     "select_all": "Seleccionar todo",
+    "log_copy": "Copiar",
     "open_rom_folder": "Abrir la carpeta de la ROM",
     "open_game_folder": "Abrir la carpeta del juego",
     "check_updates": "Buscar actualizaciones",
