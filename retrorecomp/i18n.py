@@ -1867,7 +1867,7 @@ LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
-                 'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk')
+                 'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

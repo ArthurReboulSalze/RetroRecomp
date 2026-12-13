@@ -7,7 +7,7 @@ the eight languages: i18n `fmt_*`) and, for a name several machines share, the t
   A machine that one day lists the extension in its profile is asked first: the sentence is then no longer said.
 * `.tap` (a C64 tape against a ZX Spectrum one), `.sna`
   (an Amstrad CPC snapshot against a ZX Spectrum one), `.dim` (an Atari ST disk against an X68000 one), `.st` (a Sufami Turbo cartridge
-  against an Atari ST disk) and `.dsk` (neither a CPC disk nor an MSX one): the bytes decide, and a file that is another machine's
+  against an Atari ST disk) and `.dsk` (a Spectrum +3 disk, or neither a CPC disk nor an MSX one): the bytes decide, and a file that is another machine's
   unread format is named with its reason instead of being handed to the wrong machine.
 
 An `.ipf` made for another machine is the Atari ST profile's own refusal (`atarist.other_machine`): not repeated here.
@@ -92,6 +92,12 @@ def looks_like_msx_disk(path: Path) -> bool:
     return (head[0x0B:0x0D] == b'\x00\x02' and media(head[0x15])) or media(head[512]) or head[0] in (0xEB, 0xE9)
 
 
+def _plus3_disk(path: Path) -> bool:
+    """A Spectrum +3 disk: a CPC-style `.dsk` (same signature) whose first track no CPC starts from."""
+    from .zxs_snapshot import is_plus3_disk
+    return is_plus3_disk(_head(path, 0x200) or b'')
+
+
 def _not_cpc_nor_msx(path: Path) -> bool:
     try:
         from .cpc_disk import looks_like_cpc
@@ -139,6 +145,8 @@ def unread_key(path: Path, suffix: str, selected_system: str | None = None) -> s
         return None if any(suffix in profile.extensions for profile in _registry().all_profiles()) else entry.key
     if suffix in ('.dsk', '.di1', '.di2') and selected_system == 'msx2plus':
         return None                       # chosen in the menu: the MSX2+ reader decides, as before
+    if suffix == '.dsk' and selected_system != 'cpc' and _plus3_disk(Path(path)):
+        return 'zxs_refused_disk'
     return entry.key if entry.applies(Path(path)) else None
 
 

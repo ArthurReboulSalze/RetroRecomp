@@ -171,6 +171,11 @@ class SharedNames(Folder):
         self.assertEqual(profile_for_path(self.write('cpc.dsk', cpc_disk())), get_profile('cpc'))
         self.assertEqual(profile_for_path(self.write('msx720.dsk', msx_disk())), get_profile('msx2plus'))
         self.assertEqual(profile_for_path(self.write('msx360.dsk', msx_disk(368640))), get_profile('msx2plus'))
+        plus3 = bytearray(0x400)
+        plus3[:8], plus3[0x100:0x10A], plus3[0x115] = b'EXTENDED', b'Track-Info', 9
+        for index in range(9):
+            plus3[0x118 + 8 * index:0x120 + 8 * index] = bytes((0, 0, index + 1, 2, 0, 0, 0, 2))
+        self.refused_with(self.write('plus3.dsk', bytes(plus3)), 'zxs_refused_disk')         # the CPC's signature, the Spectrum +3's sectors
         self.refused_with(self.write('apple.dsk', bytes(143360)), 'fmt_msx_disk')            # an Apple II disk
         self.refused_with(self.write('blank.dsk', bytes(737280)), 'fmt_msx_disk')            # the right size, no FAT12
         # A disk the player chose MSX2+ for is the MSX2+ reader's, as before.
