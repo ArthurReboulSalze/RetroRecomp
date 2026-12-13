@@ -234,5 +234,38 @@ class FunctionsInterruptContractTests(unittest.TestCase):
         self.assertNotIn('_body', glue['banked'])
 
 
+@unittest.skipUnless((ROOT / '.deps/smsggrecomp/runner/glue.c').is_file(), 'pinned smsggrecomp sources are not downloaded')
+class StartStateTests(unittest.TestCase):
+    """Two things that stopped games before their first picture (player reports of December 2026)."""
+
+    engine = ROOT / '.deps/smsggrecomp'
+
+    def runtime(self, suffix, reader, functions):
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / 'game'
+            game.mkdir()
+            path = Path(temp) / f'fixture.{suffix}'
+            path.write_bytes(bytes(8192))
+            prepare_runtime(game, reader(path), 'Authored fixture', self.engine, functions=functions)
+            return (game / 'runtime_glue.c').read_text(encoding='utf-8')
+
+    def test_every_processor_starts_on_the_stack_the_boot_rom_leaves(self):
+        # A call made before the game sets SP must land in RAM: with $FFFF it wrote the mapper registers $FFFD/$FFFE.
+        for suffix, reader in (('sms', read_rom), ('gg', read_game_gear_rom)):
+            for functions in (False, True):
+                with self.subTest(suffix=suffix, functions=functions):
+                    glue = self.runtime(suffix, reader, functions)
+                    self.assertNotIn('sp = 0xFFFF', glue)
+                    self.assertIn('g_hz.sp = g_z80.sp;', glue)
+                    self.assertIn('g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xDFF0;', glue)
+
+    def test_the_ext_ports_answer_without_a_cable(self):
+        # A game waits for the serial transmitter of $05 to be free: the ports read the console's registers, linked or not.
+        glue = self.runtime('gg', read_game_gear_rom, False)
+        self.assertIn('if (g_is_gg && p <= 0x05) return rrl_port_in(p);', glue)
+        self.assertIn('if (g_is_gg && p >= 0x01 && p <= 0x05) { rrl_port_out(p, v); return; }', glue)
+        self.assertIn('rrl_power_on();', glue)
+        self.assertNotIn('rrl_port_in', self.runtime('sms', read_rom, False))
+
 if __name__ == '__main__':
     unittest.main()

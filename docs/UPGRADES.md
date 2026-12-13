@@ -210,6 +210,26 @@ not measured. Linux builds with the distribution's compiler and gets no profile.
 module and the profile). The Game Boy and Game Boy Color game stamps move too: the guard of their profile and this one
 are now one module (`retrorecomp/pgo_guard.py`); their profiles, records and builds are unchanged.
 
+## Master System and Game Gear: games that stopped before their first picture (next release)
+
+Two faults of our runtime made a conversion refuse a game with « the picture never changed during the route »:
+
+- **The stack at start.** Since 1.6.7 the program started with SP at `$FFFF`, the chip's reset value. A game that calls
+  a routine before it sets its own stack then wrote its return address over the mapper registers `$FFFD` and `$FFFE`,
+  and ran the wrong bank. It now starts at `$DFF0`, where the console's boot ROM leaves it, on the recompiled engine
+  and on the reference CPU alike.
+- **The Game Gear's EXT port.** Without a link cable the ports `$01` to `$05` read `$FF`, so `$05` said that the serial
+  transmitter was busy for ever. They now read as a console with nothing plugged in (`native/gg_ext.h`).
+
+**Checked:** three games reported by players or their other dumps (Pac-Attack on Game Gear, the same dump; Shadow Dancer
+and California Games II on Master System, other dumps) reach their title or game screens and match the reference CPU;
+the other reported dumps were not at hand. One test program and three games that already worked give the same per-frame
+picture and sound fingerprints as before. The refusal of a picture that never changes is unchanged.
+
+**What moves:** the Master System and Game Gear game stamps (`sega8_conversion.py`; `native/gg_link.inc` for the Game
+Gear) and the runtime's profile, recorded again. A game that was refused converts; a game that was exported keeps
+working as it was until its next conversion.
+
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
