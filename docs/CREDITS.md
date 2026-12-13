@@ -17,42 +17,30 @@ longer compiled. The machine sources are fetched at their pinned revisions on
 first conversion. See [X68000 status](X68000.md) and the
 [machine runtime notices](../licenses/x68000-machine.md).
 
-Included in release 1.1.4. The final presentation and music were approved by the
-project owner before publication.
+First included in release 1.1.4; the window, and this page with it, were rewritten in Rust for 1.15.0.
 
-The credits use the application's charcoal, white and gold palette. Native Tk
-canvas primitives draw a fast perspective starfield with short approaching
-streaks, rotating wireframes, moving waves and a
-perspective grid. Waves, cubes and the floor now move four times faster than the
-first preview, independently of the readable credit roll. The two wireframe
-cubes travel across the stage, bouncing at its edges. Their camera
-distance varies independently, changing their size and brightness as they
-approach and recede; projected corners remain within the stage after resizing.
-The 64 stars use one forward-facing perspective. They fade into view across a
-broad distant plane and approach along the camera's depth axis, keeping the
-field spread out without unrelated sideways directions or a dense central dot.
-Canvas items are reused throughout the animation. Each console retains its own centered credit cell and links.
-The automatic roll pauses on wheel, keyboard or scrollbar input and resumes
-after a short idle period. Holding the scrollbar or hovering a repository keeps
-the text still. At either end it pauses, reverses direction and continues, with
-no jump back to the beginning. There are no scrolling-mode buttons.
-Closing the dialog releases the animation timer and audio device.
+The credits are a page of the window (`gui/src/credits.rs`), in the colours of its theme. Behind the text, a small scene is drawn by the
+window itself, without the graphics card's 3D functions: a floor running to the horizon, 64 stars that come closer, waves, and two
+wireframe cubes that cross the stage and bounce at its edges. It is drawn twenty times a second. A slower PC sheds the costlier
+effects by itself, from full to light, then minimal, and the choice is remembered.
+
+Each machine has its own box and links, then come what Retro-Recomp brings itself, its contributors and the thanks. The list glides by
+itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
+key moves it by hand before it glides on.
 
 The three supplied ChipLoom compositions are original four-channel `M.K.` MOD
 files under `MEDIAS/trackers_chiploom`. A random selection excludes the previous
-track, including across application restarts. A compact speaker/mute icon and last selection
+track, including across application restarts. The sound button's state and the last selection
 use a small `datas/credits-player.json`; no updates are written during playback.
-The compact footer keeps the track title small. The original application tagline
-is used under the wordmark. The discreet author name links to the author's GitHub,
-followed by a link to
-[ChipLoom](https://github.com/ArthurReboulSalze/ChipLoom).
+The footer shows the track's title and the level of its four channels. The author's name links to the author's GitHub,
+and the music's credit to [ChipLoom](https://github.com/ArthurReboulSalze/ChipLoom).
 
 Playback uses **libxmp-lite 4.7.3**, also used as a reference by ChipLoom, with
 **miniaudio 0.11.23** for native device output. Patterns, sample loops, notes and
 effects are decoded live at 48 kHz stereo, with spline interpolation. There is no
 WAV/MP3 conversion, FFmpeg process, web view, downloaded player or network access
-when opening credits. Music has its own native callback; Tk is never responsible
-for filling the audio buffer. An unavailable device leaves the credits usable.
+when opening credits. Music has its own native callback, played by the converter beside the window
+(`retrorecomp/credits_music.py`): the drawing never fills the audio buffer. An unavailable device leaves the credits usable.
 The frame-buffer assembly used to read the levels is checked against the full
 reference decoder for identical PCM.
 

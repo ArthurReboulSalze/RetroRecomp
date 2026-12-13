@@ -2,8 +2,11 @@
 the online list shows of it, and the answers to a call. No network: the transport, the site and the rooms are stand-ins."""
 from __future__ import annotations
 
+import os
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -213,7 +216,7 @@ class Asks(unittest.TestCase):
         owner.op_online_answer(question['call'], 'block')
         owner.op_online_answer(question['call'], 'accept')           # answered once
         self.assertEqual(self.answers, [(TAG, False, False, 'Lucas')])
-        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+        self.assertEqual(owner.saved['online_blocked'], [TAG])
         owner.mp_online_heard(self.ask())
         self.assertEqual(len(events(owner, 'online_question')), 1, 'refused without a question')
         self.assertEqual(self.answers[-1][:3], (TAG, False, False))
@@ -239,9 +242,9 @@ class Asks(unittest.TestCase):
     def test_a_listed_member_can_be_blocked_from_the_room(self):
         owner = self.host()
         owner.op_online_block(6)
-        self.assertNotIn('mp_online_blocked', owner.saved)
+        self.assertNotIn('online_blocked', owner.saved)
         owner.op_online_block(5)
-        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+        self.assertEqual(owner.saved['online_blocked'], [TAG])
 
     def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
         owner = self.host()
@@ -277,6 +280,95 @@ class Asks(unittest.TestCase):
         with patch('retrorecomp.ui_bridge_online.online.sign_out', side_effect=lambda: order.append('token')):
             owner.op_sign_out()
         self.assertEqual(order, ['room', 'token'])
+
+
+class Rooms(unittest.TestCase):
+    """Opening, joining and speaking in a room: what is refused starts nothing, and a stale export is rebuilt before it is played."""
+
+    def setUp(self):
+        self.started, self.controller = [], Mock()
+        configs = services.room_configs()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        patcher = patch.object(services, 'room_configs', return_value=(configs[0], configs[1], Mock(), Mock()))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.owner = bridge(mp_lock=threading.RLock(), mp_role=None, mp_games=[], mp_stale=set(), mp_controller=None, mp_invitation='',
+                            mp_pending_pick=None, mp_joined_at=None, mp_reconverting=None, mp_stale_wait=None, converting=False,
+                            looking_up=False, publish_left=Mock(), mp_log_dir=lambda: self.folder, mp_start=self.started.append)
+
+    def test_a_bad_key_or_invitation_or_address_is_said_and_starts_nothing(self):
+        from retrorecomp.netplay import invitation
+        good = invitation.format_invitation('192.168.1.20', invitation.DEFAULT_PORT, bytes(range(16)))
+        found = self.owner.op_mp_parse(f'  {good}\n')
+        self.assertEqual((found['address'], found['port'], found['code']),
+                         ('192.168.1.20', invitation.DEFAULT_PORT, invitation.encode_secret(bytes(range(16)))))
+        self.assertEqual(self.owner.op_mp_parse('rr1:lan:not-an-invitation'), {'bad': True})
+        for fields in ({'by': 'key', 'key': 'rr1:lan:not-an-invitation'}, {'by': 'key', 'key': ''}, {'by': 'key', 'key': 'RR2-nonsense'},
+                       {'by': 'address', 'address': '192.168.1.20', 'port': '24611', 'code': 'wrong'},
+                       {'by': 'address', 'address': '192.168.1.20', 'port': 'x', 'code': found['code']}):
+            self.assertIn('error', self.owner.op_mp_join(name='Karl', **fields), fields)
+        self.assertEqual((self.started, self.owner.mp_role), ([], None))
+        self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
+        self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
+
+    def test_a_room_opens_with_a_listed_game_on_this_networks_address_only_and_once(self):
+        entry = SimpleNamespace(key='game', title='Contra', system='nes', executable='x')
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_games_none'})
+        self.owner.mp_games = [(entry, None)]
+        self.assertEqual(self.owner.op_mp_host('game', '8.8.8.8', 24611, 'Arthur'), {'error': 'mp_error_not_local'})
+        self.assertEqual(self.started, [])
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'ok': True})
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_opening'})
+        self.assertEqual(len(self.started), 1)
+
+    def test_a_chat_line_is_cleaned_and_cut_and_a_phrase_is_in_the_windows_language(self):
+        self.owner.mp_controller = self.controller
+        self.owner.op_mp_say('  On   y va  ')
+        self.owner.op_mp_say('x' * 100)
+        self.owner.op_mp_say('   ')
+        self.assertEqual([call.args[0] for call in self.controller.say.call_args_list], ['On y va', 'x' * 80])
+        english = self.owner.mp_phrase(3)
+        self.owner.language = 'fr'
+        self.assertNotEqual(self.owner.mp_phrase(3), english)
+
+    def test_an_export_of_an_earlier_version_is_rebuilt_with_the_room_open_then_picked_by_itself(self):
+        report = self.folder / 'report.json'
+        report.write_text('{}', encoding='utf-8')
+        entry = SimpleNamespace(key='old', title='Bomberman II', system='nes', executable='old.exe', report=str(report), identity='b' * 64)
+        self.owner.mp_games, self.owner.mp_stale, self.owner.mp_role = [(entry, None)], {'old.exe'}, 'host'
+        self.owner.mp_controller = self.controller
+        self.controller.pick.side_effect = ['older', '']
+        self.owner.can_reconvert = lambda: True
+        self.owner.op_reconvert = Mock(return_value={'started': True})
+        self.assertEqual(self.owner.op_mp_pick('old'), {'refused': True, 'stale': True})
+        self.assertEqual(self.owner.op_mp_reconvert(key='old'), {'started': True})
+        self.owner.op_reconvert.assert_called_once_with(['old'])
+        self.owner.mp_watch_reconvert()
+        self.assertEqual(self.controller.pick.call_count, 1, 'not written again yet')
+        stat = report.stat()
+        os.utime(report, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        self.owner.converting = True
+        self.owner.mp_watch_reconvert()
+        self.assertEqual(self.controller.pick.call_count, 1, 'the line still runs')
+        self.owner.converting = False
+        with patch.object(services, 'forced_standard', return_value=None):
+            self.owner.mp_watch_reconvert()
+        self.assertEqual(self.controller.pick.call_count, 2)
+        self.assertEqual(self.owner.mp_stale, set())
+        self.assertEqual(events(self.owner, 'mp_reconverted'), [{'key': 'old', 'stale': True}])
+
+    def test_a_handheld_offers_one_console_each_once_its_link_is_proven(self):
+        profiles = {'gb': SimpleNamespace(netplay_shared_only=True, netplay_link_seats=2), 'gg': SimpleNamespace(netplay_shared_only=True),
+                    'nes': SimpleNamespace(netplay_shared_only=False, netplay_link_seats=0)}
+        with patch('retrorecomp.systems.get_profile', lambda machine: profiles[machine]):
+            self.assertEqual([services.handheld(machine) for machine in ('gb', 'gg', 'nes', 'none')],
+                             [(True, True), (True, False), (False, False), (False, False)])
+
+    def test_a_setting_a_game_refused_is_named(self):
+        self.assertEqual(services.refused_setting('the game refused (1): region'), 'region')
+        self.assertIsNone(services.refused_setting('the host left'))
 
 
 if __name__ == '__main__':

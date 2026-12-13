@@ -6,6 +6,7 @@ import os
 from . import online
 from .i18n import tr
 from .systems import available_profiles
+from .paths import console_options
 from .updater import UpdateConnectionError, UpdateServiceError
 from .platforms import target_id
 
@@ -45,10 +46,8 @@ CLOSING_SEND = 10   # seconds a closing window waits for a send left waiting
 BUSY_SEND_RETRY = 30   # seconds a waiting send waits again behind an import, export or ROM search
 
 
-# Preferences that only the interface reads: never passed to a conversion. The
-# Neo Geo converter refuses unknown keywords, so a key missing here fails every
-# Neo Geo conversion (1.5.4 shipped `discoveries_waiting` that way); the test
-# test_gui_state.InterfacePreferences checks the list against `preferences()`.
+# Preferences that only the interface reads: none of them reaches a conversion, which takes what `run_options` names and
+# nothing else (tests/test_bridge_reports.py holds the two apart). Each is said here with what reads it.
 INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_revision', 'custom_output',
                          'system_mode', 'platform', 'feedback_paths', 'rom_paths', 'send_after_batch',
                          # The ROM folder mapping (rom_folder_map): where the ROMs are looked for.
@@ -89,6 +88,20 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
                          'theme')
+
+# What a run reads besides the machines' own options; output, jobs and use_shared_base are taken out before.
+CONVERSION_KEYS = frozenset(('language', 'backend', 'console_scan', 'passes', 'frames', 'use_cover', 'online_cover', 'icon_tags',
+                             'overwrite', 'force'))
+
+
+def run_options(preferences: dict) -> dict:
+    """The preferences a run hands its converters, from the queue or Compiled Games: the options named here and the machines' own.
+    The file also holds the interface's and what another version wrote: a converter that names its options fails on those, and
+    they would change what the conversion says it was asked."""
+    known = {key.name for _, key in console_options('path', 'choice')}
+    known.update(key.name for _, key in console_options('flag') if key.label)
+    return {key: value for key, value in preferences.items() if key in known or key in CONVERSION_KEYS}
+
 
 # The options that show only once Retro-Recomp starts again: each is a key of `preferences()` and the window's Tk variable of
 # the same name. Options › « Save and restart Retro-Recomp » is enabled once one of them differs from the value the window
