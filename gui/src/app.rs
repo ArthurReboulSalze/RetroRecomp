@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Window, WindowId};
@@ -419,6 +419,11 @@ pub struct App {
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
     pub(crate) hover_since: Option<Instant>,
+    /// When the next frame of what moves by itself is due (next_wake).
+    anim_next: Option<Instant>,
+    /// The window under the credits, veiled, as last drawn; `stale` once something asked for a whole frame since.
+    backdrop: Vec<u32>,
+    stale: std::cell::Cell<bool>,
     pub(crate) dropped: Vec<String>,
     pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
     pub(crate) scan_quiet: bool,
@@ -471,7 +476,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -526,6 +531,7 @@ impl App {
     }
 
     pub(crate) fn redraw(&self) {
+        self.stale.set(true);
         if let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -540,7 +546,12 @@ impl App {
                 let error = failure_of(&answer);
                 self.on_answer(pending, answer, error);
             }
-            Incoming::Event(name, event) => self.on_event(&name, &event),
+            Incoming::Event(name, event) => {
+                self.on_event(&name, &event);
+                if name == "music" {
+                    return; // the levels of the track: drawn with the credits' next frame
+                }
+            }
             Incoming::Closed(why) => {
                 self.bridge = None;
                 if self.close_when_idle {
@@ -1908,6 +1919,8 @@ impl App {
 
     fn paint(&mut self) {
         let spinning = self.option_spinning();
+        let alone = self.credits_alone();
+        let stale = self.stale.replace(false);
         let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
         let size = window.inner_size();
         let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
@@ -1925,12 +1938,37 @@ impl App {
         if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.square = !self.ui.rounded;
+        let square = !self.ui.rounded;
         let pal = self.ui.pal;
         let layout = self.layout.clone();
-        let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
-        view::paint(&mut self.ui, &layout, &mut paint);
+        // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
+        let top = if alone { self.ui.extras.panels.pop() } else { None };
+        if top.is_none() || stale || self.backdrop.len() != buffer.len() {
+            let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+            canvas.square = square;
+            let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
+            view::paint(&mut self.ui, &layout, &mut paint);
+            if top.is_some() {
+                crate::extras_app::dim(&mut paint, dimensions);
+            }
+        }
+        match top {
+            None => self.backdrop = Vec::new(),
+            Some(crate::extras_app::Panel::Credits(mut credits)) => {
+                if stale || self.backdrop.len() != buffer.len() {
+                    self.backdrop = buffer.to_vec();
+                } else {
+                    buffer.copy_from_slice(&self.backdrop);
+                }
+                let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+                canvas.square = square;
+                let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
+                let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version);
+                self.ui.extras_stage = stage.or(self.ui.extras_stage);
+                self.ui.extras.panels.push(crate::extras_app::Panel::Credits(credits));
+            }
+            Some(other) => self.ui.extras.panels.push(other),
+        }
         let _ = buffer.present();
         self.refresh_hover();
     }
@@ -1938,6 +1976,10 @@ impl App {
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
         let mut wake: Option<Instant> = self.games_tick();
+        // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
+        // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
+        let mut every: Option<u64> = None;
+        let mut moving = |period: u64| every = Some(every.map_or(period, |other: u64| other.min(period)));
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
@@ -1950,28 +1992,45 @@ impl App {
             let now = Instant::now();
             welcome.shown(log_shown, now);
             if welcome.animated(now) {
-                wake = Some(now + Duration::from_millis(20));
-                self.redraw();
+                moving(20);
             }
         }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
-            let at = Instant::now() + Duration::from_millis(50);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
+            moving(50);
+        }
+        if let Some(period) = self.wall_period() {
+            moving(period);
         }
         // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
         let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
-        let every = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
-        if let Some(every) = every {
-            let at = Instant::now() + Duration::from_millis(every);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
-            self.redraw();
+        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
+        if let Some(period) = account {
+            moving(period);
         }
-        if let Some(every) = self.panels_animated() {
-            let at = Instant::now() + Duration::from_millis(every);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
-            self.redraw();
+        if let Some(period) = self.panels_animated() {
+            moving(period);
+        }
+        if let Some(period) = every {
+            let now = Instant::now();
+            let step = Duration::from_millis(period);
+            let mut due = self.anim_next.map_or(now, |at| at.min(now + step));
+            if due <= now {
+                // the credits' own frames keep the veiled window; anything else is a whole frame
+                if period == crate::credits::FRAME_MS && self.credits_alone() {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    self.redraw();
+                }
+                due = now + step;
+            }
+            self.anim_next = Some(due);
+            wake = Some(wake.map_or(due, |other| other.min(due)));
+        } else {
+            self.anim_next = None;
         }
         if let Some(stage) = self.ui.extras_stage.take() {
             self.credits_stage(stage);
@@ -2075,14 +2134,6 @@ impl ApplicationHandler<UserEvent> for App {
             self.create_window(event_loop);
             if let Some(fullscreen) = self.front_end_at_start.take() {
                 self.enter_front_end(fullscreen);
-            }
-        }
-    }
-
-    fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
-        if let StartCause::ResumeTimeReached { .. } = cause {
-            if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
-                self.redraw();
             }
         }
     }

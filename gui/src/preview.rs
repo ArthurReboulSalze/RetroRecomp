@@ -240,6 +240,14 @@ fn preview() {
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        // the credits' own frames: their card over the kept window
+        if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
+            let started = Instant::now();
+            for _ in 0..10 {
+                credits.paint(&mut paint, (width, height), &ui.strings, &ui.version);
+            }
+            eprintln!("{name}: {:.1} ms a frame of the card alone", started.elapsed().as_secs_f64() * 100.0);
+        }
         let mut file = std::fs::File::create(folder.join(format!("{name}-{language}.ppm"))).unwrap();
         write!(file, "P6\n{width} {height}\n255\n").unwrap();
         let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();

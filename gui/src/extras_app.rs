@@ -101,7 +101,10 @@ impl App {
         for panel in panels.iter_mut() {
             match panel {
                 Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available),
-                Panel::Credits(credits) => changed = credits.paint(p, size, &ui.strings, &ui.version),
+                Panel::Credits(credits) => {
+                    dim(p, size);
+                    changed = credits.paint(p, size, &ui.strings, &ui.version);
+                }
                 Panel::Notices(notices) => {
                     let (title, upx, close) = (ui.tr("credits_notices"), ui.tr("upx_source_link"), ui.tr("close"));
                     notices.paint(p, size, (&title, &upx, &close));
@@ -123,12 +126,15 @@ impl App {
         self.request("music_effects", obj([("stage", stage.into())]), Pending::Ignore);
     }
 
+    /// The period of the panel on top when it moves by itself: a panel under another, or a window not in front, is still.
     pub(crate) fn panels_animated(&self) -> Option<u64> {
-        self.ui.extras.panels.iter().filter_map(|panel| match panel {
-            Panel::Credits(_) => Some(33),
-            Panel::Progress(progress) if progress.share.is_none() => Some(40),
-            _ => None,
-        }).min()
+        let seen = self.ui.wall.focused_window && !self.window.as_ref().and_then(|window| window.is_minimized()).unwrap_or(false);
+        panel_period(self.ui.extras.panels.last(), seen)
+    }
+
+    /// The credits show over everything: the window under them is then drawn once and kept (App::paint).
+    pub(crate) fn credits_alone(&self) -> bool {
+        matches!(self.ui.extras.panels.last(), Some(Panel::Credits(_))) && self.ui.overlay.is_none() && self.ui.tooltip.is_none()
     }
 
     // --- the pointer and the keys ---------------------------------------------------------------------------------------
@@ -936,5 +942,31 @@ impl App {
         let ticked: Vec<(String, Json)> = options.iter().enumerate()
             .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index * 2).copied().unwrap_or(false)))).collect();
         self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked))]), XPending::FirmwareUse);
+    }
+}
+
+/// The veil a panel puts over the window under it.
+pub(crate) fn dim(p: &mut Paint, size: (i32, i32)) {
+    p.c.fill_alpha(crate::gfx::Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+}
+
+fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {
+    match top {
+        Some(Panel::Credits(_)) if seen => Some(crate::credits::FRAME_MS),
+        Some(Panel::Progress(progress)) if seen && progress.share.is_none() => Some(40),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    #[test]
+    fn the_credits_move_only_while_they_are_seen() {
+        let credits = Panel::Credits(Box::new(Credits::new("full")));
+        assert_eq!(panel_period(Some(&credits), true), Some(crate::credits::FRAME_MS));
+        assert_eq!(panel_period(Some(&credits), false), None);
+        assert_eq!(panel_period(None, true), None);
     }
 }

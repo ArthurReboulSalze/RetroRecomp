@@ -17,8 +17,10 @@ const HEADER: f32 = 84.0;
 const BACKGROUND_SPEED: f32 = 4.0;
 const STAGES: [&str; 3] = ["full", "light", "minimal"];
 /// Frames a second under which a stage sheds to the next (full → light → minimal).
-const SHED_FPS: [f32; 2] = [20.0, 15.0];
-const RESTORE_FPS: f32 = 26.0;
+const SHED_FPS: [f32; 2] = [14.0, 11.0];
+const RESTORE_FPS: f32 = 18.0;
+/// One frame of the credits every so many ms (20 a second: enough for a slow scene, and a third less work).
+pub const FRAME_MS: u64 = 50;
 /// What Retro-Recomp itself brings, after the projects it builds on.
 const OWN: [&str; 10] = ["credits_own_all", "credits_own_multiplayer", "credits_own_every_machine", "credits_own_snes", "credits_own_68k",
                          "credits_own_pce_gba", "credits_own_msx", "credits_own_amiga_scummvm", "credits_own_cores", "credits_own_new_machines"];
@@ -382,11 +384,13 @@ impl Credits {
     pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, version: &str) -> Option<&'static str> {
         self.hits.clear();
         let now = self.started.elapsed().as_secs_f32();
+        if now - self.last_frame > 0.5 {
+            self.governor.reset(now); // it was not drawn (hidden, covered): not slowness
+        }
         let delta = (now - self.last_frame).min(0.1);
         self.last_frame = now;
         let scene = Scene::of(&p.pal);
         let default = p.pal.default_look;
-        p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
         let w = p.px(760.0).min(size.0 - p.px(24.0));
         let h = p.px(620.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);

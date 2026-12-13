@@ -783,6 +783,13 @@ impl App {
     }
 
     /// What must move on its own: covers to ask for and decode, the ring of recompilations, the pad's gate, the slides.
+    /// How often the front-end draws while something of it moves (the strip, a menu, the recompilations' ring).
+    pub(crate) fn wall_period(&self) -> Option<u64> {
+        let now = self.now();
+        let wall = &self.ui.wall;
+        (wall.open && wall.animated(now)).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 })
+    }
+
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
         if !self.ui.wall.open {
             return None;
@@ -843,11 +850,8 @@ impl App {
             wall.badge.1 = None;
             self.redraw();
         }
-        if self.ui.wall.animated(now) {
-            self.redraw();
-            return Some(now + Duration::from_millis(if self.ui.wall.badge.0 > 0 && !self.ui.wall.strip.moving(now) { 50 } else { 16 }));
-        }
-        None
+        // the green tick goes away by itself
+        self.ui.wall.badge.1
     }
 
     /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
