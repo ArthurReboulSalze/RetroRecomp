@@ -502,14 +502,21 @@ class DeliveryEvidenceTests(unittest.TestCase):
             stdout = '[host] frames=600 audio_samples=1 audio_nonzero=0 audio_peak=0 interpreted=12\n'
 
         def fake_spawn(command, **options):
-            seen.update(options['env'], cwd=options['cwd'])
+            seen.update(options['env'], cwd=options['cwd'], command=command)
             Path(options['env']['RETRORECOMP_GBA_ROWS']).write_bytes(b'1,a,b,1\n')
             Path(options['env']['RETRORECOMP_GBA_DUMP']).write_bytes(b'P6 picture')
             return Done()
 
         with tempfile.TemporaryDirectory() as folder, patch.object(build, 'spawn', fake_spawn), \
                 patch.dict('os.environ', {'RETRORECOMP_GBA_STATE': 'load@1', 'RETRORECOMP_GBA_SELFTEST': '1'}):
-            run = build.run_player(Path('game.exe'), Path(folder) / 'one', 600, Path('script.txt'))
+            game = Path(folder) / 'game.exe'
+            game.write_bytes(b'player')
+            stale = Path(folder) / 'one' / 'datas' / 'saves' / 'Game-0123456789ab.sav'
+            stale.parent.mkdir(parents=True)
+            stale.write_bytes(b'an earlier run')
+            run = build.run_player(game, Path(folder) / 'one', 600, Path('script.txt'))
+            self.assertEqual(seen['command'], [Path(folder) / 'one' / 'game.exe'])          # a copy of its own, never the build beside its save
+            self.assertFalse(stale.exists())
         self.assertEqual((run.returncode, run.frames, run.interpreted, run.rows), (0, 600, 12, b'1,a,b,1\n'))
         self.assertEqual(len(run.picture_sha256), 64)
         self.assertEqual((seen['SDL_VIDEODRIVER'], seen['SDL_AUDIODRIVER'], seen['RETRORECOMP_HOST_TEST_FRAMES']), ('dummy', 'dummy', '600'))
