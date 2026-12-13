@@ -1,7 +1,6 @@
 # Questions players ask
 
-Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.12.1, the current
-release. What I say is planned has no date, and a plan can change.
+Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.15.0. What I say is planned has no date, and a plan can change.
 
 <!-- People paste links to these questions (Discord, Reddit): keep a heading's words, or change every link to it. -->
 ## Questions
