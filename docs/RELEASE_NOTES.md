@@ -1,8 +1,10 @@
 # RetroRecomp v1.15.0 — Seven new machines, a new window, saves with pictures, and games that convert again without their ROM
 
-**Convert your games once more.** Every game has to be converted again, once, whatever the machine. On many machines the converter takes the
+**Convert your games again, once.** Every game, whatever the machine, is converted again in full, one time. On many machines the converter takes the
 original back from the game itself, so you don't have to look for it ([the list](#convert-a-game-again-without-its-original)). Your saves, settings and
 covers stay where they are.
+
+**You had the beta?** Install this version over it. The games you made with the beta are converted again too, and their saves are kept.
 
 ### Seven new machines, each with multiplayer
 
@@ -42,8 +44,9 @@ When the ROM or the disc is no longer on your PC, the converter takes it back fr
 - **From your 1.12.1 games:** Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Game Boy Color, NES, Mega Drive, Super Nintendo, Game Boy Advance,
   Nintendo 64, PC Engine, MSX cartridges, PlayStation and Atari ST.
 - **From this version on:** the Amiga too. This once, it still asks for the WHDLoad archive.
-- **Still needs the file:** the arcade boards, the Neo Geo and the ZX Spectrum.
-<!-- TO COMPLETE, spec/reconvert-no-rom-3: PC Engine CD, Philips CD-i, MSX disks, Amstrad CPC, Sharp X68000 -->
+- **Still needs the file:** the arcade boards, the Neo Geo, the ZX Spectrum and the PC Engine CD.
+<!-- PENDING spec/reconvert-no-rom-3 (dbce6923): once merged, replace « MSX cartridges, PlayStation and Atari ST » by « MSX cartridges and disks,
+PlayStation, Atari ST, Amstrad CPC and Sharp X68000 », and « the Amiga too » by « the Amiga and the CD-i (discs without CD audio) too ». -->
 
 A PlayStation disc needs its own size free on the disk during the conversion. A BIOS, a TOS or a Kickstart still comes from your own files. This was checked on
 games converted on Windows; on a game converted on Linux it has not been tried yet.
@@ -56,6 +59,7 @@ games converted on Windows; on a game converted on Linux it has not been tried y
   Drive, the PC Engine, the CPS-1 and the CPS-2.
 - **Clearer menus:** smaller, with all the options in one list, and an F1 page that lists your keys in order. A direction you hold repeats.
 - **Real full screen:** an option that puts the screen at the game's own rate, 50 Hz for a PAL game, when the screen offers it.
+<!-- PENDING spec/picture-fit: « **Fit the picture:** set its width and height, or let « Frame on this screen » take off the black borders. » -->
 - **Looks:** a lighter CRT style, light scanlines, and a soft LCD screen for the handhelds.
 - **F10** takes a screenshot as you see it, and Alt+Enter switches to full screen.
 - **« Shared / This game »** at the top of the options: settings for one game only, without leaving it.
@@ -71,6 +75,7 @@ games converted on Windows; on a game converted on Linux it has not been tried y
 - **Aim with a PlayStation pad:** its gyro or its touchpad aims a gun and moves the mouse of the computers and the CD-i.
 - **More PlayStation gun games:** 87 editions known instead of 41, among them Die Hard Trilogy 2 with its gun in port 2. Most of the new ones were not tried on a disc.
 - The arcade gun games start calibrated, and a turn of the mouse wheel reloads.
+<!-- PENDING spec/gun-flash: « The white or black flash at each shot is hidden. One option brings it back, for a real gun on a tube television. » -->
 
 ### Multiplayer
 
@@ -100,14 +105,18 @@ games converted on Windows; on a game converted on Linux it has not been tried y
 
 ### Fixed from your reports
 
-Thank you for the reports: about 140 of them led to a fix or a clearer message.
+Thank you for the reports: more than 130 of them were about faults this version fixes.
 
 - **Master System and Game Gear:** 22 good games were refused as frozen.
 - **Amiga:** 40 archives were refused by mistake, and two more packers are read.
+<!-- PENDING spec/amiga-engine: « About thirty games that stopped on a black picture or at the quick-state check. » (14 + 17 reports; take the
+branch's own final count) -->
 - **PC Engine CD:** nine discs stopped because our drive refused what they asked. Two were checked again; the others share the cause.
 - **Amstrad CPC:** start programs that were not found.
 - **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.
-- **Mega Drive:** Zombies Ate My Neighbors answers the pad.
+- **Mega Drive:** Zombies Ate My Neighbors and the homebrew Bonk's Revenge answer the pad.
+<!-- PENDING spec/md-dnld-start: « Micro Machines Military and Turbo Tournament 96 convert. » -->
+- **Super Nintendo:** the European Yoshi's Island was refused on its language screen. It should convert now; we could not check that very version.
 - **NES:** the two WWF cartridges convert.
 - **Clearer refusals:** a SuperGrafx game, a data disk or a wrong dump is said so at once.
 
@@ -120,7 +129,7 @@ is fixed, and a test now watches for it. Sorry about that.
 
 ### Your exports and quick states
 
-- **Every game is converted once more, in full.** What it had already learned is kept and used ([UPGRADES.md](UPGRADES.md#exports-of-1121-in-1150)).
+- **Every game is converted again, once, in full.** What it had already learned is kept and used ([UPGRADES.md](UPGRADES.md#exports-of-1121-in-1150)).
 - **Kept:** cartridge saves, memory cards, the disks games write to, settings, covers.
 - **Quick states** (F8) of an older version may be refused. Save inside the game before you convert it again.
 - A game you don't convert again keeps working as it was.

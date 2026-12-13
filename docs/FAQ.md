@@ -104,7 +104,7 @@ contains the game, so keep it for yourself.
 28 machines are statically recompiled, five more run on an emulator core inside the game, and the ScummVM adventures come on top: the
 [table](../README.md#console-support) has them all. The Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board are new in
 1.15.0. Also on their way: the Mega-CD, the 32X and Konami's 68000 boards. I still have to play them properly, so there is no
-date. The Saturn has started (on mstan's engine, and a first game runs in my tests), and the Commodore 64 is at its first
+date. The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 is at its first
 tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### Can it turn any MAME game into a program?

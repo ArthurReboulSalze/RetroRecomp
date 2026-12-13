@@ -50,7 +50,8 @@ N it covers the exports, receipts, quick states and local files that release N-1
   release procedure replaces the entries, it never adds to those of an older release. The table was empty in the tree of
   1.6.0; the tree of 1.6.1 listed the stamps of 1.6.0 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-160-in-161)); the tree of 1.6.2 listed those of
   1.6.1 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-161-in-162)); the tree of 1.6.3 listed those of 1.6.2 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-162-in-163)); the
-  tree of 1.6.4 lists none, a full reconversion of every console ([below](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)).
+  tree of 1.6.4 lists none, a full reconversion of every console ([below](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)), and so does
+  the tree of 1.15.0 ([below](#exports-of-1121-in-1150)).
 - Quick states are the exception: from 1.6.5 no compatibility key is written for any release or machine, and a quick state
   of another build is refused cleanly ([GAME_STATES.md](GAME_STATES.md#the-rule-the-previous-release-only), which also
   keeps the history of the keys listed before).
@@ -171,9 +172,9 @@ the imports from each profile's convert hook; the per-machine branches of shared
 
 ## Exports of 1.12.1 in 1.15.0
 
-**Every game is converted once more, in full.** 1.15.0 is a structural release, as 1.6.4 was: the game stamp and the host stamp of every machine
-move, Adventure (ScummVM) included. `LEGACY_GAME_STAMPS` lists no game stamp of 1.12.1, so no export takes the quick route. Convert the games again
-from **Compiled Games** (Reconvert); what each game had already learned is kept and used.
+**Every game is converted again, once, in full.** 1.15.0 is a structural release, as 1.6.4 was: the game stamp and the host stamp of every machine
+move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no export of 1.12.x takes the quick route. Convert the games again from
+**Compiled Games** (Reconvert); what each game had already learned is kept and used.
 
 - **The original is not always needed.** A cartridge, a PlayStation disc or an Atari ST disk is taken back from the game itself when the file is no
   longer on the PC; the list of machines is [below](#reconvert-or-update-a-game-without-its-original-next-release).
@@ -182,6 +183,7 @@ from **Compiled Games** (Reconvert); what each game had already learned is kept 
   before you convert it again.
 - **Multiplayer:** a room takes games and converters of the same release only. Update every PC, then convert the game on each.
 - **An export you do not convert again keeps working as it is**, with the faults of its release.
+- **Coming from the 1.15.0 beta:** install the release over it. The games made with the beta are converted again too; saves are kept.
 - **After 1.15.0**, a new machine or a new arcade board moves no other machine's stamp ([Roles](#roles)).
 
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
@@ -884,11 +886,6 @@ game, the System 16 and 18 ones each other's). A table entry changed moves the s
 parent's entries, never narrower); a new MAME revision
 still moves its family (the `MAME_REVISION` constant stays in its stamped module). `catalogue` is recorded in
 `freshness.GAME_KEYS_ADDED` (first written after 1.12.1).
-
-A receipt of 1.12.1 or before is compared without `catalogue`, which is right only while its machine's catalogue is the one
-that release had: `tests/test_sliced_files.py` pins the Neo Geo, CPS-1 and CPS-2 catalogues (unchanged since 1.12.0) for as
-long as their 1.12.0 game stamps are listed in `LEGACY_GAME_STAMPS`; changing one of them means dropping that machine from the
-list (its exports reconvert).
 
 **Moves:** the game stamps of the eleven machines once (1.15.0 moves them anyway). No generated code or executable changes.
 Proof: `tests/test_sliced_files.py` (per catalogue: a set appended moves no record, a set changed moves it and its clones, a
