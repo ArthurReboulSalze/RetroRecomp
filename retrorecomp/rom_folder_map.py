@@ -5,7 +5,7 @@ Recalbox; RetroPie, ES-DE and EmuDeck; RetroBat), which folder names under the R
 of those folders are shared by many arcade boards. The preferences are:
 
 * `rom_root`: the player's ROM folder;
-* `rom_model`: the family (`batocera` when unset);
+* `rom_model`: the family, optional ('' or unset: none, only the folders typed by hand);
 * `rom_folder_names`: {machine: folder inside the root} for the machines the player set by hand.
 
 They add to `rom_paths` (rom_sources.rom_folders), which keeps working as it did; a release that does not know them ignores
@@ -27,7 +27,6 @@ from .systems.registry import in_development
 
 TABLE = 'assets/rom-folders.json'
 FORMAT = 1
-DEFAULT_MODEL = 'batocera'
 MAX_NAME_PARTS = 4
 MAX_LISTED = 500
 _FORBIDDEN = set('<>:"|?*')
@@ -46,8 +45,9 @@ def models() -> list[dict]:
 
 
 def model(preferences: dict) -> str:
+    """The family chosen, '' when the player chose none."""
     chosen = preferences.get('rom_model')
-    return chosen if chosen in table()['models'] else DEFAULT_MODEL
+    return chosen if chosen in table()['models'] else ''
 
 
 def root_path(preferences: dict) -> Path | None:
@@ -119,23 +119,33 @@ def find_folder(root: Path, name: str, cache: dict | None = None) -> tuple[Path,
 
 @lru_cache(maxsize=None)
 def shared_names(family: str) -> frozenset:
-    """The folder names that several machines use: in this family's lists, or by several arcade boards in any family
-    (mame, fbneo and arcade hold every board's sets whatever the front-end)."""
+    """The folder names that several machines use: in this family's lists (in any family's when none is chosen), or by
+    several arcade boards in any family (mame, fbneo and arcade hold every board's sets whatever the front-end)."""
     machines, arcade = table()['machines'], table()['catalogues']
     shared = set()
     for model_id in table()['models']:
         users: dict = {}
         for system, families in machines.items():
-            if model_id == family or system in arcade:
+            if family in ('', model_id) or system in arcade:
                 for name in families.get(model_id, ()):
                     users.setdefault(name.casefold(), set()).add(system)
         shared.update(name for name, systems in users.items() if len(systems) > 1)
     return frozenset(shared)
 
 
+def shared_folders(preferences: dict) -> frozenset:
+    """The folders the player's choices give to several machines (the same name typed for two of them, say)."""
+    users: dict = {}
+    for system in {*table()['machines'], *custom_names(preferences)}:
+        for name in candidate_names(preferences, system):
+            users.setdefault(name.casefold(), set()).add(system)
+    return frozenset(name for name, systems in users.items() if len(systems) > 1)
+
+
 def is_shared(preferences: dict, name: str) -> bool:
-    """Several machines keep files in this folder: only the files of one machine are taken from it."""
-    return name.rsplit('/', 1)[-1].casefold() in shared_names(model(preferences))
+    """Several machines keep files in this folder (a name inside the root): only the files of one machine are taken."""
+    return (name.rsplit('/', 1)[-1].casefold() in shared_names(model(preferences))
+            or name.casefold() in shared_folders(preferences))
 
 
 def mapped_folders(preferences: dict, system: str, cache: dict | None = None) -> list[Path]:
@@ -229,13 +239,17 @@ def set_names(system: str) -> frozenset:
     return frozenset(game['set'].casefold() for game in games)
 
 
-def belongs(preferences: dict, system: str, path: Path, folder: Path) -> bool:
-    """Whether a file of `folder` may be a game of `system`: in a shared folder, an arcade board takes the sets of its
-    catalogue only."""
-    if not is_shared(preferences, folder.name):
-        return True
+def keeper(preferences: dict, system: str, folder: Path):
+    """The test a file of `folder` must pass to be a game of `system`; None when the folder is not shared (all pass).
+    In a shared folder, an arcade board takes the sets of its catalogue only."""
+    try:
+        name = folder.relative_to(root_path(preferences)).as_posix()
+    except (TypeError, ValueError):
+        name = folder.name
+    if not is_shared(preferences, name):
+        return None
     names = set_names(system)
-    return not names or path.stem.casefold() in names
+    return lambda path: not names or path.stem.casefold() in names
 
 
 def add_paths(preferences: dict, system: str, files_in) -> list[Path]:
@@ -248,8 +262,9 @@ def add_paths(preferences: dict, system: str, files_in) -> list[Path]:
     extensions = {*get_profile(system).extensions, *table()['shared_extensions'].get(system, ())}
     paths: list[Path] = []
     for folder in search_folders(preferences, system):
-        if not is_shared(preferences, folder.name):
+        keep = keeper(preferences, system, folder)
+        if keep is None:
             paths.append(folder)
             continue
-        paths.extend(path for path in files_in(folder, extensions) if belongs(preferences, system, path, folder))
+        paths.extend(path for path in files_in(folder, extensions) if keep(path))
     return paths

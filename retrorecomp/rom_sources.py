@@ -325,12 +325,12 @@ class RomSources:
 
     def candidates(self, preferences, system, cancel) -> list:
         """The ROM files of a machine's folders (search_folders); in a shared arcade folder, its sets only."""
-        from .rom_folder_map import belongs
+        from .rom_folder_map import keeper
         extensions = {*get_profile(system).extensions, '.zip', '.bin', '.rom', '.sc'}
         files = []
         for folder in search_folders(preferences, system):
-            files.extend(path for path in walk_files(folder, extensions, cancel)
-                         if belongs(preferences, system, path, folder))
+            keep = keeper(preferences, system, folder)
+            files.extend(path for path in walk_files(folder, extensions, cancel) if keep is None or keep(path))
         if system == 'x68':
             # A multi-disk set has its own identity, never one disk's.
             files = disk_sets(files, self.path.parent / 'x68000-sets').paths
