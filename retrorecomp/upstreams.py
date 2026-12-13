@@ -158,7 +158,7 @@ CDIPC = Upstream(
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 SATURN_ENGINE = Upstream(
-    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "no licence file at the pin; used with its author's permission",
+    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "PolyForm Noncommercial 1.0.0 since 41a0fde9, after the pin, which has no licence file; used with its author's permission",
     'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py); cloned at the pin when a conversion needs it',
     _py('retrorecomp/saturn_engine.py', 'ENGINE_COMMIT'), checkout='saturnllr')
 M68K_CORE_CDI = Upstream(
