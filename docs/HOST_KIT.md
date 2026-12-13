@@ -1530,8 +1530,11 @@ X68000 too, without asking again**.
     way; it moved nothing in the menus before) moves once, then every 110 ms after 400 ms, in every menu. What repeats is the press
     itself, given to the loop like a real one, so no page changes. Never in play, never A, B or Start, never while a key or button is
     being captured, a wheel is set up, the chat is open or « Quit? » is asked. Left and Right repeat only where they move within a
-    page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. Checked by the capabilities
-    self-test's held-direction script.
+    page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. A repeat, and a stick's press, is the
+    menus' alone: the machine, the combinations, the held buttons, a Pause bound to that direction and « Keep this mode? » never see
+    it. A lost focus stops it, and what is still held then waits to be let go. A diagonal keeps the direction first taken until the
+    other axis is half as much again. As with a keyboard, the last direction pressed repeats and letting it go does not bring an
+    earlier one back. Checked by the capabilities self-test's held-direction script.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
