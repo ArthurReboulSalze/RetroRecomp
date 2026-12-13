@@ -179,10 +179,11 @@ static int hyb_cf_class(uint16_t pc){''')
     # is printed with the other [exec] counters and read by probe().
     glue = core.replace_once(glue, '\n    mmio_tally_dump();\n}',
         '\n    { extern uint32_t rr_ret_deep; fprintf(stderr, "[exec] ret_nest_overflow: %u\\n", (unsigned)rr_ret_deep); }\n    mmio_tally_dump();\n}')
-    # Power-on state: the documented reset leaves AF and SP at $FFFF. The reference CPU and the banked engine start there; the
-    # pinned runner started with AF = 0 and SP = $DFF0, so a program that pushed AF before any flag was set (a handler entered
-    # in the first frame) left other stack bytes than the reference.
-    glue = core.replace_once(glue, '    g_z80.sp = 0xDFF0;\n', '    g_z80.sp = 0xFFFF; g_z80.a = g_z80.f = 0xFF;   /* documented reset state, as the reference CPU */\n')
+    # Start state: AF = $FFFF as the chip's reset leaves it, and SP = $DFF0 as the console's boot ROM leaves it to the cartridge. A game
+    # that calls a routine before it sets its own stack (Shadow Dancer, California Games II) pushes into RAM; with the chip's $FFFF
+    # (1.6.7 to 1.15) the return address landed on the mapper registers $FFFD/$FFFE and the game never started. The pinned runner
+    # started with AF = 0, so a handler entered in the first frame left other stack bytes than the reference CPU.
+    glue = core.replace_once(glue, '    g_z80.sp = 0xDFF0;\n', '    g_z80.sp = 0xDFF0; g_z80.a = g_z80.f = 0xFF;   /* AF as at reset, SP as the boot ROM leaves it */\n')
     return core.replace_once(glue, '    g_enter_pos = 0; g_dbg_pc = 0;', '    g_enter_pos = 0; g_dbg_pc = 0; g_irq_armed = false;')
 
 
@@ -372,20 +373,24 @@ void smsrecomp_set_input_refresh(void (*refresh)(void)) { g_host_input_refresh =
     if ((p >= 0xC0 || (g_is_gg && p == 0x00)) && g_host_input_refresh)
         g_host_input_refresh();''')
     if rom.system_id == 'gg':
-        # The Gear-to-Gear cable (native/gg_link.inc): the EXT ports $01-$05 sit in the branch of the system ports ($00-$3F), which a game
-        # reads and writes rarely; the hot ports ($7E, $BE, $BF, $DC) do not pass through a test of the link.
+        # The EXT ports $01-$05 (native/gg_link.inc, gg_ext.h) sit in the branch of the system ports ($00-$3F); the hot ports ($7E, $BE,
+        # $BF, $DC) do not pass through a test of them. With no cable they read as a console with nothing plugged in: a game that waits
+        # for the transmitter of $05 to be free (Pac-Attack) never started while these ports read $FF.
+        glue = core.replace_once(glue, '    g_pad1 = g_pad2 = 0;                  /* controllers idle */\n',
+            '    g_pad1 = g_pad2 = 0;                  /* controllers idle */\n    rrl_power_on();\n')
         glue = core.replace_once(glue, '''            return (uint8_t)(0xFF ^ ((g_pad1 & SMS_PAD_START) ? 0x80 : 0x00));
         return 0xFF;''', '''            return (uint8_t)(0xFF ^ ((g_pad1 & SMS_PAD_START) ? 0x80 : 0x00));
-        if (rrl_on && g_is_gg && p <= 0x05) return rrl_port_in(p);
+        if (g_is_gg && p <= 0x05) return rrl_port_in(p);
         return 0xFF;''')
         glue = core.replace_once(glue, '''        if (g_is_gg && p == 0x06) psg_write_stereo(v);   /* GG stereo routing register */
         return;''', '''        if (g_is_gg && p == 0x06) psg_write_stereo(v);   /* GG stereo routing register */
-        if (rrl_on && g_is_gg && p >= 0x01 && p <= 0x05) { rrl_port_out(p, v); return; }
+        if (g_is_gg && p >= 0x01 && p <= 0x05) { rrl_port_out(p, v); return; }
         return;''')
         glue = '''static _Bool rrl_on, rrl_pending;
 static unsigned char rrl_port_in(unsigned char port);
 static void rrl_port_out(unsigned char port, unsigned char value);
 static void rrl_enter_linked(void);
+static void rrl_power_on(void);
 static void smsrecomp_banked_run_linked(void);
 #define RR_LINK_BEGIN 4
 ''' + glue
@@ -402,6 +407,9 @@ static void smsrecomp_banked_run_linked(void);
     glue = core.replace_once(glue, '#include "external/superzazu/z80.h"', '#include "runtime_reference.h"')
     glue = core.replace_once(glue, 'static bool g_hz_init;', 'static bool g_hz_init;\nstatic uint64_t reference_cycle_base;')
     glue = prepare_reference_irq(glue)
+    # The reference CPU starts on the same stack as the recompiled run (z80_init gives the chip's $FFFF).
+    glue = core.replace_once(glue, '    g_hz.pc = 0x0000;            /* reset vector; the game sets SP/IM1 itself */\n',
+        '    g_hz.pc = 0x0000;            /* reset vector */\n    g_hz.sp = g_z80.sp;\n')
     glue = core.replace_once(glue, 'static uint8_t hyb_in   (z80 *z, uint8_t p){ (void)z; return sms_io_in(p); }', '''static uint8_t hyb_in(z80 *z, uint8_t p){
     uint64_t saved = g_z80.cyc; g_z80.cyc = reference_cycle_base + z->cyc;
     uint8_t value = sms_io_in(p); g_z80.cyc = saved; return value;
@@ -525,6 +533,9 @@ static void smsrecomp_state_service(void);
             "    if (operation == RR_LINK_BEGIN) { rrl_pending = 0; if (!rrl_on) rrl_enter_linked(); return; }\n    if (operation == RR_FRAME_EDGE) {")
     glue += "\n" + state_text
     banked = cartridge_ram_dispatch(core.banked_runtime(sega_machine(rom), core.ASSETS))
+    # The banked loop's own start (native/banked_runtime.inc, shared with the MSX family) takes the chip's SP: the consoles here start
+    # with the boot ROM's.
+    banked = core.replace_once(banked, "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xFFFF;\n", "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xDFF0;\n")
     if rom.system_id == 'gg':
         # The Gear-to-Gear cable: two consoles in one process, swapped by slices (native/gg_link.inc). The loop of a game that does not link
         # is the Master System's own, with one call at its start; the loop that links is a copy with the hooks of the pair, entered once
@@ -537,8 +548,8 @@ static void smsrecomp_state_service(void);
         banked = core.replace_once(banked, "static inline void banked_after_step(int pending_irq) {", "RR_ALWAYS_INLINE void banked_after_step(int pending_irq) {")
         banked = ("#if defined(__GNUC__) || defined(__clang__)\n#define RR_ALWAYS_INLINE static inline __attribute__((always_inline))\n"
                   "#else\n#define RR_ALWAYS_INLINE static inline\n#endif\n") + banked
-        banked = core.replace_once(banked, "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xFFFF;\n",
-            "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xFFFF;\n    if (rrl_start()) smsrecomp_banked_run_linked();\n")
+        banked = core.replace_once(banked, "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xDFF0;\n",
+            "    g_z80.a = g_z80.f = 0xFF; g_z80.sp = 0xDFF0;\n    if (rrl_start()) smsrecomp_banked_run_linked();\n")
         head = "static void smsrecomp_banked_run(void) {"
         begin, end = banked.index(head), banked.index("static void smsrecomp_banked_stats(void) {")
         loop = banked[begin:end]
