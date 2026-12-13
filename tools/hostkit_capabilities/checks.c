@@ -3788,17 +3788,22 @@ static void look_order_script(void) {
 static int held_part, held_wait, held_row, held_style, held_menu;
 static Uint64 held_from;
 /* the rows moved by a press held since held_from: one at once, then one every 110 ms after 400 ms. The script's own loop is slow
- * (a 25 ms wait a step) and a repeat comes on a loop turn, so the real pace is between 110 and 170 ms; never one a frame. */
+ * (an 8 ms wait a turn) and a repeat comes on a loop turn, so the real pace is between 110 and 170 ms; never one a frame. */
 static bool held_paced(int rows) {
     const long long ms = (long long)(SDL_GetTicks64() - held_from), past = ms > 400 ? ms - 400 : 0;
     return rows >= 1 + past / 170 && rows <= 2 + past / 100 + 1;
 }
-static int held_shake;
+static int held_shake, held_turns;
+static Uint64 held_since;
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
     if (s == 0) { held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); return; }
-    if (held_wait > 0) { --held_wait; SDL_Delay(25); return; }
+    if (held_wait > 0) {        /* held_wait x 25 ms of the clock, and the loop turns that read an event: a busy PC makes it no longer */
+        if (!held_turns++) held_since = SDL_GetTicks64();
+        if (held_turns <= SDL_min(held_wait, 3) || SDL_GetTicks64() - held_since < (Uint64)held_wait * 25) { SDL_Delay(8); return; }
+        held_wait = held_turns = 0;
+    }
     switch (held_part++) {
     case 0:     /* the arrow key, held: one move at once */
         CHECK(rrhk_option_selected() == 0);
@@ -3935,6 +3940,33 @@ static void held_script(void) {
     case 43:
         CHECK(!rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
+    case 44:    /* D64's bar: Right held grows the width, as each press does */
+        rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = ui->fit_w; held_from = SDL_GetTicks64();
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
+    case 45:
+        CHECK(held_paced(ui->fit_w - held_row) && ui->fit_w - held_row >= 5);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); held_wait = 2; return;
+    case 46:    /* held on the two buttons: the second one, and it stays there */
+        CHECK(rrhk_fit_selected() == 3); held_shake = 0;
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 47:
+        CHECK(rrhk_fit_selected() == 4);
+        if (++held_shake < 30) { --held_part; held_wait = 1; return; }
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_RETURN); held_wait = 2; return;
+    case 48:    /* held on « Settings »: this game's own, once, never back and forth */
+        CHECK(ui->fit_w == 100 && ui->fit_h == 100);
+        CHECK(rrhk_profile_switch_offered() && !rrhk_profile_switch_on()); held_shake = 0;
+        for (int i = 0; i < 4 && rrhk_fit_selected(); ++i) rrhk_fit_key(SDL_SCANCODE_UP);
+        CHECK(rrhk_fit_selected() == 0);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 49:
+        CHECK(rrhk_profile_switch_on() && ui->menu == RRHK_MENU_FIT);
+        if (++held_shake < 30) { --held_part; held_wait = 1; return; }
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
+    case 50: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 51:
+        CHECK(!rrhk_profile_switch_on());
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
     default:
         ui->menu = 0; stop = true; return;
     }

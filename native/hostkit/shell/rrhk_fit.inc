@@ -32,7 +32,7 @@ bool rrhk_fit_key(SDL_Scancode key) {
     else if (key == SDL_SCANCODE_DOWN) fit_row = fit_row < FIT_ROW_BUTTONS ? fit_row + 1 : first;
     else if (fit_row == FIT_ROW_SCOPE) return step != 0 || enter;          /* rrhk_events.c switches the settings */
     else if (fit_row == FIT_ROW_BUTTONS) {
-        if (step) fit_button = !fit_button;
+        if (step) fit_button = step > 0;
         else if (enter && fit_button) fit_apply(100, 100);
         else if (enter) {
             const int size = rrhk_fit_measure(fit_out_w, fit_out_h);

@@ -601,7 +601,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (rrhk.menu == RRHK_MENU_HUB) rrhk_hub_key(key);
             else if (rrhk.menu == RRHK_MENU_SAVES) rrhk_saves_key(key);
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
-            else if (rrhk.menu == RRHK_MENU_FIT) { if (rrhk_fit_key(key)) settings_switch(run); }
+            else if (rrhk.menu == RRHK_MENU_FIT) { if (rrhk_fit_key(key) && !ours) settings_switch(run); }     /* held: once */
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
         }
@@ -775,7 +775,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (rrhk.menu == RRHK_MENU_SAVES) {
             rrhk_saves_key(key);
         } else if (rrhk.menu == RRHK_MENU_FIT) {
-            if (rrhk_fit_key(key)) settings_switch(run);     /* D64: the bar's « Settings » row is F2's */
+            if (rrhk_fit_key(key) && !ours) settings_switch(run);     /* D64: the bar's « Settings » row is F2's */
         } else if (rrhk.menu == RRHK_MENU_WHEEL) {
             rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
