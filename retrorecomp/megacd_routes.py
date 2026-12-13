@@ -137,5 +137,6 @@ def routes(identity: str, level: str, frames: int = PLAY_FRAMES, gun: bool = Fal
         rows = [(name, count, text if name == 'attract' else aimed(text, seed)) for name, count, text in rows]
     if level != 'quick' and identity in REVIEWED:        # last: the quick state check stays on the first route
         count, presses = REVIEWED[identity]
-        rows.append(('reviewed', count, reviewed(presses)))
+        if level != 'standard' or count <= LONG_FRAMES:  # one longer than a long route waits for the extended level (Lunar: 44 min at standard)
+            rows.append(('reviewed', count, reviewed(presses)))
     return rows
