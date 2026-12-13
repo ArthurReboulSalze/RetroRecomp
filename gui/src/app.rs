@@ -990,7 +990,7 @@ impl App {
                     continue;
                 }
                 if matches!(row.status.as_str(), "waiting" | "converting") {
-                    lines.push(format!("{} : {duplicate}", row.title));
+                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.tr("label_colon")));
                 } else {
                     join.push(row.key.clone());
                 }

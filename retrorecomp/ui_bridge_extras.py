@@ -3,6 +3,7 @@ reports, the time estimates, ROM patches and the firmware search of a folder. No
 everything (gui/src/extras*.rs), and opens its own links and the licences itself (gui/src/local.rs); this mixin reads, checks, downloads and sends with the converter's own modules."""
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -177,7 +178,7 @@ class ExtrasServices:
         if result.get('error'):
             from . import shared_batch
             problem = shared_batch.update_problem(result, self.tr) or result['error']
-            text = self.tr('base_update_error', error=problem)
+            text = self.tr('base_update_failed', error=problem)
             self.log(text)
             return {'error': text}
         self.log(self.base_update_line(result))
@@ -290,6 +291,9 @@ class ExtrasServices:
             if shared_pieces_unreachable(text):
                 self.log(log_text(text, self.language))
                 return {'ok': False, 'error': self.tr('deps_download_failed')}
+            cause = error.__cause__
+            if isinstance(error, updater.ToolInstallError) and isinstance(cause, OSError) and cause.errno != errno.ENOSPC:
+                text = self.tr('tools_no_download')         # what the network said (« getaddrinfo failed ») helps no player
             manual = ('' if os.name == 'nt' or not missing.get('packages') or 'sudo ' in text else
                       'sudo ' + ' '.join(updater.linux_install_command(missing.get('packages', ()))))
             return {'ok': False, 'error': self.tr('tools_failed', error=text) + ('\n\n' + manual if manual else '')}

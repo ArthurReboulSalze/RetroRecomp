@@ -469,6 +469,10 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let fits = (room / line.max(1)).max(1) as usize;
     if lines.len() > fits {
         lines.truncate(fits);
+        // the « … » ends a sentence, never the empty line between the status and the detail
+        while lines.len() > 1 && lines.last().is_some_and(|line| line.trim().is_empty()) {
+            lines.pop();
+        }
         let last = lines.pop().unwrap_or_default();
         let shortened = text.elide(&format!("{last} …"), panel_w - 2, style);
         lines.push(if shortened.ends_with(" …") || shortened.ends_with('…') { shortened } else { format!("{shortened} …") });
@@ -906,7 +910,13 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
             };
             let ink = if row.status == "converting" { pal.gold } else { ink };
             for &(column, at, w) in &l.columns {
-                let value = texts.column(row, column, rows);
+                let mut value = texts.column(row, column, rows);
+                // a console's name too long for its column: its short one, the menus' own, rather than a cut one
+                if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {
+                    if let Some(system) = texts.systems.get(&row.system) {
+                        value = system.label.clone();
+                    }
+                }
                 paint.text_left(Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h), &value, style, ink);
             }
         }
