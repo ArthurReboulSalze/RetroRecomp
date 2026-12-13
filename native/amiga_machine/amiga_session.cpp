@@ -44,7 +44,7 @@ static constexpr uint32_t FAST_BASE = 0x200000;
 static constexpr uint32_t FAST_MAX = 0x800000;
 static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_size + 0xFFF) & ~0xFFFu; }
 static bool exp_in_fast(uint32_t exp_size) { return exp_size && slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE; }
-static constexpr const char STATE_MAGIC[16] = "RRAMIGA-STATE-7";
+static constexpr const char STATE_MAGIC[16] = "RRAMIGA-STATE-8";
 static constexpr int FIRST_LINE_PAL = 32, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 308;
 // Denise's horizontal counter, in super-hires pixels, at texel 0 of a line (HBLANK_MIN * 8, Denise::updateBorderBuffer): the
 // display window's edges (DIWSTRT/DIWSTOP, in that unit) land on picture column (edge - SHRES_AT_TEXEL0 - FIRST_TEXEL) / 2.
@@ -431,6 +431,7 @@ static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
 }
 static void update_hook() { vamiga::moira::rr_moira_native = (S->native || S->observing) ? instruction_hook : nullptr; }
 
+static uint32_t boot_end;          // the address of the boot ROM's last instruction, where it waits
 static std::vector<uint8_t> boot_rom() {
     std::vector<uint8_t> rom(512 * 1024, 0);
     const uint16_t head[] = {0x1114, 0x4EF9, 0x00F8, 0x00D2};
@@ -448,12 +449,26 @@ static std::vector<uint8_t> boot_rom() {
         0x13FC, 0x00FF, 0x00BF, 0xD100,          // move.b #$ff,$bfd100 (CIA-B PRB: no drive selected, motor off)
         0x13FC, 0x00C0, 0x00BF, 0xD200,          // move.b #$c0,$bfd200 (CIA-B DDRA)
         0x13FC, 0x00FF, 0x00BF, 0xD300,          // move.b #$ff,$bfd300 (CIA-B DDRB)
+        // The two event counters (CIA-A's counts the frames, CIA-B's the lines) start at 0 and run, as WHDLoad's autodoc says (the
+        // "event" row of its table): a reset stops a counter until its low byte is written. Sierra Soccer waits for CIA-A's and
+        // starts neither (13 December 2026).
+        0x13FC, 0x0000, 0x00BF, 0xEA01,          // move.b #$0,$bfea01 (CIA-A, bits 16 to 23: the counter stops)
+        0x13FC, 0x0000, 0x00BF, 0xE901,          // move.b #$0,$bfe901 (bits 8 to 15)
+        0x13FC, 0x0000, 0x00BF, 0xE801,          // move.b #$0,$bfe801 (bits 0 to 7: the counter runs)
+        0x13FC, 0x0000, 0x00BF, 0xDA00,          // move.b #$0,$bfda00 (CIA-B, the same)
+        0x13FC, 0x0000, 0x00BF, 0xD900,          // move.b #$0,$bfd900 (bits 8 to 15)
+        0x13FC, 0x0000, 0x00BF, 0xD800,          // move.b #$0,$bfd800 (bits 0 to 7)
+        // The Blitter's word masks, open as a Kickstart leaves them after its own copies (WHDLoad's autodoc gives no value, but says
+        // the system changes them). Hammer Boy copies its screens with the Blitter and never sets them: with 0 it copies nothing.
+        0x33FC, 0xFFFF, 0x00DF, 0xF044,          // move.w #$ffff,$dff044 (BLTAFWM)
+        0x33FC, 0xFFFF, 0x00DF, 0xF046,          // move.w #$ffff,$dff046 (BLTALWM)
         0x60FE};                                 // bra.s *
     auto put = [&](size_t at, const uint16_t *w, size_t n) {
         for (size_t i = 0; i < n; i++) { rom[at + 2 * i] = (uint8_t)(w[i] >> 8); rom[at + 2 * i + 1] = (uint8_t)w[i]; }
     };
     put(0, head, 4);
     put(0xD2, code, sizeof code / 2);
+    boot_end = 0x00F80000u + 0xD2 + (uint32_t)sizeof code - 2;
     return rom;
 }
 
@@ -475,6 +490,22 @@ static FILE *open_file(const char *path, const char *mode) {
 }
 
 static bool fail(char *error, size_t size, const std::string &why) { if (error && size) snprintf(error, size, "%s", why.c_str()); return false; }
+
+// WHDLoad runs a Kickstart where it loads it, at the start of ExpMem, its addresses relocated. Here the image is in ExpMem too, but runs at
+// its ROM address (native_kick_window), so the names its lists hold are there. The Kickstart code that recent slaves carry looks a name up
+// only when it lies in ExpMem (a guard against wild pointers): from the ws_ExpMem address to a size above it. Every name would be refused and
+// the system would stop in an alert (TV Sports Football, 13 December 2026). The size is taken up to the end of the 24-bit address space, the
+// ROM included; the lower bound stays. The sequence: movea.l ws_ExpMem(pc),a1; cmpa.l a1,a0; bcs.b; adda.l #size,a1; cmpa.l a1,a0; bcc.b.
+static int widen_name_check(uint32_t slave, uint32_t size, uint32_t exp_base) {
+    int found = 0;
+    for (uint32_t at = slave + 52; at + 18 <= slave + size; at += 2) {
+        if (peek16(at) != 0x227A || at + 2 + (uint32_t)(int32_t)(int16_t)peek16(at + 2) != slave + 32) continue;
+        if (peek16(at + 4) != 0xB1C9 || peek16(at + 6) >> 8 != 0x65 || peek16(at + 8) != 0xD3FC || peek16(at + 14) != 0xB1C9 || peek16(at + 16) >> 8 != 0x64) continue;
+        poke32(at + 10, 0x01000000u - exp_base);
+        found++;
+    }
+    return found;
+}
 
 static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size) {
     const uint8_t *slave = game->slave;
@@ -558,6 +589,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     S->rl.exp_mem = exp_base;
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN)
         return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
+    const int widened = S->rl.kick_loaded ? widen_name_check(slave_area, (uint32_t)n, exp_base) : 0;
 
     CPU &cpu = S->amiga->cpu;
     cpu.setSR(0x2000);
@@ -572,6 +604,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", version, flags,
              base_mem, exp_size, exp_base, slave_area, loader, S->resload_table);
     S->log += line;
+    if (widened) { snprintf(line, sizeof line, "slave: %d Kickstart name check(s) widened to the ROM's addresses\n", widened); S->log += line; }
     return true;
 }
 
@@ -681,7 +714,12 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
         S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
         S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
-        try { S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM quiets the machine
+        // The boot ROM quiets the machine, to its end: the Amiga 1200's first frame ends two instructions after the power-on, so one frame
+        // left its CIAs and its Blitter as a reset does (found on 13 December 2026: Virtual Karting waits for CIA-A's counter).
+        for (int n = 0; n < 4 && (S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end; n++) {
+            try { S->amiga->computeFrame(); } catch (StateChangeException &) {}
+        }
+        if ((S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end) { fail(error, error_size, "The Amiga machine's boot program did not end."); return nullptr; }
         rr_overlay_over = true;
         S->amiga->audioPort.stream.clear(SamplePair{0, 0});
         if (!enter_slave(game, error, error_size)) return nullptr;
@@ -1101,6 +1139,58 @@ extern "C" int rr_amiga_write_resload_log(const RrAmigaSession *s, const char *p
 struct StateHead { char magic[16]; char abi[72]; char identity[72]; uint64_t frame; uint32_t joy, mouse_left, mouse_right, snapshot_size, audio_size, port1; uint64_t checksum; };
 static_assert(sizeof(StateHead) == 200, "the Amiga state header is 200 bytes (retrorecomp/amiga_conversion.py, damaged_states)");
 
+// The rows of the next picture already drawn. A frame ends at the first line of the next one, but only between two instructions: one
+// that waits for the bus there (a large blit has it) ends some lines further, and those that are visible are in vAmiga's working
+// texture, which no snapshot keeps and a load clears (Toki and Fernandez Must Die, 13 December 2026: the first row of the first
+// picture after a load). They are saved with the state, as the picture reads them. 0 rows most of the time.
+static int rows_drawn(const RrAmigaSession *s) {
+    const auto &pos = s->amiga->agnus.pos;
+    const int last = (int)pos.v - (pos.h >= 0x12 ? 1 : 2);       // Agnus::hsyncHandler draws the line before, at cycle $12
+    const int rows = last + 1 - (s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL);
+    return rows < 0 ? 0 : rows > s->lines ? s->lines : rows;
+}
+
+static uint32_t *working_row(RrAmigaSession *s, int y) {
+    Texture &tex = s->amiga->denise.pixelEngine.getWorkingBuffer();
+    return (uint32_t *)tex.pixels.ptr + (size_t)((s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) + y) * Tex::width + FIRST_TEXEL;
+}
+
+// Which field the next picture is (Texture::lof, set when vAmiga starts drawing it): no snapshot keeps it either, and the weave of an
+// interlaced screen took the first field after a load for the other one (Hollywood Poker Pro, Uridium 2). In the same word as the rows.
+static constexpr uint32_t NEXT_ROWS = 0xFFFFu, NEXT_LOF = 0x10000u;
+static uint32_t next_picture(const RrAmigaSession *s) {
+    return (uint32_t)rows_drawn(s) | (s->amiga->denise.pixelEngine.getWorkingBuffer().lof ? NEXT_LOF : 0u);
+}
+static bool next_valid(const RrAmigaSession *s, uint32_t next) { return !(next & ~(NEXT_ROWS | NEXT_LOF)) && (next & NEXT_ROWS) <= (uint32_t)s->lines; }
+
+// The size of what is saved of the next picture: the bitplane pixels of the line being drawn (Denise::dBuffer, empty at a line's start) and
+// its borders (Denise::bBuffer), then the rows. vAmiga keeps the buffer's description in a snapshot
+// (borderBufferIsDirty, bBufferBplDatBegin, bBufferDiwOpen) but neither buffer, so a state taken in the display area (Shufflepuck Cafe, 66
+// lines down) lost the line being drawn, and drew the rest of that picture with the borders of the timeline left.
+static constexpr size_t LINE_BYTES = sizeof(Denise::dBuffer), BORDER_BYTES = sizeof(Denise::bBuffer);
+static size_t next_bytes(uint32_t next) { return LINE_BYTES + BORDER_BYTES + (size_t)(next & NEXT_ROWS) * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t); }
+
+static void rows_save(RrAmigaSession *s, void *out, int rows) {
+    uint8_t *p = (uint8_t *)out;
+    memcpy(p, s->amiga->denise.dBuffer, LINE_BYTES); p += LINE_BYTES;
+    memcpy(p, s->amiga->denise.bBuffer, BORDER_BYTES); p += BORDER_BYTES;         // a session's snapshot: after its saves, aligned on nothing
+    for (int y = 0; y < rows; y++) {
+        const uint32_t *row = working_row(s, y);
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { const uint32_t pixel = 0xFF000000u | row[2 * x]; memcpy(p, &pixel, 4); }
+    }
+}
+
+static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
+    const uint8_t *p = (const uint8_t *)in;
+    memcpy(s->amiga->denise.dBuffer, p, LINE_BYTES); p += LINE_BYTES;
+    memcpy(s->amiga->denise.bBuffer, p, BORDER_BYTES); p += BORDER_BYTES;
+    s->amiga->denise.pixelEngine.getWorkingBuffer().lof = (next & NEXT_LOF) != 0;
+    for (int y = 0; y < (int)(next & NEXT_ROWS); y++) {
+        uint32_t *row = working_row(s, y);
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { memcpy(&row[2 * x], p, 4); row[2 * x + 1] = row[2 * x]; }
+    }
+}
+
 // vAmiga's state and the sound path's, from a quick state (`in_process` false: a Snapshot, checked by vAmiga) or a session's
 // snapshot (CoreComponent::rrLoad, every component's size checked before a byte is read). false: refused.
 static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bool in_process, const uint8_t *audio, size_t audio_size) {
@@ -1187,6 +1277,10 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         const uint32_t prior_info = held_info && s->prior_lof >= 0 && s->prior_frame + 1 == s->held_frame && s->prior.size() == s->held.size()
                                     ? 1u | (uint32_t)s->prior_lof << 1 : 0u;
         const size_t prior_bytes = prior_info ? s->prior.size() * sizeof(uint32_t) : 0;
+        // Then the next picture: its field and the number of its rows already drawn, then their pixels.
+        const uint32_t next_rows = next_picture(s);
+        std::vector<uint8_t> next(next_bytes(next_rows));
+        rows_save(s, next.data(), (int)(next_rows & NEXT_ROWS));
         uint64_t sum = fnv(14695981039346656037ull, &head, sizeof head);
         sum = fnv(sum, &s->rl, sizeof s->rl);
         sum = fnv(sum, s->keys, sizeof s->keys);
@@ -1195,7 +1289,9 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &held_info, sizeof held_info);
         sum = fnv(sum, s->held.data(), held_bytes);
         sum = fnv(sum, &prior_info, sizeof prior_info);
-        head.checksum = fnv(sum, s->prior.data(), prior_bytes);
+        sum = fnv(sum, s->prior.data(), prior_bytes);
+        sum = fnv(sum, &next_rows, sizeof next_rows);
+        head.checksum = fnv(sum, next.data(), next.size());
         std::string temporary = std::string(path) + ".tmp";
         FILE *f = open_file(temporary.c_str(), "wb");
         if (!f) return 4;
@@ -1203,7 +1299,8 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
                   fwrite(s->keys, sizeof s->keys, 1, f) == 1 && fwrite(snap->data.ptr, 1, (size_t)snap->data.size, f) == (size_t)snap->data.size &&
                   fwrite(audio.data(), 1, audio.size(), f) == audio.size() && fwrite(&held_info, sizeof held_info, 1, f) == 1 &&
                   fwrite(s->held.data(), 1, held_bytes, f) == held_bytes && fwrite(&prior_info, sizeof prior_info, 1, f) == 1 &&
-                  fwrite(s->prior.data(), 1, prior_bytes, f) == prior_bytes;
+                  fwrite(s->prior.data(), 1, prior_bytes, f) == prior_bytes && fwrite(&next_rows, sizeof next_rows, 1, f) == 1 &&
+                  fwrite(next.data(), 1, next.size(), f) == next.size();
         ok = fclose(f) == 0 && ok;
         std::error_code ec;
         if (ok) fs::rename(upath(temporary), upath(path), ec);
@@ -1237,6 +1334,10 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     std::vector<uint32_t> prior;
     ok = ok && fread(&prior_info, sizeof prior_info, 1, f) == 1 && !(prior_info & ~3u) && (prior_info & 1u || !prior_info) && (held_info || !prior_info);
     if (ok && prior_info) { prior.resize((size_t)RR_AMIGA_PICTURE_WIDTH * s->lines); ok = fread(prior.data(), sizeof(uint32_t), prior.size(), f) == prior.size(); }
+    uint32_t next_rows = 0;
+    std::vector<uint8_t> next;
+    ok = ok && fread(&next_rows, sizeof next_rows, 1, f) == 1 && next_valid(s, next_rows);
+    if (ok) { next.resize(next_bytes(next_rows)); ok = fread(next.data(), 1, next.size(), f) == next.size(); }
     uint8_t extra;
     ok = ok && fread(&extra, 1, 1, f) == 0;      // nothing after the fields
     fclose(f);
@@ -1251,7 +1352,9 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &held_info, sizeof held_info);
         sum = fnv(sum, held.data(), held.size() * sizeof(uint32_t));
         sum = fnv(sum, &prior_info, sizeof prior_info);
-        ok = fnv(sum, prior.data(), prior.size() * sizeof(uint32_t)) == expected;
+        sum = fnv(sum, prior.data(), prior.size() * sizeof(uint32_t));
+        sum = fnv(sum, &next_rows, sizeof next_rows);
+        ok = fnv(sum, next.data(), next.size()) == expected;
     }
     if (!ok) return 3;
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
@@ -1263,20 +1366,22 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     s->prior = std::move(prior);
     s->prior_lof = prior_info ? (int)(prior_info >> 1 & 1u) : -1;
     s->prior_frame = head.frame - 1;
+    rows_load(s, next.data(), next_rows);
     return 0;
 }
 
 // ---- the in-process snapshot of a multiplayer session (rollback) ----------------------------------------------------------
 // The head (named fields), the resload state as this process holds it (its host callbacks are this process's: never sent), vAmiga's
 // state (CoreComponent::rrSave: the same bytes as a quick state's snapshot, without its checksums), the sound path, a session's saves.
-struct SnapHead { uint32_t magic, vamiga, audio, overlay; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
+struct SnapHead { uint32_t magic, vamiga, audio, overlay, rows; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
 static constexpr uint32_t SNAP_MAGIC = 0x52524153u;   // "RRAS"
 
 extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
     kick_window(false);
     const size_t machine = (size_t)s->amiga->size();
     kick_window(true);
-    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->overlay.size();
+    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->overlay.size() +
+           next_bytes((uint32_t)s->lines);
 }
 
 extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
@@ -1304,6 +1409,12 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     memcpy(out + at, s->overlay.data(), s->overlay_used);
     head.overlay = (uint32_t)s->overlay_used;
     at += s->overlay_used;
+    // The rows of the next picture already drawn, as a quick state.
+    head.rows = next_picture(s);
+    const size_t rows = next_bytes(head.rows);
+    if (rows > capacity - at) return 0;
+    rows_save(s, out + at, (int)(head.rows & NEXT_ROWS));
+    at += rows;
     head.magic = SNAP_MAGIC;
     head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2;
     head.mouse_left = (uint32_t)s->mouse_left; head.mouse_right = (uint32_t)s->mouse_right; head.port1_joystick = (uint32_t)s->port1_joystick;
@@ -1321,12 +1432,14 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     if (!buffer || size < sizeof head + sizeof rl) return 0;
     memcpy(&head, in, sizeof head);
     memcpy(&rl, in + sizeof head, sizeof rl);
-    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() ||
-        sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay != size) return 0;
+    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() || !next_valid(s, head.rows) ||
+        sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay +
+        next_bytes(head.rows) != size) return 0;
     const uint8_t *machine = in + sizeof head + sizeof rl;
     if (!machine_load(s, machine, head.vamiga, true, machine + head.vamiga, head.audio)) return 0;
     memcpy(s->overlay.data(), machine + head.vamiga + head.audio, head.overlay);
     s->overlay_used = head.overlay;
+    rows_load(s, machine + head.vamiga + head.audio + head.overlay, head.rows);
     after_load(s, rl, head.frame, head.joy, head.joy2, (int)head.mouse_left, (int)head.mouse_right, (int)head.port1_joystick, head.keys);
     s->amiga->keyboard.rrSetKeysDown(head.keys_down);   // exactly the keyboard's (a full queue may not have taken a held key)
     // The picture's held fields belong to the timeline left (no allocation: the buffers keep their room).

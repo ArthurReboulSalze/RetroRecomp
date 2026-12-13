@@ -1862,12 +1862,39 @@ pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only 
 installs get the pad); `tools/hostkit_padkeys_selftest.py` (`amiga_cd32`: each CD32 button of either player reaches the machine, play
 types no Return, four key rows).
 
+## Commodore Amiga 500 and 1200: black pictures and quick states (next release)
+
+Players' reports of 13 December 2026: 14 games refused by the quick state check, 17 with no picture.
+
+- **Quick states keep the picture's first rows.** A frame ends between two instructions; one that waits for a large blit ends some lines
+  into the next frame, and the rows drawn by then were lost by a load. They are in the state now (`RRAMIGA-STATE-8`). Toki and
+  Fernandez Must Die. On an interlaced screen the state also keeps which field comes next: the first fields after a load were woven the
+  wrong way round (Hollywood Poker Pro, Uridium 2, Apano Sin, Hired Guns). And it keeps the line being drawn and its borders, for a
+  state taken in the middle of a picture (Shufflepuck Cafe). The check itself is unchanged.
+- **The machine a slave starts on.** The two CIA event counters run from 0, as WHDLoad's autodoc says (they were stopped: Sierra Soccer
+  waited for ever), and the Blitter's word masks are open, as a Kickstart leaves them (Hammer Boy copied its screens as zeros). On the Amiga 1200 the
+  boot program that sets all of it was cut after two instructions: it now runs to its end, so the CIAs and the interrupt and DMA masks start as
+  on the Amiga 500 (Virtual Karting).
+- **WHDLoad services.** A patch list's skip of 2 bytes leaves the next word alone (John Madden Football); a folder listing goes on when the
+  slave turned the last name into a BCPL string (Leisure Suit Larry 5 listed one file for ever); the name check of recent slaves'
+  Kickstart code takes the ROM's addresses (TV Sports Football).
+- **Three installs go to the Amiga 1200 by themselves:** BMX Simulator, Raider and Suspicious Cargo need more than a 68000 and do not say
+  so (`SLAVES_FOR_A_68020`, by the slave's SHA-256, each tried on both machines). A game with no picture on the Amiga 500 now says it may
+  need the Amiga 1200.
+- **Still open.** Leisure Suit Larry 5 gets past its folder listing, then waits on « Please insert Startup Disk ». Street Rod 2 stops in a
+  « Stack Overflow » requester: our Kickstart runs at its ROM address, WHDLoad runs it inside ExpMem, and the game takes a return address
+  for a stack size.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200. **Every Amiga state of an earlier build is refused**, as between any two
+Amiga builds. A game converted before is unchanged until it is converted again.
+
 ## Commodore Amiga 500 and 1200: fixes from players' reports (next release)
 
 - An install that accepts only the Kickstart 3.1 of the Amiga 1200 or 4000 (made for a 68020) is the Amiga 1200's, whatever
   its slave's flags say: Spot, Jouster 3, Super Loopz AGA and Leading Lap AGA were converted as Amiga 500 games and refused.
 - `resload_Decrunch` and `resload_LoadFileDecrunch` unpack RNC method 2 (checked against the file's own CRCs) and TPWM.
-  The older RNC1 without checksums (some Core Design, Rod Land and Thunder Hawk files) is not read yet; the message says so.
+  So is the older RNC1, a 12-byte header without checksums (Rod Land, Chuck Rock, Thunder Hawk): its stream and its output
+  must end together.
 - An LHA directory entry (`-lhd-`) is skipped (Alien Breed 3D 2 AGA was refused).
 - `resload_Relocate` takes an executable with no HUNK_END between its hunks (packers leave them out).
 
@@ -1876,7 +1903,9 @@ it is converted again.
 
 **Proof:** `tests/test_amiga_resload.py` (authored RNC2 and TPWM data, a Relocate without HUNK_ENDs), `tests/test_amiga_kickstart.py`
 (which installs need a 68020); RNC2 unpacks 137 real blocks of Alien 3 and Shaq Fu with their CRCs right, TPWM 855 of 865
-blocks of Turrican 3, Historyline and Pro Tennis Tour 2.
+blocks of Turrican 3, Historyline and Pro Tennis Tour 2; the older RNC1 equals the original of the test file of
+[ancient](https://github.com/temisu/ancient) (read for the format, BSD-2-Clause; no code of it is here) and ends right on
+47 blocks of Rod Land, 31 of Thunder Hawk and 4 of Chuck Rock.
 
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
