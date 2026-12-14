@@ -678,6 +678,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if line.batch_side is not None and line.rows:
             self.refresh_first_use()         # tools and engines built by this line are ready now
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
+            self.send_counts()               # and its conversion counts, once the player ticked that box
         self.apply_dropped_covers()          # the images given during the run reach their games now
         if self.deferred_reconversions and not self.looking_up:
             waiting, self.deferred_reconversions = self.deferred_reconversions, []

@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import threading
 import time
+import traceback
 from pathlib import Path
 
-from . import online
+from . import conversion_counts, online
 from .gui_common import BUSY_SEND_RETRY, CLOSING_SEND, SEND_EVERY, SENDING_AVAILABLE
 from .ui_bridge_games import background, thumbnail
 from .board_data import frame_fit, portrait_shift
@@ -70,6 +71,8 @@ def picture(raw):
 class OnlineServices:
     """Mixin of ui_bridge.Bridge: the account, the Knowledge menu, the sends after a batch, the leaderboard."""
 
+    deferred_counts = None          # the timer of a send of the conversion counts left waiting
+
     @background
     def op_announcement(self):
         """The developer's message for the log's welcome (announcement.read, as gui_welcome.fetch_announcement): only with
@@ -87,6 +90,7 @@ class OnlineServices:
         self.auto_sending = False
         self.last_sent_at = None
         self.deferred_send = None           # a threading.Timer: the send that waits for SEND_EVERY
+        self.deferred_counts = None         # the same for the conversion counts (conversion_counts.SPACING)
         self.discoveries_waiting = bool(self.saved.get('discoveries_waiting'))
         self.player_generation = 0
         self.player_reading = False
@@ -130,6 +134,8 @@ class OnlineServices:
         waiting when it last closed leave in a few seconds (gui.launch)."""
         if start and self.discoveries_waiting:
             self.later(6, self.send_new_discoveries)
+        if start:
+            self.later(8, self.send_counts)     # a withdrawal or a number left unsent goes now
         return self.player_view(online.cached_player() if SENDING_AVAILABLE and online.account() else None)
 
     @background
@@ -198,6 +204,8 @@ class OnlineServices:
         except (online.ServiceError, online.ServiceConnectionError) as error:
             return {'message': self.online_message(error)}
         self.log(self.tr('signin_done', email=data['email']))
+        self.tell_counts_box()              # this account's own tick, for an Options page already open
+        self.send_counts()                  # and what it still owes the site (a withdrawal above all)
         # No pseudonym is asked with the code: a new account, or one whose name the server generated, is asked once after.
         return {'signed': True, 'ask_pseudonym': data.get('pseudonym_chosen') is False}
 
@@ -216,6 +224,11 @@ class OnlineServices:
     @background
     def op_sign_out(self):
         self.multiplayer_signing_out()        # the room on the online list goes with the token (2 s at most)
+        try:
+            if conversion_counts.owes_withdrawal():
+                conversion_counts.deliver()     # the last moment this account can still be told
+        except Exception:
+            traceback.print_exc()
         with self.knowledge_lock:
             online.sign_out()
         self.log(self.tr('signed_out'))
@@ -455,7 +468,48 @@ class OnlineServices:
                 self.set_waiting(True)
         if self.auto_sending:
             self.set_waiting(True)
+        with self.online_timer_lock:
+            if self.deferred_counts is not None:
+                self.deferred_counts.cancel()      # kept on disk: the next start sends it
+                self.deferred_counts = None
         self.knowledge_cancel.set()
+
+    # --- the conversion counts (conversion_counts.py): a number per machine, once the box is ticked ---------------------
+    def op_conversion_counts(self, on):
+        """The box of Options > Account, ticked or unticked (the window asked before unticking). The site is told in a worker."""
+        if SENDING_AVAILABLE:
+            conversion_counts.set_consent(bool(on))
+            self.send_counts()
+        return {'on': SENDING_AVAILABLE and conversion_counts.ticked()}
+
+    def tell_counts_box(self):
+        self.channel.event('conversion_counts', on=conversion_counts.ticked())
+
+    def send_counts(self):
+        """Tell the site what it is owed, in a worker and without a word: nothing without an account or a ticked box."""
+        if not SENDING_AVAILABLE or not online.account():
+            return
+        games = self.compiled_inventory.snapshot()
+
+        def worker():
+            try:
+                outcome, wait = conversion_counts.deliver(games)
+                if outcome == 'withdrawn':
+                    self.tell_counts_box()
+            except Exception:
+                traceback.print_exc()           # never the player's log: the next batch or start tries again
+                return
+            if wait is None:
+                return
+            with self.online_timer_lock:
+                if self.deferred_counts is None:
+                    self.deferred_counts = self.later(wait + 1, self.deferred_counts_due)
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-counts').start()
+
+    def deferred_counts_due(self):
+        with self.online_timer_lock:
+            self.deferred_counts = None
+        self.send_counts()
 
     # --- the leaderboard --------------------------------------------------------------------------------------------------
     def op_board(self, period='all'):

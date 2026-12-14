@@ -14,7 +14,7 @@ import time
 from .core import slug, executable_name, ConversionError, StopRequested, reset_stop
 from .library import atomic_json
 from .build_cleanup import release_build
-from . import core_budget
+from . import conversion_counts, core_budget
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
@@ -871,6 +871,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                     emit(f"{item.title} : {exc}")
                 on_event("start", index, item.title)
                 results[index] = result
+                conversion_counts.converted([result])
                 on_event("result", index, result)
             if pending:
                 finished, _ = wait(pending, return_when=FIRST_COMPLETED)
@@ -883,6 +884,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                     if succeeded:
                         seen[identity] = items[index].title
                     results[index] = result
+                    conversion_counts.converted([result])       # at once: a batch cut short keeps what it made
                     on_event("result", index, result)
             elif cancel and cancel.is_set():
                 stopped = bool(queued)
