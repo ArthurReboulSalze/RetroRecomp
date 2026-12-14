@@ -262,6 +262,7 @@ static bool order(Sh7604 *c, bool write, uint32_t a)
 {
     S32xBoard *b = c->board;
     Sh7604 *const y = c->peer;
+    if (sh2c_late(c)) return false;                                         /* what the 68000 does next, or an event, may come before it */
     for (unsigned turn = 0; turn < 2; ++turn) {
         if (y->idle.parked) {
             if (!touches(y, write, a)) return true;

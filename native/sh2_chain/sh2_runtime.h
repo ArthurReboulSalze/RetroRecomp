@@ -115,8 +115,10 @@ uint64_t sh2c_idle(Sh7604 *c, uint32_t pc, uint64_t made);
 void sh2c_unpark(Sh7604 *c, uint64_t time);
 /* The peer is past this CPU's time. */
 static inline bool sh2c_passed(const Sh7604 *c) { return c->second ? c->peer->core.state.cycles > c->core.state.cycles : c->peer->core.state.cycles >= c->core.state.cycles; }
+/* Past the end of the run: the instruction under way went over it. The access waits for the next run, wherever the peer is: what the board does in between comes before it. */
+static inline bool sh2c_late(const Sh7604 *c) { return c->shared && c->core.state.cycles >= c->until; }
 /* Nothing to look at before an access: the peer is past it, and not parked in a loop that reads what this access may change. */
-static inline bool sh2c_in_order(const Sh7604 *c) { return !c->peer->idle.parked && sh2c_passed(c); }
+static inline bool sh2c_in_order(const Sh7604 *c) { return !c->peer->idle.parked && sh2c_passed(c) && !sh2c_late(c); }
 /* The board's interrupt line (0: none) and DMA requests, held until it changes them (an edge request is taken by its transfer). */
 void sh2c_irl(Sh7604 *c, unsigned level);
 void sh2c_dreq(Sh7604 *c, unsigned channel, bool on);

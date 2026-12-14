@@ -28,6 +28,8 @@ IMAGE, LENGTH = 0x10000, 0x1000         # where the cartridge holds its SH-2 pro
 PROGRAMS = (0x0600_0400, 0x0600_0800)
 WINDOW = 0x420                          # the 68000's second program: run at $880420
 ROUNDS = 0x1800
+# MOVE #$2700,SR ; here: MOVE.W #1,6(A5) ; NOP ; MOVE.W #0,6(A5) ; DBRA D5,here ; MOVE #$2300,SR ; RTS: the cartridge's bus taken and given back, with no interrupt while its vectors are away
+PAUSES = (0x46FC, 0x2700, 0x3B7C, 0x0001, 0x0006, 0x4E71, 0x3B7C, 0x0000, 0x0006, 0x51CD, 0xFFF0, 0x46FC, 0x2300, 0x4E75)
 HANDLER, SOUND = 0x600, 0x680           # where the cartridge holds the 68000's vertical interrupt and the Z80's program
 
 
@@ -58,6 +60,8 @@ def main_programs() -> tuple[bytes, bytes]:
                     0x41F9, 0x0088, SOUND, 0x43F9, 0x00A0, 0x0000, 0x7400 | len(sound_program()) - 1, 0x12D8, 0x51CA, 0xFFFC,
                     0x33FC, 0x0000, 0x00A1, 0x1200, 0x7420, 0x51CA, 0xFFFE, 0x33FC, 0x0100, 0x00A1, 0x1200, 0x33FC, 0x0000, 0x00A1, 0x1100,
                     0x33FC, 0x8124, 0x00C0, 0x0004, 0x46FC, 0x2300,     # MOVE.W #$8124,$C00004 ; MOVE #$2300,SR
+                    # the program of PAUSES in RAM: the window is gone while the 68000 has the cartridge's bus
+                    *(word for index in range(0, len(PAUSES), 2) for word in (0x33FC, PAUSES[index], 0x00FF, 0x0100 + 2 * index, 0x33FC, PAUSES[index + 1], 0x00FF, 0x0102 + 2 * index)),
                     # then the four-player adapter for ever, its twelve steps spread over several frames, after two waits:
                     0x13FC, 0x0060, 0x00A1, 0x0009,                     # MOVE.B #$60,$A10009: TH and TR are ours
                     0x3C39, 0x00FF, 0x0000, 0x7800,                     # again: MOVE.W $FF0000,D6 ; MOVEQ #0,D4
@@ -67,9 +71,10 @@ def main_programs() -> tuple[bytes, bytes]:
                     0x13FC, 0x0060, 0x00A1, 0x0003,                     # MOVE.B #$60,$A10003: idle
                     0x13FC, 0x0020, 0x00A1, 0x0003, 0x760B,             # MOVE.B #$20,$A10003 ; MOVEQ #11,D3
                     0x0A39, 0x0020, 0x00A1, 0x0003,                     # step: EORI.B #$20,$A10003
+                    0x7A3F, 0x4EB9, 0x00FF, 0x0100,                     # MOVEQ #63,D5 ; JSR $FF0100: sixty-four short pauses of the two SH-2
                     0x3A3C, 0x0B6D, 0x4E71, 0x51CD, 0xFFFC,             # MOVE.W #$B6D,D5 ; here: NOP ; DBRA D5,here: it counts, it does not wait
                     0x1839, 0x00A1, 0x0003, 0xD204,                     # MOVE.B $A10003,D4 ; ADD.B D4,D1
-                    0x3B41, 0x002C, 0x51CB, 0xFFE0, 0x60A2, 0x4E75)     # MOVE.W D1,$2C(A5) ; DBRA D3,step ; BRA again
+                    0x3B41, 0x002C, 0x51CB, 0xFFD8, 0x609A, 0x4E75)     # MOVE.W D1,$2C(A5) ; DBRA D3,step ; BRA again
     return first, second
 
 
@@ -96,6 +101,7 @@ def sub_program(cpu: int) -> list:
     return lines + [('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu, 0xEA00, ('lit', 11, 0x26030000 + 4 * cpu), ('lit', 12, 0x26030004 - 4 * cpu),
                     'talk', 0x8584, 0x230A, 0x4304, 0x6191, 0x331C, 0x6033, 0x8180 | port,            # MOV.W @(8,R8),R0 ; XOR R0,R3 ; ROTL R3 ; MOV.W @R9,R1 ; ADD R1,R3 ; MOV R3,R0 ; MOV.W R0,@(port,R8)
                     0xC91F, 0x7003 + 4 * cpu, 0x6203, 'rest', 0x4210, ('bf', 'rest'),                 # AND #31,R0 ; ADD #x,R0 ; MOV R0,R2 ; DT R2
+                    *(0xA000, 0x60C2) * 4,                                                            # BRA next ; MOV.L @R12,R0 in its slot: an access that begins after its instruction
                     0x7A01, 0x2BA2, 'hand', 0x60C2, 0x0009, 0x0009, 0x0009, 0x0009, 0x30A2, ('bf', 'hand'),     # ADD #1,R10 ; MOV.L R10,@R11 ; MOV.L @R12,R0 ; CMP/HS R10,R0
                     ('bra', 'talk'), 0x0009]
 
@@ -253,7 +259,8 @@ DEFECTS = (
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
     ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    rr_s32x_stacks_clean();\n', '    rr_s32x_stacks_clean();\n'),
-    ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c);', 'return sh2c_passed(c);'),
+    ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c) && !sh2c_late(c);', 'return sh2c_passed(c) && !sh2c_late(c);'),
+    ('an access is made past the end of its run, before the 68000 takes the bus', 'sh2_runtime.h', 'return c->shared && c->core.state.cycles >= c->until;', 'return false;'),
     ('a wait is jumped after a pause in which the word may have been written', 'sh2_runtime.c', '|| w->read_in != w->slice', ''),
     ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
     ('the Z80 writes the word a sleeping 68000 waits for, unseen', 'native/genesis_bus.c', 'if (a68 >= 0xE00000u) rr_s32x_main_wake();', ''),

@@ -16,7 +16,8 @@ static void put(uint32_t a, unsigned n, uint32_t v) { uint32_t wait; t += 20; if
 static uint32_t get(uint32_t a, unsigned n) { uint32_t v = 0, wait; t += 20; if (!s32x_m68k(b, t, false, a, n, &v, &wait)) { ++failed; printf("68000 read of %06x: nobody\n", a); } t += wait; return v; }
 static void pass(uint64_t states) { t += states; s32x_run(b, t); }
 static uint32_t sdram(uint32_t a, unsigned n) { return sh2c_load(b->sdram + (a & 0x3ffff), n); }
-static void on_chip(unsigned cpu, uint32_t a, unsigned n, uint32_t v) { if (sh2c_write(&b->cpu[cpu], a, n, v) != SH2_STEP_OK) { ++failed; printf("SH-2 write to %08x refused\n", a); } }
+/* As a program would, in the middle of a run. */
+static void on_chip(unsigned cpu, uint32_t a, unsigned n, uint32_t v) { b->cpu[cpu].until = UINT64_MAX; if (sh2c_write(&b->cpu[cpu], a, n, v) != SH2_STEP_OK) { ++failed; printf("SH-2 write to %08x refused\n", a); } }
 
 static void fresh(void)
 {
@@ -261,6 +262,7 @@ static void order(void)
     start();
     uint32_t v = 0;
     Sh7604 *const c = &b->cpu[0];
+    c->until = t + 1000;
     c->core.state.cycles = b->cpu[1].core.state.cycles = t + 10;
     CHECK("nothing before it: the access is made", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_OK);
     s32x_post(b, t + 11, S32X_HBLANK_ON);
@@ -275,8 +277,20 @@ static void order(void)
     b->pwm_next = pwm;
     b->cpu[1].core.state.cycles = t + 10;
     CHECK("the other SH-2, behind, may still come first", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+    b->cpu[1].core.state.cycles = t + 500;
+    c->until = t + 11;
+    CHECK("past the end of the run the 68000 may: a port", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+    CHECK("past the end of the run the 68000 may: the memory", sh2c_read(c, 0x26000000, 4, &v), SH2_STEP_WAIT);
+    b->cpu[1].idle.parked = 1;
+    CHECK("the same while the other waits in a loop", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+    b->cpu[1].idle.parked = 0;
+    c->until = t + 12;
+    CHECK("just before it the access is made", sh2c_read(c, 0x26000000, 4, &v), SH2_STEP_OK);
 }
 
+static void steps(uint64_t from, uint64_t to, unsigned step) { for (; from < to; from += step) s32x_run(b, from); s32x_run(b, to); }
+/* The 68000 takes the cartridge's bus at `time`, or gives it back: the two SH-2 stand still meanwhile. */
+static void bus(uint64_t time, bool taken) { uint32_t v = taken, wait; s32x_m68k(b, time, true, 0xa15106, 2, &v, &wait); }
 /* The two SH-2 and the 68000 talk through the ports; how often the 68000 stops to run them must not show. */
 static uint64_t talk(unsigned step)
 {
@@ -290,8 +304,10 @@ static uint64_t talk(unsigned step)
         if (y == 225) s32x_post(b, t + 1, S32X_VBLANK_ON);
         s32x_post(b, t + 1165, S32X_HBLANK_ON);
         s32x_post(b, t + 1464, S32X_HBLANK_OFF);
-        for (uint64_t at = t; at < t + 1465; at += step) s32x_run(b, at);
-        s32x_run(b, t + 1465);
+        const uint64_t pause = t + 600 + y;                     /* at any moment of their loops */
+        steps(t, pause, step); bus(pause, true);
+        steps(pause, pause + 31, step); bus(pause + 31, false);
+        steps(pause + 31, t + 1465, step);
     }
     for (unsigned i = 0; i < 8; ++i) h = (h ^ b->comm[i]) * 1099511628211ull;
     for (unsigned i = 0; i < 2; ++i) for (unsigned r = 0; r < 16; ++r) h = (h ^ b->cpu[i].core.state.r[r]) * 1099511628211ull;
