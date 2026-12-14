@@ -139,7 +139,8 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **Multiplayer**: in the standard (synchronised) mode, two to four pads: [below](#multiplayer).
 - **Saves**: battery RAM and the serial EEPROM are the Mega Drive's own code and file format, beside the game in `datas/saves`, without F8 or F9.
 - **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
-- **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.
+- **What the player is told**: the window's title says « Interpreter fallback » as soon as the 68000, one of the two SH-2 or the sound Z80 interpreted an instruction;
+  the F1 page says it for the sound Z80 only.
 - **Player feedback** is off: its rows would be the Mega Drive's, and a record of SH-2 code needs a format of its own.
 - **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
   scale. Nothing is measured on a real 32X; the balance against MAME's is below.

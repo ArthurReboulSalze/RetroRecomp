@@ -192,11 +192,11 @@ The Neo Geo shares the common menus, the F3 looks and the F2 pages
 - **Test button** (next release). The cabinet's Test button is the last row of each player's keyboard page of F2, **0** by default, with no pad button until you
   bind one; held, it opens the BIOS system menu (REG_SYSTYPE bit 7: soft DIP switches, calendar, memory management). Its « clear backup RAM » erases the
   game's saves. Arcade MVS only: in console AES the row does nothing. A script (`--script`) holds it with an optional sixth column of 0 or 1. The key
-  is on the F1 help page: `Enter: Start; Shift: coin; 0: Test`.
+  is on the F1 page, with each player's controls (**This game**).
 - **Coin and AES.** In arcade MVS, Back is Coin. In console AES the host does not
   drive the firmware Select lines from the Coin action, so Back never opens the
   BIOS menu by accident; explicit hardware-test scripts keep the raw switch lines.
-  The F1 help in AES lists only Start (from 1.6.5; before, it wrongly said
+  The F1 page in AES names no coin (until 1.6.4 it wrongly said
   "Shift/Back: Select").
 - **Pause and reset.** Enter (Start) pauses the game itself, P is free; F1 opens
   help, Shift+F1 restarts.
