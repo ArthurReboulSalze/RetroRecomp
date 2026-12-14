@@ -203,9 +203,10 @@ class UninstallScriptTests(unittest.TestCase):
         self.populate()
         runtime = self.root / 'cache/Retro-Recomp/runtime/0123456789abcdef'
         runtime.mkdir(parents=True)
-        shutil.copy(shutil.which('sleep'), runtime / 'Retro-Recomp')
-        # another installation's window; under its own name, since one program holds every command on a recent Ubuntu
-        with subprocess.Popen(['sleep', '60'], executable=runtime / 'Retro-Recomp') as other:
+        # another installation's window: a shell that waits for a line. Not `sleep`: on a recent Ubuntu one program holds every
+        # command, and it reads its own file name
+        shutil.copy(shutil.which('sh'), runtime / 'Retro-Recomp')
+        with subprocess.Popen([runtime / 'Retro-Recomp', '-c', 'read line'], stdin=subprocess.PIPE) as other:
             self.uninstall()
             kept = (runtime / 'Retro-Recomp').is_file()
             other.kill()
