@@ -31,10 +31,10 @@ class SharedOptionTests(unittest.TestCase):
             self.assertNotIn('"Sprite flicker reduction ON"', text, adapter)          # the words live in the shared piece
         piece = native('hostkit/adapters/rrhk_sprite_option.inc')
         for words in ('"Sprite flicker reduction ON"', '"Original console sprite limit"', '"F5 Sprite flicker reduction: %s"',
-                      '"F5  Flicker reduction"', 'L"reduce_sprite_flicker"'):
+                      '"Less flicker"', 'L"reduce_sprite_flicker"'):
             self.assertIn(words, piece)
-        # The F1 half line (renamed 7 Dec 2026) is translated in the shared catalogue, one text for the three adapters.
-        self.assertIn('{"F5  Flicker reduction",', native('runtime_catalog.inc'))
+        # The F1 page's text (D66) is translated in the shared catalogue, one for the three adapters.
+        self.assertIn('{"Less flicker",', native('runtime_catalog.inc'))
 
     def test_the_stamps_of_exactly_those_machines_hold_it(self):
         self.assertEqual(set(sharing('hostkit_sprite_option')), set(MACHINES))
@@ -77,11 +77,9 @@ class MsxRowTests(unittest.TestCase):
         head = adapter[:adapter.index('#include "hostkit/adapters/rrhk_sprite_option.inc"')]
         self.assertIn('#define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES', head)
         self.assertIn('#define RR_SPRITE_OPTION_ROW', head)
-        self.assertIn('#define RR_SPRITE_OPTION_HELP', head)
         self.assertIn('#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 3)', native('hostkit/hostkit.h'))   # + 22 was the CRT style row's key (fixed 6 Dec 2026)
         self.assertIn('state[SDL_SCANCODE_F5]', native('hostkit/adapters/rrhk_computer.inc'))      # F5 held: fast loading, unchanged
-        self.assertIn('rr_tr("F2  Flicker reduction")', adapter)                                     # the help names F2, not F5
-        self.assertIn('{"F2  Flicker reduction",', native('hostkit/words/msx.inc'))                 # translated in the MSX's words
+        self.assertNotIn('rr_sprite_option_help', adapter)                                          # F1 names no key for it: it has none
 
     def test_both_video_chips_are_switched_for_the_picture_only(self):
         adapter = native('hostkit/adapters/rrhk_msx.inc')

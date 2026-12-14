@@ -1661,7 +1661,6 @@
     "size_mb": "{value} MB"
   },
   "runtime": {
-    "F5  Flicker reduction": "F5  Menos parpadeo",
     "Internal resolution": "Resolución interna",
     "1x (native)": "1x (nativa)",
     "On": "Sí",
@@ -2399,13 +2398,13 @@
     "Triangle": "Triángulo",
     "Fire 1": "Disparo 1",
     "Fire 2": "Disparo 2",
-    "misc1": "Extra 1"
+    "misc1": "Extra 1",
+    "Mouse": "Ratón"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
     "Auto (last used)": "Auto (último usado)",
     "Forward": "Avance",
-    "Mouse": "Ratón",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
@@ -2415,8 +2414,7 @@
     "Yellow": "Amarillo"
   },
   "runtime:coleco": {
-    "On-screen keypad": "Teclado en pantalla",
-    "Player 2: I J K L, U O, numeric pad keys": "Jugador 2: I J K L, U O, teclado numérico"
+    "On-screen keypad": "Teclado en pantalla"
   },
   "runtime:cpc": {
     "Sound: %s": "Sonido: %s",

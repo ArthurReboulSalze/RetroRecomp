@@ -209,7 +209,7 @@ class SoundAndSpeedTests(unittest.TestCase):
         self.assertIn('rrhk.max_speed ? 500 : rrhk.fast_hold ? 250 : 100', main)
         # the pacing of a normal speed is the expression it always was
         self.assertIn('if (r->speed != 100) period = period * 100 / (Uint64)r->speed;', main)
-        self.assertIn('Tab  Fast-forward', (KIT / 'shell/rrhk_menu.c').read_text(encoding='utf-8'))
+        self.assertIn('"Fast forward");', (KIT / 'shell/rrhk_help.inc').read_text(encoding='utf-8'))       # the F1 page names them (D66)
 
     def test_the_game_boy_preferences_of_1_6_2_are_read(self):
         adapter = (KIT / 'adapters/rrhk_gb.inc').read_text(encoding='utf-8')
@@ -260,7 +260,7 @@ class SoundAndSpeedTests(unittest.TestCase):
         for code in ('fr', 'it', 'es', 'de', 'ja', 'ru', 'zh'):
             runtime = json.loads((ROOT / f'assets/locales/{code}.json').read_text(encoding='utf-8'))['runtime']
             for key in ('Maximum speed ON', 'Maximum speed OFF', 'Sound muted', 'Sound on', 'Volume: %s', 'M Sound: %s',
-                        'Output device: %s', 'System default', '` Max speed: %s', 'Tab  Fast-forward | `  Max speed | M  Mute'):
+                        'Output device: %s', 'System default', '` Max speed: %s', 'Fast forward', 'Max speed', 'Sound'):
                 self.assertIn(key, runtime, code)
 
 

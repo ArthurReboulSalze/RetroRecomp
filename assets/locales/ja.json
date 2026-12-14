@@ -1661,7 +1661,6 @@
     "size_mb": "{value} MB"
   },
   "runtime": {
-    "F5  Flicker reduction": "F5  ちらつき軽減",
     "Internal resolution": "内部解像度",
     "1x (native)": "1x（ネイティブ）",
     "On": "オン",
@@ -2399,13 +2398,13 @@
     "Triangle": "三角",
     "Fire 1": "ショット1",
     "Fire 2": "ショット2",
-    "misc1": "その他1"
+    "misc1": "その他1",
+    "Mouse": "マウス"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
     "Auto (last used)": "自動（最後に使用）",
     "Forward": "早送り",
-    "Mouse": "マウス",
     "Mouse port": "マウスポート",
     "Mouse port: mouse": "マウスポート: マウス",
     "Mouse port: pad 2": "マウスポート: パッド2",
@@ -2415,8 +2414,7 @@
     "Yellow": "黄"
   },
   "runtime:coleco": {
-    "On-screen keypad": "画面キーパッド",
-    "Player 2: I J K L, U O, numeric pad keys": "プレイヤー2: I J K L, U O, テンキー"
+    "On-screen keypad": "画面キーパッド"
   },
   "runtime:cpc": {
     "Sound: %s": "サウンド: %s",

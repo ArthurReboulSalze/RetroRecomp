@@ -1,6 +1,5 @@
 {
   "runtime": {
-    "F5  Flicker reduction": "F5  Anti-scintillement",
     "Internal resolution": "Résolution interne",
     "1x (native)": "1x (native)",
     "On": "Oui",
@@ -738,13 +737,13 @@
     "Triangle": "Triangle",
     "Fire 1": "Tir 1",
     "Fire 2": "Tir 2",
-    "misc1": "Divers 1"
+    "misc1": "Divers 1",
+    "Mouse": "Souris"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
     "Auto (last used)": "Auto (dernier utilisé)",
     "Forward": "Avance",
-    "Mouse": "Souris",
     "Mouse port": "Port souris",
     "Mouse port: mouse": "Port souris : souris",
     "Mouse port: pad 2": "Port souris : manette 2",
@@ -754,8 +753,7 @@
     "Yellow": "Jaune"
   },
   "runtime:coleco": {
-    "On-screen keypad": "Pavé à l'écran",
-    "Player 2: I J K L, U O, numeric pad keys": "Joueur 2 : I J K L, U O, pavé numérique"
+    "On-screen keypad": "Pavé à l'écran"
   },
   "runtime:cpc": {
     "Sound: %s": "Son : %s",
