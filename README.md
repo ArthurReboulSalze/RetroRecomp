@@ -94,7 +94,7 @@ Every page is in the [index](docs/INDEX.md), and the [agents' guide](docs/AGENTS
 ## What it does
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: the four tiles Recomp., Play, Front-end and Multi at the top, a queue of games from several machines, and the Convert button" width="860">
+  <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: the four tiles Recomp., Play, Front-end and Multi at the top, a queue of eleven games from eleven machines, and the Convert all button" width="860">
 </p>
 
 You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that

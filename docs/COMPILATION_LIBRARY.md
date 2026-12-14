@@ -2074,9 +2074,9 @@ disables both the bundled and imported knowledge.
 **Sending to the shared base** (https://retro-recomp.com, open since 1.4.0)
 uses the same file. Like exports, it covers the machines that share paths (above; see *The shared
 base*): those of the experimental tier send only their numeric paths
-(the converter says so when sending). The Knowledge menu and the closing card's *Send and close*
-collect the discoveries as above, keep the games not yet sent with this
-account (channel `account` of `shared.json`) and upload them after an e-mailed
+(the converter says so when sending). The Knowledge menu
+collects the discoveries as above, keeps the games not yet sent with this
+account (channel `account` of `shared.json`) and uploads them after an e-mailed
 sign-in code. They are marked as sent only once the server accepted them. A
 large first send leaves as several files of at most about 12 MiB of JSON each
 (the service refuses more than 16 MiB once decompressed); each accepted file
@@ -2265,8 +2265,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 - **Sends.** Automatic sends are at most 15 minutes apart (`SEND_EVERY`); a
   send waiting for that spacing leaves when the window closes or at the next
   start, and waits again behind an import, an export or a ROM search instead
-  of being dropped. A send made by hand (Knowledge › Send, or the closing
-  card's Send and close) takes the place of the waiting one, so closing
+  of being dropped. A send made by hand (the Knowledge menu) takes the place of the waiting one, so closing
   never sends twice. A window closed at the end of a batch leaves its send
   for the next start.
 

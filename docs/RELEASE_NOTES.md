@@ -47,7 +47,7 @@ popcar2 rewrote the converter's window in Rust. It opens faster and stays respon
 read where they were, and the download is still one file.
 
 - **Four tiles at the top** lead to the pages: Recomp., Play, Front-end and Multi.
-- **ROM folders:** choose one root folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
+- **ROM folders,** at the end of the list of consoles: choose one main folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
 - **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.
 - **Hacks and translations:** right-click a game and apply your own patch (IPS, UPS, BPS, PPF, xdelta). The ROM is only read; the patched copy becomes a game of

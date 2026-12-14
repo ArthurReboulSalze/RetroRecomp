@@ -77,11 +77,9 @@ whose files changed are read again (about 0.2 s for 1,068 unchanged games).
 **New paths (N)**, one toolbar picture shared by both views (a red dot on it while some games have new paths, the
 count in its hover hint), opens the list of the games whose play found new paths since their last conversion, all
 ticked: **Reconvert** reconverts only the ticked ones, upgrading them without rediscovery when nothing else
-changed, and **Cancel** does nothing. Games whose ROM cannot be found are left for later. When
-Retro-Recomp closes with such games on Master System, Game Gear, Game Boy,
-NES, Mega Drive or Super Nintendo, a card offers the same recompilation
-before closing. Its **Send and close** button, like **Sync with the shared
-base** in the Knowledge menu, sends the new discoveries once
+changed, and **Cancel** does nothing. Games whose ROM cannot be found are left for later. Closing
+Retro-Recomp no longer asks about them (1.12.1 showed a card): they stay in this list. **Sync with the shared
+base**, in the Knowledge menu, sends the new discoveries once
 signed in. With *Send my new discoveries after batches* (Options ›
 Retro-Recomp account), they also leave in the background after each batch
 and after each reconversion from the collection; see

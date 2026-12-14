@@ -126,21 +126,27 @@ MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and 
 
 ### ROM folders
 
-In **Options**, the ROM folders sheet (for a library sorted by a front-end) takes
-one ROM root. A family of folder names is optional: **Batocera / Recalbox**,
+<p align="center">
+  <img src="../MEDIAS/RetroRecomp_RomFolders_en.png" alt="The ROM folders sheet: the main folder, the Batocera / Recalbox model chosen, and each machine's folder with its state, found or missing" width="640">
+</p>
+
+For a library sorted by a front-end, open the **ROM folders** sheet: in the conversion queue, open the list of consoles
+at the left (**Automatic**), and choose **ROM folders…**, its last line. It takes
+one **main folder**. A **folder model** is optional: **Batocera / Recalbox**,
 **RetroPie / ES-DE / EmuDeck** or **RetroBat** fills in the folder of each
 machine; with none, only the names you type are used. In both cases you may type
-a name or pick an existing folder under the root, and your names stay when you
-change or clear the family. The family names, and their sources, are in
+a name or pick an existing folder under the main one, and your names stay when you
+change or clear the model. The models' names, and their sources, are in
 `assets/rom-folders.json`.
 
 - A reconversion finds a missing ROM in those folders by itself, by content, as
   in the folder saved for the machine.
-- **Add this machine's games** puts that machine's files in the queue. From a
+- The button at the end of a machine's line puts that machine's games in the queue. From a
   folder that several machines share, only the files of that machine are taken:
   in `mame`, `fbneo` or `arcade`, a board gets the sets of its own catalogue.
-- **Create** makes the missing folders, only on your click. Nothing is ever
-  renamed, overwritten or deleted, and the root itself is never created.
+- **Create missing folders** makes them, only on your click. Nothing is ever
+  renamed, overwritten or deleted, and the main folder itself is never created.
+- **Find BIOS files…** is the search above, started in the same place.
 
 ## What the installers contain
 

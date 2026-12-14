@@ -227,6 +227,8 @@ Python program, asked through a bridge ([ARCHITECTURE.md](ARCHITECTURE.md#the-wi
 - **The pages are four tiles** in the band at the top: Recomp., Play, Front-end and Multi ([COMPILED_GAMES.md](COMPILED_GAMES.md#toolbar)).
 - **Remove the box art** puts the machine's icon in a cover's place, on the game's file too, and the game's card remembers it ([BOXART.md](BOXART.md#removing-a-cover)). The
   front-end can also delete a game, after a question; it always keeps the saves.
+- **No card before closing any more.** The former window offered to recompile the games with new paths when it closed. The new one only asks about an open room, a running line or an
+  update; the games stay under **New paths**, and a send that was waiting leaves with the window.
 - **Stamps:** none. The window and its bridge are interface code, which no stamp hashes; no export changes because of it.
 
 ## The converter: beta versions, for those who ask (next release)
