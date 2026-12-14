@@ -59,7 +59,7 @@ read where they were, and the download is still one file.
   an older version ([INSTALLING.md](INSTALLING.md#beta-versions)).
 - **The program repairs itself:** if an antivirus removes one of its files, the next start puts it back.
 - **Your games count, if you want them to:** a box in Options › Retro-Recomp account, off at first, sends how many games you recompile per machine, never
-  which ones, for the machines that share no path; they earn RR coins ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)).
+  which ones; they count for your score and can earn RR coins ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)).
 - **On Linux,** the window needs `libxkbcommon-x11`, which most desktops have. If it is missing, a message says how to install it ([LINUX.md](LINUX.md)).
 - **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it, and can delete a game after a question (the saves stay).
 - **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where

@@ -346,8 +346,9 @@ The white or black screen a gun game draws at each shot is no longer shown: the 
 
 ## The converter: your game counts, if you tick the box (next release)
 
-Options › Retro-Recomp account has a new box, off at first: how many different games you recompile per machine, never which ones, for the machines that
-share no path ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. **No stamp moves**, and no export changes.
+Options › Retro-Recomp account has a new box, off at first: how many different games you recompile per machine, never which ones
+([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. The converter now keeps that list on this PC, in
+`datas/conversion-counts/`, box ticked or not. **No stamp moves**, and no export changes.
 
 ## Reconvert or update a game without its original (next release)
 

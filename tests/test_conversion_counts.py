@@ -11,10 +11,14 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from retrorecomp import conversion_counts as counts, online_account, path_profiles
+from retrorecomp import conversion_counts as counts, online_account
+from retrorecomp.batch import convert_batch, identify
 from retrorecomp.compiled_games import Game
 from retrorecomp.online_link import DEFAULT_SERVICE, ServiceConnectionError
 from retrorecomp.systems import ALL_PROFILES
+from tests.test_cli import run
+
+EXT = '.exe' if os.name == 'nt' else ''
 
 NOW = 1_900_000_000.0
 ROUTE = '/api/v1/account/conversion-counts'
@@ -70,8 +74,11 @@ class Base(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
+        self.games_root = Path(temp.name).resolve() / 'Games'
         for item in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
-                     patch('retrorecomp.paths.data_directory', return_value=self.data)):
+                     patch('retrorecomp.paths.data_directory', return_value=self.data),
+                     patch('retrorecomp.paths.games_root', return_value=self.games_root),
+                     patch('retrorecomp.paths.preferred_games_root', return_value=(self.games_root, False))):
             item.start()
             self.addCleanup(item.stop)
         self.sign_in('one@example.test')
@@ -95,27 +102,26 @@ LIBRARY = (game('n64', 1), game('n64', 2), game('cpc', 3), game('nes', 4), game(
 
 
 class CountedTests(Base):
-    def test_the_counted_machines_are_those_that_share_no_path_and_are_offered(self):
-        counted = counts.counted_systems()
-        self.assertTrue({'n64', 'cpc', 'msx', 'msx2', 'scummvm', 'zxs', 'sg1000', 'coleco', 'pcecd'} <= set(counted))
-        self.assertFalse(set(counted) & set(path_profiles.SHARED_SYSTEMS))
-        self.assertFalse(set(counted) & {profile.id for profile in ALL_PROFILES if profile.developer_only})
+    def test_every_machine_a_player_can_use_is_counted_and_no_other(self):
+        counted = set(counts.counted_systems())
+        self.assertEqual(counted, {profile.id for profile in ALL_PROFILES if not profile.developer_only})
+        self.assertTrue({'sms', 'cps1', 'psx', 'n64', 'scummvm'} <= counted)
         self.assertLessEqual(len(counted), counts.MACHINES_MAX)
 
     def test_ticked_the_library_is_counted_and_only_numbers_leave(self):
         self.assertEqual(self.tick(LIBRARY), 'sent')
         raw = b''.join(body for *_, body in self.server.calls)
-        self.assertEqual(self.sent(), [('POST', '/consent', None), ('POST', '', {'counts': {'cpc': 1, 'n64': 2}})])
+        self.assertEqual(self.sent(), [('POST', '/consent', None), ('POST', '', {'counts': {'cpc': 1, 'n64': 2, 'nes': 1}})])
         for private in (b'Secret', b'roms', b'sha', sha(1).encode(), sha(3).encode()):
             self.assertNotIn(private, raw)
 
     def test_not_ticked_nothing_is_written_nor_sent(self):
         self.assertEqual(counts.deliver(LIBRARY, now=NOW), ('nothing', None))
-        self.assertFalse((self.data / counts.NAME).exists())
+        self.assertFalse((self.data / counts.FOLDER / counts.NAME).exists())
         self.assertEqual(self.sent(), [])
         self.assertFalse(counts.ticked())
 
-    def test_signed_out_nothing_happens(self):
+    def test_signed_out_nothing_is_sent(self):
         (self.data / 'account.json').unlink()
         self.assertFalse(counts.set_consent(True))
         self.assertEqual(counts.deliver(LIBRARY, now=NOW), ('signed_out', None))
@@ -132,10 +138,24 @@ class CountedTests(Base):
         self.assertEqual(counts.deliver([game('n64', 2)], now=NOW + 9999)[0], 'sent')
         self.assertEqual(self.sent(), [('POST', '', {'counts': {'n64': 2}})])
 
-    def test_a_patched_copy_is_not_counted(self):
+    def test_a_patched_copy_is_a_game_like_another(self):
         with patch('retrorecomp.rom_patch.patched_identities', return_value=frozenset({f'n64:{sha(2)}'})):
-            self.tick(LIBRARY)
-        self.assertEqual(self.sent()[-1][2], {'counts': {'cpc': 1, 'n64': 1}})
+            self.tick([game('n64', 1), game('n64', 2)])
+        self.assertEqual(self.sent()[-1][2], {'counts': {'n64': 2}})
+
+    def test_games_converted_before_the_list_are_found_in_their_reports(self):
+        folder = self.games_root / 'Master System'
+        report = folder / 'datas/reports/game/conversion-report.json'
+        report.parent.mkdir(parents=True)
+        report.write_text(json.dumps({'tool': 'Retro-Recomp', 'system': {'id': 'sms'}, 'rom': {'sha256': sha(7)},
+                                      'executable': 'Game.exe'}), encoding='utf-8')
+        gone = folder / 'datas/reports/gone/conversion-report.json'
+        gone.parent.mkdir(parents=True)
+        gone.write_text(json.dumps({'tool': 'Retro-Recomp', 'system': {'id': 'sms'}, 'rom': {'sha256': sha(8)},
+                                    'executable': 'Gone.exe'}), encoding='utf-8')
+        (folder / 'Game.exe').write_bytes(b'x')
+        self.tick([])
+        self.assertEqual(self.sent()[-1][2], {'counts': {'sms': 1}})
 
     def test_numbers_a_few_times_a_day(self):
         self.tick([game('n64', 1)])
@@ -145,6 +165,63 @@ class CountedTests(Base):
         self.assertEqual(self.sent(), [])
         self.assertEqual(counts.deliver([], now=NOW + counts.SPACING)[0], 'sent')
         self.assertEqual(self.sent(), [('POST', '', {'counts': {'n64': 2}})])
+
+
+class NothingMissingTests(Base):
+    """The four ways a converted game went uncounted by the uploads (the lead, 14 December 2026): each is counted here."""
+    def setUp(self):
+        super().setUp()
+        packer = patch('retrorecomp.publishing.compact_executable')
+        packer.start()
+        self.addCleanup(packer.stop)
+        compiler = patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler)
+        compiler.start()
+        self.addCleanup(compiler.stop)
+
+    def compiler(self, path, *, output, title, **options):
+        output.mkdir(parents=True, exist_ok=True)
+        exe = output / ('Game' + EXT)
+        exe.write_bytes(path.read_bytes())
+        (output / 'conversion-report.json').write_text(json.dumps({
+            'executable': exe.name, 'rom': {'name': path.name}, 'video_model': {'standard': 'pal'},
+            'final_checks': [{'interpreter_percent': 0}], 'reference_vdp_trace_match': True}))
+        return exe
+
+    def rom(self, value):
+        path = self.data.parent / f'Game {value}.sms'
+        path.write_bytes(bytes([value]) * 8192)
+        return path
+
+    def declared(self):
+        self.sent()
+        self.assertIn(self.tick([]), ('sent', 'nothing'))
+        return self.sent()[-1][2]
+
+    def test_converted_while_signed_out(self):
+        (self.data / 'account.json').unlink()
+        record = convert_batch([identify(self.rom(1))], self.games_root, emit=lambda _: None)
+        self.assertEqual(record['succeeded'], 1)
+        self.sign_in('one@example.test')
+        self.assertEqual(self.declared(), {'counts': {'sms': 1}})
+
+    def test_converted_from_the_command_line(self):
+        self.tick([])                                   # ticked in the window earlier
+        self.sent()
+        code, _out, err = run('convert', self.rom(2), '--output', self.games_root)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sent(), [('POST', '', {'counts': {'sms': 1}})])
+
+    def test_converted_without_extended_and_without_sending_discoveries(self):
+        (self.data / 'Retro-Recomp.json').write_text(json.dumps({'send_after_batch': False}), encoding='utf-8')
+        record = convert_batch([identify(self.rom(3))], self.games_root, backend='functions', emit=lambda _: None)
+        self.assertEqual(record['succeeded'], 1)
+        self.assertEqual(self.declared(), {'counts': {'sms': 1}})
+
+    def test_a_set_of_an_experimental_tier(self):
+        # A CPS-1.5 board keeps its paths local (cps1_conversion: board_tier): the batch's row counts like any other.
+        counts.converted([{'system': 'cps1', 'sha256': sha(4), 'status': 'success', 'board_tier': 'experimental'},
+                          {'system': 'cps1', 'sha256': sha(5), 'status': 'error'}])
+        self.assertEqual(self.declared(), {'counts': {'cps1': 1}})
 
 
 class FailureTests(Base):
@@ -194,7 +271,7 @@ class FailureTests(Base):
         self.assertEqual(self.tick(LIBRARY), 'signed_out')
         self.assertIsNone(online_account.account())
         self.sign_in('one@example.test')
-        self.assertEqual(len(counts.read()['games']), 3)
+        self.assertEqual(len(counts.read()['games']), 4)
 
 
 class WithdrawalTests(Base):
@@ -204,10 +281,10 @@ class WithdrawalTests(Base):
         self.assertTrue(counts.set_consent(False))
         self.assertEqual(counts.deliver(LIBRARY, now=NOW + 1)[0], 'sent')
         self.assertEqual(self.sent(), [('DELETE', '', None)])
-        self.assertEqual(len(counts.read()['games']), 3)
+        self.assertEqual(len(counts.read()['games']), 4)
         # ticked again: asked again, and every number goes again
         self.assertEqual(self.tick([], now=NOW + 2), 'sent')
-        self.assertEqual(self.sent(), [('POST', '/consent', None), ('POST', '', {'counts': {'cpc': 1, 'n64': 2}})])
+        self.assertEqual(self.sent(), [('POST', '/consent', None), ('POST', '', {'counts': {'cpc': 1, 'n64': 2, 'nes': 1}})])
 
     def test_offline_the_withdrawal_is_kept_and_goes_first(self):
         self.tick(LIBRARY)
@@ -220,7 +297,7 @@ class WithdrawalTests(Base):
         counts.deliver(LIBRARY, now=NOW + 2)
         self.assertEqual([call[:2] for call in self.sent()], [('DELETE', ''), ('POST', '/consent'), ('POST', '')])
 
-    def test_two_accounts_of_one_pc_have_their_own_consent_and_list(self):
+    def test_two_accounts_of_one_pc_have_their_own_consent_and_one_list(self):
         self.tick([game('n64', 1)])
         self.sent()
         self.sign_in('two@example.test')
@@ -229,24 +306,31 @@ class WithdrawalTests(Base):
         self.assertEqual(self.sent(), [])
         self.tick([game('cpc', 3)], now=NOW + 2)
         self.assertEqual(self.server.calls[-1][2], 'Bearer rr1_' + 't' * 43)
-        self.assertEqual(self.sent()[-1][2], {'counts': {'cpc': 1}})
+        self.assertEqual(self.sent()[-1][2], {'counts': {'cpc': 1, 'n64': 1}})
         self.sign_in('one@example.test')
         self.assertTrue(counts.ticked())
-        self.assertEqual(counts.read()['games'], [f'n64:{sha(1)}'])
 
 
 class FileTests(Base):
+    def file(self, text=None):
+        path = self.data / counts.FOLDER / counts.NAME
+        if text is not None:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding='utf-8')
+        return path
+
     def test_a_damaged_file_starts_again(self):
-        (self.data / counts.NAME).write_text('{not json', encoding='utf-8')
+        self.file('{not json')
         self.assertEqual(self.tick(LIBRARY), 'sent')
-        self.assertEqual(json.loads((self.data / counts.NAME).read_text(encoding='utf-8'))['version'], counts.VERSION)
+        self.assertEqual(json.loads(self.file().read_text(encoding='utf-8'))['version'], counts.VERSION)
 
     def test_a_later_converters_file_is_left_alone(self):
         later = json.dumps({'version': counts.VERSION + 1, 'accounts': []})
-        (self.data / counts.NAME).write_text(later, encoding='utf-8')
+        self.file(later)
         self.assertFalse(counts.set_consent(True))
+        counts.converted([{'system': 'n64', 'sha256': sha(1), 'status': 'success'}])
         self.assertEqual(counts.deliver(LIBRARY, now=NOW), ('nothing', None))
-        self.assertEqual((self.data / counts.NAME).read_text(encoding='utf-8'), later)
+        self.assertEqual(self.file().read_text(encoding='utf-8'), later)
         self.assertEqual(self.sent(), [])
 
 
@@ -270,7 +354,7 @@ class GuardTests(unittest.TestCase):
     def test_held_sends_nothing(self):
         with patch.object(counts, 'account', return_value={'service': 's', 'email': 'e', 'token': 't'}), \
                 patch.object(counts, 'read', return_value={'consent': True, 'withdraw': False, 'games': [], 'wait_until': 0}), \
-                patch.object(counts, 'may_send', return_value=False), patch.object(counts, '_call') as call:
+                patch.object(counts, 'gather'), patch.object(counts, 'may_send', return_value=False), patch.object(counts, '_call') as call:
             self.assertEqual(counts.deliver(), ('held', None))
         call.assert_not_called()
 
