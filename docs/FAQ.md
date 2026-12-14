@@ -129,7 +129,7 @@ A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Se
 
 Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the CD-i, the X68000, and a sound ROM for the
 CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
-can do without. **Options > Consoles > Find firmware in a folder…** [finds yours for
+can do without. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
 ### Do ROM hacks and translations work?
@@ -179,7 +179,8 @@ keeps its whole log in `datas/logs/conversions` beside the converter (the newest
 Then right-click the game and choose **Report this problem** (you see everything before it leaves), or write on
 [Discord](https://discord.gg/VZeJYfNZgz) or [GitHub](https://github.com/ArthurReboulSalze/RetroRecomp/issues). Give the exact
 version of the game, your system, what you see and the [conversion report](../CONTRIBUTING.md#reports-and-roms), plus your
-processor and graphics card if it's slow. Please, no ROM, no BIOS and no converted game.
+processor and graphics card if it's slow. Please, no ROM, no BIOS and no converted game. If the service can't be reached, a report
+waits on your PC (20 at most, for 30 days) and goes at a later start.
 
 ### Do I have to convert again after an update?
 
@@ -218,7 +219,8 @@ F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md)
 ### Is there a rewind?
 
 Yes, since 1.15.0, on the NES, the Super Nintendo, the Mega Drive, the PC Engine, the CPS-1 and the CPS-2. Turn it on in F2, then Options, and hold
-Backspace. It goes back up to a minute, never further than the game's own last save. Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
+Backspace. It goes back up to a minute, never further than the game's own last save. A game that writes its save memory all the time
+(Super Mario RPG, Yoshi's Island) turns it off, and the row says « Not with this game ». Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
 
 ### Shaders, bezels, texture packs?
 

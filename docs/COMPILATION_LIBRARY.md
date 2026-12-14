@@ -2100,7 +2100,7 @@ With a service that does not know claims, the converter sends the scan levels
 as 1.5.0 did.
 
 **Shared paths before a batch, new discoveries after it** (1.5.1). Two
-options of Options › Common › Retro-Recomp account, shown once signed in and
+options of Options › Retro-Recomp account, shown once signed in and
 both on by default, connect each batch to the shared base. A batch from the
 queue and a reconversion from the collection behave the same way.
 
@@ -2205,7 +2205,7 @@ earns no points but confirms it. Once confirmed by another player or by a
 release, the path can rise to Platinum or Diamond and brings RR coins;
 confirming paths also brings a few coins. The header shows the points, the RR
 coins balance beside them and, under the pseudonym, the title chosen on the
-site. Options › Common › Retro-Recomp account shows the balance and a
+site. Options › Retro-Recomp account shows the balance and a
 **Shop on the site** button (the account page's `#shop` section): titles and
 the other cosmetic items of the RR coin shop are bought and equipped on
 retro-recomp.com (the shop has a fitting room that tries an item on the player's own portrait first); the converter only draws them. The header shows the
@@ -2231,7 +2231,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
   after a send logs the games waiting for their reward). The badge shown
   (one) now sits left of the pseudonym, a first place's badge (`top_badges`)
   with a gold rim and a small "1", the same mark on the leaderboard's lines
-  and podium. **Manage my items** (Options › Account, and a right-click on
+  and podium. **Manage my items** (Options › Retro-Recomp account, and a right-click on
   the account corner) opens the account page's `#items`.
 - **A pseudonym at sign-in.** The code dialog proposes an editable pseudonym
   (`RetroPlayer_` and six random digits like the server's, nothing about the

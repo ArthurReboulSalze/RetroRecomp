@@ -188,13 +188,14 @@ within existing hardware support; it does not add X1-017 IRQ circuitry.
 On the Sega profiles, keyboard/gamepad pause suspends execution and audio in the host. It is not
 a newly implemented Master System Pause/NMI interrupt.
 
-Three more profiles are registered beyond the seven consoles above. **Capcom CPS-1**
+The machines that joined after those seven consoles follow, one paragraph each. **Capcom CPS-1**
 is supported since 1.6.6 for MAME or FBNeo ZIP romsets of the standard boards,
 within [its documented scope](CPS1.md) (the QSound boards of the CPS-1.5 included since 5 November 2026, with your own QSound DSP ROM; the DSP16 is a model after MAME's): each conversion compares the guarded
 native code with a fresh interpreted reference run, and the report keeps board
 fidelity against real hardware, complete gameplay and physical latency outside
 what is claimed. The owner's play trial of the 1.6.7 executables passed on 3 November 2026
-([QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)). The
+([QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)). Since 1.15.0 Forgotten Worlds, Pang! 3 and four CPS Changer cartridges convert too, as
+[experimental games](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer) that nobody has played yet. The
 **Sharp X68000** is supported since 1.6.9 for floppy games: it converts DIM, XDF and D88 disks and
 ordered M3U sets (up to ten disks) with your own IPL and font ROM, within [its documented scope](X68000.md#8-known-limits)
 (no hard-disk images; the few games that play only through an external Roland MIDI module run silent, and the report says so).
@@ -203,7 +204,7 @@ does not establish hardware fidelity, complete gameplay or physical latency. The
 trials are in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance). The **Capcom CPS-2** profile is supported since 1.7.0 and no longer experimental (it opened in 1.6.9): it converts ZIP romsets that carry their own key file, with your own QSound DSP ROM ([status](CPS2.md)), and its board model is compared with MAME, which establishes none of hardware fidelity, complete gameplay or physical latency.
 The **PC Engine / TurboGrafx-16** profile is supported since 1.7.2 and no longer experimental, on the owner's decision of 10 November 2026 (it opened in 1.6.9; [G14](QUALIFICATION.md#owner-acceptance)): it converts HuCard dumps (`.pce`, or a ZIP holding one) of the standard boards
 and the Street Fighter II board (US TurboGrafx-16 cards in both dumping orders, the bit-reversed order tested on two copies made for the test, [measured on twelve conversions of eleven cards](PC_ENGINE.md#us-turbografx-16-cards-6-november-2026)), within [its documented scope](PC_ENGINE.md#2-scope) (no CD-ROM2, no SuperGrafx, NTSC only, two
-players, no multitap fifth player). A game can keep the console's 2 KiB Backup RAM in [a file beside it](PC_ENGINE.md#6-saves). The native code is taken from what each game was seen to run; the rest is interpreted,
+players, four on Bomberman '93). A game can keep the console's 2 KiB Backup RAM in [a file beside it](PC_ENGINE.md#6-saves). The native code is taken from what each game was seen to run; the rest is interpreted,
 counted and reported. On the panel of the release tree, fifteen cards (Street Fighter II' Champion Edition included) ran 0 interpreted
 instructions on their three played routes and matched a fresh interpreted reference frame by frame
 ([panel](PC_ENGINE.md#the-panel-of-the-release-tree-9-november-2026)). This agrees with the
@@ -211,10 +212,10 @@ engine's own interpreter, not with real hardware, and it establishes no complete
 The **Game Boy Advance** profile is supported since 1.7.6 and no longer experimental, on the owner's decision of 14 November 2026 (it opened in 1.7.0; [status](GAME_BOY_ADVANCE.md)): `.gba` cartridges are converted with your own BIOS (`gba_bios.bin`), the native code comes from what each game was seen to run and the rest is interpreted, counted and reported. Twelve cartridges converted from an empty library match the engine's own interpreter on the picture, the cycles, the state hashes and the sound at 600 and 3,600 frames, and the compressed file that is delivered equals the player as built; that is an agreement with that interpreter, not with real hardware, and it establishes no complete gameplay, speed or physical latency.
 
 The **Commodore Amiga** profile is supported since 1.7.5, on the owner's decision of 14 November 2026 (it opened in 1.7.0; [G14](QUALIFICATION.md#owner-acceptance), [status](AMIGA.md)): it converts Amiga 500 games installed for
-WHDLoad (an `.lha` with a `.Slave`), with a Kickstart 1.x of your own for those that ask for one, within [its documented scope](AMIGA.md). It has
+WHDLoad (an `.lha` with a `.Slave`), with a Kickstart of your own for those that ask for one (1.2, 1.3, or the 3.1 made for the A500, A600 and A2000), within [its documented scope](AMIGA.md). It has
 no list of compatible games: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures there too.
 Native code and CPU fidelity are measured on a panel of eight installs, hardware fidelity is not claimed, gameplay rests on owner play trials, latency is
-not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). Kickstart 3.x installs and ADF disks are not converted; the Amiga 1200 has a profile of its own.
+not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). ADF disks are not converted; the Amiga 1200 has a profile of its own.
 
 The **Commodore Amiga 1200** profile (`a1200`) is supported since 1.7.8 and no longer experimental, on the owner's decision of 16 November 2026 (it
 opened in 1.7.6; [G14](QUALIFICATION.md#owner-acceptance), [status](AMIGA.md#7-the-amiga-1200-a1200)): it converts Amiga 1200 WHDLoad installs (an
@@ -284,8 +285,8 @@ play on their long route, Xak III answers its disk request and loads its third d
 its birth-date entry; no game has been played through (gameplay validation: none), and hardware fidelity and latency are not claimed.
 
 The **ZX Spectrum** profile (`zxs`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](ZX_SPECTRUM.md)): it
-converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, and from the next release `.szx`, or a ZIP holding one) and `.tap` tapes, and
-from the next release `.tzx` tapes too ([loaded, then snapshotted](ZX_SPECTRUM.md#8-tapes-tap-tzx)), with the ULA's memory contention and the
+converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, and from 1.15.0 `.szx`, or a ZIP holding one) and `.tap` tapes, and
+from 1.15.0 `.tzx` tapes too ([loaded, then snapshotted](ZX_SPECTRUM.md#8-tapes-tap-tzx)), with the ULA's memory contention and the
 floating bus modelled from published timings. The +2A, the +3 and disks (`.trd`, `.scl`, +3 `.dsk`) are not converted, and are
 refused with a sentence that says so. Panel of eight: seven reach play with no
 interpreted instruction on their routes; Elite's snapshot halts in its own decryption, in MAME 0.289 too, and its report says so.

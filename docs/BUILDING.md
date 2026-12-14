@@ -217,7 +217,7 @@ command runs once more after 5 seconds (`packing.DEFENDER_RETRY_WAIT`; once per 
 before. No other option or form of the file is tried to get past a detection.
 **Compress games (1.6.6).** Windows Defender's machine-learning detection sometimes mistakes a
 freshly built, UPX-packed game for a threat (`Program:Win32/Contebrew.A!ml`, a false positive).
-The global option **Options > Common > Compress games** (preference `compress_games`, on by
+The global option **Options > Conversion > Compress games** (preference `compress_games`, on by
 default) and the switch `--no-compress` of `convert` and `batch` (`--compress` forces it on for
 one run; without a switch the saved option applies) turn the compression off: UPX is not run,
 each game is published exactly as built and validated (3 to 4 times larger, the same program),
@@ -385,7 +385,7 @@ Batch conversion keeps current exports when their converter/runtime fingerprint,
 ROM, options, manual cover, selected BIOS and imported fallback candidates match
 the successful export receipt and the EXE's SHA-256. Missing or older receipts
 regenerate conservatively. **Convert selected** limits work to selected rows.
-**Options → General → Force regeneration** overrides freshness checks; disabling
+**Options → Conversion → Force regeneration of up-to-date games** overrides freshness checks; disabling
 overwrite still protects existing games. New unsupported hints are attempted
 once per changed set, not repeatedly for an identical file.
 Merged ZIP revisions are selected only through matching program/component
@@ -395,7 +395,7 @@ mix of supported consoles (**Processor and memory**, above). Set **Concurrent
 games** in the window or use `batch --jobs N` (0, the default: automatic).
 `--jobs 1` runs sequentially. Stopping waits for
 already active games and leaves the rest of the queue untouched.
-Each console tab of **Options** also has its own **Concurrent games** field
+Each machine's page of **Options** also has its own **Concurrent games** field
 (for example 8 for Master System, 2 for Neo Geo, 1 for X68000). Empty follows
 the shared value, which stays the default and the overall limit: a console never
 runs more games at once than the shared value. The window applies it by cutting
@@ -408,7 +408,7 @@ progress bar and one end summary and announcement. The console's number also
 sets how many compiler tasks each of its games gets, so a heavy console set to 1
 or 2 compiles with a larger share. Reconvert from the collection follows the
 same per-console numbers. The command line keeps a single `--jobs`.
-**Overwrite existing games** is enabled by default; disable it to keep already
+**Overwrite existing executables** is enabled by default; disable it to keep already
 exported games when running a large batch. Distinct ROM bytes with the same
 base title receive region/revision labels from filenames when available, or
 version A/B labels. Identical ROM bytes under different names are reported
@@ -442,7 +442,7 @@ compilers and step decoders, `neogeo-preparation`, `cps1-reference` and the
 X68000 SDK bases. Learned paths live in the library under `datas`, so a later
 upgrade or reconversion needs nothing from the removed folder; it only rebuilds
 from scratch, without the incremental build an earlier folder allowed.
-**Options › Common › Disk space** measures the folders left by earlier versions
+**Options › Disk space** measures the folders left by earlier versions
 or by failed and stopped conversions, and removes them after a confirmation.
 Only folders named like one game's project are counted (per console, by the
 ROM identity in the name); links are not followed, and a folder used within the
@@ -481,7 +481,7 @@ compiler made and gives it back only when every input is the same:
 A build with the cache gives the same bytes as one without it, cold or warm (measured 1 December 2026 on one game of the
 Master System, Mega Drive, PlayStation and X68000, and on main `ba7270f8` on the Super Nintendo too, whose build is
 byte-reproducible since spec/snes-repro; quiet-PC figures in [UPGRADES.md](UPGRADES.md#every-machine-the-compiled-code-cache-1120)).
-**Options › Common › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
+**Options › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
 player's choice with no low upper limit (a size larger than the free disk space is said, never refused); the oldest
 objects and profiles go first so that `.build/object-store` stays under that size (ccache keeps its objects under 90 %
 of it, the profiles under 5 %); « Clear the cache » empties it. Turned off, the launcher stays and `CCACHE_DISABLE` is

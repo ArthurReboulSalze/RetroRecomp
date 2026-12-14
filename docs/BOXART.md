@@ -205,7 +205,7 @@ the first disk of an `.m3u` playlist. A file over 128 MiB (a disc image), an arc
 set's ZIP, a ZIP of several files or a game folder is looked up by name and size,
 never read whole. ScreenScraper asks every program for developer credentials of its
 own; Retro-Recomp has none of its own and does not bundle any, so the player enters
-them (Options › covers). It is never queried for a
+them (Options › Box art). It is never queried for a
 console game: an arcade game with the same name is not the console edition's box
 art.
 
@@ -349,10 +349,9 @@ request: it comes in the answer the cover search already received, and only when
 report and executable are found by it, and a second name would make the same game a new one. The library shows, for a game
 already exported, a title the player typed or one a search learned (the executable and its report keep their names).
 
-**The typed title.** When the search for a game's box finds nothing, the game card asks for the title (« Type the game's title
-to search again ») and the front-end's right-click menu has « Search the box art by title… ». The search is then for the typed
+**The typed title.** When the search for a game's box finds nothing, the game card asks for the title (« Type the game's title to search its box art ») and the front-end's right-click menu has « Search the box art by title… ». The search is then for the typed
 title alone: the file's name and its checksums are not used (they already missed). A title that found a box is kept for the game.
-The field is `gui_cover_search.ask_cover_title`, a dialog that only returns the text, so the window's own layout decides where it opens.
+The window asks for the title itself (`gui/src/covers.rs`, `gui/src/wall_app.rs`).
 
 ## Front covers and optional three-quarter boxes
 

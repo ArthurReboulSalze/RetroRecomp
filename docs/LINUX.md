@@ -20,8 +20,8 @@ add Retro-Recomp to your applications menu:
 `bash Retro-Recomp-<version>-linux-x86_64-install.run`. It installs without sudo in
 `~/.local/opt/Retro-Recomp`, keeps the in-app updater writable and preserves your
 games and settings on uninstall; `uninstall.sh` also offers to remove the build
-tools and compiler caches (`--purge-tools` in scripts), and Options > Common >
-Disk space does the same before removing the `.deb`. See [installation](INSTALLING.md).
+tools and compiler caches (`--purge-tools` in scripts), and Options > Disk space
+does the same before removing the `.deb`. See [installation](INSTALLING.md).
 
 For a portable copy, extract the archive into a writable local folder. Run `./Retro-Recomp` (or make
 it executable with `chmod +x Retro-Recomp`). Python is included; no virtual
@@ -91,13 +91,14 @@ Each game is built in its own folder under `.build` beside the converter
 (`~/.local/opt/Retro-Recomp/.build` for the per-user install), removed once the
 game is published, after its launcher has taken the game's icon. Folders left
 by earlier versions or by failed conversions are removed from **Options ›
-Common › Disk space**; see [build folders](BUILDING.md#build-folders).
+Disk space**; see [build folders](BUILDING.md#build-folders).
 
 Drag ROMs or folders into the main window, including filenames with spaces or
 accents. The converter identifies consoles automatically and ignores duplicate
 queue entries. Drops do not change a conversion already in progress.
-The main window can shrink to 640 pixels high; the ROM list and log shrink with
-it, while the action buttons remain accessible.
+The main window can shrink to 1,060 x 530 pixels; the tip at the foot of the left panel, then the log, give way
+first, and the action buttons remain accessible. Files and folders are chosen in the desktop's own dialog when `zenity` or
+`kdialog` is installed; otherwise the window draws its own, where a path can be typed or pasted.
 
 Cover downloads use the same front-cover preference, cache and curated links
 as Windows. Public downloads need no account. Optional API credentials in
@@ -112,7 +113,7 @@ converter also looks (at most every 6 hours, quietly, downloading nothing) for a
 new version and a new shared base, and shows a dot on the button, and it reads
 the developer's short message to players, if there is one, shown in the log panel (a
 plain request to retro-recomp.com that sends nothing about you or your games);
-**Options › Common › Check for updates at startup** turns that off.
+**Options › General › Check for updates at startup** turns that off.
 Only the Linux x86-64 asset is selected; its size, SHA-256, ELF architecture and
 reported version are checked before installation. A temporary helper waits for
 the converter to close, replaces it and restarts it. Installation failure rolls

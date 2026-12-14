@@ -1,7 +1,7 @@
 # Console profiles and video standards
 
-RetroRecomp has supported **Master System**, **Game Gear**, **Game Boy**,
-**Nintendo NES**, **Mega Drive** (`md`) and standard **Super Nintendo** (`snes`) profiles; see
+Every machine of the [README's table](../README.md#console-support) has a profile. The first ones were **Master System**, **Game Gear**, **Game Boy**,
+**Nintendo NES**, **Mega Drive** (`md`) and **Super Nintendo** (`snes`); see
 [16-bit scope](CONSOLES_16BIT.md). All profiles are registered through
 `retrorecomp/systems/__init__.py`. A profile owns its cartridge extensions, ROM
 reader, converter, export category and supported video modes. Unknown formats
@@ -10,8 +10,7 @@ are rejected; ZIP inputs must contain exactly one supported cartridge, including
 `.sfc`/`.smc` images. The 16-bit profiles derive analysis from each cartridge;
 an unknown revision does not require a catalogue entry. Hardware limits and
 native/reference validation still apply before export.
-Release 1.0.2 additionally supports **Neo Geo** (`ng`) in the documented
-cartridge scope, making seven supported profiles after renewed gameplay tests.
+The **Neo Geo** (`ng`) joined in 1.0.2, in the documented cartridge scope.
 Its ZIP reader identifies a multi-file cartridge by verified
 CRC/layout metadata before the ordinary single-cartridge ZIP reader. `.neo`
 containers use independent region hashes. Identification uses a ROM-free
@@ -34,10 +33,13 @@ of the standard boards. Automatic mode checks CPS-1 program ROM CRCs before the
 Neo Geo and single-cartridge readers; a split clone reads its parent ZIP beside
 it. Exports go to `Games/CPS-1` with the shared 16-bit host. See
 [CPS-1](CPS1.md).
+The **Capcom CPS-2** profile (`cps2`, supported since 1.7.0) reads MAME/FBNeo ZIP romsets that hold their own key file, is converted by the CPS-1's
+modules with your own QSound DSP ROM (`qsound_rom`), and exports to `Games/CPS-2`. Its path sections are `m68k/cps2` and `z80/cps2-sound` (path order 9) and
+its gameplay feedback kinds 17 to 19. See [CPS-2](CPS2.md).
 The **Sharp X68000** profile (`x68`, supported since 1.6.9) converts `.dim`, `.xdf` and `.d88` disks (the format is read from the content)
 and `.m3u` disk sets with the player's own IPL and font ROM, and exports to
 `Games/Sharp X68000`; see [X68000](X68000.md).
-The experimental **PC Engine** profile (`pce`, listed since 1.6.9 when the installation carries its native files) identifies `.pce`
+The **PC Engine** profile (`pce`, supported since 1.7.2, listed since 1.6.9 when the installation carries its native files) identifies `.pce`
 HuCards, or a ZIP holding one (header, bit order and board read from the content), and converts them to Windows games; see
 [PC Engine](PC_ENGINE.md).
 The **PC Engine CD** profile (`pcecd`, supported since 1.10.0; listed since 21 November 2026 when the installation carries its native files) identifies a `.chd`, `.cue` or `.iso`
@@ -50,24 +52,40 @@ exports to `Games/Game Boy Advance`. Its status is supported; its paths come aft
 gameplay feedback kind is 21. See [Game Boy Advance](GAME_BOY_ADVANCE.md).
 
 The **Commodore Amiga** profile (`amiga`, supported since 1.7.5, open since 1.7.0) converts `.lha` WHDLoad installs
-(a Kickstart 1.x of your own for those that ask for one) and exports to `Games/Amiga`; see [Amiga](AMIGA.md).
+(a Kickstart of your own for those that ask for one) and exports to `Games/Amiga`; see [Amiga](AMIGA.md). The **Amiga 1200** profile (`a1200`, supported
+since 1.7.8) is its second one: the same converter with the A1200 model, for an install kept in a folder named `amiga1200`, chosen as Amiga 1200, or whose slave
+asks for a 68020 or AGA. It exports to `Games/Amiga 1200` (path section `m68k/a1200`, order 19); see [Amiga 1200](AMIGA.md#7-the-amiga-1200-a1200).
+
+The **Atari ST** profile (`atarist`, supported since 1.7.5) converts floppy images (`.ipf`, `.stx`, `.msa`, `.st`, or a ZIP holding only them) on Hatari, with EmuTOS or
+your own TOS (`atarist_tos`), and exports to `Games/Atari ST`. Its path section is `m68k/atarist` (order 13) and its gameplay feedback kind 24. See [Atari ST](ATARI_ST.md).
+
+The **Nintendo 64** profile (`n64`, supported since 1.7.6) converts cartridge images (`.z64`, `.v64`, `.n64`, or a ZIP holding one) on Mupen64Plus-Next, with no
+firmware, and exports to `Games/Nintendo 64`. Its path section is `vr4300/n64` (order 15), it shares no path, and its gameplay feedback kind is 25. See
+[Nintendo 64](NINTENDO_64.md).
+
+The **Adventure (ScummVM)** profile (`scummvm`, supported since 1.7.1) takes the folder of a game, recognised by ScummVM's own detection, and exports to `Games/ScummVM`.
+It is emulated: it has no CPU, no path section and no feedback kind. See [ScummVM](SCUMMVM.md).
 
 The **Sony PlayStation** profile (`psx`, supported since 1.7.6, open in 1.7.1) converts discs (EBOOT, CUE/BIN, CloneCD, ISO)
 and exports to `Games/PlayStation`; see [PlayStation](PLAYSTATION.md).
 
-The **MSX** profile (`msx`, experimental since 1.7.3) identifies MSX1 cartridges (`.mx1`, or a `.rom` or `.bin` whose bytes hold an MSX cartridge
+The **MSX** profile (`msx`, supported since 1.7.5) identifies MSX1 cartridges (`.mx1`, or a `.rom` or `.bin` whose bytes hold an MSX cartridge
 header, or a ZIP holding one) and converts them to Windows games booted by C-BIOS 0.29a or by your own MSX BIOS (`msx_bios`, a 32 KiB main ROM chosen in
 Options, never shipped), and exports to `Games/MSX`. Its path section is `z80/msx` (sources `rom` and `bios`), it uses the shared banked Z80 chain, and its
 gameplay feedback kind is 26. See [MSX](MSX.md).
 
-The **MSX2** profile (`msx2`, experimental since 1.7.3) is the second profile of the MSX family, beside `msx` as the Game Gear is beside the Master System. It
+The **MSX2** profile (`msx2`, supported since 1.7.5) is the second profile of the MSX family, beside `msx` as the Game Gear is beside the Master System. It
 identifies a `.mx2`, or a `.rom` or ZIP that you choose as MSX2 or that sits in a folder named `msx2` (checked before the MSX1's content sniff), and exports to
 `Games/MSX2`. Its options are `msx2_bios` and `msx2_subrom` (your own main ROM and its 16 KiB sub-ROM, never shipped) and `msx2_ram` (128, 256 or 512 KiB of
 mapper RAM, part of the request); its path section is `z80/msx2`, it uses the shared banked Z80 chain, and its gameplay feedback kind is 27. See
 [MSX](MSX.md#8-the-msx2-msx2).
 
+The **MSX2+** profile (`msx2plus`, supported since 1.7.6) is the third: MSX2+ cartridges, and disk games (`.dsk`, `.di1`, `.di2`, or a set of them) with your own BIOS and disk
+ROM. It exports to `Games/MSX2+`; its path section is `z80/msx2plus` (order 18) and its gameplay feedback kind 27, the MSX2's. Its option `msx2plus_soundcart` plugs Konami's
+Sound Cartridge. See [MSX](MSX.md#9-the-msx2-msx2plus).
+
 The **ZX Spectrum** profile (`zxs`, supported since 1.10.0; opened on 21 November 2026 as an experimental, developer-only
-profile) converts snapshots of the 16K, 48K and 128K (`.z80` versions 1 to 3 and `.sna`, or a ZIP holding one). It
+profile) converts snapshots of the 16K, 48K and 128K (`.z80` versions 1 to 3, `.sna` and `.szx`) and tapes (`.tap`, `.tzx`), or a ZIP holding one. It
 exports to `Games/ZX Spectrum`, on the shared banked Z80 chain, with the Amstrad ROMs fetched from a pinned source or your own identical ROM
 (`zxs_rom48`, `zxs_rom128`). It does not share its paths (gate G16 declined on its measure). Its path section is `z80/zxs` (sources `snapshot` and `rom`), path order 20; its gameplay feedback kind is 28,
 reserved with the SG-1000's, the ColecoVision's and the CPC's (nothing is recorded under it yet, as on the MSX). See [ZX Spectrum](ZX_SPECTRUM.md).
@@ -111,12 +129,13 @@ of boards by the CRC of their program ROMs, at the identification order 21. It e
 The **Philips CD-i** profile (`cdi`, supported from 13 December 2026) identifies a `.chd`, `.cue` or `.iso` by
 the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
 CD-i Bridge disc with their reason. It exports to `Games/Philips CD-i`; its quick states are
-the 16-bit family's, machine number 7. Its CPU is the `scc68070`, a name of its own: no file of the 68000
-family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
+the 16-bit family's, machine number 13. Its CPU is the `scc68070`, a name of its own: no file of the 68000
+family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and its gameplay feedback kind is 22, the Amiga's number in its own files.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
 The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo
-romset ZIPs of their catalogues by the CRC of their program ROMs, never by name. They are converted by the shared arcade loop (report shape `arcade_conversion`,
+romset ZIPs of their catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) by the CRC of their program ROMs, never by name, and check every file by SHA-1, the key
+and microcontroller files included. They export to `Games/Sega System 16` and `Games/Sega System 18`, with no firmware and no option. They are converted by the shared arcade loop (report shape `arcade_conversion`,
 host-kit adapter `rrhk_arcade.c`). Their CPUs are the 68000 (main) and the sound Z80; their path sections are `m68k/sys16` and `z80/sys16-sound` (path order 28), `m68k/sys18` and
 `z80/sys18-sound` (29). Their gameplay feedback kinds are the arcade player's, 14 to 16, as those of every board on that player (the two Konami profiles, the System 24 and 32, the X Board and
 the Y Board): one record format, `native/arcade_player/arcade_hints.h`. The profiles are in `retrorecomp/systems/sega_system16.py`; see [Sega System 16 and 18](SEGA_SYSTEM16.md).
@@ -132,7 +151,7 @@ is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 The **Sega 32X** profile (`s32x`, supported from 1.15.0; experimental from 2 December 2026) takes the `.32x` files at its identification
 order (70) and reads them by the Mega Drive header at `$100` and the module header at `$3C0`, never by name.
 Its CPUs are the 68000 (main), the master and the slave SH-2 (`sub`, `sub2`) and the sound Z80; its path sections are `m68k/s32x`, `sh2/s32x` and
-`z80/s32x-sound` (path order 31), and its gameplay feedback number (32) is reserved: nothing a player's game interprets is recorded yet. The profile is
+`z80/s32x-sound` (path order 32), and its gameplay feedback number (32) is reserved: nothing a player's game interprets is recorded yet. The profile is
 `retrorecomp/systems/sega_32x.py`; see [Sega 32X](SEGA_32X.md).
 
 The **Sega X Board** profile (`xboard`, supported from 13 December 2026) identifies the MAME and FBNeo romset ZIPs of
@@ -182,12 +201,6 @@ per game. Dendy remains unsupported; see
 [NES](NES.md). Game Boy's DMG profile has no PAL/NTSC selection.
 Future profiles require their own hardware/timing and validation decisions.
 There is no shared assumption that every console has exactly PAL and NTSC modes.
-
-The **Sega System 16** and **Sega System 18** profiles (`sys16` and `sys18`, supported from 13 December 2026) identify MAME
-and FBNeo romset ZIPs by the CRC of their program ROMs, against `assets/sys16-catalogue.json` and `assets/sys18-catalogue.json`, and check every
-file by SHA-1, the key and microcontroller files included. Their conversion is a refusal until the machines are written, and they will
-export to `Games/Sega System 16` and `Games/Sega System 18`. They have no firmware and no option, and declare no gameplay feedback kind yet. See
-[Sega System 16 and System 18](SEGA_SYSTEM16.md).
 
 ## Cartridge region versus console timing
 

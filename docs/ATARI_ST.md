@@ -13,7 +13,7 @@ with the figures of a machine whose game code is translated, and it says nothing
 
 ## 1. What is converted, and what is not
 
-| Converted (experimental) | Not yet |
+| Converted | Not yet |
 | --- | --- |
 | Atari ST, STF and Mega ST (68000 at 8 MHz) floppy games: one disk image of IPF, STX, MSA or ST format, or a ZIP holding only such images (up to 8, in the order their names mean: a boot or unlabelled disk first, then `x (Disk 1).ipf`, `x (Disk 2).ipf`, `Disk A`, `Side B`, `Reel 2`, `Volume II`; section 2) | STE, TT and Falcon games; hard-disk images and GEMDOS folders |
 | EmuTOS 1.4 (free, GPL), the default: fetched once from the EmuTOS project with its source (`retrorecomp/atarist_emutos.py`); or the player's own TOS 1.00, 1.02 or 1.04 (192 KiB), chosen in Options > Atari ST as a file or a folder of images and recognised by content (`retrorecomp/atarist_tos.py`) | TOS 1.6 and later (STE and beyond); EmuTOS in another language than English (UK) |

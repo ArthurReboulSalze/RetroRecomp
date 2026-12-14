@@ -23,7 +23,7 @@ sound and cartridge hardware of the machine are on [GAME_BOY.md](GAME_BOY.md).
 | Machine | Role of the CPU | Clock | Page |
 |---|---|---|---|
 | Game Boy (original DMG) | Main and only CPU | 4.194304 MHz; a frame is 70,224 cycles, about 59.7275 Hz | [GAME_BOY.md](GAME_BOY.md) |
-| Game Boy Color (experimental, not in a release yet) | Main and only CPU | the same, or twice that in double speed | [GAME_BOY_COLOR.md](GAME_BOY_COLOR.md) |
+| Game Boy Color (supported since 1.10.0) | Main and only CPU | the same, or twice that in double speed | [GAME_BOY_COLOR.md](GAME_BOY_COLOR.md) |
 
 The Game Boy profile rejects Game Boy Color-only cartridges (header flag `$C0`), which go to the Game Boy Color profile; a
 `.gb` cartridge that also runs on the DMG is converted as a DMG game. No other machine of the project has an SM83. STOP and

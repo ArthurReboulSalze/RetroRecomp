@@ -127,7 +127,7 @@ that no route of its own reached again are not remembered. Times indicative (the
 
 **Done: accepted on 27 November 2026.** Three games were delivered in `Export/Games/Game Boy Color/`, built from the merged tree: Tetris DX, Pokémon Gold, Wario Land 3. About three minutes a game: the title, a first screen
 of play, sound, the colours; the quick states (F8 and F9) and the pause menu; Pokémon Gold's save after the intro; Tetris DX's two-player mode is the multiplayer's test
-([MULTIPLAYER.md](MULTIPLAYER.md)). What the owner decides is whether the Game Boy Color leaves the experimental status; no number here says that a game is complete or exact.
+([MULTIPLAYER.md](MULTIPLAYER.md)). No number here says that a game is complete or exact.
 
 ## Where it stands
 

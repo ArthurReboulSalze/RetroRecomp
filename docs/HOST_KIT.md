@@ -983,8 +983,8 @@ X68000 too, without asking again**.
     keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game but
     for `enabled`. An
     export whose host predates this decision ignores the variable: the converter greys the menu for it.
-    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying) with the
-    menus of `front_end_view.py` and `compiled_games_view.py`. The tick of `compiled-games.json` (UPGRADES.md, « Every machine
+    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying); its menus are
+    the window's (`gui/src/wall_app.rs`, `gui/src/games_app.rs`). The tick of `compiled-games.json` (UPGRADES.md, « Every machine
     on the host kit ») is now a copy for converter 1.12.1, read only for a profile of 1.12.1 without `enabled`, whose first
     launch from the front-end writes the key. `tests/test_game_profiles.py` runs the vectors of
     `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
@@ -1773,7 +1773,7 @@ X68000 too, without asking again**.
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
   F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
   Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
-  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › General for its front-end and its converted-games list, and
   copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
