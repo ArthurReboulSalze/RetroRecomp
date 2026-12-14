@@ -43,7 +43,7 @@ class Logo(unittest.TestCase):
 
 
 class Banners(unittest.TestCase):
-    """The banners and the README's headers: the lettering alone, placed with no hole where the logo was."""
+    """The README's headers carry the logo at the left of the lettering; the other banners the lettering alone."""
 
     def picture(self, name):
         with Image.open(ROOT / name) as image:
@@ -53,15 +53,19 @@ class Banners(unittest.TestCase):
         for (left, top, right, bottom), _ in wordmark_rectangles(x, y, cell):
             self.assertEqual(image.getpixel(((left + right) // 2, (top + bottom) // 2))[3], 255, (left, top))
 
-    def test_each_header_is_its_lettering_in_the_middle(self):
+    def test_each_header_is_the_logo_then_the_lettering_in_the_middle(self):
+        logo = self.picture(prepare_logo.MASTER)
+        width, gap = prepare_logo.WORDMARK_CELLS * prepare_logo.HEADER_CELL, prepare_logo.HEADER_GAP
         for name in ('dark', 'light'):
             image = self.picture(f'MEDIAS/RetroRecomp_header_{name}.png')
             left, top, right, bottom = image.getchannel('A').getbbox()
             self.assertLessEqual(abs(left - (image.width - right)), 1, name)
             self.assertLessEqual(abs(top - (image.height - bottom)), 1, name)
-            self.assertEqual(right - left, prepare_logo.WORDMARK_CELLS * 14, name)
-            self.assert_wordmark(image, left, top, 14)
-            self.assertEqual(prepare_logo.centred(image).tobytes(), image.tobytes(), name)
+            self.assert_wordmark(image, right - width, top, prepare_logo.HEADER_CELL)
+            air = image.crop((right - width - gap, 0, right - width, image.height))
+            self.assertIsNone(air.getchannel('A').getbbox(), name)
+            self.assertGreater(right - width - gap - left, bottom - top, name)     # the logo: wider than it is high
+            self.assertEqual(prepare_logo.header(image, logo).tobytes(), image.tobytes(), name)
 
     def test_the_application_banner_is_the_drawn_one(self):
         self.assertEqual(self.picture('assets/Retro-Recomp-banner.png').tobytes(), prepare_logo.app_banner().tobytes())
