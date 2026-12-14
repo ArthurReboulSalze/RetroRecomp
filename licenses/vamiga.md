@@ -1,6 +1,6 @@
 # vAmiga Core and Moira
 
-The Commodore Amiga profile (experimental, developer installations only: [AMIGA.md](../docs/AMIGA.md)) runs its games on the Amiga
+The Commodore Amiga and Amiga 1200 profiles ([AMIGA.md](../docs/AMIGA.md)) run their games on the Amiga
 machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) by Dirk W. Hoffmann, pinned at
 [`6b213ea37db742cba9c1837c350e928b500df34a`](https://github.com/dirkwhoffmann/vAmiga/tree/6b213ea37db742cba9c1837c350e928b500df34a)
 (`retrorecomp/amiga_vamiga.py`, `VAMIGA_REV`). The converter fetches that revision into the workspace on the first conversion;
@@ -12,7 +12,7 @@ vAmiga's own `LICENSE` page divides the project in three parts, and Retro-Recomp
 | --- | --- | --- | --- |
 | The vAmiga application | everything outside `Core/` | GPL-3.0 or later | No: not compiled, not copied, not read to write ours |
 | The Amiga machine (the "Core") | `Core/` | **Mozilla Public License 2.0**, stated in each file's header | Yes: the Core files we compile |
-| The CPU emulator Moira | `Core/Components/CPU/Moira` | **MIT License**, stated in each file's header | Yes: its instruction templates run the 68000, and the generated native steps call them |
+| The CPU emulator Moira | `Core/Components/CPU/Moira` | **MIT License**, stated in each file's header | Yes: its instruction templates run the 68000 and the Amiga 1200's 68EC020, and the generated native steps call them |
 
 ## Mozilla Public License 2.0 (the Core)
 
@@ -72,6 +72,6 @@ file whose terms are not clear is left out of the build rather than carried.
 ## What is not used
 
 * The vAmiga application (GPL-3.0 or later), its manuals and its graphical front end.
-* Any Kickstart or other firmware: the machine is given an authored boot ROM, and no Commodore or Cloanto code is stored, fetched
-  or shipped by Retro-Recomp.
+* A Kickstart of ours: the machine starts from an authored boot ROM. An install that asks for a Kickstart uses the player's own image,
+  which that game then holds. Retro-Recomp stores, fetches and ships no Commodore or Cloanto code.
 * WHDLoad itself: it is closed source and is not run. Our MIT resload layer replaces the part of it a game calls.

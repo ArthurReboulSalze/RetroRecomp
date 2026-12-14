@@ -1,6 +1,6 @@
 # Hatari (the Atari ST machine) and the libretro API header
 
-The Atari ST profile (experimental: [ATARI_ST.md](../docs/ATARI_ST.md)) runs its games on [Hatari](https://github.com/hatari/hatari)
+The Atari ST profile ([ATARI_ST.md](../docs/ATARI_ST.md)) runs its games on [Hatari](https://github.com/hatari/hatari)
 by the Hatari team (its `doc/authors.txt`), pinned at
 [`36a8acf02bb3f08749d1a4db165f85328e60793b`](https://github.com/hatari/hatari/tree/36a8acf02bb3f08749d1a4db165f85328e60793b)
 (`retrorecomp/atarist_hatari.py`, `HATARI_REV`). The converter fetches that revision into the workspace on the first conversion;
@@ -24,7 +24,7 @@ What this means for an exported game:
 * **Its corresponding source** is: Hatari at the pinned revision above; the changes Retro-Recomp applies to it at build time, listed
   one by one in `retrorecomp/atarist_hatari.py` (`REPLACEMENTS`, each a readable text replacement that must find its pinned text
   exactly once); the configure options in the same file; and Retro-Recomp's own sources at the version named in the game's notices
-  (<https://github.com/ArthurReboulSalze/Retro-Recomp>). Our changes to Hatari's files are GPL-2.0, like those files.
+  (<https://github.com/ArthurReboulSalze/RetroRecomp>). Our changes to Hatari's files are GPL-2.0, like those files.
 * **The game's data is not part of the program's source.** The floppy images and the TOS image embedded in an export are the
   player's own, or EmuTOS ([emutos.md](emutos.md), under its own GPL, with its complete source in the game); the GPL does not make
   the player's own files redistributable, and Retro-Recomp distributes none of them.

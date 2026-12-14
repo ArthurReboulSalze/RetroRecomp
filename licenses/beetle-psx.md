@@ -1,6 +1,6 @@
 # Beetle PSX (PlayStation machine)
 
-The PlayStation profile (experimental, in development: [docs/PLAYSTATION.md](../docs/PLAYSTATION.md)) runs its games on
+The PlayStation profile ([docs/PLAYSTATION.md](../docs/PLAYSTATION.md)) runs its games on
 [`libretro/beetle-psx-libretro` at `b76bfc5f3ea1e4894aa4dda5682cb3326d977921`](https://github.com/libretro/beetle-psx-libretro/tree/b76bfc5f3ea1e4894aa4dda5682cb3326d977921),
 a PlayStation emulator derived from Mednafen: its R3000A interpreter and GTE, its GPU software renderer, SPU, CD-ROM controller,
 MDEC, timers, pads and memory cards. The converter fetches that revision when a conversion needs it, copies the files the game
@@ -19,13 +19,13 @@ Vulkan headers (Apache-2.0, which the GPL version 2 does not admit), and the HDR
 `rhi/hdr_aces2.c` and their tables: no notice, tables transcribed from the Academy's ACES code and one derived from Blender's). Our
 changes to a Beetle file are GPL like that file.
 
-**The Vulkan renderer (from 1.7.7).** `rhi/rhi_lib_vulkan.c` and `rhi/rhi_upscaler.c` are MIT (their headers say so); the renderer
+**The Vulkan renderer.** `rhi/rhi_lib_vulkan.c` and `rhi/rhi_upscaler.c` are MIT (their headers say so); the renderer
 folds in parallel-psx (ISC, notice below). In SPIRV-Cross's place a game compiles Retro-Recomp's own `psx_spirv_reflect.c` (MIT),
 which reads the prebuilt shaders' layout from the SPIR-V specification, and `psx_hdr_none.c` (MIT), which answers "off" for HDR.
 The Vulkan headers are Khronos's (`KhronosGroup/Vulkan-Headers` at `88487f687f3100ebe1d3559a8a34d971ee85b977`, tag v1.4.368),
 offered under "Apache-2.0 OR MIT" and taken under MIT (notice below).
 
-The BIOS the player gives is his; OpenBIOS (PCSX-Redux, MIT, notice below) is built into the core and used when he has none.
+The BIOS the player gives is their own; OpenBIOS (PCSX-Redux, MIT, notice below) is built into the core and used when they have none.
 
 ## GNU General Public License, version 2 (Beetle PSX `COPYING`)
 

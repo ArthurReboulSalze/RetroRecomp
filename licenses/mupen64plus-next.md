@@ -1,6 +1,6 @@
 # Mupen64Plus-Next (the Nintendo 64 machine)
 
-The Nintendo 64 profile (experimental: [NINTENDO_64.md](../docs/NINTENDO_64.md)) runs its games on the libretro core
+The Nintendo 64 profile ([NINTENDO_64.md](../docs/NINTENDO_64.md)) runs its games on the libretro core
 [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx), pinned at
 [`15bada85906593376e8fd697f1b0b3af3a20f512`](https://github.com/libretro/mupen64plus-libretro-nx/tree/15bada85906593376e8fd697f1b0b3af3a20f512)
 (`retrorecomp/n64_core.py`, `CORE_REV`). The converter fetches that revision into the workspace on the first conversion; nothing of
@@ -37,7 +37,7 @@ What this means for an exported game:
 * **Its corresponding source** is: Mupen64Plus-Next at the pinned revision above; the changes Retro-Recomp applies to it at build
   time, listed one by one in `retrorecomp/n64_core.py` (`REPLACEMENTS` and the split of the pure interpreter, each a readable text
   replacement that must find its pinned text exactly once); and Retro-Recomp's own sources at the version named in the game's
-  notices (<https://github.com/ArthurReboulSalze/Retro-Recomp>). Our changes to the core's files are GPL-2.0-or-later, like those
+  notices (<https://github.com/ArthurReboulSalze/RetroRecomp>). Our changes to the core's files are GPL-2.0-or-later, like those
   files.
 * **The game's data is not part of the program's source.** The cartridge image embedded in an export is the player's own; the GPL
   does not make it redistributable, and Retro-Recomp distributes none.
