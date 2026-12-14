@@ -32,9 +32,9 @@ struct Shape {
     words: bool,
 }
 
-const WORDED: Shape = Shape { side: 68.0, height: 65.0, slant: 36.0, gap: 8.0, picture: 1.0, words: true };
+const WORDED: Shape = Shape { side: 75.0, height: 65.0, slant: 34.0, gap: 6.0, picture: 1.0, words: true };
 /// Where the window is too narrow for the words: lower tiles, the drawings alone.
-const BARE: Shape = Shape { side: 56.0, height: 48.0, slant: 28.0, gap: 8.0, picture: 0.8, words: false };
+const BARE: Shape = Shape { side: 58.0, height: 48.0, slant: 28.0, gap: 8.0, picture: 0.8, words: false };
 const RADIUS: f32 = 6.0;
 const SIGN: f32 = 28.0;
 const SWITCH: (f32, f32) = (36.0, 16.0);
@@ -431,7 +431,7 @@ fn antenna(p: &mut Pic) {
 /// The word of a tile fits beside its leaning sides in every language (view's test asks it).
 #[cfg(test)]
 pub fn word_room(s: Scale) -> i32 {
-    s.px(WORDED.side) - s.px(4.0)
+    s.px(WORDED.side) - s.px(14.0)        // the word leaves air on both its sides
 }
 
 #[cfg(test)]

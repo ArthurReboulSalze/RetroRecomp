@@ -10,7 +10,7 @@ STRINGS = {
     # last key of the same text winning, so a window text equal to an older one (« Optionen », « 选项 ») never renames the
     # main window's buttons.
     'mp_title': ('Multiplayer', 'Multijoueur'),
-    'tip_multiplayer': ('Play a converted game with friends on your local network: host a room, or join one with an invitation.', 'Joue à un jeu converti avec des amis sur ton réseau local : héberge un salon, ou rejoins-en un avec une invitation.'),
+    'tip_multiplayer': ('Play a converted game with friends, on your local network or over the Internet: host a room, or join one with an invitation.', 'Joue à un jeu converti avec des amis, sur ton réseau local ou par Internet : héberge un salon, ou rejoins-en un avec une invitation.'),
     'mp_intro': ('Play one of your converted games with friends on the same local network. Each player needs their own export of the same game; the room checks it before the launch.', "Joue à l'un de tes jeux convertis avec des amis sur le même réseau local. Chaque joueur a besoin de son propre export du même jeu ; le salon le vérifie avant le lancement."),
     'mp_intro_internet': ('Play with friends wherever they are, over the Internet. Each player needs their own export of the same game; the room checks it before the launch.', "Joue avec des amis où qu'ils soient, par Internet. Chaque joueur a besoin de son propre export du même jeu ; le salon le vérifie avant le lancement."),
     'mp_host': ('Host', 'Héberger'),
@@ -25,7 +25,7 @@ STRINGS = {
     'mp_sharing_per_player': ('One controller per player', 'Une manette par joueur'),
     'mp_sharing_everyone': ('Shared controls: everyone at once', 'Commandes partagées : tout le monde'),
     'mp_sharing_turns': ('Shared controls: in turns', 'Commandes partagées : à tour de rôle'),
-    'mp_sharing_handheld': ('Each player with their own console: coming with the link cable, in the next version.', 'Chaque joueur avec sa propre console : arrive avec le câble link, dans la prochaine version.'),
+    'mp_sharing_handheld': ('One set of controls on this machine: share it, or take turns.', 'Une seule commande sur cette machine : partagez-la, ou jouez à tour de rôle.'),
     'mp_sharing_link': ('through the link cable', 'par le câble link'),
     'mp_sharing_link_help': ('Through the link cable: each player has their own console on screen, linked as by the real cable.', "Par le câble link : chacun a sa propre console à l'écran, reliées comme par le vrai câble."),
     'mp_sharing_everyone_help': ('Every pad drives the same player at the same moment.', 'Toutes les manettes dirigent le même joueur en même temps.'),
@@ -651,7 +651,7 @@ STRINGS = {
     'online_rate_limited': ('Too many attempts: wait a little, then try again.', 'Trop d’essais : attends un peu, puis réessaie.'),
     'online_terms_needed': ('Accept the privacy policy to receive a code.', 'Accepte la politique de confidentialité pour recevoir un code.'),
     'knowledge_sending': ('Sending discoveries to the shared base…', 'Envoi des découvertes à la base commune…'),
-    'knowledge_scope': ('Shared consoles: Master System, Game Gear, Game Boy, NES, Mega Drive, Super Nintendo, Neo Geo, CPS-1 and X68000; the paths of the CPS-1 and of the X68000 only count for the engine revision that validated them.', 'Consoles partagées : Master System, Game Gear, Game Boy, NES, Mega Drive, Super Nintendo, Neo Geo, CPS-1 et X68000 ; les chemins du CPS-1 et du X68000 ne valent que pour la révision de moteur qui les a validés.'),
+    'knowledge_scope': ('Only the machines that share their paths are in it. On some of them, a path only counts for the engine revision that validated it.', "Seules les machines qui partagent leurs chemins y sont. Sur certaines, un chemin ne vaut que pour la révision de moteur qui l'a validé."),
     'knowledge_send_found': ('{games} games on {consoles} consoles have discoveries or conversions the shared base has not received from you yet.', '{games} jeux sur {consoles} consoles ont des découvertes ou des conversions que la base commune n’a pas encore reçues de toi.'),
     'knowledge_send_action': ('Send', 'Envoyer'),
     'knowledge_send_none': ('Nothing new to send: the shared base already has every discovery from your qualified conversions and games.', 'Rien de nouveau à envoyer : la base commune a déjà toutes les découvertes de tes conversions qualifiées et de tes parties.'),

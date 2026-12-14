@@ -433,7 +433,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     // the name, in its style, its badge; the pin and the title under it
     let style = Style::bold(p.s.pt(corner.name_size));
     let name = p.text.elide(&shown_name, corner.name.w.max(1), style);
-    let looks = if player.signed { player.looks.clone() } else { Looks::default() };
+    let looks = if player.signed { player.looks.over(p.pal.header) } else { Looks::default() };
     draw_name(p.c, p.text, &name, corner.name.x, corner.name.y, style, text_ink, &looks, phase);
     if let Some(rect) = corner.badge {
         draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, badge_style(p.s));
@@ -442,7 +442,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
         p.text.draw(p.c, title, rect.x, rect.y, small(p.s), gold);
     }
     if let (Some(pin), Some(rect)) = (&looks.pin, corner.pin) {
-        draw_pin(p.c, rect.x, rect.y, pin, p.s.0);
+        draw_pin(p.c, rect.x, rect.y, pin, p.s.0, p.pal.header);
     }
     for (line, rect) in &corner.notes {
         p.text.draw(p.c, line, rect.x, rect.y, small(p.s), muted);

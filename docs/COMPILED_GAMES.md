@@ -51,7 +51,7 @@ The star shows your favourites and the magnifier searches a title, over every co
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
 game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
-the game and says what goes: its executable and its report; the saves and the ROM stay. **Options › Common** can start Retro-Recomp straight in
+the game and says what goes: its executable and its report; the saves and the ROM stay. **Options › General** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
 
