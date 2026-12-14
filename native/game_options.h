@@ -83,9 +83,9 @@ static const struct {
     {{NULL, NULL, NULL}, L"quick_load_pad", 0, SDL_SCANCODE_F9, RR_COMBO_LOAD_MS, "Quick load", "Hold 1 s: quick load",
      "F8 and F9: fixed keys"},
     {{NULL, NULL, NULL}, L"fast_forward_pad", RR_PAD_R2, SDL_SCANCODE_TAB, 0, "Fast forward", "Hold: fast forward",
-     "Tab and `: fixed keys"},
+     "Fixed key"},
     {{NULL, NULL, NULL}, L"max_speed_pad", RR_PAD_L2, SDL_SCANCODE_GRAVE, 0, "Max speed", "Press: maximum speed on/off",
-     "Tab and `: fixed keys"},
+     "Fixed key"},
     {{NULL, NULL, NULL}, L"options_pad", RR_OPTIONS_MENU_PAD, SDL_SCANCODE_F2, 0, "Options", "Press: open the menu",
      "F2: fixed key"},
     {{L"screenshot_key0", L"screenshot_key1", L"screenshot_key2"}, L"screenshot_pad", 0, SDL_SCANCODE_UNKNOWN, 0, "Screenshot",
@@ -570,12 +570,12 @@ static void rr_pad_names(char *out, size_t size, Uint32 pad) {
 static void rr_combo_value(char *out, size_t size, int index, bool gamepad) {
     out[0] = 0;
     if (rr_options.capture == rr_combo_id(index, gamepad)) {snprintf(out, size, "%s", rr_tr("Press combo, then release")); return;}
-    if (rr_combo_fixed(index, gamepad)) {snprintf(out, size, "%s", rr_keyboard_name(rr_combo_info[index].fixed_key)); return;}
+    if (rr_combo_fixed(index, gamepad)) {snprintf(out, size, "%s", rr_tr(rr_keyboard_name(rr_combo_info[index].fixed_key))); return;}
     if (!gamepad) {
         const int *keys = rr_options.combo[index].key;
         for (int i = 0; i < 3; ++i) if (keys[i]) {
             size_t used = strlen(out);
-            snprintf(out + used, size - used, "%s%s", used ? " + " : "", rr_keyboard_name((SDL_Scancode)keys[i]));
+            snprintf(out + used, size - used, "%s%s", used ? " + " : "", rr_tr(rr_keyboard_name((SDL_Scancode)keys[i])));
         }
     } else rr_pad_names(out, size, index >= RR_COMBO_HOST ? rr_options.host->pad(rr_options.host_player, index - RR_COMBO_HOST) :
                                                             (Uint32)rr_options.combo[index].pad);

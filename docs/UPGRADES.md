@@ -482,6 +482,16 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
   Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
   And the 32X's (`retrorecomp/s32x_patch.py`): its games no longer start the recorder of fallback hints, which recorded nothing there, so F12 is dim.
 
+## Every machine with the host kit: the key under Esc has a name on every keyboard (next release)
+
+F1 and F2 name Max speed's key « Under Esc » when the keyboard prints a sign the game font has not (« ² » on a French one), instead of « ` ». The digit row
+shows its digits, and F2's rows Sound and Max speed the real shortcut (« , » on a French keyboard, Ctrl on a computer). The keys themselves do not change. The **host** stamps of every machine move.
+
+## The Z80 machines: a silent test run opens no sound device (next release)
+
+`RETRORECOMP_HOST_TEST_NO_AUDIO=1` is obeyed by `native/audio_output.inc` too, in a hidden test run only: nothing changes for a player. The **host** stamps
+of the Master System, Game Gear, SG-1000, ColecoVision, MSX family, Amstrad CPC and ZX Spectrum move.
+
 ## Every machine with the host kit: « Fit the picture » (next release)
 
 A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this

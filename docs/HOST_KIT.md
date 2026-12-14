@@ -268,6 +268,9 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
   scripts count frames, not seconds. A check that measures the pacing (the timing report's `work_ms` in the capabilities
   self-test) turns it off for its own run. Never read outside a test run. The session's ending message (3.5 s) can be shortened
   only at build time (`RRHK_SESSION_ENDING_MS`): the session self-test's fake builds with 200 ms.
+* **A silent test run** (`RETRORECOMP_HOST_TEST_NO_AUDIO=1`, with `RETRORECOMP_HOST_TEST_FRAMES`): no sound device is opened, on the kit's two
+  paths and, since 14 December 2026, in `native/audio_output.inc` (the Z80 machines). Never read by the two outside a test run. The Mega Drive's own device (`md_backend.c`)
+  obeys it in play too, for a comparison asked for by hand ([LINUX.md](LINUX.md)). A game exported before that date still sounds: a script that starts one also sets `SDL_AUDIODRIVER=dummy`.
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 
@@ -1738,8 +1741,10 @@ X68000 too, without asking again**.
   * **F12** is named only where the game records fallback hints, asked of the recorder itself: MSX, Amstrad CPC, ZX Spectrum, SG-1000,
     ColecoVision, Game Boy Advance, PC Engine CD, Sega 32X and Sega Saturn record nothing ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). On a computer with its own F1 to F10, F12 opens the
     menu and the hints are Ctrl+F12.
-  * **A key has one name** in the player's language, on this page and on F2's (`rrhk_key_label`: « Maj gauche », « Pavé 8 »).
-  * **Proof:** `tools/hostkit_f1_selftest.py` builds the page of every real adapter (29 pages: the arcade player, the Neo Geo as an MVS and
+  * **A key has one name** in the player's language, on this page and on F2's (`rrhk_key_label`: « Maj gauche », « Pavé 8 »): the sign
+    this keyboard prints on it. The game font is ASCII, so (`rr_keyboard_name`, 14 December 2026) the key under Esc, when its sign is another (AZERTY's « ² »), is named by its
+    place, « Sous Echap », and the digit row by its digits. F2's rows Sound and Max speed show the same shortcut as this page (`rrhk_kit_row_cap`), with a computer's Ctrl.
+  * **Proof:** `tools/hostkit_f1_selftest.py` builds the page of every real adapter (30 pages, on a US and on a French keyboard: the arcade player, the Neo Geo as an MVS and
     as an AES, the gun versions and every computer among them) with stubs for its engine, lists its rows in the five languages, draws every position
     and fails on a text wider than its place, on one of the twelve keys missing or named twice, on F5 or F11 named and not answered or answered
     and not named; `--shots <folder>` saves the pictures. `tests/test_f1_lines.py` compares the computers' chords with the rows, from the

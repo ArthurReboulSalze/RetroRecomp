@@ -196,7 +196,15 @@ static void audio_output_clear(void) {
     SDL_UnlockAudioDevice(audio_device);
 }
 
+/* RETRORECOMP_HOST_TEST_NO_AUDIO=1: a hidden-window test run (RETRORECOMP_HOST_TEST_FRAMES) opens no device, as the kit's own two paths
+ * (rrhk_main.c: video_clock_test). Never read in play. */
+static bool audio_test_is_silent(void) {
+    const char *frames = getenv("RETRORECOMP_HOST_TEST_FRAMES"), *silent = getenv("RETRORECOMP_HOST_TEST_NO_AUDIO");
+    return frames && atoi(frames) && silent && silent[0] == '1';
+}
+
 bool host_audio_init(uint32_t rate) {
+    if (audio_test_is_silent()) return false;
     if (!rate || SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return false;
     SDL_AudioSpec want; SDL_zero(want);
     want.freq = 48000; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 256;

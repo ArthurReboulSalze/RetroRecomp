@@ -35,7 +35,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the row stays off and F1 shows the key dim (the same on the Game Boy Advance, the PC Engine CD and the Sega 32X) ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
 | Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every console since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
-| ` (backquote) / left trigger | Toggle the maximum speed, 5 times (see below); the trigger of player 1's controller |
+| ` (backquote) / left trigger | Toggle the maximum speed, 5 times (see below); the trigger of player 1's controller. It is the key under Esc on a French keyboard (²): the game shows « Sous Echap » |
 | M | Mute or unmute the sound |
 | Esc | Close a menu. In play: asks **Quit? No / Yes** (1.7.4) before the game closes. The last tile of F2, **Quit the game**, asks the same question (the last row of the options page from 1.7.6 to 1.8.0) |
 | Guide (gamepad) | Opens and closes the F2 tiles, as F2 does: the **Options** row of player 1's gamepad page, movable or clearable (before: the options page directly) |

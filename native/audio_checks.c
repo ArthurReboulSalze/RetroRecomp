@@ -541,11 +541,39 @@ static void steady_check(void) {
     assert(!rr_audio.dropped && !rr_audio.underrun);
 }
 
+/* The switch of a hidden test run, and only there: a game a player starts is never mute because of it. */
+static void set_variable(const char *name, const char *value) {      /* as getenv reads it: SDL_setenv does not reach the C library on Windows */
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+static void silent_test_check(void) {
+    static const struct { const char *frames, *silent; bool opens; } cases[] = {
+        {"60", "1", false}, {"60", "0", true}, {"60", "", true}, {"0", "1", true}, {"", "1", true}, {"", "", true},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        set_variable("RETRORECOMP_HOST_TEST_FRAMES", cases[i].frames);
+        set_variable("RETRORECOMP_HOST_TEST_NO_AUDIO", cases[i].silent);
+        assert(host_audio_init(223721) == cases[i].opens);
+        assert(!!host_audio_device_id() == cases[i].opens && !!(SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) == cases[i].opens);
+        const int16_t silence[2] = {0, 0};
+        host_audio_submit(silence, 1);                      /* harmless without a device, as everything the adapters call */
+        audio_output_clear();
+        host_audio_shutdown();
+        if (cases[i].opens) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    set_variable("RETRORECOMP_HOST_TEST_FRAMES", ""); set_variable("RETRORECOMP_HOST_TEST_NO_AUDIO", "");
+    puts("a silent test run opens no device; the switch alone changes nothing");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     SDL_SetMainReady();
     bool device = argc > 1 && !strcmp(argv[1], "--device");
     if (!device) SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
+    if (!device && argc < 2) silent_test_check();
     if (!host_audio_init(223721)) { fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
     if (argc > 2 && !strcmp(argv[1], "--replay")) {
         SDL_PauseAudioDevice(audio_device, 1);
