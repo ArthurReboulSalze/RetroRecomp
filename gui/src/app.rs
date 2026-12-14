@@ -194,6 +194,8 @@ pub struct Ui {
     /// The band's tile (or its switch) the Tab key is on.
     pub band_focus: Option<Btn>,
     pub band_motion: crate::band_motion::Motion,
+    /// Since when the pointer is over the portrait: its animation starts there.
+    pub portrait_since: Option<Instant>,
     pub nearby_count: usize,
     /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
     pub extras: crate::extras_app::Extras,
@@ -216,7 +218,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(),
+            band_focus: None, band_motion: Default::default(), portrait_since: None,
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -392,14 +394,12 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
-    /// The portrait animation bought in the shop, and where it is: its progress, or the wait for its next play.
-    pub fn portrait_effect(&self) -> Option<(crate::looks::Effect, Result<f32, f32>)> {
-        let effect = self.player.looks.effect.filter(|_| self.player.signed)?;
-        Some((effect, crate::account::effect_at(self.clock.elapsed().as_secs_f32(), effect.seconds(), self.hover == Some(Target::Portrait))))
-    }
-
+    /// The portrait animation bought in the shop, while the pointer is over the portrait: how far it is.
     pub fn portrait_play(&self) -> Option<(crate::looks::Effect, f32)> {
-        self.portrait_effect().and_then(|(effect, at)| at.ok().map(|progress| (effect, progress)))
+        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.hover == Some(Target::Portrait))?;
+        // since the pointer came over it; a picture drawn without that moment (the previews) takes the window's clock
+        let over = self.portrait_since.map_or(self.clock.elapsed(), |since| since.elapsed());
+        Some((effect, crate::account::effect_at(over.as_secs_f32(), effect.seconds())))
     }
 
     /// What « Screen » is, whatever the state of its list: the list greyed says nothing by itself.
@@ -2189,17 +2189,18 @@ impl App {
             (Some(at), Some((_, due))) => Some(at.min(due)),
             (at, led) => at.or(led.map(|(_, due)| due)),
         };
-        // the portrait's animation is a part of the band like a tile's play; between two of its plays the window sleeps
-        let seen = self.ui.wall.focused_window && !self.ui.wall.open;
-        let portrait = self.ui.portrait_effect().filter(|_| seen);
-        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !matches!(portrait, Some((_, Ok(_)))) {
+        // the portrait's animation is a part of the band like a tile's play: under the pointer only, from its start
+        match (self.ui.hover == Some(Target::Portrait), self.ui.portrait_since) {
+            (true, None) => self.ui.portrait_since = Some(now),
+            (false, Some(_)) => self.ui.portrait_since = None,
+            _ => {}
+        }
+        let portrait = self.ui.portrait_play().is_some() && self.ui.wall.focused_window;
+        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !portrait {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
-            return sooner(match portrait {
-                Some((_, Err(wait))) => Some(now + Duration::from_secs_f32(wait.max(0.001))),
-                _ => None,
-            });
+            return sooner(None);
         }
         let window = self.window.as_ref()?;
         let due = self.band_next.unwrap_or(now);

@@ -1389,7 +1389,7 @@ mod tests {
 
     #[test]
     fn the_account_corner_is_three_lines_against_the_portrait_in_the_order_of_the_mock_up() {
-        // Arthur's mock-up, 14 Dec 2026: the badge and the name; the place in its medal, the pin and the title; the values on one line
+        // Arthur, 14 Dec 2026: the place in its medal, the name and the badge; the pin and the title; the values on one line
         let mut text = text();
         for (long, framed, scale, size) in [(false, false, 1.0, (1120, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
                                             (false, true, 2.0, (2240, 1600)), (false, true, 1.0, (1920, 1080))] {
@@ -1409,9 +1409,11 @@ mod tests {
             assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
             let (place, medal) = corner.medal.as_ref().expect("the place");
             assert_eq!(place, "7");
-            assert!(medal.right() < corner.pin.expect("a pin").x && corner.pin.unwrap().right() < title.x, "the place, the pin, the title");
-            assert!(medal.y >= corner.name.bottom() && title.y >= corner.name.bottom(), "under the name");
-            assert!(corner.numbers.iter().all(|(_, _, value, word)| value.y >= medal.bottom() && value.y == word.y && value.right() < word.x), "then the values, on one line");
+            let before = corner.name.x - medal.right();
+            assert!(before >= (5.0 * scale) as i32 && before <= (7.0 * scale) as i32 && (medal.centre().1 - corner.name.centre().1).abs() <= 1, "the place, then the name: {before}");
+            assert!(medal.h > corner.pin.expect("a pin").h && medal.x >= l.band.visible.right(), "larger than the pin, and clear of the band");
+            assert!(corner.pin.unwrap().right() < title.x && title.y >= corner.name.bottom().max(medal.bottom()), "the pin and the title, under them");
+            assert!(corner.numbers.iter().all(|(_, _, value, word)| value.y >= title.bottom() && value.y == word.y && value.right() < word.x), "then the values, on one line");
             assert!(corner.numbers.windows(2).all(|pair| pair[0].3.right() < pair[1].2.x), "one after the other");
             if !long {
                 assert_eq!(corner.numbers.len(), 3, "points, coins and what waits at {size:?}");

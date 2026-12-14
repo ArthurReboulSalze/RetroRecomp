@@ -36,8 +36,8 @@ const SIGN: (f32, f32) = (40.0, 25.0);
 const MAST: f32 = 14.0;
 const SWITCH: (f32, f32) = (34.0, 13.0);
 /// Between the last slanted line and the switch, along the band; and what the two take after that line's foot.
-const APART: f32 = 12.0;
-const GROUP: f32 = 72.0;
+const APART: f32 = 20.0;
+const GROUP: f32 = 80.0;
 /// A lit tile's gold: whole in the middle, then these steps down to nothing toward the top and the foot, as a console draws a
 /// gradient. Each slat's height, and what stays bare at each end.
 const SLATS: [f32; 4] = [0.20, 0.42, 0.64, 0.84];

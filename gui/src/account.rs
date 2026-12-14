@@ -25,8 +25,9 @@ const NAME_SIZES: [f32; 6] = [13.6, 13.0, 12.0, 11.0, 10.0, 9.0];
 const SIGNED_OUT: f32 = 11.0;
 /// The name's largest size when a note takes a fourth line.
 const WITH_A_NOTE: f32 = 11.0;
-/// The place in the leaderboard, in a medal as high as this.
-const MEDAL: f32 = 20.0;
+/// The place in the leaderboard, in a medal as high as this, left of the name (Arthur, 14 December 2026: on the name's line, a
+/// little larger, its ring thinner).
+const MEDAL: f32 = 23.0;
 /// The name, the title with its badge, and the notes never grow wider than this.
 const IDENTITY_WIDTH: f32 = 340.0;
 
@@ -177,7 +178,7 @@ pub struct Corner {
     pub badge: Option<Rect>,
     pub pin: Option<Rect>,
     pub notes: Vec<(String, Rect)>,
-    /// The place in its medal, left of the pin and the title.
+    /// The place in its medal, left of the name.
     pub medal: Option<(String, Rect)>,
     /// The small values on one line under them: the value, its word, the box of each.
     pub numbers: Vec<(String, String, Rect, Rect)>,
@@ -211,7 +212,7 @@ fn value_style(s: Scale) -> Style {
 }
 
 fn medal_style(s: Scale) -> Style {
-    Style::bold(s.pt(8.0))
+    Style::bold(s.pt(9.0))
 }
 
 fn word_style(s: Scale) -> Style {
@@ -241,7 +242,7 @@ fn portrait_size(s: Scale, hole: Option<f64>) -> (i32, i32) {
 }
 
 /// The corner's parts, right to left from the divider: the two buttons, the portrait, then, against it and right-aligned, the
-/// name with its badge; the place in its medal, the pin and the title; the small values on one line; then a note (Arthur's
+/// place in its medal and the name with its badge; the pin and the title; the small values on one line; then a note (Arthur's
 /// mock-up, 14 Dec 2026). `left` is where the band's tiles end: nothing reaches it.
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, left: i32) -> Corner {
     let mut corner = Corner::default();
@@ -270,8 +271,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let marked = looks.badges.iter().any(|badge| looks.top.contains(&badge.id));
     let overhang = if marked { s.px(4.0) } else { 0 };
     let badge_room = if badges == 0 { 0 } else { badges + overhang + s.px(6.0) };
+    let place = player.place().map(|place| place.to_string());
+    let medal = place.as_ref().map_or(0, |place| s.px(MEDAL).max(text.width(place, medal_style(s)) + s.px(10.0)));
+    let medal_room = if medal > 0 { medal + s.px(6.0) } else { 0 };
     let smallest = NAME_SIZES[NAME_SIZES.len() - 1];
-    let least_name = (text.width(&name, name_font(smallest)) + badge_room).min(s.px(IDENTITY_WIDTH));
+    let least_name = (text.width(&name, name_font(smallest)) + badge_room + medal_room).min(s.px(IDENTITY_WIDTH));
     // under the title, on one line, the points, the coins and what waits: as many as fit the room whole
     let (value_font, word_font) = (value_style(s), word_style(s));
     let (word_gap, apart) = (s.px(4.0), s.px(9.0));
@@ -285,7 +289,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
         corner.whole = false;
     }
     let room = room.min(s.px(IDENTITY_WIDTH));
-    let name_room = (room - badge_room).max(0);
+    let name_room = (room - badge_room - medal_room).max(0);
     // a line under the values (the pseudonym's hint) needs the height a large name takes
     let mut notes: Vec<String> = player.notes(ui).iter().flat_map(|note| if player.signed {
         note.split(char::from(10)).map(|line| text.elide(line, room, small(s))).collect()
@@ -296,24 +300,24 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     corner.name_size = NAME_SIZES.into_iter().filter(|size| *size <= most)
         .find(|size| text.width(&name, name_font(*size)) <= name_room).unwrap_or(smallest);
     let name_font = name_font(corner.name_size);
-    // the title's line: the place in its medal, the pin, the title
+    // the title's line: the pin, the title
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     let small_font = small(s);
-    let place = player.place().map(|place| place.to_string());
-    let medal = place.as_ref().map_or(0, |place| s.px(MEDAL).max(text.width(place, medal_style(s)) + s.px(9.0)));
     let pin = if looks.pin.is_some() { s.px(PIN_SIZE) } else { 0 };
     let between = s.px(6.0);
-    let marks = [medal, pin].into_iter().filter(|mark| *mark > 0).map(|mark| mark + between).sum::<i32>();
+    let marks = if pin > 0 { pin + between } else { 0 };
     let full_title = title;
     let title = text.elide(&full_title, (room - marks).max(0), small_font);
     corner.whole &= title == full_title;
     let second = !title.is_empty() || marks > 0;
     let (name_h, line_h, gap) = (text.line_height(name_font), text.line_height(small_font), s.px(2.0));
-    let second_h = if second { line_h.max(pin).max(if medal > 0 { s.px(MEDAL) } else { 0 }) + gap } else { 0 };
+    // the name's line is as high as the medal beside a small name
+    let first_h = name_h.max(if medal > 0 { s.px(MEDAL) } else { 0 });
+    let second_h = if second { line_h.max(pin) + gap } else { 0 };
     let row_h = text.line_height(value_font).max(text.line_height(word_font));
     let third_h = if numbers.is_empty() { 0 } else { row_h + gap };
     // the header holds so many lines: the last notes go first
-    let tall = |notes: usize| name_h + second_h + third_h + notes as i32 * (line_h + gap);
+    let tall = |notes: usize| first_h + second_h + third_h + notes as i32 * (line_h + gap);
     while !notes.is_empty() && tall(notes.len()) > header.h {
         notes.pop();
     }
@@ -321,11 +325,16 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let name_w = text.width(&name, name_font).min(name_room);
     // close to the title's line, which it names
     let low = if second { gap } else { 0 };
-    corner.name = Rect::new(text_right - badge_room - name_w, y + low, name_w, name_h);
+    let top = y + low + (first_h - name_h) / 2;
+    corner.name = Rect::new(text_right - badge_room - name_w, top, name_w, name_h);
     if badges > 0 {
-        corner.badge = Some(Rect::new(text_right - overhang - badges, y + low, badges, name_h));
+        corner.badge = Some(Rect::new(text_right - overhang - badges, top, badges, name_h));
     }
-    y += name_h + gap;
+    if let Some(place) = place {
+        let side = s.px(MEDAL);
+        corner.medal = Some((place, Rect::new(corner.name.x - s.px(6.0) - medal, y + low + (first_h - side) / 2, medal, side)));
+    }
+    y += first_h + gap;
     if second {
         let (h, mut x) = (second_h - gap, text_right);
         if !title.is_empty() {
@@ -335,13 +344,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
             x -= between;
         }
         if pin > 0 {
-            x -= pin;
-            corner.pin = Some(Rect::new(x, y + (h - pin) / 2, pin, pin));
-            x -= between;
-        }
-        if let Some(place) = place {
-            let side = s.px(MEDAL);
-            corner.medal = Some((place, Rect::new(x - medal, y + (h - side) / 2, medal, side)));
+            corner.pin = Some(Rect::new(x - pin, y + (h - pin) / 2, pin, pin));
         }
         y += second_h;
     }
@@ -384,13 +387,10 @@ pub fn hit(ui: &Ui, corner: &Corner, x: i32, y: i32) -> Option<Target> {
     words.is_some_and(|block| block.contains(x, y)).then_some(Target::PlayerLines)
 }
 
-/// The portrait animation plays by itself once in this many seconds, and over and over under the pointer.
-pub const EFFECT_EVERY: f32 = 6.0;
-
-/// Where an animation `seconds` long is, `clock` seconds after the window's start: its progress, else the wait for the next play.
-pub fn effect_at(clock: f32, seconds: f32, hover: bool) -> Result<f32, f32> {
-    let at = if hover { clock % seconds } else { clock % EFFECT_EVERY };
-    if at < seconds { Ok(at / seconds) } else { Err(EFFECT_EVERY - at) }
+/// How far an animation `seconds` long is, the pointer over the portrait for `over` seconds: it plays under the pointer only,
+/// from its start, over and over (Arthur, 14 December 2026: never by itself).
+pub fn effect_at(over: f32, seconds: f32) -> f32 {
+    (over % seconds) / seconds
 }
 
 impl Corner {
@@ -485,7 +485,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     }
     // the place, in its medal
     if let Some((place, rect)) = &corner.medal {
-        let thick = p.px(1.5).max(1);
+        let thick = p.px(1.0).max(1);
         p.c.round_rect(*rect, rect.h / 2, gold);
         p.c.round_rect(rect.inset(thick, thick), rect.h / 2 - thick, p.pal.header);
         p.text_centred(*rect, place, medal_style(p.s), gold);
@@ -502,12 +502,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_portrait_plays_by_itself_now_and_then_and_without_end_under_the_pointer() {
-        for seconds in [0.9, 1.4] {
-            assert_eq!(effect_at(0.0, seconds, false), Ok(0.0));
-            assert!(matches!(effect_at(seconds + 0.1, seconds, false), Err(wait) if (wait - (EFFECT_EVERY - seconds - 0.1)).abs() < 0.001));
-            assert!(effect_at(EFFECT_EVERY + 0.2, seconds, false).is_ok(), "again");
-            assert!((0..100).all(|tenth| effect_at(tenth as f32 / 10.0, seconds, true).is_ok()), "never still under the pointer");
+    fn the_portrait_plays_from_its_start_and_without_end_under_the_pointer() {
+        for seconds in [1.4f32, 2.0, 5.0] {
+            assert_eq!(effect_at(0.0, seconds), 0.0);
+            assert!((effect_at(seconds / 2.0, seconds) - 0.5).abs() < 0.001 && effect_at(seconds + 0.1, seconds) < 0.1, "then again");
+            assert!((0..100).all(|tenth| (0.0..1.0).contains(&effect_at(tenth as f32 / 10.0, seconds))));
         }
     }
 }
