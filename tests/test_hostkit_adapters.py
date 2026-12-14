@@ -1,0 +1,90 @@
+"""Every machine's adapter gives the host kit what its shell calls without a check (14 December 2026: the Saturn's adapter had no
+`help_controls`, and F1 called address 0 in every Saturn game). The self-tests run the shell around made-up machines, which have
+them all; the real adapters are compiled only by a conversion, so they are read here from their sources."""
+import re
+import unittest
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parents[1] / 'native' / 'hostkit'
+# What the shell calls on every machine, wherever it is: no adapter may leave one out.
+REQUIRED = {'players', 'reset', 'run_frame', 'pause', 'pixels', 'visible_width', 'visible_height', 'raster_height', 'display_width', 'audio',
+            'interpreted', 'audio_interpreted', 'state_path', 'state_ready', 'state_file'}
+# What the shell calls without a check beside the call, because the part it belongs to opens only on a machine that has it.
+CONDITIONAL = {
+    'pointer_input': 'rrhk_pointer.c: only while a gun is plugged, on a machine that declares guns',
+    'snap_bound': 'a match and the rewind: their capability check asks for the copy in memory first',
+    'snap_save': 'the same', 'snap_load': 'the same',
+    'image_bound': 'a match with whole-machine images: chosen when the machine has them',
+    'image_save': 'the same', 'image_load': 'the same',
+    'session_save': 'the rewind of a game with a battery: after the check that the machine has it',
+    'session_save_commit': 'a match that copies a save: after session_save_put was found',
+}
+# An adapter built on another file's table: what it does not set is that file's.
+BASE = {'rrhk_pcecd.c': 'rrhk_pce.c'}
+
+
+def without_comments(text):
+    return re.sub(r'/\*.*?\*/', lambda match: '\n' * match[0].count('\n'), text, flags=re.S)
+
+
+def hooks():
+    header = without_comments((KIT / 'hostkit.h').read_text(encoding='utf-8'))
+    table = header[header.index('typedef struct RrhkMachine {'):header.index('} RrhkMachine;')]
+    return re.findall(r'\(\*(\w+)\)\s*\(', table)
+
+
+def called_unchecked(sources, hook):
+    """Where `hook` is called with no word of it, other than a call, in the six lines before."""
+    found = []
+    for name, text in sources.items():
+        lines = text.split('\n')
+        for number, line in enumerate(lines):
+            for match in re.finditer(r'(?:->|\.)' + hook + r'\s*\(', line):
+                before = '\n'.join(lines[max(0, number - 6):number] + [line[:match.start()]])
+                if not re.search(r'(?:->|\.)' + hook + r'\b(?!\s*\()', before):
+                    found.append(f'{name}:{number + 1}')
+    return found
+
+
+def sets(text, hook):
+    return re.search(r'(?:\.|->)' + hook + r'\s*=[^=]', text) is not None
+
+
+class Adapters(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shell = {path.name: without_comments(path.read_text(encoding='utf-8', errors='replace')) for path in sorted((KIT / 'shell').iterdir())}
+        texts = {path.name: without_comments(path.read_text(encoding='utf-8')) for path in sorted((KIT / 'adapters').iterdir())}
+        cls.machines = {name: text for name, text in texts.items() if re.search(r'\bini_section\s*=', text)}
+        for name, base in BASE.items():
+            cls.machines[name] = texts[name] + texts[base]
+
+    def test_every_adapter_is_read(self):
+        self.assertGreaterEqual(len(self.machines), 20)
+        self.assertIn('rrhk_saturn.c', self.machines)
+        folder = {path.name for path in (KIT / 'adapters').iterdir() if 'RrhkMachine ' in path.read_text(encoding='utf-8')}
+        shared = {'rrhk_computer.inc', 'rrhk_keypad.inc'}        # parts several adapters include, no table of their own
+        self.assertEqual(folder - shared - set(self.machines), set())
+
+    def test_a_hook_called_without_a_check_is_declared(self):
+        named = hooks()
+        self.assertGreater(len(named), 60)
+        unchecked = {hook: where for hook in named if (where := called_unchecked(self.shell, hook))}
+        surprise = {hook: where for hook, where in unchecked.items() if hook not in REQUIRED and hook not in CONDITIONAL}
+        self.assertEqual(surprise, {}, 'check the pointer at the call, or declare the hook here')
+        self.assertEqual((REQUIRED | set(CONDITIONAL)) - set(named), set())
+
+    def test_every_machine_gives_what_the_shell_always_calls(self):
+        missing = {name: lost for name, text in self.machines.items() if (lost := sorted(hook for hook in REQUIRED if not sets(text, hook)))}
+        self.assertEqual(missing, {})
+
+    def test_every_machine_has_its_own_lines_on_the_f1_page(self):
+        self.assertEqual([name for name, text in self.machines.items() if not sets(text, 'help_controls')], [])
+
+    def test_the_check_sees_a_missing_hook(self):
+        broken = {'x.c': 'void f(void) {\n    m->help_controls(ui, c, y);\n}\n', 'y.c': 'if (m->help_controls) m->help_controls(ui, c, y);\n'}
+        self.assertEqual(called_unchecked(broken, 'help_controls'), ['x.c:2'])
+
+
+if __name__ == '__main__':
+    unittest.main()

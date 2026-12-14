@@ -349,7 +349,7 @@ typedef struct RrhkMachine {
     void (*settings_loaded)(RrhkUi *ui);    /* preferences read: machine options */
     void (*option_rows)(int slot, RrhkOptionRows *rows);   /* slot 0 after F4, 1 after F7 */
     void (*help_lines)(int slot, const char **lines, int *count);   /* slot 0 after F4, 1 after F9 */
-    void (*help_controls)(RrhkUi *ui, const RrhkMenuCtx *ctx, int y);
+    void (*help_controls)(RrhkUi *ui, const RrhkMenuCtx *ctx, int y);     /* NULL: F1 lists player 1's keys of `actions` */
     bool (*key_event)(RrhkUi *ui, SDL_Scancode key, bool *running);  /* true: handled */
     void (*timing_report)(FILE *file, Uint64 frequency);   /* extra JSON fields */
     unsigned (*frame_limit)(void);          /* hidden-window test frame count */

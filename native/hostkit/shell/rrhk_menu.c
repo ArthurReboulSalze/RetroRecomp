@@ -844,12 +844,30 @@ static int help_special(const RrhkMenuCtx *c, int y) {
     }
     return y;
 }
+/* A machine without control lines of its own (help_controls NULL): player 1's keys now, « [key] Action » one after the other. */
+static void help_actions(const RrhkMenuCtx *c, int y) {
+    const RrhkMachine *m = rrhk.machine;
+    int x = 14;
+    for (int a = 0; a < m->action_count; ++a) {
+        char cap[RRHK_HELP_CAP_MAX + 1], name[40];
+        if (!m->actions[a].name || rrhk.keys[0][a] == SDL_SCANCODE_UNKNOWN) continue;
+        rr_menu_ascii_text(rr_tr(rr_keyboard_name(rrhk.keys[0][a])), cap, sizeof cap);
+        rr_menu_ascii_text(rr_tr(m->actions[a].name), name, sizeof name);
+        const int key = rr_menu_keycap_width(cap), whole = key + 4 + rr_menu_text_width(name);
+        if (x > 14 && x + whole > 242) { x = 14; y += RR_MENU_LINE; }
+        help_fits(name, whole, 228);
+        rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x, y, cap);
+        rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x + key + 4, y, 224 - key, name, RR_MENU_GOLD);
+        x += whole + 8;
+    }
+}
 /* The body of the F1 page from `y`: the keys, « In this game », then the machine's own controls. */
 static void help_body(const RrhkMenuCtx *c, int y, const HelpItem *items, int n) {
     y = help_grid(c, y, items, n);
     y = help_special(c, y + 2);
     rr_menu_box(c->renderer, c->ox, c->oy, c->unit, 14, y + 1, 228, 1, RR_MENU_SHADE, 255);
-    rrhk.machine->help_controls(&rrhk, c, y + 4);
+    if (rrhk.machine->help_controls) rrhk.machine->help_controls(&rrhk, c, y + 4);
+    else help_actions(c, y + 4);
 }
 /* Review B1 (6 December 2026): the body has no fixed height (a machine's own controls, a gun's lines, a computer's « Ctrl+ » keys,
  * a longer language). It is measured first, drawn once with no renderer (rr_menu_extent: its height and the top of each line of
