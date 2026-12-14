@@ -37,6 +37,7 @@ class SegaSaturnProfile(SystemProfile):
     firmware = ('bios',)
     # The engine's own whole-machine state (format version 1), not the 16-bit family's envelope: no machine number is taken there.
     quick_state_family = 'saturn'
+    records_play = False                                 # no game of this machine writes a record yet
     # 32 KiB of backup RAM, kept beside the game.
     capabilities = Capabilities(battery=True)
     # The game reads its disc in place: nothing may follow it in the file (as the PlayStation and the CD-i).

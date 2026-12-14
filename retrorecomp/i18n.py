@@ -1386,6 +1386,7 @@ STRINGS = {
     'options_saturn_note': ('Sega Saturn profile (in development, developer only): discs as CUE/BIN, CHD or ISO with your own BIOS (MPR-17933, North America, first), checked by its hash and never supplied. It converts nothing yet.', 'Profil Sega Saturn (en développement, réservé au développeur) : disques en CUE/BIN, CHD ou ISO, avec ton propre BIOS (MPR-17933, Amérique du Nord, pour commencer), vérifié par son empreinte et jamais fourni. Pour l’instant il ne convertit rien.'),
     'saturn_bios': ('Sega Saturn BIOS (file or folder)', 'BIOS Sega Saturn (fichier ou dossier)'),
     'saturn_bios_needed': ('This BIOS cannot start Saturn games yet. Use MPR-17933, the North American BIOS 1.01 (a 512 KiB file).', 'Ce BIOS ne peut pas encore lancer les jeux Saturn. Utilise MPR-17933, le BIOS nord-américain 1.01 (un fichier de 512 Kio).'),
+    'saturn_disc_region': ('Only North American Saturn discs convert for now: this one is for another region.', 'Seuls les disques Saturn nord-américains se convertissent pour l’instant : celui-ci est pour une autre région.'),
     'options_megacd': ('Mega-CD', 'Mega-CD'),
     'options_megacd_note': ("Mega-CD / Sega CD: discs as CHD, CUE/BIN or ISO, of every zone. Your own BIOS of the disc's zone, checked by its hash, is needed and is never supplied. The disc is held inside the game.",
                             "Mega-CD / Sega CD : disques en CHD, CUE/BIN ou ISO, de toutes les zones. Ton propre BIOS de la zone du disque, vérifié par son empreinte, est nécessaire et n’est jamais fourni. Le disque est contenu dans le jeu."),
@@ -2160,7 +2161,7 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'saturn_disc_region', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',

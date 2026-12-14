@@ -27,7 +27,7 @@ def recognise(path: Path):
     try:
         reason = saturn_disc.refusal(disc)
         if reason is not None:
-            return f'{path.name}: {reason}.'
+            return f'{path.name}: {reason.rstrip(".")}.'
         saturn_disc.identity(disc)
     except (saturn_disc.DiscError, OSError, ValueError):
         return None

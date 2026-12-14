@@ -37,6 +37,11 @@ def _be32(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 4], 'big')
 
 
+# Word for word the English of `saturn_disc_region` in retrorecomp/i18n.py (it is translated from this text). The engine starts a disc on a North
+# American console only: its 60 Hz clocks, its BIOS and its area code.
+OTHER_REGION = 'Only North American Saturn discs convert for now: this one is for another region.'
+
+
 def _le32(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 4], 'little')
 
@@ -140,16 +145,18 @@ def first_file(disc: psx_disc.Disc) -> SaturnFile:
 def refusal(disc: psx_disc.Disc) -> str | None:
     """Why a disc that is the Saturn's cannot be converted; None when it can, or when it is not the Saturn's."""
     try:
-        SaturnHeader.parse(header_sector(disc))
+        header = SaturnHeader.parse(header_sector(disc))
     except DiscError:
         return None
-    return RAW_DUMP if disc.tracks[0].mode == 'MODE1/2048' else None
+    return RAW_DUMP if disc.tracks[0].mode == 'MODE1/2048' else None if 'U' in header.area else OTHER_REGION
 
 
 def identity(disc: psx_disc.Disc) -> DiscIdentity:
     header = SaturnHeader.parse(header_sector(disc))
     if disc.tracks[0].mode == 'MODE1/2048':
         raise DiscError(f'{disc.path.name}: {RAW_DUMP}')
+    if 'U' not in header.area:
+        raise DiscError(f'{disc.path.name}: {OTHER_REGION}')
     return DiscIdentity(header, first_file(disc), disc.geometry(), disc.container)
 
 

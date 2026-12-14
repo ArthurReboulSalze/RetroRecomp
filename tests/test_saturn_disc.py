@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import saturn, saturn_disc, saturn_title
+from retrorecomp.core import ConversionError
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.registry import all_profiles
 from retrorecomp.systems.sega_saturn import SEGA_SATURN
@@ -137,6 +138,17 @@ class DiscTests(unittest.TestCase):
         other[0:16] = b'SEGA SEGAKATANA '
         self.assertIsNone(saturn.recognise(write_disc(self.folder, 'other', bytes(other))))
         self.assertIsNone(saturn.recognise(write_disc(self.folder, 'blank', bytes(2048))))
+
+    def test_a_disc_of_another_region_is_refused_with_its_reason(self):
+        """The engine starts discs for North America only: said before anything is built, in the words i18n translates."""
+        from retrorecomp.i18n import STRINGS
+        for area in ('E', 'J', 'JT'):
+            path = write_disc(self.folder, 'other' + area, header(area=area))
+            self.assertEqual(saturn.recognise(path), f'{path.name}: {saturn_disc.OTHER_REGION}')
+            with self.assertRaisesRegex(ConversionError, 'only North American|Only North American'):
+                saturn.read_input(path)
+        self.assertIs(saturn.recognise(write_disc(self.folder, 'many', header(area='JTUE'))), True)
+        self.assertEqual(STRINGS['saturn_disc_region'][0], saturn_disc.OTHER_REGION)
 
     def test_the_input_holds_the_disc_digest_and_its_files(self):
         path = write_disc(self.folder, 'disc', header(), 'split')
