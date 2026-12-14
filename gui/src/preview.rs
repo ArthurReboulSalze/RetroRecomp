@@ -282,8 +282,9 @@ fn preview() {
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
+        // RETRO_RECOMP_PREVIEW_ROLL: where « credits-end » stands in the roll, 1 its end
         if let ("credits-end", Some(crate::extras_app::Panel::Credits(credits))) = (name, ui.extras.panels.last_mut()) {
-            credits.to_end();
+            credits.go_to(std::env::var("RETRO_RECOMP_PREVIEW_ROLL").ok().and_then(|share| share.parse().ok()).unwrap_or(1.0));
         }
         let started = Instant::now();
         for _ in 0..10 {
@@ -366,13 +367,14 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
     let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
     let order = ui.system_order.clone();
+    let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
     let wall = &mut ui.wall;
     wall.fullscreen = name == "wall-tv";
     wall.memory.order = "title".into();
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
+    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
     wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));

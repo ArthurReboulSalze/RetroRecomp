@@ -24,7 +24,7 @@ window itself, without the graphics card's 3D functions: a floor running to the 
 wireframe cubes that cross the stage and bounce at its edges. It is drawn twenty times a second. A slower PC sheds the costlier
 effects by itself, from full to light, then minimal, and the choice is remembered.
 
-The machines have their boxes and links, then come what Retro-Recomp brings itself, its contributors and the thanks. The list glides by
+The band holds the logo. The machines have their boxes and links (machines built on the same projects share one), then come what Retro-Recomp brings itself, its contributors, the Retro-Recomp lettering and the thanks. The list glides by
 itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
 key moves it by hand before it glides on.
 

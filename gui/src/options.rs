@@ -625,6 +625,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.space(4.0);
     for (key, label, hint) in [("use_shared_base", "use_shared_base", "tip_use_shared_base"),
                                ("startup_update_check", "startup_update_check", "tip_startup_update_check"),
+                               ("beta_channel", "beta_channel", "tip_beta_channel"),
                                ("start_front_end", "start_front_end", "tip_start_front_end")] {
         f.check(key, t(label), free, tip(&ui.strings, hint), None, 0.0);
     }

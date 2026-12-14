@@ -302,7 +302,8 @@ installing. When the window opens, the converter also looks quietly (at most eve
 dot on the button, and it reads the developer's short message to players, if there is one,
 shown in the log panel (a plain request to retro-recomp.com that sends nothing about
 you or your games); **Options › General › Check for updates at startup** turns that
-off. The update downloads the
+off. **Test versions (beta)**, off by default, offers you the test versions before everybody; turned off again, nothing goes
+back and you wait for the next release. The update downloads the
 matching native converter, checks size, SHA-256, architecture and version, then
 replaces the application and the base copy of the same release
 (`Retro-Recomp-base.zip`, beside it) and restarts it. You do not need to download the

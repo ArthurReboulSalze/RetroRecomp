@@ -77,6 +77,48 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
+    ("Konami 68000 · GX400", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_konami_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_cps1_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+    ]),
+    ("Sega System 16 · System 18", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_sega_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_fm_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+    ]),
+    ("Sega System 24 · X Board · Y Board", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_sega_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_cps1_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+    ]),
+    ("Sega System 32", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_sys32_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_fm_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_z80"),
+    ]),
+    ("Mega-CD / Sega CD", &[
+        ("mstan/segacdrecomp", "https://github.com/mstan/segacdrecomp", "credits_megacd_machine"),
+        ("mstan/segagenesisrecomp", "https://github.com/mstan/segagenesisrecomp", "credits_megacd_genesis"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_z80"),
+        ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
+    ]),
+    ("Sega 32X", &[
+        ("mstan/segagenesisrecomp", "https://github.com/mstan/segagenesisrecomp", "credits_recompiler"),
+        ("mstan/sh2-recomp-core", "https://github.com/mstan/sh2-recomp-core", "credits_sh2"),
+        ("ares-emulator/ares", "https://github.com/ares-emulator/ares", "credits_s32x_ares"),
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_s32x_mame"),
+        ("YuutaTsubasa/ChaotixRecompiled", "https://github.com/YuutaTsubasa/ChaotixRecompiled", "credits_s32x_boot"),
+    ]),
+    ("Philips CD-i", &[
+        ("vs-sr-dev/cdipc", "https://github.com/vs-sr-dev/cdipc", "credits_cdi_machine"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_cdi_rules"),
+        ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
+    ]),
     ("PC Engine / TurboGrafx-16", &[
         ("rages4calm/pcenginerecomp", "https://github.com/rages4calm/pcenginerecomp", "credits_recompiler"),
     ]),
@@ -252,10 +294,10 @@ pub struct Credits {
 }
 
 impl Credits {
-    /// The end of the roll, for a picture of it (the roll laid out once).
+    /// A place of the roll (0 its start, 1 its end), for a picture of it (the roll laid out once).
     #[cfg(test)]
-    pub fn to_end(&mut self) {
-        self.glide.position = self.glide.maximum;
+    pub fn go_to(&mut self, share: f32) {
+        self.glide.position = self.glide.maximum * share;
     }
 
     pub fn new(effects: &str) -> Credits {

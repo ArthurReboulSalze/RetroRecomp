@@ -75,6 +75,9 @@ impl App {
                 self.ui.hover = None;
                 self.ui.tooltip = None;
                 self.request("space_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+                if answer.get("channel_changed").bool() {
+                    self.channel_changed();
+                }
                 if answer.get("output_changed").bool() {
                     self.reload_queue();
                 }

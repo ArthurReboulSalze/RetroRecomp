@@ -59,6 +59,56 @@ class Look(unittest.TestCase):
         self.assertAlmostEqual(owner.saved['last_update_check'], time.time(), delta=60)
 
 
+class BetaChannel(unittest.TestCase):
+    """Arthur, 8 December 2026: test versions for those who ask, off by default; switched off, none stays installable."""
+    BETA = updater.Update('9.9.9-beta.2', 'https://example.invalid/x.exe', 'https://example.invalid/page', 'a' * 64, 12)
+
+    def look(self, owner, found):
+        with patch('retrorecomp.updater.check_for_update', side_effect=found) as check, patch.object(online, 'check_base', return_value=None):
+            return owner.op_update_look(), check
+
+    def test_the_choice_is_read_at_each_look(self):
+        owner = host()
+        for saved, asked in (({}, False), ({'beta_channel': True}, True), ({'beta_channel': False}, False)):
+            owner.saved = saved
+            _, check = self.look(owner, lambda beta: None)
+            check.assert_called_once_with(beta=asked)
+
+    def test_a_beta_found_while_the_channel_was_being_turned_off_is_neither_offered_nor_installed(self):
+        owner = host(update_found=None)
+        owner.saved = {'beta_channel': True}
+
+        def turned_off(beta):
+            owner.saved = {'beta_channel': False}
+            return self.BETA
+        answer, _ = self.look(owner, turned_off)
+        self.assertFalse(answer['software_known'])
+        self.assertIsNone(answer['software'])
+        owner.update_found = self.BETA          # an offer still shown from before
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), patch('retrorecomp.updater.prepare_update') as prepare, \
+                self.assertRaises(ValueError):
+            owner.op_update_download()
+        prepare.assert_not_called()
+        self.assertFalse(owner.beta_refused(UPDATE), 'a release is for everybody')
+
+    def test_the_options_forget_the_offer_of_the_channel_left_and_ask_for_a_new_look(self):
+        from retrorecomp import ui_bridge_options as options
+        owner = host(update_found=self.BETA)
+        owner.saved = {'beta_channel': True}
+        values = {'passes': '3', 'frames': '3600', 'jobs': '0', 'output': 'C:/Games', 'custom_output': True}
+        stored = {'beta_channel': True}
+        with patch.object(options, 'load_preferences', side_effect=lambda: dict(stored)), patch.object(options, 'save_preferences', side_effect=stored.update), \
+                patch('retrorecomp.cover_settings.save_settings'), patch.object(options, '_apply_cap'):
+            self.assertFalse(owner.op_save_options({**values, 'beta_channel': True})['channel_changed'])
+            self.assertIs(owner.update_found, self.BETA)
+            self.assertTrue(owner.op_save_options(values)['channel_changed'])
+            self.assertIsNone(owner.update_found)
+            self.assertIs(stored['beta_channel'], False)
+        window = (Path(__file__).resolve().parents[1] / 'gui/src/extras_app.rs').read_text(encoding='utf-8')
+        body = window[window.index('fn channel_changed'):]
+        self.assertIn('self.ui.extras.software = None;', body[:body.index('\n    }\n')])
+
+
 class Base(unittest.TestCase):
     def test_an_update_of_the_base_says_one_line_and_every_failure_is_a_sentence(self):
         owner = host()

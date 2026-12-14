@@ -524,6 +524,13 @@ impl App {
 
     // --- updates --------------------------------------------------------------------------------------------------------
 
+    /// The beta channel was turned on or off: the software offered until now is forgotten (a beta must not stay installable once it is
+    /// off), and a quiet look says what the channel chosen has.
+    pub(crate) fn channel_changed(&mut self) {
+        self.ui.extras.software = None;
+        self.x_request("update_look", obj([("startup", false.into())]), XPending::Look { manual: false });
+    }
+
     /// The Update button: with something known to be new it offers that; otherwise it looks, and says what it found.
     fn check_updates(&mut self) {
         if self.ui.extras.updating || self.ui.busy() {
