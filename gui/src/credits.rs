@@ -126,6 +126,8 @@ struct Piece {
     link: Option<XAct>,
     /// A box's number in its top left corner (« 01 »), drawn in mono.
     number: bool,
+    /// The wordmark, drawn with cells of this size (0: a text).
+    wordmark: i32,
 }
 
 /// A box around a machine (or a section): its top and bottom.
@@ -239,6 +241,8 @@ pub struct Credits {
     pieces: Vec<Piece>,
     frames: Vec<Frame>,
     laid_for: (i32, u32),
+    /// The band's logo at its drawn height.
+    logo: Option<(i32, crate::gfx::Image)>,
     total: i32,
     stage_rect: Rect,
     bar: Rect,
@@ -248,6 +252,12 @@ pub struct Credits {
 }
 
 impl Credits {
+    /// The end of the roll, for a picture of it (the roll laid out once).
+    #[cfg(test)]
+    pub fn to_end(&mut self) {
+        self.glide.position = self.glide.maximum;
+    }
+
     pub fn new(effects: &str) -> Credits {
         // the starfield: start radius, angle, phase, speed (a fixed seed, as credits_demo's Random(1975))
         let mut seed: u32 = 1975;
@@ -260,7 +270,7 @@ impl Credits {
         Credits {
             title: String::new(), muted: false, status: "starting".into(), values: vec![0.0; 10], levels: [0.0; 4],
             glide: Glide { position: 0.0, maximum: 0.0, wait: 2.0, direction: 1.0 }, governor: Governor::new(stage, 0.0),
-            started: Instant::now(), last_frame: 0.0, pieces: Vec::new(), frames: Vec::new(), laid_for: (0, 0),
+            started: Instant::now(), last_frame: 0.0, pieces: Vec::new(), frames: Vec::new(), laid_for: (0, 0), logo: None,
             total: 1, stage_rect: Rect::default(), bar: Rect::default(), drag: None, hits: Hits::default(), stars,
         }
     }
@@ -277,7 +287,7 @@ impl Credits {
         let text = |p: &mut Paint, pieces: &mut Vec<Piece>, words: &str, y: i32, style: Style, colour: Rgb, link: Option<XAct>, room: i32| -> i32 {
             let lines = p.text.wrap(words, room, style);
             let h = lines.len() as i32 * p.text.line_height(style);
-            pieces.push(Piece { y, lines, style, colour, link, number: false });
+            pieces.push(Piece { y, lines, style, colour, link, number: false, wordmark: 0 });
             h
         };
         let gold = p.pal.gold;
@@ -288,12 +298,12 @@ impl Credits {
             frames.push(Frame { top: *y, bottom: 0 });
             if let Some(index) = index {
                 pieces.push(Piece { y: *y + p.px(15.0), lines: vec![format!("{:02}", index + 1)], style: Style::mono(p.s.pt(10.0)), colour: gold,
-                                    link: None, number: true });
+                                    link: None, number: true, wordmark: 0 });
             }
             let style = p.bold(size);
             let lines = p.text.wrap(heading, room, style);
             let h = lines.len() as i32 * p.text.line_height(style);
-            pieces.push(Piece { y: *y + p.px(16.0), lines, style, colour: white, link: None, number: false });
+            pieces.push(Piece { y: *y + p.px(16.0), lines, style, colour: white, link: None, number: false, wordmark: 0 });
             *y += h + p.px(34.0);
         };
         let close = |p: &mut Paint, frames: &mut Vec<Frame>, y: &mut i32| {
@@ -371,6 +381,12 @@ impl Credits {
             y -= p.px(5.0);
             close(p, &mut self.frames, &mut y);
         }
+        // the wordmark and its motto, then « Keep your games alive »
+        let cell = p.px(4.0).max(2);
+        y += p.px(20.0);
+        self.pieces.push(Piece { y, lines: Vec::new(), style: s(8.0), colour: white, link: None, number: false, wordmark: cell });
+        y += 8 * cell + p.px(8.0);
+        y += text(p, &mut self.pieces, &strings.t("brand_tagline"), y, s(10.0), muted, None, room) + p.px(34.0);
         y += text(p, &mut self.pieces, &strings.t("credits_thanks"), y, b(17.0), white, None, room) + p.px(18.0);
         y += text(p, &mut self.pieces, &strings.t("credits_license"), y, s(9.0), muted, None, room) + p.px(8.0);
         y += text(p, &mut self.pieces, &strings.t("credits_game_names"), y, s(9.0), muted, None, room) + p.px(20.0);
@@ -381,7 +397,7 @@ impl Credits {
     }
 
     /// Draw a frame; `now` the seconds since the panel opened. Returns the stage when it changed (to remember).
-    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, version: &str) -> Option<&'static str> {
+    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, version: &str, logo: Option<&crate::gfx::Image>) -> Option<&'static str> {
         self.hits.clear();
         let now = self.started.elapsed().as_secs_f32();
         if now - self.last_frame > 0.5 {
@@ -403,7 +419,7 @@ impl Credits {
         // the header band
         let header_h = p.px(HEADER);
         let band = Rect::new(inner.x, inner.y, inner.w, header_h);
-        self.header(p, band, &scene, strings, now);
+        self.header(p, band, &scene, strings, now, logo);
         // the hint bar
         let hint_style = p.ui(9.0);
         let hint_h = p.text.line_height(hint_style) + p.px(14.0);
@@ -440,7 +456,7 @@ impl Credits {
         (after != before).then(|| STAGES[after])
     }
 
-    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, strings: &Strings, now: f32) {
+    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, strings: &Strings, now: f32, logo: Option<&crate::gfx::Image>) {
         let header_h = band.h;
         let step = p.px(4.0).max(1);
         let mut y = 0;
@@ -450,16 +466,20 @@ impl Credits {
             p.c.fill(Rect::new(band.x, band.y + y, band.w, step), colour);
             y += step;
         }
-        let cell = p.px(3.0).max(2);
-        let (cells, _) = crate::theme::wordmark();
-        let (x0, y0) = (band.x + p.px(24.0), band.y + p.px(21.0));
-        for (column, row, hyphen) in cells {
-            p.c.fill(Rect::new(x0 + column * cell, y0 + row * cell, cell, cell), if hyphen { scene.gold } else { scene.text });
+        // the logo in the middle; the wordmark and its motto close the roll (Arthur, 14 Dec 2026)
+        if let Some(logo) = logo {
+            let height = p.px(68.0);
+            if self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != height) {
+                let width = (logo.width as f32 * height as f32 / logo.height as f32).round().max(1.0);
+                self.logo = Some((height, crate::png::resize(logo, width as usize, height as usize)));
+            }
+            if let Some((_, picture)) = &self.logo {
+                p.c.image(picture, band.x + (band.w - picture.width as i32) / 2, band.y + (header_h - p.px(2.0) - height) / 2);
+            }
         }
         let small = p.ui(8.0);
         let line_h = p.text.line_height(small);
         let tag_y = band.y + p.px(57.0) - line_h / 2;
-        p.text.draw(p.c, &strings.t("brand_tagline"), band.x + p.px(25.0), tag_y, small, scene.muted);
         // the music's credit at the right, a link
         let chiploom = strings.t("credits_chiploom");
         let w = p.text.width(&chiploom, small);
@@ -595,8 +615,16 @@ impl Credits {
         for piece in &self.pieces {
             let line_h = p.text.line_height(piece.style);
             let top = piece.y + offset;
-            let h = line_h * piece.lines.len() as i32;
+            let h = if piece.wordmark > 0 { 8 * piece.wordmark } else { line_h * piece.lines.len() as i32 };
             if top + h < r.y || top > r.bottom() {
+                continue;
+            }
+            if piece.wordmark > 0 {
+                let (cells, width) = crate::theme::wordmark();
+                let (cell, x) = (piece.wordmark, middle - width * piece.wordmark / 2);
+                for (column, row, hyphen) in cells {
+                    p.c.fill(Rect::new(x + column * cell, top + row * cell, cell, cell), if hyphen { scene.gold } else { piece.colour });
+                }
                 continue;
             }
             if piece.number {

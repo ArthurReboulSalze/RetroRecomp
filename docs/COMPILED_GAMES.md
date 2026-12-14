@@ -28,7 +28,7 @@ Two existing exports in separate folders remain separate collection entries.
 
 ## Front-end (1.8.0)
 
-The **Front-end** button, in the middle of the toolbar, shows the same compiled games as a wall of box art, one console at a time, each
+The **Front-end** tile, in the band at the top of the window, shows the same compiled games as a wall of box art, one console at a time, each
 game's name under its cover, made to be used from the sofa with a gamepad (keyboard and mouse work too):
 
 | Gamepad | Keyboard | What it does |
@@ -36,20 +36,22 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | LB / RB | Shift+Tab / Tab | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
-| Y (when let go) | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
-| X (when let go) | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
+| Y (when let go) | Space or the Menu key | Actions: choose, search or remove the box art, favourite, sort, open the folder, reconvert, delete the game |
+| X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
 | X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | L2 / R2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | | Ctrl+F or F3 | Search a title |
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
-console. The front-end opens on your favourites the first time, then where you left it. In the window its bar keeps a small logo and the middle
-buttons only, and the cross at the left of the strip closes it.
+console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
+line, in the window as in full screen, and the yellow cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
-covers for the front-end only (the games and their icons do not change). **Options › Common** can start Retro-Recomp straight in
+covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
+game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
+the game and says what goes: its executable and its report; the saves and the ROM stay. **Options › Common** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
 
@@ -77,12 +79,14 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The toolbar has three groups of pictures. A picture's hover hint names it first.
+The band at the top holds four tiles, each leading to its page, the present one filled: **Recomp.** (the conversion queue), **Play**
+(Compiled Games), **Front-end** and **Multi** (Multiplayer), then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. Tab goes
+over them and Enter presses the one lit. A click on the Retro-Recomp lettering opens the site. A narrow window drops the tiles' words, then the motto.
+
+The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 
 - **At the left, the buttons of the visible view.** In the conversion queue: Add ROMs, Add games ROM folder and Clear list. In
   Compiled Games: Play game, Scan games, Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
-- **In the middle:** the switch between the conversion queue and **Compiled Games**, **Front-end** and **Multiplayer**, in gold, then the small
-  **Visible** toggle of Multiplayer.
 - **At the right:** Discord, **Knowledge** (a click shows four choices: import the base, export the base, update the base, Game memory), Options,
   updates, Help, the credits and **Report a problem**.
 

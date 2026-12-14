@@ -19,6 +19,8 @@ from .paths import data_directory, boxart_cache_directory
 from .systems import get_profile
 
 _lock = RLock()
+# The image of a box art the player removed, beside the card: « Undo » brings it back.
+REMOVED = 'cover-removed.png'
 
 
 def _report_stamp(path):
@@ -117,8 +119,41 @@ class Cards:
         path = self.folder(game)/'cover.png'
         return path if isinstance(cover, dict) and cover.get('override') is True and path.is_file() else None
 
+    def removed(self, game):
+        """The player removed this game's box art: the machine's icon stands for it, and nothing found by itself (the
+        conversion's own picture, the saved download, the icon of the executable) comes back. An image chosen or searched
+        by hand ends it (set_cover writes the record anew)."""
+        cover = self.load(game).get('cover', {})
+        return isinstance(cover, dict) and cover.get('removed') is True
+
+    def remove_cover(self, game):
+        """« Remove the box art »: the card's image is set aside (restore_cover brings it back), never searched again by itself."""
+        with _lock:
+            if self.removed(game):
+                return
+            folder, data = self.folder(game), self.load(game)
+            if (folder/'cover.png').is_file():
+                (folder/'cover.png').replace(folder/REMOVED)
+            else:
+                (folder/REMOVED).unlink(missing_ok=True)
+            data['cover'] = {'removed': True, 'before': data.get('cover')}
+            self._save(game, data)
+
+    def restore_cover(self, game):
+        with _lock:
+            if not self.removed(game):
+                return
+            folder, data = self.folder(game), self.load(game)
+            before = data['cover'].get('before')
+            if (folder/REMOVED).is_file():
+                (folder/REMOVED).replace(folder/'cover.png')
+            data['cover'] = before if isinstance(before, dict) else {}
+            self._save(game, data)
+
     def cover(self, game):
         """Fast cache/report lookup first; only then recover an export's icon."""
+        if self.removed(game):
+            return None
         payload, cached, stamp = self._cached_cover(game)
         if payload is not None:
             return payload
@@ -161,6 +196,8 @@ class Cards:
     def _cached_cover(self, game):
         """(payload, stale own image, report stamp): the first two steps of cover()."""
         from .artwork import _saved_cover, _read_image
+        if self.removed(game):
+            return None, None, None
         own = self.folder(game)/'cover.png'
         cached=None
         stamp=_report_stamp(game.report)

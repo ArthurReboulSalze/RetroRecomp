@@ -153,7 +153,7 @@ pub struct Ui {
     pub tooltip: Option<(String, (i32, i32))>,
     pub spin: f32,
     pub discord: Option<Image>,
-    /// The converter's own icon, the front-end's small logo.
+    /// The converter's logo, in Help and the credits.
     pub logo: Option<Image>,
     pub options: Options,
     pub options_open: bool,
@@ -188,6 +188,8 @@ pub struct Ui {
     pub mp_pictures: crate::mp_draw::Pictures,
     /// « Visible » on, and the PCs nearby it counts (the gold badge on the Multiplayer button).
     pub visible: bool,
+    /// The band's tile (or its switch) the Tab key is on.
+    pub band_focus: Option<Btn>,
     pub nearby_count: usize,
     /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
     pub extras: crate::extras_app::Extras,
@@ -205,6 +207,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
+            band_focus: None,
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -343,7 +346,7 @@ impl Ui {
             return false;
         }
         match btn {
-            Btn::OpenFolder | Btn::Discord | Btn::Switch => true,
+            Btn::OpenFolder | Btn::Discord | Btn::Queue | Btn::Library => true,
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
@@ -361,7 +364,6 @@ impl Ui {
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
-            Btn::FullScreen => self.wall.open,
             Btn::Sign => self.player.available && !self.busy(),
             Btn::Multiplayer | Btn::Visible | Btn::Help | Btn::Credits => true,
             Btn::Update => !self.extras.updating && !self.busy(),
@@ -391,9 +393,6 @@ impl Ui {
 
     fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
         let text = match target {
-            // from Compiled Games, the switch leads back to the queue
-            Target::Button(Btn::Switch) if self.games.open && !self.options_open => self.tr("tip_conversion_queue"),
-            Target::Button(Btn::FullScreen) if self.wall.fullscreen => format!("{}\n{}", self.tr("front_end_window"), self.tr("tip_front_end_fullscreen")),
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
             Target::Button(Btn::Update) if self.extras.news() => {
                 format!("{}\n\n{}", crate::app::App::news_lines(self).join("\n"), self.tr("tip_check_updates"))
@@ -414,6 +413,7 @@ impl Ui {
                 format!("{}\n{}", self.tr("video_timing"), self.tr(key))
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
+            Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Info if elided => info.to_string(),
@@ -525,7 +525,7 @@ impl App {
             Err(error) => app.ui.failure = Some(error),
         }
         app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
@@ -1044,10 +1044,6 @@ impl App {
                     Btn::GamesStop => self.stop_dialog(Action::StopNow, Action::StopWait),
                     Btn::Knowledge => self.knowledge_menu(),
                     Btn::FrontEnd => self.toggle_front_end(),
-                    Btn::FullScreen => {
-                        let on = !self.ui.wall.fullscreen;
-                        self.set_wall_fullscreen(on);
-                    }
                     Btn::Board => self.account_act(crate::account_app::AAct::Board),
                     Btn::Sign => self.account_act(crate::account_app::AAct::Sign),
                     Btn::Multiplayer => self.mp_open(None, self.ui.nearby_count > 0 && self.ui.visible),
@@ -1523,7 +1519,7 @@ impl App {
                 _ if field => CursorIcon::Text,
                 Some(Target::Handle) => CursorIcon::NsResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
-                Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
+                Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
                 _ => CursorIcon::Default,
@@ -1622,6 +1618,12 @@ impl App {
         let target = view::hit(&self.ui, &self.layout, x, y);
         if !self.option_field_at(target) {
             self.ui.options.editing = None;
+        }
+        if target == Some(Target::Wordmark) {
+            if button == MouseButton::Left {
+                crate::local::open_page(crate::extras::SITE_URL);
+            }
+            return;
         }
         // the header's account corner: a click opens the account (or the sign-in), the name asks for a pseudonym, a
         // right-click offers the site's pages
@@ -1970,6 +1972,10 @@ impl App {
             self.redraw();
             return;
         }
+        if !typing && self.band_key(key, event_loop) {
+            self.redraw();
+            return;
+        }
         if self.ui.options_open {
             self.option_key(key, typed);
             self.redraw();
@@ -1992,6 +1998,19 @@ impl App {
             _ => return,
         }
         self.redraw();
+    }
+
+    /// Tab goes over the band's tiles and the radio's switch, Enter or Space presses the one lit, Escape leaves them. False when
+    /// the key is not theirs.
+    fn band_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) -> bool {
+        let Key::Named(named) = key else { return false };
+        match (named, self.ui.band_focus) {
+            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next(at, self.mods.shift_key()),
+            (NamedKey::Enter | NamedKey::Space, Some(btn)) if self.ui.enabled(btn) => self.act(Action::Btn(btn), event_loop),
+            (NamedKey::Escape, Some(_)) => self.ui.band_focus = None,
+            _ => return false,
+        }
+        true
     }
 
     // --- drawing ----------------------------------------------------------------------------------------------------------
@@ -2042,7 +2061,7 @@ impl App {
                 let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
                 canvas.square = square;
                 let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
-                let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version);
+                let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version, self.ui.logo.as_ref());
                 self.ui.extras_stage = stage.or(self.ui.extras_stage);
                 self.ui.extras.panels.push(crate::extras_app::Panel::Credits(credits));
             }

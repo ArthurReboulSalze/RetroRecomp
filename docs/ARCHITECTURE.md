@@ -404,6 +404,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
 | `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs` | menus, dialogs, the file picker, lists of choices, text fields |
 | `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |
+| `band.rs` | the four tiles of the header, their drawings, the radio switch |
 | `account*.rs`, `board.rs`, `welcome.rs` | the player corner and sign-in, the leaderboard, the log's welcome |
 | `wall*.rs`, `mp*.rs` | the front-end, multiplayer |
 | `help.rs`, `credits.rs`, `extras*.rs` | Help, the credits and their music, notices, updates, build tools, problem reports, estimates, ROM patches, the firmware search |

@@ -3,7 +3,7 @@
 //! scrolls when the window is shorter than it.
 
 use crate::extras::{button, button_width, Hits, Scene, XAct};
-use crate::gfx::Rect;
+use crate::gfx::{Image, Rect};
 use crate::i18n::Strings;
 use crate::icons::Icon;
 use crate::paint::{thumb, Paint};
@@ -11,9 +11,9 @@ use crate::text::Style;
 use crate::theme::Rgb;
 use winit::keyboard::{Key, NamedKey};
 
-/// Each step and the buttons it names, as on the toolbar: Add ROMs, Convert all (gold), Play and the Front-end (gold), New
+/// Each step and the buttons it names, as in the window: Add ROMs, Convert all (gold), the band's Play and Front-end, New
 /// paths, Knowledge.
-const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::ConvertAll, true)], &[(Icon::Play, false), (Icon::FrontEnd, true)],
+const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::ConvertAll, true)], &[(Icon::TilePlay, true), (Icon::TileFrontEnd, true)],
                                      &[(Icon::NewPaths, false)], &[(Icon::BookIn, false)]];
 /// The keys every game shares (the host kit's own): caps as on the keyboard, never translated.
 const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"), ("Home", "help_key_pad"), ("F3", "help_key_filters"),
@@ -22,6 +22,8 @@ const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"
 const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
 const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
 const WIDTH: f32 = 680.0;
+/// The logo's height, beside the title and the first words.
+const LOGO: f32 = 84.0;
 
 #[derive(Default)]
 pub struct Help {
@@ -30,6 +32,8 @@ pub struct Help {
     view: Rect,
     bar: Rect,
     drag: Option<i32>,
+    /// The logo at its drawn height.
+    logo: Option<(i32, Image)>,
     pub hits: Hits,
 }
 
@@ -66,8 +70,13 @@ impl Pen<'_, '_, '_> {
 }
 
 impl Help {
-    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, sending: bool) {
+    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, sending: bool, logo: Option<&Image>) {
         self.hits.clear();
+        let side = p.px(LOGO);
+        if let Some(logo) = logo.filter(|_| self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != side)) {
+            let width = (logo.width as f32 * side as f32 / logo.height as f32).round().max(1.0);
+            self.logo = Some((side, crate::png::resize(logo, width as usize, side as usize)));
+        }
         let scene = Scene::of(&p.pal);
         p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
         let width = p.px(WIDTH).min(size.0 - p.px(24.0));
@@ -102,19 +111,21 @@ impl Help {
 
     fn body(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, sending: bool) {
         let t = |key: &str| strings.t(key);
-        // the wordmark, drawn as the header draws it, in the ink that reads on this scene
-        let cell = pen.p.px(3.0).max(2);
-        let (cells, _) = crate::theme::wordmark();
-        for (column, row, hyphen) in cells {
-            pen.p.c.fill(Rect::new(pen.x + column * cell, pen.y + row * cell, cell, cell), if hyphen { scene.gold } else { scene.text });
+        // the logo at the left, the title and the first words beside it (Arthur, 14 Dec 2026)
+        pen.y += pen.p.px(4.0);
+        let top = pen.y;
+        let (mut aside, mut logo_h) = (0, 0);
+        if let Some((height, logo)) = &self.logo {
+            pen.p.c.image(logo, pen.x, top);
+            (aside, logo_h) = (logo.width as i32 + pen.p.px(18.0), *height);
         }
-        pen.y += 8 * cell + pen.p.px(10.0);
         let title = pen.p.bold(13.0);
-        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x, pen.y, title, scene.gold);
+        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x + aside, pen.y, title, scene.gold);
         pen.y += pen.p.text.line_height(title) + pen.p.px(2.0);
         let (x, room) = (pen.x, pen.room);
         let style = pen.p.ui(10.0);
-        pen.y += pen.lines(&t("help_intro"), x, room, style, scene.text) + pen.p.px(12.0);
+        pen.y += pen.lines(&t("help_intro"), x + aside, room - aside, style, scene.text);
+        pen.y = pen.y.max(top + logo_h) + pen.p.px(12.0);
         for (index, buttons) in STEPS.iter().enumerate() {
             self.step(pen, scene, strings, index + 1, buttons);
             pen.y += pen.p.px(6.0);
@@ -165,7 +176,7 @@ impl Help {
         let p = &mut *pen.p;
         let pad = p.px(10.0);
         let (head, body) = (p.bold(10.0), p.ui(9.0));
-        let left = p.px(56.0);
+        let left = p.px(63.0);
         let text_x = pen.x + pad + left + p.px(8.0);
         let text_room = pen.room - 2 * pad - left - p.px(8.0);
         let title = p.text.wrap(&strings.t(&format!("help_step{number}")), text_room, head);
@@ -180,11 +191,15 @@ impl Help {
         p.text.draw(p.c, &number.to_string(), card.x + pad + p.px(2.0), card.y + pad, number_style, scene.gold);
         let mut top = card.y + pad + p.px(2.0);
         for (icon, gold) in buttons {
-            let face = Rect::new(card.x + pad + p.px(17.0), top, p.px(36.0), p.px(36.0));
+            // the band's tiles are wider drawings: a wider face
+            let tile = matches!(icon, Icon::TilePlay | Icon::TileFrontEnd);
+            let (x, w) = if tile { (p.px(14.0), p.px(48.0)) } else { (p.px(17.0), p.px(36.0)) };
+            let face = Rect::new(card.x + pad + x, top, w, p.px(36.0));
             p.c.fill(face, if *gold { scene.gold } else { scene.rim });
             let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
             p.c.fill(face.inset(edge, edge), scene.face);
-            p.icon(*icon, if *gold { scene.gold } else { scene.text }, p.px(24.0), false, face.centre());
+            let size = p.px(if *icon == Icon::TileFrontEnd { 44.0 } else if tile { 38.0 } else { 24.0 });
+            p.icon(*icon, if *gold { scene.gold } else { scene.text }, size, false, face.centre());
             top += p.px(42.0);
         }
         let mut y = card.y + pad + p.px(2.0);

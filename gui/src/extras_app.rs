@@ -108,10 +108,10 @@ impl App {
         let mut panels = std::mem::take(&mut ui.extras.panels);
         for panel in panels.iter_mut() {
             match panel {
-                Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available),
+                Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available, ui.logo.as_ref()),
                 Panel::Credits(credits) => {
                     dim(p, size);
-                    changed = credits.paint(p, size, &ui.strings, &ui.version);
+                    changed = credits.paint(p, size, &ui.strings, &ui.version, ui.logo.as_ref());
                 }
                 Panel::Notices(notices) => {
                     let (title, upx, close) = (ui.tr("credits_notices"), ui.tr("upx_source_link"), ui.tr("close"));

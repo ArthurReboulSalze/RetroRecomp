@@ -15,19 +15,13 @@ from pathlib import Path
 
 from . import online
 from .gui_common import BUSY_SEND_RETRY, CLOSING_SEND, SEND_EVERY, SENDING_AVAILABLE
-from .ui_bridge_games import thumbnail
+from .ui_bridge_games import background, thumbnail
 from .board_data import frame_fit, portrait_shift
 
 # The site's pages the window may open (open_url 'site:<page>'): the window never sends an address of its own.
 SITE_PAGES = ('/account', '/account#shop', '/account#items', '/privacy')
 # How long after a page of the site was opened a focus reads the account again (gui_account.focus_player).
 SITE_RETURN = 15
-
-
-def background(method):
-    """An operation that answers from a worker (ui_bridge.serve): the network never holds the requests behind it."""
-    method.background = True
-    return method
 
 
 def shop_looks(catalog, profile) -> dict:

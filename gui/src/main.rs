@@ -5,6 +5,7 @@
 mod account;
 mod account_app;
 mod app;
+mod band;
 mod board;
 mod bridge;
 mod covers;
