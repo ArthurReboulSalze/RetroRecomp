@@ -6,6 +6,7 @@ mod account;
 mod account_app;
 mod app;
 mod band;
+mod band_motion;
 mod board;
 mod bridge;
 mod covers;

@@ -186,11 +186,16 @@ pub struct Corner {
     pub trophy: i32,
     /// Nothing was left out or cut for want of room.
     pub whole: bool,
+    /// The name and the lines under it still have a fair room, shortened or not: the tiles may keep their words.
+    pub fair: bool,
 }
 
 pub fn button_style(s: Scale) -> Style {
     Style::ui(s.pt(9.0))
 }
+
+/// The least room of a shortened corner beside tiles that keep their words.
+const FAIR_ROOM: f32 = 150.0;
 
 fn badge_style(s: Scale) -> Style {
     Style::bold(s.pt(7.0))
@@ -272,6 +277,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
         .map(|(value, word)| { let widths = (text.width(&value, value_font), text.width(&word, word_font)); (value, word, widths.0, widths.1) }).collect();
     let wide = |numbers: &[(String, String, i32, i32)]| numbers.iter().map(|(_, _, value, word)| value + word_gap + word + apart).sum::<i32>() - apart;
     corner.whole = room >= least_name;
+    corner.fair = room >= s.px(FAIR_ROOM);
     while !numbers.is_empty() && wide(&numbers) > room {
         numbers.pop();
         corner.whole = false;

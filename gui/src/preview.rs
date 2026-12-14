@@ -40,6 +40,49 @@ fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row 
     row
 }
 
+/// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other, as
+/// « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+#[test]
+#[ignore]
+fn motion() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_MOTION") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scale = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(1.0);
+    let mut ui = Ui::new();
+    ui.strings = strings(&root, "fr");
+    ui.ready = true;
+    if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+        ui.pal = crate::theme::Palette::named(&theme);
+    }
+    let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
+    let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
+    let start = Instant::now();
+    let tiles = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer];
+    ui.visible = false;
+    for frame in 0..480u64 {
+        let at = start + Duration::from_millis(frame * 10);
+        // each tile lit 0.9 s, 0.2 s between two; then the radio turned on
+        let (turn, since) = ((frame / 110) as usize, frame % 110);
+        ui.hover = tiles.get(turn).filter(|_| (10..100).contains(&since)).map(|btn| Target::Button(*btn));
+        ui.visible = frame >= 440;
+        let lit = crate::band::lit(&ui);
+        ui.band_motion.frozen = Some(at);
+        ui.band_motion.follow(lit, at);
+        let layout = view::layout(&ui, &mut text, s, (width, (940.0 * scale) as i32));
+        let mut pixels = vec![0u32; (width * height) as usize];
+        let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+        view::paint(&mut ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+        // the left part, where the band's group is
+        let shown = (700.0 * scale) as usize;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{frame:04}.ppm"))).unwrap());
+        write!(file, "P6\n{shown} {height}\n255\n").unwrap();
+        for row in pixels.chunks_exact(width as usize) {
+            file.write_all(&row[..shown].iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+        }
+    }
+}
+
 #[test]
 #[ignore]
 fn preview() {
@@ -169,6 +212,14 @@ fn preview() {
                 welcome.shown(false, now);
             }
             ui.log.welcome = Some(welcome);
+        }
+        // RETRO_RECOMP_PREVIEW_BAND: a tile under the pointer and one with the keyboard's focus, beside the present page
+        if std::env::var("RETRO_RECOMP_PREVIEW_BAND").is_ok() {
+            ui.hover = Some(Target::Button(Btn::Library));
+            ui.band_focus = Some(Btn::FrontEnd);
+            let (lit, now) = (crate::band::lit(&ui), Instant::now());
+            ui.band_motion.follow(lit, now);
+            ui.band_motion.frozen = Some(now + Duration::from_secs(1));     // their plays are over, the lighter tint stays
         }
         extras(&mut ui, &root, name);
         ui.mp = Default::default();

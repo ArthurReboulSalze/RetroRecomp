@@ -316,8 +316,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the tiles' words go
-    // first, then the motto, and only then something of the corner.
+    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the
+    // corner is shortened first (a title cut, a value less: its hint says them all), then the tiles' words go (Arthur's order, the
+    // same day), then the motto.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
     let (apart, least) = (s.px(40.0), s.px(10.0));
@@ -329,7 +330,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
         l.band = crate::band::layout(s, l.header, at, words);
-        if l.corner.whole && from <= to {
+        if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
     }
@@ -730,6 +731,12 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     crate::band::paint(ui, &l.band, p);
     let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
     crate::account::paint(ui, &l.corner, shades, phase, p);
+}
+
+/// The band alone, within the canvas's clip: one frame of a tile that plays, over what is already there.
+pub fn paint_band(ui: &Ui, l: &Layout, p: &mut Paint) {
+    crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
+    crate::band::paint(ui, &l.band, p);
 }
 
 fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
@@ -1155,6 +1162,92 @@ mod tests {
     }
 
     #[test]
+    fn the_tiles_run_the_bands_whole_height_and_share_their_slanted_lines() {
+        // Arthur, 14 Dec 2026: no gap, no top, no bottom; one line between two neighbours
+        let mut text = text();
+        for (scale, size) in [(1.0, (1920, 1080)), (1.0, (1060, 530)), (1.5, (1590, 795)), (2.0, (2120, 1060))] {
+            let mut u = signed_corner(false);
+            words(&mut u);
+            let l = layout(&u, &mut text, Scale(scale), size);
+            for (_, rect) in &l.band.tiles {
+                assert_eq!((rect.y, rect.bottom()), (l.header.y, l.header.bottom()), "down to the band's line, not over it");
+            }
+            for pair in l.band.tiles.windows(2) {
+                assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
+            }
+            let lean = l.band.slant * (l.header.bottom() - l.band.visible.y) / l.header.h;
+            let line = l.band.tiles[3].1.right() - l.band.slant + lean;
+            assert!(l.band.visible.x - line >= Scale(scale).px(8.0), "the radio leaves the last line alone");
+            // no hole between two of them, at any height
+            for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
+                let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
+                let (from, to) = (l.band.tiles[0].1.x + lean, l.band.tiles[3].1.right() - l.band.slant + lean);
+                assert!((from..to).all(|x| matches!(l.band.hit(x, y), Some(btn) if btn != Btn::Visible)), "at {y} in {size:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_tile_that_plays_is_drawn_alone_and_the_picture_is_that_of_the_whole_window() {
+        use std::time::{Duration, Instant};
+        let (mut text, mut icons) = (text(), crate::icons::Icons::default());
+        let start = Instant::now();
+        for scale in [1.0, 1.25] {
+            let (size, s) = (((1120.0 * scale) as i32, (600.0 * scale) as i32), Scale(scale));
+            for hover in [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer] {
+                let mut u = ui();
+                u.band_motion.follow(crate::band::lit(&u), start);
+                u.hover = Some(Target::Button(hover));
+                u.visible = true;
+                u.band_motion.follow(crate::band::lit(&u), start);
+                let l = layout(&u, &mut text, s, size);
+                let mut last: Option<Vec<u32>> = None;
+                for ms in [0u64, 60, 130, 220, 300, 400, 430] {
+                    u.band_motion.frozen = Some(start + Duration::from_millis(ms));
+                    let pal = u.pal;
+                    let mut whole = vec![0u32; (size.0 * size.1) as usize];
+                    let mut canvas = crate::gfx::Canvas::new(&mut whole, size.0, size.1);
+                    paint(&mut u, &l, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+                    if let Some(mut pixels) = last.take() {
+                        let parts: Vec<usize> = u.band_motion.moving().collect();
+                        assert!(parts.len() == 2 && parts[1] == crate::band_motion::RADIO, "the tile and the radio: {parts:?}");
+                        for part in parts {
+                            let mut canvas = crate::gfx::Canvas::new(&mut pixels, size.0, size.1);
+                            canvas.clip = l.band.place(part, s).intersect(l.header);
+                            paint_band(&u, &l, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+                        }
+                        let wrong = pixels.iter().zip(&whole).filter(|(a, b)| a != b).count();
+                        assert_eq!(wrong, 0, "{hover:?} at {ms} ms, scale {scale}: {wrong} pixels differ");
+                    }
+                    last = Some(whole);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_name_or_title_is_shortened_before_the_tiles_lose_their_words() {
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let mut u = signed_corner(false);
+            words(&mut u);
+            u.language = "en".into();
+            u.player.title = crate::json::Json::parse(r#"{"en":"Interpreter engineer of the very long title"}"#).unwrap();
+            u.player.name = "Commandant Pixel de la Mer Noire".into();      // 32 characters, the site's limit
+            for (board, sign) in [("Leaderboard", "Sign out"), ("Таблица лидеров", "Выйти")] {
+                u.strings.set([("brand_tagline", "REDESCUBRE TUS JUEGOS."), ("leaderboard", board), ("account_sign_out", sign), ("account_cell_points", "puntos"),
+                               ("account_cell_coins", "monedas RR"), ("account_cell_pending", "en espera")]
+                    .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+                let l = layout(&u, &mut text, Scale(scale), ((1060.0 * scale) as i32, (530.0 * scale) as i32));
+                assert!(l.band.words && l.motto, "{board} at {scale}");
+                assert!(!l.corner.numbers.is_empty(), "{board} at {scale}: the corner keeps the points");
+                assert!(board == "Leaderboard" || !l.corner.whole, "{board} at {scale}: the corner gave way: {:?}", l.corner.title);
+                assert!(l.band.visible.right() <= l.corner.left());
+            }
+        }
+    }
+
+    #[test]
     fn a_narrow_band_drops_the_tiles_words_before_the_motto() {
         let mut text = text();
         let mut seen = Vec::new();
@@ -1240,9 +1333,20 @@ mod tests {
                                           (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
                 u.hover = hover.map(Target::Button);
                 u.pressed = pressed.map(Target::Button);
-                let (face, edge, ink) = crate::band::colours(&u, btn, &pal);
+                let tint = if hover.is_some() { 1.0 } else { 0.0 };
+                let (face, ink) = crate::band::colours(&u, btn, tint, &pal);
+                assert_eq!(face.is_some(), btn == Btn::Queue, "only the present page's tile is filled");
+                let face = face.unwrap_or(pal.header);
                 assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                faces.push((face, edge, ink));
+                faces.push((face, ink));
+                if (hover, pressed, btn) == (Some(Btn::Library), None, Btn::Library) {
+                    let rest = crate::band::colours(&u, btn, 0.0, &pal).1;
+                    let apart: u32 = [16, 8, 0].into_iter().map(|shift| ((rest >> shift) & 0xff).abs_diff((ink >> shift) & 0xff)).sum();
+                    assert!(apart >= 120, "{name}: the lighter tint is seen: {apart}");
+                }
+                if (hover, btn) == (None, Btn::Queue) {
+                    assert!(Palette::contrast(face, pal.header) >= 3.0, "{name}: the present page stands out: {:.1}", Palette::contrast(face, pal.header));
+                }
             }
             faces.sort();
             faces.dedup();

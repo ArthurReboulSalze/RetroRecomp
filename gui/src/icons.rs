@@ -187,7 +187,7 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             let reach = 5.0 * 0.5f64.sqrt() - 0.3;
             p.line(6.0 + reach, 6.0 + reach, 14.0, 14.0, 2.0, 1);
         }
-        Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p),
+        Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p, None),
         Icon::Gamepad => {
             p.outline(&[(0.0, 0.0), (50.0, 0.0), (50.0, 32.0), (34.0, 32.0), (34.0, 20.0), (16.0, 20.0), (16.0, 32.0), (0.0, 32.0)],
                       3.0, &[7.0, 7.0, 6.0, 6.0, 3.0, 3.0, 6.0, 6.0], Fill::Ink);
