@@ -36,8 +36,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
   against 0.02 ms for that Master System game), as the picture's upload goes to the graphics card. Since 1.9.0 a Game
   Gear game uploads only its visible 160 × 144 picture: in a real Direct3D 11 window this made Sonic the Hedgehog's
   drawing 3.7 % cheaper and its whole figure 2.6 % cheaper (0.777 to 0.756 ms, three runs on each side, 21 November
-  2026), with the same picture. Each run gives the work per frame; the table gives the median of three timed runs, after one
-  warm-up run that is dropped.
+  2026), with the same picture. Each run gives the work per frame; the table gives the median of the timed runs (three to
+  nine, as each row says), after one warm-up run that is dropped.
 - **Linux** figures are measured in **WSL2** on the same PC, with the same method. WSL2 is a light virtual machine: its CPU
   figures are close to a native Linux's on that processor, not identical, and they are not a measure of another Linux PC.
 - **The spread** is (max − min) / median of the runs, in percent: how much the runs disagree.
@@ -77,6 +77,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | nes | NES | Windows | Metroid | 2.5119 | 2.2 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
 | nes | NES | Windows | Metroid | 1.7354 | 0.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
 | nes | NES | Windows | Metroid | 1.6800 | 1.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| nes | NES | Windows | Metroid | 1.7313 | 8.9 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| nes | NES | Windows | Metroid | 1.3193 | 7.6 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.7129 | 1.9 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.7357 | 0.2 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
 | md | Mega Drive | Linux | Sonic The Hedgehog 2 | 1.6514 | 2.2 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
@@ -91,6 +93,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | pce | PC Engine | Windows | Blazing Lazers | 3.6844 | 0.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
 | pce | PC Engine | Windows | Blazing Lazers | 3.7108 | 1.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pce | PC Engine | Windows | Blazing Lazers | 3.3079 | 1.3 % | 3 x 240 | 1.12.0 (main b28d7d93) | 2026-12-01 |
+| pce | PC Engine | Windows | Blazing Lazers | 3.2654 | 1.5 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| pce | PC Engine | Windows | Blazing Lazers | 3.1617 | 1.9 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2649 | 2.8 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2113 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | snes | Super Nintendo | Linux | Mega Man X2 | 4.5580 | 2.1 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
@@ -114,6 +118,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | cps2 | CPS-2 | Windows | 19XX | 1.1901 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | cps2 | CPS-2 | Windows | 19XX | 1.1092 | 0.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
 | cps2 | CPS-2 | Windows | 19XX | 1.0972 | 1.3 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| cps2 | CPS-2 | Windows | 19XX | 1.2111 | 6.8 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| cps2 | CPS-2 | Windows | 19XX | 1.1649 | 7.0 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | x68 | Sharp X68000 | Windows | R-Type | 1.0624 | 1.4 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | x68 | Sharp X68000 | Windows | R-Type | 1.0679 | 1.8 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | x68 | Sharp X68000 | Windows | R-Type | 0.9599 | 3.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
@@ -139,6 +145,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | atarist | Atari ST | Windows | Bomb Jack | 1.0322 | 20.4 % | 9 x 600 | 1.9.0 (main 6d82f07b) | 2026-11-20 |
 | atarist | Atari ST | Windows | Bomb Jack | 0.9990 | 2.5 % | 9 x 600 | 1.9.1 | 2026-11-28 |
 | atarist | Atari ST | Windows | Bomb Jack | 0.9913 | 3.2 % | 9 x 600 | 1.10.0 | 2026-11-28 |
+| atarist | Atari ST | Windows | Bomb Jack | 1.0381 | 4.8 % | 5 x 600 | 1.12.1 | 2026-12-14 |
+| atarist | Atari ST | Windows | Bomb Jack | 1.0538 | 5.9 % | 5 x 600 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | msx | MSX | Windows | Nemesis | 0.4063 | 2.1 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | msx | MSX | Windows | Nemesis | 0.4037 | 3.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | msx | MSX | Windows | Nemesis | 0.2737 | 1.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
@@ -173,10 +181,12 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | psx | PlayStation | Windows | Ape Escape | 4.1797 | 6.6 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | zxs | ZX Spectrum | Windows | Manic Miner | 0.4220 | 3.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | zxs | ZX Spectrum | Linux | Manic Miner | 0.4025 | 4.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
-| zxs | ZX Spectrum | Windows | Manic Miner | 0.4476 | 4.0 % | 3 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
+| zxs | ZX Spectrum | Windows | Manic Miner | 0.4351 | 1.9 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| zxs | ZX Spectrum | Windows | Manic Miner | 0.4357 | 2.5 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | cpc | Amstrad CPC | Windows | Bomb Jack | 0.7440 | 3.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | cpc | Amstrad CPC | Linux | Bomb Jack | 0.8261 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
-| cpc | Amstrad CPC | Windows | Bomb Jack | 0.8565 | 0.6 % | 3 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
+| cpc | Amstrad CPC | Windows | Bomb Jack | 0.7913 | 2.7 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| cpc | Amstrad CPC | Windows | Bomb Jack | 0.8616 | 6.2 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | sg1000 | SG-1000 | Windows | Congo Bongo | 0.3268 | 4.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | sg1000 | SG-1000 | Linux | Congo Bongo | 0.3530 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | sg1000 | SG-1000 | Windows | Congo Bongo | 0.3448 | 1.3 % | 5 x 240 | 1.12.1 | 2026-12-14 |
@@ -187,6 +197,8 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | coleco | ColecoVision | Windows | Donkey Kong | 0.3332 | 1.3 % | 3 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | gbc | Game Boy Color | Windows | Wario Land 3 | 1.0229 | 0.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | gbc | Game Boy Color | Linux | Wario Land 3 | 0.9244 | 4.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| gbc | Game Boy Color | Windows | Wario Land 3 | 1.0562 | 6.2 % | 5 x 240 | 1.12.1 | 2026-12-14 |
+| gbc | Game Boy Color | Windows | Wario Land 3 | 1.0670 | 4.1 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | pcecd | PC Engine CD | Windows | Akumajō Dracula X | 5.9127 | 2.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pcecd | PC Engine CD | Linux | Akumajō Dracula X | 5.3169 | 1.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pcecd | PC Engine CD | Windows | Akumajō Dracula X | 4.6262 | 1.3 % | 3 x 240 | 1.12.0 (main b28d7d93) | 2026-12-01 |
@@ -229,25 +241,38 @@ and after: 6 % and 4 %). Adventure (ScummVM) has no row: it is emulated by Scumm
 host kit timing report, so a figure by this method does not exist and none would compare with the others.
 
 The 1.12.1 and 1.15.0 rows (14 December 2026, Windows only) are the same game files converted that day by the published
-1.12.1 and by the 1.15.0 preview of main `55dcf05b`, and timed with the two sides interleaved: five runs a side for ten
-machines, three for the Master System, the Game Gear, the Game Boy and the ColecoVision. The total load was 1 to 3 % at the
-checks before and after.
+1.12.1 and by the 1.15.0 preview of main `55dcf05b`, and timed with the two sides interleaved, in two passes:
 
-- **Faster, beyond the spread:** Master System −13 % and Game Gear −11 %.
-- **Slower, beyond the spread:** PlayStation +22 % (next paragraph), SG-1000 +7 %, CPS-1 +4 %, Game Boy Advance +2 % and
-  Super Nintendo +2 %.
-- **Noise:** Nintendo 64, Amiga 500, Amiga 1200, X68000, Mega Drive, Game Boy and ColecoVision.
+- **At midday**, the PC unused, total load 1 to 3 %: five runs a side for ten machines, three for the Master System, the
+  Game Gear, the Game Boy and the ColecoVision.
+- **In the afternoon**, five runs a side, the PC in light use, total load 3 to 5 %: NES, PC Engine, CPS-2, Game Boy Color,
+  Atari ST, ZX Spectrum and Amstrad CPC. The spreads are larger there.
+
+A figure of that day has a row when its spread is under 10 % or another reading of the day agrees with it, and when no
+other reading of the day contradicts it.
+
+- **Faster, beyond the spread:** NES −24 %, Master System −13 %, Game Gear −11 % and PC Engine −3 %.
+- **Slower, beyond the spread:** PlayStation +22 % (next paragraph), Amstrad CPC +9 %, SG-1000 +7 % (+5 % in the afternoon),
+  CPS-1 +4 %, Game Boy Advance +2 % and Super Nintendo +2 %. On the CPC and the SG-1000 that is 0.07 and 0.02 ms a frame.
+- **Noise:** Nintendo 64, Amiga 500, Amiga 1200, Atari ST, X68000, Mega Drive, Game Boy, Game Boy Color, ColecoVision, CPS-2
+  and ZX Spectrum.
 
 **The PlayStation's +22 % comes from the first four seconds of the game.** The method times 240 frames from power-on.
 In a longer check the same day, 1,500 frames and the better of two runs a side, 1.12.1 took 5.06 ms a frame and 1.15.0
 4.60 ms (−9 %). Only the start costs more, and why is not established.
 
-The MSX, MSX2, ZX Spectrum and Amstrad CPC have a 1.15.0 row without a 1.12.1 one of the same day, so their figures are not
-a comparison with 1.10.0. The CD-i, Mega-CD, 32X, System 16, System 18, System 24, System 32, X Board, Y Board, Konami 68000
-and Konami GX400 rows are the first figures of these machines. Their games were converted some hours earlier, from main
-`15dd169a` (`06c90830` for the 32X). A second 32X game, Virtua Racing Deluxe, took 3.81 ms (spread 8.8 %).
+The MSX and MSX2 have a 1.15.0 row, timed at midday, without a 1.12.1 one: the afternoon's pairs show no difference beyond
+the noise (+1 % and +3 %), but their spreads reach 17 % and 11 %. So their figures are not a comparison with 1.10.0.
 
-The Neo Geo, NES, PC Engine, PC Engine CD, CPS-2, Game Boy Color, Atari ST and MSX2+ have no 1.15.0 row yet.
+The CD-i, Mega-CD, 32X, System 16, System 18, System 24, System 32, X Board, Y Board, Konami 68000 and Konami GX400 rows are
+the first figures of these machines. Their games were converted some hours earlier, from main `15dd169a` (`06c90830` for the
+32X). A second 32X game, Virtua Racing Deluxe, took 3.81 ms (spread 8.8 %).
+
+The Neo Geo, PC Engine CD and MSX2+ have no 1.15.0 row yet; the MSX2+ was not timed.
+
+- **PC Engine CD:** 1.12.1 and 1.15.0 are level in both readings of the day, but the two readings differ by 11 to 13 %.
+- **Neo Geo:** the two versions are level on Puzzle De Pon!, the game of the table, but with a spread of 11 % and no second
+  reading. Another game, Pochi and Nyaa, takes 12 % more time in 1.15.0, in two readings; why is not established.
 
 ## Adding or updating a row
 
