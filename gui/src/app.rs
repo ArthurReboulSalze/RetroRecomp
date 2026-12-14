@@ -190,6 +190,7 @@ pub struct Ui {
     pub visible: bool,
     /// The band's tile (or its switch) the Tab key is on.
     pub band_focus: Option<Btn>,
+    pub band_motion: crate::band_motion::Motion,
     pub nearby_count: usize,
     /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
     pub extras: crate::extras_app::Extras,
@@ -207,7 +208,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None,
+            band_focus: None, band_motion: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -462,6 +463,9 @@ pub struct App {
     /// The window under the credits, veiled, as last drawn; `stale` once something asked for a whole frame since.
     backdrop: Vec<u32>,
     stale: std::cell::Cell<bool>,
+    /// The frame asked for is the band's alone (paint_band_frame), and when the next one is due.
+    band_frame: std::cell::Cell<bool>,
+    band_next: Option<Instant>,
     pub(crate) dropped: Vec<String>,
     pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
     pub(crate) scan_quiet: bool,
@@ -514,7 +518,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -2019,6 +2023,9 @@ impl App {
         let spinning = self.option_spinning();
         let alone = self.credits_alone();
         let stale = self.stale.replace(false);
+        if self.band_frame.replace(false) && !stale && self.paint_band_frame() {
+            return;
+        }
         let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
         let size = window.inner_size();
         let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
@@ -2071,6 +2078,73 @@ impl App {
         self.refresh_hover();
     }
 
+    /// The band alone is on view: nothing over it, so a tile that plays can be drawn again by itself.
+    fn band_bare(&self) -> bool {
+        let ui = &self.ui;
+        ui.ready && !ui.wall.open && !ui.mp.open && ui.overlay.is_none() && ui.tooltip.is_none() && ui.covers.is_none() && ui.board.is_none()
+            && ui.memory.is_none() && ui.extras.panels.is_empty() && !self.layout.band.tiles.is_empty()
+    }
+
+    /// One frame of the band's plays: the moving tiles drawn again over the last picture, and nothing else. False when that
+    /// picture is not there any more (the whole window is then drawn).
+    fn paint_band_frame(&mut self) -> bool {
+        if !self.band_bare() {
+            return false;
+        }
+        let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return false };
+        let size = window.inner_size();
+        let dimensions = (size.width as i32, size.height as i32);
+        if dimensions != self.layout.size {
+            return false;
+        }
+        let Ok(mut buffer) = surface.buffer_mut() else { return false };
+        if buffer.age() != 1 || buffer.len() != (dimensions.0 * dimensions.1) as usize {
+            return false;
+        }
+        let s = Scale(self.scale);
+        let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+        canvas.square = !self.ui.rounded;
+        let whole = canvas.clip;
+        let mut damage = Vec::new();
+        for part in self.ui.band_motion.moving() {
+            let place = self.layout.band.place(part, s).intersect(self.layout.header);
+            let mut paint = Paint { c: &mut canvas, text: &mut *text, icons: &mut self.icons, pal: self.ui.pal, s };
+            paint.c.clip = whole.intersect(place);
+            view::paint_band(&self.ui, &self.layout, &mut paint);
+            if let (Some(width), Some(height)) = (NonZeroU32::new(place.w.max(0) as u32), NonZeroU32::new(place.h.max(0) as u32)) {
+                damage.push(softbuffer::Rect { x: place.x.max(0) as u32, y: place.y.max(0) as u32, width, height });
+            }
+        }
+        damage.is_empty() || buffer.present_with_damage(&damage).is_ok()
+    }
+
+    /// The band's plays: what the pointer or the keyboard has just lit starts, and each frame comes at the screen's own rate.
+    /// The last one draws the whole window, at rest.
+    fn band_tick(&mut self) -> Option<Instant> {
+        let now = Instant::now();
+        let lit = crate::band::lit(&self.ui);
+        self.ui.band_motion.follow(lit, now);
+        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() {
+            if self.band_next.take().is_some() {
+                self.redraw();
+            }
+            return None;
+        }
+        let window = self.window.as_ref()?;
+        let due = self.band_next.unwrap_or(now);
+        if due > now {
+            return Some(due);
+        }
+        let rate = window.current_monitor().and_then(|monitor| monitor.refresh_rate_millihertz()).unwrap_or(60_000).clamp(30_000, 240_000);
+        let step = Duration::from_nanos(1_000_000_000_000 / rate as u64);
+        self.band_frame.set(true);
+        window.request_redraw();
+        // on the beat of the last frame, unless it is long gone
+        let next = if now - due < step { due + step } else { now + step };
+        self.band_next = Some(next);
+        Some(next)
+    }
+
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
         let mut wake: Option<Instant> = self.games_tick();
@@ -2078,6 +2152,9 @@ impl App {
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
         let mut moving = |period: u64| every = Some(every.map_or(period, |other: u64| other.min(period)));
+        if let Some(at) = self.band_tick() {
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
