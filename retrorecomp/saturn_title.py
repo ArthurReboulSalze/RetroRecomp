@@ -8,11 +8,14 @@ whose code only passes through) is dropped when the build reports it (step 4c).
 """
 from __future__ import annotations
 
+import re
+import zlib
+
 from . import saturn_bios
 from .saturn_disc import DiscIdentity
 
 SCHEMA = 'saturn-title-1'
-PREPARE_FRAMES = 3600
+PREPARE_FRAMES = 6400            # the demo, then the whole of `play_route`
 HIGH_RAM = 0x06000000
 HIGH_RAM_END = 0x06100000
 LOW_RAM = 0x00200000
@@ -62,7 +65,13 @@ def _piece(region: dict, first: int, end: int, symbol: str) -> dict:
             'base': first, 'cut': True}
 
 
-def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
+def file_symbol(placement) -> str:
+    """The module name of a placed file of the disc: its address and name, and a checksum that keeps two names apart once cleaned."""
+    name = re.sub(r'[^A-Za-z0-9]+', '_', placement.name.split(';')[0]).strip('_').lower()[:40]
+    return f'file_{placement.base:08x}_{name}_{zlib.crc32(placement.name.encode("utf-8")):08x}'
+
+
+def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=(), replaced=None) -> list[dict]:
     """The function modules. `roots`: the entries a release run of the game found missing (addresses, `discovered_roots`), each given to
     every module that holds it. `overlays`: the spans where the game runs code other than the preparation's end image (`learn_overlays`).
 
@@ -70,11 +79,20 @@ def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
     module's code as a whole and drops all of it on one changed word). In its place come one module of the same source (the code there at
     the preparation's end) and one capture module per capture: the code the preparation run sees there when it first reaches the
     capture's entry on or after its field. Several modules over one span are tried in turn; the one whose code matches binds. Each such
-    module is marked `cut`: the build leaves one out when the run never entered it by a call (its code only reached by a jump)."""
+    module is marked `cut`: the build leaves one out when the run never entered it by a call (its code only reached by a jump).
+
+    `files`: the disc's other program files, each with the address it runs at (`saturn_files.find`), tried before the RAM images: a
+    piece of the game is compiled from the disc whether the preparation run loaded it or not. `entries`: the function entries the
+    program's own calls and tables name (`saturn_files.entries`), one list for the first file, then one per item of `files`.
+
+    `replaced`: the game put other code over its first file during the preparation (`saturn_build.replaced_first_file`): the entries found in
+    the code there at the end. That code becomes one more module at the same place."""
     header = identity.header
     spans_in = sorted((item['base'], item['base'] + item['size'], item) for item in overlays)
     out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in SERVICES],
            {'symbol': 'game_ip', 'source': 'ip', 'base': IP_BASE}]
+    out += [{'symbol': file_symbol(item), 'source': 'file', 'base': item.base, 'size': len(item.data), 'cut': True} for item in files]
+    named = {file_symbol(item): set(found) for item, found in zip(files, entries[1:])}
     for region in regions(identity):
         start, stop = region['base'], region['base'] + region['size']
         inside = [(first, end, item) for first, end, item in spans_in if start <= first and end <= stop]
@@ -94,6 +112,10 @@ def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
             at = end
         if at < stop:
             out.append(_piece(region, at, stop, f'{region["symbol"]}_{at:08x}'))
+    if replaced is not None:
+        first = regions(identity)[0]
+        out.append({'symbol': 'game_first_read_end', 'source': 'high_ram', 'base': first['base'], 'size': min(first['size'], HIGH_RAM_END - first['base']),
+                    'offset': first['base'] - HIGH_RAM, 'cut': True})
     wanted = sorted(set(roots))
     for module in out:
         if module['source'] == 'bios' and 'size' not in module:
@@ -105,6 +127,12 @@ def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
         else:
             first, end = module['base'], module['base'] + module['size']
         found = {address for address in wanted if first <= address < end and module['symbol'] != 'game_ip'}
+        if module['source'] == 'file':          # what the run met at that address may be another piece's: only the file's own entries
+            found = named.get(module['symbol'], set())
+        elif module['symbol'] == 'game_first_read_end':
+            found = set(replaced)
+        elif module['source'] == 'first_read' and entries:
+            found |= {address for address in entries[0] if first <= address < end}
         if module['source'] == 'capture':
             found.add(module['entry'])
         if found:
@@ -219,22 +247,27 @@ def _same_region(limits, first: int, end: int) -> bool:
     return any(start <= first and end <= stop for start, stop in limits)
 
 
-SOUND_RAM_BYTES = 0x80000
+# The pad's buttons as the engine reads them.
+START, A, B, C, UP, DOWN, LEFT, RIGHT = 0x0800, 0x0400, 0x0100, 0x0200, 0x1000, 0x2000, 0x4000, 0x8000
+PLAY_FROM = 1800                        # thirty seconds of the game's own start and demo before the first Start
+PLAY_STARTS, PLAY_START_EVERY = 6, 200  # the title, the menus and the choices, each on its first answer
+PLAY_HELD = (B, A, C, B | RIGHT, A | RIGHT, B | LEFT, C | RIGHT, A | DOWN, B, A | UP, C | LEFT, RIGHT)
+PLAY_HELD_EVERY, PLAY_HELD_FOR = 130, 100
+PADS_MAX = 32                           # the engine's runner takes no more pulses on one pad
 
 
-def sound_program(sound_ram: bytes) -> list[dict]:
-    """The sound 68000's program span, from its reset vectors in sound RAM: from the first instruction to the initial stack, the span a
-    Saturn sound driver keeps its code in. The engine compiles it as a guarded catalog (native only where the words are those seen), so
-    data inside the span costs build time, never correctness. Empty when the vectors are not a plausible driver."""
-    if len(sound_ram) < 8:
-        return []
-    stack, start = int.from_bytes(sound_ram[0:4], 'big'), int.from_bytes(sound_ram[4:8], 'big')
-    if start & 1 or not 0x400 <= start < stack <= SOUND_RAM_BYTES or stack - start > 0x40000:
-        return []
-    return [{'address': start, 'size': stack - start}]
+def play_route() -> list[str]:
+    """What the preparation and the check run press, the same for every game (start:fields:mask): the demo first, then Start several
+    times, then each button and direction held in turn. A game that only shows its demo never loads its play code, and that code would
+    run interpreted for the player. No Start once the play may have begun: it would pause the game."""
+    starts = [(PLAY_FROM + PLAY_START_EVERY * i, 10, START) for i in range(PLAY_STARTS)]
+    first = PLAY_FROM + PLAY_START_EVERY * PLAY_STARTS
+    held = [(first + PLAY_HELD_EVERY * i, PLAY_HELD_FOR, PLAY_HELD[i % len(PLAY_HELD)]) for i in range(PADS_MAX - PLAY_STARTS)]
+    return [f'{field}:{fields}:{mask:#06x}' for field, fields, mask in starts + held]
 
 
-def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), sound_ranges: list[dict] = ()) -> dict:
+def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
+             sound_ranges: list[dict] = ()) -> dict:
     header, first = identity.header, identity.first_file
     product = header.product or 'saturn'
     return {
@@ -253,6 +286,6 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
                  'track_count': len(identity.geometry['tracks'])},
         'sources': ['src/empty.c'],
         'widescreen': False,
-        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays), 'sound_ranges': list(sound_ranges)},
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges)},
         'bios_name': 'NTSC-U MPR-17933',
     }

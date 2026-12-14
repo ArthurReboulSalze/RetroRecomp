@@ -53,5 +53,20 @@ native/msx_machine/emu2413/LICENSE -text
 *.inputs text eol=lf
 *.profdata binary
 # The Sega Saturn engine patches: applied byte for byte to the engine, never converted.
-native/saturn_machine/patches/engine.patch -text
-native/saturn_machine/patches/sh2-core.patch -text
+native/saturn_machine/patches/01-word-lanes.patch -text
+native/saturn_machine/patches/02-sh2-dma.patch -text
+native/saturn_machine/patches/03-machine-state.patch -text
+native/saturn_machine/patches/04-converter.patch -text
+native/saturn_machine/patches/05-sh2-core-word-lanes.patch -text
+native/saturn_machine/patches/06-boot-video-state.patch -text
+native/saturn_machine/patches/07-vdp1-list.patch -text
+native/saturn_machine/patches/08-scu-bus-wait.patch -text
+native/saturn_machine/patches/09-vdp1-late-change.patch -text
+native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch -text
+native/saturn_machine/patches/11-learn-programs.patch -text
+native/saturn_machine/patches/12-picture-bands.patch -text
+native/saturn_machine/patches/13-longer-evidence.patch -text
+native/saturn_machine/patches/14-cheaper-episodes.patch -text
+native/saturn_machine/patches/15-clock-change-memory.patch -text
+native/saturn_machine/patches/16-column-scroll.patch -text
+native/saturn_machine/patches/17-slice-at-event.patch -text

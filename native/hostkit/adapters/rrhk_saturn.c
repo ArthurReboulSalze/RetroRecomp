@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <wchar.h>
 
 #include "platform_io.h"
@@ -32,7 +33,64 @@ static const RrhkAction actions[ACTIONS] = {
 static int players(void) { return 2; }
 static void reset(void) { rr_saturn_restart(); rrhk_autofire_reset(); }
 static void pause_machine(bool paused) { (void)paused; }
-static bool run_frame(uint16_t p1, uint16_t p2) { return rr_saturn_frame(p1, p2); }
+
+/* A late picture does not wait for the screen. On a 60 Hz screen the host kit locks the game to the display: a frame that takes 21 ms
+ * (a Saturn game's work often falls in one field out of two) is held two refreshes, the short frame after it one, and the time
+ * lost never comes back: the picture still looks smooth, the sound runs out. `owed` is the time the game is behind its own rate; while it owes
+ * more than LATE, its pictures are presented without waiting, so the short frames win the time back. On time, nothing changes.
+ * RR_SATURN_LATE=0 in the environment keeps the plain wait; a hidden test run has no screen to wait for, so RR_SATURN_TEST_VSYNC=1 waits as
+ * one of 60 Hz would. */
+#define FRAME_SECONDS (1.0 / 59.8261)              /* NTSC fields (the first BIOS supported is North America's) */
+#define LATE 0.004
+#define ON_TIME 0.0005
+#define OWED_MAX 0.25                              /* a longer stop (a load, a menu) is not won back */
+static struct {
+    SDL_Renderer *unwaited;                        /* its wait is off for the present under way */
+    double presented, started, owed;               /* the last present, the start of the frame under way */
+    int plain, test_vsync;
+} late = {.plain = -1};
+
+static double seconds_now(void) { return (double)SDL_GetPerformanceCounter() / (double)SDL_GetPerformanceFrequency(); }
+
+static bool waits_for_screen(SDL_Renderer *renderer) {
+    SDL_RendererInfo info;
+    return SDL_GetRendererInfo(renderer, &info) == 0 && (info.flags & SDL_RENDERER_PRESENTVSYNC);
+}
+
+/* The host kit finds its own choice again before it decides for the next picture. */
+static void wait_again(void) {
+    if (late.unwaited) SDL_RenderSetVSync(late.unwaited, 1);
+    late.unwaited = NULL;
+}
+
+static void before_present(SDL_Renderer *renderer) {
+    if (late.plain < 0) {
+        const char *plain = getenv("RR_SATURN_LATE"), *test = getenv("RR_SATURN_TEST_VSYNC");
+        late.plain = plain && plain[0] == '0';
+        late.test_vsync = test && test[0] == '1' && getenv("RETRORECOMP_HOST_TEST_FRAMES");
+    }
+    double now = seconds_now();
+    const double spent = now - late.presented;
+    /* A frame held one refresh is on time: the kit's sound already follows the small difference between the two rates. Time won is kept
+     * too (below zero), or winning a late frame back would run ahead and the sound would be thrown away. */
+    if (SDL_fabs(spent - FRAME_SECONDS) > ON_TIME) late.owed += spent - FRAME_SECONDS;
+    if (late.owed < -FRAME_SECONDS) late.owed = -FRAME_SECONDS;
+    /* No frame run since the last present: a menu or a pause. */
+    if (late.owed > OWED_MAX || late.started < late.presented) late.owed = 0;
+    bool waits = waits_for_screen(renderer);
+    if (waits && !late.plain && late.owed > LATE) {
+        /* The kit takes a present less than half a refresh after the last one for a screen that does not wait, and slows down. */
+        while (seconds_now() - late.started < FRAME_SECONDS * 0.52) SDL_Delay(0);
+        if (SDL_RenderSetVSync(renderer, 0) == 0) { late.unwaited = renderer; waits = false; }
+    }
+    if (waits && late.test_vsync) {
+        const double refresh = 1.0 / 60.0, next = ((uint64_t)(seconds_now() / refresh) + 1) * refresh;
+        while (seconds_now() < next) SDL_Delay(next - seconds_now() > 0.002 ? 1 : 0);
+    }
+    late.presented = now;
+}
+
+static bool run_frame(uint16_t p1, uint16_t p2) { wait_again(); late.started = seconds_now(); return rr_saturn_frame(p1, p2); }
 static const uint32_t *pixels(void) { int w, h; return rr_saturn_pixels(&w, &h); }
 /* Before the first frame is drawn the machine has no picture yet (0 x 0): the window opens at the Saturn's usual 320 x 224, blank,
    and the host kit follows the game's own size from its first frame on. */
@@ -58,9 +116,9 @@ const RrhkMachine *rrhk_adapter(void) {
             .actions = actions, .action_count = ACTIONS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = RR_SATURN_MAX_WIDTH, .max_height = RR_SATURN_MAX_HEIGHT,
-            .frame_seconds = 1.0 / 59.8261,           /* NTSC fields (the first BIOS supported is North America's) */
+            .frame_seconds = FRAME_SECONDS,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = 44100, .audio_enable = audio_enable, .audio_channels = 2,
-            .reset = reset, .run_frame = run_frame, .pause = pause_machine,
+            .reset = reset, .run_frame = run_frame, .pause = pause_machine, .before_present = before_present,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,

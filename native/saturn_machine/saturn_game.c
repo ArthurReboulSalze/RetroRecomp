@@ -37,6 +37,7 @@ static void make_parents(const wchar_t *path) {
 }
 
 int main(int argc, char **argv) {
+    rr_saturn_bands_start();
     if (argc > 1 && strcmp(argv[1], "--headless") == 0) {
         argv[1] = argv[0];
         return saturn_runner_main(argc - 1, argv + 1);

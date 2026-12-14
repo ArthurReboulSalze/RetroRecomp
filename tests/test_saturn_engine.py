@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import saturn, saturn_build, saturn_engine
+from retrorecomp.saturn_split import split_functions
 from tests.test_saturn_disc import AUDIO_SECTORS, DATA_SECTORS, SECTOR, header, write_disc
 
 PATCH = """diff --git a/engine/a.c b/engine/a.c
@@ -49,6 +50,13 @@ class StageTests(unittest.TestCase):
         (self.patches / 'engine.diff').write_text(PATCH, encoding='ascii', newline='\n')
         self.options = dict(commit=self.commit, series=(('engine.diff', ''),),
                             adaptations=(('tools/build.py', (('LIMIT = 3\n', 'LIMIT = 0\n'),)),))
+
+    def test_a_drawing_patch_keeps_the_captures_and_any_other_does_not(self):
+        self.assertTrue(set(saturn_engine.PRESENTATION) < {name for name, _ in saturn_engine.SERIES})
+        self.assertNotEqual(saturn_engine.capture_identity(), saturn_engine.identity())
+        kept = tuple(row for row in saturn_engine.SERIES if row[0] not in saturn_engine.PRESENTATION)
+        self.assertEqual(saturn_engine.capture_identity(), saturn_engine.identity(series=kept))
+        self.assertNotEqual(saturn_engine.capture_identity(), saturn_engine.identity(series=kept[:-1]))
 
     def test_the_pinned_tree_is_staged_patched_and_adapted(self):
         target = saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
@@ -93,6 +101,40 @@ class StageTests(unittest.TestCase):
             self.assertEqual(len(olds), len(set(olds)), name)
 
 
+class SplitTests(unittest.TestCase):
+    """A generated module in pieces: the same functions, once each, in files that only lose `static`."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='saturn-split-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        heads = [f'fn_{0x06060000 + 16 * n:08x}(Sh2FunctionContext *context)' for n in range(6)]
+        self.bodies = [f'Sh2FunctionResult {head}\n{{\n    /* {"x" * 40} */\n    return {n};\n}}\n' for n, head in enumerate(heads)]
+        text = '#define SH2_PC(at) (at)\n' + ''.join(f'#define {h[:11]} stage_{h[:11]}\nstatic Sh2FunctionResult {h};\n' for h in heads)
+        text += 'static const Sh2Function stage_index[] = {fn_06060000};\nconst Sh2FunctionCode stage_image = {0};\n'
+        text += '#define stage_lookup(context, pc) look(&stage_image, context, pc)\n\n' + ''.join('static ' + body + '\n' for body in self.bodies)
+        text += 'const Sh2FunctionEntry stage[] = {{0x06060000, fn_06060000}};\nconst size_t stage_count = 1;\n'
+        self.source = self.root / 'stage.c'
+        self.source.write_text(text, encoding='ascii', newline='\n')
+
+    def test_a_small_module_stays_whole(self):
+        self.assertEqual(split_functions(self.source, 'stage'), [self.source])
+
+    def test_every_body_is_in_one_piece_and_the_tables_in_the_first(self):
+        files = split_functions(self.source, 'stage', limit=200, whole=100)
+        texts = [file.read_text(encoding='ascii') for file in files]
+        self.assertGreater(len(files), 3)
+        for body in self.bodies:
+            self.assertEqual([text.count(body) for text in texts].count(1), 1)
+            self.assertEqual(texts[0].count(body), 0)
+        self.assertTrue(all('static Sh2FunctionResult' not in text for text in texts))
+        self.assertIn('stage_index[] =', texts[0])
+        self.assertIn('stage_count = 1', texts[0])
+        self.assertTrue(all('extern const Sh2FunctionCode stage_image;' in text and '#define stage_lookup(' in text for text in texts[1:]))
+        kept = files[1].stat().st_mtime_ns
+        self.assertEqual(split_functions(self.source, 'stage', limit=200, whole=100), files)
+        self.assertEqual(files[1].stat().st_mtime_ns, kept)                   # unchanged: not compiled again
+
+
 class ProjectTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='saturn-project-'))
@@ -108,7 +150,7 @@ class ProjectTests(unittest.TestCase):
 
     def _licensed_engine(self) -> Path:
         engine = self.root / 'engine'
-        for name in ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+        for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
                      'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/a.txt',
                      'external/shared-cores/x/LICENSE', 'external/shared-cores/x/LICENSE-SCOPE.md', 'external/shared-cores/x/licenses/b',
                      'external/musashi/readme.txt'):
@@ -120,7 +162,7 @@ class ProjectTests(unittest.TestCase):
         engine = self._licensed_engine()
         host = saturn_build.stage_host(self.root / 'project', 'cd' * 32, engine, 'GAME')
         notices = (host / 'notices.txt').read_text(encoding='utf-8')
-        for name in ('external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
+        for name in ('LICENSE', 'LICENSING.md', 'external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
             self.assertIn(f'terms of {name}', notices)
         config = (host / 'saturn_game_config.h').read_text(encoding='utf-8')
         self.assertIn('#define RR_SATURN_GAME_NAME "GAME"', config)

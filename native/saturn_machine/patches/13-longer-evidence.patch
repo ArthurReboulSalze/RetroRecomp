@@ -1,0 +1,39 @@
+diff --git a/engine/execution_map.c b/engine/execution_map.c
+index b911e14..3c8a15f 100644
+--- a/engine/execution_map.c
++++ b/engine/execution_map.c
+@@ -27,7 +27,7 @@ void saturn_execution_target(SaturnExecutionMap *map, uint32_t source, uint32_t
+     key ^= (uint64_t)word << 17;
+     key ^= key >> 33;
+     key *= UINT64_C(0xff51afd7ed558ccd);
+-    unsigned slot = (unsigned)(key >> 48);
++    unsigned slot = (unsigned)(key >> (64 - SATURN_EXEC_TARGET_BITS));
+     while (map->targets[slot].kind) {
+         const SaturnExecutionTarget *entry = &map->targets[slot];
+         if (entry->source == source && entry->target == target && entry->kind == kind && entry->word == word)
+@@ -48,7 +48,7 @@ void saturn_execution_variant(SaturnExecutionMap *map, uint32_t canonical_pc, ui
+         return;
+     uint64_t key = (uint64_t)canonical_pc << 16 | word;
+     key = (key ^ (key >> 19)) * UINT64_C(0x9e3779b97f4a7c15);
+-    unsigned slot = (unsigned)(key >> 48);
++    unsigned slot = (unsigned)(key >> (64 - SATURN_EXEC_VARIANT_BITS));
+     while (map->variants[slot].pc) {
+         const SaturnExecutionVariant *existing = &map->variants[slot];
+         if (existing->pc == canonical_pc && existing->word == word)
+diff --git a/engine/execution_map.h b/engine/execution_map.h
+index 593e301..9468447 100644
+--- a/engine/execution_map.h
++++ b/engine/execution_map.h
+@@ -7,7 +7,11 @@
+ #include <string.h>
+ 
+ enum { SATURN_EXEC_RAM_BYTES = 1024 * 1024, SATURN_EXEC_ROM_BYTES = 512 * 1024,
+-       SATURN_EXEC_PAGE_BYTES = 4096, SATURN_EXEC_TARGETS = 1 << 16, SATURN_EXEC_VARIANTS = 1 << 16 };
++       SATURN_EXEC_PAGE_BYTES = 4096,
++       /* Half full at most. A route that plays (a demo, menus, a fight) goes through far more calls, returns and interrupted places
++          than a demo: Street Fighter Alpha 2 passes 32,768 of them. */
++       SATURN_EXEC_TARGET_BITS = 19, SATURN_EXEC_TARGETS = 1 << SATURN_EXEC_TARGET_BITS,
++       SATURN_EXEC_VARIANT_BITS = 18, SATURN_EXEC_VARIANTS = 1 << SATURN_EXEC_VARIANT_BITS };
+ enum { SATURN_EXEC_CALL = 1, SATURN_EXEC_INDIRECT_CALL, SATURN_EXEC_INDIRECT_JUMP, SATURN_EXEC_RETURN, SATURN_EXEC_INTERRUPT };
+ 
+ typedef struct {

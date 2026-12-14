@@ -1,0 +1,89 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 5af5972..2e80226 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -86,6 +86,7 @@ struct SaturnMachine {
+ #ifdef SATURNLLR_INDEXED_NATIVE_DISPATCH
+     SaturnNativeDispatch *native_dispatch;
+ #endif
++    bool scu_dma_access;           /* The SCU's own transfer is on the bus (wait_scu_dma). */
+ #ifdef SATURNLLR_FUNCTION_CPU
+     SaturnFunctionImages functions;
+     struct SaturnMoreMisses *more_misses;   /* allocated at the first place past the stats' table; kept across a state load */
+@@ -262,6 +263,31 @@ static bool read_internal(SaturnCpu *cpu, uint32_t address, unsigned size, bool
+     return true;
+ }
+ 
++static bool scu_dma_read(void *user, uint32_t address, unsigned size, uint32_t *value);
++static bool scu_dma_write(void *user, uint32_t address, unsigned size, uint32_t value);
++
++/* The SCU's A and B buses carry one transfer at a time: a processor's access there waits for a running SCU DMA to finish. Power Slave
++   starts the copy of its drawing list, then writes the list's end over the copy's last entry. */
++static void wait_scu_dma(SaturnCpu *cpu)
++{
++    SaturnMachine *machine = cpu->machine;
++    SaturnScu *scu = &machine->scu;
++    if (machine->scu_dma_access || !scu->dma_deadline || !(scu->dma[0].active || scu->dma[1].active || scu->dma[2].active))
++        return;
++    uint64_t end = cpu->stats.elapsed_clocks;
++    while (scu->dma_deadline) {
++        if (scu->dma_deadline > end)
++            end = scu->dma_deadline;
++        saturn_scu_advance_dma(scu, end, 0, scu_dma_read, scu_dma_write, cpu);
++    }
++    const uint64_t wait = end - cpu->stats.elapsed_clocks;
++    cpu->stats.elapsed_clocks = end;
++    sh7604_bsc_advance(&cpu->bsc, (unsigned)wait);
++#ifdef SATURNLLR_BOARD_DEADLINES
++    machine->board_deadline = 0;
++#endif
++}
++
+ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool instruction, bool dma,
+                          uint32_t *value)
+ {
+@@ -286,6 +312,8 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+             }
+             return SH2_BUS_OK;
+         }
++        if (physical >= 0x02000000 && physical < 0x05fe0000)
++            wait_scu_dma(cpu);
+         if (!instruction && physical >= 0x02000000 && physical < 0x05000000) {
+             /* No cartridge drives the data lines on A-bus CS0 and CS1. */
+             *value = UINT32_MAX >> (32 - 8 * size);
+@@ -560,6 +588,8 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+             }
+             return SH2_BUS_OK;
+         }
++        if (physical >= 0x02000000 && physical < 0x05fe0000)
++            wait_scu_dma(cpu);
+         if (physical >= 0x02000000 && physical < 0x05000000)
+             return SH2_BUS_OK; /* The empty slot has no storage or registers. */
+         if (size == 2 && (physical == 0x01000000 || physical == 0x01800000)) {
+@@ -937,14 +967,24 @@ static void cd_audio(void *user, int16_t stereo[2])
+ 
+ static bool scu_dma_read(void *user, uint32_t address, unsigned size, uint32_t *value)
+ {
+-    return read(user, address | 0x20000000, size, false, true, value) == SH2_BUS_OK;
++    SaturnMachine *machine = ((SaturnCpu *)user)->machine;
++    const bool nested = machine->scu_dma_access;
++    machine->scu_dma_access = true;
++    const bool ok = read(user, address | 0x20000000, size, false, true, value) == SH2_BUS_OK;
++    machine->scu_dma_access = nested;
++    return ok;
+ }
+ 
+ static bool scu_dma_write(void *user, uint32_t address, unsigned size, uint32_t value)
+ {
+     if (address >= 0x05fe0000 && address < 0x06000000)
+         return false; /* The DMA destination cannot be the SCU's own registers. */
+-    return write_data(user, address | 0x20000000, size, value) == SH2_BUS_OK;
++    SaturnMachine *machine = ((SaturnCpu *)user)->machine;
++    const bool nested = machine->scu_dma_access;
++    machine->scu_dma_access = true;
++    const bool ok = write_data(user, address | 0x20000000, size, value) == SH2_BUS_OK;
++    machine->scu_dma_access = nested;
++    return ok;
+ }
+ 
+ #ifdef SATURNLLR_FUNCTION_CPU

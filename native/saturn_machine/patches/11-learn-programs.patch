@@ -1,0 +1,226 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c164c8a..5584bc8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -217,7 +217,7 @@ endfunction()
+ 
+ if(SATURNLLR_SH2_INTERPRETER OR SATURNLLR_BIOS)
+     add_executable(saturn-bios engine/mods.cpp runner/bios.c runner/battery.c runner/pad_replay.c runner/replay_session.c runner/perf_report.c
+-                   runner/host_sampler.c)
++                   runner/host_sampler.c runner/learn_programs.c)
+     target_link_libraries(saturn-bios PRIVATE saturnllr::machine saturnllr::disc saturn_shared_atomic)
+     set_property(SOURCE runner/bios.c APPEND PROPERTY COMPILE_DEFINITIONS
+                  SATURNLLR_BUILD_PROFILE_NAME="${SATURNLLR_BUILD_PROFILE}")
+diff --git a/runner/bios.c b/runner/bios.c
+index f731d6a..a3cfe6f 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -26,6 +26,7 @@
+ #define SATURNLLR_VIDEO_PROVIDER "software"
+ #endif
+ #include "battery.h"
++#include "learn_programs.h"
+ #include "pad_replay.h"
+ #include "perf_report.h"
+ #include "replay_session.h"
+@@ -460,7 +461,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+               " [--capture-every <frames> <directory>] [--pad-replay <csv>] [--record-pad-reads <new-csv>]"
+               " [--capture-from <first-field>]"
+               " [--record-diagnostic <directory>] [--replay-diagnostic <directory>]"
+-              " [--dump-sound-ram <new-file>] [--dump-high-ram <new-file>] [--dump-low-ram <new-file>]"
++              " [--learn-programs <path-prefix>] [--dump-sound-ram <new-file>] [--dump-high-ram <new-file>] [--dump-low-ram <new-file>]"
+               " [--dump-scu-dsp <new-file>] [--dump-vdp1-ram <new-file>] [--dump-vdp1-frames <new-file>]"
+               " [--dump-vdp2 <new-vram-file> <new-cram-file>]"
+               " [--frame <new-ppm-file>] [--frame-times <new-csv-file>] [--perf <new-json>] [--perf-window <first:count>]"
+@@ -480,6 +481,9 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     const char *cue = NULL;
+     const char *battery_path = NULL;
+     const char *sound_dump = NULL;
++    const char *learn_prefix = NULL;
++    LearnPrograms *learn = NULL;
++    bool learn_ok = true;
+     const char *high_ram_dump = NULL;
+     const char *low_ram_dump = NULL;
+     const char *scu_dsp_dump = NULL;
+@@ -595,6 +599,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             battery_path = argv[++i];
+         else if (strcmp(argv[i], "--dump-sound-ram") == 0 && !sound_dump && i + 1 < argc)
+             sound_dump = argv[++i];
++        else if (strcmp(argv[i], "--learn-programs") == 0 && !learn_prefix && i + 1 < argc)
++            learn_prefix = argv[++i];
+         else if (strcmp(argv[i], "--dump-high-ram") == 0 && !high_ram_dump && i + 1 < argc)
+             high_ram_dump = argv[++i];
+         else if (strcmp(argv[i], "--dump-low-ram") == 0 && !low_ram_dump && i + 1 < argc)
+@@ -1131,6 +1137,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             saturn_replay_session_close(&diagnostic);
+         }
+     }
++    if (learn_prefix && !(learn = learn_programs_open(learn_prefix)))
++        learn_ok = false;
+     SaturnPadReplay pad_replay;
+     bool pad_ok = saturn_pad_replay_open(&pad_replay, machine, pad_replay_path, pad_record_path);
+     pad_replay.strict = diagnostic_playback;
+@@ -1250,6 +1258,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+                 printf("%s=%" PRIu64 " pc=%08" PRIx32 "\n", unit, i, state->pc);
+         }
+         result = frame_mode ? saturn_machine_run_frame(machine) : saturn_machine_step(machine);
++        if (learn && result == SH2_STEP_OK && !learn_programs_field(learn, machine))
++            learn_ok = false;
+         if (code_image_count && !execution_path && result==SH2_STEP_OK) {
+             bool complete=true;
+             for (unsigned c=0;c<code_image_count;++c) complete &= code_images[c].captured;
+@@ -1489,6 +1499,8 @@ review_finished:
+         free(misses);
+     }
+ #endif
++    learn_programs_close(learn);
++    dumped = learn_ok && dumped;
+     if (sound_dump) {
+         size_t amount;
+         const uint8_t *data = saturn_machine_sound_ram(machine, &amount);
+diff --git a/runner/learn_programs.c b/runner/learn_programs.c
+new file mode 100644
+index 0000000..e05db2e
+--- /dev/null
++++ b/runner/learn_programs.c
+@@ -0,0 +1,119 @@
++#include "learn_programs.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++enum {
++    MAX_DRIVERS = 8, MAX_DSP = 16, DRIVER_HEAD = 256,
++    SETTLE_FIELDS = 30  /* a driver seen at its start address may still be loading */
++};
++enum { SCSP_BYTES = 8 * SATURN_SCSP_DSP_PROGRAM_STEPS, SCU_BYTES = 4 * SATURN_SCU_DSP_PROGRAM_STEPS };
++
++struct LearnPrograms {
++    char prefix[3900];
++    uint8_t drivers[MAX_DRIVERS][DRIVER_HEAD], pending[DRIVER_HEAD];
++    uint8_t scsp[MAX_DSP][SCSP_BYTES], scu[MAX_DSP][SCU_BYTES];
++    unsigned driver_count, scsp_count, scu_count, settled;
++};
++
++LearnPrograms *learn_programs_open(const char *prefix)
++{
++    LearnPrograms *learn = calloc(1, sizeof(*learn));
++    if (!learn)
++        return NULL;
++    const int length = snprintf(learn->prefix, sizeof(learn->prefix), "%s", prefix);
++    if (length <= 0 || (size_t)length >= sizeof(learn->prefix)) {
++        free(learn);
++        return NULL;
++    }
++    return learn;
++}
++
++static bool write_image(const LearnPrograms *learn, const char *kind, unsigned index, const char *suffix,
++                        const uint8_t *data, size_t bytes)
++{
++    char path[4096];
++    snprintf(path, sizeof(path), "%s-%s-%02u.%s", learn->prefix, kind, index, suffix);
++    FILE *file = fopen(path, "wb");
++    if (!file) {
++        perror(path);
++        return false;
++    }
++    const bool written = fwrite(data, 1, bytes, file) == bytes;
++    return fclose(file) == 0 && written;
++}
++
++static bool empty(const uint8_t *data, size_t bytes)
++{
++    for (size_t i = 0; i < bytes; ++i)
++        if (data[i])
++            return false;
++    return true;
++}
++
++static bool known(const uint8_t *list, unsigned count, size_t bytes, const uint8_t *data)
++{
++    for (unsigned i = 0; i < count; ++i)
++        if (!memcmp(list + i * bytes, data, bytes))
++            return true;
++    return false;
++}
++
++static bool learn_driver(LearnPrograms *learn, const SaturnMachine *machine)
++{
++    size_t amount;
++    const uint8_t *ram = saturn_machine_sound_ram(machine, &amount);
++    /* The 68000's reset vectors name the driver's first instruction. */
++    const uint32_t start = (uint32_t)ram[4] << 24 | (uint32_t)ram[5] << 16 | (uint32_t)ram[6] << 8 | ram[7];
++    if ((start & 1) || start < 0x400 || start > amount - DRIVER_HEAD)
++        return true;
++    const uint8_t *head = ram + start;
++    if (learn->driver_count == MAX_DRIVERS || empty(head, DRIVER_HEAD) ||
++        known(learn->drivers[0], learn->driver_count, DRIVER_HEAD, head)) {
++        learn->settled = 0;
++        return true;
++    }
++    if (!learn->settled || memcmp(learn->pending, head, DRIVER_HEAD)) {
++        memcpy(learn->pending, head, DRIVER_HEAD);
++        learn->settled = 1;
++        return true;
++    }
++    if (++learn->settled < SETTLE_FIELDS)
++        return true;
++    learn->settled = 0;
++    memcpy(learn->drivers[learn->driver_count], head, DRIVER_HEAD);
++    return write_image(learn, "sound", learn->driver_count++, "ram", ram, amount);
++}
++
++static bool learn_dsp(const LearnPrograms *learn, const char *kind, uint8_t *list, unsigned *count,
++                      size_t bytes, const uint8_t *program)
++{
++    if (*count == MAX_DSP || empty(program, bytes) || known(list, *count, bytes, program))
++        return true;
++    memcpy(list + *count * bytes, program, bytes);
++    return write_image(learn, kind, (*count)++, "dsp", program, bytes);
++}
++
++bool learn_programs_field(LearnPrograms *learn, const SaturnMachine *machine)
++{
++    uint8_t scsp[SCSP_BYTES], scu[SCU_BYTES];
++    for (unsigned step = 0; step < SATURN_SCSP_DSP_PROGRAM_STEPS; ++step) {
++        const uint64_t word = saturn_machine_sound_dsp_word(machine, step);
++        for (unsigned i = 0; i < 8; ++i)
++            scsp[8 * step + i] = (uint8_t)(word >> (56 - 8 * i));
++    }
++    saturn_machine_scu_dsp_program(machine, scu);
++    const bool driver = learn_driver(learn, machine);
++    const bool effects = learn_dsp(learn, "scsp", learn->scsp[0], &learn->scsp_count, SCSP_BYTES, scsp);
++    const bool system = learn_dsp(learn, "scu", learn->scu[0], &learn->scu_count, SCU_BYTES, scu);
++    return driver && effects && system;
++}
++
++void learn_programs_close(LearnPrograms *learn)
++{
++    if (learn)
++        printf("learned sound_drivers=%u scsp_programs=%u scu_programs=%u\n",
++               learn->driver_count, learn->scsp_count, learn->scu_count);
++    free(learn);
++}
+diff --git a/runner/learn_programs.h b/runner/learn_programs.h
+new file mode 100644
+index 0000000..13e938f
+--- /dev/null
++++ b/runner/learn_programs.h
+@@ -0,0 +1,15 @@
++#pragma once
++
++#include "saturnllr/machine.h"
++
++#include <stdbool.h>
++
++/* The sound drivers, SCSP DSP programs and SCU DSP programs a run goes through, each written once below one path prefix:
++   <prefix>-sound-NN.ram (the whole sound RAM), <prefix>-scsp-NN.dsp, <prefix>-scu-NN.dsp. One run may load several of each
++   (a demo, then a race); an image taken at the end holds the last one only. */
++typedef struct LearnPrograms LearnPrograms;
++
++LearnPrograms *learn_programs_open(const char *prefix);
++/* After each field. False when a file could not be written. */
++bool learn_programs_field(LearnPrograms *learn, const SaturnMachine *machine);
++void learn_programs_close(LearnPrograms *learn);

@@ -1,0 +1,241 @@
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 412580c..b8896e5 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -454,8 +454,9 @@ static void draw_solid(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsign
+ }
+ #endif
+ 
++/* False for a prohibited zoom point. A second corner left of or above the first draws the sprite mirrored. */
+ static bool sprite_area(const uint8_t *command, unsigned control, Vdp1Point *origin,
+-                        unsigned *width, unsigned *height)
++                        unsigned *width, unsigned *height, bool *mirror_x, bool *mirror_y)
+ {
+     const unsigned zoom = (control >> 8) & 15;
+     int dx, dy;
+@@ -471,8 +472,16 @@ static bool sprite_area(const uint8_t *command, unsigned control, Vdp1Point *ori
+         origin->x -= dx * (int)(anchor_x - 1) / 2;
+         origin->y -= dy * (int)(anchor_y - 1) / 2;
+     }
+-    if (dx < 0 || dy < 0)
+-        return false;
++    *mirror_x = dx < 0;
++    *mirror_y = dy < 0;
++    if (dx < 0) {
++        origin->x += dx;
++        dx = -dx;
++    }
++    if (dy < 0) {
++        origin->y += dy;
++        dy = -dy;
++    }
+     *width = (unsigned)dx + 1;
+     *height = (unsigned)dy + 1;
+     return true;
+@@ -601,16 +610,28 @@ static void preserve_projected_side_quad(const SaturnVdp1 *video, const unsigned
+         primitive->points[i].x = x[i];
+ }
+ 
+-static bool decode_primitive(const SaturnVdp1 *video, const uint8_t *command, unsigned control,
++/* The two free command codes of each group act as their neighbour: 3 as a distorted sprite, 7 as a polyline, 11 as a user clip. */
++static unsigned command_type(unsigned control)
++{
++    const unsigned type = control & 15;
++    return type == 3 ? 2 : type == 7 ? 5 : type == 11 ? 8 : type;
++}
++
++/* A prohibited setting (a calculation, a texture format or a zoom point the manual excludes) leaves an empty primitive: the chip has no
++   error to raise and goes on with its list. Games reach such words when a list being rewritten runs on into other data (Power Slave
++   between its logos). */
++static void decode_primitive(const SaturnVdp1 *video, const uint8_t *command, unsigned control,
+                              Vdp1Primitive *primitive)
+ {
+     const uint16_t mode = (uint16_t)saturn_read_be(command + 4, 2);
+     const unsigned format = (mode >> 3) & 7;
+     const unsigned calculation = mode & 7;
+-    const unsigned type = control & 15;
++    const unsigned type = command_type(control);
+     const bool textured = type < 3;
+-    if (calculation == 5 || (textured && format > 5))
+-        return false;
++    if (calculation == 5 || (textured && format > 5)) {
++        *primitive = (Vdp1Primitive){.type = type, .empty = true};
++        return;
++    }
+     *primitive = (Vdp1Primitive){.type = type, .color = (uint16_t)saturn_read_be(command + 6, 2),
+                                 .mode = color_mode(mode), .gouraud = calculation >= 4};
+     unsigned x_words[4], extended_x = 0;
+@@ -623,14 +644,14 @@ static bool decode_primitive(const SaturnVdp1 *video, const uint8_t *command, un
+     if (primitive->gouraud)
+         read_shades(video, command, primitive->shades);
+     if (!textured)
+-        return true;
++        return;
+ 
+     const unsigned size = saturn_read_be(command + 0x0a, 2);
+     const unsigned source_width = ((size >> 8) & 63) * 8;
+     const unsigned source_height = size & 255;
+     if (!source_width || !source_height) {
+         primitive->empty = true;
+-        return true;
++        return;
+     }
+     primitive->texture = (Vdp1Texture){
+         .width = source_width, .height = source_height, .format = format,
+@@ -642,13 +663,18 @@ static bool decode_primitive(const SaturnVdp1 *video, const uint8_t *command, un
+     if (type == 2) {
+         if (video->wide_projected_x && extended_x)
+             preserve_projected_side_quad(video, x_words, primitive);
+-        return true;
++        return;
+     }
+ 
+     Vdp1Point *origin = &primitive->points[0];
+     unsigned width = source_width, height = source_height;
+-    if (type == 1 && !sprite_area(command, control, origin, &width, &height))
+-        return false;
++    bool mirror_x = false, mirror_y = false;
++    if (type == 1 && !sprite_area(command, control, origin, &width, &height, &mirror_x, &mirror_y)) {
++        primitive->empty = true;
++        return;
++    }
++    primitive->texture.flip_x ^= mirror_x;
++    primitive->texture.flip_y ^= mirror_y;
+     if ((mode & HIGH_SPEED_SHRINK) && width < source_width)
+         primitive->texture.terminate = false;
+     primitive->width = width;
+@@ -657,7 +683,6 @@ static bool decode_primitive(const SaturnVdp1 *video, const uint8_t *command, un
+     primitive->points[1] = (Vdp1Point){right, origin->y};
+     primitive->points[2] = (Vdp1Point){right, bottom};
+     primitive->points[3] = (Vdp1Point){origin->x, bottom};
+-    return true;
+ }
+ 
+ #ifndef SATURNLLR_GPU_VIDEO
+@@ -691,7 +716,8 @@ static void draw_sprite(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsig
+ }
+ #endif
+ 
+-static bool set_coordinates(SaturnVdp1 *video, const uint8_t *command, unsigned type)
++/* Codes 12 to 15 name nothing: the chip reads on to the next command, as it does past any other word it cannot draw. */
++static void set_coordinates(SaturnVdp1 *video, const uint8_t *command, unsigned type)
+ {
+     switch (type) {
+     case 8:
+@@ -699,30 +725,29 @@ static bool set_coordinates(SaturnVdp1 *video, const uint8_t *command, unsigned
+         video->user_top = coordinate(command, 0x0e);
+         video->user_right = coordinate(command, 0x14);
+         video->user_bottom = coordinate(command, 0x16);
+-        return true;
++        break;
+     case 9:
+         video->system_right = coordinate(command, 0x14);
+         video->system_bottom = coordinate(command, 0x16);
+-        return true;
++        break;
+     case 10:
+         video->local_x = coordinate(command, 0x0c);
+         video->local_y = coordinate(command, 0x0e);
+-        return true;
++        break;
+     default:
+-        return false;
++        break;
+     }
+ }
+ 
+-static bool advance_command(SaturnVdp1 *video, const uint8_t *command, unsigned address, unsigned jump)
++static void advance_command(SaturnVdp1 *video, const uint8_t *command, unsigned address, unsigned jump)
+ {
+     uint32_t next = (address + COMMAND_BYTES) & COMMAND_ADDRESS_MASK;
+     switch (jump & 3) {
+     case 0: break;
+     case 2:
+-        if (video->in_call)
+-            return false;
++        if (!video->in_call)               /* One level: a call inside a call jumps and keeps the first return. */
++            video->return_command = next;
+         video->in_call = true;
+-        video->return_command = next;
+         /* fall through to the target shared with assign */
+     case 1: next = (saturn_read_be(command + 2, 2) * 8) & COMMAND_ADDRESS_MASK; break;
+     case 3:
+@@ -733,25 +758,24 @@ static bool advance_command(SaturnVdp1 *video, const uint8_t *command, unsigned
+         break;
+     }
+     video->current_command = (uint16_t)(next / 8);
+-    return true;
+ }
+ 
+ #ifndef SATURNLLR_GPU_VIDEO
+-static bool execute_command(SaturnVdp1 *video, const uint8_t *command, unsigned control, unsigned *dots)
++static void execute_command(SaturnVdp1 *video, const uint8_t *command, unsigned control, unsigned *dots)
+ {
+-    const unsigned type = control & 15;
+-    if (type >= 8)
+-        return set_coordinates(video, command, type);
++    const unsigned type = command_type(control);
++    if (type >= 8) {
++        set_coordinates(video, command, type);
++        return;
++    }
+     Vdp1Primitive primitive;
+-    if (type == 3 || type == 7 || !decode_primitive(video, command, control, &primitive))
+-        return false;
++    decode_primitive(video, command, control, &primitive);
+     if (primitive.empty)
+-        return true;
++        return;
+     if (type < 3)
+         draw_sprite(video, &primitive, dots);
+     else
+         draw_solid(video, &primitive, dots);
+-    return true;
+ }
+ #endif
+ 
+@@ -820,14 +844,12 @@ SaturnVdp1Result saturn_vdp1_gpu_decode(SaturnVdp1 *video, SaturnVdp1GpuCommand
+ 
+         const unsigned jump = (control >> 12) & 7;
+         if (!(jump & 4)) {
+-            const unsigned type = control & 15;
++            const unsigned type = command_type(control);
+             if (type >= 8) {
+-                if (!set_coordinates(video, command, type))
+-                    return SATURN_VDP1_UNSUPPORTED;
++                set_coordinates(video, command, type);
+             } else {
+                 Vdp1Primitive primitive;
+-                if (type == 3 || type == 7 || !decode_primitive(video, command, control, &primitive))
+-                    return SATURN_VDP1_UNSUPPORTED;
++                decode_primitive(video, command, control, &primitive);
+                 if (!primitive.empty) {
+                     if (*count == capacity)
+                         return SATURN_VDP1_UNSUPPORTED;
+@@ -835,8 +857,7 @@ SaturnVdp1Result saturn_vdp1_gpu_decode(SaturnVdp1 *video, SaturnVdp1GpuCommand
+                 }
+             }
+         }
+-        if (!advance_command(video, command, address, jump))
+-            return SATURN_VDP1_UNSUPPORTED;
++        advance_command(video, command, address, jump);
+     }
+     /* A live list can temporarily link back to its head while the SH-2
+        updates it. Keep the prior framebuffer until the list can finish. */
+@@ -889,13 +910,12 @@ static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool ne
+         }
+         const unsigned jump = (control >> 12) & 7;
+         unsigned dots = 0;
+-        if (!(jump & 4) && !execute_command(video, command, control, &dots))
+-            return SATURN_VDP1_UNSUPPORTED;
++        if (!(jump & 4))
++            execute_command(video, command, control, &dots);
+         if (video->profile)
+             video->profile->live.vdp1_dots += dots;
+ 
+-        if (!advance_command(video, command, address, jump))
+-            return SATURN_VDP1_UNSUPPORTED;
++        advance_command(video, command, address, jump);
+         video->draw_clock += COMMAND_FETCH_CLOCKS + dots;
+     }
+ #endif

@@ -2,7 +2,8 @@
 
 A disc and the player's own BIOS become a game: the title written from the disc (`saturn_title`), the staged engine (`saturn_engine`), the
 engine's own title build with our tools and our player shell (`saturn_build`). The engine runs both SH-2 from native code where its build
-found an entry and interprets the rest, counted per processor; the sound 68000 runs from a guarded catalog of the sound driver's span; the
+found an entry and interprets the rest, counted per processor; the code it knows is the first file, what the preparation run met in RAM and
+the disc's other program files at the address each runs at (`saturn_files`), loaded in that run or not; the sound 68000 runs from a guarded catalog of the sound driver's span; the
 two DSPs are interpreted. Then the conversion learns: a headless release run names the places where native code was re-entered with no
 entry (`native_miss ... no-entry`), those become declared entries and the game is built again, while the number of such places falls (at
 most `passes` builds). A last run in a hidden window proves the shell: a picture, and a quick state saved and loaded through the real file
@@ -25,14 +26,14 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, saturn, saturn_build, saturn_engine, saturn_title
+from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_title
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
 
 PASSES = 3
-CHECK_FRAMES = 1800          # thirty seconds: Guardian Heroes shows its title at about 1,500
+CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 WINDOW_TIMEOUT = 1800
 # The engine's processors as its runner names them, and the report's roles (report_schema: main, sub, audio; the DSPs are devices).
@@ -60,6 +61,17 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'restarts_without_entry': len(result['misses'])}
 
 
+# A capture costs another run of the preparation: not for a processor that interprets less than this much of its work.
+CAPTURE_WORTH = 0.001
+
+
+def worth_a_capture(result: dict) -> list[dict]:
+    """The check run's miss rows of the processors that still interpret enough to be worth a capture (`saturn_title.learn_overlays`)."""
+    shares = {name: _share(result['shares'], name) for name in (MASTER, SLAVE)}
+    return [row for row in result['rows']
+            if row['processor'] not in shares or shares[row['processor']][1] >= CAPTURE_WORTH * max(1, sum(shares[row['processor']]))]
+
+
 def place_game_data(data: Path, digest: str, bios: Path, project: Path) -> Path:
     """The player's BIOS and the working copy of the disc in the game's data folder (`datas/saturn/<disc>/`), copied only when they
     differ, so that a rebuild of the same game copies nothing."""
@@ -71,6 +83,29 @@ def place_game_data(data: Path, digest: str, bios: Path, project: Path) -> Path:
         if not (target.is_file() and target.stat().st_size == source.stat().st_size and target.stat().st_mtime >= source.stat().st_mtime):
             shutil.copy2(source, target)
     return folder
+
+
+def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list]:
+    """The disc's program files with their addresses, and the entries the program names (`saturn_files`). `held` keeps the files' bytes
+    between the passes. What a preparation run executed adds the files it loaded to those whose own calls give their address. `roots`: the
+    places earlier passes found without an entry; each goes to the loaded file whose own code the preparation run executed there."""
+    header, first = item.identity.header, item.identity.first_file
+    if 'files' not in held:
+        disc = saturn_disc.open_disc(item.path)
+        try:
+            held['files'] = saturn_files.candidates(disc, first.start)
+            held['first'] = saturn_files.read(disc, first)[:header.first_read_bytes or first.size]
+        finally:
+            disc.close()
+    evidence = saturn_build.execution_evidence(project)
+    placed = [found for found in saturn_files.find(evidence, held['files']) if found.base != saturn_title.IP_BASE]     # the IP has its module
+    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)]).values())
+    words = saturn_files.executed_words(evidence) if evidence and roots else {}
+    for index, found in enumerate(placed):
+        met = {address for address in roots if found.base <= address < found.end
+               and int.from_bytes(found.data[address - found.base:address - found.base + 2], 'big') in words.get(address, ())}
+        named[index + 1] = sorted(met.union(named[index + 1]))
+    return placed, named
 
 
 def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = WINDOW_FRAMES) -> dict:
@@ -123,16 +158,19 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
     roots: list[int] = []
     overlays: list[dict] = []
-    sound: list[dict] = []
+    held: dict = {}
+    files, entries = program_files(item, project, held)
+    replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
     for attempt in range(max(1, min(int(passes or 1), 5))):
         phase = time.perf_counter()
+        emit(f'Sega Saturn: {len(files)} other program files of the disc placed in memory.')
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         sound_ranges=sound, name=name, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -152,11 +190,16 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
         more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
-        spans = saturn_title.learn_overlays(item.identity, result['rows'], overlays, saturn_build.executed_ranges(project))
-        program = sound or saturn_title.sound_program(saturn_build.prepared_sound_ram(project))
-        if more == roots and spans == overlays and program == sound:
+        start = header.first_read_address
+        after = saturn_build.replaced_first_file(project, start, held['first'], more)
+        rows = worth_a_capture(result)
+        if after is not None and replaced is None:      # the next pass compiles the code that took the first file's place: no capture there yet
+            rows = [row for row in rows if not start <= row['target'] & ~saturn_title.CACHE_THROUGH < start + len(held['first'])]
+        spans = saturn_title.learn_overlays(item.identity, rows, overlays, saturn_build.executed_ranges(project))
+        pieces, named = program_files(item, project, held, more)
+        if more == roots and spans == overlays and pieces == files and named == entries and after == replaced:
             break
-        roots, overlays, sound = more, spans, program
+        roots, overlays, files, entries, replaced = more, spans, pieces, named, after
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)
@@ -177,12 +220,14 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
         'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {module['symbol']: len(module['roots'])
-                                                                                   for module in saturn_title.modules(item.identity, roots, overlays)
+                                                                                   for module in saturn_title.modules(item.identity, roots, overlays, files, entries, replaced)
                                                                                    if module.get('roots')},
                           'learned_spans': [{'base': f'{span["base"]:08x}', 'size': span['size'],
                                              'captures': [{'entry': f'{c["entry"]:08x}', 'after_field': c['after_field']}
                                                           for c in span['captures']]} for span in overlays],
-                          'sound_program': sound, 'window': window},
+                          'program_files': [{'name': found.name, 'base': f'{found.base:08x}', 'size': len(found.data), 'found': found.kind}
+                                            for found in files],
+                          'sound_programs': saturn_build.learned_counts(project), 'window': window},
         'final_checks': [final],
         # No reference run is compared with the native one yet: neither passed nor failed (report_schema reads "not reported").
         'native_validation': {'passed': None, 'not_compared': 'the native run is not compared with a reference run frame by frame yet',

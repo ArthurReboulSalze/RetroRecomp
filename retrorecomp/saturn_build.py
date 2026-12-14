@@ -28,9 +28,9 @@ SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
-HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'retro_menu.c', 'runtime_feedback.c')
-HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_host.h', 'platform_io.h',
-              'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'retro_menu.c', 'runtime_feedback.c')
+HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c',
+              'saturn_machine/saturn_host.h', 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 
@@ -71,7 +71,7 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -
 def host_cmake(host: Path) -> str:
     """The title's CMake lines that put our shell in the game (RR_SATURN_HOST, set by the adapted title build on the game's own
     configure only): the engine's runner becomes `saturn_runner_main`, called by our entry point, and hands the machine to our host
-    (SATURNLLR_EXTERNAL_HOST, engine.patch). The engine's own SDL3 window and launcher are off (the game is configured as the
+    (SATURNLLR_EXTERNAL_HOST, 04-converter.patch). The engine's own SDL3 window and launcher are off (the game is configured as the
     preparation build is); the shell links the converter's static SDL2."""
     from . import __version__, hostkit
     sources = ' '.join(f'"${{RR_HOST}}/{name}"' for name in (*HOST_SOURCES, *hostkit.sources('saturn')))
@@ -80,7 +80,7 @@ def host_cmake(host: Path) -> str:
         f'  set(RR_HOST "{host.as_posix()}")',
         '  if(WIN32)', '    enable_language(RC)', '  endif()',
         '  find_package(SDL2 CONFIG REQUIRED)',
-        f'  target_sources(saturn-bios PRIVATE {sources})',
+        f'  target_sources(saturn-bios PRIVATE {sources} ${{RR_SATURN_FUNCTION_PARTS}})',
         '  if(WIN32)', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/content.rc")',
         '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
         '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',
@@ -93,10 +93,14 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots=(), overlays=(), sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = ()) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
-    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity, roots=roots, overlays=overlays, sound_ranges=sound_ranges), indent=2) + '\n').encode('utf-8'))
+    manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, replaced=replaced,
+                                     sound_ranges=sound_ranges)
+    for placement in files:
+        write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
+    write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
@@ -154,7 +158,7 @@ def _configure_values() -> list[str]:
 
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
-          profile: str = 'release', roots=(), overlays=(), sound_ranges: list = (), name: str = 'saturn',
+          profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
           emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     if getattr(sys, 'frozen', False):
@@ -167,18 +171,20 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
     host = stage_host(project, digest, engine, name)
-    title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, sound_ranges=sound_ranges)
+    title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
+                        replaced=replaced, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
     command = [sys.executable, '-I', '-B', engine / 'tools' / 'build_title.py', '--title-root', title, '--disc', cue, '--bios', bios,
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
                '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
-               '--rr-engine-id', saturn_engine.identity(), '--rr-core-id', saturn_engine.identity()]
+               '--rr-engine-id', saturn_engine.identity(), '--rr-capture-id', saturn_engine.capture_identity(), '--rr-core-id', saturn_engine.identity()]
     from .platforms import sdl_install, sdl_library
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
         _, sdl, _, _ = core.dependencies(emit)
+    command += ['--rr-pad=' + pulse for pulse in saturn_title.play_route()]
     for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
@@ -227,12 +233,13 @@ SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+
 
 
 def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
-    """A headless release run of the built game (the runner's own options): each CPU's native and interpreted counts, and the restarts
-    that found no native entry (`saturn_title.discovered_roots`)."""
+    """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
+    CPU's native and interpreted counts, and the restarts that found no native entry (`saturn_title.discovered_roots`)."""
     import subprocess
     with open(log, 'w', encoding='utf-8', errors='replace') as out:
-        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue)], stdout=out,
-                              stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode   # the converter's priority, inherited
+        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue),
+                               *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
+                              stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
     return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
 
 
@@ -264,7 +271,41 @@ def executed_ranges(project: Path) -> list[tuple[int, int]]:
     return [(int(first, 16), int(end, 16)) for bank in ('low_wram', 'high_wram') for first, end in table.get(bank, ())]
 
 
-def prepared_sound_ram(project: Path) -> bytes:
-    """The sound RAM the preparation run left (the engine's build keeps it beside the native inputs)."""
-    path = project / 'build' / 'native-inputs' / 'sound.ram'
-    return path.read_bytes() if path.is_file() else b''
+def execution_evidence(project: Path) -> dict | None:
+    """The engine's execution map of the last preparation run (`saturn_files.find`); None before one ran."""
+    try:
+        evidence = json.loads((project / 'build' / 'native-inputs' / 'execution.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return evidence if isinstance(evidence, dict) and 'ram_words' in evidence else None
+
+
+# Less than this much of the executed code changed: variables between functions, or a few patched words, which the learned spans handle.
+REPLACED_BYTES = 2048
+
+
+def replaced_first_file(project: Path, base: int, first: bytes, roots=()) -> list[int] | None:
+    """The entries of the code a game put over its first file while the preparation played (Power Slave loads its levels' program over its
+    menus'), read in the work RAM at the end of the run; None when the file's code is still there. `roots`: the places earlier passes
+    found without an entry; the ones the run executed with the words of the end image belong to that code."""
+    from . import saturn_files
+    evidence = execution_evidence(project)
+    ram = project / 'build' / 'native-inputs' / 'high.ram'
+    if evidence is None or not ram.is_file():
+        return None
+    words = saturn_files.executed_words(evidence)
+    at = base - saturn_title.HIGH_RAM
+    end = ram.read_bytes()[at:at + len(first)]
+    changed = sum(2 for address in words
+                  if base <= address < base + len(end) and end[address - base:address - base + 2] != first[address - base:address - base + 2])
+    if changed < REPLACED_BYTES:
+        return None
+    return sorted(address for address in roots if base <= address < base + len(end)
+                  and int.from_bytes(end[address - base:address - base + 2], 'big') in words.get(address, ()))
+
+
+def learned_counts(project: Path) -> dict[str, int]:
+    """How many sound drivers and DSP programs the preparation run went through (`saturn_learned`)."""
+    folder = project / 'build' / 'native-inputs'
+    return {name: len(list(folder.glob(pattern))) for name, pattern in (
+        ('sound_drivers', 'learned-sound-*.ram'), ('scsp_dsp_programs', 'learned-scsp-*.dsp'), ('scu_dsp_programs', 'learned-scu-*.dsp'))}
