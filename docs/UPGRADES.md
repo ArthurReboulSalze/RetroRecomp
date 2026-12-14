@@ -253,7 +253,7 @@ Python program, asked through a bridge ([ARCHITECTURE.md](ARCHITECTURE.md#the-wi
 
 - **Nothing to set again:** the settings, the list of games, the favourites, the covers and the account are read where they were (`datas`).
 - **The download stays one file**, and the command line answers as before ([COMMAND_LINE.md](COMMAND_LINE.md)).
-- **The pages are four tiles** in the band at the top: Recomp., Play, Front-end and Multi ([COMPILED_GAMES.md](COMPILED_GAMES.md#toolbar)).
+- **The pages are four tiles** in the band at the top: Recompile, Play, Front-end and Multiplayer ([COMPILED_GAMES.md](COMPILED_GAMES.md#toolbar)).
 - **Remove the box art** puts the machine's icon in a cover's place, on the game's file too, and the game's card remembers it ([BOXART.md](BOXART.md#removing-a-cover)). The
   front-end can also delete a game, after a question; it always keeps the saves.
 - **No card before closing any more.** The former window offered to recompile the games with new paths when it closed. The new one only asks about an open room, a running line or an
@@ -895,7 +895,7 @@ in most games) reaches the game only once it has been let go and pressed again.
   are kept, the page says so once); rename one to `.slot<N>` to load it from the menu. A slot's picture shows only beside its own
   state: after a crash between the two, the slot shows « No picture ».
 - **Every menu:** a key or pad button still held when a menu closes (a held direction included) reaches the game only once let go.
-- **F2 main page:** the tiles are in one order on every machine, on balanced rows: Controls, Display, Options, the machine's own pages, Saves, Restart, Quit.
+- **F2 main page:** the tiles are in one order on every machine, on balanced rows: Controls, Display, Options, the machine's own pages, Saves, Restart, Help, Quit.
 - **Screenshots:** F10's pictures are packed by the same deflate, now shared with the states: the same bytes as before.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.

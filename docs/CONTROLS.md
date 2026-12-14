@@ -17,7 +17,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 
 | Key | Action |
 | --- | --- |
-| F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
+| F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**; in multiplayer the host's only) |
 | F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart**, **Help** (the page of F1) and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65): its width and height, and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
 | F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
@@ -422,7 +422,7 @@ F2 gathers every setting in one place, on every console. It opens a **menu of ti
   Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not on the Master System and the Game Gear, nor in a match
   ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
 - In a multiplayer match: **Chat**, and the tiles that pass or share the controller.
-- **Restart the game** (in a match, the host's only), then **Quit the game**, always last.
+- **Restart the game** (in a match, the host's only), **Help** (the page of F1), then **Quit the game**, always last.
 
 Inside a page, Left/Right, Tab/Shift+Tab and LB/RB go to the next page and wrap around: the players' pages, the wheel, the machine's pages (the gun's first, then the DIP
 switches), the options, then F1's help page (on that page Left/Right go from section to section: Tab and LB/RB turn the pages there). Small squares at the top right show how many pages there are: those up to the current page are filled, the
