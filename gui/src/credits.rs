@@ -381,12 +381,11 @@ impl Credits {
             y -= p.px(5.0);
             close(p, &mut self.frames, &mut y);
         }
-        // the wordmark and its motto, then « Keep your games alive »
+        // the wordmark, then « Keep your games alive »: no motto between them, the two would say the same (Arthur, 14 Dec 2026)
         let cell = p.px(4.0).max(2);
         y += p.px(20.0);
         self.pieces.push(Piece { y, lines: Vec::new(), style: s(8.0), colour: white, link: None, number: false, wordmark: cell });
-        y += 8 * cell + p.px(8.0);
-        y += text(p, &mut self.pieces, &strings.t("brand_tagline"), y, s(10.0), muted, None, room) + p.px(34.0);
+        y += 8 * cell + p.px(22.0);
         y += text(p, &mut self.pieces, &strings.t("credits_thanks"), y, b(17.0), white, None, room) + p.px(18.0);
         y += text(p, &mut self.pieces, &strings.t("credits_license"), y, s(9.0), muted, None, room) + p.px(8.0);
         y += text(p, &mut self.pieces, &strings.t("credits_game_names"), y, s(9.0), muted, None, room) + p.px(20.0);
@@ -466,7 +465,7 @@ impl Credits {
             p.c.fill(Rect::new(band.x, band.y + y, band.w, step), colour);
             y += step;
         }
-        // the logo in the middle; the wordmark and its motto close the roll (Arthur, 14 Dec 2026)
+        // the logo in the middle; the wordmark closes the roll (Arthur, 14 Dec 2026)
         if let Some(logo) = logo {
             let height = p.px(68.0);
             if self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != height) {
