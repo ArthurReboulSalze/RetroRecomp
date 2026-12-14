@@ -65,6 +65,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'log_split',
                          # The Play view's cover: its width in units of 1x, and whether the player closed it.
                          'card_width', 'card_closed',
+                         # The Play view's multiplayer pane: its height in units of 1x, and whether the player left it open.
+                         'multi_height', 'multi_open',
                          # The Help window's size the player left it at (gui_window.show_help), read when it opens again.
                          'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.

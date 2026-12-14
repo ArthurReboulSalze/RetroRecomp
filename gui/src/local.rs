@@ -71,6 +71,8 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "log_split", Json::Num(split));
     set(&mut answer, "card_width", Json::Num(saved.get("card_width").opt_num().unwrap_or(0.0)));
     set(&mut answer, "card_closed", matches!(saved.get("card_closed"), Json::Bool(true)).into());
+    set(&mut answer, "multi_height", Json::Num(saved.get("multi_height").opt_num().unwrap_or(0.0)));
+    set(&mut answer, "multi_open", matches!(saved.get("multi_open"), Json::Bool(true)).into());
     let mode = saved.get("system_mode").opt_str().unwrap_or("auto");
     let known = mode == "auto" || answer.get("systems").arr().iter().any(|system| system.get("id").str() == mode);
     set(&mut answer, "system_mode", if known { mode } else { "auto" }.into());

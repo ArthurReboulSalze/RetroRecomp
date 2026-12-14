@@ -104,7 +104,7 @@ pub fn keep_open_offered(mp: &Mp) -> bool {
 }
 
 /// The title row's notice: the match in progress, a refused setting, how the last match ended.
-fn banner(mp: &Mp, words: &Words, room: &Room) -> Option<String> {
+pub fn banner(mp: &Mp, words: &Words, room: &Room) -> Option<String> {
     let role = if room.phase != "lobby" { mp.mine().map_or("none", |p| p.role.as_str()) } else { "none" };
     match role {
         "waiting" => return Some(words.t("mp_late_wait_host")),
@@ -124,7 +124,7 @@ fn banner(mp: &Mp, words: &Words, room: &Room) -> Option<String> {
 }
 
 /// « 1 seat open · 2 watching », beside the title during a match.
-fn late_count(mp: &Mp, words: &Words, room: &Room) -> String {
+pub fn late_count(words: &Words, room: &Room) -> String {
     let mut parts = Vec::new();
     if room.phase == "playing" && !room.late.offered {
         if room.players.iter().any(|p| p.role == "waiting") {
@@ -146,7 +146,6 @@ fn late_count(mp: &Mp, words: &Words, room: &Room) -> String {
             parts.push(words.f("mp_late_watchers", &[("n", Arg::N(watchers as f64))]));
         }
     }
-    let _ = mp;
     parts.join(" · ")
 }
 
@@ -165,7 +164,7 @@ pub fn lobby(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     let mut x = area.x + title_w + k.px(12.0);
     let body = k.ui(10.0);
     let small = k.ui(9.0);
-    let late = late_count(mp, words, &room);
+    let late = late_count(words, &room);
     if !late.is_empty() {
         x += k.label(x, area.y + (head_h - k.line(body)) / 2 + k.px(2.0), chip_x - x, &late, body, pal.muted) + k.px(12.0);
     }
@@ -242,6 +241,11 @@ fn upper(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, area: Rect, top: 
     players_top + players_h - top
 }
 
+/// The room's game and its controls in the pane: no card, the game is in the title row; their height.
+pub fn room_game(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
+    game_card(k, mp, words, room, rect, true)
+}
+
 /// Draw (or only measure, with `draw` false: nothing shows) the game card in `rect`; its height.
 fn game_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect, draw: bool) -> i32 {
     let saved = k.p.c.clip;
@@ -251,22 +255,30 @@ fn game_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect, d
     }
     let pal = k.p.pal;
     let c = colours(k.p);
-    let pad = k.px(14.0);
-    if draw {
+    let pad = card_pad(k);
+    if draw && !k.pane {
         k.card(rect, c.card, 16.0);
     }
     let x = rect.x + pad;
     let w = rect.w - 2 * pad;
     let mut y = rect.y + pad;
-    y += k.heading(x, y, w, &words.t("mp_game"), None) + k.px(6.0);
     let host = mp.host();
+    if !(k.pane && host && room.phase != "lobby") {
+        y += k.heading(x, y, w, &words.t(if k.pane && host { "mp_sharing" } else { "mp_game" }), None) + k.px(6.0);
+    }
     let lobby = room.phase == "lobby";
     let game = room.game.clone();
     let machine = game.as_ref().map_or(String::new(), |g| g.machine.clone());
     let body = k.ui(10.0);
     let small = k.ui(9.0);
     let fh = k.field_h();
-    if host {
+    if host && k.pane {
+        if lobby {
+            let chosen = if room.sharing == "per_player" && shared_only(words.systems, &machine) { "everyone" } else { &room.sharing };
+            let gun = game.as_ref().is_some_and(|g| g.gun_mode != "none");
+            y += crate::mp_pane::sharing_list(k, words, x, y, w, chosen, !gun);
+        }
+    } else if host {
         // the console, then one of its games, one above the other: the cell is narrow
         let console = if mp.lobby_console.is_empty() { String::new() } else { words.console(&mp.lobby_console) };
         k.dropdown(Rect::new(x, y, w.min(k.px(240.0)), fh), &console, Hit::LobbyConsole, lobby);
@@ -354,6 +366,11 @@ fn game_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect, d
         k.fields.truncate(hits.1);
     }
     y - rect.y
+}
+
+/// The room inside a card: none in the pane, whose columns have no background.
+fn card_pad(k: &Kit) -> i32 {
+    if k.pane { 0 } else { k.px(14.0) }
 }
 
 fn turns(k: &mut Kit, mp: &Mp, words: &Words, x: i32, y: i32, w: i32) -> i32 {
@@ -455,15 +472,17 @@ fn action_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect,
         }
     }
     // the link line at the card's foot
-    let small = k.ui(9.0);
-    let (link, level) = words.link(&mp.link, mp.room.is_some(), !mp.room_internet);
-    let bars = k.px(14.0);
-    let text_w = w - bars - k.px(6.0);
-    let link_h = k.para_h(&link, text_w, small).max(bars);
     y += k.px(6.0);
+    let link_h = {
+        let (hits, clip) = (k.hits.len(), k.p.c.clip);
+        k.p.c.clip = Rect::new(0, 0, 0, 0);
+        let h = link_line(k, mp, words, x, 0, w);
+        k.p.c.clip = clip;
+        k.hits.truncate(hits);
+        h
+    };
     let link_y = if draw { (rect.bottom() - pad - link_h).max(y) } else { y };
-    k.bars(x, link_y + k.px(2.0), bars, level);
-    k.para(x + bars + k.px(6.0), link_y, text_w, &link, small, pal.muted);
+    link_line(k, mp, words, x, link_y, w);
     y += link_h + pad;
     if !draw {
         k.p.c.clip = saved;
@@ -471,6 +490,17 @@ fn action_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect,
         k.fields.truncate(hits.1);
     }
     y - rect.y
+}
+
+/// The link: its strength in four bars, and what it is; its height.
+pub fn link_line(k: &mut Kit, mp: &Mp, words: &Words, x: i32, y: i32, w: i32) -> i32 {
+    let small = k.ui(9.0);
+    let muted = k.p.pal.muted;
+    let (link, level) = words.link(&mp.link, mp.room.is_some(), !mp.room_internet);
+    let bars = k.px(14.0);
+    let text_w = w - bars - k.px(6.0);
+    k.bars(x, y + k.px(2.0), bars, level);
+    k.para(x + bars + k.px(6.0), y, text_w, &link, small, muted).max(bars)
 }
 
 fn shade(colour: Rgb, factor: f32) -> Rgb {
@@ -595,10 +625,9 @@ pub fn round_button(k: &mut Kit, state: &Round, x: i32, y: i32, w: i32, caption_
 }
 
 /// The players: one rounded row each (a coloured disc, P1, the name, the check, the state), the host's buttons; its height.
-fn players_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
-    let pal = k.p.pal;
+pub fn players_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
     let c = colours(k.p);
-    let pad = k.px(14.0);
+    let pad = card_pad(k);
     let phase = room.phase.as_str();
     let mut players = room.players.clone();
     players.sort_by_key(|p| p.seat);
@@ -610,21 +639,22 @@ fn players_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect
     let w = rect.w - 2 * pad;
     let heights: Vec<i32> = players.iter().map(|p| seat_row(k, mp, words, room, p, &guests, Rect::new(x, 0, w, 0), false)).collect();
     let total: i32 = heights.iter().sum::<i32>() + k.px(4.0) * players.len() as i32;
-    let list_h = total.min(k.px(214.0)).max(k.px(36.0));
+    let list_h = if k.pane { total } else { total.min(k.px(214.0)).max(k.px(36.0)) };     // the pane's column scrolls whole
     let head_line = k.line(k.bold(9.0));
     let h = 2 * pad + head_line + k.px(6.0) + list_h;
-    let card = Rect::new(rect.x, rect.y, rect.w, h);
-    k.card(card, c.card, 16.0);
+    if !k.pane {
+        k.card(Rect::new(rect.x, rect.y, rect.w, h), c.card, 16.0);
+    }
     k.heading(x, rect.y + pad, w, &heading, None);
     let list = Rect::new(x, rect.y + pad + head_line + k.px(6.0), w, list_h);
     let (saved, top) = begin(k, mp, Area::Seats, list);
     let mut y = top;
     for (player, height) in players.iter().zip(&heights) {
-        seat_row(k, mp, words, room, player, &guests, Rect::new(x, y, w - k.px(8.0), *height), true);
+        let row_w = if k.pane { w } else { w - k.px(8.0) };
+        seat_row(k, mp, words, room, player, &guests, Rect::new(x, y, row_w, *height), true);
         y += height + k.px(4.0);
     }
     end(k, mp, Area::Seats, list, saved, top, y);
-    let _ = pal;
     h
 }
 
@@ -689,18 +719,24 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
     let pad_x = k.px(10.0);
     let disc = k.px(30.0);
     let text_x = rect.x + pad_x + disc + k.px(10.0);
-    let text_w = (rect.right() - pad_x - chip_w - buttons_w - k.px(10.0) - text_x).max(k.px(80.0));
+    // a narrow column of the pane has the host's buttons on a line of their own
+    let under = k.pane && buttons_w > 0 && rect.right() - pad_x - chip_w - buttons_w - k.px(10.0) - text_x < k.px(110.0);
+    let text_w = (rect.right() - pad_x - chip_w - if under { 0 } else { buttons_w } - k.px(10.0) - text_x).max(k.px(80.0));
     let dropped = matches!(role, "waiting" | "watching") && room.late.notes.contains(&guest);
     let line = k.line(name_style);
     let check_h = k.para_h(&check, text_w, small);
     let mut h = k.px(6.0) * 2 + line + check_h + if dropped { k.line(small) } else { 0 };
-    h = h.max(disc + k.px(12.0));
+    h = h.max(disc + k.px(if k.pane { 8.0 } else { 12.0 }));
+    let names_h = h;
+    if under {
+        h += k.button_h(Kind::RowSoft) + k.px(6.0);
+    }
     if !draw {
         return h;
     }
     let row = Rect::new(rect.x, rect.y, rect.w, h);
     k.card(row, c.card2, 14.0);
-    let (cx, cy) = (rect.x + pad_x + disc / 2, rect.y + h / 2);
+    let (cx, cy) = (rect.x + pad_x + disc / 2, rect.y + names_h / 2);
     k.p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0, SEAT_COLOURS[(seat.max(0) as usize) % SEAT_COLOURS.len()]);
     let initial: String = player.name.chars().next().map_or("?".into(), |ch| ch.to_uppercase().collect());
     let letter = k.bold(11.0);
@@ -708,7 +744,7 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
     let ll = k.line(letter);
     k.p.text.draw(k.p.c, &initial, cx - lw / 2, cy - ll / 2, letter, 0x191919);
     let mut ty = rect.y + k.px(6.0);
-    let sw = k.label(text_x, ty + (line - k.line(bold)) / 2, text_w / 3, &seat_text, bold, pal.muted);
+    let sw = k.label(text_x, ty + line - k.line(bold), text_w / 3, &seat_text, bold, pal.muted);
     let nx = text_x + if sw > 0 { sw + k.px(6.0) } else { 0 };
     k.label(nx, ty, text_x + text_w - nx, &name, name_style, pal.text);
     ty += line;
@@ -728,8 +764,8 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
     let dot_size = k.px(12.0);
     k.dot(chip_x + dot_size / 2, cy, dot_size, dot);
     k.label(chip_x + dot_size + k.px(5.0), cy - k.line(bold) / 2, chip_w, &state, bold, if kind == "waiting" { pal.muted } else { pal.text });
-    let mut bx = chip_x - k.px(10.0);
     let bh = k.button_h(Kind::RowSoft);
+    let (mut bx, cy) = if under { (rect.right() - pad_x, rect.y + names_h + bh / 2) } else { (chip_x - k.px(10.0), cy) };
     for (label, kind, hit) in buttons.iter().rev() {
         let bw = k.button_w(label, *kind, false);
         bx -= bw;
@@ -743,7 +779,7 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
             bx -= size;
             let rect = Rect::new(bx, cy - size / 2, size, size);
             let hover = enabled && k.hovered(hit);
-            k.p.c.round_rect(rect, k.px(9.0), if hover { pal.hover } else { c.card });
+            k.p.c.round_rect(rect, k.px(if k.pane { 5.0 } else { 9.0 }), if hover { pal.hover } else { c.card });
             k.picture(glyph, k.px(12.0), if enabled { pal.text } else { pal.disabled }, rect.centre());
             if enabled {
                 k.hit(rect, hit);
@@ -755,11 +791,13 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
 }
 
 /// The chat: its lines in a dark box (names in gold, the room's notes muted), the entry and Send.
-fn chat(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) {
+pub fn chat(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) {
     let pal = k.p.pal;
     let c = colours(k.p);
-    k.card(rect, c.card, 16.0);
-    let pad = k.px(14.0);
+    let pad = card_pad(k);
+    if !k.pane {
+        k.card(rect, c.card, 16.0);
+    }
     let x = rect.x + pad;
     let w = rect.w - 2 * pad;
     let mut y = rect.y + pad;
@@ -771,7 +809,7 @@ fn chat(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) {
     k.field(Rect::new(x, say_y, w - send_w - k.px(8.0), fh), Field::Chat, &mp.chat_entry, "", false, false, true);
     k.button(Rect::new(x + w - send_w, say_y, send_w, fh), &send, Kind::Soft, Hit::Send, true, None);
     let boxed = Rect::new(x, y, w, (say_y - k.px(8.0) - y).max(k.px(30.0)));
-    k.card(boxed, c.deep, 12.0);
+    k.card(boxed, c.deep, if k.pane { 6.0 } else { 12.0 });
     let inner = boxed.inset(k.px(10.0), k.px(8.0));
     let wants_end = mp.scroll.get(&Area::Chat).copied() == Some(i32::MAX);
     if wants_end {
@@ -861,10 +899,10 @@ pub fn public_where(words: &Words, room: &Room) -> String {
     })
 }
 
-fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
+pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
     let pal = k.p.pal;
     let c = colours(k.p);
-    let pad = k.px(14.0);
+    let pad = card_pad(k);
     let x = rect.x + pad;
     let w = rect.w - 2 * pad;
     let small = k.ui(9.0);
@@ -873,16 +911,17 @@ fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect)
         let mut y = top + pad;
         if mp.host() {
             let internet = mp.room_internet;
-            y += k.heading(x, y, w, &words.t(if internet { "mp_key" } else { "mp_invitation" }), Some(Glyph::Shield)) + k.px(8.0);
-            let mono = Style { bold: true, ..Style::mono(k.p.s.pt(10.0)) };
-            let text_h = k.para_h(&room.invitation, w - k.px(20.0), mono);
-            let boxed = Rect::new(x, y, w, text_h + k.px(16.0));
-            k.card(boxed, c.deep, 12.0);
-            k.para(x + k.px(10.0), y + k.px(8.0), w - k.px(20.0), &room.invitation, mono, pal.gold_hover);
+            y += k.heading(x, y, w, &words.t(if internet { "mp_key" } else { "mp_invitation" }), (!k.pane).then_some(Glyph::Shield)) + k.px(if k.pane { 5.0 } else { 8.0 });
+            let mono = Style { bold: !k.pane, ..Style::mono(k.p.s.pt(if k.pane { 8.5 } else { 10.0 })) };
+            let (side, over) = if k.pane { (k.px(7.0), k.px(5.0)) } else { (k.px(10.0), k.px(8.0)) };
+            let text_h = k.para_h(&room.invitation, w - 2 * side, mono);
+            let boxed = Rect::new(x, y, w, text_h + 2 * over);
+            k.card(boxed, c.deep, if k.pane { 6.0 } else { 12.0 });
+            k.para(x + side, y + over, w - 2 * side, &room.invitation, mono, pal.gold_hover);
             y += boxed.h + k.px(6.0);
             let copy = words.t("mp_copy");
-            let copy_w = k.button_w(&copy, Kind::Gold, true);
-            k.button(Rect::new(x, y, copy_w, k.button_h(Kind::Gold)), &copy, Kind::Gold, Hit::Copy, true, Some(Glyph::Copy));
+            let copy_w = k.button_w(&copy, Kind::Gold, !k.pane);
+            k.button(Rect::new(x, y, copy_w, k.button_h(Kind::Gold)), &copy, Kind::Gold, Hit::Copy, true, (!k.pane).then_some(Glyph::Copy));
             let label = words.t("mp_by_address");
             let line = k.line(small);
             let link_w = k.width(&label, small) + k.px(15.0);
@@ -938,14 +977,16 @@ fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect)
     k.hits.truncate(hits);
     k.fields.truncate(fields);
     k.p.c.clip = saved;
-    k.card(Rect::new(rect.x, rect.y, rect.w, h), c.card, 16.0);
+    if !k.pane {
+        k.card(Rect::new(rect.x, rect.y, rect.w, h), c.card, 16.0);
+    }
     draw_into(k, mp, rect.y);
     h
 }
 
-fn publish_card(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) -> i32 {
+pub fn publish_card(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) -> i32 {
     let c = colours(k.p);
-    let pad = k.px(14.0);
+    let pad = card_pad(k);
     let x = rect.x + pad;
     let w = rect.w - 2 * pad;
     let draw_into = |k: &mut Kit, mp: &mut Mp, top: i32| -> i32 {
@@ -1004,7 +1045,9 @@ fn publish_card(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) -> i32 {
     k.hits.truncate(hits);
     k.fields.truncate(fields);
     k.p.c.clip = saved;
-    k.card(Rect::new(rect.x, rect.y, rect.w, h), c.card, 16.0);
+    if !k.pane {
+        k.card(Rect::new(rect.x, rect.y, rect.w, h), c.card, 16.0);
+    }
     draw_into(k, mp, rect.y);
     h
 }

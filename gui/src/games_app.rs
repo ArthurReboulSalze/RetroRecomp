@@ -112,6 +112,10 @@ impl App {
         self.refilter_games();
         self.wall_list_changed(false);
         self.memory_retitle();
+        if self.ui.mp.open && self.ui.mp.loaded {
+            // the pane stays open while games are converted or scanned: those it can host are read again
+            self.games_request("mp_reload", Json::Obj(Vec::new()), GPending::Plain);
+        }
     }
 
     pub(crate) fn refilter_games(&mut self) {
@@ -1070,6 +1074,10 @@ impl App {
                 self.card_follow();
             }
             Target::Card(btn) if !right => self.card_button(btn),
+            Target::MultiHandle if !right => {
+                self.drag = Some(crate::app::Drag::Multi { grab: y - l.multi_handle.y, moved: false });
+                self.ui.drag_multi = true;
+            }
             Target::CardHandle if !right => {
                 self.drag = Some(crate::app::Drag::Card { grab: x - l.card_handle.right(), moved: false });
                 self.ui.drag_card = true;

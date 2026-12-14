@@ -397,6 +397,10 @@ pub struct GamesLayout {
     pub rows_shown: usize,
     /// Between the list and the cover; the cover closed, the tab that brings it back.
     pub card_handle: Rect,
+    /// The multiplayer pane under the list (empty: folded), its handle, and the highest it gets.
+    pub multi: Rect,
+    pub multi_handle: Rect,
+    pub multi_most: i32,
     /// The right edge the cover's width is counted from, and the widest it gets.
     pub card_edge: i32,
     pub card_most: i32,
@@ -413,6 +417,7 @@ pub struct GamesLayout {
     pub detail: Vec<String>,
     pub detail_y: i32,
     pub log_y: i32,
+    pub log_shown: bool,
 }
 
 /// The cover's pane: its usual and its least width, what the list keeps, and the width under which the handle let go closes it.
@@ -521,7 +526,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let mut y = l.status.y;
     let mono = Style::mono(s.pt(8.0));
     let mono_line = text.line_height(mono);
-    if !games.log.is_empty() {
+    // with the pane open in a low window, the list and the pane take the room of the converter's last lines
+    l.log_shown = !games.log.is_empty() && !(ui.multi.open && area.h < s.px(440.0));
+    if l.log_shown {
         y -= s.px(4.0) + games.log.len() as i32 * mono_line;
         l.log_y = y;
     }
@@ -542,6 +549,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.table = Rect::new(area.x, top, area.w - card_w - gap - if games.card_closed { s.px(4.0) } else { 0 }, height);
     l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
     l.card = Rect::new(l.card_handle.right(), top, card_w, height);
+    let (list_h, handle, pane, most) = crate::mp_pane::place(ui.multi, s, l.table);
+    l.table.h = list_h;
+    (l.multi_handle, l.multi, l.multi_most) = (handle, pane, most);
     let bar = s.px(12.0);
     let inner = l.table.inset(1, 1);
     l.heading = Rect::new(inner.x, inner.y, inner.w - bar, s.px(26.0));
@@ -630,6 +640,12 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
         let index = ui.games.first + ((y - l.body.y) / l.row.max(1)) as usize;
         return Some(if index < ui.games.shown.len() { Target::GRow(index) } else { Target::GEmpty });
     }
+    if l.multi_handle.contains(x, y) {
+        return Some(Target::MultiHandle);
+    }
+    if l.multi.contains(x, y) {
+        return Some(Target::Multi);
+    }
     if l.card_handle.contains(x, y) {
         return Some(Target::CardHandle);
     }
@@ -668,6 +684,10 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         p.text_right(l.summary.right(), l.summary.y + (l.summary.h - line) / 2, l.summary.w, &summary, small, pal.muted);
     }
     paint_list(ui, l, p);
+    crate::mp_pane::paint_handle(ui, l.multi_handle, p);
+    if !l.multi.is_empty() {
+        crate::mp_pane::paint(ui, l.multi, p);
+    }
     paint_card(ui, l, p);
     // the foot
     let line = p.text.line_height(field);
@@ -676,7 +696,7 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         p.text.draw(p.c, text, l.status.x, y, field, pal.muted);
         y += line;
     }
-    if !ui.games.log.is_empty() {
+    if l.log_shown {
         let mono = Style::mono(p.s.pt(8.0));
         let mono_line = p.text.line_height(mono);
         let mut y = l.log_y;

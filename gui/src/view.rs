@@ -192,6 +192,9 @@ pub enum Target {
     CardInfo,
     /// The handle between the list and the cover, or the tab that brings the cover back.
     CardHandle,
+    /// The multiplayer pane, whose own buttons are mp.rs's, and the handle over it.
+    Multi,
+    MultiHandle,
     /// The wordmark and its motto: the site's home page.
     Wordmark,
     // the header's account corner: the portrait, the name, the lines under it
@@ -695,8 +698,10 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         memory.paint(p, ui, size);
         ui.memory = Some(memory);
     }
-    if ui.mp.open {
+    if ui.mp.popup && ui.mp.open {
         crate::mp_draw::paint(ui, p, size);
+    } else if ui.mp.modal() {
+        crate::mp_draw::paint_dialogs(ui, p, size);
     }
     // Help, the credits and the other panels, the last opened on top
     if let Some(stage) = crate::app::App::paint_panels(ui, p, size) {

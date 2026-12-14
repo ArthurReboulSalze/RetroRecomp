@@ -81,6 +81,12 @@ class MultiplayerServices:
         self.mp_online_close()
         return {}
 
+    def op_mp_reload(self):
+        """The collection changed under the Play view's pane (a conversion, a scan): the games to host are read again (`mp_games`)."""
+        if self.mp_window:
+            self.mp_load_games()
+        return {}
+
     def mp_load_games(self):
         from .netplay.lobby_check import LocalLibrary
 

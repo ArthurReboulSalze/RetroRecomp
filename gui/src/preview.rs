@@ -139,6 +139,11 @@ fn preview() {
              ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
+             ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
+             ("pane-join", 1120, 940, 1.0, false), ("pane-nearby", 1120, 940, 1.0, false), ("pane-online", 1120, 940, 1.0, false),
+             ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 1120, 940, 1.0, false),
+             ("pane-entry-least", 1060, 530, 1.0, false), ("pane-lobby-least", 1060, 530, 1.0, false), ("pane-lobby-hidpi", 2240, 1880, 2.0, false),
+             ("pane-folded", 1120, 940, 1.0, false), ("pane-closed", 1120, 940, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
@@ -232,8 +237,13 @@ fn preview() {
         extras(&mut ui, &root, name);
         ui.mp = Default::default();
         ui.visible = matches!(name, "signed" | "signed-wide");
+        ui.multi = Default::default();
         if name.starts_with("mp-") {
             multiplayer(&mut ui, name);
+            ui.mp.popup = true;
+        }
+        if let Some(scene) = name.strip_prefix("pane-") {
+            pane(&mut ui, scene);
         }
         if name == "signed-bare" {
             ui.player.frame = None;
@@ -245,9 +255,9 @@ fn preview() {
             front_end(&mut ui, &root, name);
         }
         ui.options_open = name.starts_with("options");
-        ui.games.open = name.starts_with("games") || name == "signed-play";
-        ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
-        ui.games.card_closed = name.starts_with("games-closed");
+        ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
+        ui.games.card_width = if name == "games-narrow" { 190.0 } else if name == "pane-lobby-narrow" { 520.0 } else { 0.0 };
+        ui.games.card_closed = name.starts_with("games-closed") || name == "pane-closed";
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
                 {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
@@ -568,6 +578,55 @@ fn board(ui: &Ui, root: &std::path::Path, names: &[&str]) -> crate::board::Board
 }
 
 /// The Multiplayer window as each shot shows it: its pages, a host's and a guest's room, the details, the call dialog.
+/// The Play view's pane at one of its pages: the game hosted is the list's (its keys are the list's).
+fn pane(ui: &mut Ui, scene: &str) {
+    let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi");
+    multiplayer(ui, match page {
+        "entry" | "other" => "mp-entry", "warn" => "mp-warn", "host" => "mp-host", "join" => "mp-join", "nearby" => "mp-nearby", "online" => "mp-online",
+        "lobby-guest" => "mp-lobby-guest", _ => "mp-lobby",
+    });
+    ui.multi.open = scene != "folded";
+    if page == "lobby-four" {
+        // the two taller pages give the pane the height a player would
+        ui.multi.height = 420.0;
+    }
+    let mp = &mut ui.mp;
+    mp.name = "Arthur".into();
+    mp.call_dialog = None;
+    for (game, key) in mp.games.iter_mut().zip(["/export/0", "/export/5"]) {
+        game.key = key.into();
+    }
+    mp.host_game = Some("/export/0".into());
+    mp.lobby_key = Some("/export/5".into());
+    if page == "other" {
+        ui.games.card.key = Some("/export/4".into());
+        ui.games.selected = ["/export/4".to_string()].into();
+        mp.host_game = None;
+    } else {
+        ui.games.card.key = Some("/export/0".into());
+        ui.games.selected = ["/export/0".to_string()].into();
+    }
+    if let Some(room) = mp.room.as_mut() {
+        if page == "lobby-four" {
+            room.seats_max = 4;
+            room.back = None;
+        } else {
+            room.players.truncate(2);
+            room.internet = false;
+            room.public = None;
+            room.players[1].ready = true;
+            mp.room_internet = false;
+        }
+        if page == "lobby" || page == "lobby-least" {
+            room.back = None;
+            mp.lobby_key = Some("/export/0".into());
+            if let Some(game) = &mut room.game {
+                (game.title, game.machine) = ("Alex Kidd in Miracle World".into(), "sms".into());
+            }
+        }
+    }
+}
+
 fn multiplayer(ui: &mut Ui, name: &str) {
     use crate::mp::{Address, MpGame, Page, Tone};
     ui.visible = true;
@@ -709,4 +768,190 @@ fn extras(ui: &mut Ui, root: &std::path::Path, name: &str) {
         _ => return,
     };
     ui.extras.panels.push(panel);
+}
+
+/// The multiplayer of a window of this size, drawn once alone for what it leaves to point at.
+fn drawn(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> view::Layout {
+    let layout = view::layout(ui, text, Scale(scale), size);
+    let mut pixels = vec![0u32; (size.0 * size.1) as usize];
+    let (mut canvas, pal) = (Canvas::new(&mut pixels, size.0, size.1), ui.pal);
+    let mut p = Paint { c: &mut canvas, text, icons, pal, s: Scale(scale) };
+    match layout.games.as_ref().map(|games| games.multi).filter(|pane| !ui.mp.popup && !pane.is_empty()) {
+        Some(pane) => crate::mp_pane::paint(ui, pane, &mut p),
+        None if ui.mp.popup => crate::mp_draw::paint(ui, &mut p, size),
+        None => {}
+    }
+    layout
+}
+
+/// Everything that can be pointed at on a page, its scrolling areas scrolled through.
+fn reached(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> std::collections::HashSet<String> {
+    let mut found = std::collections::HashSet::new();
+    ui.mp.move_to(ui.mp.popup);
+    let layout = drawn(ui, text, icons, size, scale);
+    let pane = layout.games.as_ref().map_or(crate::gfx::Rect::default(), |games| games.multi);
+    for step in 1.. {
+        for (rect, hit) in &ui.mp.hits {
+            assert!(!rect.is_empty(), "{hit:?} has no room at {size:?}: {rect:?}");
+            if !ui.mp.popup {
+                assert_eq!(rect.intersect(pane), *rect, "{hit:?} ends in the pane");
+            }
+            found.insert(format!("{hit:?}"));
+        }
+        // half a room further in each area, until all are at their end
+        let areas: Vec<(crate::mp::Area, i32, i32)> = ui.mp.extent.iter().map(|(area, (room, content))| (*area, room.h.max(8), *content)).collect();
+        if areas.iter().all(|(_, room, content)| (step - 1) * room / 2 >= content - room) {
+            break;
+        }
+        for (area, room, content) in areas {
+            ui.mp.scroll.insert(area, (step * room / 2).min((content - room).max(0)));
+        }
+        drawn(ui, text, icons, size, scale);
+    }
+    found
+}
+
+fn window_ui(language: &str) -> Ui {
+    let mut ui = Ui::new();
+    ui.strings = Strings::of_repository(language);
+    ui.language = language.into();
+    ui.ready = true;
+    for (id, label) in [("sms", "Master System"), ("nes", "NES")] {
+        ui.system_order.push(id.into());
+        ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
+                                              fallback_display: String::new(), session: true, memory: None, handheld: (false, false) });
+    }
+    games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
+    ui.games.open = true;
+    ui
+}
+
+/// The states a page may be in, beyond the previews': each adds what only it shows.
+const STATES: [&str; 14] = ["entry", "other", "warn", "host", "host-internet", "join", "join-key", "nearby", "online", "lobby", "lobby-four", "lobby-guest",
+                            "lobby-match", "lobby-guest-match"];
+
+fn state(ui: &mut Ui, name: &str) {
+    let page = match name { "host-internet" => "host", "join-key" => "join", "lobby-match" => "lobby-four", "lobby-guest-match" => "lobby-guest", other => other };
+    pane(ui, page);
+    let mp = &mut ui.mp;
+    match name {
+        "host-internet" => (mp.internet, mp.confirmed, mp.public_open) = (true, true, true),
+        "join-key" => mp.join_by_key = true,
+        "lobby-four" => {
+            mp.forced = Some(("/export/5".into(), Json::Str("ntsc".into())));
+            if let Some(room) = &mut mp.room {
+                room.listed = vec![3];
+                room.firewall = Some("blocked".into());
+                if let Some(game) = &mut room.game {
+                    (game.gun_mode, game.gun_choices) = ("turns".into(), vec!["turns".into(), "gun_and_pad".into(), "two_guns".into()]);
+                }
+            }
+        }
+        "lobby-match" => {
+            mp.turn = Some(crate::mp::Turn { sharing: "turns".into(), holder: Some(0), names: vec!["Arthur".into(), "Lucas".into()] });
+            if let Some(room) = &mut mp.room {
+                room.phase = "playing".into();
+                room.late.free = 1;
+                (room.players[1].role, room.players[1].check) = ("waiting".into(), "same".into());
+                room.listed = vec![3];
+            }
+        }
+        "lobby-guest" | "lobby-guest-match" => {
+            if let Some(room) = &mut mp.room {
+                room.own_entry = true;
+                let mine = room.players.iter_mut().find(|p| p.guest == 3).unwrap();
+                if name == "lobby-guest-match" {
+                    mine.role = "waiting".into();
+                    room.phase = "playing".into();
+                }
+            }
+        }
+        _ => {}
+    }
+    ui.target = "windows".into();
+}
+
+/// Arthur's condition for the pane (14 December 2026): every function of the pop-up stays reachable.
+#[test]
+fn the_pane_reaches_everything_the_window_over_the_front_end_does() {
+    let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+    let mut icons = Icons::default();
+    for name in STATES {
+        let mut ui = window_ui("fr");
+        state(&mut ui, name);
+        if name == "other" {
+            ui.games.card.key = Some("/export/0".into());
+            ui.games.selected = ["/export/0".to_string()].into();
+            ui.mp.host_game = Some("/export/0".into());
+        }
+        ui.mp.popup = true;
+        let window = reached(&mut ui, &mut text, &mut icons, (1120, 940), 1.0);
+        ui.mp.popup = false;
+        // the game is chosen in the list, the controls in one list, and the title row has its own way out
+        let replaced = |hit: &str| match hit {
+            "Chip" | "Close" => Some("Fold"),
+            "HostConsole" | "HostGame" | "LobbyConsole" | "LobbyGame" | "Choice(0)" => Some(""),
+            hit if hit.starts_with("LobbySharing(") => Some("LobbySharingList"),
+            hit if hit.starts_with("Bar(") || hit.starts_with("Scroll(") => Some(""),
+            _ => None,
+        };
+        for (size, scale) in [((1120, 940), 1.0), ((1060, 530), 1.0), ((1325, 663), 1.25), ((1590, 795), 1.5), ((2120, 1060), 2.0)] {
+            for card in [0.0, 560.0] {
+                ui.games.card_width = card;
+                let shown = reached(&mut ui, &mut text, &mut icons, size, scale);
+                for hit in &window {
+                    let wanted = replaced(hit).unwrap_or(hit);
+                    assert!(wanted.is_empty() || shown.contains(wanted), "{name} at {size:?} x{scale}, the cover {card} wide: no {wanted} ({shown:?})");
+                }
+            }
+        }
+    }
+}
+
+/// In every language, at the narrowest, the pane's words keep inside it and its main buttons show without scrolling.
+#[test]
+fn the_panes_main_button_shows_at_once_in_every_language_at_the_least_window() {
+    use crate::mp::Hit;
+    let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+    let mut icons = Icons::default();
+    for language in ["en", "fr", "it", "es", "de", "ja", "ru", "zh"] {
+        for (name, main) in [("entry", Hit::OpenRoom), ("host", Hit::OpenRoom), ("join", Hit::Join), ("nearby", Hit::NearSearch), ("online", Hit::OnlineMine), ("lobby", Hit::Round), ("lobby", Hit::Send)] {
+            let mut ui = window_ui(language);
+            state(&mut ui, name);
+            let layout = drawn(&mut ui, &mut text, &mut icons, (1060, 530), 1.0);
+            let button = ui.mp.hits.iter().find(|(_, hit)| *hit == main).map(|(rect, _)| *rect);
+            let pane = layout.games.unwrap().multi;
+            assert!(button.is_some_and(|rect| rect.h >= 20 && rect.intersect(pane) == rect), "{language} {name}: {main:?} is {button:?} in {pane:?}");
+            assert!(ui.mp.hits.iter().any(|(_, hit)| *hit == Hit::Fold), "{language} {name}: the cross");
+        }
+    }
+}
+
+/// The pane folded, a room stays what it was; its tile says it is there, and the list goes back to its height.
+#[test]
+fn a_room_goes_on_while_the_pane_is_folded() {
+    let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+    let mut icons = Icons::default();
+    let mut ui = window_ui("fr");
+    state(&mut ui, "lobby");
+    let open = drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0).games.unwrap();
+    assert!(ui.mp_shown() && !ui.mp.modal() && crate::band::present(&ui, Btn::Multiplayer) && crate::band::present(&ui, Btn::Library));
+    let (present, _) = crate::band::colours(&ui, Btn::Multiplayer, 0.0, &ui.pal.clone());
+    assert!(present.is_some() && present != crate::band::colours(&ui, Btn::Library, 0.0, &ui.pal.clone()).0, "muted beside the Play tile's gold");
+    ui.multi.open = false;
+    let folded = drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0).games.unwrap();
+    assert!(folded.multi.is_empty() && folded.table.h > open.table.h + 200 && !folded.multi_handle.is_empty());
+    assert!(ui.mp.open && ui.mp.role.is_some() && !ui.mp_shown() && !crate::band::present(&ui, Btn::Multiplayer));
+    // another row selected changes nothing of the room: it only offers the switch
+    ui.multi.open = true;
+    let game = ui.mp.room.as_ref().unwrap().game.clone().unwrap().title;
+    ui.games.card.key = Some("/export/5".into());
+    ui.games.selected = ["/export/5".to_string()].into();
+    drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0);
+    assert_eq!(ui.mp.room.as_ref().unwrap().game.clone().unwrap().title, game);
+    assert!(ui.mp.hits.iter().any(|(_, hit)| *hit == crate::mp::Hit::LobbySwitch));
+    ui.games.card.key = Some("/export/4".into());
+    ui.games.selected = ["/export/4".to_string()].into();
+    drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0);
+    assert!(!ui.mp.hits.iter().any(|(_, hit)| *hit == crate::mp::Hit::LobbySwitch), "a game the multiplayer does not play offers nothing");
 }

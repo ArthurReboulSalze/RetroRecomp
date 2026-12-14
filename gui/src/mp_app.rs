@@ -1,4 +1,4 @@
-//! What the Multiplayer window does (multiplayer_view.py, multiplayer_setup.py, multiplayer_lobby.py, multiplayer_nearby.py,
+//! What the Multiplayer window and the Play view's pane do (multiplayer_view.py, multiplayer_setup.py, multiplayer_lobby.py, multiplayer_nearby.py,
 //! multiplayer_online.py): its clicks, keys and lists, its questions, the converter's answers and the room's events
 //! (ui_bridge_multiplayer.py, ui_bridge_nearby.py), « Visible » and its badge, and the Host entries of Compiled Games and the
 //! front-end. The room, the network and the online list are the converter's; what the window shows and says is decided here.
@@ -30,6 +30,9 @@ pub enum List {
     OnlineConsole,
     CallConsole,
     CallGame,
+    /// The controls as a list: the pane's first page and its room.
+    HostSharing,
+    LobbySharing,
 }
 
 #[derive(Clone, Debug)]
@@ -77,15 +80,17 @@ impl App {
 
     // --- opening and closing ------------------------------------------------------------------------------------------------
 
-    /// The window opens (or comes forward): `pick`, a game chosen in Compiled Games or the front-end; `nearby`, the badge.
+    /// Multiplayer opens, or comes forward, where the player is (mp_pane_app.rs, mp_front): `pick`, a game chosen in the list or the
+    /// front-end; `nearby`, the badge.
     pub(crate) fn mp_open(&mut self, pick: Option<String>, nearby: bool) {
         self.ui.tooltip = None;
-        let mp = &mut self.ui.mp;
-        if mp.open {
-            if mp.role.is_none() {
+        self.mp_front();
+        let popup = self.ui.mp.popup;
+        if self.ui.mp.open {
+            if self.ui.mp.role.is_none() {
                 if let Some(key) = pick {
                     self.mp_choose_game(&key);
-                    self.mp_show(Page::Host);
+                    self.mp_show(if popup { Page::Host } else { Page::Entry });
                 } else if nearby {
                     self.ui.mp.internet = false;
                     self.mp_show(Page::Nearby);
@@ -94,10 +99,17 @@ impl App {
             }
             return;
         }
-        let friends = std::mem::take(&mut mp.friends);
-        *mp = Mp { open: true, friends, sharing: "per_player".into(), keep_open: true, first_pick: pick.clone(), ..Mp::default() };
+        // the pane's first page hosts the game selected in the list
+        let page = if pick.is_some() && popup { Page::Host } else if nearby { Page::Nearby } else { Page::Entry };
+        self.mp_start(pick, page);
+    }
+
+    /// The converter's side opens on `page`.
+    pub(crate) fn mp_start(&mut self, pick: Option<String>, page: Page) {
+        let mp = &mut self.ui.mp;
+        let (friends, name, popup) = (std::mem::take(&mut mp.friends), std::mem::take(&mut mp.name), mp.popup);
+        *mp = Mp { open: true, popup, page, friends, name, sharing: "per_player".into(), keep_open: true, first_pick: pick, ..Mp::default() };
         mp.publish.watch = true;
-        mp.page = if pick.is_some() { Page::Host } else if nearby { Page::Nearby } else { Page::Entry };
         self.mp_request("mp_open", Json::Obj(Vec::new()), MPending::Open);
     }
 
@@ -123,16 +135,14 @@ impl App {
         }
     }
 
-    fn mp_close(&mut self) {
-        if self.ui.mp.page == Page::Online {
-            self.mp_send("online_shown", obj([("shown", false.into())]));
-        }
+    pub(crate) fn mp_close(&mut self) {
         if self.ui.mp.call_number != 0 {
             self.mp_send("nearby_cancel", Json::Obj(Vec::new()));
         }
         self.mp_send("mp_close", Json::Obj(Vec::new()));
-        let friends = std::mem::take(&mut self.ui.mp.friends);
-        self.ui.mp = Mp { friends, ..Mp::default() };
+        let mp = &mut self.ui.mp;
+        let (friends, name) = (std::mem::take(&mut mp.friends), std::mem::take(&mut mp.name));
+        self.ui.mp = Mp { friends, name, ..Mp::default() };
     }
 
     /// The converter closes with a room open: asked first, the question names the converter. True: asked.
@@ -157,10 +167,6 @@ impl App {
         if mp.page == page {
             return;
         }
-        if mp.page == Page::Online {
-            self.mp_send("online_shown", obj([("shown", false.into())]));
-        }
-        let mp = &mut self.ui.mp;
         if page == Page::Entry {
             mp.publish.wanted = false;      // « Create » is for the room opened from it, not for a later one
         }
@@ -169,9 +175,7 @@ impl App {
         mp.hover = None;
         mp.scroll.remove(&Area::Page);
         mp.scroll.remove(&Area::List);
-        if page == Page::Online {
-            self.mp_send("online_shown", obj([("shown", true.into())]));
-        }
+        mp.extent.clear();                  // the page left scrolled areas of its own
     }
 
     /// The Multiplayer button's « Visible » beside it.
@@ -202,9 +206,9 @@ impl App {
         mp.loaded = true;
         let chosen = mp.first_pick.clone().filter(|key| mp.game(key).is_some())
             .or_else(|| mp.consoles.first().and_then(|system| mp.games_of(system).next()).map(|game| game.key.clone()));
-        match chosen {
+        match chosen.filter(|_| self.ui.mp.popup) {
             Some(key) => self.mp_choose_game(&key),
-            None => self.ui.mp.host_console.clear(),
+            None => self.ui.mp.host_console.clear(),        // the pane's follows the list's selection (multi_tick)
         }
         self.mp_addresses(event.get("addresses"));
     }
@@ -253,12 +257,13 @@ impl App {
             self.ui.mp.host_status = (self.ui.tr("mp_bad_port"), Tone::Error);
             return false;
         }
+        let words = Words { strings: &self.ui.strings, systems: &self.ui.systems };
         let Some(game) = mp.host_choice() else { return false };
         let internet = mp.internet && mp.internet_ok();
         let public = if mp.public_open { mp.typed_public.trim().to_string() } else { String::new() };
         let fields = obj([
             ("key", game.key.clone().into()), ("address", mp.addresses[mp.address].address.clone().into()), ("port", port.into()),
-            ("name", mp.player_name(&self.ui.strings, true).into()), ("sharing", mp.sharing.clone().into()), ("internet", internet.into()),
+            ("name", mp.player_name(&self.ui.strings, true).into()), ("sharing", crate::mp_pane::opening_sharing(mp, &words).into()), ("internet", internet.into()),
             ("public", public.into()),
         ]);
         let key = game.key.clone();
@@ -452,7 +457,7 @@ impl App {
     }
 
     /// The host picks a game in the lobby's list.
-    fn mp_pick(&mut self, key: String) {
+    pub(crate) fn mp_pick(&mut self, key: String) {
         self.ui.mp.lobby_key = Some(key.clone());
         self.mp_request("mp_pick", obj([("key", key.clone().into())]), MPending::Pick(key));
     }
@@ -557,10 +562,11 @@ impl App {
 
     /// An accepted call (or a HOST call this PC said yes to): join its room as a pasted invitation would.
     fn mp_join_invitation(&mut self, text: String) {
-        let mp = &mut self.ui.mp;
-        if mp.role.is_some() {
+        if self.ui.mp.role.is_some() {
             return;
         }
+        self.mp_front();
+        let mp = &mut self.ui.mp;
         mp.internet = false;
         mp.join_by_key = true;
         mp.invite = text;
@@ -607,6 +613,7 @@ impl App {
         if let Some(key) = answer.get("open").opt_str() {
             // a PC asks to join the game chosen here: the room opens by itself, handed over once open
             let (key, address, name) = (key.to_string(), answer.get("address").str().to_string(), answer.get("name").str().to_string());
+            self.mp_front();
             self.ui.mp.internet = false;
             self.mp_choose_game(&key);
             self.mp_choose_address(&address);
@@ -626,6 +633,7 @@ impl App {
         }
         let key = event.get("key").str().to_string();
         let address = event.get("address").str().to_string();
+        self.mp_front();
         self.ui.mp.internet = false;
         self.mp_choose_game(&key);
         self.mp_choose_address(&address);
@@ -656,7 +664,8 @@ impl App {
     pub(crate) fn mp_answer(&mut self, pending: MPending, answer: &Json, error: Option<String>) {
         if let Some(error) = error {
             match pending {
-                MPending::Host | MPending::Join => self.mp_failed(&error, "", false, if matches!(pending, MPending::Host) { "host" } else { "guest" }),
+                // the services name a sentence of the window (a bad invitation, an address off the network), or say what failed
+                MPending::Host | MPending::Join => self.mp_failed(&self.ui.tr(&error), "", false, if matches!(pending, MPending::Host) { "host" } else { "guest" }),
                 MPending::Visible => {
                     self.ui.visible = false;
                 }
@@ -857,8 +866,9 @@ impl App {
             }
             "online_accepted" => {
                 // an accepted ask: the room is joined as a pasted key would be
-                let mp = &mut self.ui.mp;
-                if mp.role.is_none() {
+                if self.ui.mp.role.is_none() {
+                    self.mp_front();
+                    let mp = &mut self.ui.mp;
                     mp.internet = true;
                     mp.confirmed = true;
                     mp.join_by_key = true;
@@ -930,6 +940,15 @@ impl App {
             }
             List::Address => (mp.addresses.iter().map(|a| words.address(a)).collect(), mp.addresses.iter().map(|a| a.address.clone()).collect(),
                               mp.addresses.get(mp.address).map(|a| a.address.clone())),
+            List::HostSharing | List::LobbySharing => {
+                let machine = if list == List::HostSharing { mp.host_choice().map(|game| game.system.clone()) }
+                              else { mp.room.as_ref().and_then(|room| room.game.as_ref()).map(|game| game.machine.clone()) };
+                let shared = machine.is_some_and(|machine| shared_only(&self.ui.systems, &machine));
+                let keys: Vec<String> = SHARINGS.iter().filter(|mode| !(shared && **mode == "per_player")).map(|mode| mode.to_string()).collect();
+                let current = if list == List::HostSharing { crate::mp_pane::opening_sharing(mp, &words) }
+                              else { mp.room.as_ref().map_or(String::new(), |room| room.sharing.clone()) };
+                (keys.iter().map(|mode| words.t(&format!("mp_sharing_{mode}"))).collect(), keys, Some(current))
+            }
             List::OnlineConsole => {
                 let mut names = vec![words.t("mp_online_console_all")];
                 let consoles = crate::mp_draw::online_consoles(mp, &words);
@@ -969,6 +988,12 @@ impl App {
             }
             List::LobbyGame => self.mp_pick(key),
             List::OnlineConsole => mp.online_console = key,
+            List::HostSharing => mp.sharing = key,
+            List::LobbySharing => {
+                if let Some(index) = SHARINGS.iter().position(|mode| *mode == key) {
+                    self.mp_press(Hit::LobbySharing(index));
+                }
+            }
             List::CallConsole => {
                 let first = mp.games_of(&key).next().map(|g| g.key.clone());
                 if let Some(dialog) = &mut mp.call_dialog {
@@ -1063,6 +1088,9 @@ impl App {
     }
 
     fn mp_press(&mut self, hit: Hit) {
+        if self.multi_press(hit) {
+            return;
+        }
         let mp = &mut self.ui.mp;
         match hit {
             Hit::Chip => {
@@ -1381,8 +1409,10 @@ impl App {
 
     /// The next moment the window must do something on its own: the host's page reads the addresses again.
     pub(crate) fn mp_tick(&mut self) -> Option<Instant> {
+        self.multi_tick();
         let mp = &self.ui.mp;
-        if !mp.open || mp.page != Page::Host || mp.role.is_some() || !mp.loaded {
+        let hosting = mp.page == Page::Host || mp.page == Page::Entry && !mp.popup;
+        if !self.ui.mp_shown() || !hosting || mp.role.is_some() || !mp.loaded {
             return None;
         }
         let due = mp.addresses_at.map_or(Instant::now(), |at| at + ADDRESSES_EVERY);
@@ -1411,6 +1441,8 @@ fn list_of(hit: &Hit) -> Option<List> {
         Hit::LobbyConsole => List::LobbyConsole,
         Hit::LobbyGame => List::LobbyGame,
         Hit::OnlineConsole => List::OnlineConsole,
+        Hit::HostSharing => List::HostSharing,
+        Hit::LobbySharingList => List::LobbySharing,
         Hit::CallConsole => List::CallConsole,
         Hit::CallGame => List::CallGame,
         _ => return None,

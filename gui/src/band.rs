@@ -99,7 +99,7 @@ pub fn next(at: Option<Btn>, back: bool) -> Option<Btn> {
 /// The page this button leads to is the one shown.
 pub fn present(ui: &Ui, btn: Btn) -> bool {
     match btn {
-        Btn::Multiplayer => ui.mp.open,
+        Btn::Multiplayer => ui.mp_shown() || ui.multi_shown(),
         Btn::FrontEnd => ui.wall.open,
         Btn::Library => ui.games.open && !ui.options_open && !ui.wall.open,
         Btn::Queue => !ui.games.open && !ui.options_open && !ui.wall.open,
@@ -120,6 +120,9 @@ pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Op
     let held = ui.hover == target && ui.pressed == target;
     if !ui.enabled(btn) {
         (None, pal.disabled)
+    } else if btn == Btn::Multiplayer && present(ui, btn) {
+        // the pane of the Play view, whose own tile is in full gold beside it
+        (Some(mix(mix(pal.header, pal.gold, 0.45), pal.gold_hover, 0.25 * tint)), pal.text)
     } else if present(ui, btn) {
         (Some(mix(pal.gold, pal.gold_hover, tint)), pal.gold_text)
     } else {
@@ -173,6 +176,13 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
         picture(ui, part, icon, ink, before, behind, light, size, (band.middle(*rect, cy), cy), p);
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
             count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
+        }
+        // a room is open while the pane is folded: a green light at the tile's foot
+        if *btn == Btn::Multiplayer && ui.mp.role.is_some() && !present(ui, *btn) {
+            let y = rect.bottom() - p.px(13.0);
+            let centre = (band.middle(*rect, y) as f32, y as f32);
+            p.c.disc(centre.0, centre.1, p.s.0 * 5.5, behind);
+            p.c.disc(centre.0, centre.1, p.s.0 * 4.0, pal.green);
         }
     }
     // the radio sign over its switch

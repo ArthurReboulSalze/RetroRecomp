@@ -31,6 +31,8 @@ mod mp;
 mod mp_app;
 mod mp_draw;
 mod mp_lobby;
+mod mp_pane;
+mod mp_pane_app;
 mod options;
 mod options_app;
 mod overlay;
