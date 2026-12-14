@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include "display_settings.h"
 #include "hostkit/hostkit.h"
+#include "retro_menu.h"
 #include "hostkit/hostkit_internal.h"         /* the options page, pressed as a player would (SESSION_FAKE_PRECISION_AT) */
 
 /* What a game links beside the kit and this fake does not need (as tools/hostkit_capabilities/checks.c). */
@@ -63,6 +64,8 @@ static uint16_t held1, held2;
 /* SESSION_FAKE_MENU_AT=n: the player opens Help (F1) during frame n - 1 and closes it (Esc) thirty iterations later, while
  * the session may be paused and no frame runs: the menu's pause request and its end must both reach the worker. */
 static unsigned menu_at, menu_countdown;
+static char f1_keys[400] = "-";
+static void f1_keep(void);
 /* SESSION_FAKE_RESTART_AT=n: the player presses Shift+F1 during frame n - 1 (alone: the game restarts before frame n; in a
  * session: the host's request goes to the worker, a guest is told only the host can). */
 static unsigned restart_at;
@@ -92,6 +95,7 @@ static void key_with(SDL_Scancode code, SDL_Keycode sym, Uint16 mod) {
 static void key(SDL_Scancode code, SDL_Keycode sym) { key_with(code, sym, KMOD_NONE); }
 static void frame_start(void *window, void *renderer) {
     (void)window; (void)renderer;
+    if (menu_countdown == 5) f1_keep();
     if (menu_countdown && !--menu_countdown) key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE);
     if (chat_countdown && !--chat_countdown) key(SDL_SCANCODE_RETURN, SDLK_RETURN);
     if (tile_step) {
@@ -326,16 +330,14 @@ static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2) {
  * press it. The page's first-screen keys that have a text are in the RESULT (f1=F1,F2,...). */
 static void help_rows(RrhkHelp *help) { rrhk_help_fkey(help, 5, 0, "Enhanced", "OFF"); }
 static void run_rows(int slot, RrhkOptionRows *rows) { if (slot == 0) rrhk_option_row_run(rows, SDL_SCANCODE_F5, RR_ICON_ROW_SPRITE, "F5 Enhanced: %s", "OFF"); }
-static const char *f1_keys(void) {
-    static char out[400];
+static void f1_keep(void) {
+    char *const out = f1_keys;
     static RrhkHelpRow rows[160];
-    const int count = menu_at ? rrhk_help_list(rows, 160) : 0;
-    out[0] = '-'; out[1] = 0;
+    const int count = rrhk_help_list(rows, 160);
     for (int i = 0, used = 0; i < count; ++i)
-        if (rows[i].section != RRHK_HELP_GAME && rows[i].text[0] && used < (int)sizeof out)
-            used += snprintf(out + used, sizeof out - used, "%s%s", used ? "," : "", rows[i].cap);
+        if (rows[i].section != RRHK_HELP_GAME && rows[i].text[0] && used < (int)sizeof f1_keys)
+            used += snprintf(out + used, sizeof f1_keys - used, "%s%s", used ? "," : "", rows[i].cap);
     for (char *c = out; *c; ++c) if (*c == ' ') *c = '_';
-    return out;
 }
 static RrhkMachine machine = {
     .ini_section = L"SessionFake", .console_name = "Session fake", .table_players = 4, .players = players,
@@ -462,7 +464,7 @@ int main(int argc, char **argv) {
            " precision=%d saved=%d saves=%d refused=%d f1=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused, f1_keys());
+           precision_refused, f1_keys);
     fflush(stdout);
     SDL_Quit();
     return status;

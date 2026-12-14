@@ -1744,7 +1744,8 @@ X68000 too, without asking again**.
     and fails on a text wider than its place, on one of the twelve keys missing or named twice, on F5 or F11 named and not answered or answered
     and not named; `--shots <folder>` saves the pictures. `tests/test_f1_lines.py` compares the computers' chords with the rows, from the
     sources. `tools/hostkit_capabilities_selftest.py` (`help_page_script`, `ring_help_script`): the sections, the ways to move, a moved key,
-    a machine without the hook.
+    a kit's key a control took, a computer with the whole keyboard, a machine without the hook; `tools/hostkit_session_selftest.py`: the page a
+    host and a guest see in a match.
 * <a id="d65"></a>**D65 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
   and « manual fit »; after the trial: no automatic mode, an action « Cadrer sur l'écran actuel », a bar at the bottom with the game
   behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture... » of F2's options, in Graphics after
