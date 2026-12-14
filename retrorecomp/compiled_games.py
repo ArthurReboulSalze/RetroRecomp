@@ -774,8 +774,11 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 # that copy, so the level, version and interpreter share it gave are not carried over.
                 title = old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name
                 source = (old.source if old is not None else '') or sources.get((system, identity), '')
+                from .batch import newer_export
+                # No report is written over what a later converter made: it would name a machine of this one.
                 report = rebuild_report(path, system, identity, title, record=record, root=next(
-                    (root for root in roots if folder == root or folder.is_relative_to(root)), None)) if rebuild else None
+                    (root for root in roots if folder == root or folder.is_relative_to(root)), None)) if rebuild and not (
+                    newer_export(folder, identity, [path])) else None
                 if report is not None:
                     game = game_from_report(report, folder, source=source)
                     if rebuilt is not None:

@@ -109,11 +109,15 @@ class ReconvertSide:
 
         def convert(pair):
             from .queue_state import console_jobs
-            from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
+            from .batch import _convert_in_budget, _embedded_export_identity, reported_owner, newer_export
             from .freshness import digest
             from .compiled_games import game_from_report, refresh, read_json
             game,source = pair
             if window.cancel.is_set():return None
+            # Made by a later converter (its machine unknown here): refused before its ROM is even read back.
+            exe = Path(game.executable)
+            if newer_export(exe.parent, game.identity, [exe]):
+                raise ValueError(f"{game.title}: {window.tr('newer_export')}")
             if not isinstance(source, rom_from_export.Embedded):
                 return convert_from(game, source)
             import tempfile

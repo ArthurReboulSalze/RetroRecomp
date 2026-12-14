@@ -71,6 +71,13 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _refuse_newer(game, published: Path) -> None:
+    """An export a later Retro-Recomp made (batch.newer_export) is never rewritten."""
+    from .batch import newer_export
+    if newer_export(published.parent, game.identity, [published]):
+        raise ApplyRefused('newer_export')
+
+
 def read_report(game) -> tuple[Path, dict]:
     """The game's conversion report, when it is this export's (its ROM identity and executable name)."""
     from .compiled_games import read_json
@@ -526,6 +533,7 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
     published = Path(game.executable)
     if not published.is_file():
         raise ApplyRefused('cover_apply_missing')
+    _refuse_newer(game, published)
     if busy(game):
         raise ApplyRefused('cover_apply_busy')
     report_path, report = read_report(game)
@@ -659,6 +667,7 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
         backup = published.with_name(published.name + BACKUP)
         if not backup.is_file():
             raise ApplyRefused('cover_undo_nothing')
+        _refuse_newer(game, published)               # a backup of an earlier export must not come back over it
         if busy(game):
             raise ApplyRefused('cover_apply_busy')
         report_path, report = read_report(game)
