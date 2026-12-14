@@ -580,7 +580,7 @@ The MSX family runs on the banked Z80 chain of the Master System. Adventure (Scu
 status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`scan_levels`, `feedback`, `compilation_inputs`); `path_profiles`
 (`SYSTEMS`, `SYSTEM_SECTIONS`, `PROFILES`, `SOURCE_BOUNDS`); `report_schema._SHAPES` equal to the profile's CPUs; the stamp manifest (profile
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
-recognisers in `firmware_search.RECOGNISERS`; the tab and scan
+recognisers in `firmware_search.RECOGNISERS`; the title of its Options page and its scan
 note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
 `PUBLIC_FILES`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk

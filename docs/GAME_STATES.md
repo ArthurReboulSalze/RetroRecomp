@@ -180,7 +180,7 @@ machine state and model identifiers before supporting these shortcuts.
 
 ## Mega Drive and Super Nintendo
 
-Qualified instruction-based 16-bit exports support F8/F9, with one slot in
+Qualified instruction-based 16-bit exports support F8/F9, with the quick state in
 `datas/states/<game-slug>-<rom-sha12>.rrstate`. Reading quick states or trying F9
 without a slot creates nothing. Ordinary cartridge RAM changes can trigger
 their separate battery file. F8 flushes a temporary file before atomically

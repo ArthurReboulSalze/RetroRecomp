@@ -394,8 +394,9 @@ evidence; it does not certify every gameplay path or host display timing.
 ## 6. States and saves
 
 **F8 saves and F9 loads**, including after closing and reopening the game.
-One slot lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`, around
-266–270 KiB for the checked configurations (the header says `RRNESST2`). It captures CPU, RAM, PPU,
+The quick state lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`; F2 › **Saves** adds ten numbered slots beside it (next release,
+[GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)). The state is around
+266–270 KiB for the checked configurations (the header says `RRNESST2`), about 5 KB once packed on disk. It captures CPU, RAM, PPU,
 mapper, CHR RAM, APU and mapper audio, including VRC7, and Zapper sensor state.
 The format binds the exact ROM, video mode and runtime ABI, with CRC32
 corruption checks. It excludes ROM, native addresses and host pointers.

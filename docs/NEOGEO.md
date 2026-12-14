@@ -222,7 +222,7 @@ General rules: [GAME_STATES.md](GAME_STATES.md).
 
 ### Persistent F8/F9 state
 
-F8 atomically replaces one slot, `datas/states/<game>-<cartridge-and-BIOS-sha12>.rrstate`;
+F8 atomically replaces the quick state, `datas/states/<game>-<cartridge-and-BIOS-sha12>.rrstate` (F2 › **Saves** has ten more slots);
 F9 resumes it, also after restarting the executable. The payload (`RNGSTATE`, version
 3) holds the canonical 68000/Z80, bank and IRQ state, LSPC video and palette RAM,
 YM2610, timers and RTC, work RAM, NVRAM, memory-card data, the frame index, the

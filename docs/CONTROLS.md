@@ -542,7 +542,7 @@ Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the controls and 
 display mode, Ctrl+F5 fast loading (held), Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 quick save and load, Ctrl+Shift+F1 restart,
 Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; **F11 pauses**, and a function key does what it does
 for Retro-Recomp while a menu is open. The consoles and the arcade boards are unchanged (F1, F2, F8...). **Ctrl+Alt+K** still gives the whole
-keyboard to the computer, **Ctrl+Alt+M** lets the mouse go, **Ctrl+Alt+Enter** changes the display mode and **Ctrl+Alt+Q** quits; on the X68000 and the Atari ST, **Ctrl+Alt+Page Up**
+keyboard to the computer, **Ctrl+Alt+M** lets the mouse go, **Ctrl+Alt+Enter** changes the display mode, **Ctrl+Alt+H** opens the help, **Ctrl+Alt+O** the options and **Ctrl+Alt+Q** quits; on the X68000 and the Atari ST, **Ctrl+Alt+Page Up**
 and **Page Down** change the disk. The help page lists them (Tab on Ctrl+F1). The Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
 f1 to f9 and f0, the MSX's F1 to F5 its own and F6 to F10 its Shift+F1 to Shift+F5, and **the ZX Spectrum, which has none, keeps every function
 key for Retro-Recomp** (F1 help, F2 menu, F8/F9 states...). A shortcut under Ctrl keeps its Ctrl: the computer's own Ctrl key (SYMBOL SHIFT on the

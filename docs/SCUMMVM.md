@@ -270,6 +270,7 @@ recognise is refused or does not start). The known limits below stay in force.
   made from it with two authored audio tracks: the game's files inside the executable are those of the folder, byte for byte.
   The CD music itself has not been heard from a real mixed-mode disc, and no such executable has been played.
 * No splash. No LCD looks (adventure games have no handheld LCD).
+* No [multiplayer](MULTIPLAYER.md): an adventure has one player.
 
 ## Evidence so far
 
