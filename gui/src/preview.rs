@@ -136,7 +136,7 @@ fn preview() {
     ui.names.frozen = Some(std::env::var("RETRO_RECOMP_PREVIEW_SECONDS").ok().and_then(|seconds| seconds.parse().ok()).unwrap_or(0.9));
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
     // RETRO_RECOMP_PREVIEW_LOGO: a logo (PNG) to show instead of the one in assets/
-    let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-icon-256.png"), PathBuf::from);
+    let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-mark.png"), PathBuf::from);
     ui.logo = std::fs::read(logo).ok().and_then(|file| crate::png::decode(&file));
     ui.trophy = std::fs::read(root.join("assets/board-trophy.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =

@@ -1,144 +1,118 @@
-"""Make every picture of Retro-Recomp's logo from its master, MEDIAS/RetroRecomp_logo.png.
+"""Make every picture of Retro-Recomp's logo from its masters: MEDIAS/RetroRecomp_logo.png, its letters white, and
+MEDIAS/RetroRecomp_logo_black.png, the same for a light page (Arthur's logo of 14 December 2026, V11, which has no frame).
 
-    python -B tools/prepare_logo.py                      # the icons, the banners, the cartridge icon
-    python -B tools/prepare_logo.py --source FILE.png    # first make the master from a new transparent drawing
-    python -B tools/prepare_logo.py --menu               # print the in-game menu's bitmap (native/retro_menu.c)
+    python -B tools/prepare_logo.py                             # the icons, the banners, the cartridge icon
+    python -B tools/prepare_logo.py --source WHITE.png BLACK.png    # first make the masters from new transparent drawings
+    python -B tools/prepare_logo.py --cartridge FILE.png        # first make the cartridge's picture from a new drawing
+    python -B tools/prepare_logo.py --menu                      # print the in-game menu's bitmap (native/retro_menu.c)
 
-At 16, 20, 24 and 32 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as is the mark of
-the games' menu. The README's headers carry the logo at the left of the lettering (Arthur, 14 December 2026); the other
-banners carry the lettering alone.
+The application's icon stands on a dark plate: it is shown on light and dark desktops alike, where the white or the black
+letters alone would be lost. At 16, 20 and 24 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as
+is the mark of the games' menu. In the window the logo has no plate and takes the theme's colours (gui/src/looks.rs). The
+README's headers carry the logo at the left of the lettering (Arthur, 14 December 2026); the other banners carry the
+lettering alone.
 """
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from retrorecomp.artwork import ICON_SIZES
 from retrorecomp.branding import COLORS, GLYPHS, wordmark_rectangles
 from retrorecomp.paths import ROOT
 
 MASTER = 'MEDIAS/RetroRecomp_logo.png'
+MASTER_BLACK = 'MEDIAS/RetroRecomp_logo_black.png'
+# What the window draws, in Help and the credits: the white logo, its drawing's own box.
+MARK, MARK_WIDTH = 'assets/Retro-Recomp-mark.png', 512
 # Arthur's cartridge (the interface's picture): a game's last icon, since the logo never stands for a game.
 CARTRIDGE = 'assets/Retro-Recomp-cartridge.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)
-COLOURS = {'.': CLEAR, 'k': (0, 0, 0, 255), 'w': (255, 255, 255, 255), 'g': (221, 164, 37, 255)}
+PLATE = (24, 24, 24, 255)
+COLOURS = {'.': CLEAR, 'k': PLATE, 'w': (255, 255, 255, 255), 'g': (214, 163, 36, 255)}
 
 # The lettering's width in cells: each letter and the column after it, the last column left out.
 WORDMARK_CELLS = sum(len(GLYPHS[letter][0]) + 1 for letter in 'Retro-Recomp') - 1
 TAGLINE = 'YOUR ROMS. EVERY PLATFORM. MADE SIMPLE.'
 HEADER_CELL, HEADER_GAP = 14, 56      # the headers' lettering, and the air between it and the logo
-OUTLINE = 10                          # the width of the drawing's own white outline, in the master's pixels
+CARTRIDGE_WIDTH = 384
 
-# '.' nothing, 'k' black, 'w' white, 'g' gold. The white outline, R and its mirror image, the line with its triangle,
-# the pins from 24 pixels up; the little squares of the mirrored R are left out, mud at these sizes.
+# '.' nothing, 'k' the plate, 'w' white, 'g' gold. R and its mirror image, the line with its triangle; the little squares of the
+# mirrored R and the second line are left out, mud at these sizes.
 SMALL = {
     16: """
-................
-.wwwwwwwwwwwwww.
-wkkkkkkkkkkkkkkw
-wkwwwwkkkkggggkw
-wkwwkwwkkggkggkw
-wkwwkwwkkggkggkw
-wkwwwwkkkkggggkw
-wkwwwkkkkkkgggkw
-wkwwkwkkkkgkggkw
-wkwwkwwkkggkggkw
-wkkkkkkkkkkkkkkw
-wkwwwwggggwwwwkw
-wkkkkkkggkkkkkkw
-wkkkkkkkkkkkkkkw
-.wwwwwwwwwwwwww.
-................
+..kkkkkkkkkkkk..
+.kkkkkkkkkkkkkk.
+kwwwwwkkkkgggggk
+kwwkkwwkkggkkggk
+kwwkkwwkkggkkggk
+kwwwwwkkkkgggggk
+kwwwwkkkkkkggggk
+kwwkwwkkkkggkggk
+kwwkkwwkkggkkggk
+kwwkkwwkkggkkggk
+kkkkkkkkkkkkkkkk
+kwwwwkggggkwwwwk
+kkkkkkkggkkkkkkk
+kkkkkkkkkkkkkkkk
+.kkkkkkkkkkkkkk.
+..kkkkkkkkkkkk..
 """,
     20: """
-....................
-....................
-.wwwwwwwwwwwwwwwwww.
-wkkkkkkkkkkkkkkkkkkw
-wkwwwwwkkkkkkgggggkw
-wkwwwwwwkkkkggggggkw
-wkwwkkkwwkkggkkkggkw
-wkwwkkkwwkkggkkkggkw
-wkwwwwwwkkkkggggggkw
-wkwwwwwkkkkkkgggggkw
-wkwwkwwkkkkkkggkggkw
-wkwwkkwwkkkkggkkggkw
-wkwwkkkwwkkggkkkggkw
-wkkkkkkkkkkkkkkkkkkw
-wkwwwwwggggggwwwwwkw
-wkkkkkkkkggkkkkkkkkw
-wkkkkkkkkkkkkkkkkkkw
-.wwwwwwwwwwwwwwwwww.
-....................
-....................
+...kkkkkkkkkkkkkk...
+.kkkkkkkkkkkkkkkkkk.
+.kkkkkkkkkkkkkkkkkk.
+kkwwwwwwkkkkggggggkk
+kkwwwwwwwkkgggggggkk
+kkwwkkkwwkkggkkkggkk
+kkwwkkkwwkkggkkkggkk
+kkwwwwwwwkkgggggggkk
+kkwwwwwwkkkkggggggkk
+kkwwkwwkkkkkkggkggkk
+kkwwkwwwkkkkgggkggkk
+kkwwkkwwkkkkggkkggkk
+kkwwkkkwwkkggkkkggkk
+kkkkkkkkkkkkkkkkkkkk
+kkwwwwwkggggkwwwwwkk
+kkkkkkkkkggkkkkkkkkk
+kkkkkkkkkkkkkkkkkkkk
+.kkkkkkkkkkkkkkkkkk.
+.kkkkkkkkkkkkkkkkkk.
+...kkkkkkkkkkkkkk...
 """,
     24: """
-........................
-..wwwwwwwwwwwwwwwwwwww..
-.wkkkkkkkkkkkkkkkkkkkkw.
-wkkwwwwwwkkkkkkggggggkkw
-wkkwwwwwwwkkkkgggggggkkw
-wkkwwkkkwwwkkgggkkkggkkw
-wkkwwkkkkwwkkggkkkkggkkw
-wkkwwkkkwwwkkgggkkkggkkw
-wkkwwwwwwwkkkkgggggggkkw
-wkkwwwwwwkkkkkkggggggkkw
-wkkwwkwwkkkkkkkkggkggkkw
-wkkwwkkwwkkkkkkggkkggkkw
-wkkwwkkkwwkkkkggkkkggkkw
-wkkwwkkkkwwkkggkkkkggkkw
-wkkkkkkkkkkkkkkkkkkkkkkw
-wkkwwwwwggggggggwwwwwkkw
-wkkkkkkkkggggggkkkkkkkkw
-wkkkkkkkkkggggkkkkkkkkkw
-wkkkkkkkkkkkkkkkkkkkkkkw
-.wkkkkkkkkkkkkkkkkkkkkw.
-..wwwgkgkgkgkgkgkgkwww..
-....wgkgkgkgkgkgkgkw....
-....wgkgkgkgkgkgkgkw....
-........................
-""",
-    32: """
-................................
-..wwwwwwwwwwwwwwwwwwwwwwwwwwww..
-.wkkkkkkkkkkkkkkkkkkkkkkkkkkkkw.
-wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
-wkkkwwwwwwwwkkkkkkkkggggggggkkkw
-wkkkwwwwwwwwwwkkkkggggggggggkkkw
-wkkkwwwwwwwwwwwkkgggggggggggkkkw
-wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
-wkkkwwwkkkkkwwwkkgggkkkkkgggkkkw
-wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
-wkkkwwwwwwwwwwwkkgggggggggggkkkw
-wkkkwwwwwwwwwwkkkkggggggggggkkkw
-wkkkwwwwwwwwkkkkkkkkggggggggkkkw
-wkkkwwwkwwwkkkkkkkkkkgggkgggkkkw
-wkkkwwwkkwwwkkkkkkkkgggkkgggkkkw
-wkkkwwwkkkwwwkkkkkkgggkkkgggkkkw
-wkkkwwwkkkkwwwkkkkgggkkkkgggkkkw
-wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
-wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
-wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
-wkkkwwwwwwwggggggggggwwwwwwwkkkw
-wkkkwwwwwwwwggggggggwwwwwwwwkkkw
-wkkkkkkkkkkkkggggggkkkkkkkkkkkkw
-wkkkkkkkkkkkkkggggkkkkkkkkkkkkkw
-wkkkkkkkkkkkkkkggkkkkkkkkkkkkkkw
-wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
-.wkkkkkkkkkkkkkkkkkkkkkkkkkkkkw.
-..wwwwwgkgkgkgkgkgkgkgkgkwwwww..
-......wgkgkgkgkgkgkgkgkgkw......
-......wgkgkgkgkgkgkgkgkgkw......
-......wgkgkgkgkgkgkgkgkgkw......
-................................
+....kkkkkkkkkkkkkkkk....
+..kkkkkkkkkkkkkkkkkkkk..
+.kkkkkkkkkkkkkkkkkkkkkk.
+.kkkkkkkkkkkkkkkkkkkkkk.
+kkkwwwwwwkkkkkkggggggkkk
+kkkwwwwwwwkkkkgggggggkkk
+kkkwwkkkwwwkkgggkkkggkkk
+kkkwwkkkkwwkkggkkkkggkkk
+kkkwwkkkwwwkkgggkkkggkkk
+kkkwwwwwwwkkkkgggggggkkk
+kkkwwwwwwkkkkkkggggggkkk
+kkkwwkwwwkkkkkkgggkggkkk
+kkkwwkkwwkkkkkkggkkggkkk
+kkkwwkkwwwkkkkgggkkggkkk
+kkkwwkkkwwkkkkggkkkggkkk
+kkkwwkkkwwwkkgggkkkggkkk
+kkkkkkkkkkkkkkkkkkkkkkkk
+kkkwwwwwkggggggkwwwwwkkk
+kkkkkkkkkkggggkkkkkkkkkk
+kkkkkkkkkkkggkkkkkkkkkkk
+.kkkkkkkkkkkkkkkkkkkkkk.
+.kkkkkkkkkkkkkkkkkkkkkk.
+..kkkkkkkkkkkkkkkkkkkk..
+....kkkkkkkkkkkkkkkk....
 """,
 }
 
 # The games' menu draws its mark from 2-bit cells (native/retro_menu.c, icon_logo): . nothing, g the menu's gold, w white.
-# R and its mirror image, the line and the triangle of the logo, without the chip around them: as tall as a title's capitals
+# R and its mirror image, the line and the triangle of the logo: as tall as a title's capitals
 # (Arthur, 13 December 2026).
 MENU = """
 wwwww....ggggg
@@ -191,30 +165,32 @@ def on_square(logo: Image.Image, side: int) -> Image.Image:
     return square
 
 
-def outlined(logo: Image.Image, size: int) -> Image.Image:
-    """The drawing with its white outline grown outward to about one pixel of `size`; the letters are not touched."""
+def body(drawing: Image.Image) -> tuple[int, int, int, int]:
+    """The box of the two letters and their line in a trimmed logo: what is put in the middle of an icon. The little squares,
+    which stand past the mirrored R at its top right, do not count (Arthur, 14 December 2026)."""
+    alpha = drawing.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
+    width, height = drawing.size
+    left, _, right, _ = alpha.crop((0, height // 2, width, height)).getbbox()
+    _, top, _, _ = alpha.crop((0, 0, width // 3, height)).getbbox()
+    return left, top, right, height
+
+
+def plated(logo: Image.Image, size: int) -> Image.Image:
+    """The logo on its dark plate, which is drawn large and reduced for its round corners."""
+    large = 8 * size
+    image = Image.new('RGBA', (large, large), PLATE[:3] + (0,))
+    ImageDraw.Draw(image).rounded_rectangle((0, 0, large - 1, large - 1), radius=round(large * 0.19), fill=PLATE)
+    image = image.resize((size, size), Image.Resampling.LANCZOS)
     drawing = trimmed(logo)
-    steps = max(0, round(drawing.width / size) - OUTLINE) // 4
-    if not steps:
-        return drawing
-    wide = Image.new('RGBA', (drawing.width + 8 * steps, drawing.height + 8 * steps), CLEAR)
-    wide.alpha_composite(drawing, (4 * steps, 4 * steps))
-    alpha = wide.getchannel('A')
-    for _ in range(steps):
-        alpha = alpha.filter(ImageFilter.MaxFilter(9))
-    white = Image.new('RGBA', wide.size, (255, 255, 255, 0))
-    white.putalpha(alpha)
-    white.alpha_composite(wide)
-    return white
+    width = round(size * (0.84 if size <= 48 else 0.78))
+    drawing = drawing.resize((width, round(drawing.height * width / drawing.width)), Image.Resampling.LANCZOS)
+    left, top, right, bottom = body(drawing)
+    image.alpha_composite(drawing, (round((size - left - right) / 2), round((size - top - bottom) / 2)))
+    return image
 
 
 def icon(logo: Image.Image, size: int) -> Image.Image:
-    if size in SMALL:
-        return pixel_art(size)
-    image = on_square(outlined(logo, size), size)
-    if size <= 48:
-        image = image.filter(ImageFilter.UnsharpMask(radius=0.6, percent=70, threshold=2))
-    return image
+    return pixel_art(size) if size in SMALL else plated(logo, size)
 
 
 def wordmark(draw: ImageDraw.ImageDraw, x: int, y: int, cell: int) -> None:
@@ -276,9 +252,9 @@ def app_banner() -> Image.Image:
 
 
 def banners() -> None:
-    with Image.open(ROOT / MASTER) as source:
-        logo = source.convert('RGBA')
-    for name in ('dark', 'light'):
+    for name, master in (('dark', MASTER), ('light', MASTER_BLACK)):
+        with Image.open(ROOT / master) as source:
+            logo = source.convert('RGBA')
         path = ROOT / f'MEDIAS/RetroRecomp_header_{name}.png'
         with Image.open(path) as source:
             picture = source.convert('RGBA')
@@ -300,16 +276,23 @@ def cartridge() -> None:
                            append_images=[pictures[n] for n in ICON_SIZES if n != largest])
 
 
-def make_master(source: Path) -> None:
+def make_master(source: Path, master: str) -> None:
     with Image.open(source) as drawing:
-        on_square(drawing.convert('RGBA'), MASTER_SIDE).save(ROOT / MASTER, optimize=True)
+        on_square(drawing.convert('RGBA'), MASTER_SIDE).save(ROOT / master, optimize=True)
+
+
+def make_cartridge(source: Path) -> None:
+    with Image.open(source) as drawing:
+        picture = trimmed(drawing.convert('RGBA'))
+    picture.resize((CARTRIDGE_WIDTH, round(picture.height * CARTRIDGE_WIDTH / picture.width)), Image.Resampling.LANCZOS).save(
+        ROOT / CARTRIDGE, optimize=True)
 
 
 def main() -> None:
     with Image.open(ROOT / MASTER) as source:
-        master = source.convert('RGBA')
-    logo = trimmed(master)
-    # the wide copy the site's builder reads: the drawing has its own frame, so it needs no added outline
+        logo = trimmed(source.convert('RGBA'))
+    logo.resize((MARK_WIDTH, round(logo.height * MARK_WIDTH / logo.width)), Image.Resampling.LANCZOS).save(ROOT / MARK, optimize=True)
+    # the wide copy the site's builder reads
     logo.resize((960, round(logo.height * 960 / logo.width)), Image.Resampling.LANCZOS).save(
         ROOT / 'MEDIAS/RetroRecomp_logo_outlined.png', optimize=True)
     pictures = {size: icon(logo, size) for size in ICON_SIZES}
@@ -327,8 +310,11 @@ if __name__ == '__main__':
     if arguments == ['--menu']:
         print(',\n'.join(f'    {value:#x}ull' for value in menu_rows()))
     else:
-        if len(arguments) == 2 and arguments[0] == '--source':
-            make_master(Path(arguments[1]))
+        if len(arguments) == 3 and arguments[0] == '--source':
+            make_master(Path(arguments[1]), MASTER)
+            make_master(Path(arguments[2]), MASTER_BLACK)
+        elif len(arguments) == 2 and arguments[0] == '--cartridge':
+            make_cartridge(Path(arguments[1]))
         elif arguments:
             raise SystemExit(__doc__)
         main()

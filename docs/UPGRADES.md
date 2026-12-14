@@ -411,9 +411,10 @@ reports gain the record); no exe grows.
 
 ## Every machine: the new logo (next release)
 
-The logo of 2026 replaces the former one: the application's icons (`assets/Retro-Recomp.ico` and `-icon-<size>.png`,
-drawn by `tools/prepare_logo.py`; 16, 20, 24 and 32 pixels by hand), the README's headers (the logo at the left of the name)
-and the mark in the games' menus (`native/retro_menu.c`).
+The logo of 2026 replaces the former one: the application's icons (`assets/Retro-Recomp.ico` and `-icon-<size>.png`, on a
+dark plate that reads on any desktop, drawn by `tools/prepare_logo.py`; 16, 20 and 24 pixels by hand), the README's headers (the
+logo at the left of the name, its letters black on a light page), the cartridge that stands for a machine without an icon, and
+the mark in the games' menus (`native/retro_menu.c`). In Help and the credits the logo takes the theme's colours.
 That mark is the two letters, the line and the triangle alone, in the menu's gold and as tall as the title beside it (F2, the
 Pause page, the quit dialog).
 They are host inputs: the host stamps of every machine move, no game or build stamp does.

@@ -227,6 +227,26 @@ pub fn draw_badges(p: &mut Paint, x: i32, middle: i32, badges: &[Badge], top: &[
     (left - gap - x).max(0)
 }
 
+/// The share of the logo's width its two letters and their line take, from its left: the little squares stand past them.
+pub const LOGO_LETTERS: f32 = 0.95;
+
+/// The logo (assets/Retro-Recomp-mark.png, white and gold) in the theme's colours: its white is the text's colour, dark on a
+/// light theme, and its gold is the theme's (Arthur, 14 December 2026).
+pub fn logo(picture: &Image, pal: &Palette) -> Image {
+    // how far a pixel is from white to the drawing's gold, whose blue is 36 of 255: an edge between the two keeps its share
+    const GOLD_BLUE: u32 = 36;
+    let pixels = picture.pixels.iter().map(|&pixel| {
+        let (alpha, blue) = (pixel >> 24, pixel & 0xff);
+        if alpha == 0 {
+            return 0;
+        }
+        let gold = (alpha.saturating_sub(blue) * 255) as f32 / (alpha * (255 - GOLD_BLUE)) as f32;
+        let colour = mix(pal.text, pal.gold, gold.min(1.0));
+        [16, 8, 0].into_iter().fold(alpha << 24, |all, shift| all | (((colour >> shift) & 0xff) * alpha + 127) / 255 << shift)
+    }).collect();
+    Image { width: picture.width, height: picture.height, pixels }
+}
+
 /// A rank's mark: a disc of `colour`, `height` px across (a capsule when the digits need more room), centred on `centre`, with
 /// `digit` knocked out of it: the hole shows what is behind (the row, the badge). It is drawn as a coverage mask of the disc less
 /// the digits' own, so the edges stay crisp at any scale (Arthur, 9 Dec 2026: the « 1 » in gold on gold was barely visible).
@@ -652,6 +672,24 @@ mod tests {
         assert_eq!(at(16, side / 2), 0xffff_0000);
         assert_eq!(at(side / 2 + 4, side / 2), 0xff00_ff00, "the frame lies over the portrait");
         assert_eq!(at(1, 1), 0);
+    }
+
+    #[test]
+    fn the_logo_takes_the_colours_of_the_theme() {
+        let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/Retro-Recomp-mark.png")).unwrap();
+        let mark = crate::png::decode(&file).unwrap();
+        let near = |a: u32, b: u32| [16, 8, 0].into_iter().all(|shift| ((a >> shift) & 0xff).abs_diff((b >> shift) & 0xff) <= 6);
+        for name in crate::theme::names() {
+            let pal = Palette::named(name);
+            let drawn = logo(&mark, &pal);
+            let solid = drawn.pixels.iter().filter(|&&pixel| pixel >> 24 == 255).collect::<Vec<_>>();
+            let of = |colour: Rgb| solid.iter().filter(|&&&pixel| near(pixel, colour)).count() * 100 / solid.len();
+            assert!(of(pal.text) >= 35 && of(pal.gold) >= 35 && of(pal.text) + of(pal.gold) >= 95, "{name}: {} and {}", of(pal.text), of(pal.gold));
+        }
+        // the letters' line ends where LOGO_LETTERS says
+        let row = (mark.height * 17 / 20..mark.height).flat_map(|y| (0..mark.width).filter(move |x| *x > 0).map(move |x| (x, y)))
+            .filter(|&(x, y)| mark.pixels[y * mark.width + x] >> 24 > 128).map(|(x, _)| x).max().unwrap();
+        assert!((row as f32 / mark.width as f32 - LOGO_LETTERS).abs() < 0.01, "{row} of {}", mark.width);
     }
 
     #[test]

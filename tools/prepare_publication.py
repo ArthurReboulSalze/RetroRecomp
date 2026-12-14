@@ -226,7 +226,7 @@ docs/UPSTREAMS.md retrorecomp/upstreams.py tools/check_upstreams.py tests/test_u
 docs/CONTROLS.md docs/MULTIPLAYER.md docs/ROADMAP.md docs/RELEASE_NOTES.md docs/SYSTEM_PROFILES.md docs/GAME_GEAR.md docs/GAME_BOY.md docs/NES.md
 docs/MASTER_SYSTEM.md docs/MEGADRIVE.md docs/CPU_68000.md docs/CPU_Z80.md docs/CPU_6502.md docs/CPU_SM83.md docs/CPU_65816_SPC700.md docs/CPU_SH2.md
 docs/NES_LOG.md docs/GAME_BOY_LOG.md docs/NEOGEO_LOG.md docs/SNES_LOG.md docs/MEGADRIVE_LOG.md docs/CPS1_LOG.md docs/SCREENSHOTS.md
-MEDIAS/RetroRecomp_logo.png MEDIAS/RetroRecomp_ban.png
+MEDIAS/RetroRecomp_logo.png MEDIAS/RetroRecomp_logo_black.png MEDIAS/RetroRecomp_ban.png
 MEDIAS/RetroRecomp_logo_outlined.png MEDIAS/RetroRecomp_cartridge_rr.png MEDIAS/RetroRecomp_header_dark.png MEDIAS/RetroRecomp_header_light.png MEDIAS/RetroRecomp_consoles.png
 MEDIAS/RetroRecomp_Master_System_Collection.png
 MEDIAS/RetroRecomp_Converter_en.png MEDIAS/RetroRecomp_Collection_en.png MEDIAS/RetroRecomp_FrontEnd_fr.jpg MEDIAS/RetroRecomp_Multiplayer_en.png MEDIAS/RetroRecomp_Multiplayer_ja.png
@@ -235,7 +235,7 @@ MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg MEDIAS/RetroRecomp_FrontEnd_Wheel_de.jpg M
 MEDIAS/RetroRecomp_learning_cycle.png
 MEDIAS/TAG_SHOOTING.png assets/tag-shooting.png
 profiles/example.sms.toml
-assets/Retro-Recomp-banner.png assets/Retro-Recomp.ico
+assets/Retro-Recomp-banner.png assets/Retro-Recomp-mark.png assets/Retro-Recomp.ico
 assets/Retro-Recomp-consoles.png assets/Retro-Recomp-cartridge.png
 assets/Retro-Recomp-icon-16.png assets/Retro-Recomp-icon-20.png
 assets/Retro-Recomp-icon-24.png assets/Retro-Recomp-icon-32.png

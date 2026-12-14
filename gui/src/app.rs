@@ -156,7 +156,7 @@ pub struct Ui {
     pub tooltip: Option<(String, (i32, i32))>,
     pub spin: f32,
     pub discord: Option<Image>,
-    /// The converter's logo, in Help and the credits.
+    /// The converter's logo, in Help and the credits: white and gold, drawn in the theme's colours (looks::logo).
     pub logo: Option<Image>,
     pub options: Options,
     pub options_open: bool,
@@ -560,7 +560,7 @@ impl App {
             Err(error) => app.ui.failure = Some(error),
         }
         app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-mark.png")).ok().and_then(|file| crate::png::decode(&file));
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
