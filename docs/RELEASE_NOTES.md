@@ -48,6 +48,7 @@ read where they were, and the download is still one file.
 
 - **Four tiles at the top** lead to the pages: the queue, your compiled games, the front-end and multiplayer. Point at one: its picture moves once, and its
   name appears.
+- **Multiplayer beside your games:** it opens under the list, where you choose the game to host. The cover can be made narrower, or hidden.
 - **ROM folders,** in Options: choose one main folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
 - **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.
@@ -88,7 +89,7 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
 - **Rewind:** hold Backspace to go back, up to a minute. Off by default, and never further than the game's own last save. On the NES, the Super Nintendo, the Mega
   Drive, the PC Engine, the CPS-1 and the CPS-2.
 - **Clearer menus:** smaller, with all the options in one list. F1 shows the keys from F1 to F12 at a glance, then your gamepad and this game's controls.
-  A direction you hold repeats.
+  F2 has a Help tile that opens it. A direction you hold repeats.
 - **Real full screen:** an option that puts the screen at the game's own rate, 50 Hz for a PAL game, when the screen offers it.
 - **Fit the picture:** F2 › Options › Graphics sets its width and height, one size for the window and one for full screen. « Frame on this screen » takes off
   the black borders.

@@ -69,8 +69,8 @@ when only its cartridge's own chip is (CX4, Super FX, SA-1: interpreted by desig
 
 The selected game's cover and card stand at the right of the list. The gold handle between them makes them narrower; pushed to the window's edge, it
 hides the cover, and the small arrow left at the edge brings it back. While the multiplayer pane is open in a small window, the cover gives it room, then
-takes its width again. The **Multiplayer** tile opens a pane under the list in the
-same way ([MULTIPLAYER.md](MULTIPLAYER.md#hosting-and-joining)). The window remembers both sizes, and whether each pane is open.
+takes its width again. The **Multiplayer** tile opens a pane under the list, with
+a gold handle of its own ([MULTIPLAYER.md](MULTIPLAYER.md#hosting-and-joining)): folded, the handle stays under the list, and a press opens the pane again. The window remembers both sizes, and whether each pane is open.
 
 ## Keeping the list current
 
@@ -94,8 +94,9 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The band at the top holds four tiles, each a picture that leads to its page, the present one filled: the conversion queue, Compiled Games,
-the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. The hover hint names a tile:
+The band at the top holds four tiles, each a picture without words that leads to its page, the present one filled in gold: the conversion queue, Compiled Games,
+the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**.
+Multiplayer opens beside Compiled Games: while its pane is open, both tiles are filled, its own in a darker gold. The hover hint names a tile:
 **Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
 or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
 
@@ -115,7 +116,7 @@ shows the next) and the language, which is in Options › General too.
 While a line runs, **Convert all** and **Retry** add only the games it does not hold yet, and Compiled Games can be scanned. Changing the
 video timing of a converted game puts it back to waiting, so that the next conversion applies it.
 
-A handle between the list and the log moves the split, and the window remembers it. Dragged to the bottom edge, it hides the log; dragged up again or pressed, the
+In the conversion queue, a gold handle between the list and the log moves the split, and the window remembers it. Dragged to the bottom edge, it hides the log; dragged up again or pressed, the
 log comes back, at the height it had. The log's text is selected with the mouse (Shift extends the selection) and copied with Ctrl+C; a right click offers both.
 
 **Pause** suspends every process the running conversions started (builds,

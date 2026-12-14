@@ -6,29 +6,30 @@ continuously that it stays identical to the host's copy, and a match stops with 
 drift apart. Physical latency (from a button to the picture) is not measured. The input delay below is counted in frames,
 which is not the same measure.
 
-There is a [short video](https://retro-recomp.com/#video-multiplayer) on the website ([other languages](SCREENSHOTS.md#videos)), and the window is in the [screenshots](SCREENSHOTS.md#multiplayer).
+There is a [short video](https://retro-recomp.com/#video-multiplayer) on the website ([other languages](SCREENSHOTS.md#videos)), and the pane is in the [screenshots](SCREENSHOTS.md#multiplayer).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Hosting and joining
 
 - **Where it is:** the **Multiplayer** tile of the converter's band opens **Compiled Games** with a pane under the list. The pane
   hosts, joins, finds the PCs of your network, lists the online games and holds the room (the invitation and **Launch** at the left, the
-  players in the middle, the chat at the right). Its handle changes its height; its cross, the handle at the bottom or the tile close it.
-  **Closing the pane never leaves a room**: a green light on the tile says that one is open, and a press on the tile shows it again. **Leave the
+  players in the middle, the chat at the right). Its gold handle changes its height. Its cross, the tile pressed again or the handle pulled to the bottom fold it; the handle then stays
+  under the list, and a press on it opens the pane again.
+  **Folding the pane never leaves a room**: a green light on the tile says that one is open, and a press on the tile shows it again. **Leave the
   room** leaves it, after asking. In the front-end, the same functions are in a window of their own.
 - **Host:** select the game in the list, then **Open the room**. A right click on a game offers **Host a multiplayer game…** too. Choose
   the controls first if you like, then **Copy** the invitation and send it to your friends. The invitation holds the room's secret: share it
   only with the players. While the room is open you can look at other games in the list: the room keeps its game, until you press
   **Play … instead**. In the front-end, a game's menu has both: **Host this game…**, and **Multiplayer** for the rest (join, online games).
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
-  version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
+  version, and says « Same game » under your name. If yours differs, it names the reason (another converter version, another option, a
   missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
   standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
-  room checks it again by itself. A game converted by an earlier version is listed « (to reconvert) » when the host picks one: choose it, and the room offers to convert it again
-  while it stays open. A host whose pick was converted with a forced standard is told so under the game.
+  room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
+  while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
-  says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or
+  says. That report does not say which version the game is, so the room asks you to copy the original folder or
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
@@ -42,7 +43,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
   covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
   changes it. The room reads it again while it is open, and the warning goes once you added the rule or a guest got in.
-- **This PC's address** lists each address with its adapter's name and says which one is a hotspot this PC makes, a VPN or a
+- **This PC's address**, behind **Address and port…** on the pane's first page, lists each address with its adapter's name and says which one is a hotspot this PC makes, a VPN or a
   virtual machine's network. The network with a gateway comes first, then a hotspot this PC makes. Choose the network your
   friends are on. A local room needs neither a box nor the Internet, so a hotspot should do; this has not been tried on a
   real hotspot yet. On Linux with firewalld, the PC that makes the hotspot usually refuses the room's port there: let the
@@ -123,8 +124,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the ON / OFF switch under the radio sign, right of the Multi tile, lets the PCs on your local network or VPN see this PC. It is off
-  every time the converter starts. While it is on, a number on the Multi tile counts the PCs nearby; click it
+- **Visible**, the ON / OFF switch under the radio sign, right of the Multiplayer tile, lets the PCs on your local network or VPN see this PC. It is off
+  every time the converter starts. While it is on, a number on the Multiplayer tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
   whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
@@ -151,7 +152,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 The online list is for finding a game with people you do not know. It opened with 1.15.0.
 
-- **Internet only.** In Local, the Online games cell is greyed (players nearby use **Nearby**), and a Local room is never
+- **Internet only.** In Local, **Online games** is greyed (players nearby use **Nearby**), and a Local room is never
   listed, whatever its card says.
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
   - each row shows the console, the game, the players, the mode and the host's account name;
