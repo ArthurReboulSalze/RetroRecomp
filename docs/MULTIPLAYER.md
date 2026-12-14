@@ -88,10 +88,10 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
 | Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
-| SG-1000 | advanced | 2 | Pause is a bit of each seat's word |
-| ColecoVision | advanced | 2 | the keypad's keys travel in the word, both PCs need the same BIOS |
-| ZX Spectrum | advanced | 2 | player 1 on the snapshot's joystick, player 2 on the Interface 2 keys player 1 does not use; the host types on the keyboard; both PCs need the same ROMs |
-| Amstrad CPC | advanced | 2 | the host types on the keyboard; the host's disk A is the match's save, both PCs need the same firmware |
+| SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |
+| ColecoVision | advanced | 2 | the keypad's keys travel in the word, both PCs need the same BIOS; automatic runs on one PC and on two |
+| ZX Spectrum | advanced | 2 | player 1 on the snapshot's joystick, player 2 on the Interface 2 keys player 1 does not use; the host types on the keyboard; both PCs need the same ROMs; automatic runs on one PC and on two, the latter with a one-player game only |
+| Amstrad CPC | advanced | 2 | the host types on the keyboard; the host's disk A is the match's save, both PCs need the same firmware; automatic runs on one PC and on two (Bomb Jack) |
 | Game Boy | advanced | shared, or 2 by link cable | |
 | Game Boy Color | advanced | shared, or 2 by link cable | the cable joins two Color consoles of the same game, in every pairing of normal and double speed (no Color with a Game Boy) |
 | Game Boy Advance | standard | shared, or 2 by link cable | the cable on every game (not Single-Pak) |

@@ -126,21 +126,27 @@ MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and 
 
 ### ROM folders
 
-In **Options**, the ROM folders sheet (for a library sorted by a front-end) takes
-one ROM root. A family of folder names is optional: **Batocera / Recalbox**,
+<p align="center">
+  <img src="../MEDIAS/RetroRecomp_RomFolders_en.png" alt="The ROM folders sheet: the main folder, the Batocera / Recalbox model chosen, and each machine's folder with its state, found or missing" width="640">
+</p>
+
+For a library sorted by a front-end, open the **ROM folders** sheet: in the conversion queue, open the list of consoles
+at the left (**Automatic**), and choose **ROM folders…**, its last line. It takes
+one **main folder**. A **folder model** is optional: **Batocera / Recalbox**,
 **RetroPie / ES-DE / EmuDeck** or **RetroBat** fills in the folder of each
 machine; with none, only the names you type are used. In both cases you may type
-a name or pick an existing folder under the root, and your names stay when you
-change or clear the family. The family names, and their sources, are in
+a name or pick an existing folder under the main one, and your names stay when you
+change or clear the model. The models' names, and their sources, are in
 `assets/rom-folders.json`.
 
 - A reconversion finds a missing ROM in those folders by itself, by content, as
   in the folder saved for the machine.
-- **Add this machine's games** puts that machine's files in the queue. From a
+- The button at the end of a machine's line puts that machine's games in the queue. From a
   folder that several machines share, only the files of that machine are taken:
   in `mame`, `fbneo` or `arcade`, a board gets the sets of its own catalogue.
-- **Create** makes the missing folders, only on your click. Nothing is ever
-  renamed, overwritten or deleted, and the root itself is never created.
+- **Create missing folders** makes them, only on your click. Nothing is ever
+  renamed, overwritten or deleted, and the main folder itself is never created.
+- **Find BIOS files…** is the search above, started in the same place.
 
 ## What the installers contain
 
@@ -254,7 +260,8 @@ bash Retro-Recomp-<version>-linux-x86_64-install.run --prefix "$HOME/Application
 `--yes` skips the confirmation for unattended installation. Re-running the
 installer in its existing installation folder keeps your data. A folder without
 the installation marker is refused to avoid taking over an unrelated directory.
-The installer needs Bash, the usual GNU utilities and **glibc 2.41 or newer**;
+The installer needs Bash, the usual GNU utilities and **glibc 2.41 or newer**. On X11 the window
+needs `libxkbcommon-x11`, which most desktops have ([if it does not open](LINUX.md));
 the native application is checked on **Debian 13 x86-64**. Other distribution
 baselines and ARM64 remain unqualified. Python is included in the converter.
 
@@ -302,8 +309,7 @@ installing. When the window opens, the converter also looks quietly (at most eve
 dot on the button, and it reads the developer's short message to players, if there is one,
 shown in the log panel (a plain request to retro-recomp.com that sends nothing about
 you or your games); **Options › General › Check for updates at startup** turns that
-off. **Test versions (beta)**, off by default, offers you the test versions before everybody; turned off again, nothing goes
-back and you wait for the next release. The update downloads the
+off. The update downloads the
 matching native converter, checks size, SHA-256, architecture and version, then
 replaces the application and the base copy of the same release
 (`Retro-Recomp-base.zip`, beside it) and restarts it. You do not need to download the
@@ -325,6 +331,17 @@ machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks fo
 remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.
+
+### Beta versions
+
+From 1.15.0 on, we can publish a **beta** between two releases, for the players who want to try what comes next. You get none unless you ask for it:
+**Options › General › Test versions (beta)**, off by default, adds them to what **Check for updates** and the look at startup offer you.
+
+- The number says what it is: `1.15.1-beta.2` is the second beta of 1.15.1. It has been tested less than a release, and your reports are what it is for.
+- With the box ticked, you are offered each newer beta, then the release it prepares.
+- You can untick it at any time: no beta is offered or installed any more, and the converter never goes back to an older version. You keep the one you have until the next release.
+- As with any new version, some games may have to be converted again.
+- The versions before 1.15.0 do not know the betas and are never offered one.
 
 ## Build installers
 

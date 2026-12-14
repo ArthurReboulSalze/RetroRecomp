@@ -24,8 +24,8 @@ window itself, without the graphics card's 3D functions: a floor running to the 
 wireframe cubes that cross the stage and bounce at its edges. It is drawn twenty times a second. A slower PC sheds the costlier
 effects by itself, from full to light, then minimal, and the choice is remembered.
 
-The band holds the logo. The machines have their boxes and links (machines built on the same projects share one), then come what Retro-Recomp brings itself, its contributors, the Retro-Recomp lettering and the thanks. The list glides by
-itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
+The logo stands in the band at the top of the page. The machines have their boxes and links (boards built on the same projects share one), then come what Retro-Recomp
+brings itself, its contributors, the Retro-Recomp lettering and the thanks. A component that a licence page names and no box does is in the notices. The list glides by itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
 key moves it by hand before it glides on.
 
 The three supplied ChipLoom compositions are original four-channel `M.K.` MOD
@@ -49,7 +49,8 @@ downloads pinned sources and verifies their SHA-256 values. CMake and a native
 C compiler are build dependencies only. Both converter packaging scripts embed
 the resulting library and the three MODs. The player, soundtrack and UI modules
 are excluded from generated-game compiler inputs. They are never linked into
-generated games. Full third-party notices are available from the credits screen.
+generated games. The **Bundled licenses and notices** button of
+the credits opens every full notice.
 
 Validation: `python -m unittest tests.test_credits tests.test_languages` and
 `python tools/credits_selftest.py`. Optional `--reference <libxmp-library>` compares

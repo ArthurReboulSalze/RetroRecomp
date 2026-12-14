@@ -224,7 +224,30 @@ Python program, asked through a bridge ([ARCHITECTURE.md](ARCHITECTURE.md#the-wi
 
 - **Nothing to set again:** the settings, the list of games, the favourites, the covers and the account are read where they were (`datas`).
 - **The download stays one file**, and the command line answers as before ([COMMAND_LINE.md](COMMAND_LINE.md)).
+- **The pages are four tiles** in the band at the top: Recomp., Play, Front-end and Multi ([COMPILED_GAMES.md](COMPILED_GAMES.md#toolbar)).
+- **Remove the box art** puts the machine's icon in a cover's place, on the game's file too, and the game's card remembers it ([BOXART.md](BOXART.md#removing-a-cover)). The
+  front-end can also delete a game, after a question; it always keeps the saves.
+- **No card before closing any more.** The former window offered to recompile the games with new paths when it closed. The new one only asks about an open room, a running line or an
+  update; the games stay under **New paths**, and a send that was waiting leaves with the window.
 - **Stamps:** none. The window and its bridge are interface code, which no stamp hashes; no export changes because of it.
+
+## The converter: beta versions, for those who ask (next release)
+
+**Options › General › Test versions (beta)**, off by default, lets the update check offer the betas too ([INSTALLING.md](INSTALLING.md#beta-versions)). When the box changes, what the
+last look had found is forgotten and the window looks again. For who publishes one:
+
+- **The tag alone says it is a beta:** `vX.Y.Z-beta.N`, N from 1 to 9999, read as a number (`beta.10` comes after `beta.2`). Any other label (`-rc1`, `-beta.0`) is offered to nobody.
+  GitHub's « pre-release » mark plays no part.
+- **The build carries the same label** (`__label__` in `retrorecomp/__init__.py`, `beta.N`): the updater checks that the downloaded program answers the whole version, label included. A label `beta` alone counts as the first.
+- **Order:** every beta of a version comes before its release, and the release is offered to a beta whether the switch is on or not. Nothing older than what is installed is ever offered.
+- **Converters before 1.15.0** read no such tag, so none of them is offered a beta.
+- **Stamps:** none, the updater is interface code (`retrorecomp/updater.py`). A beta whose own changes move a stamp asks for its games again, as a release does.
+
+## Linux: the new window's library (next release)
+
+On X11 the window reads the keyboard's layout through `libxkbcommon-x11`. A minimal system does not have it, and the window stopped without a word; it now says which library is
+missing and how to install it ([LINUX.md](LINUX.md)). The `.deb` depends on it, and the package lists of the converter hold it in the place of `fontconfig` and Xft, which only the former
+window used. **No stamp moves.**
 
 ## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
 
