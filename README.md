@@ -94,7 +94,7 @@ Every page is in the [index](docs/INDEX.md), and the [agents' guide](docs/AGENTS
 ## What it does
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: the four tiles Recomp., Play, Front-end and Multi at the top, a queue of eleven games from eleven machines, and the Convert all button" width="860">
+  <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: four tiles at the top for the queue, the compiled games, the front-end and multiplayer, a queue of eleven games from eleven machines, and the Convert all button" width="860">
 </p>
 
 You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that
@@ -138,7 +138,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Console support
 
-32 machines are statically recompiled. Five more are supported on an emulator core inside the game, with native code for their main CPU (the asterisk),
+32 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards ([what each version brought](docs/RELEASE_NOTES.md)).
 The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).

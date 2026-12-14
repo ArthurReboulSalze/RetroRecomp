@@ -3,7 +3,7 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. 32 machines are statically recompiled, and five more are supported on an emulator core inside the game:
+never hidden. 32 machines are statically recompiled, five more are supported on an emulator core:
 the [table of the machines](../README.md#console-support) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast

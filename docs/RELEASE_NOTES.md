@@ -46,7 +46,8 @@ What to know about them:
 popcar2 rewrote the converter's window in Rust. It opens faster and stays responsive while games convert. Your settings, your games and your account are
 read where they were, and the download is still one file.
 
-- **Four tiles at the top** lead to the pages: Recomp., Play, Front-end and Multi. Each picture moves once under the mouse.
+- **Four tiles at the top** lead to the pages: the queue, your compiled games, the front-end and multiplayer. Point at one: its picture moves once, and its
+  name appears.
 - **ROM folders,** in Options: choose one main folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
 - **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.
@@ -61,7 +62,8 @@ read where they were, and the download is still one file.
 - **Your games count, if you want them to:** a box in Options › Retro-Recomp account, off at first, sends how many games you recompile per machine, never
   which ones; they count for your score and can earn RR coins ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)).
 - **On Linux,** the window needs `libxkbcommon-x11`, which most desktops have. If it is missing, a message says how to install it ([LINUX.md](LINUX.md)).
-- **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it, and can delete a game after a question (the saves stay).
+- **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it, can host the game you chose, and can
+  delete a game after a question (the saves stay).
 - **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where
   it stopped.
 

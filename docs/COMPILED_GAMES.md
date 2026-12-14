@@ -36,7 +36,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | LB / RB | Shift+Tab / Tab, or Ctrl+Left / Ctrl+Right | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
-| Y (when let go) | Space or the Menu key | Actions: choose, search or remove the box art, favourite, sort, open the folder, reconvert, delete the game |
+| Y (when let go) | Space or the Menu key | Actions: play or host the game, multiplayer, sort, favourite, open the folder, reconvert, choose, search or remove the box art, delete the game |
 | X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
 | X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
@@ -87,10 +87,10 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The band at the top holds four tiles, each leading to its page, the present one filled: **Recomp.** (the conversion queue), **Play**
-(Compiled Games), **Front-end** and **Multi** (Multiplayer), then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. Tab goes
-over them and Enter presses the one lit. Under the pointer or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the
-Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the tiles' words, then the motto.
+The band at the top holds four tiles, each a picture that leads to its page, the present one filled: the conversion queue, Compiled Games,
+the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. The hover hint names a tile:
+**Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
+or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
 
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 
@@ -100,9 +100,10 @@ The toolbar under it has two groups of pictures. A picture's hover hint names it
   updates, Help, the credits and **Report a problem**.
 
 In the conversion queue, a narrow panel stands at the left of the list: Convert all and Convert, with **Pause**, Stop and Retry beside them. Under them
-come two lists: **Machine: auto** (or the machine you choose; the small « i » explains it) and **Screen: auto**, the selected game's video
-timing (Auto / PAL / NTSC). Then a small spinning circle and « 3 running · 7/11 », which count the conversions, and the window's one
-information text. At the foot of the panel stand a tip (picked at random at each start; the small arrow shows the next) and the language.
+come two lists: **Machine: auto** (or the machine you choose) and **Screen: auto**, the selected game's video
+timing (Auto / PAL / NTSC); the small « i » beside each explains it. Then a small spinning circle and
+« 3 running · 7/11 », which count the conversions, and the window's one information text. At the foot of the panel stand a tip (picked at random at each start; the small arrow
+shows the next) and the language, which is in Options › General too.
 
 While a line runs, **Convert all** and **Retry** add only the games it does not hold yet, and Compiled Games can be scanned. Changing the
 video timing of a converted game puts it back to waiting, so that the next conversion applies it.
