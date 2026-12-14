@@ -87,7 +87,8 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
   System and the Game Gear, which keep F8 and F9.
 - **Rewind:** hold Backspace to go back, up to a minute. Off by default, and never further than the game's own last save. On the NES, the Super Nintendo, the Mega
   Drive, the PC Engine, the CPS-1 and the CPS-2.
-- **Clearer menus:** smaller, with all the options in one list, and an F1 page that lists your keys in order. A direction you hold repeats.
+- **Clearer menus:** smaller, with all the options in one list. F1 shows the keys from F1 to F12 at a glance, then your gamepad and this game's controls.
+  A direction you hold repeats.
 - **Real full screen:** an option that puts the screen at the game's own rate, 50 Hz for a PAL game, when the screen offers it.
 - **Fit the picture:** F2 › Options › Graphics sets its width and height, one size for the window and one for full screen. « Frame on this screen » takes off
   the black borders.

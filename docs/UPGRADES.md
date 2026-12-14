@@ -892,11 +892,11 @@ borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? »
 
 ## Every machine with the host kit: the F1 page (next release)
 
-F1 lists each key with the key first (« F8  Quick save »), in order from F1 to F12 then the other keys, two to a line, then **In this game** where the game has a gun, a wheel or pedals, coins
-or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.15.0 ») at its foot (HOST_KIT D56).
+On the F1 page the key comes first (« F8  Save state »), and the page names this game's gun, wheel, pedals and coins (HOST_KIT D56). Its layout was drawn again
+before the release: « the F1 page redrawn », above.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_menu.c`, `hostkit_internal.h`, the runtime catalogue):
-  every export is outdated once. No game stamp moves. The version line reads `RR_RECOMP_VERSION`, a define every export already
+  every export is outdated once. No game stamp moves. The version shown reads `RR_RECOMP_VERSION`, a define every export already
   compiles in and that no stamp hashes: no new build input.
 
 ## Every machine with the host kit: the menus at 66 %, the options in one list (next release)
@@ -910,14 +910,13 @@ Misc and Optimisations, each row's key at its end; a 3D machine's graphics page 
   once. No game stamp moves (`RrhkMachine.precision` is new and no adapter sets it).
 - **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
   its own option instead of the CRT style.
-- **The F1 page** scrolls with Up/Down where it is taller than the panel (an arcade board, a computer, a gun game, a longer
-  language); the Neo Geo adapter's new `coin_slot` hook (`rrhk_ng.c`) and the Master System adapter's help line (`rrhk_sms.c`, now
-  drawn under the keys) are host files too: still no game stamp moves.
+- **The F1 page:** the Neo Geo adapter's new `coin_slot` hook (`rrhk_ng.c`: no coin named as an AES) and the Master System adapter's F5
+  (`rrhk_sms.c`) are host files too: still no game stamp moves.
 
 ## Every machine with the host kit: the F1 page in the ring (next release)
 
-Left/Right (LB/RB, the D-pad) turn from the options to the F1 page and on to player 1's controls, and from F1 to every page of
-F2 (HOST_KIT D58).
+Left/Right (LB/RB, the D-pad) turn from the options to the F1 page, which is now one of F2's pages. On the F1 page itself Tab, LB and RB go on to the
+next page: Left/Right and the D-pad go from one of its sections to the next (HOST_KIT D58 and D66).
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`,
   `hostkit_internal.h`): every export is outdated once. No game stamp moves.
