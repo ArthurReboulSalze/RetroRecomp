@@ -33,7 +33,8 @@ references and external checks only. This is the maintainer's choice of 21 Novem
 A snapshot holds no ROM, yet the game calls the ROM's routines and its interrupt runs the ROM's handler: every converted
 Spectrum game holds the ROM of its model, translated with it. The ROMs are Amstrad's copyright, redistributed under
 Amstrad's permission for emulators of 31 August 1999 (no charge for the ROM code, copyright messages unaltered;
-[zx-spectrum-roms.md](../licenses/zx-spectrum-roms.md)). On the maintainer's choice of 21 November 2026:
+[zx-spectrum-roms.md](../licenses/zx-spectrum-roms.md)). Amstrad have kindly given their permission for the redistribution of their copyrighted material but retain that
+copyright. On the maintainer's choice of 21 November 2026:
 
 - by default the converter fetches `48.rom`, `128-0.rom` and `128-1.rom` once from a pinned source (the `roms/` folder of the
   Fuse project, at one commit) and checks the size and SHA-256 of each on every use (`retrorecomp/zxs_roms.py`); nothing of them

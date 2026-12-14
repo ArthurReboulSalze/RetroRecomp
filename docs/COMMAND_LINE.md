@@ -102,8 +102,8 @@ retro-recomp covers apply [GAME...] [--system ID]... [--dry-run]
 
 `covers` searches the box art of the games that have no saved cover (`--all`: every game again), one game at a time, as the
 front-end's search does: the game's own identity, boxes only (never a title screen), the hosts' health table honoured, and
-GitHub's hourly limit respected (when it is spent the remaining games are reported as `deferred` with the time it returns). Found
-covers become the game card's cover; no executable changes.
+GitHub's hourly limit respected (when it is spent the remaining games are reported as `deferred` with the time it returns). A game whose
+box art you removed in the window is left out, with `--all` too. Found covers become the game card's cover; no executable changes.
 
 `covers apply` writes the saved covers into the executables' icons, without converting again (`retrorecomp/cover_apply.py`: the
 file is checked, a start check runs hidden, the previous file is kept for the window's undo). `--dry-run` lists what would change

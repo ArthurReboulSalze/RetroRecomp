@@ -2202,15 +2202,15 @@ What the player sees: a path the shared base did not have yet earns its points
 at once for the first player who sends it; a later player's identical path
 earns no points but confirms it. Once confirmed by another player or by a
 release, the path can rise to Platinum or Diamond and brings RR coins;
-confirming paths also brings a few coins. The header shows the points, the RR
-coins balance beside them and, under the pseudonym, the title chosen on the
-site. Options › Retro-Recomp account shows the balance and a
+confirming paths also brings a few coins. The window's band shows, beside
+the portrait, the pseudonym, then the place and the title chosen on the site,
+then the points and the RR coins. Options › Retro-Recomp account shows the balance and a
 **Shop on the site** button (the account page's `#shop` section): titles and
 the other cosmetic items of the RR coin shop are bought and equipped on
 retro-recomp.com (the shop has a fitting room that tries an item on the player's own portrait first); the converter only draws them. The header shows the
 equipped name style (gold, gold to amber, sparkling gold with a slow shimmer
 that stops while the window is hidden), the pin beside the title, the
-portrait frame (drawn larger behind the 44 px portrait, which stays on top)
+portrait frame (drawn larger than the portrait)
 and the header theme (classic, neon, night, gold). The leaderboard shows
 name styles, the console badge shown (one, the site's `RR_SHOP_BADGES`;
 `online.SHOP_BADGES`), pins and titles. The public catalog

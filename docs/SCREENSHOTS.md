@@ -1,8 +1,8 @@
 # Screenshots
 
 A few windows of the converter, in several of its eight interface languages, all in its base Anthracite and gold theme
-(the window offers ten colour themes; 29 November 2026,
-1.11.0). The accounts and players shown are samples. Covers appear here only as they appear in the app, inside its
+(the window offers ten colour themes; December 2026,
+1.15.0). The accounts and players shown are samples. Covers appear here only as they appear in the app, inside its
 windows, taken from Arthur's own library: no cover image file is in the repository (Arthur, 20 November 2026). For what
 each window does, see [INSTALLING.md](INSTALLING.md) (first start), [COMPILED_GAMES.md](COMPILED_GAMES.md) (the
 collection and the front-end), [BOXART.md](BOXART.md) (covers and icons), [CREDITS.md](CREDITS.md) (the credits window),
@@ -31,11 +31,11 @@ Each video opens on the website, in the language you choose.
 
 ## The converter
 
-![The converter in English: the toolbar, a queue of eleven games from seven machines and the Convert button](../MEDIAS/RetroRecomp_Converter_en.png)
+![The converter in English: the four tiles at the top, the toolbar, a queue of games from several machines and the Convert button](../MEDIAS/RetroRecomp_Converter_en.png)
 
-The converter, in English: drop games from several machines and press **Convert**. The toolbar keeps the
-queue's buttons on the left, **Front-end** and **Multiplayer** in the middle, and Knowledge, Options, updates, help and
-credits on the right.
+The converter, in English: drop games from several machines and press **Convert**. The four tiles at the top lead to the
+pages: the queue (**Recomp.**), your converted games (**Play**), the **Front-end** and multiplayer (**Multi**). The toolbar under
+them keeps the queue's buttons on the left, and Discord, Knowledge, Options, updates, help and credits on the right.
 
 ## Compiled Games
 
@@ -58,7 +58,7 @@ Full screen, in Russian: the Neo Geo shelf, read from the sofa.
 ![The front-end's Actions menu as a wheel, in German, over the PC Engine shelf](../MEDIAS/RetroRecomp_FrontEnd_Wheel_de.jpg)
 
 The Actions menu (Y on the gamepad), in German: the chosen action stays in the middle and the list turns
-around it. Options › Common can show the whole list instead.
+around it. **Options › General** can show the whole list instead.
 
 ## In a game: CRT and LCD looks (F3)
 
@@ -68,16 +68,16 @@ F3 looks, captured from the real window of converted games (the CRT looks drawn 
 
 ## In a game: the F2 menu
 
-![A converted game's F2 menu: five tiles, Controls selected](../MEDIAS/RetroRecomp_F2_Menu_en.png)
+![A converted game's F2 menu: its tiles, Controls selected](../MEDIAS/RetroRecomp_F2_Menu_en.png)
 
-F2 opens the same menu in every converted game: one tile each for the controls, the options, the graphics, restarting the
-game and quitting it.
+F2 opens the same menu in every converted game: the controls, the display, the options (the graphics are in them), the saves, restarting
+the game and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## In a game: Resume last session
 
-![A converted game's F2 Options page, with Resume last session ticked](../MEDIAS/RetroRecomp_Resume_en.png)
+![A converted game's F2 options list, with Resume last session turned on](../MEDIAS/RetroRecomp_Resume_en.png)
 
-Every converted game shares the same F2 menu. On its Options page, **Resume last session** brings the game back where it was
+The options are one list in three parts, Graphics, Misc and Optimisations. **Resume last session** brings the game back where it was
 left at the next start ([GAME_STATES.md](GAME_STATES.md)).
 
 ## Multiplayer
@@ -96,12 +96,12 @@ The same window in Japanese, for a room on the local network.
 
 ![Options in Japanese, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options › Common, in Japanese, in two columns: the colour theme list open on the right, the folders and the front-end's
-start and Actions menu on the left, the sections below side by side.
+Options, in Japanese, with the list of colour themes open. Everything is on one page in three columns: General, Conversion and Appearance; Box art, BIOS and
+firmware, the account and Disk space; then the machines.
 
-![Options in Russian, on the Mega Drive page: scan level and folders](../MEDIAS/RetroRecomp_Options_ru.png)
+![Options in Russian, a machine chosen in the third column: its scan level and folders](../MEDIAS/RetroRecomp_Options_ru.png)
 
-Options › Consoles, in Russian: one page per console, with its scan level and folders.
+Options, in Russian: choose a machine at the top of the third column, and its scan level, folders and firmware come under it.
 
 ## Credits
 

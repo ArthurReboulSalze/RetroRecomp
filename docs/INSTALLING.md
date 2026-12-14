@@ -303,25 +303,13 @@ installing. When the window opens, the converter also looks quietly (at most eve
 dot on the button, and it reads the developer's short message to players, if there is one,
 shown in the log panel (a plain request to retro-recomp.com that sends nothing about
 you or your games); **Options › General › Check for updates at startup** turns that
-off. **Test versions (beta)**, off by default, offers you the test versions before everybody; turned off again, nothing goes
-back and you wait for the next release. The update downloads the
+off. The update downloads the
 matching native converter, checks size, SHA-256, architecture and version, then
 replaces the application and the base copy of the same release
 (`Retro-Recomp-base.zip`, beside it) and restarts it. You do not need to download the
 installer again for a converter update. The install location and shortcuts remain
 unchanged. An installed current version offers no update to itself. If you close the window while an update runs, it
 asks first; the update then stops at its next step, and what is installed stays as it is.
-
-### Beta versions
-
-From 1.15.0 on, we can publish a **beta** between two releases, for the players who want to try what comes next. You get none unless you ask for it: a switch in
-**Options**, off by default, adds the betas to what **Check for updates** and the look at startup offer you.
-
-- The number says what it is: `1.15.1-beta.2` is the second beta of 1.15.1. It has been tested less than a release, and your reports are what it is for.
-- With the switch on, you are offered each newer beta, then the release it prepares.
-- You can turn the switch off at any time. The converter never goes back to an older version: you keep the beta you have until a newer release is out, and it is then offered to you as usual.
-- As with any new version, some games may have to be converted again.
-- The versions before 1.15.0 do not know the betas and are never offered one.
 
 Settings, favorites, cards, downloaded covers and compilation observations stay
 in `datas` in the installation folder; generated games default to `Games` there.
@@ -337,6 +325,17 @@ machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks fo
 remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.
+
+### Beta versions
+
+From 1.15.0 on, we can publish a **beta** between two releases, for the players who want to try what comes next. You get none unless you ask for it:
+**Options › General › Test versions (beta)**, off by default, adds them to what **Check for updates** and the look at startup offer you.
+
+- The number says what it is: `1.15.1-beta.2` is the second beta of 1.15.1. It has been tested less than a release, and your reports are what it is for.
+- With the box ticked, you are offered each newer beta, then the release it prepares.
+- You can untick it at any time: no beta is offered or installed any more, and the converter never goes back to an older version. You keep the one you have until the next release.
+- As with any new version, some games may have to be converted again.
+- The versions before 1.15.0 do not know the betas and are never offered one.
 
 ## Build installers
 

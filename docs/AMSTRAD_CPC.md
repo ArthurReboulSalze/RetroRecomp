@@ -122,7 +122,8 @@ AMSDOS ROM (16 KiB), which come from one of two places:
   Amstrad's 1999 permission for emulators ([amstrad-cpc-roms.md](../licenses/amstrad-cpc-roms.md); Locomotive BASIC is not named
   in it). Each file is checked by its size, its Git blob SHA-1 at that commit, the SHA-1 MAME 0.289 lists for it and its pinned
   SHA-256 (`retrorecomp/cpc_roms.py`); a file that fails any check is refused with a sentence. Nothing of them is in this
-  repository or the installer; every converted game holds them with their notice.
+  repository or the installer; every converted game holds them with their notice. Amstrad have kindly given their permission for the redistribution of their
+  copyrighted material but retain that copyright.
 * **The player's own**, chosen in Options or found by « Find firmware in a folder »: a CPC 6128 (English, French or Spanish) or
   664 system ROM and the AMSDOS ROM, recognised by the SHA-1 MAME 0.289 lists for them. The system ROM may also be its two 16 KiB
   halves in one folder, the OS and BASIC files of Clock Signal and most CPC emulators (`os6128.rom` and `basic6128.rom`,

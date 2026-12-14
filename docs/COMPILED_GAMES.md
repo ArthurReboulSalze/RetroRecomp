@@ -48,13 +48,14 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
-line, in the window as in full screen, and the yellow cross at its left closes it.
+line, in the window as in full screen, and the large cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
 game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
-the game and says what goes: its executable and its report; the saves and the ROM stay. **Options › General** can start Retro-Recomp straight in
+the game and says what goes: its executable and its report, to the Recycle Bin where there is one; the saves and the ROM stay. (In Compiled Games, the same choice of
+the right-click menu can take the saves too, when you tick it.) **Options › General** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
 

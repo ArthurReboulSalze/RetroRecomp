@@ -46,17 +46,19 @@ What to know about them:
 popcar2 rewrote the converter's window in Rust. It opens faster and stays responsive while games convert. Your settings, your games and your account are
 read where they were, and the download is still one file.
 
+- **Four tiles at the top** lead to the pages: Recomp., Play, Front-end and Multi.
 - **ROM folders:** choose one root folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
 - **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.
 - **Hacks and translations:** right-click a game and apply your own patch (IPS, UPS, BPS, PPF, xdelta). The ROM is only read; the patched copy becomes a game of
   its own.
 - **The log** can be selected, copied and hidden, and every conversion keeps its own.
-- **Covers:** readable titles, a search by the title you type, and your machine's icon for a game with no cover.
-- **Beta versions, if you want them:** a switch in Options, off by default, offers you the betas we publish between two releases. It never takes you back to an older
-  version ([INSTALLING.md](INSTALLING.md#beta-versions)).
+- **Covers:** readable titles, a search by the title you type, and your machine's icon for a game with no cover. « Remove the box art » takes one away, and no search brings
+  it back by itself.
+- **Beta versions, if you want them:** « Test versions (beta) » in Options, off by default, offers you the betas we publish between two releases. It never takes you back to
+  an older version ([INSTALLING.md](INSTALLING.md#beta-versions)).
 - **On Linux,** the window needs `libxkbcommon-x11`, which most desktops have. If it is missing, a message says how to install it ([LINUX.md](LINUX.md)).
-- **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it.
+- **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it, and can delete a game after a question (the saves stay).
 - **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where
   it stopped.
 
