@@ -106,7 +106,7 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
 #if RR_S32X_RUNS
     board.native = !interpret;
     const char *plain = getenv("RR_S32X_PLAIN");                              /* the checks' switch: every turn of every wait is run */
-    board.jump = !RR_S32X_TURNS && !interpret && !(plain && *plain == '1');
+    board.jump = !interpret && !(plain && *plain == '1');
     for (unsigned i = 0; i < 2; ++i) board.cpu[i].jump = board.jump;
     for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
 #endif
