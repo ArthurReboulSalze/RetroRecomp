@@ -15,8 +15,9 @@ memory in `datas/saves`. Nothing of them is shipped by Retro-Recomp, and nothing
 On each check run many stretches of the native code are run again by the interpreter from the same registers and work RAM, with the same answers
 from the devices: one difference refuses the conversion (19-native-check.patch).
 
-What is not proven, and reported so: the time (the native code charges no wait of the memory bus, so after a while it is some fields away from
-an interpreted machine, which runs the same instructions more slowly); CPU and hardware fidelity against a console, the gameplay and the latency.
+What is not proven, and reported so: the waits of the memory bus, which neither side charges, and the SCU's copies, which take no time in the
+game and some in the interpreted machine (the two drift apart by some fields); CPU and hardware fidelity against a console, the gameplay and
+the latency.
 """
 from __future__ import annotations
 
@@ -255,9 +256,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                           'sound_programs': saturn_build.learned_counts(project), 'window': window, 'pictures': result['pictures']},
         'final_checks': [final],
         # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
-        'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM and device accesses',
-                              'compared': result['checked'], 'not_compared': 'time (the native code charges no wait of the memory bus), the pictures and the sound '
-                              'of a whole run, the sound processor', 'reference_before_learning': False,
+        'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM, device accesses, and the clocks where '
+                              'nothing is waited for',
+                              'compared': result['checked'], 'not_compared': 'the pictures and the sound of a whole run, the sound processor; neither side charges the waits of the '
+                              'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,
                               'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,
                               'full_game_validated': False},

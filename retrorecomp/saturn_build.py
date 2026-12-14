@@ -280,6 +280,8 @@ RESULT = re.compile(r'^result=ok .* interrupts=(\d+)', re.M)
 # The native code held against the interpreter (19-native-check.patch), one line a processor, and the first differences in words.
 CHECK_PERIOD = 256
 CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instructions=(\d+) different=(\d+) left_out=(\d+) places=(\d+)', re.M)
+# Their clocks, on the stretches that read no device and wait for nothing: one that differs is a difference.
+TIMED = re.compile(r'^native_time processor=(\S+) stretches=(\d+) native_clocks=(\d+)', re.M)
 DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
@@ -301,6 +303,8 @@ def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
         raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
     checked = {name: {'stretches': int(stretches), 'instructions': int(instructions), 'different': int(different), 'left_out': int(left), 'places': int(places)}
                for name, stretches, instructions, different, left, places in CHECKED.findall(text)}
+    for name, stretches, clocks in TIMED.findall(text):
+        checked.setdefault(name, {}).update(timed_stretches=int(stretches), clocks=int(clocks))
     if any(row['different'] for row in checked.values()):
         found = DIFFERENCE.search(text)
         raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')

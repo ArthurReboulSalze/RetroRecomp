@@ -1,0 +1,138 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index a2d3afb..f08b019 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -87,6 +87,8 @@ struct SaturnMachine {
+     SaturnNativeDispatch *native_dispatch;
+ #endif
+     bool scu_dma_access;           /* The SCU's own transfer is on the bus (wait_scu_dma). */
++    uint8_t slave_blank;           /* The blanking interrupt the slave SH-2 has not taken yet: 6 vertical, 2 horizontal, 0 none. One each time the beam
++                                      enters a blank, not one after the other while it lasts: the BIOS's own handler is a bare RTE. */
+ #ifdef SATURNLLR_FUNCTION_CPU
+     SaturnFunctionImages functions;
+     struct SaturnNativeCheck *native_check; /* native_check.inc; NULL: nothing is checked */
+@@ -1127,6 +1129,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     }
+     machine->sound_irq_line = false;
+     machine->slave_running = machine->vblank = machine->master_nmi = false;
++    machine->slave_blank = 0;
+ #ifdef SATURNLLR_FRT_WAIT_HLE
+     machine->slave_frt_wait = false;
+ #endif
+@@ -1253,8 +1256,8 @@ static Sh2StepResult step_cpu(SaturnMachine *machine, unsigned index)
+         priority = saturn_scu_interrupt(&machine->scu, &external_vector);
+ #endif
+     } else {
+-        priority = machine->vblank ? 6 : machine->vdp2.hblank ? 2 : 0;
+-        external_vector = (uint8_t)(machine->vblank ? 0x43 : 0x41);
++        priority = machine->slave_blank;
++        external_vector = (uint8_t)(0x40 + priority / 2);
+     }
+     uint8_t vector = (cpu->system.interrupt_control & 1) ? external_vector : (uint8_t)(0x40 + priority / 2);
+     bool internal_irq = false;
+@@ -1280,6 +1283,8 @@ static Sh2StepResult step_cpu(SaturnMachine *machine, unsigned index)
+ #ifdef SATURNLLR_BOARD_DEADLINES
+             refresh_master_irq(machine);
+ #endif
++        } else if (!context->interrupt_stage && !internal_irq) {
++            machine->slave_blank = 0;
+         }
+         const uint64_t before_irq = context->state.cycles;
+         const uint32_t interrupted_pc = context->state.pc;
+@@ -1489,6 +1494,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+             return reset;
+         }
+         machine->slave_running = true;
++        machine->slave_blank = 0;
+     }
+ #ifdef SATURNLLR_BLOCK_AUDIO
+     if (clocks && machine->sound.external_source &&
+@@ -1507,6 +1513,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     const unsigned video_edges = saturn_vdp2_advance(&machine->vdp2, clocks);
+     if (video_edges & SATURN_VBLANK_IN) {
+         machine->vblank = true;
++        machine->slave_blank = 6;
+ #ifdef SATURNLLR_FUNCTION_CPU
+         memcpy(machine->latched_pads, machine->pads, sizeof(machine->pads));
+ #endif
+@@ -1526,8 +1533,11 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+ #endif
+         machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
+     }
+-    if (video_edges & SATURN_HBLANK_IN)
++    if (video_edges & SATURN_HBLANK_IN) {
+         machine->scu.irq_pending |= SCU_IRQ_HBLANK_IN;
++        if (!machine->vblank && !machine->slave_blank)
++            machine->slave_blank = 2;
++    }
+     if (result == SH2_STEP_OK) {
+         unsigned dma_triggers = video_edges | (1u << 7);
+         if (video_edges || (machine->scu.timer_deadline && machine->scu.timer_deadline <= clocks)) {
+@@ -1964,9 +1974,9 @@ static Sh2StepResult function_interrupt(SaturnCpu *cpu)
+     uint8_t external_vector = 0;
+     const bool master = cpu == &machine->cpu[SATURN_MASTER];
+     unsigned priority = master ? saturn_scu_interrupt(&machine->scu, &external_vector) :
+-                                 machine->vblank ? 6 : machine->vdp2.hblank ? 2 : 0;
++                                 machine->slave_blank;
+     if (!master)
+-        external_vector = machine->vblank ? 0x43 : 0x41;
++        external_vector = (uint8_t)(0x40 + priority / 2);
+     uint8_t vector = cpu->system.interrupt_control & 1 ? external_vector : (uint8_t)(0x40 + priority / 2);
+     bool internal = false;
+     priority = onchip_interrupt(cpu, priority, &vector, &internal);
+@@ -1980,6 +1990,8 @@ static Sh2StepResult function_interrupt(SaturnCpu *cpu)
+         machine->master_nmi = false;
+     } else if (master && !internal) {
+         saturn_scu_ack_interrupt(&machine->scu, external_vector);
++    } else if (!internal) {
++        machine->slave_blank = 0;
+     }
+ 
+     const uint32_t resume = function->pc;
+diff --git a/tests/board.c b/tests/board.c
+index 1ee8a26..e6c8e5b 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -426,6 +426,34 @@ static int test_scu_copies_in_a_row(void)
+     return 0;
+ }
+ 
++static const uint16_t slave_blank_program[] = {
++    0xd123, 0x6012, 0x4028, 0x4000, 0x8904, /* both processors start here: BCR1's bit 15 tells the slave, which goes on at 0x24 */
++    0xe002, 0xd321, 0x2300, 0xaffe, 0x0009, /* master: SMPC command 2 starts the slave; then nothing */
++    0xe000, 0x400e, 0xaffe, 0x0009          /* slave: no mask, then nothing */
++};
++static const uint32_t slave_blank_pool[] = {UINT32_C(0xffffffe0), UINT32_C(0x2010001f)};
++
++static int test_slave_takes_each_blank_once(void)
++{
++    /* 224 lines and the vertical blank: 225 interrupts a field, however short the handler (the BIOS's is RTE and NOP). */
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    boot_dmac_guest(bios, slave_blank_program, sizeof(slave_blank_program) / sizeof(*slave_blank_program),
++                    slave_blank_pool, sizeof(slave_blank_pool) / sizeof(*slave_blank_pool), 0);
++    put_word(bios, 0x300, 0x002b);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned field = 0; field < 4; ++field)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    const uint64_t before = saturn_machine_cpu_stats(machine, SATURN_SLAVE).interrupts;
++    for (unsigned field = 0; field < 4; ++field)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    CHECK(saturn_machine_cpu_stats(machine, SATURN_SLAVE).interrupts - before == 4 * 225);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ static int test_dmac_bus_error(void)
+ {
+     static uint8_t bios[SATURN_BIOS_SIZE];
+@@ -970,6 +998,7 @@ int main(void)
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
+     CHECK(test_scu_copies_in_a_row() == 0);
++    CHECK(test_slave_takes_each_blank_once() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
