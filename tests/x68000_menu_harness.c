@@ -65,11 +65,12 @@ int main(int argc,char **argv){
         lift(SDL_SCANCODE_ESCAPE);
         check(!ca.escape_held&&input_state(0,RETRO_DEVICE_KEYBOARD,0,RETROK_ESCAPE),"release restores ordinary guest Escape handling");
         guest_keyboard=false;state[SDL_SCANCODE_ESCAPE]=0;
-        /* Help and its second page. */
-        ui->menu=RRHK_MENU_HELP;check(!x_help_page(ui,&(RrhkMenuCtx){renderer,0,0,1}),"the first help page is the kit's");
-        press(SDL_SCANCODE_TAB,KMOD_NONE);check(ca.help_page==1,"Tab exposes computer keyboard and disk shortcuts");
-        press(SDL_SCANCODE_TAB,KMOD_NONE);check(ca.help_page==0,"Tab returns to the shared page");ui->menu=0;
-        press(SDL_SCANCODE_TAB,KMOD_NONE);check(ca.help_page==0,"Tab outside help is the guest's");
+        /* Help: one page, the computer's chords in its section (D66); Tab there turns the menu's pages, outside it is the guest's. */
+        {   static RrhkHelpRow rows[128];int chords=0,plain=0,n;
+            ui->menu=RRHK_MENU_HELP;rrhk_menu_draw(renderer);n=rrhk_help_list(rows,128);
+            for(int i=0;i<n;i++){chords+=rows[i].section==RRHK_HELP_MACHINE&&!strncmp(rows[i].cap,"Ctrl+Alt+",9);plain+=rows[i].section==0&&!strcmp(rows[i].cap,"Ctrl+F1");}
+            check(chords==10&&plain==1,"the help lists the ten chords of the computer, and F1 under Ctrl");
+            check(!press(SDL_SCANCODE_TAB,KMOD_NONE)&&ui->menu==RRHK_MENU_HELP,"Tab on the page is left to the kit");ui->menu=0;}
         /* Ctrl+Alt chords belong to the computer and always win. */
         check(press(SDL_SCANCODE_H,CHORD)&&ui->menu==RRHK_MENU_HELP,"Ctrl+Alt+H opens help");
         press(SDL_SCANCODE_H,CHORD);check(!ui->menu,"Ctrl+Alt+H closes it");
@@ -96,8 +97,8 @@ int main(int argc,char **argv){
             check(!strcmp(rrhk_ctrl_keys("F6 Autofire: ON",text,sizeof text),"Ctrl+F6 Autofire: ON"),"an options row names Ctrl+F6");
             check(!strcmp(rrhk_ctrl_keys("F12 Record fallback hints: ON",text,sizeof text),"Ctrl+F12 Record fallback hints: ON"),"the fallback hints are Ctrl+F12");
             check(!strcmp(rrhk_ctrl_keys("F1  Help | Shift+F1 Restart",text,sizeof text),"Ctrl+F1  Help | Ctrl+Shift+F1 Restart"),"the restart is Ctrl+Shift+F1");
-            check(rrhk_help_cap_size()==17,"the help's cap buffer holds the longest key (16 characters, Ctrl+Umschalt+F1) and its terminator");
-            rr_language_set(4);ui->language=4;ui->menu=RRHK_MENU_HELP;ca.help_page=0;rrhk_menu_draw(renderer);ui->menu=0;rr_language_set(0);ui->language=0;     /* draws that 16-character cap */
+            check(RRHK_HELP_CAP_MAX==16,"a row's cap holds the longest key, 16 characters (Ctrl+Umschalt+F1)");
+            rr_language_set(4);ui->language=4;ui->menu=RRHK_MENU_HELP;rrhk_menu_draw(renderer);ui->menu=0;rr_language_set(0);ui->language=0;     /* draws that 16-character cap */
             check(!strcmp(rrhk_ctrl_keys("F8  Save game state | F9  Load game state",text,sizeof text),"Ctrl+F8/F9  Save game state | Load game state"),"two following keys share one cap");
             check(!strcmp(rrhk_ctrl_keys("F7  Next language | F10  Screenshot",text,sizeof text),"Ctrl+F7  Next language | Ctrl+F10  Screenshot"),"keys that do not follow each other keep their own");
             check(!strcmp(rrhk_ctrl_keys("F11 Pause",text,sizeof text),"F11 Pause")&&!strcmp(rrhk_ctrl_keys("F1-F10 keys: X68000",text,sizeof text),"F1-F10 keys: X68000"),"F11 and the row's own name stay");
@@ -122,7 +123,7 @@ int main(int argc,char **argv){
         /* Every shared page renders in every game language, on the real renderer. */
         for(int lang=0;lang<RR_LANGUAGE_COUNT;lang++){
             rr_language_set(lang);ui->language=lang;
-            ui->menu=RRHK_MENU_HELP;ca.help_page=0;SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+            ui->menu=RRHK_MENU_HELP;SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
             {   /* the first help page in each game language, saved for the check of the Ctrl+ lines (R26 review, S5) */
                 int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
                 SDL_Surface *shot=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
@@ -130,13 +131,13 @@ int main(int argc,char **argv){
                 check(shot&&SDL_RenderReadPixels(renderer,NULL,shot->format->format,shot->pixels,shot->pitch)==0&&SDL_SaveBMP(shot,name)==0,"the help page captured in each game language");
                 if(shot)SDL_FreeSurface(shot);SDL_free(base);
             }
-            ca.help_page=1;rrhk_menu_draw(renderer);ca.help_page=0;
+            check(!rrhk_help_overflow(NULL,0),"every text of the help fits in each game language");
             ui->menu=RRHK_MENU_CONTROLS;rrhk_menu_draw(renderer);
             ui->menu=RRHK_MENU_OPTIONS;rrhk_menu_draw(renderer);
             ui->menu=0;ui->paused=1;rrhk_menu_draw(renderer);ui->paused=0;
         }
         check(!core_error,"all menu pages render in every game language");
-        rr_language_set(0);ui->language=0;ui->menu=RRHK_MENU_HELP;ca.help_page=0;
+        rr_language_set(0);ui->language=0;ui->menu=RRHK_MENU_HELP;
         SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
         {   /* the first help page, with the keys under Ctrl (R26): the same pixels a game shows, for the capture of the sheet */
             int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
@@ -154,7 +155,7 @@ int main(int argc,char **argv){
             check(rows&&SDL_RenderReadPixels(renderer,NULL,rows->format->format,rows->pixels,rows->pitch)==0&&SDL_SaveBMP(rows,name)==0,"the options page captured");
             if(rows)SDL_FreeSurface(rows);SDL_free(base);ui->menu=RRHK_MENU_HELP;
         }
-        ca.help_page=1;SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+        rrhk_help_jump(1);SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
         {
             int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
             SDL_Surface *preview=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
@@ -162,7 +163,7 @@ int main(int argc,char **argv){
             check(preview&&SDL_RenderReadPixels(renderer,NULL,preview->format->format,preview->pixels,preview->pitch)==0&&SDL_SaveBMP(preview,name)==0,"menu preview captured from the actual SDL renderer");
             if(preview)SDL_FreeSurface(preview);SDL_free(base);
         }
-        ui->menu=0;ca.help_page=0;
+        ui->menu=0;
         /* What a fresh process finds: the kit's settings and the legacy layout of the first host. */
         ui->player=0;ui->row=X_A;ui->gamepad_page=0;ui->keys[0][X_A]=SDL_GetScancodeFromKey(SDLK_z);rrhk_store_binding();
         ui->row=X_PAUSE;ui->gamepad_page=1;ui->buttons[0][X_PAUSE]=SDL_CONTROLLER_BUTTON_LEFTSTICK;rrhk_store_binding();ui->gamepad_page=0;

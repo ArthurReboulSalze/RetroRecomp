@@ -7,12 +7,12 @@
  * overflow, so those say so to rr_sprite_option_row (`changes_run`) and seal it for a multiplayer session.
  *
  * Its key is F5. A computer, whose F5 is « fast loading » (rrhk_computer.inc), keeps the option on its F2 options row only: it defines
- * RR_SPRITE_OPTION_KEY (a row key past the scancodes, RRHK_ROW_SPRITES, that no keyboard sends), RR_SPRITE_OPTION_ROW (the row's text,
- * without the key's name) and RR_SPRITE_OPTION_HELP (the help line, naming F2) before the include (the MSX family, 27 Nov 2026). */
+ * RR_SPRITE_OPTION_KEY (a row key past the scancodes, RRHK_ROW_SPRITES, that no keyboard sends) and RR_SPRITE_OPTION_ROW (the row's text,
+ * without the key's name) before the include (the MSX family, 27 Nov 2026); the F1 page has no key to name there. */
 #ifndef RR_SPRITE_OPTION_KEY
 #define RR_SPRITE_OPTION_KEY SDL_SCANCODE_F5
 #define RR_SPRITE_OPTION_ROW "F5 Sprite flicker reduction: %s"
-#define RR_SPRITE_OPTION_HELP rr_tr("F5  Flicker reduction")     /* half a line on F1, in every language */
+#define RR_SPRITE_OPTION_ON_F5
 #endif
 static bool rr_sprites_reduced;
 
@@ -44,4 +44,6 @@ static void rr_sprite_option_row(RrhkOptionRows *rows, bool changes_run) {
                                                               rr_tr(rr_sprites_reduced ? "ON" : "OFF"));
 }
 
-static const char *rr_sprite_option_help(void) { return RR_SPRITE_OPTION_HELP; }
+#ifdef RR_SPRITE_OPTION_ON_F5
+static void rr_sprite_option_help(RrhkHelp *help) { rrhk_help_fkey(help, 5, 0, "Less flicker", rr_sprites_reduced ? "ON" : "OFF"); }
+#endif

@@ -1466,32 +1466,9 @@ X68000 too, without asking again**.
   the way back 1.5 s after the first frame that showed it).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
-* <a id="d56"></a>**D56 — The F1 page: the key first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026; the key first since 7 December 2026, Arthur on a NES's page: « F1 Help », « Shift+F1 Restart »; the options list
-  keeps its rows' name first, the key at the end). The head is centred, RETRO-RECOMP in block letters and
-  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « [key] Function », two
-  items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
-  free column; the items stay short enough for half a line in the five game languages (« F5  Flicker reduction », its state on the
-  options list). The lines keep their catalogue form (« F5  Flicker reduction », several keys joined by « | »), so the machines'
-  `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
-  each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
-  (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
-  (`rrhk_help_special` composes them, translated; the coins only where they count now, `RrhkMachine.coin_slot`: the Neo Geo as
-  an AES says no). Then the console's own controls, as before. The body is measured before it is drawn (drawn once with no
-  renderer, `rr_menu_extent`: its height and the top of each line of text) and drawn clipped to the whole lines between the head
-  and the foot, never past them nor half a line; taller than that (an arcade board or a computer in German, a gun game with its
-  lines), it scrolls a line at a time with Up / Down (the D-pad), with D59's arrows, and opens again at its top. Every key cap
-  is at most `RRHK_HELP_CAP_MAX` (16) characters, one size for every buffer of a cap (`RrhkHelpCap`, « Ctrl+Umschalt+F1 », R26);
-  a longer key is plain text. On a computer whose F1-F10 are its own (D55) every line goes through `rrhk_ctrl_keys` first; the two
-  keys it puts in one cap (« Ctrl+F8/F9  Save | Load ») are two items here, each with its cap. On a computer's own page (Tab) the
-  foot sits on the hint line, above the page's own last line. At the foot, right, one discreet
-  ASCII line: `rr_menu_build_label()`, « Retro-Recomp v1.15.0 », from `RR_RECOMP_VERSION`, which every export already compiles in
-  and the stamps leave out (`compatibility.py`); the help's former « v1.x » at the right of its title is gone. A computer's own
-  page (Tab) is unchanged. Self-test: `tools/hostkit_capabilities_selftest.py` (`help_page_script`: the lines on a gun machine with
-  a wheel game and a Coin control, then with pedals and a computer's keyboard, in English and French, no coins where the slot
-  counts none; the version line's pixels; a 16-character cap; twelve lines of the machine's own: the page scrolls, nothing is
-  drawn between its body and its foot nor below the panel). With `RR_HELP_SHOTS` set it also saves the page of an arcade board
-  (a Coin control, three lines of its own) and of a computer, in English and German, at 1920 x 1080.
+* <a id="d56"></a>**D56 — The F1 page: the key first, what this game has** (Arthur's G11, 6 December 2026). Replaced by [D66](#d66),
+  which keeps its rules: the key first, the guns, the wheel, the pedals and the coins of this game named on the page (D50), no key cap of
+  the options list longer than `RRHK_HELP_CAP_MAX` (16) characters. The version is at the right of the title, as on every page.
 * <a id="d57"></a>**D57 — The menus at 66 %, the options in one list** (Arthur's choices of 6 December 2026: sheet en-jeu/01 **B**,
   sheet en-jeu/02 **A**; RECAP « En jeu » A, B and G10).
   * **66 % (G1).** Every menu of the kit (F1, the F2 tiles and pages, the options, Pause, « Quit? », « Give the controller ») is
@@ -1555,16 +1532,15 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
-  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices; the footer stays the same whether a notice or a row's hint stands there or not, so the last line never changes under the player's eyes. A computer's row of function keys has its own, longer hint: two lines in every language. The capabilities self-test checks each case in the five languages (short texts). The F1 page measures every text against the room it is drawn in (a key's column, the whole line, « In this game », a machine's own lines) and the self-test fails on one that would be squeezed, in the five languages, on a console with a gun, an arcade board and a computer (Arthur, 7 December 2026: lines ran into the second column). Its long items were shortened so they sit two to a line: « Esc  Close / Quit », F2 in French, Spanish and German, F6 in Italian and Spanish, F8 and F9 in German.
+  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices; the footer stays the same whether a notice or a row's hint stands there or not, so the last line never changes under the player's eyes. A computer's row of function keys has its own, longer hint: two lines in every language. The capabilities self-test checks each case in the five languages (short texts). The F1 page measures every text against the room it is drawn in, on every real adapter ([D66](#d66)).
 * <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
   tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
   the machine's own pages (the gun page where the game takes one, D46; DIP switches), the options, then the F1 page, and around again.
-  F1 opens that page wherever the player is, and it turns from there both ways; reached from the F2 tiles, Esc on it comes back to
-  them and F2 closes it with them. Tab does not turn it there: a computer's Tab shows its own shortcuts on that page
-  (`rrhk_computer.inc`). Its foot says « Left/Right: page » beside the version (the keys above already say Esc closes). `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
-  F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py` (`ring_help_script`: from F1 in play both ways, Tab, the
-  D-pad, from the tiles and back to them).
+  F1 opens that page wherever the player is; reached from the F2 tiles, Esc on it comes back to them and F2 closes it with them. On the
+  page itself Left/Right and the D-pad go from section to section since [D66](#d66): there Tab, Shift+Tab, LB and RB turn the ring.
+  `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py`
+  (`ring_help_script`: from F1 in play both ways, a section, LB, from the tiles and back to them).
 * <a id="d59"></a>**D59 — A list that scrolls shows a small arrow** (Arthur, 6 December 2026, relayed by the interface lead: « une
   petite flèche en bas à droite qui indique qu'il y a des options qu'on peut faire défiler »). Every in-game list with more rows
   than it shows (the options list, a control page, the F2 tiles past two lines, the gun and pointer page) draws a small gold arrow
@@ -1738,6 +1714,35 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d66"></a>**D66 — The F1 page: F1 to F12 at once, then one page that scrolls** (Arthur, 14 December 2026, on the proposal
+  `.build/feedback/mockups/f1-2026`: « Oui, fais-le »). `native/hostkit/shell/rrhk_help.inc`.
+  * **First screen:** F1 to F6 at the left, F7 to F12 at the right, always the twelve; a key that does nothing on this machine, or now, is
+    dim and has no text; a key with a state says it (Autofire: OFF, the family of the look on F3). Under them four others: fast forward,
+    sound, maximum speed (the chat in a match) and restart.
+  * **Then three sections:** the machine, by its name (its own keys; on a computer the Ctrl+Alt shortcuts, one a line: the former page
+    under Tab is gone), the gamepad (player 1's held combinations and triggers, as they are bound), this game (the guns and what aims them, the wheel,
+    each player's controls, keyboard and pad side by side, what the machine adds).
+  * **Moving:** small tabs at the top, the one on screen lit; Up/Down and the wheel scroll, Left/Right go from section to section, Page
+    Up/Down a screen, Home/End; the D-pad the same. A bar at the right, and « Below: … » while something lies under. Another content
+    (the language, a gun plugged) opens at its top.
+  * **One source.** The kit writes its own keys from what is bound (`rrhk_combo_value`, `rrhk.keys`, `rrhk.buttons`, the keyboard's layout),
+    never from a list of defaults. A machine adds its rows in one hook, `help_rows` (NULL: the kit's page alone, whole and correct), called
+    each time the page is drawn: `rrhk_help_fkey(help, 5, how, "Less flicker", "ON")` names one of the twelve (text NULL: dim),
+    `rrhk_help_key(help, section, key, how, text)` a key, `rrhk_help_input` something else than a key (« Middle click »),
+    `rrhk_help_note` a line of text, `rrhk_help_sound_note` the sound processor's. `how` is RRHK_HELP_SHIFT, _CTRL, _ALT, _HELD (« (hold) »)
+    and _LETTER (a key read by its letter, whatever the layout). A row that does not answer now (a match, an AES without its BIOS) is not
+    added. The texts are English, in `assets/locales` under `runtime` (the five game languages), short: half a line for F1 to F12.
+    `help_lines`, `help_controls` and `help_page` are gone.
+  * **F12** is named only where the game records fallback hints, asked of the recorder itself: MSX, Amstrad CPC, ZX Spectrum, SG-1000,
+    ColecoVision, Game Boy Advance, PC Engine CD and Sega Saturn record nothing ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). On a computer with its own F1 to F10, F12 opens the
+    menu and the hints are Ctrl+F12.
+  * **A key has one name** in the player's language, on this page and on F2's (`rrhk_key_label`: « Maj gauche », « Pavé 8 »).
+  * **Proof:** `tools/hostkit_f1_selftest.py` builds the page of every real adapter (29 pages: the arcade player, the Neo Geo as an MVS and
+    as an AES, the gun versions and every computer among them) with stubs for its engine, lists its rows in the five languages, draws every position
+    and fails on a text wider than its place, on one of the twelve keys missing or named twice, on F5 or F11 named and not answered or answered
+    and not named; `--shots <folder>` saves the pictures. `tests/test_f1_lines.py` compares the computers' chords with the rows, from the
+    sources. `tools/hostkit_capabilities_selftest.py` (`help_page_script`, `ring_help_script`): the sections, the ways to move, a moved key,
+    a machine without the hook.
 * <a id="d65"></a>**D65 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
   and « manual fit »; after the trial: no automatic mode, an action « Cadrer sur l'écran actuel », a bar at the bottom with the game
   behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture... » of F2's options, in Graphics after
@@ -2198,7 +2203,7 @@ What the X68000 keeps as its own, behind hooks of `RrhkMachine` (HOST_KIT.md sec
 Ctrl+Alt chords (`event`, `keyboard_pad`), the function keys that the options hand to the guest (`machine_fkeys`), the
 captured mouse and the mouse-game profile (`event`, `action_held`), the floppy drives (Ctrl+Alt+Page Up/Down/Backspace,
 disk events, automatic changes: unchanged in `host_frame`), the fast-loading key (`fast_forward`), the variable picture
-size read from the core and its 4:3 placement (`game_rect`), the second help page (`help_page`), F5 and F11 in the help,
+size read from the core and its 4:3 placement (`game_rect`), its rows of the F1 page (`help_rows`: its chords, F5 and F11),
 the window size of `player.cfg`, and the F11 pause, which became a kit state (`paused`: the machine does not run, the
 picture stays, "Paused" is drawn, Esc still quits).
 
@@ -2209,7 +2214,7 @@ owner is kept per game in `player.cfg` and chosen from an F2 row, [UPGRADES.md](
 `p<player>_pad<n>`, `[X68000.Options] fkeys_machine`), `bindings_clearable` (Delete clears a binding: the old page had
 it; the other consoles are not given it by this phase; since 1.7.6 every machine clears, [D28](#d28), and the field is gone), `audio_rate` for the queue model (44,100 Hz stereo), `audio_chunked`
 (more than one buffer of sound per frame), `machine_fkeys`, and the hooks `event`, `keyboard_pad`, `action_held`,
-`fast_forward`, `game_rect`, `help_page`.
+`fast_forward`, `game_rect`, `help_rows`.
 
 Divergences, for this family:
 

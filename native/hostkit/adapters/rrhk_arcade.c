@@ -217,13 +217,7 @@ static uint64_t count_of(bool sound)
 }
 static uint64_t interpreted(void) { return count_of(false); }
 static uint64_t sound_interpreted(void) { return count_of(true); }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y)
-{
-    (void)ui;
-    rrhk_menu_line(ctx, y, rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, sound_interpreted() ? rr_tr("Sound CPU: interpreter fallback") : rr_tr("Sound CPU: native code"));
-}
+static void help_rows(RrhkHelp *help) { rrhk_help_sound_note(help); }
 
 /* ------------------------------------------------------------------ switches kept in the preferences, and sent in a session */
 static void dip_section(wchar_t *out, size_t size)
@@ -318,7 +312,7 @@ const RrhkMachine *rrhk_adapter(void)
             .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = state_ready,
-            .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
+            .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_rows = help_rows,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
             .analog_sticks = arcade_game.analog_count ? 2 : 0, .stick_deadzone = arcade_game.analog_count ? 15 : 0, .pedals = arcade_has_pedals(),

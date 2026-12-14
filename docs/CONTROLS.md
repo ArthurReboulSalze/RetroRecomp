@@ -32,7 +32,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
 | F11 | Neo Geo: switch arcade MVS / console AES and restart (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
-| F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the row stays off ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
+| F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the row stays off and F1 shows the key dim (so do the Game Boy Advance, the PC Engine CD and the Sega Saturn) ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
 | Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every console since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
 | ` (backquote) / left trigger | Toggle the maximum speed, 5 times (see below); the trigger of player 1's controller |
@@ -59,8 +59,11 @@ joystick: keys at the same place on QWERTY and AZERTY. The PlayStation and the N
 F2 stays; one still on the former default (W X C, A S D) moves by itself.
 
 Every console uses the same two system shortcuts: **F1** opens help and
-**Shift+F1** restarts the game. The help lists the function keys in order,
-from F1 to F12, followed by the console's own controls.
+**Shift+F1** restarts the game. The help shows F1 to F12 at once (a dim key
+does nothing on this machine), then, lower on the same page: this machine's own
+keys, the gamepad's combinations, and this game's controls as you set them, the
+keyboard and the gamepad side by side. Up/Down or the wheel scroll, Left/Right go
+from one section to the next, Page Up/Down a screen; the D-pad does the same.
 On a controller, **Start+Select (Back)** held for one second restarts and
 **L3+R3** held for one second quits; both can be changed or cleared at the
 bottom of player 1's F2 gamepad page (keyboard combinations: keyboard page).
@@ -83,7 +86,7 @@ combinations, Shift+F1 and Esc.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Controls by machine
 
-F1 in a game lists the keys of that game, as you set them.
+F1 in a game lists the keys of that game, as you set them (its last section, **This game**).
 
 | Machine | On this page | On the machine's page |
 | --- | --- | --- |
@@ -422,7 +425,7 @@ F2 gathers every setting in one place, on every console. It opens a **menu of ti
 - **Restart the game** (in a match, the host's only), then **Quit the game**, always last.
 
 Inside a page, Left/Right, Tab/Shift+Tab and LB/RB go to the next page and wrap around: the players' pages, the wheel, the machine's pages (the gun's first, then the DIP
-switches), the options, then F1's help page. Small squares at the top right show how many pages there are: those up to the current page are filled, the
+switches), the options, then F1's help page (on that page Left/Right go from section to section: Tab and LB/RB turn the pages there). Small squares at the top right show how many pages there are: those up to the current page are filled, the
 current one brightest. Up/Down choose a row; Enter/A binds a control or changes
 a value (+ next, - previous on gun and option rows). A held arrow, D-pad direction or left stick repeats, in every menu. Moving between control
 pages keeps the selected row. A control page shows fourteen rows at once; a
@@ -543,7 +546,7 @@ display mode, Ctrl+F5 fast loading (held), Ctrl+F6 autofire, Ctrl+F7 the languag
 Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; **F11 pauses**, and a function key does what it does
 for Retro-Recomp while a menu is open. The consoles and the arcade boards are unchanged (F1, F2, F8...). **Ctrl+Alt+K** still gives the whole
 keyboard to the computer, **Ctrl+Alt+M** lets the mouse go, **Ctrl+Alt+Enter** changes the display mode, **Ctrl+Alt+H** opens the help, **Ctrl+Alt+O** the options and **Ctrl+Alt+Q** quits; on the X68000 and the Atari ST, **Ctrl+Alt+Page Up**
-and **Page Down** change the disk. The help page lists them (Tab on Ctrl+F1). The Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
+and **Page Down** change the disk. The help page (Ctrl+F1) lists them, under the computer's name. The Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
 f1 to f9 and f0, the MSX's F1 to F5 its own and F6 to F10 its Shift+F1 to Shift+F5, and **the ZX Spectrum, which has none, keeps every function
 key for Retro-Recomp** (F1 help, F2 menu, F8/F9 states...). A shortcut under Ctrl keeps its Ctrl: the computer's own Ctrl key (SYMBOL SHIFT on the
 Spectrum, CTRL on the MSX) is not pressed while a Retro-Recomp shortcut is held, and an F key taken by the host stays the host's until you let it go.

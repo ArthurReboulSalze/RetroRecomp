@@ -441,7 +441,7 @@ static void toggle_mute(void) {
 /* 1.7.6: the pad's speed controls are two combinations of player 1's pad (the options' table: Fast forward, R2 by default, held;
  * Max speed, L2 by default, a press toggles it), read each frame; F2 moves or clears them. A combination that uses a trigger the
  * game has (a control bound to it, the PlayStation's and the Nintendo 64's L2/R2) does nothing: the game wins, as before. */
-static bool speed_free(int index) {
+bool rrhk_speed_free(int index) {
     const unsigned triggers = rrhk_combo_triggers(index);
     return !((triggers & 1u) && rrhk_trigger_bound(0)) && !((triggers & 2u) && rrhk_trigger_bound(1));
 }
@@ -453,10 +453,10 @@ void rrhk_graphics_row(RrhkRun *run, int row, bool back) {      /* D57: a graphi
 void rrhk_speed_combos(void) {
     const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu);
     const bool open = !rrhk.menu && !rrhk_refresh_asking() && sound_keys_open();     /* D54: the question is a menu here too */
-    if (fast && open && speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
-    if (max && open && speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
+    if (fast && open && rrhk_speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
+    if (max && open && rrhk_speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
     const bool back = rrhk_rewind_on() && rrhk_options_rewind(rrhk.menu);      /* D53 */
-    if (back && !rrhk.menu && !rrhk_refresh_asking() && speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
+    if (back && !rrhk.menu && !rrhk_refresh_asking() && rrhk_speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
     else rrhk.rewind_hold &= ~HOLD_PAD;
 }
 
@@ -579,13 +579,16 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         /* Left/Right, Tab, LB/RB or the D-pad turn the F2 pages and B
          * closes them; on a page the D-pad and A choose rows. */
+        if (rrhk.menu == RRHK_MENU_HELP && event.type == SDL_MOUSEWHEEL && event.wheel.y) { rrhk_help_scroll(event.wheel.y > 0 ? -3 : 3); continue; }
         if (rrhk_pages_ring(rrhk.menu) && !rrhk.capturing) {
-            int step = rrhk_pages_step(&event);
+            /* the F1 page: Left and Right go to its sections (D66); Tab, LB / RB turn the ring, as on the graphics page */
+            int step = rrhk.menu == RRHK_MENU_HELP ? rrhk_pages_step_shoulders(&event) : rrhk_pages_step(&event);
             if (step) { rrhk_turn_page(step); continue; }
             if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
                 int b = event.cbutton.button;
                 if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
                 key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
+                    b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
                     b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_X ? SDL_SCANCODE_DELETE :
                     b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
@@ -769,8 +772,12 @@ void rrhk_poll_events(RrhkRun *run) {
                     (rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE || rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MAX)) &&
                    (from_row || (sound_keys_open() && !rrhk_options_component(key, -1)))) {
             if (from_row ? key == SDL_SCANCODE_M : rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE) toggle_mute(); else toggle_max_speed();
-        } else if (rrhk.menu == RRHK_MENU_HELP && (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN)) {
-            rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);      /* review B1: a page taller than the panel */
+        } else if (rrhk.menu == RRHK_MENU_HELP) {      /* D66: rows, sections, screens */
+            if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN) rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);
+            else if (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_RIGHT) rrhk_help_jump(key == SDL_SCANCODE_RIGHT ? 1 : -1);
+            else if (key == SDL_SCANCODE_PAGEUP || key == SDL_SCANCODE_PAGEDOWN) rrhk_help_screen(key == SDL_SCANCODE_PAGEDOWN ? 1 : -1);
+            else if (key == SDL_SCANCODE_HOME) rrhk_help_top();
+            else if (key == SDL_SCANCODE_END) rrhk_help_scroll(1000);
         } else if (rrhk.menu == RRHK_MENU_GRAPHICS) {
             graphics_key(run, key);
         } else if (rrhk.menu == RRHK_MENU_HUB) {

@@ -160,14 +160,13 @@ static bool audio_enable(unsigned rate) { return rate == CDI_AUDIO_RATE; }
 static uint64_t audio_interpreted(void) { return 0; }       /* the sound is the CD interface's: there is no sound CPU */
 static uint64_t input_frame(void) { return rr_cdi_frame_index(); }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Mouse/arrows: pointer; buttons S/D", "Souris/fleches : pointeur ; boutons S/D"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
+static void help_rows(RrhkHelp *help) {
+    rrhk_help_input(help, RRHK_HELP_GAME, "Mouse", "Pointer");
+    rrhk_help_input(help, RRHK_HELP_GAME, "Middle click", "Free the mouse");
     /* A disc whose controls a player cannot guess has two lines of its own (cdi_build.HELP) */
 #ifdef RR_CDI_HELP_HOTEL_MARIO
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Hotel Mario: 1 jumps, 2 shuts a door", "Hotel Mario : 1 saute, 2 ferme une porte"));
-    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("Up: lift. Shut every door to clear a floor", "Haut : ascenseur. Ferme toutes les portes"));
+    rrhk_help_note(help, RRHK_HELP_GAME, "Hotel Mario: 1 jumps, 2 shuts a door");
+    rrhk_help_note(help, RRHK_HELP_GAME, "Up: lift. Shut every door to clear a floor");
 #endif
 }
 
@@ -188,7 +187,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = rr_cdi_interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
-            .input_frame = input_frame, .help_controls = help_controls,
+            .input_frame = input_frame, .help_rows = help_rows,
             .analog_sticks = 1, .frame_start = frame_start, .event = pointer_event,
             .snap_bound = rr_cdi_snap_bound, .snap_save = rr_cdi_snap_save, .snap_load = rr_cdi_snap_load, .digest = rr_cdi_session_digest,
             .side_effects = rr_cdi_side_effects, .session_begin = rr_cdi_session_begin, .session_mouse = session_mouse,

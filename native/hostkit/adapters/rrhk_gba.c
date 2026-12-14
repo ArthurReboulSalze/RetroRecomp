@@ -48,11 +48,6 @@ static uint64_t no_count(void) { return 0; }
 static uint64_t input_frame(void) { return rrgba_frames(); }
 static bool state_ready(void) { return true; }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("GBA: arrows + D (A), S (B), E (L), R (R)", "GBA : fleches + D (A), S (B), E (L), R (R)"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start, Shift Select", "Entree Start, Maj Select"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -76,7 +71,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,
             .session_save_commit = rrgba_session_save_commit, .session_begin = rrgba_session_begin,
             .link_consoles = (int)rrgba_link_seats(),
-            .help_controls = help_controls,
+            
         };
     }
     return &machine;

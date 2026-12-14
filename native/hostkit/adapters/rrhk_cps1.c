@@ -147,17 +147,13 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
 }
 static const RrhkPage dip_page = {"DIP switches", dip_available, dip_draw, dip_key, true};   /* run_changing */
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    /* a spinner or paddle game says how its control turns in the place of the button row (the page has no spare line) */
-    rrhk_menu_line(ctx, y, cps1_dial_kind() == CPS1_DIAL_SPINNER || cps1_dial_kind() == CPS1_DIAL_UPD4701 ?
-                   rrhk_tr("Arrows; S: fire; mouse or D/F: spinner", "Fleches ; S : tir ; souris ou D/F : molette") :
-                   cps1_dial_kind() == CPS1_DIAL_PADDLE ?
-                   rrhk_tr("Arrows; S: fire; mouse: paddle", "Fleches ; S : tir ; souris : paddle") :
-                   rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr16_audio_interpreted() ? rr_tr("Sound CPU: interpreter fallback") :
-                                                                          rr_tr("Sound CPU: native code"));
+static void help_rows(RrhkHelp *help) {
+    if (cps1_dial_kind()) {        /* the mouse turns player 1's spinner or paddle */
+        rrhk_help_input(help, RRHK_HELP_GAME, "Mouse", cps1_dial_kind() == CPS1_DIAL_PADDLE ? "Paddle" : "Spinner");
+        rrhk_help_input(help, RRHK_HELP_GAME, "Left click", "Button 1");
+        rrhk_help_input(help, RRHK_HELP_GAME, "Middle click", "Free the mouse");
+    }
+    rrhk_help_sound_note(help);
 }
 
 /* A spinner or paddle game (Eco Fighters, Puzz Loop 2): the mouse turns player 1's, captured while the game plays in a focused
@@ -254,7 +250,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = rr16_input_frame,
-            .page = &dip_page, .settings_loaded = settings_loaded, .help_controls = help_controls,
+            .page = &dip_page, .settings_loaded = settings_loaded, .help_rows = help_rows,
             .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_cps1_snap_bound, .snap_save = rr_cps1_snap_save, .snap_load = rr_cps1_snap_load,
             .digest = rr_cps1_digest, .side_effects = rr_cps1_side_effects,

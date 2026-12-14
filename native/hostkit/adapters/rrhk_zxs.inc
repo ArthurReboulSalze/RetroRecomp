@@ -3,7 +3,7 @@
  * Included by native/zxs_machine/zxs_player.c, which owns the machine (zxs_glue.inc) and defines the frontend variables that
  * rrhk_computer.inc reads. The guest owns the loop (the translated Z80 code runs until a frame ends): the game opens the window
  * with zxs_host_open and calls zxs_host_frame at the end of each guest frame (RrhkMachine.driven, as the MSX). What the computers
- * share (the guest keyboard with Ctrl+Alt+K and its chords, the function keys, the second help page, the window preferences)
+ * share (the guest keyboard with Ctrl+Alt+K and its chords, the function keys, the rows of the F1 page, the window preferences)
  * comes from rrhk_computer.inc, unchanged; what is the Spectrum's stays here: the 40-key keyboard by half-rows, the pads on the
  * joystick interface the snapshot was saved for, the 320 x 240 picture of colour indices with the Spectrum's sixteen colours,
  * the sound (beeper and, on the 128K, the AY) through the shared stereo ring of native/audio_output.inc. Quick states (F8/F9)
@@ -58,7 +58,9 @@ static const RrhkAction z_actions[Z_ACTIONS] = {
 #define RRC_BIT(action) Z_BIT(action)
 #define RRC_INI_SECTION L"ZXSpectrum"
 #define RRC_KEYBOARD_ON "Full Spectrum keyboard: ON"
-#define RRC_HELP_DISKS
+#define RRC_HELP_FKEYS NULL   /* a Spectrum has no function key: F1-F12 stay Retro-Recomp's */
+#define RRC_HELP_MOUSE 0
+#define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -230,16 +232,10 @@ static bool z_state_ready(void) { return true; }
 static bool z_state_file(const wchar_t *path, bool load) { return zxs_game_state_file(path, load); }
 static bool z_state_path(wchar_t *path, size_t capacity) { return zxs_game_state_path(path, capacity); }
 
-static void z_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   rrhk_menu_line(ctx, y, z_pad1 == Z_PAD_KEMPSTON
-                  ? rrhk_tr("Arrows: Kempston joystick; right Ctrl: fire", "Fleches : manette Kempston ; Ctrl droit : tir")
-                  : z_pad1 == Z_PAD_CURSOR
-                  ? rrhk_tr("Arrows: cursor joystick; right Ctrl: fire", "Fleches : manette curseur ; Ctrl droit : tir")
-                  : rrhk_tr("Arrows: Interface 2; right Ctrl: fire", "Fleches : Interface 2 ; Ctrl droit : tir"));
-   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: ENTER; Shift: CAPS SHIFT", "Entree : ENTER ; Maj : CAPS SHIFT"));
-   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Ctrl: SYMBOL SHIFT; Ctrl+Alt+K: keyboard", "Ctrl : SYMBOL SHIFT ; Ctrl+Alt+K : clavier"));
+static void z_help_rows(RrhkHelp *help) {
+   x_help_rows(help);
+   rrhk_help_note(help, RRHK_HELP_GAME, z_pad1 == Z_PAD_KEMPSTON ? "Joystick: Kempston" : z_pad1 == Z_PAD_CURSOR ? "Joystick: cursor" : "Joystick: Interface 2");
+   rrhk_help_note(help, RRHK_HELP_GAME, "Shift: CAPS SHIFT | Ctrl: SYMBOL SHIFT");
 }
 
 /* The Spectrum's forty keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
@@ -292,11 +288,11 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_begin = zxs_session_begin;
       machine.session_keys = x_session_keys;
       machine.input_frame = z_input_frame;
-      machine.settings_loaded = x_settings_loaded; machine.help_lines = x_help_lines; machine.help_controls = z_help_controls;
+      machine.settings_loaded = x_settings_loaded; machine.help_rows = z_help_rows;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       rrc_pad_key_table(&machine, z_guest_keys, sizeof z_guest_keys / sizeof z_guest_keys[0], Z_KEY_COLUMNS, Z_KEY1, z_pad_default);
    }
    return &machine;

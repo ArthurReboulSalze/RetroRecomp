@@ -52,7 +52,7 @@ void rr_ng_test_json(FILE *file,const char *text) {fprintf(file,"\"%s\"",text?te
 int rrhk_main(const RrhkMachine *machine,const char *title,int scale) {(void)machine;(void)title;(void)scale;return 0;}
 void rrhk_option_row(RrhkOptionRows *rows,int key,const char *format,const char *value) {(void)rows;(void)key;(void)format;(void)value;}
 void rrhk_menu_line(const RrhkMenuCtx *ctx,int y,const char *text) {(void)ctx;(void)y;(void)text;}
-void rrhk_help_sound_line(const RrhkMenuCtx *ctx,int y) {(void)ctx;(void)y;}
+void rrhk_help_fkey(RrhkHelp *help,int number,int how,const char *text,const char *state) {(void)help;(void)number;(void)how;(void)text;(void)state;}
 const RrhkPage rrhk_pointer_page={0};
 /* The Neo Geo's multiplayer hooks the adapter names; no session runs here. */
 size_t rr_ng_snap_bound(void) {return 0;}

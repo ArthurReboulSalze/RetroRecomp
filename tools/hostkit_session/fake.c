@@ -122,7 +122,6 @@ static void reset(void) {
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static uint64_t zero(void) { return 0; }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) { (void)ui; (void)ctx; (void)y; }   /* F1 draws it */
 
 /* SESSION_FAKE_SLOW_MS=n: every frame (live or silent) costs n ms more, a stand-in for a heavy machine on a slow PC (the
  * rollback tier's safety floor). A sleep, never a busy loop. */
@@ -329,7 +328,7 @@ static RrhkMachine machine = {
     .max_width = 16, .max_height = 16, .frame_seconds = 1.0 / 500.0,
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = size16, .visible_height = size16, .raster_height = size16, .display_width = size16,
-    .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
+    .audio = audio, .interpreted = zero, .audio_interpreted = zero,
     .state_path = quick_path, .state_ready = quick_ready, .state_file = quick_file,
     .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load, .digest = digest,
     .side_effects = side_effects, .session_option = session_option, .session_options = session_options, .frame_start = frame_start};

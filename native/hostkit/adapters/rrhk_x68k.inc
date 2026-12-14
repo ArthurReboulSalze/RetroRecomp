@@ -55,7 +55,9 @@ static const RrhkAction x_actions[X_ACTIONS] = {
 #define RRC_BIT(action) X_BIT(action)
 #define RRC_INI_SECTION L"X68000"
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the X68000)"
-#define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: FDD0", "Add Shift: FDD1", "Ctrl+Alt+Backspace: eject disk",
+#define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"
+#define RRC_HELP_MOUSE 1
+#define RRC_HELP_DISKS 2
 
 /* The largest picture the machine renders (800 x 600) and the one the window starts with. */
 #define X_MAX_WIDTH 800
@@ -558,10 +560,10 @@ const RrhkMachine *rrhk_adapter(void) {
          .audio = x_audio, .interpreted = x_interpreted, .audio_interpreted = x_zero,
          .state_path = x_state_path, .state_ready = x_state_ready, .state_file = x_state_file, .resume = true, .resume_allowed = resume_disks_unchanged, .unattended = x_unattended, .input_frame = x_input_frame,
          .settings_loaded = x_settings_loaded, .option_rows = x_option_rows, .key_event = x_key_event,
-         .help_lines = x_help_lines, .help_controls = x_help_controls,
+         .help_rows = x_help_rows,
          .frame_start = x_frame_start, .finished = x_finished,
          .event = x_event, .keyboard_pad = x_keyboard_pad, .fast_forward = x_fast_forward, .game_rect = x_game_rect,
-         .help_page = x_help_page, .action_held = x_action_held, .combo_actions = 1u << RRC_PAUSE,
+         .action_held = x_action_held, .combo_actions = 1u << RRC_PAUSE,
 #ifdef RR_X68000_LINKED
          .snap_bound = x_snap_bound, .snap_save = x_snap_save, .snap_load = x_snap_load,
          .digest = x_digest, .session_begin = x_session_begin, .session_keys = x68_session_keys, .session_mouse = x_session_mouse,

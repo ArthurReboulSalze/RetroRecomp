@@ -79,14 +79,6 @@ static bool rrhk_keypad_may_open(int p) {
     return true;
 }
 
-/* The help's line for a gamepad player, with the button or combination player 1 bound (F2); false: none, no line. */
-static bool rrhk_keypad_help(const RrhkKeypad *keypad, char *out, size_t size) {
-    char bound[64];
-    rrhk_pad_names(bound, sizeof bound, rrhk_action_pad(0, keypad->open_action));
-    if (bound[0]) snprintf(out, size, rr_tr("Gamepad %s  On-screen keypad"), bound);
-    return bound[0] != 0;
-}
-
 /* From the machine's `event` hook, before its own handling: true when the keypad took the event. */
 static bool rrhk_keypad_event(const RrhkKeypad *keypad, const SDL_Event *event) {
     const unsigned players = rrhk_action_pressed(event, keypad->open_action);      /* 0 in a menu or a capture */

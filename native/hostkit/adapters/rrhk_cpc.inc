@@ -66,8 +66,9 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_BIT(action) C_BIT(action)
 #define RRC_INI_SECTION L"CPC"
 #define RRC_KEYBOARD_ON "Full CPC keyboard: ON (ESC sent to the CPC)"
-#define RRC_HELP_FKEYS rrhk_tr("F1-F9, F10: the CPC's f1-f9, f0", "F1-F9, F10 : f1-f9, f0 du CPC")
-#define RRC_HELP_DISKS                                /* one disk a game for now: no disk key to list */
+#define RRC_HELP_FKEYS "F1-F9, F10 alone: the CPC's f1-f9, f0"
+#define RRC_HELP_MOUSE 0
+#define RRC_HELP_DISKS 0                              /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* ---- the keyboard: a host key to the CPC key at its position (rrhk_cpc_keys.h), 0xFF for none ---- */
@@ -248,13 +249,10 @@ static bool c_state_ready(void) { return true; }
 static bool c_state_file(const wchar_t *path, bool load) { return cpc_game_state_file(path, load); }
 static bool c_state_path(wchar_t *path, size_t capacity) { return cpc_game_state_path(path, capacity); }
 
-static void c_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: fire (and SPACE); S: second fire", "D : tir (et ESPACE) ; S : second tir"));
-   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: RETURN; Ctrl+Alt+K: keyboard", "Maj droite : RETURN ; Ctrl+Alt+K : clavier"));
-   rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("Pad 2: keys 6 5 R T G F", "Manette 2 : touches 6 5 R T G F"));
+static void c_help_rows(RrhkHelp *help) {
+   x_help_rows(help);
+   rrhk_help_note(help, RRHK_HELP_GAME, "Button 1 also presses SPACE");
+   rrhk_help_note(help, RRHK_HELP_GAME, "Pad 2: keys 6 5 R T G F");
 }
 
 /* The CPC's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
@@ -310,11 +308,11 @@ const RrhkMachine *rrhk_adapter(void) {
       t->session_begin = cpc_session_begin; t->session_save_commit = cpc_session_save_commit;
       t->session_keys = x_session_keys;
       t->input_frame = c_input_frame;
-      t->settings_loaded = x_settings_loaded; t->help_lines = x_help_lines; t->help_controls = c_help_controls;
+      t->settings_loaded = x_settings_loaded; t->help_rows = c_help_rows;
       t->option_rows = c_option_rows; t->key_event = c_key_event;   /* the computers' keyboard row, then the sound's output */
       t->frame_start = x_frame_start; t->finished = x_finished;
       t->event = x_event; t->keyboard_pad = x_keyboard_pad; t->fast_forward = x_fast_forward; t->game_rect = x_game_rect;
-      t->help_page = x_help_page; t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
+      t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
       rrc_pad_key_table(t, c_guest_keys, sizeof c_guest_keys / sizeof c_guest_keys[0], C_KEY_COLUMNS, C_KEY1, c_pad_default);
    }
    return &machine_table;

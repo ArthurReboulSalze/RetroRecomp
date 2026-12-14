@@ -4,7 +4,7 @@
  * Included by native/msx_machine/msx_player.c, which owns the machine (msx_glue.inc) and defines the frontend variables that
  * rrhk_computer.inc reads. The guest owns the loop (the translated Z80 code runs until a frame ends): the game opens the window
  * with msx_host_open and calls msx_host_frame at the end of each guest frame (RrhkMachine.driven, as the Master System). What
- * the computers share (the guest keyboard with Ctrl+Alt+K and its chords, the function keys, the second help page, the window
+ * the computers share (the guest keyboard with Ctrl+Alt+K and its chords, the function keys, the rows of the F1 page, the window
  * preferences) comes from rrhk_computer.inc, unchanged; what is the MSX's stays here: joystick 1 and 2 through the PSG, the
  * keyboard matrix, the TMS9918A or V9938 picture with its border (the machine says which chip it has), the sound (PSG, key click, SCC) through the shared stereo ring of
  * native/audio_output.inc. Quick states (F8/F9) are the game's (msx_state_file.inc), saved and loaded at once: the kit calls
@@ -52,8 +52,9 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_BIT(action) M_BIT(action)
 #define RRC_INI_SECTION L"MSX"
 #define RRC_KEYBOARD_ON "Full MSX keyboard: ON (every key sent to the MSX)"
-#define RRC_HELP_FKEYS rrhk_tr("F1-F5: the MSX's; F6-F10: Shift+F1-F5", "F1-F5 : celles du MSX ; F6-F10 : Maj+F1-F5")
-#define RRC_HELP_DISKS
+#define RRC_HELP_FKEYS "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5"
+#define RRC_HELP_MOUSE 0
+#define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* ---- the keyboard matrix (international layout, as C-BIOS's): row and bit of an SDL scancode, -1 for none ---- */
@@ -251,21 +252,12 @@ static bool m_state_path(wchar_t *path, size_t capacity) { return msx_game_state
  * mode 2), so each player of a match chooses their own and nothing the program reads, no quick state and no digest changes ---- */
 #define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES
 #define RR_SPRITE_OPTION_ROW "Sprite flicker reduction: %s"
-#define RR_SPRITE_OPTION_HELP rr_tr("F2  Flicker reduction")     /* half a line on F1; it is a row of F2's options */
 #define RR_SPRITE_OPTION_APPLY(on) (tms9918_set_all_sprites(on), msx_v9938_set_all_sprites(on))
 #include "hostkit/adapters/rrhk_sprite_option.inc"
 static void m_settings_loaded(RrhkUi *ui) { x_settings_loaded(ui); rr_sprite_option_load(ui, ui->read_file); }
 static bool m_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) { return rr_sprite_option_key(ui, key) || x_key_event(ui, key, running); }
 static void m_option_rows(int slot, RrhkOptionRows *rows) { if (slot == 0) rr_sprite_option_row(rows, false); x_option_rows(slot, rows); }
-static void m_help_lines(int slot, const char **lines, int *count) { x_help_lines(slot, lines, count); if (slot == 0) lines[(*count)++] = rr_sprite_option_help(); }
-
-static void m_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: trigger A (and SPACE); S: trigger B", "D : bouton A (et ESPACE) ; S : bouton B"));
-   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: F1; Ctrl+Alt+K: keyboard", "Maj droite : F1 ; Ctrl+Alt+K : clavier"));
-}
+static void m_help_rows(RrhkHelp *help) { x_help_rows(help); rrhk_help_note(help, RRHK_HELP_GAME, "Button 1 also presses SPACE"); }
 
 /* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define M_KEY_COLUMNS 12
@@ -322,11 +314,11 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_begin = msx_session_begin;
       machine.session_keys = x_session_keys;
       machine.input_frame = m_input_frame;
-      machine.settings_loaded = m_settings_loaded; machine.help_lines = m_help_lines; machine.help_controls = m_help_controls;
+      machine.settings_loaded = m_settings_loaded; machine.help_rows = m_help_rows;
       machine.option_rows = m_option_rows; machine.key_event = m_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       rrc_pad_key_table(&machine, m_guest_keys, sizeof m_guest_keys / sizeof m_guest_keys[0], M_KEY_COLUMNS, M_KEY1, m_pad_default);
    }
    return &machine;

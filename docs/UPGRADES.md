@@ -455,6 +455,15 @@ a short pseudo-random route of the exact dump.
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
 stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
 
+## Every machine with the host kit: the F1 page redrawn (next release)
+
+F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's combinations, this game's controls as the player set them
+([HOST_KIT D66](HOST_KIT.md#d66)). A computer's Ctrl+Alt shortcuts are in that page, its second page under Tab is gone. Nothing saved changes.
+
+- **What moves:** the host stamps of every machine (`native/hostkit/hostkit.h`, the shell's new `rrhk_help.inc`, `rrhk_menu.c`, `rrhk_events.c`,
+  `rrhk_options.c`, `native/retro_menu.c`, every adapter, the runtime catalogue): every export is outdated once. One game stamp moves, the
+  Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter each conversion runs, follows the new hook): its games are converted again.
+
 ## Every machine with the host kit: « Fit the picture » (next release)
 
 A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this

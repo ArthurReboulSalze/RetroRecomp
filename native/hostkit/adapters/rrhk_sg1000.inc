@@ -110,18 +110,8 @@ static bool s_state_ready(void) { return true; }
 static bool s_state_file(const wchar_t *path, bool load) { return sg_game_state_file(path, load); }
 static bool s_state_path(wchar_t *path, size_t capacity) { return sg_game_state_path(path, capacity); }
 
-static void s_help_lines(int slot, const char **lines, int *count) {
-   if (slot == 0) lines[(*count)++] = rr_sprite_option_help();
-   if (slot == 1) lines[(*count)++] = rrhk_tr("Enter  Pause", "Entree  Pause");
-}
+static void s_help_rows(RrhkHelp *help) { rr_sprite_option_help(help); }
 
-static void s_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: pad 1; S, D: buttons 1, 2", "Fleches : manette 1 ; S, D : boutons 1, 2"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: Pause", "Entree : Pause"));
-   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Player 2: keypad 8, 9 (buttons), 7 (Pause)", "Joueur 2 : pave 8, 9 (boutons), 7 (Pause)"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine adapter;
@@ -144,7 +134,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.input_frame = s_input_frame;
       /* Multiplayer (hostkit.h): an in-process snapshot for rollback and the digest (the state's body without the picture, hashed). */
       adapter.snap_bound = sg_snap_bound; adapter.snap_save = sg_snap_save; adapter.snap_load = sg_snap_load; adapter.digest = sg_snap_digest;
-      adapter.help_lines = s_help_lines; adapter.help_controls = s_help_controls;
+      adapter.help_rows = s_help_rows;
       adapter.key_event = s_key_event; adapter.settings_loaded = s_settings_loaded; adapter.option_rows = s_option_rows;
    }
    return &adapter;

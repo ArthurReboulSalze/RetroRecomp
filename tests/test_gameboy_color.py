@@ -129,10 +129,9 @@ class WhatAColorGameShows(unittest.TestCase):
         # F5 chooses the classic green or the monochrome of the Game Boy; a Color game keeps its own colours, so neither the options row
         # nor the F1 help may offer it.
         source = (ASSETS / 'native/hostkit/adapters/rrhk_gb.inc').read_text(encoding='utf-8')
-        helps = source[source.index('static void rr_gb_help_lines'):source.index('static void rr_gb_help_controls')]
-        rows = source[source.index('static void rr_gb_option_rows'):source.index('static void rr_gb_help_lines')]
+        rows = source[source.index('static void rr_gb_option_rows'):source.index('static void rr_gb_help_rows')]
         self.assertIn('!rr_gb_color_game()', rows)
-        line = next(text for text in helps.splitlines() if 'Monochrome / classic green' in text)
+        line = next(text for text in source.splitlines() if 'rrhk_help_fkey(help, 5,' in text)
         self.assertIn('if (!rr_gb_color_game())', line)
 
     def test_every_machine_with_a_link_cable_is_named_where_the_cable_is_described(self):

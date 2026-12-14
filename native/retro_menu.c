@@ -116,9 +116,10 @@ int rr_menu_text_width(const char *text) {
 #endif
 const char *rr_menu_build_label(void) { return "Retro-Recomp v" RR_RECOMP_VERSION; }
 
-/* The version sits at the right of the title row, clear of the bottom hints. */
+/* The version sits at the right of the title row, clear of the bottom hints. It is the end of the whole label, so that « Retro-Recomp v… »
+ * stays in every game's executable: the converter reads a game's release there when its report is lost (compiled_games.LABEL). */
 void rr_menu_build_footer(SDL_Renderer *renderer, int ox, int oy, int unit) {
-    const char *label = "v" RR_RECOMP_VERSION;
+    const char *label = rr_menu_build_label() + sizeof "Retro-Recomp " - 1;
     int width = (int)strlen(label) * GW;
     rr_menu_text(renderer, ox, oy, unit, 242 - width, 12, label, RR_MENU_HINT);
 }

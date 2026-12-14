@@ -88,20 +88,9 @@ static bool audio_reopen(void) {
     return rr_md_audio_reopen() != 0;
 }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    if (RR16_GUN) {
-        rrhk_menu_line(ctx, y, rrhk_tr("Mouse: aim | Left: fire", "Souris : viser | Gauche : tirer"));
-        rrhk_menu_line(ctx, y + RR_MENU_LINE, RR16_GUN == RR_GUN_SCOPE ? rrhk_tr("Right: cursor | Middle/Enter: gun pause", "Droit : curseur | Milieu/Entree : pause gun") :
-            rrhk_tr("Right: B | Middle: C | Enter: Start", "Droit : B | Milieu : C | Entree : Start"));
-    } else if (RR_MD_SIX_BUTTONS) {
-        rrhk_menu_line(ctx, y, rrhk_tr("Arrows; S/D/F: A/B/C; Enter: Start", "Fleches; S/D/F : A/B/C; Entree : Start"));
-        rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("E/R/T: X/Y/Z; Right Shift: Mode", "E/R/T : X/Y/Z; Maj droite : Mode"));
-    } else {
-        rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/F; Enter Start", "Fleches + S/D/F; Entree Start"));
-        rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Two controllers supported", "Deux manettes disponibles"));
-    }
-    rrhk_help_sound_line(ctx, y + 2 * RR_MENU_LINE);
+static void help_rows(RrhkHelp *help) {
+    if (RR16_GUN == RR_GUN_MENACER) { rrhk_help_input(help, RRHK_HELP_GAME, "Right click", "B"); rrhk_help_input(help, RRHK_HELP_GAME, "Middle click", "C"); }
+    rrhk_help_sound_note(help);
 }
 
 /* Two pads, or four in a game made for the Team Player, the 4 Way Play or the J-Cart (retrorecomp/megadrive_multitap.py). */
@@ -208,7 +197,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
-            .help_controls = help_controls, .timing_report = timing_report,
+            .help_rows = help_rows, .timing_report = timing_report,
             .sound_ready = sound_ready, .audio_reopen = audio_reopen, .audio_device_id = audio_device_id,
             .audio_ratio = rr_md_audio_base, .precision = precision, .settings_loaded = settings_loaded,
         };

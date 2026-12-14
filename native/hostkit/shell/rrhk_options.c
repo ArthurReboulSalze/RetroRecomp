@@ -338,9 +338,8 @@ int rrhk_pages_step_shoulders(const SDL_Event *event) {
     return 0;
 }
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }
-/* G5: the F1 page turns the ring too, but not with Tab: a computer's Tab there shows its own shortcuts (rrhk_computer.inc). */
+/* G5: the F1 page is in the ring too; its Left and Right are its sections', so Tab, LB / RB turn it there (D66). */
 int rrhk_pages_step(const SDL_Event *event) {
-    if (rrhk.menu == RRHK_MENU_HELP && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_TAB) return 0;
     return rr_pages_step(event);
 }
 bool rrhk_pages_ring(int menu) { return rr_pages_open(menu) || menu == RRHK_MENU_HELP; }

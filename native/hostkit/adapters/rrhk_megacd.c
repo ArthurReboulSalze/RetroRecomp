@@ -83,18 +83,11 @@ static bool session_save_put(const void *in, size_t size) {
     return true;
 }
 static bool session_save_commit(void) { return rr_megacd_backup_commit(); }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
+static void help_rows(RrhkHelp *help) {
 #if RR16_GUN
-    rrhk_menu_line(ctx, y, rrhk_tr("Mouse: aim | Left: fire", "Souris : viser | Gauche : tirer"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Right: B | Middle: C | Enter: Start", "Droit : B | Milieu : C | Entree : Start"));
-#elif RR_MEGACD_SIX_BUTTONS
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; S/D/F: A/B/C; Enter: Start", "Fleches; S/D/F : A/B/C; Entree : Start"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("E/R/T: X/Y/Z; Right Shift: Mode", "E/R/T : X/Y/Z; Maj droite : Mode"));
-#else
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/F; Enter Start", "Fleches + S/D/F; Entree Start"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Two controllers supported", "Deux manettes disponibles"));
+    if (RR16_GUN == RR_GUN_MENACER) { rrhk_help_input(help, RRHK_HELP_GAME, "Right click", "B"); rrhk_help_input(help, RRHK_HELP_GAME, "Middle click", "C"); }
 #endif
+    rrhk_help_sound_note(help);
 }
 
 const RrhkMachine *rrhk_adapter(void) {
@@ -116,7 +109,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
-            .input_frame = input_frame, .help_controls = help_controls,
+            .input_frame = input_frame, .help_rows = help_rows,
             .pointer = RR16_GUN, .pointer_players = RR16_GUNS, .pointer_input = pointer_input, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .snap_bound = rr_megacd_snap_bound, .snap_save = rr_megacd_snap_save, .snap_load = rr_megacd_snap_load, .digest = rr_megacd_digest,
