@@ -1,4 +1,5 @@
 #include "sh2_runtime.h"
+#include <stddef.h>
 
 const uint8_t sh2c_lru_keep[4] = {(uint8_t)~0x38, (uint8_t)~0x26, (uint8_t)~0x15, (uint8_t)~0x0b}, sh2c_lru_set[4] = {0x00, 0x20, 0x14, 0x0b};
 
@@ -27,15 +28,16 @@ static void advance(Sh7604 *c, uint64_t k, uint64_t period, uint64_t count)
     c->idle.at += k * period; c->idle.time += k * period;
     c->jumped += k * count;
 }
+_Static_assert(offsetof(Sh2State, macl) - offsetof(Sh2State, pr) == 20, "PR to MACL are six words in a row");
 uint64_t sh2c_idle(Sh7604 *c, uint32_t pc, uint64_t made)
 {
     Sh2State *const s = &c->core.state;
     Sh2Idle *const w = &c->idle;
     const uint64_t now = s->cycles, odd = odd_things(c), period = now - w->at, count = made - w->made;
     const uint32_t reads = w->reads - w->seen;
-    const bool again = c->jump && w->pc == pc && w->sr == s->sr && w->odd == odd && w->other == w->known && reads <= 1 && !memcmp(w->r, s->r, sizeof w->r);
-    w->pc = pc; w->sr = s->sr; w->odd = odd; w->known = w->other; w->seen = w->reads; w->at = now; w->made = made;
-    memcpy(w->r, s->r, sizeof w->r);
+    const bool again = c->jump && w->pc == pc && w->odd == odd && w->other == w->known && reads <= 1 && !memcmp(w->r, s->r, sizeof w->r) && !memcmp(w->rest, &s->pr, sizeof w->rest);
+    w->pc = pc; w->odd = odd; w->known = w->other; w->seen = w->reads; w->at = now; w->made = made;
+    memcpy(w->r, s->r, sizeof w->r); memcpy(w->rest, &s->pr, sizeof w->rest);
     if (!again) return 0;
     uint64_t k = turns(now, c->deadline, period);
     if (reads) {
@@ -164,6 +166,7 @@ static Sh2StepResult fetch(Sh7604 *c, uint32_t pc, uint16_t *word)
                 return SH2_STEP_OK;
             }
             c->core.state.cycles += LINE_FILL;
+            ++c->idle.other;                            /* a turn that fetches its code is longer than the next */
             way = sh2c_way(set, pc);
         } else
             set->lru = (uint8_t)((set->lru & sh2c_lru_keep[way]) | sh2c_lru_set[way]);

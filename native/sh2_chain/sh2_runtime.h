@@ -23,9 +23,9 @@ typedef struct { uint16_t first[4097]; Sh2Version *item; } Sh2Versions;         
 /* How a run jumps the waits of a program (sh2c_idle, COUNT): the turn of the loop under way, as it was at its last branch back. Speed only: the clocks, the counts and
    what the program reads are those of the loop run turn by turn. Never part of a state. */
 typedef struct {
-    uint32_t r[16], sr, pc;             /* the registers at the branch back to pc */
+    uint32_t r[16], rest[6], pc;        /* the registers at the branch back to pc; rest: PR, SR, GBR, VBR, MACH, MACL */
     uint64_t at, odd, made;             /* its time; what else had happened to the CPU by then: interrupts, exceptions, DMA units; the instructions made by then */
-    uint32_t reads, seen, other, known; /* reads of shared memory so far, and at `at`; writes and other accesses that cannot be jumped so far, and at `at` */
+    uint32_t reads, seen, other, known; /* reads of shared memory so far, and at `at`; writes, code lines fetched and other accesses that cannot be jumped so far, and at `at` */
     uint32_t address;                   /* of the last shared read: physical, the long word that holds it */
     uint64_t time;                      /* and when */
     uint32_t slice, read_in;            /* slices begun; the one of that read: between two, the peer may have written the word */

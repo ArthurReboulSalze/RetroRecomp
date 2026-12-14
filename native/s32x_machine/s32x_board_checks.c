@@ -288,6 +288,32 @@ static void order(void)
     CHECK("just before it the access is made", sh2c_read(c, 0x26000000, 4, &v), SH2_STEP_OK);
 }
 
+/* What a turn of a loop must not have done, for the next ones to be taken for the same: asked directly, at a branch back to one place, forty clocks apart. */
+static uint64_t turn_after(void (*what)(Sh7604 *c))
+{
+    start();
+    Sh7604 *const c = &b->cpu[0];
+    c->jump = 1; c->until = UINT64_MAX;
+    memset(&c->idle, 0, sizeof c->idle);
+    sh2c_idle(c, 0x06000000, 100);
+    if (what) what(c);
+    c->core.state.cycles += 40;
+    c->deadline = c->core.state.cycles + 1000;
+    return sh2c_idle(c, 0x06000000, 103);
+}
+static void a_pause(Sh7604 *c) { uint32_t v = 1, wait; s32x_m68k(b, b->now, true, 0xa15106, 2, &v, &wait); s32x_run(b, c->core.state.cycles + 50); c->until = UINT64_MAX; }
+static void a_sum(Sh7604 *c) { ++c->core.state.macl; }
+static void a_call(Sh7604 *c) { c->core.state.pr += 2; }
+static void a_write(Sh7604 *c) { b->cpu[1].core.state.cycles = c->core.state.cycles + 9; sh2c_write(c, 0x26000100, 4, 0); }
+static void turns(void)
+{
+    CHECK("a turn that did nothing: the next ones are jumped", turn_after(NULL), 24 * 3);
+    CHECK("a turn in which the 68000 took the bus", turn_after(a_pause), 0);
+    CHECK("a turn that changed MACL", turn_after(a_sum), 0);
+    CHECK("a turn that changed PR", turn_after(a_call), 0);
+    CHECK("a turn that wrote", turn_after(a_write), 0);
+}
+
 static void steps(uint64_t from, uint64_t to, unsigned step) { for (; from < to; from += step) s32x_run(b, from); s32x_run(b, to); }
 /* The 68000 takes the cartridge's bus at `time`, or gives it back: the two SH-2 stand still meanwhile. */
 static void bus(uint64_t time, bool taken) { uint32_t v = taken, wait; s32x_m68k(b, time, true, 0xa15106, 2, &v, &wait); }
@@ -386,7 +412,7 @@ int main(int argc, char **argv)
     boot(); interrupts(); picture();
     data_port(0x4401); data_port(0x4441);                       /* words, cycle steal: by level, by edge */
     data_port(0x4411); data_port(0x4c41 ^ 0x0800);              /* burst by level; words again by edge */
-    sound(); order();
+    sound(); order(); turns();
     const uint64_t one = talk(1000);
     CHECK("the same at every step of the 68000: 7", talk(7), one);
     CHECK("the same at every step of the 68000: 333", talk(333), one);

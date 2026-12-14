@@ -98,11 +98,12 @@ def sub_program(cpu: int) -> list:
                   ('lit', 1, 0x20004100), 0xE001, 0x8110,                                             # MOV.W R0,@(0,R1): the packed mode
                   0xE001, 0x801B]                                                                     # MOV.B R0,@($B,R1): the other buffer
     port = 5 if cpu == 0 else 7
-    return lines + [('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu, 0xEA00, ('lit', 11, 0x26030000 + 4 * cpu), ('lit', 12, 0x26030004 - 4 * cpu),
+    return lines + [('lit', 9, 0x2000410A), 0xE301 + 0x24 * cpu, 0xEA00, ('lit', 11, 0x26030000 + 4 * cpu), ('lit', 12, 0x26030004 - 4 * cpu), ('lit', 13, 0xFFFFFE92),
                     'talk', 0x8584, 0x230A, 0x4304, 0x6191, 0x331C, 0x6033, 0x8180 | port,            # MOV.W @(8,R8),R0 ; XOR R0,R3 ; ROTL R3 ; MOV.W @R9,R1 ; ADD R1,R3 ; MOV R3,R0 ; MOV.W R0,@(port,R8)
                     0xC91F, 0x7003 + 4 * cpu, 0x6203, 'rest', 0x4210, ('bf', 'rest'),                 # AND #31,R0 ; ADD #x,R0 ; MOV R0,R2 ; DT R2
                     *(0xA000, 0x60C2) * 4,                                                            # BRA next ; MOV.L @R12,R0 in its slot: an access that begins after its instruction
-                    0x7A01, 0x2BA2, 'hand', 0x60C2, 0x0009, 0x0009, 0x0009, 0x0009, 0x30A2, ('bf', 'hand'),     # ADD #1,R10 ; MOV.L R10,@R11 ; MOV.L @R12,R0 ; CMP/HS R10,R0
+                    0x7A01, 0x2BA2, 0xE011, 0x2D00, ('bra', 'read'), 0x0009,                          # ADD #1,R10 ; MOV.L R10,@R11 ; MOV #$11,R0 ; MOV.B R0,@R13: the cache forgets all
+                    *[0x0009] * 8, 'hand', *[0x0009] * 8, 'read', 0x60C2, 0x30A2, ('bf', 'hand'),                    # MOV.L @R12,R0 ; CMP/HS R10,R0: entered in its middle, its first line is fetched in its second turn
                     ('bra', 'talk'), 0x0009]
 
 
@@ -262,6 +263,7 @@ DEFECTS = (
     ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c) && !sh2c_late(c);', 'return sh2c_passed(c) && !sh2c_late(c);'),
     ('an access is made past the end of its run, before the 68000 takes the bus', 'sh2_runtime.h', 'return c->shared && c->core.state.cycles >= c->until;', 'return false;'),
     ('a wait is jumped after a pause in which the word may have been written', 'sh2_runtime.c', '|| w->read_in != w->slice', ''),
+    ('a turn that fetches its code gives its length to the next ones', 'sh2_runtime.c', '            ++c->idle.other;                            /* a turn that', '            /* a turn that'),
     ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
     ('the Z80 writes the word a sleeping 68000 waits for, unseen', 'native/genesis_bus.c', 'if (a68 >= 0xE00000u) rr_s32x_main_wake();', ''),
     ('a 68000 sleeps through the edge of the vertical interrupt', 's32x_wait68.inc', 'return !v->rr_irq.vint_stage && ', 'return '),
