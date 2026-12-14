@@ -339,7 +339,8 @@ pub enum WAct {
     ApplyGo(Vec<String>),
     Undo(String),
     Favorite(Vec<String>, bool),
-    Host(String),
+    /// The Multiplayer page, with the game to host when its console has multiplayer.
+    Multiplayer(Option<String>),
     OpenSearch,
     NextOrder,
     Tv,

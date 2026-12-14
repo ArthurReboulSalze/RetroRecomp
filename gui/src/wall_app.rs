@@ -496,15 +496,11 @@ impl App {
         } else {
             let key = game.key.clone();
             let info = info.cloned().unwrap_or(Json::Null);
-            // Host: the Multiplayer window on the host's page with this game (greyed, with why, on a console that has none)
-            let mut host = ui.tr("mp_host_game");
-            let offered = ui.systems.get(&game.system).is_some_and(|system| system.session);
-            if !offered {
-                host = format!("{host} ({})", ui.tr("mp_not_offered"));
-            }
+            // The Multiplayer page, where one chooses to host, join or look at the online games; this game waits there for who hosts
+            let hosted = ui.systems.get(&game.system).is_some_and(|system| system.session).then(|| key.clone());
             let play = vec![row(ui.tr("play"), true, WAct::Play),
                             row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(vec![key.clone()], !game.favorite)),
-                            row(host, offered, WAct::Host(key.clone()))];
+                            row(ui.tr("mp_title"), true, WAct::Multiplayer(hosted))];
             let next = ORDERS[(ORDERS.iter().position(|order| *order == wall.memory.order).unwrap_or(0) + 1) % ORDERS.len()];
             let order = ui.tr(&format!("front_end_order_{next}"));
             let look = vec![row(ui.tr("front_end_search_open"), true, WAct::OpenSearch),
@@ -678,7 +674,7 @@ impl App {
                     self.ui.wall.focus = focus.min(last);
                 }
             }
-            WAct::Host(key) => self.mp_open(Some(key), false),
+            WAct::Multiplayer(key) => self.mp_open_with(key),
             WAct::OpenSearch => self.open_search(),
             WAct::NextOrder => {
                 let index = ORDERS.iter().position(|order| *order == self.ui.wall.memory.order).unwrap_or(0);

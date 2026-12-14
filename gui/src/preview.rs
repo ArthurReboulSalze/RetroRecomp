@@ -423,10 +423,9 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         let count = [("count", 4usize.into())];
         let words = |key: &str| ui.strings.t(key);
         let line = |label: String| MenuRow { label, enabled: true, act: WAct::Nothing, note: None };
-        let host = MenuRow { enabled: false, ..line(words("mp_host_game")) };
         let remove = MenuRow { note: Some(words("cover_remove_note")), ..line(words("cover_remove")) };
         let next = ui.strings.f("front_end_next_order", &[("order", words("front_end_order_last_played").into())]);
-        let groups = vec![vec![line(words("play")), line(words("favorite_add")), host],
+        let groups = vec![vec![line(words("play")), line(words("favorite_add")), line(words("mp_title"))],
                           vec![line(words("front_end_search_open")), line(next), line(words("front_end_tv"))],
                           vec![line(format!("[ ] {}", words("custom_settings"))), line(words("reconvert")), line(words("open_folder"))],
                           vec![line(words("card_choose_cover")), line(words("front_end_find_cover")), line(words("front_end_find_by_title")),

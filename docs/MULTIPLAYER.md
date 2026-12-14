@@ -12,7 +12,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 ## Hosting and joining
 
 - **Host:** in the converter, open **Multiplayer** and choose **Host**, or right-click a game in **Compiled Games** and
-  choose **Host a multiplayer game…**. Pick the game, open the room, then **Copy** the invitation and send it to your
+  choose **Host a multiplayer game…**. In the front-end, **Multiplayer** in a game's menu opens the same page with that game ready. Pick the game, open the room, then **Copy** the invitation and send it to your
   friends. The invitation holds the room's secret: share it only with the players.
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a

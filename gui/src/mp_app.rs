@@ -101,6 +101,19 @@ impl App {
         self.mp_request("mp_open", Json::Obj(Vec::new()), MPending::Open);
     }
 
+    /// The first page (host, join, online games, nearby), from the front-end: `key`, the game chosen there, waits on the host's
+    /// page for who hosts.
+    pub(crate) fn mp_open_with(&mut self, key: Option<String>) {
+        self.mp_open(None, false);
+        if self.ui.mp.role.is_some() {
+            return;                                 // a room is open: its page stays
+        }
+        self.mp_show(Page::Entry);
+        if let Some(key) = key {
+            self.mp_choose_game(&key);
+        }
+    }
+
     pub(crate) fn mp_ask_close(&mut self) {
         if let Some(role) = self.ui.mp.role.clone() {
             let key = if role == "host" { "mp_ask_leave_host" } else { "mp_ask_leave" };
