@@ -1,11 +1,15 @@
-# ymfm (YM2151) for the CPS-1 runtime
+# ymfm (YM2151 and YM3812) for the arcade boards
 
-The CPS-1 runtime generates YM2151 (OPM) sound with ymfm by Aaron Giles,
+The arcade boards with a YM2151 (OPM) make its sound with ymfm by Aaron Giles,
 [`aaronsgiles/ymfm` at `81aec25ccbb98f4873a255f7551ac4dadac59b4a`](https://github.com/aaronsgiles/ymfm/tree/81aec25ccbb98f4873a255f7551ac4dadac59b4a):
 `src/ymfm.h`, `ymfm_fm.h`, `ymfm_fm.ipp`, `ymfm_opm.h` and `ymfm_opm.cpp`,
-compiled unmodified from a copy made by `retrorecomp/cps1_build.py`.
+compiled from a copy made by `retrorecomp/cps1_build.py` or `retrorecomp/ym_opm.py`.
+Two of them, `ymfm_fm.ipp` and `ymfm_opm.cpp`, get small corrections there, so that a
+restored chip goes on exactly like the saved one; the others are unmodified.
 `native/cps1_opm.cpp` is the Retro-Recomp interface (timers, interrupt and
-busy flag on the Z80 clock). The Neo Geo uses a separate C port of other ymfm
+busy flag on the Z80 clock). The boards with a YM3812 (OPL2) add `ymfm_opl`,
+`ymfm_adpcm` and `ymfm_pcm` (`.h` and `.cpp`), copied by `retrorecomp/ym_opl.py`, behind
+`native/ym_opl/`. The Neo Geo uses a separate C port of other ymfm
 cores through Geolith.
 
 The licence below is the unmodified `LICENSE` file of that revision.
