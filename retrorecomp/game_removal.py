@@ -27,6 +27,11 @@ class Refused(Exception):
     """This game's files cannot be shown to be the converter's own (or lie outside the output folders): nothing is deleted."""
 
 
+class Newer(Refused):
+    """This game was made by a later Retro-Recomp, for a machine this one does not know (batch.newer_export): it is never
+    deleted here."""
+
+
 @dataclass
 class Plan:
     game: object
@@ -158,6 +163,9 @@ def plan(game, roots, leaving=()) -> Plan:
     executable = Path(game.executable)
     if not _inside(executable.parent, roots):
         raise Refused('outside the output folders')
+    from .batch import newer_export
+    if newer_export(executable.parent, game.identity, [executable]):
+        raise Newer('made by a later Retro-Recomp')
     result = Plan(game)
     if executable.exists():
         if executable.is_dir():

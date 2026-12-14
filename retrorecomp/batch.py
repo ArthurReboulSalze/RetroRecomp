@@ -12,14 +12,15 @@ from threading import Event, Lock
 import time
 
 from .core import slug, executable_name, ConversionError, StopRequested, reset_stop
-from .library import atomic_json
+from .i18n import tr
+from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import conversion_counts, core_budget
+from . import conversion_counts, core_budget, export_identity
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
 from .rom_patch import patched_title
-from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options,
+from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options, find_profile,
                       UnsupportedConsoleError, ConsoleMismatchError)
 
 
@@ -249,6 +250,54 @@ def _foreign_binary(path: Path) -> bool:
     return False
 
 
+def _unknown_machine(record) -> bool:
+    """A report, or an executable's identity record, that names a machine this converter has no profile for."""
+    system = record.get('system') if isinstance(record, dict) else None
+    machine = system.get('id') if isinstance(system, dict) else None
+    return isinstance(machine, str) and find_profile(machine) is None
+
+
+def _proven_ours(path: Path, reports: list) -> bool:
+    """`path` is an export of a machine this converter knows: its identity record says so, or a report of one (`reports`,
+    never one the scan rebuilt) holds the receipt of these very bytes."""
+    if isinstance((export_identity.read(path) or {}).get('system'), dict):
+        return True                                   # the caller has ruled out an unknown one
+    receipts = [report['export_receipt'].get('sha256') for report in reports
+                if report.get('executable') == path.name and isinstance(report.get('export_receipt'), dict)]
+    try:
+        return bool(receipts) and file_sha256(path) in receipts
+    except OSError:
+        return False
+
+
+def newer_export(folder: Path, identity: str, executables=()) -> bool:
+    """Whether `folder` (one console's export folder) holds an export of this dump made for a machine this converter does
+    not know, so by a later Retro-Recomp: nothing of the dump is then rebuilt over, replaced or deleted (14 December 2026).
+
+    Said by the identity record at the end of one of `executables` (the files the caller would touch), or by a conversion
+    report of the dump: a folder of `datas/reports` with the dump's first 12 hex digits in its name, which a later release
+    keeps. Such a report holds while its executable, or one of `executables`, is there and not proven ours (a renamed
+    export; a report left behind by a deleted one holds nothing against our own). An unreadable report says nothing."""
+    folder = Path(folder)
+    files = [Path(path) for path in executables if Path(path).is_file()]
+    if any(_unknown_machine(export_identity.read(path)) for path in files):
+        return True
+    newer, known = [], []
+    for path in (folder / 'datas/reports').glob(f'*{identity[:12]}*/conversion-report.json'):
+        try:
+            report = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if _unknown_machine(report):
+            newer.append(report.get('executable'))
+        elif isinstance(report, dict) and not report.get('rebuilt'):
+            known.append(report)
+    if not newer:
+        return False
+    named = [folder / name for name in newer if isinstance(name, str) and name and Path(name).name == name]
+    return not all(_proven_ours(path, known) for path in {*files, *(path for path in named if path.is_file())})
+
+
 def _export_records(output: Path, *, identities: set[str] | None = None, cancel=None):
     """Recover exact ROM ownership from reports or branded generated EXEs."""
     reported = {}
@@ -423,6 +472,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                  emit, options: dict) -> dict:
     result = {"rom": str(item.path), "title": item.title, "system": item.system,
               "sha256": item.sha256}
+    # Before anything is read or written for this game: what a later converter made stays as it is.
+    if newer_export(game_output, item.sha256, [target, *previous_executables]):
+        message = tr('newer_export', options.get('language') or 'en')
+        emit(f'[{index+1}/{count} - {item.title}] {message}')
+        result.update(status='skipped', message=message)
+        return result
     _recorder, clock_token = timings.start()
     try:
         if item.cover is None:
