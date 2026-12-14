@@ -46,6 +46,10 @@ What to know about them:
 popcar2 rewrote the converter's window in Rust. It opens faster and stays responsive while games convert. Your settings, your games and your account are
 read where they were, and the download is still one file.
 
+On that base, the whole interface was then reworked and fine-tuned by RetroRecomp, screen by screen, so that everything is easier to reach and to read: the
+tiles at the top and their drawings, the list of games and its panes, Options, Help, the front-end and its menus, the account's corner and the leaderboard, in
+every theme and all eight languages.
+
 - **Four tiles at the top** lead to the pages: the queue, your compiled games, the front-end and multiplayer. Point at one: its picture moves once, and its
   name appears.
 - **Your name's style** from the site's shop is drawn in the window too, all eleven of them, beside your name and in the leaderboard. Those that move do so
