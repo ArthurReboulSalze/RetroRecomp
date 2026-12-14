@@ -818,7 +818,7 @@
     "scan_note_cdi": "Recomendado: Estándar: el disco arrancado sin tocar nada y después una ruta con el puntero, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_pcecd": "Recomendado: Estándar: el arranque más un recorrido de juego corto, cada uno comparado con una ejecución interpretada nueva; en un disco suele quedarse en las primeras pantallas. Ampliado añade un recorrido largo que intenta pasar los menús y tarda mucho más. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "recompile_new_paths": "Caminos nuevos ({count})",
-    "tip_recompile_new_paths": "Reconvierte solo los juegos en los que tus partidas encontraron caminos nuevos desde su última conversión (pistas guardadas al cerrar el juego), como al cerrar Retro-Recomp. Los juegos cuya ROM no se encuentre esperan a otra ocasión.",
+    "tip_recompile_new_paths": "Reconvierte solo los juegos en los que tus partidas encontraron caminos nuevos desde su última conversión (pistas guardadas al cerrar el juego). Los juegos cuya ROM no se encuentre esperan a otra ocasión.",
     "knowledge_sync": "Sincronizar con la base común…",
     "knowledge_sync_signin": "Inicia sesión (menú Conocimientos) para enviar también tus descubrimientos.",
     "signin_title": "Base común de Retro-Recomp",
@@ -1653,7 +1653,8 @@
     "credits_s32x_boot": "Lo que deja el arranque del 32X, descrito ahí",
     "credits_cdi_machine": "Motor de la máquina CD-i · Samuele Voltan",
     "credits_cdi_rules": "Reglas de la búsqueda del código",
-    "credits_sega_board": "Modelos de las placas, catálogos de romsets e interruptores DIP · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…"
+    "credits_sega_board": "Modelos de las placas, catálogos de romsets e interruptores DIP · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
+    "size_mb": "{value} MB"
   },
   "runtime": {
     "F12  Fallback hints": "F12  Pistas fallback",

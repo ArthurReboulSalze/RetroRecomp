@@ -610,7 +610,7 @@ fn players_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect
     let w = rect.w - 2 * pad;
     let heights: Vec<i32> = players.iter().map(|p| seat_row(k, mp, words, room, p, &guests, Rect::new(x, 0, w, 0), false)).collect();
     let total: i32 = heights.iter().sum::<i32>() + k.px(4.0) * players.len() as i32;
-    let list_h = total.min(k.px(196.0)).max(k.px(36.0));
+    let list_h = total.min(k.px(214.0)).max(k.px(36.0));
     let head_line = k.line(k.bold(9.0));
     let h = 2 * pad + head_line + k.px(6.0) + list_h;
     let card = Rect::new(rect.x, rect.y, rect.w, h);

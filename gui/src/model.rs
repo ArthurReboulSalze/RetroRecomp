@@ -281,7 +281,9 @@ impl RowTexts<'_> {
     }
 
     pub fn size(&self, row: &Row) -> String {
-        if row.size == 0 { "-".into() } else { self.strings.f("size", &[("value", ((row.size / 1024) as usize).into())]) }
+        // a disc in megabytes: « 312000 KB » was cut in its column
+        let (key, unit) = if row.size >= 100_000 * 1024 { ("size_mb", 1024 * 1024) } else { ("size", 1024) };
+        if row.size == 0 { "-".into() } else { self.strings.f(key, &[("value", ((row.size / unit) as usize).into())]) }
     }
 
     pub fn cover(&self, row: &Row) -> String {

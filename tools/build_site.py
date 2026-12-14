@@ -23,7 +23,6 @@ MEDIA = {
     "collection.webp": ("MEDIAS/RetroRecomp_Collection_en.png", 1162),
     "options.webp": ("MEDIAS/RetroRecomp_Options_ja.png", 1162),
     "credits.webp": ("MEDIAS/RetroRecomp_Credits_zh.png", 1162),
-    "closing.gif": ("MEDIAS/RetroRecomp_Closing_es.gif", None),
     "learning-cycle.webp": ("MEDIAS/RetroRecomp_learning_cycle.png", 1200),
     "icon-32.png": ("assets/Retro-Recomp-icon-32.png", None),
     "icon-64.png": ("assets/Retro-Recomp-icon-64.png", None),

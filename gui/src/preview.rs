@@ -5,6 +5,9 @@ use super::*;
 use crate::model::Row;
 use std::io::Write as _;
 
+#[path = "pictures.rs"]
+mod pictures;
+
 /// The Python of the converter's services for the previews: `python` on Windows (where `python3` is the Store's stub).
 fn python() -> &'static str {
     if cfg!(windows) { "python" } else { "python3" }
@@ -137,7 +140,7 @@ fn preview() {
             signed_in(&mut ui);
         }
         if name.starts_with("board") {
-            ui.board = Some(board(&ui, &root));
+            ui.board = Some(board(&ui, &root, &["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan"]));
         }
         if name == "memory" {
             let mut memory = crate::memory::Memory::default();
@@ -202,24 +205,8 @@ fn preview() {
         let s = Scale(scale);
         let mut layout = view::layout(&ui, &mut text, s, (width, height));
         if let Some(wall) = &layout.wall {
-            // as the decoder does: each cover fitted to its slot, and to the chosen size
             let grid = wall.grid;
-            let bound = (grid.cover_w, grid.cover_h);
-            let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
-            for (key, cover) in ui.wall.covers.images.iter_mut() {
-                let source = cover.grown.clone();
-                let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_app::ICON_SHARE } else { 1.0 };
-                let scaled = |bound: (i32, i32)| {
-                    let bound = ((bound.0 as f32 * share) as i32, (bound.1 as f32 * share) as i32);
-                    let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);
-                    crate::png::resize(&source, w as usize, h as usize)
-                };
-                if cover.bound != bound {
-                    cover.normal = scaled(bound);
-                    cover.grown = scaled(grown);
-                    cover.bound = bound;
-                }
-            }
+            fit_covers(&mut ui, &grid);
             ui.wall.grid = grid;
             ui.wall.view_h = wall.wall.h;
             layout = view::layout(&ui, &mut text, s, (width, height));
@@ -303,6 +290,26 @@ fn preview() {
         write!(file, "P6\n{width} {height}\n255\n").unwrap();
         let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();
         file.write_all(&bytes).unwrap();
+    }
+}
+
+/// As the decoder does: each cover and icon fitted to its slot, and to the chosen game's size.
+fn fit_covers(ui: &mut Ui, grid: &crate::wall::Grid) {
+    let bound = (grid.cover_w, grid.cover_h);
+    let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
+    for (key, cover) in ui.wall.covers.images.iter_mut() {
+        let source = cover.grown.clone();
+        let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_app::ICON_SHARE } else { 1.0 };
+        let scaled = |bound: (i32, i32)| {
+            let bound = ((bound.0 as f32 * share) as i32, (bound.1 as f32 * share) as i32);
+            let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);
+            crate::png::resize(&source, w as usize, h as usize)
+        };
+        if cover.bound != bound {
+            cover.normal = scaled(bound);
+            cover.grown = scaled(grown);
+            cover.bound = bound;
+        }
     }
 }
 
@@ -462,15 +469,14 @@ fn signed_in(ui: &mut Ui) {
     ui.player.frame = picture("RETRO_RECOMP_PREVIEW_FRAME").map(|image| (image, crate::looks::Hold { hole: 0.65, fit: Some([0.66, 0.0, 0.0]) }));
 }
 
-/// A leaderboard of 30 players, the one signed in among them, out of view.
-fn board(ui: &Ui, root: &std::path::Path) -> crate::board::Board {
+/// A leaderboard of 30 players, the one signed in among them, out of view: `names` the first ones, « Player 5 » after them.
+fn board(ui: &Ui, root: &std::path::Path, names: &[&str]) -> crate::board::Board {
     let mut board = crate::board::Board::new(&root.join("assets"));
     board.ticket = 1;
     board.signed = true;
     board.mine = Some("Pixelwitch".into());
-    let names = ["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan", "Pixelwitch"];
     let entries: Vec<String> = (0..30).map(|index| {
-        let name = if index == 24 { names[3].to_string() } else if index < 3 { names[index].to_string() } else { format!("Player {index}") };
+        let name = if index == 24 { "Pixelwitch".to_string() } else { names.get(index).map_or_else(|| format!("Player {index}"), |name| name.to_string()) };
         let looks = match index {
             0 => r##"{"name_style":{"style":"gold"},"badges":[{"id":"nes","label":"NES","color":"#c03030"}],"top":["nes"],"hover":{"effect":"spin"}}"##,
             1 => r##"{"name_style":{"style":"gradient","colors":["#ff6ec7","#7aa2ff"]},"pin":{"pixels":["aa","aa"],"palette":{"a":"#7aa2ff"}}}"##,

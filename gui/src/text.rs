@@ -312,10 +312,14 @@ impl Text {
                     width = joined;
                     continue;
                 }
+                // a full stop or a closing bracket never begins a line: what it closes comes down with it
+                let closed = if word.chars().next().is_some_and(ends_only) { split_words(&line).last().map_or(0, |last| last.len()) } else { 0 };
+                let carried = if closed < line.len() { line.split_off(line.len() - closed) } else { String::new() };
                 if !line.trim().is_empty() {
                     lines.push(line.trim_end().to_string());
                 }
                 line = String::new();
+                let word = &format!("{}{word}", carried.trim_start());
                 let word = word.trim_start();
                 width = self.width(word, style);
                 if width <= room {
@@ -338,6 +342,11 @@ impl Text {
         }
         lines
     }
+}
+
+/// Punctuation of the scripts without spaces that cannot begin a line.
+fn ends_only(character: char) -> bool {
+    "。、，．：；！？）］｝」』】》〉・ー…".contains(character)
 }
 
 /// Words with their leading spaces; each CJK character is a word of its own.
@@ -421,6 +430,21 @@ mod tests {
         let (bitmap, width) = embolden(&[0, 255, 0], 3, 1, 1.5);
         assert_eq!(width, 5);
         assert_eq!(bitmap, vec![0, 255, 255, 128, 0]);
+    }
+
+    #[test]
+    fn a_full_stop_never_begins_a_line_in_japanese_or_chinese() {
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let style = Style::ui(12.0);
+        let words = "同一主机的游戏共享设置。ルームを作るか、参加コードで参加します。Retro-Recomp。";
+        for room in 20..260 {
+            let lines = text.wrap(words, room, style);
+            assert_eq!(lines.concat().replace(' ', ""), words.replace(' ', ""), "nothing is lost at {room}");
+            if room > 100 {          // room for its longest word and the stop after it
+                assert!(lines.iter().all(|line| !line.starts_with(['。', '、'])), "{room}: {lines:?}");
+                assert!(lines.iter().all(|line| text.width(line, style) <= room), "{room}: {lines:?}");
+            }
+        }
     }
 
     #[test]

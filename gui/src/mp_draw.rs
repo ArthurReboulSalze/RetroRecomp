@@ -527,7 +527,9 @@ pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
     let pal = p.pal;
     p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
     let width = p.px(900.0).min(size.0 - p.px(16.0));
-    let height = p.px(740.0).min(size.1 - p.px(16.0));
+    // a room of three or four players shows them all where the window is tall enough
+    let crowded = mp.page == Page::Lobby && mp.room.as_ref().is_some_and(|room| room.seats_max > 2);
+    let height = p.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - p.px(16.0));
     let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
     mp.frame = frame;
     p.c.fill(frame, pal.gold);
