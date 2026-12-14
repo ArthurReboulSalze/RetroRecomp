@@ -216,7 +216,7 @@ fn entry(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect, pick: &Pick) {
     let across = if inner_w >= k.px(WIDE) { 4 } else if inner_w >= k.px(320.0) { 2 } else { 1 };
     let cell_w = (inner_w - (across - 1) * gap) / across;
     let low = room.h < k.px(LOW);
-    let pad = k.px(if low { 8.0 } else { 12.0 });
+    let pad = k.px(if low { 5.0 } else { 12.0 });
     let inner = cell_w - 2 * pad;
     let name = k.bold(11.0);
     let cards = cards.map(|(title, note, buttons)| {
@@ -235,7 +235,7 @@ fn entry(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect, pick: &Pick) {
     for (title, note, buttons) in &cards {
         let lines = if beside(k, buttons) { 1 } else { buttons.len() as i32 };
         let words_h = if low { k.line(small) } else { k.para_h(note, inner, small) };
-        heights.push(2 * pad + k.para_h(title, inner, name) + k.px(3.0) + words_h + k.px(if low { 5.0 } else { 10.0 }) + lines * bh + (lines - 1) * k.px(5.0));
+        heights.push(2 * pad + k.para_h(title, inner, name) + k.px(3.0) + words_h + k.px(if low { 3.0 } else { 10.0 }) + lines * bh + (lines - 1) * k.px(5.0));
     }
     for (row, line) in cards.chunks(across as usize).enumerate() {
         let first = row * across as usize;

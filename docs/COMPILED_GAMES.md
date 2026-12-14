@@ -65,6 +65,12 @@ Each game shows how much of it ran on the interpreter during the conversion's ch
 when only its cartridge's own chip is (CX4, Super FX, SA-1: interpreted by design, and counted). « Report missing » means that the executable was copied without its
 `datas/reports` folder. None of them says that a game is complete.
 
+## The cover and the multiplayer pane
+
+The selected game's cover and card stand at the right of the list. The handle between them changes the width; pushed to the window's edge, it
+hides the cover, and the small arrow left at the edge brings it back. The **Multiplayer** tile opens a pane under the list in the
+same way ([MULTIPLAYER.md](MULTIPLAYER.md#hosting-and-joining)). The window remembers both sizes, and whether each pane is open.
+
 ## Keeping the list current
 
 Each row remembers the sizes and dates of the files it shows: the game, its
