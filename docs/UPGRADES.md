@@ -344,6 +344,11 @@ The white or black screen a gun game draws at each shot is no longer shown: the 
 « Shot flash: Shown » on the gun page brings it back. « Shape » is named « Crosshair: Cross / Dot / Hidden ». `rrhk_flash.inc` (new), `rrhk_video.c`,
 `rrhk_pointer.c`, `hostkit.h`, the game strings: **host stamps of every machine with the kit**.
 
+## The converter: your game counts, if you tick the box (next release)
+
+Options › Retro-Recomp account has a new box, off at first: how many different games you recompile per machine, never which ones, for the machines that
+share no path ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. **No stamp moves**, and no export changes.
+
 ## Reconvert or update a game without its original (next release)
 
 When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own

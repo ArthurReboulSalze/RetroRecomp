@@ -2272,6 +2272,20 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 These are interface and account features: they say nothing about native
 coverage, CPU or hardware fidelity, gameplay or latency.
 
+### The conversion counts
+
+A second box of Options › Retro-Recomp account, off at first and apart from the discoveries, lets the machines that share no path count too
+(1.15.0, `retrorecomp/conversion_counts.py`). **What is sent is a number per machine** (`{"counts": {"cpc": 12, "n64": 3}}`) with the account's token:
+never a game's name, identity, path or date. The numbers are the different games converted on this PC, by identity: the games already in the library count when
+the box is ticked, converting one again adds nothing, a deleted one stays counted, a patched copy is not counted. The list of identities stays in
+`datas/account-conversion-counts.json` and never leaves. The sharing machines are not in it: their games count by their uploads. The maintainer sees the numbers; the
+public card shows them only if the player turns that on on the site.
+
+The numbers leave after a batch or at a start, when one changed, at most once an hour, and only from an installed converter with its own data folder (never from a
+test, a source checkout or a scratch folder, unless `RETRO_RECOMP_SERVICE` names a test server). Offline, or with a site that does not take them yet, they wait; a
+closed site is asked again once a day. Unticking asks first, then erases the numbers and the date of the consent from the site (at the next start if it cannot be
+reached); the RR coins they earned stay. A withdrawal made on the site unticks the box, and the converter does not ask again by itself.
+
 ## The shared base
 
 Since 1.5.4 the paths the converter knows live in **one base of paths kept

@@ -92,6 +92,8 @@ pub(crate) enum Pending {
     Estimate(String),
     Paste,
     Discoveries,
+    /// The conversion counts' box: what the converter kept.
+    Counts,
     SpaceFree(String),
     Games(crate::games_app::GPending),
     Account(crate::account_app::APending),
@@ -738,7 +740,7 @@ impl App {
                     }
                 }
             }
-            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::SpaceFree(_) => {
+            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::Counts | Pending::SpaceFree(_) => {
                 self.options_answer(pending, &answer, error);
             }
             Pending::Games(pending) => self.games_answer(pending, &answer, error),

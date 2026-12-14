@@ -99,6 +99,13 @@ impl App {
                     self.ui.options.editing = Some(edit);
                 }
             }
+            Pending::Counts => {
+                if let Some(error) = error {
+                    self.message(error);
+                } else {
+                    self.ui.options.set_flag("conversion_counts", answer.get("on").bool());
+                }
+            }
             Pending::Discoveries => {
                 let text = match error {
                     Some(error) => error,
@@ -130,6 +137,8 @@ impl App {
                 o.space.insert(event.get("part").str().to_string(), event.clone());
             }
             "cleaning_done" => o.cleaning = false,
+            // signed in while the page was open, or withdrawn on the site: the box as the converter keeps it
+            "conversion_counts" => o.set_flag("conversion_counts", event.get("on").bool()),
             "feedback_done" => {
                 let system = event.get("system").str().to_string();
                 o.importing.remove(&system);
@@ -213,6 +222,7 @@ impl App {
                 let scroll = self.option_scroll(number);
                 let rect = crate::gfx::Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
                 match widget.kind {
+                    Kind::Check { key, .. } if key == "conversion_counts" => self.toggle_counts(),
                     Kind::Check { key, .. } => {
                         let on = !self.ui.options.flag(&key);
                         self.ui.options.set_flag(&key, on);
@@ -356,6 +366,7 @@ impl App {
             Act::AccountSite => self.account_act(crate::account_app::AAct::Site("/account")),
             Act::AccountShop => self.account_act(crate::account_app::AAct::Site("/account#shop")),
             Act::AccountItems => self.account_act(crate::account_app::AAct::Site("/account#items")),
+            Act::CountsOff => {}        // the dialog's yes: option_confirmed
             // the search of a folder comes with a later step of the Rust window
             Act::FirmwareSearch => self.firmware_pick(),
         }
@@ -380,7 +391,31 @@ impl App {
         self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
     }
 
+    /// The conversion counts are not a preference of the page: the converter is told at once, and unticking asks first.
+    fn toggle_counts(&mut self) {
+        if !self.ui.options.flag("conversion_counts") {
+            self.send_counts_choice(true);
+            return;
+        }
+        let ui = &self.ui;
+        let choices = vec![
+            Choice { label: ui.strings.t("dialog_no"), note: String::new(), primary: true, action: Action::None },
+            Choice { label: ui.strings.t("dialog_yes"), note: String::new(), primary: false, action: Action::OptionConfirmed(Act::CountsOff) },
+        ];
+        let message = ui.strings.t("counts_withdraw_confirm");
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+    }
+
+    fn send_counts_choice(&mut self, on: bool) {
+        self.ui.options.set_flag("conversion_counts", on);
+        self.request("conversion_counts", obj([("on", on.into())]), Pending::Counts);
+    }
+
     pub(crate) fn option_confirmed(&mut self, act: Act) {
+        if matches!(act, Act::CountsOff) {
+            self.send_counts_choice(false);     // allowed during a batch: it removes nothing on this PC
+            return;
+        }
         if self.ui.busy() {
             return;
         }

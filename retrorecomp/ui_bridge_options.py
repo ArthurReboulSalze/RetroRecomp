@@ -93,9 +93,12 @@ class OptionsServices:
             for field in fields:
                 values[f'cover/{provider}/{field}'] = covers['accounts'][provider][field]
         account = None
+        values['conversion_counts'] = False
         if SENDING_AVAILABLE:
+            from . import conversion_counts
             from .online_account import account as signed_in
             account = signed_in()
+            values['conversion_counts'] = conversion_counts.ticked()     # per account, not a preference: never saved here
         return {
             'values': values, 'default_output': str(games_root()),
             'machines': [self.machine_page(profile, values, CONSOLES) for profile in PROFILES],

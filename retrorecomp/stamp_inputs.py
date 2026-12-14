@@ -168,7 +168,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'knowledge_document', 'knowledge_base_archive',
                                # online.py's parts (rule 12): the service plumbing, the account, the leaderboard, the
                                # uploads, the paths received and the problem reports.
-                               'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports',
+                               'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports', 'conversion_counts',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.

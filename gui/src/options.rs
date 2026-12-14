@@ -94,6 +94,8 @@ pub enum Act {
     AccountSite,
     AccountShop,
     AccountItems,
+    /// The « yes » of unticking the conversion counts.
+    CountsOff,
 }
 
 #[derive(Clone, Debug)]
@@ -750,6 +752,7 @@ fn second(ui: &Ui, f: &mut Flow) {
                     Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
         f.space(4.0);
         f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
+        f.check("conversion_counts", t("send_counts"), free, None, Some(t("send_counts_note")), 0.0);
     }
     f.end();
     // disk space
