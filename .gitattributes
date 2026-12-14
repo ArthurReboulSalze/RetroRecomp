@@ -67,6 +67,4 @@ native/saturn_machine/patches/11-learn-programs.patch -text
 native/saturn_machine/patches/12-picture-bands.patch -text
 native/saturn_machine/patches/13-longer-evidence.patch -text
 native/saturn_machine/patches/14-cheaper-episodes.patch -text
-native/saturn_machine/patches/15-clock-change-memory.patch -text
-native/saturn_machine/patches/16-column-scroll.patch -text
 native/saturn_machine/patches/17-slice-at-event.patch -text
