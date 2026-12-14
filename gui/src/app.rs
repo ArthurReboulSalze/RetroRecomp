@@ -2181,6 +2181,8 @@ impl App {
         let now = Instant::now();
         let lit = crate::band::lit(&self.ui);
         self.ui.band_motion.follow(lit, now);
+        let strokes = crate::band::mark(&self.ui, crate::view::Btn::Multiplayer) == crate::band::Mark::Strokes;
+        self.ui.band_motion.aim(crate::band::shown(&self.ui), strokes, now);
         // the portrait's animation is a part of the band like a tile's play; between two of its plays the window sleeps
         let seen = self.ui.wall.focused_window && !self.ui.wall.open;
         let portrait = self.ui.portrait_effect().filter(|_| seen);
