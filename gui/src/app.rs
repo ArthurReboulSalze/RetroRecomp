@@ -111,6 +111,8 @@ pub(crate) enum Drag {
     LogSelect,
     OptionThumb(usize, i32),
     GamesThumb(i32),
+    /// The handle between the list and the cover: where in it the pointer holds it, and whether it has moved.
+    Card { grab: i32, moved: bool },
     BoardThumb(i32),
     WallThumb(i32),
 }
@@ -199,6 +201,7 @@ pub struct Ui {
     /// The credits' effects stage, changed while drawing: told to the converter after the frame.
     pub extras_stage: Option<&'static str>,
     drag_handle: bool,
+    pub(crate) drag_card: bool,
 }
 
 impl Ui {
@@ -219,7 +222,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false,
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false, drag_card: false,
         }
     }
 
@@ -314,6 +317,10 @@ impl Ui {
 
     pub fn dragging_handle(&self) -> bool {
         self.drag_handle
+    }
+
+    pub fn dragging_card(&self) -> bool {
+        self.drag_card
     }
 
     pub fn busy(&self) -> bool {
@@ -425,6 +432,7 @@ impl Ui {
             Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
+            Target::CardHandle if self.games.card_closed => self.tr("card_show"),
             Target::Info if elided => info.to_string(),
             _ => return None,
         };
@@ -453,7 +461,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 4]),
+    layout_key: (i32, i32, u32, [bool; 5]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -524,7 +532,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 5]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -792,6 +800,8 @@ impl App {
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
         ui.log_hidden = split >= 0.999;
         ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
+        ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
+        ui.games.card_closed = answer.get("card_closed").bool();
         ui.sending_available = answer.get("sending_available").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
@@ -1403,6 +1413,15 @@ impl App {
                     self.ui.log_share = (pointer / reference).clamp(0.05, 1.0);
                 }
                 Drag::LogSelect => self.log_drag(x, y),
+                Drag::Card { grab, moved } => {
+                    if let Some(games) = &l.games {
+                        let (s, width) = (self.scale, games.card_edge - (x - *grab));
+                        if *moved || (x - *grab - games.card_handle.right()).abs() > 2 {
+                            *moved = true;
+                            self.ui.games.pull_card(width as f32 / s, games.card_most as f32 / s);
+                        }
+                    }
+                }
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1533,6 +1552,8 @@ impl App {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
                 Some(Target::Handle) => CursorIcon::NsResize,
+                Some(Target::CardHandle) if self.ui.games.card_closed => CursorIcon::Pointer,
+                Some(Target::CardHandle) => CursorIcon::EwResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
@@ -1795,11 +1816,15 @@ impl App {
                 self.request("preferences", obj([("values", obj([("log_split", Json::Num(share))]))]), Pending::Ignore);
             }
         }
+        if let Some(Drag::Card { moved, .. }) = self.drag {
+            self.card_released(moved);
+        }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;
         }
         self.drag = None;
         self.ui.drag_handle = false;
+        self.ui.drag_card = false;
         self.panel_released();
         if self.ui.mp.open {
             self.mp_release();
@@ -2568,6 +2593,6 @@ mod protocol_tests {
 
 /// What decides the shape of the main layout besides the data: the window's size and scale, the front-end (and its full screen),
 /// Options and Compiled Games.
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 4]) {
-    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open])
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 5]) {
+    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed])
 }

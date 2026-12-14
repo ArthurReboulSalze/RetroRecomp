@@ -1070,8 +1070,22 @@ impl App {
                 self.card_follow();
             }
             Target::Card(btn) if !right => self.card_button(btn),
+            Target::CardHandle if !right => {
+                self.drag = Some(crate::app::Drag::Card { grab: x - l.card_handle.right(), moved: false });
+                self.ui.drag_card = true;
+            }
             _ => {}
         }
+    }
+
+    /// The cover's handle let go: pulled, its width and whether it is closed are kept; pressed alone, a closed cover opens.
+    pub(crate) fn card_released(&mut self, moved: bool) {
+        let games = &mut self.ui.games;
+        if !moved && !std::mem::take(&mut games.card_closed) {
+            return;
+        }
+        let values = [("card_width", Json::Num(games.card_width as f64)), ("card_closed", games.card_closed.into())];
+        self.request("preferences", obj([("values", obj(values))]), crate::app::Pending::Ignore);
     }
 
     pub(crate) fn games_thumb(&mut self, grab: i32, y: i32) {

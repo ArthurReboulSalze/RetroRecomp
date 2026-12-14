@@ -296,12 +296,15 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if mode not in ('auto', *(profile.id for profile in PROFILES)):
             mode = 'auto'
         split = self.saved.get('log_split')
+        card = self.saved.get('card_width')
         answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
                 'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,        # 1: the log folded away
+                'card_width': card if isinstance(card, (int, float)) and 100 <= card <= 4000 else 0,        # 0: the usual width
+                'card_closed': self.saved.get('card_closed') is True,
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
                 'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),

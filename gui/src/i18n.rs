@@ -42,6 +42,48 @@ impl From<f64> for Arg {
 }
 
 impl Strings {
+    /// For the tests: the repository's own words in `language`, read without the converter (English and French are Python's pairs, one a
+    /// line; the others are JSON).
+    #[cfg(test)]
+    pub fn of_repository(language: &str) -> Strings {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut templates = HashMap::new();
+        if language != "en" && language != "fr" {
+            let file = std::fs::read_to_string(root.join(format!("assets/locales/{language}.json"))).unwrap();
+            for (section, words) in crate::json::Json::parse(&file).unwrap().obj() {
+                if !section.starts_with("runtime") {
+                    templates.extend(words.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())));
+                }
+            }
+            return Strings { templates };
+        }
+        // a Python string at the start of `text`: what it says, and what follows it
+        fn literal(text: &str) -> Option<(String, &str)> {
+            let quote = text.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+            let (mut said, mut escaped) = (String::new(), false);
+            for (at, c) in text.char_indices().skip(1) {
+                match c {
+                    'n' if escaped => said.push('\n'),
+                    _ if escaped => said.push(c),
+                    '\\' => { escaped = true; continue }
+                    _ if c == quote => return Some((said, &text[at + 1..])),
+                    _ => said.push(c),
+                }
+                escaped = false;
+            }
+            None
+        }
+        for line in std::fs::read_to_string(root.join("retrorecomp/i18n.py")).unwrap().lines() {
+            let pair = literal(line.trim_start()).and_then(|(key, rest)| {
+                let (english, rest) = literal(rest.strip_prefix(": (")?)?;
+                let (french, _) = literal(rest.strip_prefix(", ")?)?;
+                Some((key, if language == "fr" { french } else { english }))
+            });
+            templates.extend(pair);
+        }
+        Strings { templates }
+    }
+
     pub fn set(&mut self, templates: HashMap<String, String>) {
         self.templates = templates;
     }
