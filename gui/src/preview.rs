@@ -422,13 +422,18 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     if name == "wall-menu" || name == "wall-menu-list" {
         let count = [("count", 4usize.into())];
         let words = |key: &str| ui.strings.t(key);
-        let rows = [words("play"), words("card_choose_cover"), words("front_end_refresh_cover"), words("front_end_find_cover"), words("front_end_find_by_title"),
-                    ui.strings.f("front_end_find_missing", &count), words("front_end_apply_cover"), words("cover_remove"), words("favorite_add"),
-                    words("mp_host_game"), words("front_end_search_open"), words("front_end_tv"), words("open_folder"),
-                    format!("[ ] {}", words("custom_settings")), words("reconvert"), words("delete_game"), words("front_end_leave"), words("front_end_quit")];
-        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.clone(), enabled: index != 9,
-            act: WAct::Nothing, note: (index == 7).then(|| words("cover_remove_note")) }).collect();
-        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 7, name == "wall-menu-list");
+        let line = |label: String| MenuRow { label, enabled: true, act: WAct::Nothing, note: None };
+        let host = MenuRow { enabled: false, ..line(words("mp_host_game")) };
+        let remove = MenuRow { note: Some(words("cover_remove_note")), ..line(words("cover_remove")) };
+        let next = ui.strings.f("front_end_next_order", &[("order", words("front_end_order_last_played").into())]);
+        let groups = vec![vec![line(words("play")), line(words("favorite_add")), host],
+                          vec![line(words("front_end_search_open")), line(next), line(words("front_end_tv"))],
+                          vec![line(format!("[ ] {}", words("custom_settings"))), line(words("reconvert")), line(words("open_folder"))],
+                          vec![line(words("card_choose_cover")), line(words("front_end_find_cover")), line(words("front_end_find_by_title")),
+                               line(words("front_end_apply_cover")), line(words("front_end_apply_shelf")), line(ui.strings.f("front_end_find_missing", &count)),
+                               line(words("front_end_refresh_cover")), remove],
+                          vec![line(words("delete_game"))], vec![line(words("front_end_leave")), line(words("front_end_quit"))]];
+        let mut menu = WallMenu::grouped("Alex Kidd in Miracle World".into(), groups, if name == "wall-menu-list" { 0 } else { 7 }, name == "wall-menu-list");
         menu.visible = 18;
         wall.menu = Some(menu);
     } else if name == "wall-delete" {

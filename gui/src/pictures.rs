@@ -68,13 +68,15 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
 fn actions(ui: &mut Ui) {
     let t = |key: &str| ui.strings.t(key);
     let next = ui.strings.f("front_end_next_order", &[("order", t("front_end_order_last_played").into())]);
-    let rows = [t("play"), t("card_choose_cover"), t("front_end_refresh_cover"), t("front_end_find_cover"), t("front_end_find_by_title"),
-                ui.strings.f("front_end_find_missing", &[("count", 4usize.into())]), t("front_end_apply_cover"), t("front_end_apply_shelf"), t("cover_remove"),
-                t("favorite_add"), t("mp_host_game"), t("front_end_search_open"), next, t("front_end_tv_leave"), t("open_folder"),
-                format!("[ ] {}", t("custom_settings")), t("reconvert"), t("delete_game"), t("front_end_leave"), t("front_end_quit")];
-    let rows = rows.into_iter().map(|label| MenuRow { label, enabled: true, act: WAct::Nothing, note: None }).collect();
+    let groups = [vec![t("play"), t("favorite_add"), t("mp_host_game")],
+                  vec![t("front_end_search_open"), next, t("front_end_tv_leave")],
+                  vec![format!("[ ] {}", t("custom_settings")), t("reconvert"), t("open_folder")],
+                  vec![t("card_choose_cover"), t("front_end_find_cover"), t("front_end_find_by_title"), t("front_end_apply_cover"), t("front_end_apply_shelf"),
+                       ui.strings.f("front_end_find_missing", &[("count", 4usize.into())]), t("front_end_refresh_cover"), t("cover_remove")],
+                  vec![t("delete_game")], vec![t("front_end_leave"), t("front_end_quit")]];
+    let groups = groups.into_iter().map(|group| group.into_iter().map(|label| MenuRow { label, enabled: true, act: WAct::Nothing, note: None }).collect()).collect();
     let title = ui.wall.focused(&ui.games.list).map_or(String::new(), |game| game.title.clone());
-    ui.wall.menu = Some(WallMenu::new(title, rows, 10, false));
+    ui.wall.menu = Some(WallMenu::grouped(title, groups, 0, false));
 }
 
 /// An Internet room for four players, all ready but the last, or the list of online games.

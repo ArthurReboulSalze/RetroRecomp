@@ -474,69 +474,63 @@ impl App {
         let find_missing = noted(ui.strings.f("front_end_find_missing", &[("count", missing.len().into())]), !missing.is_empty(),
                                  WAct::FindMissing, "front_end_only_note");
         let apply_shelf = row(ui.tr("front_end_apply_shelf"), !wall.games.is_empty(), WAct::ApplyShelf);
-        let rows = if chosen.len() > 1 {
+        // By use: to play, the wall itself, this game, its covers; deletion and leaving are always the last (Arthur, 14 December 2026)
+        let leave = vec![row(ui.tr("front_end_leave"), true, WAct::Leave), row(ui.tr("front_end_quit"), true, WAct::Quit)];
+        let groups = if chosen.len() > 1 {
             let favourite = chosen.iter().all(|key| ui.games.game(key).is_some_and(|game| game.favorite));
             let count = [("count", chosen.len().into())];
             vec![
-                noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(chosen.clone()), "front_end_refresh_note"),
-                noted(ui.strings.f("front_end_find_covers", &count), true, WAct::Find(chosen.clone()), "front_end_only_note"),
-                find_missing,
-                row(ui.strings.f("front_end_choose_covers", &count), true, WAct::ChooseCovers(chosen.clone())),
-                row(ui.tr("front_end_apply_selection"), true, WAct::Apply(chosen.clone())),
-                apply_shelf,
-                noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(chosen.clone()), "cover_remove_note"),
-                row(ui.tr(if favourite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(chosen.clone(), !favourite)),
-                row(ui.tr("reconvert"), idle, WAct::Reconvert(chosen.clone())),
-                row(ui.tr("delete_game"), free, WAct::Delete(chosen.clone())),
-                row(ui.tr("front_end_select_none"), true, WAct::SelectNone),
-                row(tv, true, WAct::Tv),
-                row(ui.tr("front_end_leave"), true, WAct::Leave),
-                row(ui.tr("front_end_quit"), true, WAct::Quit),
+                vec![row(ui.tr(if favourite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(chosen.clone(), !favourite)),
+                     row(ui.tr("reconvert"), idle, WAct::Reconvert(chosen.clone()))],
+                vec![row(ui.tr("front_end_select_none"), true, WAct::SelectNone), row(tv, true, WAct::Tv)],
+                vec![row(ui.strings.f("front_end_choose_covers", &count), true, WAct::ChooseCovers(chosen.clone())),
+                     noted(ui.strings.f("front_end_find_covers", &count), true, WAct::Find(chosen.clone()), "front_end_only_note"),
+                     row(ui.tr("front_end_apply_selection"), true, WAct::Apply(chosen.clone())),
+                     apply_shelf,
+                     find_missing,
+                     noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(chosen.clone()), "front_end_refresh_note"),
+                     noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(chosen.clone()), "cover_remove_note")],
+                vec![row(ui.tr("delete_game"), free, WAct::Delete(chosen.clone()))],
+                leave,
             ]
         } else {
             let key = game.key.clone();
             let info = info.cloned().unwrap_or(Json::Null);
-            let mut rows = vec![
-                row(ui.tr("play"), true, WAct::Play),
-                row(ui.tr("card_choose_cover"), true, WAct::ChooseCovers(vec![key.clone()])),
-                noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(vec![key.clone()]), "front_end_refresh_note"),
-                noted(ui.tr("front_end_find_cover"), true, WAct::Find(vec![key.clone()]), "front_end_only_note"),
-                noted(ui.tr("front_end_find_by_title"), true, WAct::FindTitle(key.clone()), "front_end_only_note"),
-                find_missing,
-                row(ui.tr("front_end_apply_cover"), true, WAct::Apply(vec![key.clone()])),
-                apply_shelf,
-                noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(vec![key.clone()]), "cover_remove_note"),
-            ];
-            if info.get("undo_cover").bool() {
-                rows.push(row(ui.tr("front_end_undo_cover"), true, WAct::Undo(key.clone())));
-            }
-            rows.push(row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true,
-                          WAct::Favorite(vec![key.clone()], !game.favorite)));
             // Host: the Multiplayer window on the host's page with this game (greyed, with why, on a console that has none)
             let mut host = ui.tr("mp_host_game");
             let offered = ui.systems.get(&game.system).is_some_and(|system| system.session);
             if !offered {
                 host = format!("{host} ({})", ui.tr("mp_not_offered"));
             }
-            rows.push(row(host, offered, WAct::Host(key.clone())));
-            rows.push(row(ui.tr("front_end_search_open"), true, WAct::OpenSearch));
+            let play = vec![row(ui.tr("play"), true, WAct::Play),
+                            row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(vec![key.clone()], !game.favorite)),
+                            row(host, offered, WAct::Host(key.clone()))];
             let next = ORDERS[(ORDERS.iter().position(|order| *order == wall.memory.order).unwrap_or(0) + 1) % ORDERS.len()];
             let order = ui.tr(&format!("front_end_order_{next}"));
-            rows.push(row(ui.strings.f("front_end_next_order", &[("order", order.into())]), true, WAct::NextOrder));
-            rows.push(row(tv, true, WAct::Tv));
-            rows.push(row(ui.tr("open_folder"), true, WAct::OpenFolder(key.clone())));
+            let look = vec![row(ui.tr("front_end_search_open"), true, WAct::OpenSearch),
+                            row(ui.strings.f("front_end_next_order", &[("order", order.into())]), true, WAct::NextOrder),
+                            row(tv, true, WAct::Tv)];
             let hint = info.get("custom_hint").opt_str().map(str::to_string);
             let tick = if info.get("custom_on").bool() { "[x] " } else { "[ ] " };
-            rows.push(MenuRow { label: format!("{tick}{}", ui.tr("custom_settings")), enabled: hint.is_none() && !info.is_null(),
-                                act: WAct::Custom(key.clone()), note: hint.map(|hint| ui.tr(&hint)) });
+            let mut own = vec![MenuRow { label: format!("{tick}{}", ui.tr("custom_settings")), enabled: hint.is_none() && !info.is_null(),
+                                         act: WAct::Custom(key.clone()), note: hint.map(|hint| ui.tr(&hint)) }];
             if info.get("custom_profile").bool() {
-                rows.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
+                own.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
             }
-            rows.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key.clone()])));
-            rows.push(row(ui.tr("delete_game"), free, WAct::Delete(vec![key])));
-            rows.push(row(ui.tr("front_end_leave"), true, WAct::Leave));
-            rows.push(row(ui.tr("front_end_quit"), true, WAct::Quit));
-            rows
+            own.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key.clone()])));
+            own.push(row(ui.tr("open_folder"), true, WAct::OpenFolder(key.clone())));
+            let mut cover = vec![row(ui.tr("card_choose_cover"), true, WAct::ChooseCovers(vec![key.clone()])),
+                                 noted(ui.tr("front_end_find_cover"), true, WAct::Find(vec![key.clone()]), "front_end_only_note"),
+                                 noted(ui.tr("front_end_find_by_title"), true, WAct::FindTitle(key.clone()), "front_end_only_note"),
+                                 row(ui.tr("front_end_apply_cover"), true, WAct::Apply(vec![key.clone()])),
+                                 apply_shelf,
+                                 find_missing,
+                                 noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(vec![key.clone()]), "front_end_refresh_note")];
+            if info.get("undo_cover").bool() {
+                cover.push(row(ui.tr("front_end_undo_cover"), true, WAct::Undo(key.clone())));
+            }
+            cover.push(noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(vec![key.clone()]), "cover_remove_note"));
+            vec![play, look, own, cover, vec![row(ui.tr("delete_game"), free, WAct::Delete(vec![key]))], leave]
         };
         let heading = if wall.selected.len() > 1 {
             ui.strings.f("front_end_selected", &[("count", wall.selected.len().into())])
@@ -544,7 +538,7 @@ impl App {
             game.title.clone()
         };
         let plain = wall.list_menu;
-        self.ui.wall.menu = Some(WallMenu::new(heading, rows, 0, plain));
+        self.ui.wall.menu = Some(WallMenu::grouped(heading, groups, 0, plain));
     }
 
     /// A question in the menu's place: Yes / No (or OK alone), `no_first` choosing No at first.

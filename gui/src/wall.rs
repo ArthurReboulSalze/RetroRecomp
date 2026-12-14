@@ -382,11 +382,25 @@ pub struct WallMenu {
     pub glide: Glide,
     pub visible: usize,
     pub line: i32,
+    /// The rows that begin a group, the first one left out: a thin line above each.
+    pub groups: Vec<usize>,
 }
 
 impl WallMenu {
+    /// A menu of groups of rows, in their order: the most used first, deletion and leaving last.
+    pub fn grouped(heading: String, groups: Vec<Vec<MenuRow>>, index: usize, plain: bool) -> WallMenu {
+        let (mut rows, mut starts) = (Vec::new(), Vec::new());
+        for group in groups.into_iter().filter(|group| !group.is_empty()) {
+            if !rows.is_empty() {
+                starts.push(rows.len());
+            }
+            rows.extend(group);
+        }
+        WallMenu { groups: starts, ..WallMenu::new(heading, rows, index, plain) }
+    }
+
     pub fn new(heading: String, rows: Vec<MenuRow>, index: usize, plain: bool) -> WallMenu {
-        WallMenu { heading, rows, index, first: 0, plain, consoles: false, glide: Glide::default(), visible: 1, line: 1 }
+        WallMenu { heading, rows, index, first: 0, plain, consoles: false, glide: Glide::default(), visible: 1, line: 1, groups: Vec::new() }
     }
 
     /// Choose row `index`: the wheel slides to it (no further than just past its slots), a list just shows it.

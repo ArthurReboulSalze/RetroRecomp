@@ -1696,7 +1696,7 @@ STRINGS = {
     'front_end_fallback': ('Uses the interpreter fallback', 'Utilise l’interpréteur de secours'),
     'front_end_chip': ('Cartridge chip interpreted', 'Puce de cartouche interprétée'),
     'front_end_find_cover': ('Search the box art online', 'Chercher la jaquette en ligne'),
-    'front_end_refresh_cover': ('Refresh', 'Actualiser'),
+    'front_end_refresh_cover': ('Refresh the box art', 'Actualiser la jaquette'),
     'front_end_refresh_note': ('Reads its box art again; searched online when it is missing and online covers are on.', 'Relit sa jaquette ; la cherche en ligne si elle manque et que les jaquettes en ligne sont activées.'),
     'front_end_find_missing': ('Find missing covers ({count})', 'Jaquettes manquantes ({count})'),
     'front_end_only_note': ('Front-end only: the games do not change.', 'Front-end uniquement : les jeux ne changent pas.'),

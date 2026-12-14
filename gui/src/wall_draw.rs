@@ -5,7 +5,7 @@
 //! shrinks its spacing then its text and scrolls what still does not fit.
 
 use crate::app::Ui;
-use crate::gfx::Rect;
+use crate::gfx::{Canvas, Rect};
 use crate::icons::Icon;
 use crate::paint::{Paint, Scale};
 use crate::text::{Style, Text};
@@ -847,6 +847,8 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         let label = p.text.elide(label, room, style);
         p.text.draw(p.c, &label, b.rect.x + z.px(20.0), y + b.line / 2 - h / 2, style, colour);
     };
+    // a group of the actions begins: a thin line between two rows
+    let rule = |c: &mut Canvas, y: i32| c.fill(Rect::new(b.rect.x + z.px(20.0), y, b.rect.w - 2 * z.px(20.0), 1), pal.border);
     match b.half {
         None => {
             let mut y = b.rows_top;
@@ -857,6 +859,9 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                 }
                 let colour = if !row.enabled { pal.disabled } else if index == menu.index { pal.gold_hover } else { pal.text };
                 row_text(p, &row.label, y, font, colour);
+                if index as i32 > b.first && menu.groups.contains(&index) && index != menu.index && index != menu.index + 1 {
+                    rule(p.c, y);
+                }
                 y += b.line;
             }
         }
@@ -885,6 +890,9 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                         mix(pal.panel, if row.enabled { pal.text } else { pal.disabled }, menu_fade(distance, half))
                     };
                     row_text(&mut inner, &row.label, y.round() as i32, if distance.abs() < 1.5 { font } else { far }, colour);
+                    if menu.groups.contains(&index) && y as i32 > low + 1 && !(-0.5..1.5).contains(&distance) {
+                        rule(inner.c, y.round() as i32);
+                    }
                 }
             });
         }
