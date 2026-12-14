@@ -361,11 +361,12 @@ class StampUnitTests(unittest.TestCase):
         self.assertEqual(compatibility.stamp_keys('dummyu'), ['dummyu/a', 'dummyu/b'])
         self.assertEqual(compatibility.stamp_keys('md'), ['md'])
         now = {'dummyu/a': ('A',) * 3, 'dummyu/b': ('B',) * 3}
-        table = {'1.15.0': {key: dict(zip(compatibility.ROLES, value)) for key, value in now.items()}}
-        check = lambda table: compatibility.compatible_version('1.15.0', 'dummyu', table, now.__getitem__, '1.15.1')  # noqa: E731
+        table = {'1.15.0': {key: {**dict(zip(compatibility.ROLES, value)), 'rows': 'r'} for key, value in now.items()}}
+        check = lambda table: compatibility.compatible_version('1.15.0', 'dummyu', table, now.__getitem__, '1.15.1',  # noqa: E731
+                                                               rows=lambda system: 'r')
         self.assertEqual(check(table), '1.15.1')
         # One unit moved, or missing from the table: the machine's rows are not vouched for.
-        self.assertEqual(check({'1.15.0': {**table['1.15.0'], 'dummyu/b': {'game': 'X', 'host': 'B', 'build': 'B'}}}), '')
+        self.assertEqual(check({'1.15.0': {**table['1.15.0'], 'dummyu/b': {'game': 'X', 'host': 'B', 'build': 'B', 'rows': 'r'}}}), '')
         self.assertEqual(check({'1.15.0': {'dummyu/a': table['1.15.0']['dummyu/a']}}), '')
         self.assertEqual(compatibility.SCHEMA, 2)
         self.assertIn(1, compatibility.READ_SCHEMAS)

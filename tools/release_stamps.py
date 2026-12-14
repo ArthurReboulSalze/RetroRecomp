@@ -5,7 +5,7 @@ At release time, on the tree that is published:
     python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
-not move. No ROM, no export is read.
+not move, nor its per-game tables and catalogue (the digest recorded beside them). No ROM, no export is read.
 
 --write also records each arcade set's catalogue record in tests/published_sets.json and starts tests/stamp_moves.json
 again from the release it records (no move declared since it): tests/test_published_stamps.py compares the tree with the
@@ -25,14 +25,15 @@ SETS = ROOT / 'tests' / 'published_sets.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
-from retrorecomp.compatibility import RESOURCE, ROLES, load, record, stamp_keys  # noqa: E402
+from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, stamp_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
 
 
 def tree_stamps() -> dict:
-    """{key: {role: stamp}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has units."""
-    return {key: {role: role_stamps(*key.split('/', 1))[role] for role in ROLES}
+    """{key: {role: stamp, 'rows': digest}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has
+    units; `rows` is the machine's digest of what converts a game again without moving a stamp (compatibility.py)."""
+    return {key: {**{role: role_stamps(*key.split('/', 1))[role] for role in ROLES}, 'rows': rows_digest(system)}
             for system in sorted(system_ids()) for key in stamp_keys(system)}
 
 

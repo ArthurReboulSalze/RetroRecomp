@@ -78,6 +78,7 @@ BRANCH_FILES.update({
 ALLOWED_IMPORTS = {
     ('retrorecomp.systems.sega_system16', 'retrorecomp.sys16_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.systems.sega_system16', 'retrorecomp.sys18_board'): 'the module of the two profiles: each convert() takes its own machine',
+    ('retrorecomp.systems.console16', 'retrorecomp.supernintendo'): 'the module of the two profiles: each request_identity() takes its own machine',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',
@@ -666,9 +667,11 @@ class JudgeModuleTests(unittest.TestCase):
         # route_verdict (3 December 2026): words about a game whose routes are still or black, read from its report.
         # format_routing (13 December 2026): which machine reads a file when its name is not enough, and the formats nobody reads.
         # machine_icon_pins (13 December 2026): which picture stands for each machine's games without a cover.
+        # request_rows (14 December 2026): writes into a game's request what the per-game tables say of it; the lookups are
+        # the machines' own stamped code (tests/test_game_rows.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered',
-                                                     'machine_icon_pins'})
+                                                     'machine_icon_pins', 'request_rows'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:

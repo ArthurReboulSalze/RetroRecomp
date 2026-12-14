@@ -133,8 +133,10 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   (`native/arcade_player/arcade_hints.h`).
 - [ ] **An arcade machine's catalogue** is named `assets/<id>-catalogue.json`: the name keeps it out of every stamp (`SLICED_FILES` of `stamp_inputs.py`). Each game hashes the record of its
   own set (`catalogue_record.py`), so a corrected row moves that set only. A machine whose boards have files of their own can be cut into units (`retrorecomp/stamp_units.py`, as Konami's is).
-- [ ] **A table of games** (light guns, any per-game setting) is data in a module no stamp hashes, like `retrorecomp/gun_rows.py`, and each
-  game's request holds its own row (`request_identity`): a row added then converts that game only. Rules that reach every game stay in the code.
+- [ ] **A table of games** (light guns, multitaps, route answers, any per-game setting) is data in a module no stamp hashes
+  (`gun_rows.py`, `md_rows.py`, `snes_rows.py`...), and each game's request holds what its conversion uses of it
+  (`request_identity` with `request_rows.hold`): a row added then converts that game only. Rules that reach every game stay in the
+  code. `tests/test_game_rows.py` adds, changes and removes a row of each table.
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when

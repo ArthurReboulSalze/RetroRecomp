@@ -7,9 +7,8 @@ The games are data in gun_rows.py, which no stamp hashes: a game's own row is in
 from dataclasses import dataclass
 import re
 from pathlib import Path
-from zipfile import BadZipFile
 from . import gun_rows
-from .peripherals import _name, request_row
+from .peripherals import _name, row_of
 
 
 DEVICES = {'menacer': 1, 'justifier': 2, 'super_scope': 3}
@@ -57,15 +56,9 @@ def gun_game(system: str, crc32: int, filename: str, sha256: str = '') -> GunGam
     return next((game for game in games if game.title == title or (title is None and _name(game.title) == name)), None)
 
 
-def request_gun(settings: dict, read_rom, path: Path, system: str) -> None:
-    """The gun row of the cartridge at `path`, in its request: found as its conversion finds it, from what `read_rom` reads
-    (the dump, its CRC, the file's name). A file that cannot be read has none; its conversion refuses it."""
-    from .core import ConversionError
-    try:
-        rom = read_rom(path)
-    except (ConversionError, OSError, ValueError, KeyError, BadZipFile):
-        return
-    request_row(settings, gun_game(system, rom.crc32, rom.path.name, rom.sha256))
+def cartridge_gun_rows(system: str, rom) -> dict:
+    """The gun row of a cartridge for its request, found as its conversion finds it (the dump, its CRC, the file's name)."""
+    return {'gun': row_of(gun_game(system, rom.crc32, rom.path.name, rom.sha256))}
 
 
 def disc_number(serial: str) -> str:

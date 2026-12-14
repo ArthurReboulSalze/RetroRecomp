@@ -130,6 +130,12 @@ class PlayStationProfile(SystemProfile):
         from ..psx import machine_identity
         settings['machine_identity'] = machine_identity(item, options.get('psx_bios'))
         settings.pop('psx_bios', None)
+        # The guns of this disc's serial (psx_guns.py), found as its conversion finds it.
+        from ..disc_zip import disc_path
+        from ..psx import read_input
+        from ..psx_guns import describe
+        from ..request_rows import hold_read
+        hold_read(settings, lambda: read_input(disc_path(item.path)), lambda disc: {'gun': describe(disc.serial)})
 
 
 PLAYSTATION = PlayStationProfile()

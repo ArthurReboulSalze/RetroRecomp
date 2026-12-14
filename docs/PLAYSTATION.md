@@ -46,7 +46,7 @@ compared with the figures of a machine whose game code is translated, and it say
   console: Options, Controls, Calibrate Gun, one shot at the centre of the target (then Save Settings); after it the shots land within
   about 10 columns and 2 lines. Checked with the graphics card at 1x and 2x and at 16:9; on both games RAM, CPU, sound and video
   memory are the same with both renderers on every frame at 1x. Which device each port holds is a reviewed table keyed by the disc's
-  serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
+  serial (`retrorecomp/psx_guns.py`; the rows are data in `gun_rows.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
   selected: the game reads the Justifier). Die Hard Trilogy (USA) is **tested** too (3 December 2026): with the Justifier the game

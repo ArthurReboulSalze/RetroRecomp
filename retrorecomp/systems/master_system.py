@@ -112,8 +112,9 @@ class MasterSystemProfile(SystemProfile):
             {"usa", "world", "japan"}) else "ntsc"
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        from ..peripherals import request_light_phaser
-        request_light_phaser(settings, self.read_rom, item.path)
+        from ..peripherals import light_phaser_rows
+        from ..request_rows import hold_read
+        hold_read(settings, lambda: self.read_rom(item.path), light_phaser_rows)
 
     def convert(self, path: Path, **options) -> Path:
         return convert_checked(self, path, **options)

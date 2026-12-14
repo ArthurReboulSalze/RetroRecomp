@@ -1,13 +1,12 @@
 """Explicit Master System peripheral catalogue; no instruction-pattern probing.
 
-The cartridges are data in gun_rows.py, which no stamp hashes: a game's own row is in its request (`request_row`).
+The cartridges are data in gun_rows.py, which no stamp hashes: a game's own row is in its request (`row_of`).
 See docs/LIGHT_PHASER.md for sources and scope.
 """
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import re
 import unicodedata
-from zipfile import BadZipFile
 
 from . import gun_rows
 
@@ -42,26 +41,20 @@ def light_phaser_game(crc32: int, filename: str) -> LightPhaserGame | None:
         other, needs = gun_rows.LIGHT_PHASER_NAMES[title]
         if needs and not re.search(needs, stem, re.I):
             return None
-        return next(g for g in LIGHT_PHASER_GAMES if g.title == other)
+        # A title removed from the table while a name still says it: no gun, never an empty error.
+        return next((g for g in LIGHT_PHASER_GAMES if g.title == other), None)
     return next((game for game in LIGHT_PHASER_GAMES if _name(game.title) == title), None)
 
 
-def request_row(settings: dict, game) -> None:
-    """A game's own gun row in its request (the tables are in no stamp: gun_rows.py). A game without a gun has none, so no edit
-    of the tables reaches it. The dumps a row lists are not part of it: one more dump of a title converts that dump alone."""
-    if game:
-        settings['gun'] = {key: value for key, value in asdict(game).items() if key != 'crcs'}
+def row_of(game) -> dict | None:
+    """A game's own gun row as its request holds it (request_rows.py). The dumps a row lists are not part of it: one more dump
+    of a title converts that dump alone."""
+    return {key: value for key, value in asdict(game).items() if key != 'crcs'} if game else None
 
 
-def request_light_phaser(settings: dict, read_rom, path: Path) -> None:
-    """The Light Phaser row of the cartridge at `path`, in its request: found as its conversion finds it, from what `read_rom`
-    reads (the CRC, the file's name). A file that cannot be read has none; its conversion refuses it."""
-    from .core import ConversionError
-    try:
-        rom = read_rom(path)
-    except (ConversionError, OSError, ValueError, KeyError, BadZipFile):
-        return
-    request_row(settings, light_phaser_game(rom.crc32, rom.path.name))
+def light_phaser_rows(rom) -> dict:
+    """The Light Phaser row of a cartridge, found as its conversion finds it (the CRC, the file's name)."""
+    return {'gun': row_of(light_phaser_game(rom.crc32, rom.path.name))}
 
 
 def game_tags(crc32: int, filename: str) -> tuple[str, ...]:

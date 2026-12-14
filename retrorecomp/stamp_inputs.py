@@ -191,9 +191,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
                                # catalogue is read; a set's game stamp hashes its own record, never the whole file's pin.
                                'catalogue_pins',
-                               # The per-game gun tables (stamps after 1.15.0; 7 December 2026): data only, read by
-                               # peripherals and guns16 (game inputs); a game's request holds its own row.
-                               'gun_rows',
+                               # The per-game tables (stamps after 1.15.0; 7 December 2026): data only, read by game inputs; a
+                               # game's request holds what they say of it (request_rows.py).
+                               'gun_rows', 'md_rows', 'megadrive_cartridges', 'snes_rows', 'amiga_rows', 'nes_rows',
+                               # Cover name aliases: data only; covers never make a game stale.
+                               'cover_aliases',
                                # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
                                # which stamps exist, never what a game is; a game's request holds its unit's stamps.
                                'stamp_units'))
@@ -216,6 +218,8 @@ JUDGE_MODULES = frozenset((
     # Compares a receipt with the running converter's request and stamps: decides between current, upgrade and full
     # conversion. It is the judge itself; what it compares (the stamps, the request's values) is hashed elsewhere.
     'freshness',
+    # Writes into a game's request what the per-game tables say of it: part of that judgement. The lookups are the machines'.
+    'request_rows',
     # The queue: identifies each file, resolves its options, asks freshness, calls the machine's converter, writes the
     # report and the receipt. The values it resolves before the signature are part of the request (passes, frames, scan level
     # and the machine's budget at that level, options, title, cover). For an upgrade, or a quick check from shared or qualified
@@ -731,7 +735,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
-        'retrorecomp.megadrive_cartridges',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',

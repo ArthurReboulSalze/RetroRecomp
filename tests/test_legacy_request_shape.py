@@ -190,13 +190,18 @@ class AddedKeyTests(unittest.TestCase):
 
         keys = set()
         with tempfile.TemporaryDirectory() as scratch:
-            for system in SAMPLES:
-                item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
+            # A game a per-game table names: its request holds `rows`, which no game without a file or a row can show.
+            row_game = Path(scratch) / 'Gangster Town (USA).sms'
+            row_game.write_bytes(bytes(0x8000))
+            for system, path in (*((system, Path('game.bin')) for system in SAMPLES), ('sms', row_game)):
+                item = SimpleNamespace(system=system, path=path, sha256='e' * 64, title='Game', cover=None)
                 for options in OPTION_SETS:
                     written.clear()
                     with patch.object(freshness, '_hash', side_effect=capture),                             patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(Path(scratch) / 'library')}),                             patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}),                             patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')),                             patch('retrorecomp.neogeo_knowledge.library_root', return_value=Path(scratch)):
                         freshness.request_parts(item, dict(options))
                     keys |= set(written[1])          # request, then the game part
+                    if path == row_game:
+                        self.assertIn('gun', written[1]['rows'])
         self.assertEqual(keys - KEYS_WRITTEN_BY_1_12_0 - set(freshness.GAME_KEYS_ADDED), set(),
                          'a new game-part key: record it in freshness.GAME_KEYS_ADDED with the release before it')
         self.assertTrue(set(freshness.GAME_KEYS_ADDED) <= keys)

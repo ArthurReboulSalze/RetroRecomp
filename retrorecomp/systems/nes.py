@@ -61,6 +61,11 @@ class NesProfile(SystemProfile):
         value = self.read_rom(path).video_standard
         return 'ntsc' if value == 'multi' else value
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..nes_catalog import game_rows
+        from ..request_rows import hold_read
+        hold_read(settings, lambda: self.read_rom(item.path), lambda rom: game_rows(rom.data, rom.path.name))
+
     def convert(self, path: Path, **options) -> Path:
         from ..nes import convert_nes
         return convert_nes(path, **options)

@@ -53,6 +53,7 @@ class Sega32XProfile(SystemProfile):
                           SimulationSource('project/md_step_semantics.h'),
                           SimulationSource('project/m68000_state_helpers.h'),
                           SimulationSource('project/retro_md_game.h', drop=('RR_MD_TITLE',)),
+                          SimulationSource('project/retro_gun_game.h'),
                           SimulationSource('project/sh2/runs*.c'),
                           SimulationSource('project/sh2/install.c'),
                           SimulationSource('project/s32x_game.h', drop=('RR_S32X_TITLE', 'RR_S32X_VERSION')))
@@ -96,9 +97,11 @@ class Sega32XProfile(SystemProfile):
         return 'pal' if standard == 'pal' else 'ntsc'
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        # A 32X cartridge takes the Mega Drive's gun rows, as its build does (s32x_build.stage).
-        from ..guns16 import request_gun
-        request_gun(settings, self.read_rom, item.path, 'md')
+        # A 32X cartridge takes the Mega Drive's gun rows and reads its board tables, as its build does (s32x_build.stage).
+        from ..guns16 import cartridge_gun_rows
+        from ..megadrive import board_rows
+        from ..request_rows import hold_read
+        hold_read(settings, lambda: self.read_rom(item.path), lambda rom: {**cartridge_gun_rows('md', rom), **board_rows(rom)})
 
     def convert(self, path: Path, **options) -> Path:
         from ..s32x_conversion import convert

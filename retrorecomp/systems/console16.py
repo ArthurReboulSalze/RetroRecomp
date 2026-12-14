@@ -78,8 +78,11 @@ class MegaDriveProfile(SystemProfile):
         return 'ntsc' if standard == 'multi' else standard
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        from ..guns16 import request_gun
-        request_gun(settings, self.read_rom, item.path, 'md')
+        from ..guns16 import cartridge_gun_rows
+        from ..megadrive import cartridge_rows
+        from ..request_rows import hold_read
+        hold_read(settings, lambda: self.read_rom(item.path),
+                  lambda rom: {**cartridge_gun_rows('md', rom), **cartridge_rows(rom)})
 
     def convert(self, path: Path, **options) -> Path:
         from ..console16 import convert16
@@ -139,8 +142,15 @@ class SnesProfile(SystemProfile):
     identify = Identify(content_order=4)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        from ..guns16 import request_gun
-        request_gun(settings, self.read_rom, item.path, 'snes')
+        from ..guns16 import cartridge_gun_rows
+        from ..request_rows import hold_read
+        from ..supernintendo import cartridge_rows
+        extended = (settings.get('scan_budget') or {}).get('machine', {}).get('advanced')
+
+        def rows(rom):
+            gun = cartridge_gun_rows('snes', rom)
+            return {**gun, **cartridge_rows(rom, authored=bool(extended and not gun['gun']))}
+        hold_read(settings, lambda: self.read_rom(item.path), rows)
 
     def identify_content(self, data: bytes):
         from ..snes_rom import snes_header

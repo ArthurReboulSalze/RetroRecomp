@@ -786,9 +786,9 @@ hashes and GSU instruction counts equal to the conversion's own, liveness passed
 The route proves that host inputs reach a two-controller Battle Trax race in the export and that
 the code it runs is native on both CPUs; it does not prove that the race plays correctly, and
 the other Battle Trax courses, Stunt Trax and Test Run are not entered. The maintainer snapshot
-carries the new paths ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)). The route is a game-side
-input of the SNES fingerprint (`retrorecomp/snes_routes.py` belongs to `owners()` of `snes` and
-is neither a host nor a build module): the SNES game stamp changes, the other consoles' do not.
+carries the new paths ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)). The route is data in
+`retrorecomp/snes_rows.py`, which no stamp hashes; the request of its own game holds it from the Extended level on, so a route
+added or changed converts that game again and no other.
 
 ## Licences
 

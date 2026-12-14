@@ -80,7 +80,8 @@ def fetch(emit=print) -> Path:
                  'project, under Amstrad\'s permission for emulators.',
         offline='The Amstrad CPC firmware could not be fetched ({cause}): choose your own system ROM and AMSDOS ROM in '
                 'Options, or try again once online.',
-        mismatch='{name}: not the pinned ROM image.')
+        mismatch='{name}: not the pinned ROM image.',
+        instead=' Or choose your own system ROM and AMSDOS ROM in Options.')
 
 
 def firmware_for(options: dict, emit=print) -> FirmwareSet:

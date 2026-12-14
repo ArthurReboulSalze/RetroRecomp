@@ -27,27 +27,20 @@ the header's I/O support at `$190`: the Team Player; the reviewed table `TEAM_PL
 declare it), the game's own 4 Way Play probe (the instruction that writes `$7C` to
 `$A10005`, found in its code) and, for the J-Cart, which no header declares, the reviewed table `JCART_DUMPS` of exact dumps.
 """
+from . import md_rows
 from .core import ConversionError
 
 NONE, PORTS, JCART, WAYPLAY = 0, 1, 2, 3
 NAMES = {NONE: None, PORTS: 'team_player_and_4_way_play', JCART: 'j_cart', WAYPLAY: '4_way_play'}
 
-# Codemasters' J-Cart dumps, keyed by SHA-256 (reviewed 17 November 2026 against MAME's jcart.cpp list of J-Cart games; each
-# dump's code addresses $38FFFE or $3FFFFE). The value is the title, for the review only.
-JCART_DUMPS = {
-    '6e21848dd36d9a5843c73875f0a3eb59a23981d3d31a17c824664dc963ed7fa8': 'Pete Sampras Tennis (USA)',
-    '533b0fbd59f720d4a8db17fe80887730d2a3d8e32751236dc2953958619b41b9': 'Sampras Tennis 96 (USA)',
-    '57fa3662f589929d180648090104f8c802894602a6f660755121cb44918f382c': 'Micro Machines 2 - Turbo Tournament (USA)',
-    '43e68f99620bb3dd0ff3b28d232ae43c5b6489716c4cde09725ab4b71704937e': 'Micro Machines Military (USA)',
-    '77ff023aa9f88aeb1605d3060b1331b816752b12b64ff2fe95d4a9f3c5dff946': 'Micro Machines Turbo Tournament 96 (USA)',
-    '78705e4d3c91c8dc078fb61a08bf37c9c8e2f7ee9e9b13ddfe8279e54e6e9c6b': 'Super Skidmarks (USA)',
-}
-# Team Player games whose header does not declare it (no '4' at $190), keyed by SHA-256; each entry is checked by a session
-# log in which the game reads players 3 and 4 through the Team Player.
-TEAM_PLAYER_DUMPS = {
-    '473f66ab64bdcf4a3460c583cdc06c473d0a47a47f28091809225852cd9653b2': 'Gauntlet IV (USA)',
-}
+JCART_DUMPS = md_rows.JCART_DUMPS
+TEAM_PLAYER_DUMPS = md_rows.TEAM_PLAYER_DUMPS
 WAYPLAY_PROBE = (b'\x13\xfc\x00\x7c\x00\xa1\x00\x05',)   # move.b #$7C,($A10005).l
+
+
+def listed_adapter(rom) -> str | None:
+    """What the reviewed tables say of this exact dump, for its request (request_rows.py)."""
+    return 'j_cart' if rom.sha256 in JCART_DUMPS else 'team_player' if rom.sha256 in TEAM_PLAYER_DUMPS else None
 
 
 def detect(rom) -> dict:

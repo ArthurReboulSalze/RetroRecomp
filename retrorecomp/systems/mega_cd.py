@@ -128,14 +128,15 @@ class MegaCdProfile(SystemProfile):
         from ..disc_zip import disc_path
         from ..guns16 import disc_gun
         from ..megacd import machine_identity, read_input
-        from ..peripherals import request_row
+        from ..peripherals import row_of
+        from ..request_rows import hold
         try:
             disc = read_input(disc_path(item.path))
         except (ConversionError, OSError, ValueError):
             disc = None
         settings['machine_identity'] = machine_identity(disc or item, options.get('megacd_bios'))
         if disc:
-            request_row(settings, disc_gun(disc.identity.serial))
+            hold(settings, {'gun': row_of(disc_gun(disc.identity.serial))})
         settings.pop('megacd_bios', None)
 
 

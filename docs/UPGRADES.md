@@ -69,11 +69,14 @@ A release that changes only the converter (its window, its tools) moves no stamp
 before is current for it, nothing is rebuilt. The Compiled games list then shows that export with the newest version it
 is compatible with, and its hint names both: « Converti avec 1.9.0 · compatible 1.9.1 ».
 
-- It comes from the stamps only, never from a manual flag. Each release records its own role stamps (game, host and
-  build) per console in `assets/release-stamps.json` (`python -B tools/release_stamps.py --write` at release time,
-  `--check` to verify the published tree). An export is compatible when the stamps recorded for its release and console
-  equal the running converter's, in every role (`retrorecomp/compatibility.py`).
-- A release not recorded there, or a stamp that differs, stamps nothing: the export is upgraded or reconverted as before,
+- It comes from what the release recorded, never from a manual flag. Each release records its own role stamps (game, host
+  and build) per console in `assets/release-stamps.json` (`python -B tools/release_stamps.py --write` at release time,
+  `--check` to verify the published tree), and beside them one digest of what converts a game of that machine again without
+  moving a stamp: its per-game tables, its arcade catalogue and the judge revision (`rows`). An export is compatible when the
+  stamps of every role and the digest recorded for its release and console equal the running converter's
+  (`retrorecomp/compatibility.py`). One changed row or set removes the label for the whole machine: it says no more than
+  what is proved, and converts nothing.
+- A release not recorded there, one without the digest (up to 1.12.1), or a stamp or digest that differs, stamps nothing: the export is upgraded or reconverted as before,
   and then carries the new version itself. A row that is missing, unreadable or changed since its receipt stamps nothing.
 - Only the library's row is stamped (`compatible` in `compiled-games.json`), when the collection is scanned or refreshed.
   The conversion report keeps the version the export was made with, and **the game itself still shows the version it was
@@ -1048,18 +1051,32 @@ table entry changed moves exactly its users, the pins equal the files and live i
 reads of a catalogue is a reviewed list), `tests/test_stamp_growth.py` (a set appended to each catalogue moves no other
 set's game stamp or record).
 
-## Light guns: each game is hashed with its own row (next release)
+## Per-game tables: each game is hashed with its own row (next release)
 
-The gun tables of the Master System (Light Phaser), Mega Drive, Super Nintendo, 32X and Mega-CD are data in
-`retrorecomp/gun_rows.py`, which no stamp hashes. Each game's request holds its own row (found as its conversion finds it:
-CRC-32, SHA-256, file name or disc number), none when the game takes no gun. After 1.15.0 a gun game added, or an offset
-measured, converts that game again and no other (before: every export of those machines). The rows are those of before:
-`tests/test_gun_rows.py` compares every lookup with the old tables' answers.
+The reviewed tables that a player's report typically adds to are data in modules no stamp hashes. Each game's request holds what
+its conversion uses of them (`retrorecomp/request_rows.py`), nothing when no table names it:
+
+| Tables | Data | The game is found by |
+|---|---|---|
+| Light guns: Master System, Mega Drive, 32X, Super Nintendo, Mega-CD, PlayStation | `gun_rows.py` | CRC-32, SHA-256, file name, disc number or serial |
+| Mega Drive cartridge settings, J-Cart and Team Player dumps, headerless dumps; EEPROM boards (Mega Drive, 32X) | `md_rows.py`, `megadrive_cartridges.py` | SHA-256; product code for a board |
+| Super Nintendo settings, Super Multitap games, authored routes | `snes_rows.py` | SHA-256 (routes from the Extended level on) |
+| Amiga route answers, route stops, two-player routes, normal CPU speed, 68020 slaves | `amiga_rows.py` | SHA-256 of the install or the slave |
+| NES Zapper and Four Score titles | `nes_rows.py` | file name (a gun named by the header is the ROM's) |
+
+After 1.15.0 a row added, changed or removed converts that game again and no other (before: every export of those machines). A
+68020 slave decides which machine an install is, so its row changes that install's machine. Cover name aliases
+(`cover_aliases.py`) are in no stamp either and in no request: covers never make a game stale; the box comes the next time a cover
+is looked up for the game. The rows are those of before: `tests/test_gun_rows.py` and `tests/test_game_rows.py` compare the
+lookups with the old tables' answers.
 
 Also in 1.15.0: a set of System 16, System 24, System 32, X Board or Y Board says `supported` in its report, as its
 machine does; and the files fetched one by one (the 32X's SH-2 core, the System 32's MAME cores, the ZX Spectrum's and
-Amstrad CPC's ROMs) share one fetcher (`retrorecomp/pinned_files.py`), with a clear sentence when offline. Same files, same
-folders: nothing is fetched again.
+Amstrad CPC's ROMs) share one fetcher (`retrorecomp/pinned_files.py`), which says whether it was the network, other bytes
+than the pinned ones, or this PC's disk. Same files, same folders: nothing is fetched again.
+
+A ZIP with a damaged compressed stream no longer stops a request with the decoder's error (the conversion refuses it with its
+reason), and two 32X exports with different gun settings are no longer taken for the same game by a match.
 
 **Moves:** game stamps of machines that move in 1.15.0 anyway. No game behaves differently.
 

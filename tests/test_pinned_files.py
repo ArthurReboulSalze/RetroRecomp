@@ -1,4 +1,5 @@
 """Files fetched one by one from a pinned revision (retrorecomp/pinned_files.py), with no network."""
+import errno
 import hashlib
 import tempfile
 import unittest
@@ -46,11 +47,20 @@ class PinnedFileTests(unittest.TestCase):
     def test_offline_and_wrong_bytes_are_said_in_the_player_s_words_and_leave_nothing(self):
         with self.assertRaisesRegex(ValueError, r'Not fetched \(UpdateConnectionError\): try again once online\.'):
             self.fetch(error=updater.UpdateConnectionError('offline'))
-        with self.assertRaisesRegex(ValueError, 'Not fetched'):
+        with self.assertRaisesRegex(ValueError, r'^a\.bin: not it\. Nothing of it was kept: try again later\.$'):
             self.fetch(served={**DATA, 'a.bin': b'wrong'})
-        with self.assertRaisesRegex(ValueError, 'Not fetched'):
-            self.fetch(problem=lambda name, data: 'refused')
-        self.assertEqual([path.name for path in self.folder.rglob('*') if path.is_file() and path.name != 'entry.lock'], [])
+        with self.assertRaisesRegex(ValueError, r'^a\.bin: not it\. \(refused\) Nothing of it was kept.*Choose your own\.$'):
+            self.fetch(problem=lambda name, data: 'refused', instead=' Choose your own.')
+        self.assertEqual(self.left(), [])
+
+    def left(self):
+        return [path.name for path in self.folder.rglob('*') if path.is_file() and path.name != 'entry.lock']
+
+    def test_a_full_disk_is_not_told_as_being_offline(self):
+        full = OSError(errno.ENOSPC, 'No space left on device')
+        with self.assertRaisesRegex(ValueError, r'^Could not write .*a\.bin: No space left on device\. Free some disk space'):
+            self.fetch(error=full)
+        self.assertEqual(self.left(), [])
 
     def test_the_32x_and_system_32_say_they_need_the_network(self):
         for module, words in ((sh2_core, 'SH-2 core of the 32X'), (sys32_mame, 'V60 and V25 cores')):
