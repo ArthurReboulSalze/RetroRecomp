@@ -406,13 +406,16 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
     wall.selected.clear();
     if name == "wall-menu" || name == "wall-menu-list" {
-        let rows = ["Play", "Choose box art…", "Refresh the box art", "Search box art online", "Search box art by title…",
-                    "Search the missing box art (4)", "Apply this cover to the game", "Add to favourites", "Host a multiplayer room",
-                    "Search a title", "Sort: by title", "Full screen", "Open folder", "[ ] Custom settings", "Reconvert", "Leave", "Quit"];
-        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.to_string(), enabled: index != 8,
-            act: WAct::Nothing, note: (index == 3).then(|| "Only the front-end shows it; the game keeps its icon.".to_string()) }).collect();
-        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 3, name == "wall-menu-list");
-        menu.visible = 15;
+        let count = [("count", 4usize.into())];
+        let words = |key: &str| ui.strings.t(key);
+        let rows = [words("play"), words("card_choose_cover"), words("front_end_refresh_cover"), words("front_end_find_cover"), words("front_end_find_by_title"),
+                    ui.strings.f("front_end_find_missing", &count), words("front_end_apply_cover"), words("cover_remove"), words("favorite_add"),
+                    words("mp_host_game"), words("front_end_search_open"), words("front_end_tv"), words("open_folder"),
+                    format!("[ ] {}", words("custom_settings")), words("reconvert"), words("delete_game"), words("front_end_leave"), words("front_end_quit")];
+        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.clone(), enabled: index != 9,
+            act: WAct::Nothing, note: (index == 7).then(|| words("cover_remove_note")) }).collect();
+        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 7, name == "wall-menu-list");
+        menu.visible = 18;
         wall.menu = Some(menu);
     } else if name == "wall-delete" {
         let row = |label: &str| MenuRow { label: ui.strings.t(label), enabled: true, act: WAct::Nothing, note: Some(ui.strings.t("front_end_delete_note")) };
