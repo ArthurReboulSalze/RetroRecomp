@@ -64,10 +64,52 @@ SOFTWARE.
 
 ## Third-party files inside the Core
 
-The Core folder also holds a few files with notices of their own (the single-header JSON and HTTP libraries, MIT; the DMS decruncher
-under `rvlib/ThirdParty/xdms`; the expansion-ROM tables under `Components/Zorro`, from AmiEmu). Each keeps its own header. Only
-the files the Amiga build compiles matter here; the list is completed when `native/amiga_machine/CMakeLists.txt` is final, and a
-file whose terms are not clear is left out of the build rather than carried.
+The Core also compiles the files below, unchanged, each under its own terms. The MIT License is the text given above for Moira, with the
+copyright lines of this table.
+
+| Part | Where in `Core/` | Terms |
+| --- | --- | --- |
+| cpp-httplib 0.18.3 | `ThirdParty/httplib.h`, `utlib/thirdparty/httplib.h` | MIT License. Copyright (c) 2024 Yuji Hirose |
+| JSON for Modern C++ 3.12.0 | `ThirdParty/json.h`, `utlib/thirdparty/json.h` | MIT License. Copyright 2013-2025 Niels Lohmann; parts: copyright 2016-2021 Evan Nemerson, 2018 The Abseil Authors, 2008-2009 Björn Hoehrmann, 2009 Florian Loitsch |
+| miniz 3.1.0 | `utlib/thirdparty/miniz.h` | MIT License. Copyright 2013-2014 RAD Game Tools and Valve Software; 2010-2014 Rich Geldreich and Tenacious Software LLC |
+| The small ZIP library over miniz | `utlib/thirdparty/zip.c`, `zip.h` | no terms in its files but the MIT License's disclaimer of warranty |
+| LZ4 | `utlib/thirdparty/lz4.c`, `lz4.h` | BSD 2-Clause License, below. Copyright (C) 2011-2023, Yann Collet |
+| xDMS, the DMS unpacker | `rvlib/ThirdParty/xdms/` | public domain, written by Andre Rodrigues de la Rocha |
+| The boot drivers of two expansion boards | `Components/Zorro/HdControllerRom.h`, `DiagBoardRom.h` | from [AmiEmu](https://github.com/mras0/AmiEmu), MIT License. Copyright (c) 2022 Michael Rasmussen |
+
+DiagROM (`Media/Rom/DiagRom.h`, MIT) belongs to vAmiga's headless test program and is in no game.
+
+### LZ4 (BSD 2-Clause License)
+
+```
+LZ4 - Fast LZ compression algorithm
+Copyright (C) 2011-2023, Yann Collet.
+
+BSD 2-Clause License (http://www.opensource.org/licenses/bsd-license.php)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+ * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## What is not used
 

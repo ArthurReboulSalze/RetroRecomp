@@ -16,6 +16,7 @@ check is repeated for every change of the pin):
 |---|---|
 | Mupen64Plus core (`mupen64plus-core`), its HLE RSP plugin and the libretro glue `libretro/libretro.c` | GPL-2.0-or-later |
 | The cxd4 RSP interpreter (`mupen64plus-rsp-cxd4`) | CC0-1.0 |
+| The answer to the CIC-NUS-6105 challenge (`n64_cic_nus_6105.c` in the core) | BSD-2-Clause |
 | ParaLLEl-RSP (`mupen64plus-rsp-paraLLEl`) | MIT |
 | GNU Lightning, the code generator of ParaLLEl-RSP | LGPL-3.0-or-later |
 | ParaLLEl-RDP and its Vulkan helpers (`mupen64plus-video-paraLLEl/parallel-rdp`) | MIT |
@@ -61,3 +62,98 @@ Recorded in `retrorecomp/n64_core.py`: only the parts listed in `COPIED` are cop
 glue's interface; the pure interpreter is split into `n64_exec.h` (its instruction functions and an always-inlined `execute_op`)
 and a run loop that calls the hooks of the native blocks and of the observation; the cached interpreter counts the instructions it
 runs; the built-in ROM database is read from memory instead of being written into a folder of the host and read back.
+
+## Notices of the MIT and BSD parts
+
+**MIT License**, for each of these, with its copyright line:
+
+* ParaLLEl-RSP: Copyright (c) 2020 Hans-Kristian Arntzen
+* ParaLLEl-RDP: Copyright (c) 2020-2021 Themaister; its Vulkan helpers: Copyright (c) 2017-2022 Hans-Kristian Arntzen
+* volk: Copyright (c) 2018-2022 Arseny Kapoulkine
+* libretro-common: Copyright (C) 2010-2023 The RetroArch team
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+**`n64_cic_nus_6105.c`** (BSD-2-Clause):
+
+```
+Copyright 2011 X-Scale. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+   1. Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+   2. Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY X-Scale ``AS IS'' AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+EVENT SHALL X-Scale OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The views and conclusions contained in the software and documentation are
+those of the authors and should not be interpreted as representing official
+policies, either expressed or implied, of X-Scale.
+```
+
+**xxHash** (BSD 2-Clause License):
+
+```
+xxHash - Extremely Fast Hash algorithm
+Header File
+Copyright (C) 2012-present, Yann Collet.
+
+BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+     copyright notice, this list of conditions and the following disclaimer
+     in the documentation and/or other materials provided with the
+     distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+GNU Lightning is Copyright (C) 2012-2023 Free Software Foundation, Inc.; its licence: <https://www.gnu.org/licenses/lgpl-3.0.html>. The
+Vulkan headers are The Khronos Group's; the Apache License 2.0: <https://www.apache.org/licenses/LICENSE-2.0>.
