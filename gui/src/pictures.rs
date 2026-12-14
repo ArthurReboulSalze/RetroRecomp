@@ -68,8 +68,8 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
 fn actions(ui: &mut Ui) {
     let t = |key: &str| ui.strings.t(key);
     let next = ui.strings.f("front_end_next_order", &[("order", t("front_end_order_last_played").into())]);
-    let groups = [vec![t("play"), t("favorite_add"), t("mp_title")],
-                  vec![t("front_end_search_open"), next, t("front_end_tv_leave")],
+    let groups = [vec![t("play"), t("mp_host_this"), t("favorite_add")],
+                  vec![t("front_end_search_open"), t("mp_title"), next, t("front_end_tv_leave")],
                   vec![format!("[ ] {}", t("custom_settings")), t("reconvert"), t("open_folder")],
                   vec![t("card_choose_cover"), t("front_end_find_cover"), t("front_end_find_by_title"), t("front_end_apply_cover"), t("front_end_apply_shelf"),
                        ui.strings.f("front_end_find_missing", &[("count", 4usize.into())]), t("front_end_refresh_cover"), t("cover_remove")],

@@ -19,6 +19,8 @@ const PIN_GRID_LIMIT: usize = 32;
 /// The medal pins' glyph (no pixel art of their own), in their tier's colour.
 const PIN: [&str; 7] = ["X.XXX.X", "X.XXX.X", ".XXXXX.", "..XXX..", "...X...", "..XXX..", ".XXXXX."];
 const BADGE_HEIGHT: f32 = 14.0;
+/// Beside the name in the window's corner, whose letters are smaller.
+const SMALL_BADGE_HEIGHT: f32 = 12.0;
 
 /// A '#rrggbb' colour of the catalog.
 pub fn colour(value: &Json) -> Option<Rgb> {
@@ -316,7 +318,8 @@ pub fn draw_name(c: &mut Canvas, text: &mut Text, name: &str, x: i32, y: i32, st
 }
 
 fn badge_metrics(text: &mut Text, style: Style, scale: f32) -> (i32, i32) {
-    let height = ((BADGE_HEIGHT * scale).round() as i32).max(text.line_height(style) + 2);
+    let least = if style.px < 8.5 * scale { SMALL_BADGE_HEIGHT } else { BADGE_HEIGHT };
+    let height = ((least * scale).round() as i32).max(text.line_height(style) + 2);
     let pad = ((8.0 * scale).round() as i32).max((height as f32 * 0.57).round() as i32);
     (height, pad)
 }

@@ -496,14 +496,17 @@ impl App {
         } else {
             let key = game.key.clone();
             let info = info.cloned().unwrap_or(Json::Null);
-            // The Multiplayer page, where one chooses to host, join or look at the online games; this game waits there for who hosts
-            let hosted = ui.systems.get(&game.system).is_some_and(|system| system.session).then(|| key.clone());
+            // Two rows for two intents: host this game at once (greyed, with why, on a console that has no multiplayer), and the
+            // Multiplayer page, where one joins, looks at the online games or hosts (this game waits there for who hosts)
+            let offered = ui.systems.get(&game.system).is_some_and(|system| system.session);
+            let host = if offered { ui.tr("mp_host_this") } else { format!("{} ({})", ui.tr("mp_host_this"), ui.tr("mp_not_offered")) };
             let play = vec![row(ui.tr("play"), true, WAct::Play),
-                            row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(vec![key.clone()], !game.favorite)),
-                            row(ui.tr("mp_title"), true, WAct::Multiplayer(hosted))];
+                            row(host, offered, WAct::Host(key.clone())),
+                            row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(vec![key.clone()], !game.favorite))];
             let next = ORDERS[(ORDERS.iter().position(|order| *order == wall.memory.order).unwrap_or(0) + 1) % ORDERS.len()];
             let order = ui.tr(&format!("front_end_order_{next}"));
             let look = vec![row(ui.tr("front_end_search_open"), true, WAct::OpenSearch),
+                            row(ui.tr("mp_title"), true, WAct::Multiplayer(offered.then(|| key.clone()))),
                             row(ui.strings.f("front_end_next_order", &[("order", order.into())]), true, WAct::NextOrder),
                             row(tv, true, WAct::Tv)];
             let hint = info.get("custom_hint").opt_str().map(str::to_string);
@@ -674,6 +677,7 @@ impl App {
                     self.ui.wall.focus = focus.min(last);
                 }
             }
+            WAct::Host(key) => self.mp_open(Some(key), false),
             WAct::Multiplayer(key) => self.mp_open_with(key),
             WAct::OpenSearch => self.open_search(),
             WAct::NextOrder => {

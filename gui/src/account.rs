@@ -18,12 +18,13 @@ const HEADER_BANDS: bool = false;
 /// The portrait's side in the band: with its shop frame, and alone (a bare disc looks larger than the same room framed).
 const FRAMED: f32 = 56.0;
 const BARE: f32 = 50.0;
-/// The name takes the largest of these sizes (points) that fits whole: it is the first thing read there.
-const NAME_SIZES: [f32; 7] = [17.0, 15.5, 14.0, 13.0, 12.0, 11.0, 10.0];
+/// The name takes the largest of these sizes (points) that fits whole: it is the first thing read there (a fifth less since
+/// 14 December 2026, the owner's eye).
+const NAME_SIZES: [f32; 6] = [13.6, 13.0, 12.0, 11.0, 10.0, 9.0];
 /// « Not signed in » is no name: no larger than this.
 const SIGNED_OUT: f32 = 11.0;
 /// The name's largest size when a note takes a fourth line.
-const WITH_A_NOTE: f32 = 12.0;
+const WITH_A_NOTE: f32 = 11.0;
 /// The place in the leaderboard, in a medal as high as this.
 const MEDAL: f32 = 20.0;
 /// The name, the title with its badge, and the notes never grow wider than this.
@@ -198,7 +199,7 @@ pub fn button_style(s: Scale) -> Style {
 const FAIR_ROOM: f32 = 150.0;
 
 fn badge_style(s: Scale) -> Style {
-    Style::bold(s.pt(7.0))
+    Style::bold(s.pt(6.0))
 }
 
 fn small(s: Scale) -> Style {
@@ -317,9 +318,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     }
     let mut y = header.y + (header.h - tall(notes.len())) / 2;
     let name_w = text.width(&name, name_font).min(name_room);
-    corner.name = Rect::new(text_right - name_w, y, name_w, name_h);
+    // close to the title's line, which it names
+    let low = if second { gap } else { 0 };
+    corner.name = Rect::new(text_right - name_w, y + low, name_w, name_h);
     if badges > 0 {
-        corner.badge = Some(Rect::new(corner.name.x - badge_room, y, badges, name_h));
+        corner.badge = Some(Rect::new(corner.name.x - badge_room, y + low, badges, name_h));
     }
     y += name_h + gap;
     if second {
