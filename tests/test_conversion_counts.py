@@ -8,12 +8,14 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
 from retrorecomp import conversion_counts as counts, online_account
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.compiled_games import Game
+from retrorecomp.library import entry_lock
 from retrorecomp.online_link import DEFAULT_SERVICE, ServiceConnectionError
 from retrorecomp.systems import ALL_PROFILES
 from tests.test_cli import run
@@ -51,6 +53,8 @@ class Site(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         call = (self.command, self.path, self.headers.get('Authorization'), body)
         self.server.calls.append(call)
+        if self.server.hang:
+            self.server.hang.wait(30)      # a slow line: no answer while the test keeps it
         status = self.server.answers.get((self.command, self.path), self.server.answers.get('*'))
         if status:
             headers = (('Retry-After', self.server.retry_after),) if status == 429 else ()
@@ -70,6 +74,9 @@ class Base(unittest.TestCase):
         self.data.mkdir()
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Site)
         self.server.calls, self.server.answers, self.server.retry_after = [], {}, '7200'
+        self.server.hang = None
+        counts._MISSED.clear()
+        self.addCleanup(counts._MISSED.clear)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -319,10 +326,21 @@ class FileTests(Base):
             path.write_text(text, encoding='utf-8')
         return path
 
-    def test_a_damaged_file_starts_again(self):
+    def test_a_damaged_file_starts_again_and_owes_the_withdrawal(self):
+        self.tick(LIBRARY)
+        self.sent()
         self.file('{not json')
-        self.assertEqual(self.tick(LIBRARY), 'sent')
+        counts.converted([{'system': 'n64', 'sha256': sha(1), 'status': 'success'}])     # rewritten before anyone signs
+        self.assertFalse(counts.ticked())
+        self.assertTrue(counts.owes_withdrawal())
+        self.assertEqual(counts.deliver(LIBRARY, now=NOW + 1), ('sent', None))
+        self.assertEqual(self.sent(), [('DELETE', '', None)])
         self.assertEqual(json.loads(self.file().read_text(encoding='utf-8'))['version'], counts.VERSION)
+        # once: neither this account nor the next one is asked again
+        self.assertEqual(counts.deliver(LIBRARY, now=NOW + 2), ('nothing', None))
+        self.sign_in('two@example.test')
+        self.assertEqual(counts.deliver(LIBRARY, now=NOW + 3), ('nothing', None))
+        self.assertEqual(self.sent(), [])
 
     def test_a_later_converters_file_is_left_alone(self):
         later = json.dumps({'version': counts.VERSION + 1, 'accounts': []})
@@ -332,6 +350,79 @@ class FileTests(Base):
         self.assertEqual(counts.deliver(LIBRARY, now=NOW), ('nothing', None))
         self.assertEqual(self.file().read_text(encoding='utf-8'), later)
         self.assertEqual(self.sent(), [])
+
+
+class HeldBackTests(Base):
+    """Nobody waits long for the file or the line (the review of 14 December 2026)."""
+    def rows(self, *numbers):
+        return [{'system': 'n64', 'sha256': sha(number), 'status': 'success'} for number in numbers]
+
+    def listed(self):
+        return counts._load()[0]['games']
+
+    def test_a_command_ends_although_the_site_does_not_answer(self):
+        self.tick([game('n64', 1)])
+        self.sent()
+        counts.converted(self.rows(2))
+        self.server.hang = threading.Event()
+        record = counts._change(online_account.account(), lambda r: r.update(sent_at=0))
+        self.assertEqual(record['sent'], {'n64': 1})
+        lines = []
+        original = counts._call
+
+        def spy(method, route, **options):
+            lines.append((options.get('timeout'), options.get('retry')))
+            return original(method, route, **options)
+        with patch.object(counts, 'COMMAND_BUDGET', 1.0), patch.object(counts, '_call', side_effect=spy):
+            started = time.monotonic()
+            counts.after_run()
+            elapsed = time.monotonic() - started
+            self.server.hang.set()
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-counts':
+                    thread.join(30)
+        self.assertLess(elapsed, 10)        # the budget is 1 s; a normal line's timeout and retries take a minute
+        self.assertEqual(lines, [(1.0, False)])
+
+    def test_a_batch_never_waits_long_nor_fails_and_a_missed_game_is_written_next(self):
+        with entry_lock(counts._path().parent):         # another converter holds the file
+            started = time.monotonic()
+            with patch.object(counts.traceback, 'print_exc') as logged:
+                counts.converted(self.rows(1))
+            self.assertLess(time.monotonic() - started, counts.LOCK_WAIT / 2)
+            logged.assert_called_once()
+        counts.converted(self.rows(2))
+        self.assertEqual(self.listed(), {f'n64:{sha(1)}', f'n64:{sha(2)}'})
+        with patch.object(counts, '_keys', side_effect=RuntimeError('unforeseen')), \
+                patch.object(counts.traceback, 'print_exc') as logged:
+            counts.converted(self.rows(3))          # no exception reaches the batch
+        logged.assert_called_once()
+
+    def test_unticked_while_the_numbers_are_on_their_way(self):
+        original = counts._call
+
+        def untick(method, route, **options):
+            answer = original(method, route, **options)
+            if route == counts.ROUTE and method == 'POST':
+                counts.set_consent(False)
+            return answer
+        with patch.object(counts, '_call', side_effect=untick):
+            self.tick([game('n64', 1)])
+        self.assertEqual([call[:2] for call in self.sent()], [('POST', '/consent'), ('POST', ''), ('DELETE', '')])
+        record = counts.read()
+        self.assertEqual((record['consent'], record['withdraw'], record['server'], record['sent']),
+                         (False, False, 'none', {}))
+
+    def test_the_options_page_and_the_tick_do_not_wait_for_the_file(self):
+        self.tick([game('n64', 1)])
+        with entry_lock(counts._path().parent):
+            started = time.monotonic()
+            self.assertTrue(counts.ticked())
+            self.assertFalse(counts.owes_withdrawal())
+            self.assertFalse(counts.set_consent(False))         # busy: the box stays ticked
+            self.assertLess(time.monotonic() - started, counts.LOCK_WAIT / 2)
+        self.assertTrue(counts.ticked())
+        self.assertTrue(counts.set_consent(False))
 
 
 class GuardTests(unittest.TestCase):

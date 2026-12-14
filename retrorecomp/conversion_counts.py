@@ -21,6 +21,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 
 from .library import entry_lock
 from .online_account import _account_path, _save_account, account
@@ -41,8 +42,12 @@ CONVERTED = ('success', 'current', 'existing', 'duplicate')
 SPACING = 3600              # seconds between two sends of the numbers: a few a day at most
 CLOSED_WAIT = 86400         # a site without the routes yet (404), or a body it refuses: once a day
 BUSY_WAIT = 3600            # its limit (429) or its own error: at least an hour
+LOCK_WAIT = 10.0            # seconds for the file, in a send's worker
+BRIEF_WAIT = 0.5            # the same where somebody waits: a batch's loop, the tick of the box
+COMMAND_BUDGET = 5.0        # seconds a command-line conversion's end may give the site, all calls together
 _LOCK = threading.RLock()        # the file: held for a read and write, never across a request
 _DELIVERY = threading.Lock()     # one conversation with the site at a time
+_MISSED: set = set()        # games a conversion could not write down: they join at the next write
 
 
 def counted_systems() -> tuple:
@@ -81,26 +86,40 @@ def _path():
 
 
 @contextlib.contextmanager
-def _held():
+def _held(wait: float = LOCK_WAIT):
     """The file for one read and write: among this process's threads, and another converter (a command line beside the
-    window). Never taken twice by the same thread."""
-    with _LOCK, entry_lock(_path().parent):
-        yield
+    window). Never taken twice by the same thread. TimeoutError after `wait` seconds."""
+    until = time.monotonic() + wait
+    if not _LOCK.acquire(timeout=wait):
+        raise TimeoutError('The conversion counts file is busy.')
+    try:
+        with entry_lock(_path().parent, timeout=max(0.0, until - time.monotonic())):
+            yield
+    finally:
+        _LOCK.release()
 
 
 def _load() -> tuple:
-    """(what the file holds: 'games', 'gathered', 'accounts'; False when this converter must not rewrite it)."""
-    blank = {'games': set(), 'gathered': False, 'accounts': []}
-    try:
-        data = json.loads(_path().read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        return blank, True
-    except OSError:
-        return blank, False
-    except ValueError:
-        return blank, True          # damaged: started again from the library
+    """(what the file holds: 'games', 'gathered', 'accounts', 'lost'; False when this converter must not rewrite it).
+    Read without the lock: a write replaces the file whole. 'lost': the file was damaged, so what the site holds for the
+    signed-in account is no longer known here and a withdrawal is owed (`_of`)."""
+    blank = {'games': set(), 'gathered': False, 'accounts': [], 'lost': False}
+    for attempt in range(3):
+        try:
+            data = json.loads(_path().read_text(encoding='utf-8'))
+            break
+        except FileNotFoundError:
+            return blank, True
+        except PermissionError:         # Windows, for the instant of another's replacement
+            if attempt == 2:
+                return blank, False
+            time.sleep(.02)
+        except OSError:
+            return blank, False
+        except ValueError:
+            return {**blank, 'lost': True}, True          # damaged: the games are gathered again from the library
     if not isinstance(data, dict):
-        return blank, True
+        return {**blank, 'lost': True}, True
     if type(data.get('version')) is int and data['version'] > VERSION:
         return blank, False         # a later converter's file
     games, records = data.get('games'), data.get('accounts')
@@ -109,37 +128,55 @@ def _load() -> tuple:
                           and _SHA.fullmatch(key.split(':', 1)[1])}
     blank['gathered'] = data.get('gathered') is True
     blank['accounts'] = [r for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+    blank['lost'] = data.get('lost') is True or not isinstance(records, list)
     return blank, True
 
 
 def _save(data: dict) -> bool:
+    raw = json.dumps({'version': VERSION, 'gathered': data['gathered'], 'lost': data['lost'],
+                      'accounts': data['accounts'], 'games': sorted(data['games'])}, indent=1).encode('utf-8')
+    for attempt in range(3):
+        try:
+            _write_bytes(_path(), raw)
+            return True
+        except PermissionError:         # Windows, while a reader has the file open
+            if attempt < 2:
+                time.sleep(.02)
+        except OSError:
+            break
+    return False
+
+
+def note(keys: set, gathered: bool = False, wait: float = LOCK_WAIT) -> None:
+    """Join `keys` to the PC's list; a game in it stays, whatever becomes of its files. What cannot be written (another
+    process holds the file) is kept in memory for the next write."""
+    keys = set(keys) | _MISSED.copy()
     try:
-        _write_bytes(_path(), json.dumps({'version': VERSION, 'gathered': data['gathered'], 'accounts': data['accounts'],
-                                          'games': sorted(data['games'])}, indent=1).encode('utf-8'))
+        with _held(wait):
+            data, writable = _load()
+            kept = writable and keys <= data['games'] and (data['gathered'] or not gathered)
+            if writable and not kept:
+                data['games'] |= keys
+                data['gathered'] = data['gathered'] or gathered
+                kept = _save(data)
     except OSError:
-        return False
-    return True
-
-
-def note(keys: set, gathered: bool = False) -> None:
-    """Join `keys` to the PC's list; a game in it stays, whatever becomes of its files."""
-    with _held():
-        data, writable = _load()
-        if writable and (not keys <= data['games'] or gathered and not data['gathered']):
-            data['games'] |= keys
-            data['gathered'] = data['gathered'] or gathered
-            _save(data)
+        _MISSED.update(keys)
+        raise
+    if kept:
+        _MISSED.difference_update(keys)
+    else:
+        _MISSED.update(keys)
 
 
 def converted(rows) -> None:
     """A batch's result rows (batch.convert_batch): the games converted join the PC's list, signed in or not. Never
-    fails a conversion."""
+    fails nor holds a conversion."""
     try:
         keys = _keys((row.get('system'), row.get('sha256')) for row in rows if row.get('status') in CONVERTED)
         if keys:
-            note(keys)
-    except (OSError, TimeoutError, ValueError):
-        pass
+            note(keys, wait=BRIEF_WAIT)
+    except Exception:       # whatever it is, the batch goes on
+        traceback.print_exc()
 
 
 def _reported() -> set:
@@ -161,8 +198,7 @@ def _reported() -> set:
 
 def gather(games=()) -> None:
     """The games already converted: the library's (compiled_games), and once the conversion reports."""
-    with _held():
-        data, _writable = _load()
+    data, _writable = _load()
     keys = _keys((game.system, game.identity) for game in games)
     if not data['gathered']:
         keys |= _reported()
@@ -187,7 +223,11 @@ def _same_account(record: dict, current: dict) -> bool:
 def _of(data: dict, current: dict) -> dict:
     """The account's record in `data`, each field checked."""
     clean = _blank(current)
-    record = next((r for r in data['accounts'] if _same_account(r, current)), {})
+    record = next((r for r in data['accounts'] if _same_account(r, current)), None)
+    if record is None and data['lost']:     # a damaged file: the site may hold numbers nothing here remembers
+        clean['withdraw'], clean['server'] = True, 'maybe'
+        return clean
+    record = record or {}
     clean['consent'] = record.get('consent') is True
     clean['withdraw'] = record.get('withdraw') is True
     if record.get('server') in ('maybe', 'yes'):
@@ -201,24 +241,27 @@ def _of(data: dict, current: dict) -> dict:
 
 def read(current: dict | None = None) -> dict | None:
     """The signed-in account's record (blank before the box was ever ticked) and, under 'games', the PC's list; None
-    signed out."""
+    signed out. Waits on no lock."""
     current = current or account()
     if not current:
         return None
-    with _held():
-        data, _writable = _load()
+    data, _writable = _load()
     return {**_of(data, current), 'games': sorted(data['games'])}
 
 
-def _change(current: dict, change) -> dict:
+def _change(current: dict, change, wait: float = LOCK_WAIT) -> dict:
     """Read, change and write the account's record at once; as `read` answers it."""
-    with _held():
+    with _held(wait):
         data, writable = _load()
         record = _of(data, current)
         change(record)
         if writable:
             data['accounts'] = [r for r in data['accounts'] if not _same_account(r, current)] + [record]
-            _save(data)
+            data['lost'] = False            # this account now carries what a damaged file left owed
+            missed = _MISSED.copy()
+            data['games'] |= missed
+            if _save(data):
+                _MISSED.difference_update(missed)
     return {**record, 'games': sorted(data['games'])}
 
 
@@ -257,7 +300,10 @@ def set_consent(on: bool) -> bool:
         if not on:
             record['withdraw'] = record['server'] != 'none'     # the list stays, private: a deleted game stays counted
             record['sent'], record['sent_at'] = {}, 0
-    _change(current, change)
+    try:
+        _change(current, change, wait=BRIEF_WAIT)
+    except OSError:                     # busy: the box stays as it was, without holding the window
+        return False
     return read(current)['consent'] == on       # as written: a box that could not be kept stays as it was
 
 
@@ -278,11 +324,12 @@ def _refused(current: dict, error: ServiceError, now: float) -> str:
     return 'later'
 
 
-def deliver(games=(), now: float | None = None) -> tuple:
+def deliver(games=(), now: float | None = None, line: dict | None = None) -> tuple:
     """Tell the site what it is owed, in order: a withdrawal, the yes, then the numbers when they changed. Silent: the
     answer is (outcome, seconds before a send left waiting may go, else None). Outcomes: 'sent', 'nothing', 'held'
     (`may_send`), 'signed_out', 'offline', 'later' (closed, limit, error), 'withdrawn' (409: the box is now unticked),
-    'spaced'. It can take as long as the network: for a worker, never the window's thread."""
+    'spaced'. It can take as long as the network: for a worker, never the window's thread. `line`: how each request is
+    made (`_call`'s timeout and retry)."""
     with _DELIVERY:
         current = account()
         if not current:
@@ -290,6 +337,8 @@ def deliver(games=(), now: float | None = None) -> tuple:
         record = read(current)
         if not (record['consent'] or record['withdraw']):
             return 'nothing', None
+        if record['withdraw']:
+            record = _change(current, lambda r: None)      # written down as owed before it is tried
         if record['consent']:
             gather(games)
             record = read(current)
@@ -298,35 +347,46 @@ def deliver(games=(), now: float | None = None) -> tuple:
         now = time.time() if now is None else now
         if now < record['wait_until'] <= now + CLOSED_WAIT:       # a wait beyond a day is a clock set back
             return 'later', None
-        return _tell(current, record, now)
+        return _tell(current, record, now, line or {})
 
 
-def _tell(current: dict, record: dict, now: float) -> tuple:
+def _tell(current: dict, record: dict, now: float, line: dict) -> tuple:
     token, outcome, asking = current['token'], 'nothing', False
+
+    def withdraw() -> dict:
+        _call('DELETE', ROUTE, token=token, **line)
+        return _change(current, lambda r: r.update(withdraw=False, server='none', sent={}, sent_at=0))
     try:
         if record['withdraw']:
-            _call('DELETE', ROUTE, token=token)
-            record = _change(current, lambda r: r.update(withdraw=False, server='none', sent={}, sent_at=0))
+            record = withdraw()
             outcome = 'sent'
         if not record['consent']:
             return outcome, None
         if record['server'] != 'yes':
             _change(current, lambda r: r.update(server='maybe'))   # an answer lost on the way still owes a DELETE
             asking = True
-            _call('POST', f'{ROUTE}/consent', token=token)
+            _call('POST', f'{ROUTE}/consent', token=token, **line)
             asking = False
-            record = _change(current, lambda r: r.update(server='yes'))
+            _change(current, lambda r: r.update(server='yes'))
             outcome = 'sent'
         record = read(current)
-        if not record['consent']:        # unticked while the yes was on its way: no number after that
+        if record['withdraw']:          # unticked while the yes was on its way: erased in the same pass
+            withdraw()
+            return 'sent', None
+        if not record['consent']:
             return outcome, None
         counts = totals(record)
         if not counts or counts == record['sent']:
             return outcome, None
         if record['sent_at'] <= now < record['sent_at'] + SPACING:
             return 'spaced', record['sent_at'] + SPACING - now
-        _call('POST', ROUTE, payload={'counts': counts}, token=token)
-        _change(current, lambda r: r.update(sent=counts, sent_at=now, wait_until=0))
+        _call('POST', ROUTE, payload={'counts': counts}, token=token, **line)
+
+        def keep(r):
+            if r['consent'] and not r['withdraw']:
+                r.update(sent=counts, sent_at=now, wait_until=0)
+        if _change(current, keep)['withdraw']:      # unticked while the numbers were on their way
+            withdraw()
         return 'sent', None
     except ServiceConnectionError:
         return 'offline', None
@@ -337,9 +397,13 @@ def _tell(current: dict, record: dict, now: float) -> tuple:
 
 
 def after_run() -> None:
-    """The end of a command-line conversion: what changed goes at once, without a word; a later start of the window does
-    it otherwise. Never fails a conversion."""
-    try:
-        deliver()
-    except Exception:       # a network or a disk fault here must not change the command's result
-        pass
+    """The end of a command-line conversion: what changed goes at once, without a word, within COMMAND_BUDGET seconds
+    and without retries; the rest goes at the window's next start. Never fails nor holds a command."""
+    def send():
+        try:
+            deliver(line={'timeout': COMMAND_BUDGET, 'retry': False})
+        except Exception:       # a network or a disk fault here must not change the command's result
+            pass
+    worker = threading.Thread(target=send, daemon=True, name='retro-recomp-counts')
+    worker.start()
+    worker.join(COMMAND_BUDGET)

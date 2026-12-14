@@ -2279,11 +2279,12 @@ A second box of Options › Retro-Recomp account, off at first and apart from th
 never a game's name, identity, path or date. Every machine you can use is counted. The numbers are the different games converted on this PC, by
 identity: every successful conversion joins the list, from the window or the command line, signed in or not, whatever « extended », a board's tier
 or « Send my new discoveries » say. The games already in the library count too. Converting one again adds nothing, a deleted one stays counted, a
-patched copy is a game like another. The list of identities stays in `datas/conversion-counts/` and never leaves. On a machine that shares paths, the
+patched copy is a game like another, and so is a game converted for a multiplayer match. The list of identities stays in `datas/conversion-counts/`
+and never leaves; should that file be damaged, the numbers are erased from the site once and the box is unticked. On a machine that shares paths, the
 site keeps the greater of its own count (your uploads) and the number declared; RR coins there are still earned by the uploads only. The maintainer
 sees the numbers; the public card shows them only if the player turns that on on the site.
 
-The numbers leave after a batch, after a command-line conversion or at a start, when one changed, at most once an hour, and only from an installed
+The numbers leave after a batch, after a command-line conversion (which waits 5 seconds for the site at most) or at a start, when one changed, at most once an hour, and only from an installed
 converter with its own data folder (never from a test, a source checkout or a scratch folder, unless `RETRO_RECOMP_SERVICE` names a test server).
 Offline, or with a site that does not take them yet, they wait; a closed site is asked again once a day. Unticking asks first, then erases the
 numbers and the date of the consent from the site (at the next start if it cannot be reached); the RR coins they earned stay. A withdrawal made on
