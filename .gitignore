@@ -168,6 +168,7 @@ profiles/*
 *.gif
 *.ico
 !MEDIAS/RetroRecomp_logo.png
+!MEDIAS/RetroRecomp_logo_black.png
 !MEDIAS/RetroRecomp_logo_outlined.png
 !MEDIAS/RetroRecomp_cartridge_rr.png
 !MEDIAS/RetroRecomp_header_dark.png
