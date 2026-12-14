@@ -3,12 +3,13 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Push-Location -LiteralPath $projectRoot
 try {
-    $creditsAudio = python tools/build_credits_audio.py
+    # Each builder's last line is the file it made: the first time, in a fresh tree, it also says what it compiles.
+    $creditsAudio = python tools/build_credits_audio.py | Select-Object -Last 1
     if ($LASTEXITCODE -ne 0) { throw 'La compilation du lecteur MOD a échoué.' }
-    $playerGamepad = python -B tools/build_player_gamepad.py
+    $playerGamepad = python -B tools/build_player_gamepad.py | Select-Object -Last 1
     if ($LASTEXITCODE -ne 0) { throw 'La compilation du contrôleur a échoué.' }
     # The window (gui/, Rust): the program the player starts, the converter appended to it below (make_one_file).
-    $window = python -c "from pathlib import Path; from tools.prepare_publication import build_window; print(build_window(Path('.').resolve()))"
+    $window = python -c "from pathlib import Path; from tools.prepare_publication import build_window; print(build_window(Path('.').resolve()))" | Select-Object -Last 1
     if ($LASTEXITCODE -ne 0) { throw 'La compilation de la fenêtre (gui) a échoué.' }
     python -c "from pathlib import Path; from retrorecomp.metadata import write_converter_version; write_converter_version(Path('.build/converter-version.txt'))"
     if ($LASTEXITCODE -ne 0) { throw 'Les métadonnées Windows sont indisponibles.' }
