@@ -138,6 +138,12 @@ class ExtrasServices:
         last = self.saved.get('last_update_check')
         return not isinstance(last, (int, float)) or last > now or now - last >= UPDATE_CHECK_EVERY
 
+    def beta_refused(self, update):
+        """This update is a beta and the player has no beta channel (any more): never offered nor installed, even when a look
+        or an offer began while the channel was still on."""
+        from .updater import is_beta
+        return update is not None and self.saved.get('beta_channel') is not True and is_beta(update.version)
+
     @background
     def op_update_look(self, startup=False):
         """Look for a new converter and a new shared base. At start (`startup`) only when the option asks and the last look is
@@ -151,6 +157,8 @@ class ExtrasServices:
             software, software_known = check_for_update(beta=self.saved.get('beta_channel') is True), True
         except Exception as exc:
             error = update_error_text(exc, self.language)
+        if self.beta_refused(software):
+            software, software_known = None, False
         base = self.look_at_base(force=not startup)
         if software_known or base is not None:
             self.set_preferences({'last_update_check': time.time()})
@@ -193,7 +201,7 @@ class ExtrasServices:
         when this answers `started`. Only a frozen converter updates itself."""
         from .updater import discard_update, prepare_update, start_update_helper
         update = self.update_found
-        if update is None or not getattr(sys, 'frozen', False):
+        if update is None or self.beta_refused(update) or not getattr(sys, 'frozen', False):
             raise ValueError(self.tr('update_current'))
         self.updating = True
         self.stop_update.clear()

@@ -196,6 +196,12 @@ def _release(tag) -> tuple | None:
     return (number, stage) if number and stage else None
 
 
+def is_beta(version: str) -> bool:
+    """A found update's version ('1.15.1-beta.2') is a beta's."""
+    number = _release('v' + version) if isinstance(version, str) else None
+    return number is not None and number[1] != STABLE
+
+
 def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None,
                   label: str = __label__, beta: bool = False) -> Update | None:
     """The newest release above the installed build; `beta` (the player's choice) counts the betas too. Never an older one: a

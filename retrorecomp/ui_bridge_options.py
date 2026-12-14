@@ -227,7 +227,11 @@ class OptionsServices:
         self.saved = prefs
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
             threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()
-        return {'output_changed': preferred_games_root(prefs) != before}
+        # the other channel: what the last look offered is forgotten, the window looks again
+        channel_changed = bool(saved.get('beta_channel')) != prefs['beta_channel']
+        if channel_changed:
+            self.update_found = None
+        return {'output_changed': preferred_games_root(prefs) != before, 'channel_changed': channel_changed}
 
     # --- firmware ---------------------------------------------------------------------------------------------------------
     def op_firmware_status(self, name, value):

@@ -36,10 +36,6 @@ pub enum Look {
     Plain,
     /// The gold-framed Convert button.
     Convert,
-    /// The toolbar's accent buttons (Front-end, Multiplayer): a gold frame.
-    Feature,
-    /// The queue / Compiled Games switch: a dashed frame.
-    Switch,
     /// A picture alone with no frame (Report a problem).
     Bare,
     /// A gold button with dark text (the main choice of a dialog).
@@ -83,7 +79,7 @@ impl Paint<'_, '_> {
             _ => {
                 let fill = if state.disabled { pal.button } else if state.pressed { pal.selected } else if state.hover { pal.hover } else { pal.button };
                 let border = match look {
-                    Look::Convert | Look::Feature if !state.disabled => pal.gold,
+                    Look::Convert if !state.disabled => pal.gold,
                     _ if state.hover && !state.disabled => pal.gold,
                     _ => pal.border,
                 };

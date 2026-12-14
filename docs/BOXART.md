@@ -319,6 +319,16 @@ cover has no icon resource to rewrite: it gets one at its next conversion. In th
 `machine` or `cartridge`, and `artwork.source` still says why the cover is not there (`missing`, `disabled`,
 `forced`); neither counts as box art (the front-end does not show it as one, and the window still asks for a cover).
 
+## Removing a cover
+
+**Remove the box art** (the front-end's Actions menu, the right-click menu of Compiled Games; one game or a selection) puts the machine's icon in the
+image's place at once, and gives it to the executable through the same rewrite as a cover (the previous file is kept, and « Undo the applied cover »
+brings the file and the image back). A game converting or running keeps its icon until « Apply the front-end covers ».
+
+The game's card remembers it (`cover.removed` in `card.json`), and nothing that runs by itself brings an image back: not the conversion's own
+picture nor the saved download, not « Search the missing box art » nor `covers`, and not a reconversion, which then looks for no cover and takes the
+machine's icon. An image chosen, or a search asked for that game, ends it.
+
 ## Readable titles, and a title typed when the search misses
 
 A file named `SMW_final2.sfc` or `Kickoff2_v1.3_0034.lha` is still one known game. The title of a game waiting in the

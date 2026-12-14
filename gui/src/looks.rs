@@ -152,9 +152,50 @@ impl Looks {
         })
     }
 
+    /// The same looks over `background`: on a light theme the name's colours keep their hue and are darkened until they read there (a
+    /// pale gold on the Daylight band hardly did, 14 Dec 2026); the sparkle's light stays brighter than the name it sweeps.
+    pub fn over(&self, background: Rgb) -> Looks {
+        let mut looks = self.clone();
+        if let Some(style) = &mut looks.name_style {
+            let sparkle = style.kind == NameKind::Sparkle;
+            // a second colour near white has no hue to keep: the first one's, lighter
+            let second = if light(background) && pale(style.second) { style.first } else { style.second };
+            style.first = darkened(style.first, background, if sparkle { 5.0 } else { 4.5 });
+            style.second = darkened(second, background, if sparkle || pale(style.second) { 3.0 } else { 4.5 });
+        }
+        looks
+    }
+
     pub fn sparkles(&self) -> bool {
         self.name_style.is_some_and(|style| style.kind == NameKind::Sparkle)
     }
+}
+
+fn light(background: Rgb) -> bool {
+    Palette::contrast(background, 0x000000) > Palette::contrast(background, 0xffffff)
+}
+
+/// Nearly white or grey: no hue to speak of.
+fn pale(colour: Rgb) -> bool {
+    let channels = [16, 8, 0].map(|shift| (colour >> shift) & 0xff);
+    let (low, high) = (channels.iter().min().copied().unwrap_or(0), channels.iter().max().copied().unwrap_or(0));
+    (high - low) * 10 < high * 3
+}
+
+/// `colour` on a light background: richer first (a pale gold becomes an amber, not an olive), then darkened as little as its
+/// contrast needs; as it is on a dark one.
+fn darkened(colour: Rgb, background: Rgb, contrast: f32) -> Rgb {
+    if !light(background) {
+        return colour;
+    }
+    let rich = [16, 8, 0].into_iter().fold(0, |all, shift| {
+        let channel = ((colour >> shift) & 0xff) as f32 / 255.0;
+        all | ((channel.powf(1.9) * 255.0).round() as u32) << shift
+    });
+    if Palette::contrast(colour, background) >= contrast {
+        return colour;
+    }
+    (0..=50).map(|step| mix(rich, 0x000000, step as f32 / 50.0)).find(|shade| Palette::contrast(*shade, background) >= contrast).unwrap_or(0x000000)
 }
 
 fn pin_of(data: &Json) -> Option<Pin> {
@@ -363,7 +404,8 @@ pub fn rank_mask(text: &mut Text, height: i32, digit: &str) -> (Vec<u8>, usize, 
 }
 
 /// The equipped pin in its box, top left at (x, y): the shop's pixel art, or the medal glyph in its tier's colour.
-pub fn draw_pin(c: &mut Canvas, x: i32, y: i32, pin: &Pin, scale: f32) {
+/// `behind`: what it stands on. On a light theme its pale cells get a thin dark rim, and a plain medal a darker shade.
+pub fn draw_pin(c: &mut Canvas, x: i32, y: i32, pin: &Pin, scale: f32, behind: Rgb) {
     let box_size = (PIN_SIZE * scale).round() as i32;
     match pin {
         Pin::Art(rows, cell) => {
@@ -371,6 +413,15 @@ pub fn draw_pin(c: &mut Canvas, x: i32, y: i32, pin: &Pin, scale: f32) {
             let cell = ((*cell as f32 * scale).round() as i32).max(1);
             let (width, height) = (rows.iter().map(Vec::len).max().unwrap_or(0) as i32 * cell, rows.len() as i32 * cell);
             let (left, top) = (x + (box_size - width) / 2, y + (box_size - height) / 2);
+            let rim = (scale.round() as i32).max(1);
+            for (row, line) in rows.iter().enumerate().filter(|_| light(behind)) {
+                for (column, colour) in line.iter().enumerate() {
+                    if let Some(colour) = colour.filter(|colour| Palette::contrast(*colour, behind) < 2.0) {
+                        let cell_at = Rect::new(left + column as i32 * cell, top + row as i32 * cell, cell, cell);
+                        c.fill(cell_at.inset(-rim, -rim), darkened(colour, behind, 4.5));
+                    }
+                }
+            }
             for (row, line) in rows.iter().enumerate() {
                 for (column, colour) in line.iter().enumerate() {
                     if let Some(colour) = colour {
@@ -380,12 +431,13 @@ pub fn draw_pin(c: &mut Canvas, x: i32, y: i32, pin: &Pin, scale: f32) {
             }
         }
         Pin::Medal(colour) => {
+            let colour = darkened(*colour, behind, 3.0);
             let cell = ((2.0 * scale).round() as i32).max(1);
             let offset = (box_size - PIN.len() as i32 * cell) / 2;
             for (row, line) in PIN.iter().enumerate() {
                 for (column, mark) in line.chars().enumerate() {
                     if mark == 'X' {
-                        c.fill(Rect::new(x + offset + column as i32 * cell, y + offset + row as i32 * cell, cell, cell), *colour);
+                        c.fill(Rect::new(x + offset + column as i32 * cell, y + offset + row as i32 * cell, cell, cell), colour);
                     }
                 }
             }
@@ -703,6 +755,28 @@ mod tests {
         assert_eq!(draw_name(&mut Canvas::new(&mut pixels, 400, 40), &mut text, name, 0, 4, style, 0xffffff, &looks, 0.0), width);
         let last = (0..400).rev().find(|x| (0..40).any(|y| pixels[y * 400 + x] != 0)).unwrap() as i32;
         assert!((width - last).abs() <= 4, "its last letter ends where the name was said to: {last} of {width}");
+    }
+
+    #[test]
+    fn a_bought_name_reads_on_every_theme_and_stays_itself_on_the_dark_ones() {
+        for theme in crate::theme::names() {
+            let pal = Palette::named(theme);
+            for (kind, first, second) in [("gold", "#ffd24a", "#fff6d5"), ("gradient", "#ffe08a", "#7affc0"), ("sparkle", "#f2c94c", "#fff6d5")] {
+                let looks = Looks::from_json(&J::parse(&format!(r#"{{"name_style":{{"style":"{kind}","colors":["{first}","{second}"]}}}}"#)).unwrap());
+                for behind in [pal.header, pal.card] {
+                    let over = looks.over(behind);
+                    let least = (0..20).flat_map(|step| over.name_colours(8, step as f32 / 20.0).unwrap())
+                        .map(|colour| Palette::contrast(colour, behind)).fold(f32::INFINITY, f32::min);
+                    assert!(least >= 2.95, "{kind} on {theme}: {least:.1}");
+                    if !light(behind) {
+                        assert_eq!(over.name_colours(8, 0.2), looks.name_colours(8, 0.2), "{kind} on {theme} is as it was bought");
+                    } else if kind != "gold" {
+                        let shown = over.name_colours(8, 0.4).unwrap();
+                        assert!(shown.iter().any(|colour| *colour != shown[0]), "{kind} on {theme} keeps its effect");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

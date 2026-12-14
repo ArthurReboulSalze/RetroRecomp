@@ -428,7 +428,10 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         if item.cover is None:
             from .compiled_games import Game
             from .game_details import Cards
-            item.cover = Cards().override(Game('',item.system,item.sha256,item.title))
+            cards, game = Cards(), Game('',item.system,item.sha256,item.title)
+            item.cover = cards.override(game)
+            if item.cover is None and cards.removed(game):
+                options = {**options, 'use_cover': False}      # the player removed its box art: none is looked for
         settings = dict(options)
         force = settings.pop('force', False)
         # Forcing from the queue rediscovers; Reconvert may still upgrade.

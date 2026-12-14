@@ -117,8 +117,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the upright switch with the waves right of the Multiplayer button, lets the PCs on your local network or VPN see this PC. It is off
-  every time the converter starts. While it is on, a gold number on the Multiplayer button counts the PCs nearby; click it
+- **Visible**, the ON / OFF switch under the radio sign, right of the Multi tile, lets the PCs on your local network or VPN see this PC. It is off
+  every time the converter starts. While it is on, a number on the Multi tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
   whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its

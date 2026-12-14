@@ -134,15 +134,18 @@ def all_widgets(widget):
         yield from all_widgets(child)
 
 
-class NotInTheFrontEnd(unittest.TestCase):
-    def test_the_front_end_offers_no_delete(self):
+class InTheFrontEnd(unittest.TestCase):
+    def test_the_front_end_asks_first_through_the_same_plan_and_always_keeps_the_saves(self):
+        # « dans le front-end, sur le clic droit, supprimer un jeu, moyennant une confirmation derrière » (Arthur, 14 December 2026; it had
+        # offered none since 27 November)
         root = Path(__file__).resolve().parents[1]
-        # the wall (gui/src/wall*.rs, the Rust window) and the bridge's front-end services
-        sources = sorted((root / 'gui/src').glob('wall*.rs')) + [root / 'retrorecomp/ui_bridge_front_end.py', root / 'retrorecomp/front_end_common.py']
-        self.assertEqual(len(sources), 5)
-        source = ''.join(path.read_text(encoding='utf-8') for path in sources)
-        self.assertNotIn('delete_game', source)
-        self.assertNotIn('game_removal', source)
+        source = (root / 'gui/src/wall_app.rs').read_text(encoding='utf-8')
+        self.assertIn('WAct::Delete(keys) => {\n                let fields = obj([("keys", keys.clone().into())]);\n'
+                      '                self.wall_request("delete_plan"', source)
+        self.assertEqual(source.count('self.games_request("delete",'), 1)
+        self.assertIn('WAct::DeleteGo => self.games_request("delete", obj([("with_saves", false.into())])', source)
+        question = source[source.index('fn ask_delete'):]
+        self.assertIn('self.ask(heading, Some(WAct::DeleteGo), true);', question[:question.index('\n    }\n')], 'asked, No chosen at first')
 
 
 if __name__ == '__main__':

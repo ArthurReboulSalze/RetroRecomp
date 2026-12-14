@@ -34,6 +34,12 @@ THUMBNAILS_KEPT = 400
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
+def background(method):
+    """An operation that answers from a worker (ui_bridge.serve): the network never holds the requests behind it."""
+    method.background = True
+    return method
+
+
 def thumbnail(payload: bytes | None) -> str | None:
     """A PNG of at most THUMBNAIL_BOUND px a side for an image's bytes (any format the box-art reader takes), kept in the data
     folder by its digest: what the Rust window reads (its own decoder reads PNG only). None when there is no image."""
@@ -229,7 +235,15 @@ class GamesServices(CoverApplier):
             hint = 'custom_settings_old_hint' if game_profiles.offered(game) else 'custom_settings_not_offered'
         return {'custom_hint': hint, 'custom_on': game_profiles.active(game),
                 'custom_profile': game_profiles.supported(game) and game_profiles.has_profile(game.executable),
-                'undo_cover': self.cover_undo_possible(game)}
+                'undo_cover': self.cover_undo_possible(game), 'has_cover': self.has_cover(game)}
+
+    @staticmethod
+    def has_cover(game):
+        from .game_details import Cards
+        try:
+            return Cards().cached_cover(game) is not None
+        except (OSError, ValueError, KeyError):
+            return False
 
     def op_custom_settings(self, key):
         """Tick « Custom settings » (the machine's settings copied into the game's profile the first time) or untick it."""
@@ -348,7 +362,11 @@ class GamesServices(CoverApplier):
 
         def work():
             cards = Cards()
-            return {'cover': thumbnail(cards.cover(game)), 'metadata': cards.metadata(game, language)}
+            cover = cards.cover(game)
+            if cover is None:           # its machine's icon, as in the front-end
+                from .cover_apply import stand_in
+                cover = stand_in(game.system, bool(self.saved.get('online_cover', True)))
+            return {'cover': thumbnail(cover), 'metadata': cards.metadata(game, language)}
         self.card_worker('card', key, work)
         return {}
 
@@ -789,6 +807,27 @@ class GamesServices(CoverApplier):
         if go and plan['ready']:
             self.start_cover_apply(plan['ready'])
         return {'text': text, 'ready': len(plan['ready'])}
+
+    @background
+    def op_cover_remove(self, keys):
+        """« Remove the box art »: the machine's icon stands for these games at once, in the window and, as soon as nothing
+        uses them, in their executables (cover_apply: the previous file is kept for the undo). No search brings the old one
+        back by itself."""
+        from .game_details import Cards
+        cards, games = Cards(), self.chosen_games(keys)
+        for game in games:
+            cards.remove_cover(game)
+        with self.cover_lock:
+            for game in games:          # an image given to it and still waiting for a line to end is not applied after all
+                request = self.cover_list.entries.get((game.system, game.identity))
+                if request is not None and request.state == 'ready':
+                    self.cover_list.skip(request.key)
+        plan = self.cover_apply_plan(games)
+        for game in plan['busy']:
+            self.log(self.tr('cover_apply_left', title=game.title, reason=self.tr('cover_apply_busy')))
+        if plan['ready']:
+            self.start_cover_apply(plan['ready'])
+        return {'removed': len(games)}
 
     def op_cover_undo(self, key):
         self.undo_applied_cover(self.game(key))

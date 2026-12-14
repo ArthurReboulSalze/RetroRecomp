@@ -215,7 +215,8 @@ def covers_search(args, chosen) -> int:
     from .cover_sources import CoverServiceError, quota_returns
     from .game_details import Cards
     cards = Cards()
-    wanted = [game for game in chosen if args.all or not _has_card_cover(cards, game)]
+    # a box art the player removed is never searched again by itself
+    wanted = [game for game in chosen if not cards.removed(game) and (args.all or not _has_card_cover(cards, game))]
     if args.limit:
         wanted = wanted[:args.limit]
     rows, counts = [], {'found': 0, 'not_found': 0, 'unavailable': 0, 'deferred': 0}

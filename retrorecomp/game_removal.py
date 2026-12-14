@@ -1,5 +1,5 @@
-"""Delete a converted game from the player's disk: Compiled Games' « Delete game… » (the owner's request of 27 November 2026;
-never in the front-end, the couch view).
+"""Delete a converted game from the player's disk: Compiled Games' « Delete game… » (the owner's request of 27 November 2026)
+and the front-end's (his, 14 December 2026: the same plan and the same removal after a question, the saves always kept).
 
 What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`) and its custom settings
 (`datas/profiles/<game>.ini`, game_profiles; the owner, 29 November 2026: « quand on supprime le jeu, on supprime aussi ses

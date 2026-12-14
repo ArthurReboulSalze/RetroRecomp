@@ -76,7 +76,8 @@ class FrontEndServices:
     # --- the wall's covers ---------------------------------------------------------------------------------------------
     def op_wall_covers(self, keys):
         """Read the saved cover of each game (Cards.cached_cover: nothing searched, nothing read from the executable), in
-        this order, replacing the keys still waiting: a `wall_cover` event each, its PNG or none."""
+        this order, replacing the keys still waiting: a `wall_cover` event each, its PNG or none (`removed`: by the player,
+        so « Search the missing box art » leaves it)."""
         with self.wall_lock:
             self.wall_wanted = [key for key in keys if isinstance(key, str)]
             self.wall_lock.notify()
@@ -94,13 +95,14 @@ class FrontEndServices:
                     return
                 key = self.wall_wanted.pop(0)
             game = self.compiled_inventory.games.get(key)
-            path = None
+            path, removed = None, False
             if game is not None:
                 try:
                     path = thumbnail(self.wall_cards().cached_cover(game))
+                    removed = path is None and self.wall_cards().removed(game)
                 except Exception:
                     path = None
-            self.channel.event('wall_cover', key=key, path=path)
+            self.channel.event('wall_cover', key=key, path=path, removed=removed)
 
     @background
     def op_wall_icon(self, system):

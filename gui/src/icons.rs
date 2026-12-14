@@ -20,7 +20,6 @@ pub enum Icon {
     AddRomFolder,
     Clear,
     NewPaths,
-    Visible,
     Options,
     Info,
     Help,
@@ -31,26 +30,24 @@ pub enum Icon {
     Pause,
     Resume,
     RetryFailed,
-    FrontEnd,
-    Players,
     // Compiled Games' toolbar: Play (the hollow play triangle of its hero button), Scan games, Add a games folder
     Play,
     Refresh,
     AddExeFolder,
-    // the queue / Compiled Games switch (30 px design)
-    SwitchGames,
-    SwitchQueue,
     // a favourite (16 px designs: the star of the list, lit or outlined)
     Star,
     StarOutline,
     // the front-end's search (16 px design)
     Loupe,
-    // the front-end's Full screen button: arrows out to the corners, and in while it fills the screen
-    FullscreenEnter,
-    FullscreenExit,
     // pictures at their own size
     Gamepad,
     Screen,
+    // the header band's four tiles and its radio sign (band.rs)
+    TileRecomp,
+    TilePlay,
+    TileFrontEnd,
+    TileMulti,
+    Antenna,
 }
 
 impl Icon {
@@ -58,10 +55,10 @@ impl Icon {
     pub fn design(self) -> (f64, f64) {
         match self {
             Icon::ConvertAll | Icon::ConvertOne => (32.0, 32.0),
-            Icon::SwitchGames | Icon::SwitchQueue => (30.0, 30.0),
             Icon::Gamepad => (50.0, 32.0),
             Icon::Screen => (18.0, 18.0),
             Icon::Star | Icon::StarOutline | Icon::Loupe => (16.0, 16.0),
+            Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::design(self),
             _ => (24.0, 24.0),
         }
     }
@@ -116,13 +113,6 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             p.rect(18.0, 16.0, 20.0, 22.0, 0.0, Fill::Ink);
             p.rect(16.0, 18.0, 22.0, 20.0, 0.0, Fill::Ink);
         }
-        Icon::Visible => {
-            p.ring(12.0, 12.0, 2.5, 2.5, None, Fill::Ink);
-            for radius in [6.5, 10.5] {
-                p.arc(12.0, 12.0, radius, 2.0, -42.0, 42.0);
-                p.arc(12.0, 12.0, radius, 2.0, 138.0, 222.0);
-            }
-        }
         Icon::Options => {
             p.ring(12.0, 12.0, 8.0, 2.0, None, Fill::Ink);
             teeth(&mut p, 12.0, 12.0, 7.0, 10.0, 2.0, 8);
@@ -169,23 +159,6 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             p.rect(11.0, 7.0, 13.0, 13.0, 0.0, Fill::Ink);
             p.rect(11.0, 15.0, 13.0, 17.0, 0.5, Fill::Ink);
         }
-        Icon::FrontEnd => {
-            p.frame(1.0, 2.0, 23.0, 18.0, 2.0, CORNER, Fill::Ink);
-            p.frame(4.0, 5.0, 9.0, 15.0, 1.0, 0.0, Fill::Ink);
-            p.rect(10.0, 5.0, 15.0, 15.0, 0.0, Fill::Ink);
-            p.polygon(&[(11.0, 7.0), (14.0, 10.0), (11.0, 13.0)], &[], Fill::Erase);
-            p.frame(16.0, 5.0, 21.0, 15.0, 1.0, 0.0, Fill::Ink);
-            p.rect(9.0, 19.0, 15.0, 21.0, 0.0, Fill::Ink);
-            p.rect(7.0, 20.0, 17.0, 22.0, 1.0, Fill::Ink);
-        }
-        Icon::Players => {
-            p.ring(17.0, 6.0, 4.0, 2.0, None, Fill::Ink);
-            p.outline(&[(12.0, 11.0), (23.0, 11.0), (23.0, 22.0), (12.0, 22.0)], 2.0, &[5.0, 5.0, 0.0, 0.0], Fill::Ink);
-            p.polygon(&[(0.0, 13.0), (16.0, 13.0), (16.0, 24.0), (0.0, 24.0)], &[5.0, 5.0, 0.0, 0.0], Fill::Erase);
-            p.disc(8.0, 9.0, 5.0, Fill::Erase);
-            p.disc(8.0, 9.0, 4.0, Fill::Ink);
-            p.polygon(&[(1.0, 14.0), (15.0, 14.0), (15.0, 22.0), (1.0, 22.0)], &[4.0, 4.0, 0.0, 0.0], Fill::Ink);
-        }
         Icon::Play => {
             p.outline(&[(3.0, 2.0), (23.0, 12.0), (3.0, 22.0)], 2.0, &[1.0], Fill::Ink);
             // the thin inner line: one pixel on its upright side, a little more across its slopes so they still read
@@ -210,36 +183,13 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             p.outline(&points, if p.width < 16 { 1.25 } else { 1.5 }, &[], Fill::Ink);
             p.stroke_scale = keep;
         }
-        Icon::FullscreenEnter => {
-            // gui_icons._BRACKETS: four corners 4 px in from the box, mitred
-            for corner in [[(4.0, 10.0), (4.0, 4.0), (10.0, 4.0)], [(14.0, 4.0), (20.0, 4.0), (20.0, 10.0)],
-                           [(4.0, 14.0), (4.0, 20.0), (10.0, 20.0)], [(14.0, 20.0), (20.0, 20.0), (20.0, 14.0)]] {
-                p.path(&corner, 2.0, 0, false);
-            }
-        }
-        Icon::FullscreenExit => {
-            for corner in [[(8.0, 3.0), (8.0, 8.0), (3.0, 8.0)], [(16.0, 3.0), (16.0, 8.0), (21.0, 8.0)],
-                           [(3.0, 16.0), (8.0, 16.0), (8.0, 21.0)], [(21.0, 16.0), (16.0, 16.0), (16.0, 21.0)]] {
-                p.path(&corner, 2.0, 0, false);
-            }
-        }
         Icon::Loupe => {
             // gui_icons._loupe: a ring and its handle to the corner
             p.ring(6.0, 6.0, 5.0, 2.0, None, Fill::Ink);
             let reach = 5.0 * 0.5f64.sqrt() - 0.3;
             p.line(6.0 + reach, 6.0 + reach, 14.0, 14.0, 2.0, 1);
         }
-        Icon::SwitchGames => {
-            p.rect(2.0, 2.0, 28.0, 28.0, 4.0, Fill::Ink);
-            p.polygon(&[(11.0, 9.0), (23.0, 15.0), (11.0, 21.0)], &[1.0], Fill::Erase);
-        }
-        Icon::SwitchQueue => {
-            p.polygon(&[(4.0, 2.0), (21.0, 2.0), (26.0, 7.0), (26.0, 28.0), (4.0, 28.0)], &[1.5, 1.0, 1.0, 1.5, 1.5], Fill::Ink);
-            p.rect(8.0, 6.0, 22.0, 16.0, 0.5, Fill::Erase);
-            for x in [8.0, 12.0, 16.0, 20.0] {
-                p.rect(x, 22.0, x + 2.0, 26.0, 0.0, Fill::Erase);
-            }
-        }
+        Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p),
         Icon::Gamepad => {
             p.outline(&[(0.0, 0.0), (50.0, 0.0), (50.0, 32.0), (34.0, 32.0), (34.0, 20.0), (16.0, 20.0), (16.0, 32.0), (0.0, 32.0)],
                       3.0, &[7.0, 7.0, 6.0, 6.0, 3.0, 3.0, 6.0, 6.0], Fill::Ink);
@@ -368,9 +318,9 @@ mod tests {
         assert_eq!(stop.pixels[12 * 24 + 18] >> 24, 255);
         assert_eq!(stop.pixels[12 * 24 + 19] >> 24, 0);
         for icon in [Icon::AddRoms, Icon::ConvertAll, Icon::ConvertOne, Icon::Folder, Icon::AddRomFolder, Icon::Clear,
-                     Icon::NewPaths, Icon::Visible, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
-                     Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed, Icon::FrontEnd, Icon::Players,
-                     Icon::SwitchGames, Icon::SwitchQueue, Icon::Gamepad, Icon::Screen, Icon::Play, Icon::Refresh,
+                     Icon::NewPaths, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
+                     Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed,
+                     Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Screen, Icon::Play, Icon::Refresh,
                      Icon::AddExeFolder, Icon::Star, Icon::StarOutline, Icon::Loupe] {
             for size in [18, 24, 37] {
                 let image = icons.get(icon, 0xd4a737, size, true, None);
@@ -381,14 +331,6 @@ mod tests {
 
     fn coverage(image: &Image) -> u32 {
         image.pixels.iter().map(|pixel| pixel >> 24).sum()
-    }
-
-    #[test]
-    fn full_screen_brackets_sit_four_pixels_in() {
-        // strokes of 2 px centred on x / y = 4 and 20 (gui_icons._BRACKETS)
-        let enter = draw(Icon::FullscreenEnter, 0xffffff, 24, false, None);
-        let alpha = |x: usize, y: usize| enter.pixels[y * 24 + x] >> 24;
-        assert_eq!((alpha(2, 2), alpha(3, 3), alpha(20, 20), alpha(21, 21)), (0, 255, 255, 0));
     }
 
     #[test]

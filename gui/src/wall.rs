@@ -348,6 +348,9 @@ pub enum WAct {
     CustomReset(String),
     CustomResetGo(String),
     Reconvert(Vec<String>),
+    RemoveCover(Vec<String>),
+    Delete(Vec<String>),
+    DeleteGo,
     SelectNone,
     Leave,
     LeaveGo,
@@ -443,6 +446,8 @@ pub struct Cover {
 #[derive(Default)]
 pub struct Covers {
     pub paths: HashMap<String, Option<String>>,
+    /// Games whose box art the player removed: « Search the missing box art » leaves them.
+    pub removed: HashSet<String>,
     pub ratios: HashMap<String, f32>,
     /// The picture that stands for a machine's games without a cover: its icon, else the cartridge. None: asked of the services.
     pub icons: HashMap<String, Option<String>>,
@@ -483,6 +488,7 @@ impl Covers {
     pub fn forget(&mut self, key: &str) {
         self.drop_image(key);
         self.paths.remove(key);
+        self.removed.remove(key);
         self.ratios.remove(key);
         self.asked.remove(key);
         self.decoding.remove(key);
@@ -645,7 +651,7 @@ impl FrontEnd {
     /// The shelf's games whose saved cover was looked for and is not there.
     pub fn missing(&self, list: &[Game]) -> Vec<String> {
         self.games.iter().filter_map(|&index| list.get(index))
-            .filter(|game| matches!(self.covers.paths.get(&game.key), Some(None))).map(|game| game.key.clone()).collect()
+            .filter(|game| matches!(self.covers.paths.get(&game.key), Some(None)) && !self.covers.removed.contains(&game.key)).map(|game| game.key.clone()).collect()
     }
 
     pub fn columns(&self) -> Option<usize> {
@@ -787,6 +793,19 @@ mod tests {
         assert_eq!(FrontEnd::opening(""), FAVORITES);
         assert_eq!(FrontEnd::opening(ALL), FAVORITES);
         assert_eq!(FrontEnd::opening("nes"), "nes");
+    }
+
+    #[test]
+    fn the_search_for_missing_covers_leaves_the_games_whose_cover_was_removed() {
+        let list = vec![game("A", "sms", false), game("B", "sms", false), game("C", "sms", false)];
+        let mut wall = FrontEnd { games: vec![0, 1, 2], ..FrontEnd::default() };
+        for (at, path) in [(0, None), (1, None), (2, Some(String::new()))] {
+            wall.covers.paths.insert(list[at].key.clone(), path);
+        }
+        wall.covers.removed.insert(list[1].key.clone());
+        assert_eq!(wall.missing(&list), [list[0].key.clone()]);
+        wall.covers.forget(&list[1].key);       // read again: the services say it anew
+        assert!(wall.covers.removed.is_empty());
     }
 
     #[test]
