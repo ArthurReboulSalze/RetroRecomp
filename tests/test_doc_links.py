@@ -23,7 +23,7 @@ class DocLinkTests(unittest.TestCase):
         import sys
         import tools.check_doc_links as cdl
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()         # a Windows runner's temporary folder has a short name (RUNNER~1)
             (root / 'docs').mkdir()
             (root / 'README.md').write_text('[public](docs/PUBLIC.md) [local](docs/LOCAL.md)\n', encoding='utf-8')
             (root / 'docs/PUBLIC.md').write_text('# Public\n', encoding='utf-8')

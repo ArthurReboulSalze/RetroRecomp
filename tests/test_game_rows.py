@@ -333,6 +333,7 @@ class FileChoiceTests(unittest.TestCase):
         with patch.object(cpc_firmware, 'DIGESTS', known):
             whole = self.request('cpc', 'game.dsk', cpc_system=str(self.root / 'os.rom'))
             (self.root / 'basic.rom').unlink()
+            cpc_firmware._folder_halves.cache_clear()       # two changes of a folder within one tick of its clock look like none
             other = self.request('cpc', 'game.dsk', cpc_system=str(self.root / 'os.rom'))
         self.assertEqual(whole['cpc_system'], hashlib.sha256(b''.join(halves)).hexdigest())
         self.assertNotEqual(whole['cpc_system'], other['cpc_system'])

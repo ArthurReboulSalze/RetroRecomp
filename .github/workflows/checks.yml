@@ -22,7 +22,8 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           python -c "from retrorecomp.updater import install_toolchain; install_toolchain(lambda *step: None)"
-      - run: python -m unittest discover -s tests
+      # The same tests as `python -m unittest discover -s tests`, several modules at once; a test that fails beside the others runs again alone.
+      - run: python tools/run_tests.py -j 4
       # The window (gui/, Rust): its logic, without opening one. The runner's images carry cargo.
       - run: cargo test --locked
         working-directory: gui

@@ -184,7 +184,7 @@ class BridgeTest(unittest.TestCase):
         from retrorecomp.scan_levels import LEVELS
         answer = self.window.ask('options')
         values = answer['values']
-        self.assertEqual(Path(values['output']), Path(self.games.name))
+        self.assertEqual(Path(values['output']), Path(self.games.name).resolve())       # whole, where a runner's folder has a short name
         self.assertTrue(values['custom_output'])
         for key in ('passes', 'frames', 'jobs', 'theme', 'pad_light', 'front_end_menu', 'object_store_gb'):
             self.assertIsInstance(values[key], str, key)
