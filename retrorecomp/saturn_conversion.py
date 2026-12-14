@@ -15,8 +15,9 @@ memory in `datas/saves`. Nothing of them is shipped by Retro-Recomp, and nothing
 On each check run many stretches of the native code are run again by the interpreter from the same registers and work RAM, with the same answers
 from the devices: one difference refuses the conversion (19-native-check.patch).
 
-What is not proven, and reported so: the waits of the memory bus, which neither side charges, and the SCU's copies, which take no time in the
-game and some in the interpreted machine (the two drift apart by some fields); CPU and hardware fidelity against a console, the gameplay and
+What is not proven, and reported so: the waits of the memory bus, which neither side charges; the SCU's copies, which take no time in the
+game and some in the interpreted machine, and the second SH-2's blanking interrupts, which each takes another number of times (the two drift
+apart by some fields); CPU and hardware fidelity against a console, the gameplay and
 the latency.
 """
 from __future__ import annotations
