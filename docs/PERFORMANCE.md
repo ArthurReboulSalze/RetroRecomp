@@ -272,7 +272,7 @@ The Neo Geo, PC Engine CD and MSX2+ have no 1.15.0 row yet; the MSX2+ was not ti
 
 - **PC Engine CD:** 1.12.1 and 1.15.0 are level in both readings of the day, but the two readings differ by 11 to 13 %.
 - **Neo Geo:** the two versions are level on Puzzle De Pon!, the game of the table, but with a spread of 11 % and no second
-  reading. Another game, Pochi and Nyaa, takes 12 % more time in 1.15.0, in two readings; why is not established.
+  reading. Another game, Pochi and Nyaa, takes 12 % more time in 1.15.0, in two readings: the optimisation profile its conversion records helps the new build less; built without a profile, both versions cost the same.
 
 ## Adding or updating a row
 
