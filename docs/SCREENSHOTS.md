@@ -43,7 +43,7 @@ conversion checked, the interpreter's share included.
 ![Compiled Games in English, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
 
 Compiled Games, in English, filtered to one console: each game's scan level, the version that built it,
-its saved hints and its fallback status, and the chosen game's cover and card.
+its saved hints and its fallback status, and the chosen game's cover and card, narrowed with the gold handle beside them.
 
 ## The front-end
 
@@ -69,10 +69,10 @@ F3 looks, captured from the real window of converted games (the CRT looks drawn 
 
 ## In a game: the F2 menu
 
-![The F2 menu over Streets of Rage 2, converted from the Mega Drive: its six tiles, Controls selected, and the version, 1.15.0](../MEDIAS/RetroRecomp_F2_Menu_en.png)
+![The F2 menu over Streets of Rage 2, converted from the Mega Drive: its seven tiles, Controls selected, and the version, 1.15.0](../MEDIAS/RetroRecomp_F2_Menu_en.png)
 
 F2 opens the same menu in every converted game: the controls, the display, the options (the graphics are in them), the saves, restarting
-the game and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
+the game, the help (F1's page: every key and control of the game) and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## In a game: Resume last session
 
@@ -129,9 +129,9 @@ ChipLoom music. **Bundled licenses and notices**, at the foot, opens the full no
 
 ## Help
 
-![Help page in Italian: how RetroRecomp works in five steps, the keys every game shares and how to play together](../MEDIAS/RetroRecomp_Help_it.png)
+![Help page in Italian: how RetroRecomp works in five steps, the keys every game shares, how to play together and how to save](../MEDIAS/RetroRecomp_Help_it.png)
 
-Help, in Italian: how it works in five steps, the keys every game shares and how to play together, then the guides and the FAQ.
+Help, in Italian: how it works in five steps, the keys every game shares, how to play together and how to save, then the guides and the FAQ.
 
 ## Leaderboard
 

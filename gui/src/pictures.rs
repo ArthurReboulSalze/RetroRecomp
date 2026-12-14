@@ -23,7 +23,7 @@ const SCENES: [Scene; 13] = [
     scene("Converter", "en", (1280, 800), 1.25), scene("Collection", "en", (1280, 800), 1.25), scene("FrontEnd", "fr", (1280, 800), 1.0),
     scene("FrontEnd_TV", "ru", (1280, 720), 0.8), scene("FrontEnd_Wheel", "de", (1280, 720), 1.0), scene("Multiplayer", "en", (1280, 940), 1.0),
     scene("Multiplayer", "ja", (1280, 800), 1.0), scene("Options", "ja", (1280, 900), 1.0), scene("Options", "ru", (1280, 900), 1.0),
-    scene("Help", "it", (1120, 1400), 1.0), scene("Credits", "zh", (1120, 920), 1.0), scene("Leaderboard", "fr", (1120, 940), 1.0),
+    scene("Help", "it", (1120, 2000), 1.0), scene("Credits", "zh", (1120, 920), 1.0), scene("Leaderboard", "fr", (1120, 940), 1.0),
     scene("RomFolders", "en", (1280, 900), 1.0),
 ];
 
