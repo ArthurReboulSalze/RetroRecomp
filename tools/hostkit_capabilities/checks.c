@@ -50,7 +50,7 @@ static int failures, checks;
 
 /* The fallback recording of an export is not part of the kit. */
 static int feedback_toggles;
-int rr_feedback_toggle(void) { ++feedback_toggles; return 0; }
+int rr_feedback_toggle(void) { static int on; ++feedback_toggles; return on = !on; }
 const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
@@ -1686,7 +1686,7 @@ static void feedback_row_script(void) {
     RrhkUi *ui = rrhk_ui();
     static int mark;
     switch (step++) {
-    case 0: CHECK(rrhk_fkeys_guest()); mark = feedback_toggles; ui->menu = RRHK_MENU_OPTIONS; break;
+    case 0: CHECK(rrhk_fkeys_guest() && rrhk_hints_kept()); mark = feedback_toggles; ui->menu = RRHK_MENU_OPTIONS; break;
     case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
         if (rrhk_option_selected_key() == SDL_SCANCODE_F12) { key(SDL_SCANCODE_RETURN); step = 20; }
         else key(SDL_SCANCODE_DOWN);
@@ -4737,7 +4737,7 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
         CHECK(step >= 4);
         /* a machine whose row covers part of it (the 32X, retrorecomp/s32x_patch.py) shows its own note */
-        exact.precision_note = "Exact paths on the Mega Drive side; the SH-2 unchanged."; precise = 0;
+        exact.precision_note = "Exact on the Mega Drive side only."; precise = 0;
         begin(precision_script);
         CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
         CHECK(step >= 4); }

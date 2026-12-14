@@ -1521,8 +1521,8 @@ X68000 too, without asking again**.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
-      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact paths on the Mega Drive
-      side; the SH-2 unchanged. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
+      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact on the Mega Drive
+      side only. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
     - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
       the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
       (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
@@ -1740,13 +1740,13 @@ X68000 too, without asking again**.
     `help_lines`, `help_controls` and `help_page` are gone.
   * **F12** is named only where the game records fallback hints, asked of the recorder itself: MSX, Amstrad CPC, ZX Spectrum, SG-1000,
     ColecoVision, Game Boy Advance, PC Engine CD, Sega 32X and Sega Saturn record nothing ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). On a computer with its own F1 to F10, F12 opens the
-    menu and the hints are Ctrl+F12.
+    menu and the hints are Ctrl+F12. Where nothing is recorded, F2 has no row for it either and the key does nothing (`rrhk_hints_kept`).
   * **A key has one name** in the player's language, on this page and on F2's (`rrhk_key_label`: « Maj gauche », « Pavé 8 »): the sign
     this keyboard prints on it. The game font is ASCII, so (`rr_keyboard_name`, 14 December 2026) the key under Esc, when its sign is another (AZERTY's « ² »), is named by its
     place, « Sous Echap », and the digit row by its digits. F2's rows Sound and Max speed show the same shortcut as this page (`rrhk_kit_row_cap`), with a computer's Ctrl.
   * **Proof:** `tools/hostkit_f1_selftest.py` builds the page of every real adapter (30 pages, on a US and on a French keyboard: the arcade player, the Neo Geo as an MVS and
     as an AES, the gun versions and every computer among them) with stubs for its engine, lists its rows in the five languages, draws every position
-    and fails on a text wider than its place, on one of the twelve keys missing or named twice, on F5 or F11 named and not answered or answered
+    and fails on a text wider than its place (F1's, and each row and note of F2's options list, the graphics rows at every choice), on a row of F2 empty or left in English, on one of the twelve keys missing or named twice, on F5 or F11 named and not answered or answered
     and not named; `--shots <folder>` saves the pictures. `tests/test_f1_lines.py` compares the computers' chords with the rows, from the
     sources. `tools/hostkit_capabilities_selftest.py` (`help_page_script`, `ring_help_script`): the sections, the ways to move, a moved key,
     a kit's key a control took, a computer with the whole keyboard, a machine without the hook; `tools/hostkit_session_selftest.py`: the page a

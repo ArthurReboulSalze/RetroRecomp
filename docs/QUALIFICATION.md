@@ -478,7 +478,7 @@ The page of each console, which the README links its line to (a console of the m
   - Multiplayer on two PCs: Manic Miner passed the multiplayer specialist's harness on 27 November 2026 (the same commit on
     both PCs, « 2 ports » on each side, 50 digests equal). A two-player Spectrum game on two PCs and the owner's own play on two
     PCs are not done. The game records nothing of the player's play (its
-    runtime-feedback kind, 28, is reserved; the F12 row stays OFF, as on the MSX), so code past the routes stays interpreted and
+    runtime-feedback kind, 28, is reserved; F2 has no F12 row, as on the MSX), so code past the routes stays interpreted and
     counted. Not claimed: hardware fidelity, gameplay validation, physical latency.
 
 - Atari ST (6 to 9 November 2026; experimental profile of 1.7.1, raised on the branch of 1.7.2): G1 `P`: the profile is declared experimental and

@@ -82,6 +82,37 @@ static void draw(void) {
     SDL_SetRenderDrawColor(renderer, 24, 40, 56, 255); SDL_RenderClear(renderer);
     rrhk_menu_draw(renderer);
 }
+/* F2's options list in this language: « F2<TAB>language<TAB>row's key, and the choice<TAB>text<TAB>note », each row with its words, within its
+ * line; the graphics rows again at each of their choices. */
+static void options_at(int n, int choice) {
+    const RrhkMachine *m = rrhk_ui()->machine;
+    for (int o = 0; choice && o < m->gfx_option_count; ++o) rrhk_ui()->gfx[o] = choice <= m->gfx_options[o].count ? choice - 1 : 0;
+    for (int i = 0; i < rrhk_option_count(); ++i) {
+        char text[120], cap[48];
+        RrhkHelpCap own;
+        const int key = rrhk_option_key(i);
+        if (choice && (key < RRHK_KEY_GFX_ROW || key >= RRHK_KEY_GFX_ROW + m->gfx_option_count)) continue;
+        rr_menu_ascii_text(rrhk_option_text(i), text, sizeof text);
+        const char *words = rrhk_row_key(text, own), *note = rrhk_option_note(i);
+        snprintf(cap, sizeof cap, "%s", own);
+        if (own[0] && (key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE)) rrhk_kit_row_cap(key, cap, sizeof cap);
+        if (!words[0]) { fprintf(stderr, "FAIL %s: row %d of F2 (key %d) has no text\n", rr_language_code(n), i, key); ++failures; }
+        const int wide = rr_menu_text_width(words) + (cap[0] ? 3 + rr_menu_keycap_width(cap) : 0);
+        if (wide > 210) { fprintf(stderr, "FAIL %s: F2's row \"%s\" is %d wide (210)\n", rr_language_code(n), text, wide); ++failures; }
+        printf("F2\t%s\t%d:%d\t%s\t", rr_language_code(n), key, choice, words);
+        rr_menu_ascii_text(note ? rr_tr(note) : "", text, sizeof text);
+        printf("%s\n", text);
+        if (note && rr_menu_text_width(text) > 210) { fprintf(stderr, "FAIL %s: F2's note \"%s\" is %d wide (210)\n", rr_language_code(n), text, rr_menu_text_width(text)); ++failures; }
+    }
+}
+static void options(int n) {
+    const RrhkMachine *m = rrhk_ui()->machine;
+    int most = 0, kept[RRHK_MAX_GFX_OPTIONS];
+    memcpy(kept, rrhk_ui()->gfx, sizeof kept);
+    for (int o = 0; o < m->gfx_option_count; ++o) if (m->gfx_options[o].count > most) most = m->gfx_options[o].count;
+    for (int choice = 0; choice <= most; ++choice) options_at(n, choice);
+    memcpy(rrhk_ui()->gfx, kept, sizeof kept);
+}
 static int list(void) {
     static RrhkHelpRow rows[256];
     char first[160];
@@ -93,6 +124,7 @@ static int list(void) {
         same_names(rows, count);
         for (int i = 0; i < count; ++i)
             printf("%s\t%d\t%d\t%d\t%d\t%s\t%s\n", rr_language_code(n), rows[i].section, rows[i].key, rows[i].how, rows[i].action, rows[i].cap, rows[i].text);
+        options(n);
         for (int row = 0, last = -1, height, at, room; row < 256; ++row) {       /* every position */
             draw();
             if (rrhk_help_overflow(first, sizeof first) && !said) { said = true; fprintf(stderr, "FAIL %s: %s\n", rr_language_code(n), first); ++failures; }

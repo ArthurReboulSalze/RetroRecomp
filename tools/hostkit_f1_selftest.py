@@ -238,7 +238,10 @@ CTRL, LETTER = 2, 16
 def problems(name: str, machine: Machine, output: str, words: dict) -> list[str]:
     """What is wrong with the rows a page printed."""
     found = []
-    rows = [line.split('\t') for line in output.splitlines()]
+    rows = [line.split('\t') for line in output.splitlines() if not line.startswith('F2\t')]
+    found += options(output)
+    if any(line.startswith(f'F2\ten\t{57 + 12}:') for line in output.splitlines()) != any(row[6] == 'Fallback hints' for row in rows):
+        found.append('the fallback hints are on one of F1 and F2 only')
     for language in LANGUAGES:
         page = [(int(section), int(key), int(how), int(action), cap, text) for code, section, key, how, action, cap, text in rows if code == language]
         keys = [row for row in page if row[0] == 0 and 58 <= row[1] <= 69 and not row[2] & 1]                # SDL's F1 to F12, Shift+F1 apart
@@ -273,12 +276,33 @@ def problems(name: str, machine: Machine, output: str, words: dict) -> list[str]
     return found
 
 
+def options(output: str) -> list[str]:
+    """The rows of F2's list that one of the languages leaves in English: the name of a row, or its value."""
+    pages: dict[str, dict[str, list]] = {language: {} for language in LANGUAGES}
+    for line in output.splitlines():
+        if line.startswith('F2\t'):
+            _, language, key, text, note = line.split('\t')
+            name, _, value = text.partition(':')
+            pages[language][key] = [name.strip(), value.strip(), note]
+    found = []
+    for key, english in pages['en'].items():
+        others = [pages[language].get(key) for language in LANGUAGES[1:]]
+        if None in others:
+            found.append(f'F2: the row {english[0]!r} is not in every language')
+            continue
+        # one word may be the same in one of them (« Volume »); the three that only the catalogue gives are never all English
+        found += [f'F2, left in English: {part!r}' for at, part in enumerate(english)
+                  if re.search('[a-z]{3}', part) and part not in SAME_OPTIONS and all(other[at] == part for other in others[1:])]
+    return found
+
+
 def catalogue() -> set[str]:
     import json
     french = json.loads((ROOT / 'assets/locales/fr.json').read_text(encoding='utf-8'))
     return {key for section, table in french.items() if section.startswith('runtime') for key in table}
 
 
+SAME_OPTIONS = {'Auto', 'Amiga', 'Atari ST', 'Amstrad CPC'}
 SAME = {'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade'}
 
 
@@ -306,19 +330,19 @@ def main(argv=None) -> int:
             failed += 'file not found' not in program
             continue
         result = build.run_page(program, 'list')
-        wrong = result.stderr.splitlines()[:12] if result.returncode else []
-        if not wrong:
-            wrong = problems(name, machine, result.stdout, words)
+        wrong = result.stderr.splitlines()[:40] if result.returncode else []
+        if result.returncode in (0, 1):                  # 1: a text too wide, the rows are there
+            wrong += problems(name, machine, result.stdout, words)
             taken = {int(number) for number in build.run_page(program, 'answers').stdout.split()}
             # a computer's F5 and F11 and the Game Boy's F5 are answered elsewhere: tests/test_f1_lines.py reads those
             if machine.own is not COMPUTER_KEYS and name != 'gb' and taken != set(machine.own):
                 wrong.append(f'the adapter answers to F{sorted(taken)}, its rows name F{sorted(machine.own)}')
         french = build.run_page(program, 'list', azerty=True)        # the same page on a keyboard whose key under Esc has no sign the font draws
-        wrong += [f'AZERTY: {line}' for line in (french.stderr.splitlines()[:12] if french.returncode else problems(name, machine, french.stdout, words))]
+        wrong += [f'AZERTY: {line}' for line in (french.stderr.splitlines()[:40] if french.returncode else problems(name, machine, french.stdout, words))]
         (args.output / name / 'rows.txt').write_text(result.stdout, encoding='utf-8')
         failed += bool(wrong or result.returncode or french.returncode)
-        print(f'{"FAIL" if wrong or result.returncode else "ok"} {name}: {len(result.stdout.splitlines()) // 5} rows' + (f' (exit {result.returncode})' if result.returncode else ''))
-        for line in wrong[:12]:
+        print(f'{"FAIL" if wrong or result.returncode else "ok"} {name}: {sum(not line.startswith('F2') for line in result.stdout.splitlines()) // 5} rows' + (f' (exit {result.returncode})' if result.returncode else ''))
+        for line in wrong[:60]:
             print('   ', line)
         if args.shots:
             args.shots.mkdir(parents=True, exist_ok=True)

@@ -167,7 +167,7 @@ int rr_feedback_toggle(void) { return 0; }          /* these games never start t
 #else
 int rr_feedback_toggle(void) { static int on; return on = !on; }
 #endif
-const char *rr_feedback_label(void) { return ""; }
+const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
 #ifndef _WIN32

@@ -482,6 +482,12 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
   Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
   And the 32X's (`retrorecomp/s32x_patch.py`): its games no longer start the recorder of fallback hints, which recorded nothing there, so F12 is dim.
 
+## Every machine with the host kit: F2's options in the five languages, without a row that does nothing (next release)
+
+The computers' row « Keyboard (Ctrl+Alt+K) », the PlayStation's Dithering, Aspect ratio and Overscan crop, and the Neo Geo's F11 were English in some languages. A few
+rows too wide are shorter. A machine that records no fallback hints has no row for them any more, and F12 does nothing there. No setting moves or changes its name in the
+file. The **host** stamps of every machine move, and the **32X game stamp** (`s32x_patch.py`, its Precision note).
+
 ## Every machine with the host kit: the key under Esc has a name on every keyboard (next release)
 
 F1 and F2 name Max speed's key « Under Esc » when the keyboard prints a sign the game font has not (« ² » on a French one), instead of « ` ». The digit row
@@ -577,7 +583,7 @@ working as it was until its next conversion.
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
-shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged. ». The kit takes an optional
+shortcuts. ». It says « Exact on the Mega Drive side only. ». The kit takes an optional
 `RrhkMachine.precision_note`, and NULL keeps the shell's text. The 32X sets it in `retrorecomp/s32x_patch.py`.
 
 **Checked:** `tools/hostkit_capabilities` (a machine without a note shows the shell's, one with a note shows its own),

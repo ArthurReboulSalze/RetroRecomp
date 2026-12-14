@@ -501,7 +501,7 @@ static RrhkOptionRows option_rows(void) {
     machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
     rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
     if (d.count && d.keys[d.count - 1] == SDL_SCANCODE_GRAVE) d.run[d.count - 1] = true;   /* the pace is the session's */
-    rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
+    if (rrhk_hints_kept()) rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));      /* no row on a machine that records nothing */
     /* 1.9.0: quitting is the F2 menu's last tile (the one "Quit? No / Yes"), no longer a row of this page (1.7.6 to 1.8.0). */
     return d;
 }
@@ -521,6 +521,16 @@ int rrhk_option_index(int key) {
 const char *rrhk_option_note(int row) {   /* the note under a row, NULL: none (a self-test reads the Precision row's) */
     RrhkOptionRows all = option_rows();
     return row >= 0 && row < all.count ? all.note[row] : NULL;
+}
+int rrhk_option_key(int row) {
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.keys[row] : 0;
+}
+const char *rrhk_option_text(int row) {
+    static char text[80];
+    RrhkOptionRows all = option_rows();
+    snprintf(text, sizeof text, "%s", row >= 0 && row < all.count ? all.text[row] : "");
+    return text;
 }
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();

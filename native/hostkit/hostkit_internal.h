@@ -543,6 +543,9 @@ bool rrhk_pages_ring(int menu);      /* G5: a page of the ring, the F1 page incl
 int rrhk_pages_step(const SDL_Event *event);
 int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event);
 void rrhk_option_page_draw(SDL_Renderer *renderer);
+bool rrhk_hints_kept(void);                 /* this game records fallback hints: F12 does something (rrhk_help.inc) */
+int rrhk_option_key(int row);               /* a row's key, 0 for none */
+const char *rrhk_option_text(int row);      /* a row's text in the player's language, its key first (for the self-tests); the next call overwrites it */
 void rrhk_option_select(int row);           /* the options list's selected row (F3 opens it on its first graphics row) */
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
