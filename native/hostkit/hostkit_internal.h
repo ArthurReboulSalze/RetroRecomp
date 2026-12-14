@@ -388,6 +388,7 @@ typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];
 /* The key cap an options row starts with, in `cap` (empty: none): a function key, M or `, after modifiers (« Ctrl+F3 »); returns its
  * text after the key. For the self-test too. */
 const char *rrhk_row_key(const char *text, RrhkHelpCap cap);
+void rrhk_kit_row_cap(int key, char *out, size_t size);    /* the same for the rows Sound and Max speed, on this keyboard and machine */
 /* The F1 page (D66, rrhk_help.inc). A row: the key (`key` and `how`, RRHK_HELP_*; `action` 1 + the index of a control of `player`), its
  * cap as drawn and its text, both in the player's language. */
 typedef struct { int section, key, how, action, player; bool accent; char cap[40], text[112]; } RrhkHelpRow;

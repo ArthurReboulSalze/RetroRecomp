@@ -55,7 +55,7 @@ static void help_key_name(char *out, size_t size, int key, int how) {
     char ascii[32];
     const char *name = how & RRHK_HELP_LETTER ? SDL_GetKeyName((SDL_Keycode)key) : rrhk_key_label((SDL_Scancode)key);
     rr_menu_ascii_text(name, ascii, sizeof ascii);
-    if (!ascii[0] || ascii[0] == '?') snprintf(ascii, sizeof ascii, "%s", !(how & RRHK_HELP_LETTER) && key == SDL_SCANCODE_GRAVE ? "`" : "?");
+    if (!ascii[0]) snprintf(ascii, sizeof ascii, "?");
     snprintf(out, size, "%s%s%s%s", how & RRHK_HELP_CTRL ? "Ctrl+" : "", how & RRHK_HELP_ALT ? "Alt+" : "",
              how & RRHK_HELP_SHIFT ? rr_tr("Shift+") : "", ascii);
 }
@@ -146,10 +146,18 @@ static bool help_controls_on_keys(void) {
 }
 /* One of the kit's own keys, when it answers now. */
 static bool help_kit_key(SDL_Scancode key) { return help_controls_on_keys() && rrhk_kit_key_free(key); }
+static int help_kit_how(void) {       /* what a computer wants held with them */
+    const RrhkMachine *m = rrhk.machine;
+    return !m->keyboard_pad ? 0 : m->kit_keys_alt ? RRHK_HELP_CTRL | RRHK_HELP_ALT : RRHK_HELP_CTRL;
+}
+/* The shortcut of F2's two rows whose key is no function key, Sound and Max speed, as this page names it. */
+void rrhk_kit_row_cap(int key, char *out, size_t size) {
+    help_key_name(out, size, key == SDL_SCANCODE_M && rrhk.machine->kit_keys_alt ? SDL_SCANCODE_S : key, help_kit_how());
+}
 static void help_kit_keys(RrhkHelp *h) {
     const RrhkMachine *m = rrhk.machine;
     const bool computer = m->keyboard_pad != NULL, states = !rrhk_session_on || rrhk_session_states();
-    const int ctrl = !computer ? 0 : m->kit_keys_alt ? RRHK_HELP_CTRL | RRHK_HELP_ALT : RRHK_HELP_CTRL;
+    const int ctrl = help_kit_how();
     for (int n = 1; n <= 12; ++n) rrhk_help_fkey(h, n, 0, NULL, NULL);
     rrhk_help_fkey(h, 1, 0, "Help", NULL);
     rrhk_help_fkey(h, 2, 0, "Menu", NULL);

@@ -160,6 +160,8 @@ class Build:
     def compile(self, source: Path, target: Path, extra=()) -> str:
         """The compiler's errors, empty when it built."""
         result = self.run([self.compiler, '-O1', '-std=gnu11', '-w', '-Wno-error=implicit-function-declaration', '-Wno-implicit-function-declaration', '-D_CRT_SECURE_NO_WARNINGS',
+                           '-DSDL_GetKeyFromScancode=page_key', '-DSDL_GetScancodeFromKey=page_scancode',         # the keyboard of the page's choice (page.c)
+                          
                            '-I', ROOT / 'native', '-I', self.sdl / 'include/SDL2', '-I', self.sdl / 'include', *extra, '-c', source, '-o', target])
         return '\n'.join(line for line in result.stderr.splitlines() if 'error' in line) or ('the compiler failed' if result.returncode else '')
 
@@ -223,9 +225,9 @@ class Build:
         self.compile(source, listing, [*extra, '-S', '-emit-llvm'])
         return set(re.findall(r'^declare .*?@(\w+)\(', listing.read_text(encoding='utf-8'), re.M))
 
-    def run_page(self, program: Path, *arguments) -> subprocess.CompletedProcess:
+    def run_page(self, program: Path, *arguments, azerty: bool = False) -> subprocess.CompletedProcess:
         env = dict(self.env, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_JOYSTICK_HIDAPI='0', SDL_JOYSTICK_RAWINPUT='0', SDL_XINPUT_ENABLED='0',
-                   SDL_JOYSTICK_WGI='0', SDL_DIRECTINPUT_ENABLED='0', RETRO_RECOMP_TESTING='1')
+                   SDL_JOYSTICK_WGI='0', SDL_DIRECTINPUT_ENABLED='0', RETRO_RECOMP_TESTING='1', **({'RR_F1_AZERTY': '1'} if azerty else {}))
         flags = {'creationflags': 0x08004000} if os.name == 'nt' else {}
         return subprocess.run([str(program), *map(str, arguments)], cwd=program.parent, env=env, capture_output=True, text=True, encoding='ascii', errors='replace', timeout=120, **flags)
 
@@ -311,8 +313,10 @@ def main(argv=None) -> int:
             # a computer's F5 and F11 and the Game Boy's F5 are answered elsewhere: tests/test_f1_lines.py reads those
             if machine.own is not COMPUTER_KEYS and name != 'gb' and taken != set(machine.own):
                 wrong.append(f'the adapter answers to F{sorted(taken)}, its rows name F{sorted(machine.own)}')
+        french = build.run_page(program, 'list', azerty=True)        # the same page on a keyboard whose key under Esc has no sign the font draws
+        wrong += [f'AZERTY: {line}' for line in (french.stderr.splitlines()[:12] if french.returncode else problems(name, machine, french.stdout, words))]
         (args.output / name / 'rows.txt').write_text(result.stdout, encoding='utf-8')
-        failed += bool(wrong or result.returncode)
+        failed += bool(wrong or result.returncode or french.returncode)
         print(f'{"FAIL" if wrong or result.returncode else "ok"} {name}: {len(result.stdout.splitlines()) // 5} rows' + (f' (exit {result.returncode})' if result.returncode else ''))
         for line in wrong[:12]:
             print('   ', line)

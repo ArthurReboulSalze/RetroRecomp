@@ -5,8 +5,11 @@
  *                         the page drawn at every position it scrolls to, each text measured: one wider than its place fails;
  *   page answers          the function keys the adapter itself takes, one a line;
  *   page shot <file> <w> <h> <language> <first|whole>   the first screen, or every screen one under the other, as a BMP.
+ * RR_F1_AZERTY=1: the same on a French keyboard.
  * Original Retro-Recomp code: MIT. */
 #define SDL_MAIN_HANDLED
+#undef SDL_GetKeyFromScancode          /* the kit and the adapter are built with page_key and page_scancode in their place */
+#undef SDL_GetScancodeFromKey
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +21,48 @@ const RrhkMachine *rrhk_adapter(void);
 
 static SDL_Renderer *renderer;
 static int failures;
+/* A French AZERTY keyboard, as Windows gives it to SDL: what each place types without Shift. */
+static bool azerty;
+static SDL_Keycode azerty_key(SDL_Scancode key) {
+    static const SDL_Keycode digits[10] = {'&', 0xE9, '"', '\'', '(', '-', 0xE8, '_', 0xE7, 0xE0};
+    if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_0) return digits[key - SDL_SCANCODE_1];
+    switch (key) {
+    case SDL_SCANCODE_GRAVE: return 0xB2; case SDL_SCANCODE_Q: return 'a'; case SDL_SCANCODE_A: return 'q'; case SDL_SCANCODE_W: return 'z';
+    case SDL_SCANCODE_Z: return 'w'; case SDL_SCANCODE_M: return ','; case SDL_SCANCODE_SEMICOLON: return 'm'; case SDL_SCANCODE_APOSTROPHE: return 0xF9;
+    case SDL_SCANCODE_COMMA: return ';'; case SDL_SCANCODE_PERIOD: return ':'; case SDL_SCANCODE_SLASH: return '!'; case SDL_SCANCODE_MINUS: return ')';
+    case SDL_SCANCODE_LEFTBRACKET: return '^'; case SDL_SCANCODE_RIGHTBRACKET: return '$'; case SDL_SCANCODE_BACKSLASH: return '*';
+    default: return SDL_GetKeyFromScancode(key);
+    }
+}
+SDL_Keycode page_key(SDL_Scancode key) { return azerty ? azerty_key(key) : SDL_GetKeyFromScancode(key); }
+SDL_Scancode page_scancode(SDL_Keycode sign) {
+    if (!azerty) return SDL_GetScancodeFromKey(sign);
+    for (int key = 1; key < SDL_NUM_SCANCODES; ++key) if (azerty_key((SDL_Scancode)key) == sign) return (SDL_Scancode)key;
+    return SDL_SCANCODE_UNKNOWN;
+}
+/* F2's rows Sound and Max speed name their key as this page does; a key has a name the font draws, on this keyboard. */
+static void same_names(const RrhkHelpRow *rows, int count) {
+    char cap[48];
+    int seen = 0;
+    for (int i = 0; i < count; ++i) {
+        const bool sound = rows[i].key == (rrhk_ui()->machine->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M) && !strcmp(rows[i].text, rr_tr("Sound"));
+        if (rows[i].section || (!sound && rows[i].key != SDL_SCANCODE_GRAVE)) continue;
+        ++seen;
+        rrhk_kit_row_cap(sound ? SDL_SCANCODE_M : SDL_SCANCODE_GRAVE, cap, sizeof cap);
+        if (strcmp(cap, rows[i].cap)) { fprintf(stderr, "FAIL %s: F1 says %s, F2 %s\n", rows[i].text, rows[i].cap, cap); ++failures; }
+        const char *place = sound ? "," : rr_tr("Under Esc");
+        rr_menu_ascii_text(place, cap, sizeof cap);
+        if (azerty && (strlen(rows[i].cap) < strlen(cap) || strcmp(rows[i].cap + strlen(rows[i].cap) - strlen(cap), cap)) && !(sound && rrhk_ui()->machine->kit_keys_alt)) {
+            fprintf(stderr, "FAIL %s: %s instead of %s on AZERTY\n", rows[i].text, rows[i].cap, cap); ++failures;
+        }
+    }
+    if (seen != 2) { fprintf(stderr, "FAIL %d of Sound and Max speed on the page\n", seen); ++failures; }
+    for (int key = SDL_SCANCODE_A; azerty && key <= SDL_SCANCODE_SLASH; ++key) {
+        rr_menu_ascii_text(rrhk_key_label((SDL_Scancode)key), cap, sizeof cap);
+        const bool digit = key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_0;
+        if (strchr(cap, '?') || (digit && (cap[0] != (key == SDL_SCANCODE_0 ? '0' : '1' + key - SDL_SCANCODE_1) || cap[1]))) { fprintf(stderr, "FAIL scancode %d is named %s\n", key, cap); ++failures; }
+    }
+}
 static bool open_page(int w, int h) {
     SDL_Window *window = SDL_CreateWindow("help", 0, 0, w, h, SDL_WINDOW_HIDDEN);
     renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE) : NULL;
@@ -45,6 +90,7 @@ static int list(void) {
         bool said = false;
         draw();
         const int count = rrhk_help_list(rows, 256);
+        same_names(rows, count);
         for (int i = 0; i < count; ++i)
             printf("%s\t%d\t%d\t%d\t%d\t%s\t%s\n", rr_language_code(n), rows[i].section, rows[i].key, rows[i].how, rows[i].action, rows[i].cap, rows[i].text);
         for (int row = 0, last = -1, height, at, room; row < 256; ++row) {       /* every position */
@@ -91,6 +137,7 @@ static int shot(const char *file, int w, int h, int lang, bool whole) {
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
+    azerty = getenv("RR_F1_AZERTY") != NULL;
     const bool picture = argc > 6 && !strcmp(argv[1], "shot");
     const int w = picture ? atoi(argv[3]) : 1280, h = picture ? atoi(argv[4]) : 960;
     if (!open_page(w, h)) return 2;

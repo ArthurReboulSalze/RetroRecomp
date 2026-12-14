@@ -700,10 +700,13 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         rrhk_draw_icon(renderer, c.ox, c.oy, c.unit, 20, y, all.icons[row] >= 0 ? all.icons[row] : rrhk_option_icon(all.keys[row]), NULL);
         RrhkHelpCap cap;
         const char *text = rrhk_row_key(all.text[row], cap);
-        const int cap_w = rr_menu_keycap_width(cap), room = 210 - (cap_w ? cap_w + 3 : 0);
+        char key[40];
+        snprintf(key, sizeof key, "%s", cap);
+        if (cap[0] && (all.keys[row] == SDL_SCANCODE_M || all.keys[row] == SDL_SCANCODE_GRAVE)) rrhk_kit_row_cap(all.keys[row], key, sizeof key);
+        const int cap_w = rr_menu_keycap_width(key), room = 210 - (cap_w ? cap_w + 3 : 0);
         int width = rr_menu_text_width(text); if (width > room) width = room;
         rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 32, y, room, text, RR_MENU_GOLD);
-        if (cap_w) rr_menu_keycap(renderer, c.ox, c.oy, c.unit, 35 + width, y, cap);
+        if (cap_w) rr_menu_keycap(renderer, c.ox, c.oy, c.unit, 35 + width, y, key);
         if (faded(&all, row)) {
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
             rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_PANEL_RGB, 160);
