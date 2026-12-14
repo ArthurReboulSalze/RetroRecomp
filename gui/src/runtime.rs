@@ -59,7 +59,7 @@ impl Runtime {
 
     /// The unpacked converter, told which file started it.
     pub fn command(&self) -> Command {
-        let mut command = Command::new(self.converter());
+        let mut command = crate::process::command(self.converter());
         command.env(LAUNCHER_VARIABLE, &self.program);
         command
     }

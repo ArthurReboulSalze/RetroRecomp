@@ -404,6 +404,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `wall*.rs`, `mp*.rs` | the front-end, multiplayer |
 | `help.rs`, `credits.rs`, `extras*.rs` | Help, the credits and their music, notices, updates, build tools, problem reports, estimates, ROM patches, the firmware search |
 | `bridge.rs`, `json.rs`, `i18n.rs`, `theme.rs`, `looks.rs` | the converter's services, JSON, the strings, the colour themes, the shop's looks |
+| `process.rs` | the one place another program is started from, without a console |
 | `roms.rs`, `native_pick.rs`, `wheel_pick.rs` | the ROM folders; the system's own file dialog; a field's value turned with the wheel |
 | `local.rs` | the early start, the file picker's folders, the clipboard, the licences, opening a web page |
 
