@@ -7,7 +7,7 @@
 use crate::gfx::{Image, Rect};
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
-use crate::looks::{shift_of, Hold, badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, portrait, title_in, Effect, Face, Looks,
+use crate::looks::{shift_of, Hold, badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, effect_spot, portrait, title_in, Effect, Face, Looks,
                    PIN_SIZE};
 use crate::paint::{thumb, Look, Paint, State};
 use crate::raster::{Fill, Pic};
@@ -454,15 +454,8 @@ impl Board {
             let (mut face_d, mut face_at) = (face_size, (middle, centre_y));
             if let Some(image) = self.drawn.get(&key) {
                 p.c.image(image, middle - image.width as i32 / 2, centre_y - image.height as i32 / 2);
-                if let Some((_, hold)) = self.frame_of(entry) {
-                    let side = image.width as i32;
-                    match hold.circle(side) {
-                        Some((d, left, top)) => {
-                            (face_d, face_at) = (d, (middle - side / 2 + left + d / 2, centre_y - side / 2 + top + d / 2));
-                        }
-                        None => face_d = (hold.hole * side as f64 * 1.04).round() as i32,
-                    }
-                }
+                let (d, dx, dy) = effect_spot(image.width as i32, face_size, self.frame_of(entry).map(|(_, hold)| hold));
+                (face_d, face_at) = (d, (middle + dx, centre_y + dy));
             }
             // the portrait animation equipped, while the pointer is on the player's column
             if let (Some(effect), Some((spot, started))) = (entry.looks.effect, self.effect)

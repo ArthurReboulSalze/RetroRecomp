@@ -7,7 +7,7 @@ use crate::app::Ui;
 use crate::gfx::{Image, Rect};
 use crate::i18n::Arg;
 use crate::json::Json;
-use crate::looks::{compact_number, draw_badges, draw_name, draw_pin, ink_on, paint_band, portrait, shift_of, title_in, Face, Hold, Looks, PIN_SIZE};
+use crate::looks::{compact_number, draw_badges, draw_name, draw_pin, effect_picture, effect_spot, ink_on, paint_band, portrait, shift_of, title_in, Face, Hold, Looks, PIN_SIZE};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use crate::view::Target;
@@ -173,7 +173,7 @@ pub struct Corner {
     pub name: Rect,
     pub name_size: f32,
     pub title: Option<(String, Rect)>,
-    /// The console badge left of the name, and the pin left of the title.
+    /// The console badge right of the name, against the portrait, and the pin left of the title.
     pub badge: Option<Rect>,
     pub pin: Option<Rect>,
     pub notes: Vec<(String, Rect)>,
@@ -264,11 +264,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let room = (text_right - left - s.px(16.0)).max(0);
     let name = player.shown_name(ui);
     let name_font = |size: f32| Style::bold(s.pt(size));
-    // the badge stands against the name's left side, its « 1 » overhanging its corner short of the name
+    // the badge stands between the name and the portrait (Arthur, 14 Dec 2026), its « 1 » overhanging its right corner
     let looks = if player.signed { player.looks.clone() } else { Looks::default() };
     let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style(s), s.0) };
     let marked = looks.badges.iter().any(|badge| looks.top.contains(&badge.id));
-    let badge_room = if badges == 0 { 0 } else { badges + s.px(if marked { 8.0 } else { 6.0 }) };
+    let overhang = if marked { s.px(4.0) } else { 0 };
+    let badge_room = if badges == 0 { 0 } else { badges + overhang + s.px(6.0) };
     let smallest = NAME_SIZES[NAME_SIZES.len() - 1];
     let least_name = (text.width(&name, name_font(smallest)) + badge_room).min(s.px(IDENTITY_WIDTH));
     // under the title, on one line, the points, the coins and what waits: as many as fit the room whole
@@ -320,9 +321,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let name_w = text.width(&name, name_font).min(name_room);
     // close to the title's line, which it names
     let low = if second { gap } else { 0 };
-    corner.name = Rect::new(text_right - name_w, y + low, name_w, name_h);
+    corner.name = Rect::new(text_right - badge_room - name_w, y + low, name_w, name_h);
     if badges > 0 {
-        corner.badge = Some(Rect::new(corner.name.x - badge_room, y + low, badges, name_h));
+        corner.badge = Some(Rect::new(text_right - overhang - badges, y + low, badges, name_h));
     }
     y += name_h + gap;
     if second {
@@ -383,6 +384,24 @@ pub fn hit(ui: &Ui, corner: &Corner, x: i32, y: i32) -> Option<Target> {
     words.is_some_and(|block| block.contains(x, y)).then_some(Target::PlayerLines)
 }
 
+/// The portrait animation plays by itself once in this many seconds, and over and over under the pointer.
+pub const EFFECT_EVERY: f32 = 6.0;
+
+/// Where an animation `seconds` long is, `clock` seconds after the window's start: its progress, else the wait for the next play.
+pub fn effect_at(clock: f32, seconds: f32, hover: bool) -> Result<f32, f32> {
+    let at = if hover { clock % seconds } else { clock % EFFECT_EVERY };
+    if at < seconds { Ok(at / seconds) } else { Err(EFFECT_EVERY - at) }
+}
+
+impl Corner {
+    /// What a frame of the portrait's animation draws again: the portrait, its frame and the ring around them.
+    pub fn effect_place(&self, ui: &Ui, s: Scale) -> Rect {
+        let side = ui.player.drawn.as_ref().map_or(self.portrait.w, |(_, image)| image.width as i32).max(self.portrait.w) + 2 * s.px(8.0);
+        let (cx, cy) = self.portrait.centre();
+        Rect::new(cx - side / 2, cy - side / 2, side, side)
+    }
+}
+
 /// The header's band: the shop's theme when one is equipped (then the text colours that read on it), else the palette's.
 pub fn paint_band_and_ink(ui: &Ui, header: Rect, corner: &Corner, p: &mut Paint) -> (u32, u32, u32) {
     let Some(theme) = ui.player.looks.header.filter(|_| HEADER_BANDS && ui.player.signed) else {
@@ -439,6 +458,14 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
         let (cx, cy) = corner.portrait.centre();
         p.c.image(image, cx - image.width as i32 / 2, cy - image.height as i32 / 2);
     }
+    // the animation bought in the shop, over the portrait's circle
+    if let (Some((effect, progress)), Some((_, image))) = (ui.portrait_play(), &ui.player.drawn) {
+        let (d, dx, dy) = effect_spot(image.width as i32, size, ui.player.frame.as_ref().map(|(_, hold)| *hold));
+        let (cx, cy) = corner.portrait.centre();
+        let picture = effect_picture(effect, d, progress, p.s.0);
+        p.c.image(&picture, cx + dx - picture.width as i32 / 2, cy + dy - picture.height as i32 / 2);
+    }
+    let player = &ui.player;
     // the name, in its style, its badge; the pin and the title under it
     let style = Style::bold(p.s.pt(corner.name_size));
     let name = p.text.elide(&shown_name, corner.name.w.max(1), style);
@@ -467,5 +494,20 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     for (value, word, value_rect, word_rect) in &corner.numbers {
         p.text_right(value_rect.right(), value_rect.y, value_rect.w, value, value_style(p.s), text_ink);
         p.text_left(*word_rect, word, word_style(p.s), muted);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_portrait_plays_by_itself_now_and_then_and_without_end_under_the_pointer() {
+        for seconds in [0.9, 1.4] {
+            assert_eq!(effect_at(0.0, seconds, false), Ok(0.0));
+            assert!(matches!(effect_at(seconds + 0.1, seconds, false), Err(wait) if (wait - (EFFECT_EVERY - seconds - 0.1)).abs() < 0.001));
+            assert!(effect_at(EFFECT_EVERY + 0.2, seconds, false).is_ok(), "again");
+            assert!((0..100).all(|tenth| effect_at(tenth as f32 / 10.0, seconds, true).is_ok()), "never still under the pointer");
+        }
     }
 }

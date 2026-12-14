@@ -148,12 +148,13 @@ fn preview() {
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
              ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
-             ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
+             ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
-             ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false)];
+             ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
+             ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
@@ -186,6 +187,12 @@ fn preview() {
         ui.memory = None;
         if name.starts_with("signed") || name.starts_with("board") {
             signed_in(&mut ui);
+            // the shop's three name styles with its two portrait animations, half played
+            if let Some((style, effect)) = [("signed-gold", "shine"), ("signed-gradient", "spin"), ("signed-sparkle", "shine")].iter()
+                .find(|(shown, _)| *shown == name).map(|(shown, effect)| (&shown["signed-".len()..], effect)) {
+                ui.player.looks = crate::looks::Looks::from_json(&Json::parse(&format!(
+                    r##"{{"name_style":{{"style":"{style}"}},"hover":{{"effect":"{effect}"}},"badges":[{{"id":"x68","label":"X68K","color":"#5b7aa8"}}]}}"##)).unwrap());
+            }
         }
         if name.starts_with("board") {
             ui.board = Some(board(&ui, &root, &["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan"]));
@@ -331,6 +338,9 @@ fn preview() {
         }
         let started = Instant::now();
         for _ in 0..10 {
+            if matches!(name, "signed-gold" | "signed-gradient" | "signed-sparkle") {
+                ui.clock = Instant::now() - std::time::Duration::from_millis(400);        // the portrait's animation, under way
+            }
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
@@ -655,6 +665,7 @@ fn extras(ui: &mut Ui, root: &std::path::Path, name: &str) {
     ui.extras.panels.clear();
     let panel = match name {
         "help" | "help-least" | "help-hidpi" => Panel::Help(crate::help::Help::default()),
+        "help-end" => Panel::Help(crate::help::Help::at_the_end()),
         "credits" | "credits-least" | "credits-end" => {
             let mut credits = crate::credits::Credits::new("full");
             credits.title = "Night Vector".into();

@@ -70,6 +70,11 @@ impl Pen<'_, '_, '_> {
 }
 
 impl Help {
+    #[cfg(test)]
+    pub fn at_the_end() -> Help {
+        Help { scroll: i32::MAX / 2, content_h: 100_000, ..Help::default() }
+    }
+
     pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, sending: bool, logo: Option<&Image>) {
         self.hits.clear();
         let side = p.px(LOGO);
@@ -134,6 +139,8 @@ impl Help {
         self.keys(pen, scene, strings);
         pen.y += pen.p.px(10.0);
         self.together(pen, scene, strings);
+        pen.y += pen.p.px(10.0);
+        self.saves(pen, scene, strings);
         pen.y += pen.p.px(14.0);
         // the foot: what never leaves the PC, then the buttons
         let button_h = pen.p.px(30.0);
@@ -191,14 +198,13 @@ impl Help {
         p.text.draw(p.c, &number.to_string(), card.x + pad + p.px(2.0), card.y + pad, number_style, scene.gold);
         let mut top = card.y + pad + p.px(2.0);
         for (icon, gold) in buttons {
-            // the band's tiles are wider drawings: a wider face
+            // one face for all, as wide as the band's tiles need (Arthur, 14 Dec 2026); the gold ones stand out by their edge
             let tile = matches!(icon, Icon::TilePlay | Icon::TileFrontEnd);
-            let (x, w) = if tile { (p.px(14.0), p.px(48.0)) } else { (p.px(17.0), p.px(36.0)) };
-            let face = Rect::new(card.x + pad + x, top, w, p.px(36.0));
+            let face = Rect::new(card.x + pad + p.px(14.0), top, p.px(48.0), p.px(36.0));
             p.c.fill(face, if *gold { scene.gold } else { scene.rim });
             let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
             p.c.fill(face.inset(edge, edge), scene.face);
-            let size = p.px(if *icon == Icon::TileFrontEnd { 44.0 } else if tile { 38.0 } else { 24.0 });
+            let size = p.px(if *icon == Icon::TileFrontEnd { 44.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
             p.icon(*icon, if *gold { scene.gold } else { scene.text }, size, false, face.centre());
             top += p.px(42.0);
         }
@@ -239,10 +245,12 @@ impl Help {
                 last.push(index);
             }
         }
-        let note = pen.p.text.wrap(&strings.t("help_keys_note"), room, small);
+        let (lead_font, note) = (pen.p.ui(9.0), pen.p.text.wrap(&strings.t("help_keys_note"), room, small));
+        let lead = pen.p.text.wrap(&strings.t("help_keys_lead"), room, lead_font);
+        let lead_h = lead.len() as i32 * pen.p.text.line_height(lead_font) + pen.p.px(8.0);
         let cap_h = pen.p.text.line_height(pen.p.bold(8.0)) + pen.p.px(2.0);
         let row_h = cap_h + pen.p.px(3.0) + pen.p.text.line_height(word) + pen.p.px(6.0);
-        let h = 2 * pad + pen.p.text.line_height(head) + pen.p.px(6.0) + rows.len() as i32 * row_h + pen.p.px(2.0)
+        let h = 2 * pad + pen.p.text.line_height(head) + pen.p.px(3.0) + lead_h + rows.len() as i32 * row_h + pen.p.px(2.0)
             + note.len() as i32 * pen.p.text.line_height(small);
         let card = Rect::new(pen.x, start, pen.room, h);
         pen.p.c.fill(card, scene.tile);
@@ -250,7 +258,11 @@ impl Help {
         let x0 = card.x + pad;
         let mut y = card.y + pad;
         pen.p.text.draw(pen.p.c, &strings.t("help_keys"), x0, y, head, scene.gold);
-        y += pen.p.text.line_height(head) + pen.p.px(6.0);
+        y += pen.p.text.line_height(head) + pen.p.px(3.0);
+        // what a new player needs first: F1 says everything, Home opens the menus
+        pen.y = y;
+        pen.lines(&lead.join("\n"), x0, room, lead_font, scene.text);
+        y += lead_h;
         for row in &rows {
             let mut x = x0;
             for &index in row {
@@ -269,6 +281,23 @@ impl Help {
             pen.p.text.draw(pen.p.c, line, x0, y, small, scene.muted);
             y += pen.p.text.line_height(small);
         }
+        pen.y = card.bottom();
+    }
+
+    /// Saving in every game, from its menus.
+    fn saves(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings) {
+        let pad = pen.p.px(12.0);
+        let (head, body) = (pen.p.bold(9.0), pen.p.ui(9.0));
+        let room = pen.room - 2 * pad;
+        let text = strings.t("help_saves_text");
+        let lines = pen.p.text.wrap(&text, room, body).len() as i32;
+        let title_h = pen.p.text.line_height(head) + pen.p.px(3.0);
+        let card = Rect::new(pen.x, pen.y, pen.room, 2 * pad + title_h + lines * pen.p.text.line_height(body));
+        pen.p.c.fill(card, scene.tile);
+        pen.p.c.fill(card.inset(1, 1), scene.card);
+        pen.p.text.draw(pen.p.c, &strings.t("help_saves"), card.x + pad, card.y + pad, head, scene.gold);
+        pen.y = card.y + pad + title_h;
+        pen.lines(&text, card.x + pad, room, body, scene.text);
         pen.y = card.bottom();
     }
 
