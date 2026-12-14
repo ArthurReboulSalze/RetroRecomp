@@ -34,7 +34,7 @@ Each video opens on the website, in the language you choose.
 ![The converter in English: the four tiles at the top, the toolbar, a queue of eleven games from eleven machines, three of them converting, and the log](../MEDIAS/RetroRecomp_Converter_en.png)
 
 The converter, in English: drop games from several machines (here cartridges, arcade boards and a CD-i disc) and press **Convert all**. The four tiles at the top lead to the
-pages: the queue, your converted games, the front-end and multiplayer. The toolbar under
+pages: the queue, your converted games, the front-end and multiplayer; a gold bar stands under the one shown. The toolbar under
 them keeps the queue's buttons on the left, and Discord, Knowledge, Options, updates, help and credits on the right. The log says what each
 conversion checked, the interpreter's share included.
 
@@ -136,9 +136,9 @@ Help, in Italian: how it works in five steps, the keys every game shares, how to
 
 ## Leaderboard
 
-![Leaderboard window in French with the trophy, a podium with three crowns, the class gems and the badges players equip from the shop, sample data](../MEDIAS/RetroRecomp_Leaderboard_fr.png)
+![Leaderboard window in French with the trophy, a podium with three crowns, the class gems, and the name styles and badges players equip from the shop, sample data](../MEDIAS/RetroRecomp_Leaderboard_fr.png)
 
-The leaderboard, in French (sample players): podium, crowns, class gems and shop badges.
+The leaderboard, in French (sample players): podium, crowns, class gems, and the name styles and badges of the shop.
 
 ## Master System games in Windows Explorer
 

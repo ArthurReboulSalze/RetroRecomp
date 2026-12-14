@@ -211,7 +211,14 @@ fn pictures() {
                 ui.options.account = (true, Some("player@example.org".into()));
                 ui.options_open = true;
             }
-            "Leaderboard" => ui.board = Some(board(&ui, &root, &["Mega Collector", "Camille", "Retro Fan", "Lucas", "Noa", "Hugo", "Mika", "Léa", "Tom"])),
+            "Leaderboard" => {
+                let mut board = board(&ui, &root, &["Mega Collector", "Camille", "Retro Fan", "Lucas", "Noa", "Hugo", "Mika", "Léa", "Tom"]);
+                // a few of the shop's name styles, as players wear them
+                for (place, look) in [(0, "foil"), (2, "starfield"), (3, "lcd"), (5, "crt"), (6, "molten")] {
+                    board.entries[place].looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style(look)).unwrap());
+                }
+                ui.board = Some(board);
+            }
             "RomFolders" => {
                 let mut sheet = crate::roms::Roms::default();
                 sheet.take(data.get("roms"));
