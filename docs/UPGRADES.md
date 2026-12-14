@@ -266,6 +266,16 @@ On X11 the window reads the keyboard's layout through `libxkbcommon-x11`. A mini
 missing and how to install it ([LINUX.md](LINUX.md)). The `.deb` depends on it, and the package lists of the converter hold it in the place of `fontconfig` and Xft, which only the former
 window used. **No stamp moves.**
 
+## The licence notices inside a game (next release)
+
+- **The sources' address.** The notices of an Atari ST or Nintendo 64 game pointed to a repository name that does not exist. They now give the right one,
+  <https://github.com/ArthurReboulSalze/RetroRecomp>, where the sources of the GPL part of these games are.
+- **Missing notices.** An Amiga, Nintendo 64 or Atari ST game now carries the notices of every MIT and BSD part of its engine.
+- The pages no longer give a machine's status, and the shared ones no longer name the machines that use them.
+
+**What moves:** the host stamps of the machines that embed these pages (Amiga, Amiga 1200, Atari ST, Nintendo 64, PlayStation; Mega Drive, 32X, Neo Geo, X68000, CPS-1, CPS-2,
+Konami 68000 and GX400, System 16, 18 and 24, X Board and Y Board). No game stamp moves, and nothing changes in a game's run.
+
 ## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
 
 Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter

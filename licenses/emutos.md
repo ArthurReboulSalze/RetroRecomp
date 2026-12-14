@@ -1,6 +1,6 @@
 # EmuTOS (the Atari ST operating system of a game that boots it)
 
-An Atari ST game exported by Retro-Recomp boots [EmuTOS](https://emutos.sourceforge.io/) when the player gave no TOS of his own
+An Atari ST game exported by Retro-Recomp boots [EmuTOS](https://emutos.sourceforge.io/) when the player gave no TOS of their own
 ([ATARI_ST.md](../docs/ATARI_ST.md)). EmuTOS is "Copyright (C) 2001-2025 The EmuTOS development team"; its files are "distributed
 under the GPL, version 2 or at your option any later version" (the GNU General Public License, text in its `doc/license.txt` and at
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>). Nothing of EmuTOS is stored in Retro-Recomp's repository or installer.

@@ -1,6 +1,6 @@
 # vAmiga Core and Moira
 
-The Commodore Amiga profile (experimental, developer installations only: [AMIGA.md](../docs/AMIGA.md)) runs its games on the Amiga
+The Commodore Amiga and Amiga 1200 profiles ([AMIGA.md](../docs/AMIGA.md)) run their games on the Amiga
 machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) by Dirk W. Hoffmann, pinned at
 [`6b213ea37db742cba9c1837c350e928b500df34a`](https://github.com/dirkwhoffmann/vAmiga/tree/6b213ea37db742cba9c1837c350e928b500df34a)
 (`retrorecomp/amiga_vamiga.py`, `VAMIGA_REV`). The converter fetches that revision into the workspace on the first conversion;
@@ -12,7 +12,7 @@ vAmiga's own `LICENSE` page divides the project in three parts, and Retro-Recomp
 | --- | --- | --- | --- |
 | The vAmiga application | everything outside `Core/` | GPL-3.0 or later | No: not compiled, not copied, not read to write ours |
 | The Amiga machine (the "Core") | `Core/` | **Mozilla Public License 2.0**, stated in each file's header | Yes: the Core files we compile |
-| The CPU emulator Moira | `Core/Components/CPU/Moira` | **MIT License**, stated in each file's header | Yes: its instruction templates run the 68000, and the generated native steps call them |
+| The CPU emulator Moira | `Core/Components/CPU/Moira` | **MIT License**, stated in each file's header | Yes: its instruction templates run the 68000 and the Amiga 1200's 68EC020, and the generated native steps call them |
 
 ## Mozilla Public License 2.0 (the Core)
 
@@ -64,14 +64,56 @@ SOFTWARE.
 
 ## Third-party files inside the Core
 
-The Core folder also holds a few files with notices of their own (the single-header JSON and HTTP libraries, MIT; the DMS decruncher
-under `rvlib/ThirdParty/xdms`; the expansion-ROM tables under `Components/Zorro`, from AmiEmu). Each keeps its own header. Only
-the files the Amiga build compiles matter here; the list is completed when `native/amiga_machine/CMakeLists.txt` is final, and a
-file whose terms are not clear is left out of the build rather than carried.
+The Core also compiles the files below, unchanged, each under its own terms. The MIT License is the text given above for Moira, with the
+copyright lines of this table.
+
+| Part | Where in `Core/` | Terms |
+| --- | --- | --- |
+| cpp-httplib 0.18.3 | `ThirdParty/httplib.h`, `utlib/thirdparty/httplib.h` | MIT License. Copyright (c) 2024 Yuji Hirose |
+| JSON for Modern C++ 3.12.0 | `ThirdParty/json.h`, `utlib/thirdparty/json.h` | MIT License. Copyright 2013-2025 Niels Lohmann; parts: copyright 2016-2021 Evan Nemerson, 2018 The Abseil Authors, 2008-2009 Björn Hoehrmann, 2009 Florian Loitsch |
+| miniz 3.1.0 | `utlib/thirdparty/miniz.h` | MIT License. Copyright 2013-2014 RAD Game Tools and Valve Software; 2010-2014 Rich Geldreich and Tenacious Software LLC |
+| The small ZIP library over miniz | `utlib/thirdparty/zip.c`, `zip.h` | no terms in its files but the MIT License's disclaimer of warranty |
+| LZ4 | `utlib/thirdparty/lz4.c`, `lz4.h` | BSD 2-Clause License, below. Copyright (C) 2011-2023, Yann Collet |
+| xDMS, the DMS unpacker | `rvlib/ThirdParty/xdms/` | public domain, written by Andre Rodrigues de la Rocha |
+| The boot drivers of two expansion boards | `Components/Zorro/HdControllerRom.h`, `DiagBoardRom.h` | from [AmiEmu](https://github.com/mras0/AmiEmu), MIT License. Copyright (c) 2022 Michael Rasmussen |
+
+DiagROM (`Media/Rom/DiagRom.h`, MIT) belongs to vAmiga's headless test program and is in no game.
+
+### LZ4 (BSD 2-Clause License)
+
+```
+LZ4 - Fast LZ compression algorithm
+Copyright (C) 2011-2023, Yann Collet.
+
+BSD 2-Clause License (http://www.opensource.org/licenses/bsd-license.php)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+ * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## What is not used
 
 * The vAmiga application (GPL-3.0 or later), its manuals and its graphical front end.
-* Any Kickstart or other firmware: the machine is given an authored boot ROM, and no Commodore or Cloanto code is stored, fetched
-  or shipped by Retro-Recomp.
+* A Kickstart of ours: the machine starts from an authored boot ROM. An install that asks for a Kickstart uses the player's own image,
+  which that game then holds. Retro-Recomp stores, fetches and ships no Commodore or Cloanto code.
 * WHDLoad itself: it is closed source and is not run. Our MIT resload layer replaces the part of it a game calls.
