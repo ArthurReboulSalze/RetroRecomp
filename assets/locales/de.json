@@ -70,7 +70,7 @@
     "help_keys_note": "Strg+Alt+K gibt die ganze Tastatur an den Computer und wieder zurück: Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000. Auf Amiga, Atari ST, MSX, CPC und X68000 gehören F1 bis F10 dem Computer (der ZX Spectrum hat keine Funktionstaste und behält seine): die Tasten von Retro-Recomp sind Strg+F1 bis Strg+F12, und F12 öffnet ebenfalls das Menü.",
     "help_private": "Deine ROMs verlassen nie deinen Computer.",
     "help_saves": "In jedem Spiel speichern",
-    "help_saves_text": "Öffne die Menüs mit F2 oder der Home-Taste des Gamepads, dann Spielstände: ein Schnellspeicher und zehn Plätze, jeder mit seinem Bild. F8 und F9 speichern und laden den schnellen ohne die Menüs. Diese Spielstände gehören zu einer Konvertierung des Spiels; was das Spiel selbst speichert (Batterie, Speicherkarte), bleibt von einer Konvertierung zur nächsten erhalten. Adventure (ScummVM) hat eigene Spielstände.",
+    "help_saves_text": "Öffne die Menüs mit F2 oder der Home-Taste des Gamepads, dann Spielstände: ein Schnellspeicher und zehn Plätze, jeder mit seinem Bild. F8 und F9 speichern und laden den schnellen ohne die Menüs. Diese Spielstände gehören zu einer Konvertierung des Spiels; was das Spiel selbst speichert (Batterie, Speicherkarte), bleibt von einer Konvertierung zur nächsten erhalten. Auf Master System und Game Gear: nur F8 und F9. Adventure (ScummVM) hat eigene Spielstände.",
     "help_guides": "Alle Anleitungen",
     "help_mp_title": "Mehrspieler",
     "help_mp_intro": "Öffne Mehrspieler, um einen Raum zu eröffnen oder mit seiner Einladung einem beizutreten. Jeder Spieler braucht seine eigene Kopie desselben Spiels, mit derselben Retro-Recomp-Version konvertiert: Der Raum prüft das vor dem Start.",

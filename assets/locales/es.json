@@ -70,7 +70,7 @@
     "help_keys_note": "Ctrl+Alt+K da todo el teclado al ordenador, y lo devuelve: Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000. En Amiga, Atari ST, MSX, CPC y X68000 F1 a F10 son del ordenador (el ZX Spectrum no tiene teclas de función y conserva las suyas): las teclas de Retro-Recomp son Ctrl+F1 a Ctrl+F12, y F12 también abre el menú.",
     "help_private": "Tus ROMs nunca salen de tu ordenador.",
     "help_saves": "Guarda en cada juego",
-    "help_saves_text": "Abre los menús con F2 o con el botón Home del mando, y luego Partidas: un guardado rápido y diez ranuras, cada una con su imagen. F8 y F9 guardan y cargan el rápido sin pasar por los menús. Estas partidas pertenecen a una conversión del juego; lo que guarda el propio juego (pila, tarjeta de memoria) se conserva de una conversión a otra. Adventure (ScummVM) tiene sus propias partidas.",
+    "help_saves_text": "Abre los menús con F2 o con el botón Home del mando, y luego Partidas: un guardado rápido y diez ranuras, cada una con su imagen. F8 y F9 guardan y cargan el rápido sin pasar por los menús. Estas partidas pertenecen a una conversión del juego; lo que guarda el propio juego (pila, tarjeta de memoria) se conserva de una conversión a otra. En Master System y Game Gear: solo F8 y F9. Adventure (ScummVM) tiene sus propias partidas.",
     "help_guides": "Guías completas",
     "help_mp_title": "Multijugador",
     "help_mp_intro": "Abre Multijugador para crear una sala o unirte a una con su invitación. Cada jugador necesita su propia copia del mismo juego, convertida con la misma versión de Retro-Recomp: la sala lo comprueba antes del lanzamiento.",
