@@ -1,0 +1,222 @@
+diff --git a/engine/function_fiber.c b/engine/function_fiber.c
+index 619ac3e..da0396c 100644
+--- a/engine/function_fiber.c
++++ b/engine/function_fiber.c
+@@ -9,9 +9,17 @@
+ struct SaturnFunctionFiber {
+     void (*entry)(void *);
+     void *user, *native, *scheduler;
+-    bool finished;
++    void *restart[5];      /* run_fiber's own place (__builtin_setjmp) */
++    bool started, finished, recycled;
++    SaturnFunctionFiber *next;
+ };
+ 
++/* Fibers given back by the machine, their stacks kept: a game that goes from native code to the interpreter and back thousands of times a
++   second would spend its time in the system's allocator. They all belong to the thread that runs the machine. */
++enum { SPARE_FIBERS = 4 };
++static SaturnFunctionFiber *spare_fibers;
++static unsigned spare_count;
++
+ bool saturn_function_scheduler_enter(bool *attached)
+ {
+     *attached = !IsThreadAFiber();
+@@ -26,15 +34,30 @@ void saturn_function_scheduler_leave(bool attached)
+ 
+ static VOID WINAPI run_fiber(void *user)
+ {
+-    SaturnFunctionFiber *fiber = user;
++    (void)user;
++    /* Comes back here, on the same stack, when the fiber is given out again: whatever it was doing is dropped. */
++    __builtin_setjmp(((SaturnFunctionFiber *)GetFiberData())->restart);
++    SaturnFunctionFiber *fiber = GetFiberData();
++    fiber->started = true;
+     fiber->entry(fiber->user);
++    fiber = GetFiberData();
+     fiber->finished = true;
+     saturn_function_fiber_yield(fiber);
+ }
+ 
+ SaturnFunctionFiber *saturn_function_fiber_create(void (*entry)(void *), void *user)
+ {
+-    SaturnFunctionFiber *fiber = calloc(1, sizeof(*fiber));
++    SaturnFunctionFiber *fiber = spare_fibers;
++    if (fiber) {
++        spare_fibers = fiber->next;
++        --spare_count;
++        fiber->entry = entry;
++        fiber->user = user;
++        fiber->finished = false;
++        fiber->recycled = fiber->started;
++        return fiber;
++    }
++    fiber = calloc(1, sizeof(*fiber));
+     if (!fiber)
+         return NULL;
+     fiber->entry = entry;
+@@ -56,14 +79,22 @@ bool saturn_function_fiber_resume(SaturnFunctionFiber *fiber)
+     return true;
+ }
+ 
+-void saturn_function_fiber_yield(SaturnFunctionFiber *fiber)
++__attribute__((noinline)) void saturn_function_fiber_yield(SaturnFunctionFiber *fiber)
+ {
+     SwitchToFiber(fiber->scheduler);
++    if (fiber->recycled) {
++        fiber->recycled = false;
++        __builtin_longjmp(fiber->restart, 1);
++    }
+ }
+ 
+ void saturn_function_fiber_destroy(SaturnFunctionFiber *fiber)
+ {
+-    if (fiber) {
++    if (fiber && spare_count < SPARE_FIBERS) {
++        fiber->next = spare_fibers;
++        spare_fibers = fiber;
++        ++spare_count;
++    } else if (fiber) {
+         DeleteFiber(fiber->native);
+         free(fiber);
+     }
+diff --git a/engine/function_images.c b/engine/function_images.c
+index a1cf652..40fb34d 100644
+--- a/engine/function_images.c
++++ b/engine/function_images.c
+@@ -37,10 +37,17 @@ bool saturn_function_images_set(SaturnFunctionImages *images, const Sh2FunctionC
+         }
+     }
+     uint8_t *binding = calloc(count, sizeof(*binding));
+-    if (!binding)
++    uint64_t *refused = calloc(count, sizeof(*refused));
++    if (!binding || !refused) {
++        free(binding);
++        free(refused);
+         return false;
++    }
+     free(images->binding);
++    free(images->refused);
+     images->binding = binding;
++    images->refused = refused;
++    images->moment = 1;
+     images->code = code;
+     images->count = count;
+     images->handoffs = NULL;
+@@ -78,6 +85,7 @@ void saturn_function_images_reset(SaturnFunctionImages *images)
+     if (images->binding)
+         memset(images->binding, UNBOUND, images->count);
+     memset(images->wram, 0, sizeof(images->wram));
++    saturn_function_images_moment(images);
+ }
+ 
+ static void mark_code(SaturnFunctionImages *images, unsigned bank, const Sh2FunctionCode *unit)
+@@ -123,8 +131,10 @@ bool saturn_function_images_invalidate(SaturnFunctionImages *images, unsigned ba
+             }
+         }
+     }
+-    if (changed)
++    if (changed) {
+         rebuild_code_guard(images);
++        saturn_function_images_moment(images);
++    }
+     return changed;
+ }
+ 
+@@ -137,6 +147,7 @@ static void release_reload_range(SaturnFunctionImages *images, const SaturnFunct
+             images->binding[i] = UNBOUND;
+     }
+     rebuild_code_guard(images);
++    saturn_function_images_moment(images);
+ }
+ 
+ void saturn_function_images_tail(SaturnFunctionImages *images, const Sh2FunctionCode *from,
+@@ -193,12 +204,17 @@ Sh2Function saturn_function_images_bind(SaturnFunctionImages *images, uint32_t p
+         if (!target || images->binding[i] == RETIRED)
+             continue;
+         if (images->binding[i] == UNBOUND) {
++            if (images->refused[i] == images->moment) {
++                *mismatch = true;
++                continue;
++            }
+             const unsigned bank = wram_bank(unit->base, unit->size);
+             const uint8_t *bytes = bank == 0 ? low_ram : bank == 1 ? high_ram : rom;
+             bytes += unit->base & (SATURN_FUNCTION_WRAM_BYTES - 1);
+             const uint64_t hash = bank == 2 ? sh2_function_hash_bytes(SH2_FUNCTION_HASH_SEED, bytes, unit->size) :
+                                               sh2_function_code_hash(unit, bytes);
+             if (hash != (bank == 2 ? unit->hash : unit->code_hash)) {
++                images->refused[i] = images->moment;
+                 *mismatch = true;
+                 continue;
+             }
+diff --git a/engine/function_images.h b/engine/function_images.h
+index 0d6e343..e180ad5 100644
+--- a/engine/function_images.h
++++ b/engine/function_images.h
+@@ -9,6 +9,9 @@ typedef struct {
+     const Sh2FunctionCode *const *code;
+     size_t count;
+     uint8_t *binding;
++    /* A module whose words are not those in memory is not hashed again before `moment` moves on: at each field, and when a write or a
++       loader touches bound code. Several files of a disc may share one address, and an interpreted stretch looks for an entry at every branch. */
++    uint64_t *refused, moment;
+     const SaturnFunctionHandoff *handoffs;
+     size_t handoff_count;
+     /* One bit per word. Writes to data sharing a code page are still valid. */
+@@ -18,6 +21,8 @@ typedef struct {
+ bool saturn_function_images_set(SaturnFunctionImages *images, const Sh2FunctionCode *const *code, size_t count);
+ bool saturn_function_handoffs_set(SaturnFunctionImages *images, const SaturnFunctionHandoff *handoffs, size_t count);
+ void saturn_function_images_reset(SaturnFunctionImages *images);
++/* The memory may hold other code from now on: modules refused so far are looked at again. */
++static inline void saturn_function_images_moment(SaturnFunctionImages *images) { ++images->moment; }
+ /* Invalidate only bound modules owning guarded words touched by this write. */
+ bool saturn_function_images_invalidate(SaturnFunctionImages *images, unsigned bank,
+                                        uint32_t offset, size_t size);
+diff --git a/engine/machine.c b/engine/machine.c
+index 73c6dd7..0fdd12e 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -699,6 +699,7 @@ void saturn_machine_destroy(SaturnMachine *machine)
+         for (unsigned i = 0; i < 2; ++i)
+             saturn_function_fiber_destroy(machine->cpu[i].fiber);
+         free(machine->functions.binding);
++        free(machine->functions.refused);
+         free(machine->more_misses);
+ #endif
+ #ifdef SATURNLLR_BLOCK_AUDIO
+@@ -1513,6 +1514,9 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     if (video_edges & SATURN_VBLANK_OUT) {
+         machine->vblank = false;
+         ++machine->frames;
++#ifdef SATURNLLR_FUNCTION_CPU
++        saturn_function_images_moment(&machine->functions);
++#endif
+ #if SATURNLLR_DEBUG_RINGS
+         machine->execution->field = machine->frames;
+ #endif
+@@ -2910,6 +2914,8 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     const Sh2FunctionCode *const *const function_code = machine->functions.code;
+     const size_t function_count = machine->functions.count;
+     uint8_t *const function_binding = machine->functions.binding;
++    uint64_t *const function_refused = machine->functions.refused;
++    const uint64_t function_moment = machine->functions.moment + 1;    /* other code in memory: look again */
+     struct SaturnMoreMisses *const more_misses = machine->more_misses;
+     const SaturnFunctionHandoff *const function_handoffs = machine->functions.handoffs;
+     const size_t function_handoff_count = machine->functions.handoff_count;
+@@ -2955,6 +2961,8 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->functions.code = function_code;
+     machine->functions.count = function_count;
+     machine->functions.binding = function_binding;
++    machine->functions.refused = function_refused;
++    machine->functions.moment = function_moment;
+     machine->more_misses = more_misses;
+     machine->functions.handoffs = function_handoffs;
+     machine->functions.handoff_count = function_handoff_count;
+@@ -3134,6 +3142,8 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+     image->functions.code = live->functions.code;
+     image->functions.count = live->functions.count;
+     image->functions.binding = live->functions.binding;
++    image->functions.refused = live->functions.refused;
++    image->functions.moment = live->functions.moment;
+     image->more_misses = live->more_misses;
+     image->functions.handoffs = live->functions.handoffs;
+     image->functions.handoff_count = live->functions.handoff_count;

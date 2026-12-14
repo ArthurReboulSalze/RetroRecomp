@@ -8,7 +8,7 @@ this repository. A conversion uses a staged copy:
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
   requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally,
   11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads,
-  13 gives a run that plays the room to record all its calls);
+  13 gives a run that plays the room to record all its calls, 14 makes the way from native code to the interpreter and back cheap);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -38,9 +38,11 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
           ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
           ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''),
-          ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''))
-# The patches that change only how a finished picture is made or shown: what a preparation run captures does not depend on them.
-PRESENTATION = ('12-picture-bands.patch',)
+          ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''),
+          ('14-cheaper-episodes.patch', ''))
+# The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
+# other processor model): what a preparation run captures does not depend on them.
+PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -78,10 +80,11 @@ ADAPTATIONS = (
         ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
          "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
         # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span. So is a piece
-        # a learned span cut a module into (`cut`, saturn_title.modules) that the run entered only by a jump: no observed entry (exit 2).
+        # a learned span cut a module into (`cut`, saturn_title.modules), or a bank of work RAM, that the run entered only by a jump: no observed
+        # entry (exit 2). The check run then names its entries and the next pass compiles it (Power Slave's low work RAM).
         ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
          "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
-         "                if module['source']!='file' and (not (module['source']=='ip' or (module.get('cut') and error.returncode==2)) or module.get('roots')):\n"
+         "                if module['source']!='file' and (not (module['source']=='ip' or (error.returncode==2 and (module.get('cut') or module['source'] in ('low_ram','high_ram')))) or module.get('roots')):\n"
          "                    raise\n"
          "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
          "            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n"),
