@@ -50,6 +50,27 @@ mod wall_draw;
 mod logview;
 mod welcome;
 
+/// Say why the program cannot open its window. Started from a desktop, nobody reads a terminal: the first of these the system
+/// has shows it too (a text file in the Notepad on Windows, where this program has no console and no window yet).
+fn tell(text: &str) {
+    eprintln!("{text}");
+    if std::env::args_os().len() > 1 {
+        return;                                                                 // the command line
+    }
+    if cfg!(windows) {
+        let file = std::env::temp_dir().join("Retro-Recomp.txt");
+        if std::fs::write(&file, text.replace('\n', "\r\n")).is_ok() {
+            let _ = std::process::Command::new("notepad.exe").arg(&file).spawn();
+        }
+        return;
+    }
+    for (program, arguments) in [("zenity", &["--error", "--text"][..]), ("kdialog", &["--error"][..]), ("notify-send", &["Retro-Recomp"][..])] {
+        if std::process::Command::new(program).args(arguments).arg(text).status().is_ok_and(|status| status.success()) {
+            break;
+        }
+    }
+}
+
 fn main() {
     // the packaged converter's one file: the converter is appended to this program (runtime.rs)
     match runtime::prepare() {
@@ -64,7 +85,8 @@ fn main() {
         }
         Ok(None) => {}
         Err(error) => {
-            eprintln!("Retro-Recomp: the converter could not be unpacked: {error}");
+            tell(&format!("Retro-Recomp could not unpack its files.\n{error}\n\nIt needs about 200 MB free on the disk of your user folder. \
+                           An antivirus may also have blocked it: allow Retro-Recomp there, then start it again."));
             std::process::exit(1);
         }
     }
@@ -78,13 +100,7 @@ fn main() {
         }
         let name = text.split_whitespace().find(|word| word.starts_with("lib") && word.contains(".so")).unwrap_or("A system library");
         let help = format!("Retro-Recomp: {name} is missing.\nDebian, Ubuntu: sudo apt install libxkbcommon-x11-0\nFedora: sudo dnf install libxkbcommon-x11");
-        eprintln!("{help}");
-        // started from a desktop, nobody reads the terminal: the first of these the system has shows it
-        for (program, arguments) in [("zenity", &["--error", "--text"][..]), ("kdialog", &["--error"][..]), ("notify-send", &["Retro-Recomp"][..])] {
-            if std::process::Command::new(program).args(arguments).arg(&help).status().is_ok_and(|status| status.success()) {
-                break;
-            }
-        }
+        tell(&help);
         std::process::exit(1);
     }));
     let event_loop = match winit::event_loop::EventLoop::<app::UserEvent>::with_user_event().build() {

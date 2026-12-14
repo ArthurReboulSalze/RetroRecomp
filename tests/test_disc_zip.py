@@ -11,7 +11,7 @@ import time
 import unittest
 import zipfile
 
-from retrorecomp import disc_zip
+from retrorecomp import disc_zip, neogeo
 from retrorecomp.paths import data_directory
 from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path
 
@@ -84,6 +84,16 @@ class RecognitionTests(ZippedDiscs):
                 unpacked = disc_zip.disc_path(archive)
                 self.assertEqual(unpacked.parent.parent, self.cache)
                 self.assertFalse((unpacked.parent / 'readme.txt').exists())   # only the sheet and its files
+
+    def test_a_disc_larger_than_any_cartridge_set_is_still_a_disc(self):
+        # The Neo Geo is asked before the disc machines: its bound on a set's members (128 MiB) is not for a CD's track file.
+        for machine in ('psx', 'pcecd', 'megacd', 'cdi'):
+            with self.subTest(machine=machine):
+                archive = zip_disc(self.sheet(machine), self.player / f'{machine}.zip')
+                with patch.object(neogeo, 'MAX_MEMBER_BYTES', 1024), patch.object(neogeo, 'MAX_SET_BYTES', 1024), \
+                        patch.object(neogeo, 'MAX_ARCHIVE_EXPANDED_BYTES', 1024):
+                    self.assertEqual(profile_for_path(archive).id, machine)
+                    self.assertEqual(profile_for_path(archive, machine).id, machine)
 
     def test_no_other_machine_claims_a_zipped_disc(self):
         from retrorecomp.systems import registry

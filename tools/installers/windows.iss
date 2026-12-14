@@ -361,6 +361,8 @@ var
   Cache: String;
 begin
   Cache := ExpandConstant('{localappdata}') + '\Retro-Recomp';
+  if IsRealFolder(Cache) and IsRealFolder(Cache + '\runtime.removed') then
+    RemoveTree(Cache + '\runtime.removed');
   if not IsRealFolder(Cache) or not IsRealFolder(Cache + '\runtime') then
     Exit;
   if RenameFile(Cache + '\runtime', Cache + '\runtime.removed') then

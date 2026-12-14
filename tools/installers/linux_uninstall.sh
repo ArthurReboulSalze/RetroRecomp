@@ -66,7 +66,12 @@ done
 cache=${XDG_CACHE_HOME:-}
 [[ $cache == /* ]] || cache=${HOME:+$HOME/.cache}
 runtime=$cache/Retro-Recomp/runtime
-if [[ $cache == /* && -d $runtime && ! -L $runtime && ! -L $cache/Retro-Recomp && -O $runtime ]]; then
+running=0                       # a converter of another installation that runs from it keeps it
+for program in /proc/[0-9]*/exe; do
+    program=$(readlink -- "$program" 2>/dev/null) || continue
+    [[ $program != "$runtime"/* ]] || running=1
+done
+if ((!running)) && [[ $cache == /* && -d $runtime && ! -L $runtime && ! -L $cache/Retro-Recomp && -O $runtime ]]; then
     rm -rf --one-file-system -- "$runtime" || true
     rmdir -- "$cache/Retro-Recomp" 2>/dev/null || true
 fi

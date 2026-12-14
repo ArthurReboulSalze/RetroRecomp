@@ -80,10 +80,15 @@ def archive_members(path: Path, *, hash_contents: bool = False, cartridge_paths:
 
 
 def looks_like_neogeo_zip(path: Path) -> bool:
-    members = archive_members(path, cartridge_paths=True)
-    kinds = {match[1] for item in members
-             if (match := re.search(r'[-.]e?([psmcv])\d(?:[.-]|$)', item['name']))}
-    return {'p', 'c', 'm'} <= kinds
+    """Members named like a cartridge set (program, sprites, sound). Every ZIP of the player comes here, whatever its machine: the
+    bounds of a Neo Geo set are asked only of one that has those names (a zipped CD's track files are larger than any of its ROMs)."""
+    with zip_sets.zip_errors('Neo Geo'), ZipFile(path) as archive:
+        names = [zip_sets.flat_name(entry.filename) for entry in archive.infolist() if not entry.is_dir()]
+    kinds = {match[1] for name in names if (match := re.search(r'[-.]e?([psmcv])\d(?:[.-]|$)', name))}
+    if not {'p', 'c', 'm'} <= kinds:
+        return False
+    archive_members(path, cartridge_paths=True)
+    return True
 
 
 def identify_set(path: Path, catalogue: list[dict], *, set_name: str | None = None) -> dict:

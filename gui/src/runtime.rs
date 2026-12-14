@@ -43,9 +43,13 @@ pub fn get() -> Option<&'static Runtime> {
     RUNTIME.get()
 }
 
+fn converter(folder: &Path) -> PathBuf {
+    folder.join(if cfg!(windows) { "Retro-Recomp.exe" } else { "Retro-Recomp" })
+}
+
 impl Runtime {
     pub fn converter(&self) -> PathBuf {
-        self.folder.join(if cfg!(windows) { "Retro-Recomp.exe" } else { "Retro-Recomp" })
+        converter(&self.folder)
     }
 
     /// The assets the converter carries (its PyInstaller contents folder).
@@ -126,14 +130,13 @@ pub fn prepare() -> Result<Option<&'static Runtime>, String> {
     let base = cache(&program);
     let folder = base.join(&found.build);
     if !whole(&folder) {
-        // Never unpacked, or a file has gone since (an antivirus, a cleaner): the folder is put aside first, which Windows
-        // refuses while another window of this build uses it, and then it is started as it is.
-        let aside = base.join(format!(".old.{}.{}", found.build, std::process::id()));
-        if fs::rename(&folder, &aside).is_ok() {
-            let _ = fs::remove_dir_all(&aside);
+        // Never unpacked, or a file has gone since (an antivirus, a cleaner). A repair that fails (a full disk, the antivirus
+        // again) leaves the folder as it was: what is still there is started, it may well miss nothing this start needs.
+        match unpack(&mut file, &found, &base).and_then(|partial| swap(&partial, &folder, &base, &found.build)) {
+            Ok(()) => tidy(&base, &found.build),
+            Err(error) if !converter(&folder).is_file() => return Err(error),
+            Err(_) => {}
         }
-        unpack(&mut file, &found, &base)?;
-        tidy(&base, &found.build);
     }
     let _ = File::create(folder.join(USED_MARK));       // its date says this build is still started
     Ok(Some(RUNTIME.get_or_init(|| Runtime { folder, program })))
@@ -178,8 +181,31 @@ fn whole(folder: &Path) -> bool {
     }))
 }
 
-/// Unpack into a folder of this process, then rename it to the build's name: a folder of that name is always complete.
-fn unpack(file: &mut File, found: &Trailer, base: &Path) -> Result<(), String> {
+/// Put a build just unpacked in the place of its folder, damaged or not there. Windows refuses to move the old folder while
+/// another window of this build runs from it: it then stays, and the new copy goes.
+fn swap(partial: &Path, folder: &Path, base: &Path, build: &str) -> Result<(), String> {
+    if whole(folder) {
+        let _ = fs::remove_dir_all(partial);            // another start of the same build repaired it first
+        return Ok(());
+    }
+    let aside = base.join(format!(".old.{build}.{}", std::process::id()));
+    let moved = fs::rename(folder, &aside).is_ok();
+    let placed = fs::rename(partial, folder);
+    if placed.is_err() {
+        let _ = fs::remove_dir_all(partial);
+        if moved && !folder.exists() {
+            let _ = fs::rename(&aside, folder);
+        }
+    }
+    let _ = fs::remove_dir_all(&aside);
+    match placed {
+        Err(error) if !folder.is_dir() => Err(format!("{}: {error}", folder.display())),
+        _ => Ok(()),
+    }
+}
+
+/// Unpack into a folder of this process, its name starting with a dot: the folder, complete.
+fn unpack(file: &mut File, found: &Trailer, base: &Path) -> Result<PathBuf, String> {
     let mut body = vec![0u8; usize::try_from(found.length).map_err(|_| "too large")?];
     file.seek(SeekFrom::Start(found.start)).and_then(|_| file.read_exact(&mut body)).map_err(|error| error.to_string())?;
     let digest = sha256(&body);
@@ -195,15 +221,7 @@ fn unpack(file: &mut File, found: &Trailer, base: &Path) -> Result<(), String> {
         let _ = fs::remove_dir_all(&partial);
         return Err(error);
     }
-    let folder = base.join(&found.build);
-    if let Err(error) = fs::rename(&partial, &folder) {
-        let _ = fs::remove_dir_all(&partial);
-        if !folder.is_dir() {
-            return Err(format!("{}: {error}", folder.display()));
-        }
-        // another start of the same build unpacked it first
-    }
-    Ok(())
+    Ok(partial)
 }
 
 fn write_records(body: &[u8], into: &Path) -> Result<(), String> {
@@ -424,7 +442,19 @@ mod tests {
         assert!(whole(&folder));
         fs::remove_file(folder.join("bin/tool")).unwrap();
         assert!(!whole(&folder));
-        let _ = fs::remove_dir_all(&folder);
+        // a repair takes the damaged folder's place, and one that cannot puts the folder back
+        let base = folder.with_extension("base");
+        let _ = fs::remove_dir_all(&base);
+        let (fresh, build) = (base.join(".build.1"), base.join("build"));
+        write_records(&body, &fresh).unwrap();
+        fs::rename(&folder, &build).unwrap();
+        swap(&fresh, &build, &base, "build").unwrap();
+        assert!(build.join("bin/tool").is_file() && !fresh.exists());
+        assert!(swap(&base.join(".nothing"), &build, &base, "build").is_ok());
+        assert!(build.join("bin/tool").is_file());
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 1);
+        assert!(swap(&base.join(".nothing"), &base.join("other"), &base, "other").is_err());
+        let _ = fs::remove_dir_all(&base);
         assert!(write_records(&record(0, 0, "../out", 1, b"x"), &folder).is_err());
         assert!(write_records(&record(0, 0, "/abs", 1, b"x"), &folder).is_err());
         let _ = fs::remove_dir_all(&folder);

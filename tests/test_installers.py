@@ -120,7 +120,7 @@ class InstallerPayloadTests(unittest.TestCase):
         for folder in ("'\\datas\\tools'", "'\\.deps'", "'\\.build'"):
             self.assertIn(folder, code)
         self.assertIn('AttrReparsePoint', code)
-        self.assertEqual(code.count('RemoveTree('), 4)       # declaration, recursion, the tools, the unpacked converter
+        self.assertEqual(code.count('RemoveTree('), 5)       # declaration, recursion, the tools, the unpacked converter and a rest of it
         self.assertNotIn('DelTree', code)
         # Every language the script declares has the three messages.
         languages = {line.split('"')[1] for line in text.splitlines() if line.startswith('Name: "') and 'MessagesFile' in line}
@@ -197,6 +197,18 @@ class UninstallScriptTests(unittest.TestCase):
         (self.root / 'cache/other').mkdir()
         self.uninstall()
         self.assertEqual([path.name for path in (self.root / 'cache').iterdir()], ['other'])
+
+    @unittest.skipUnless(sys.platform == 'linux', 'reads /proc')
+    def test_an_unpacked_converter_in_use_is_kept(self):
+        self.populate()
+        runtime = self.root / 'cache/Retro-Recomp/runtime/0123456789abcdef'
+        runtime.mkdir(parents=True)
+        shutil.copy(shutil.which('sleep'), runtime / 'Retro-Recomp')
+        with subprocess.Popen([runtime / 'Retro-Recomp', '60']) as other:       # another installation's window
+            self.uninstall()
+            kept = (runtime / 'Retro-Recomp').is_file()
+            other.kill()
+        self.assertTrue(kept)
 
     def remove(self, path: Path):
         shutil.rmtree(path, onexc=lambda function, name, error: (os.chmod(name, 0o666), function(name)))
