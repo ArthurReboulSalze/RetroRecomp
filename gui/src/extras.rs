@@ -10,6 +10,8 @@ use crate::theme::{mix, Palette, Rgb};
 use winit::keyboard::{Key, NamedKey};
 
 /// The documents Help opens (the GitHub copy of docs/).
+/// The site's home page (the wordmark of the header opens it).
+pub const SITE_URL: &str = "https://retro-recomp.com/";
 pub const HELP_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/INDEX.md";
 pub const MULTIPLAYER_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/MULTIPLAYER.md";
 /// The UPX source the notices point to (its licence asks for it to be offered).

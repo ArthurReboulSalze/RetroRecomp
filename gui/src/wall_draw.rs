@@ -199,8 +199,9 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut x1 = strip.right();
     let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
     push(l, Tool::Screen, x1 - icon_w, x1);
-    // the cross at the left, under the logo: it closes the front-end
-    push(l, Tool::Close, strip.x, strip.x + icon_w);
+    // the cross at the left, larger than the others and filled: it closes the front-end (Arthur, 14 Dec 2026)
+    let (cross_w, cross_h) = (z.cx(42.0), z.cx(32.0));
+    l.tools.push((Tool::Close, Rect::new(strip.x, strip.y + strip.h / 2 - z.cx(1.0) - cross_h / 2, cross_w, cross_h)));
     x1 -= icon_w + gap;
     let side = z.cx(26.0);
     let number = l.grid.columns.to_string();
@@ -223,7 +224,7 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     let glyph = z.cx(30.0);
-    let (zone_left, zone_right) = (strip.x + icon_w + gap + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
+    let (zone_left, zone_right) = (strip.x + cross_w + gap + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
     l.tab_zone = (zone_left, zone_right);
     let size = entry_width(ui, text, z, wall.shelf, true);
     let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
@@ -255,10 +256,11 @@ fn menu_layout(text: &mut Text, z: &Sizes, menu: &crate::wall::WallMenu, wall: R
     let (tab, focus, title, small) = (z.ui(11.0), z.bold(9.0), z.ui(9.0), z.ui(10.0));
     let widest = menu.rows.iter().map(|row| text.width(&row.label, tab)).max().unwrap_or(0);
     let width = widest.max(text.width(&menu.heading, focus)).max(z.px(160.0)) + z.px(56.0);
-    let width = width.min(wall.w - 2 * z.px(12.0)).max(z.px(160.0));
+    let mut width = width.min(wall.w - 2 * z.px(12.0)).max(z.px(160.0));
     let mut frame = z.px(56.0);
     let notes: Vec<&String> = menu.rows.iter().filter_map(|row| row.note.as_ref()).collect();
     if !notes.is_empty() {
+        width = width.max(z.px(320.0)).min(wall.w - 2 * z.px(12.0));
         let lines = notes.iter().map(|note| clamp_lines(text, note, width - z.px(40.0), title, 3).len()).max().unwrap_or(0);
         frame += lines as i32 * text.line_height(title) + z.px(14.0);
     }
@@ -424,8 +426,9 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
     }
     if let Some(rect) = rect_of(Tool::Close) {
-        let colour = chip(p, rect, false, hovered(ui, Tool::Close));
-        let (cx, cy, arm, width) = ((rect.x + rect.w / 2) as f32, middle as f32, z.cx(5.0) as f32, z.cx(2.0) as f32);
+        p.c.round_rect(rect, radius, if hovered(ui, Tool::Close) { pal.gold_hover } else { pal.gold });
+        let colour = pal.gold_text;
+        let (cx, cy, arm, width) = ((rect.x + rect.w / 2) as f32, middle as f32, z.cx(6.0) as f32, z.cx(3.0) as f32);
         p.c.line((cx - arm, cy - arm), (cx + arm, cy + arm), width, colour);
         p.c.line((cx - arm, cy + arm), (cx + arm, cy - arm), width, colour);
     }

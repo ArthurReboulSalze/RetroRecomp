@@ -694,10 +694,24 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
         return Outcome(game, False, 'cover_apply_failed', str(error))
 
 
+def stand_in(system: str, online: bool) -> bytes | None:
+    """The picture of a game without box art: its machine's icon, else Retro-Recomp's cartridge (artwork.prepare_icon's order)."""
+    from . import machine_icons
+    from .artwork import ASSETS
+    picture = machine_icons.icon(system, online)
+    if picture is not None:
+        return picture
+    try:
+        return (ASSETS / 'assets/Retro-Recomp-cartridge-256.png').read_bytes()
+    except OSError:
+        return None
+
+
 def plan(games, busy=lambda game: False) -> dict:
     """{'ready': [(game, image)], 'without': [...], 'busy': [...], 'same': [...]} for `games`: the image is the cover the
     front-end shows from the game's card (found online or chosen); a game without one, converting, or already showing that
     very image in its executable is left out. The window's « Apply the front-end covers » and `covers apply` both ask this.
+    A game whose box art the player removed (Cards.removed) takes its machine's icon.
     With the preference « machine icons » (machine_icons.PREFERENCE) the image is the machine's icon for every game, cover
     or not: this is how games already converted take it without a reconversion."""
     from . import machine_icons
@@ -705,9 +719,11 @@ def plan(games, busy=lambda game: False) -> dict:
     from .paths import load_preferences
     cards, result = Cards(), {'ready': [], 'without': [], 'busy': [], 'same': []}
     forced = machine_icons.forced()
-    online = forced and load_preferences().get('online_cover', True) is not False
+    online = load_preferences().get('online_cover', True) is not False
     for game in games:
         picture = machine_icons.icon(game.system, online) if forced else None
+        if picture is None and cards.removed(game):
+            picture = stand_in(game.system, online)
         chosen = None if picture else cards.override(game)
         if picture is None and chosen is None:
             result['without'].append(game)
@@ -721,7 +737,7 @@ def plan(games, busy=lambda game: False) -> dict:
         except ApplyRefused:
             report = {}
         applied, art = report.get('cover_applied') or {}, report.get('artwork') or {}
-        converted_with_it = picture is not None and not applied and art.get('stand_in') == 'machine'
+        converted_with_it = picture is not None and not applied and art.get('stand_in') in ('machine', 'cartridge')
         if converted_with_it or applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
             result['same'].append(game)
             continue

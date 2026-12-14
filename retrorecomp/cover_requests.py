@@ -263,6 +263,9 @@ class CoverApplier:
         """« Undo the applied cover »: the executable kept by the last apply comes back (one level)."""
         from .cover_apply import undo_cover
         outcome = undo_cover(game, busy=self.cover_game_busy)
+        if outcome.applied:
+            from .game_details import Cards
+            Cards().restore_cover(game)         # the box art removed with that apply comes back with the file
         self.messages.put(('log', self.tr('cover_undo_done', title=game.title) if outcome.applied else
                            self.tr('cover_apply_left', title=game.title, reason=self.cover_apply_reason(outcome))))
         self.messages.put(('cover_applied', game))

@@ -30,6 +30,7 @@ pub enum GAct {
     ApplyCovers,
     ApplyCoversGo(Vec<String>),
     UndoCover,
+    RemoveCover,
     Reconvert,
     Rescan,
     Further(String),
@@ -59,6 +60,7 @@ pub enum GPending {
     Play(String),
     Reconvert,
     CoversApply(Vec<String>),
+    CoverRemove(Vec<String>),
     CoverGive,
     MetaSave,
     Paste,
@@ -123,18 +125,15 @@ impl App {
     // --- the switch ---------------------------------------------------------------------------------------------------
 
     /// The queue / Compiled Games switch (gui_collection.toggle_compiled_games): Options close first (saved).
-    pub(crate) fn toggle_games(&mut self) {
-        if self.ui.wall.open {
-            // from the front-end the switch leads to Compiled Games: the front-end closes, whichever view it came from
-            self.leave_front_end();
-            self.ui.games.open = false;
-        }
+    /// Compiled Games (Play) or the queue (Recomp.), whatever is shown; Options are saved and closed first.
+    pub(crate) fn show_games(&mut self, games: bool) {
+        self.leave_front_end();
         if self.ui.options_open {
             self.toggle_options();
-            self.ui.games.open = true;
-        } else {
-            self.ui.games.open = !self.ui.games.open;
+        } else if self.ui.games.open == games {
+            return;
         }
+        self.ui.games.open = games;
         self.ui.hover = None;
         self.ui.tooltip = None;
         self.ui.games.editing = None;
@@ -200,6 +199,10 @@ impl App {
                     self.message(error);
                 }
             }
+            GPending::CoverRemove(keys) => match error {
+                Some(error) => self.message(error),
+                None => self.covers_removed(&keys),
+            },
             GPending::DeletePlan => match error {
                 Some(error) => self.message(error),
                 None => self.delete_dialog(answer),
@@ -209,11 +212,12 @@ impl App {
                 self.ui.games.note = Some(self.ui.strings.f("delete_game_done", &[("count", done.into())]));
                 self.reload_games();
                 let errors: Vec<String> = answer.get("errors").arr().iter().map(|line| line.str().to_string()).collect();
-                if let Some(error) = error {
-                    self.message(error);
-                } else if !errors.is_empty() {
-                    let text = self.ui.strings.f("delete_game_failed", &[("errors", errors.join("\n").into())]);
-                    self.message(text);
+                let failed = error.or_else(|| (!errors.is_empty()).then(|| self.ui.strings.f("delete_game_failed", &[("errors", errors.join("\n").into())])));
+                match failed {
+                    // in the front-end, a question the pad can close
+                    Some(text) if self.ui.wall.open => self.ask(text, None, false),
+                    Some(text) => self.message(text),
+                    None => {}
                 }
             }
             GPending::Play(key) => {
@@ -383,6 +387,14 @@ impl App {
     }
 
     // --- the card -----------------------------------------------------------------------------------------------------
+
+    /// The card shown, read again (its box art was removed).
+    pub(crate) fn card_again(&mut self) {
+        if let Some(key) = self.ui.games.card.key.clone() {
+            let language = self.ui.language.clone();
+            self.games_request("card", obj([("key", key.into()), ("language", language.into())]), GPending::Plain);
+        }
+    }
 
     /// The card follows the selection: one game selected, its card (read again only when it changes).
     pub(crate) fn card_follow(&mut self) {
@@ -663,6 +675,7 @@ impl App {
         if one && info.get("undo_cover").bool() {
             items.push(command(ui.tr("front_end_undo_cover"), true, GAct::UndoCover));
         }
+        items.push(command(ui.tr("cover_remove"), !one || info.get("has_cover").bool(), GAct::RemoveCover));
         items.push(Item::Separator);
         let reconvert = !games.working && self.can_reconvert();
         items.push(command(ui.tr("reconvert"), reconvert, GAct::Reconvert));
@@ -737,6 +750,10 @@ impl App {
                 if let Some(key) = single {
                     self.games_request("cover_undo", obj([("key", key.into())]), GPending::Plain);
                 }
+            }
+            GAct::RemoveCover => {
+                let fields = obj([("keys", keys.clone().into())]);
+                self.games_request("cover_remove", fields, GPending::CoverRemove(keys));
             }
             GAct::Reconvert => self.reconvert(keys, None, false),
             GAct::Further(level) => {
@@ -953,7 +970,8 @@ impl App {
     pub(crate) fn games_button(&mut self, btn: crate::view::Btn) {
         use crate::view::Btn;
         match btn {
-            Btn::Switch => self.toggle_games(),
+            Btn::Queue => self.show_games(false),
+            Btn::Library => self.show_games(true),
             Btn::Play => self.play(),
             Btn::ScanGames => self.scan_games(None),
             Btn::ScanFolder => {

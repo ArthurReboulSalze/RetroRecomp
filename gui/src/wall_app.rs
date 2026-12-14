@@ -26,6 +26,10 @@ pub enum WPending {
     Facts(String),
     Pad,
     Apply(Vec<String>),
+    /// « Remove the box art » was asked for these games.
+    RemoveCover(Vec<String>),
+    /// What deleting these games would take (games_app's plan), before the question.
+    DeletePlan(Vec<String>),
     /// A machine's icon, for its games without a cover.
     Icon(String),
 }
@@ -461,6 +465,8 @@ impl App {
         let Some(game) = wall.focused(list) else { return };
         let chosen = wall.chosen(list);
         let idle = self.can_reconvert();
+        let free = !ui.games.working && !ui.converting;
+        let covered = chosen.iter().any(|key| matches!(wall.covers.paths.get(key), Some(Some(_))));
         let missing = wall.missing(list);
         let row = |label: String, enabled: bool, act: WAct| MenuRow { label, enabled, act, note: None };
         let noted = |label: String, enabled: bool, act: WAct, note: &str| MenuRow { label, enabled, act, note: Some(ui.tr(note)) };
@@ -478,8 +484,10 @@ impl App {
                 row(ui.strings.f("front_end_choose_covers", &count), true, WAct::ChooseCovers(chosen.clone())),
                 row(ui.tr("front_end_apply_selection"), true, WAct::Apply(chosen.clone())),
                 apply_shelf,
+                noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(chosen.clone()), "cover_remove_note"),
                 row(ui.tr(if favourite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(chosen.clone(), !favourite)),
                 row(ui.tr("reconvert"), idle, WAct::Reconvert(chosen.clone())),
+                row(ui.tr("delete_game"), free, WAct::Delete(chosen.clone())),
                 row(ui.tr("front_end_select_none"), true, WAct::SelectNone),
                 row(tv, true, WAct::Tv),
                 row(ui.tr("front_end_leave"), true, WAct::Leave),
@@ -497,6 +505,7 @@ impl App {
                 find_missing,
                 row(ui.tr("front_end_apply_cover"), true, WAct::Apply(vec![key.clone()])),
                 apply_shelf,
+                noted(ui.tr("cover_remove"), covered, WAct::RemoveCover(vec![key.clone()]), "cover_remove_note"),
             ];
             if info.get("undo_cover").bool() {
                 rows.push(row(ui.tr("front_end_undo_cover"), true, WAct::Undo(key.clone())));
@@ -523,7 +532,8 @@ impl App {
             if info.get("custom_profile").bool() {
                 rows.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
             }
-            rows.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key])));
+            rows.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key.clone()])));
+            rows.push(row(ui.tr("delete_game"), free, WAct::Delete(vec![key])));
             rows.push(row(ui.tr("front_end_leave"), true, WAct::Leave));
             rows.push(row(ui.tr("front_end_quit"), true, WAct::Quit));
             rows
@@ -538,7 +548,7 @@ impl App {
     }
 
     /// A question in the menu's place: Yes / No (or OK alone), `no_first` choosing No at first.
-    fn ask(&mut self, heading: String, yes: Option<WAct>, no_first: bool) {
+    pub(crate) fn ask(&mut self, heading: String, yes: Option<WAct>, no_first: bool) {
         let ui = &self.ui;
         let rows = match yes {
             Some(act) => vec![MenuRow { label: ui.tr("front_end_yes"), enabled: true, act, note: None },
@@ -706,6 +716,16 @@ impl App {
                     self.games_request("reconvert", fields, GPending::Reconvert);
                 }
             }
+            WAct::RemoveCover(keys) => {
+                let fields = obj([("keys", keys.clone().into())]);
+                self.wall_request("cover_remove", fields, WPending::RemoveCover(keys));
+            }
+            WAct::Delete(keys) => {
+                let fields = obj([("keys", keys.clone().into())]);
+                self.wall_request("delete_plan", fields, WPending::DeletePlan(keys));
+            }
+            // the saves stay: only Compiled Games' own window offers to take them too
+            WAct::DeleteGo => self.games_request("delete", obj([("with_saves", false.into())]), GPending::Delete),
             WAct::SelectNone => self.ui.wall.selected.clear(),
             WAct::Leave => {
                 let question = self.ui.tr("front_end_leave_question");
@@ -977,6 +997,59 @@ impl App {
                 let go = (answer.get("ready").num() > 0.0).then_some(WAct::ApplyGo(keys));
                 self.ask(text, go, true);
             }
+            WPending::RemoveCover(keys) => {
+                if let Some(error) = error {
+                    self.ask(error, None, false);
+                    return;
+                }
+                self.covers_removed(&keys);
+            }
+            WPending::DeletePlan(keys) => {
+                if self.ui.wall.open {
+                    self.ask_delete(&keys, answer, error);
+                }
+            }
+        }
+    }
+
+    /// Their box art was removed: read again, the machine's icon stands for them.
+    pub(crate) fn covers_removed(&mut self, keys: &[String]) {
+        for key in keys {
+            self.ui.wall.covers.forget(key);
+        }
+        self.ui.wall.asked_view = None;
+        if self.ui.games.card.key.as_ref().is_some_and(|key| keys.contains(key)) {
+            self.card_again();
+            self.ui.games.card.message = self.ui.tr("cover_removed");
+        }
+        self.redraw();
+    }
+
+    /// « Delete game… » in the front-end (Arthur, 14 Dec 2026): a question that names the game and says what goes, No chosen at
+    /// first, answered with the pad as with the mouse.
+    fn ask_delete(&mut self, keys: &[String], plan: &Json, error: Option<String>) {
+        let ui = &self.ui;
+        let refused: Vec<&str> = plan.get("refused").arr().iter().map(|title| title.str()).collect();
+        let plans = plan.get("plans").arr();
+        if let Some(error) = error {
+            return self.ask(error, None, false);
+        }
+        if plans.is_empty() || plans.len() < keys.len() {
+            let text = ui.strings.f("delete_game_refused", &[("titles", refused.join(", ").into())]);
+            return self.ask(text, None, false);
+        }
+        let heading = match plans {
+            [one] => ui.strings.f("front_end_delete_question", &[("title", one.get("title").str().into())]),
+            _ => ui.strings.f("front_end_delete_several", &[("count", plans.len().into())]),
+        };
+        let note = ui.tr(if plan.get("trash").bool() { "front_end_delete_note" } else { "front_end_delete_final" });
+        self.ask(heading, Some(WAct::DeleteGo), true);
+        if let Some(menu) = &mut self.ui.wall.menu {
+            for row in &mut menu.rows {
+                row.note = Some(note.clone());
+            }
+            menu.rows[0].label = self.ui.strings.t("delete_game_confirm");
+            menu.rows[1].label = self.ui.strings.t("knowledge_cancel");
         }
     }
 
@@ -992,6 +1065,11 @@ impl App {
                     self.find_covers(vec![key.clone()], None, String::new());
                 }
                 self.ui.wall.refreshing.remove(&key);
+                if event.get("removed").bool() {
+                    self.ui.wall.covers.removed.insert(key.clone());
+                } else {
+                    self.ui.wall.covers.removed.remove(&key);
+                }
                 self.ui.wall.covers.paths.insert(key, path);
             }
             "wall_found" => {

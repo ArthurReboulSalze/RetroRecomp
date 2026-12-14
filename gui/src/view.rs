@@ -36,7 +36,9 @@ pub const DAILY_TIPS: usize = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Btn {
-    Switch,
+    // the header band's tiles: the queue (Recomp.) and Compiled Games (Play); Front-end and Multiplayer with them
+    Queue,
+    Library,
     AddRoms,
     AddFolder,
     Clear,
@@ -65,15 +67,14 @@ pub enum Btn {
     // the header's account corner
     Board,
     Sign,
-    // the front-end's Full screen, left of Discord while it shows
-    FullScreen,
 }
 
 impl Btn {
     /// The words of its hover hint: its name (None: the hint alone) and the hint.
     pub fn words(self, paused: bool) -> (Option<&'static str>, &'static str) {
         match self {
-            Btn::Switch => (Some("compiled_games"), "tip_compiled_games"),
+            Btn::Queue => (None, "tip_conversion_queue"),
+            Btn::Library => (None, "tip_compiled_games"),
             Btn::AddRoms => (Some("add_roms"), "tip_add_roms"),
             Btn::AddFolder => (Some("add_folder"), "tip_add_folder"),
             Btn::Clear => (Some("clear"), "tip_clear"),
@@ -101,21 +102,16 @@ impl Btn {
             Btn::GamesStop => (Some("stop"), "tip_stop"),
             Btn::Board => (None, "tip_leaderboard"),
             Btn::Sign => (None, "tip_account"),
-            Btn::FullScreen => (Some("front_end_fullscreen"), "tip_front_end_fullscreen"),
         }
     }
 
     fn icon(self, paused: bool) -> Option<Icon> {
         Some(match self {
-            Btn::Switch => Icon::SwitchGames,
             Btn::AddRoms => Icon::AddRoms,
             Btn::AddFolder => Icon::AddRomFolder,
             Btn::Clear => Icon::Clear,
             Btn::OpenFolder => Icon::Folder,
             Btn::NewPaths => Icon::NewPaths,
-            Btn::FrontEnd => Icon::FrontEnd,
-            Btn::Multiplayer => Icon::Players,
-            Btn::Visible => Icon::Visible,
             Btn::Report => Icon::Report,
             Btn::Credits => Icon::Info,
             Btn::Help => Icon::Help,
@@ -134,14 +130,12 @@ impl Btn {
             Btn::ScanFolder => Icon::AddExeFolder,
             Btn::GamesStop => Icon::Stop,
             Btn::Board | Btn::Sign => return None,
-            Btn::FullScreen => Icon::FullscreenEnter,
+            Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible => return None, // the band's own drawings
         })
     }
 
     fn look(self) -> Look {
         match self {
-            Btn::Switch => Look::Switch,
-            Btn::FrontEnd | Btn::Multiplayer => Look::Feature,
             Btn::Report => Look::Bare,
             Btn::ConvertAll => Look::Convert,
             _ => Look::Plain,
@@ -154,8 +148,6 @@ impl Btn {
             Btn::ConvertAll => 38.0,
             Btn::Convert => 30.0,
             Btn::Pause | Btn::Stop | Btn::Retry => 26.0,
-            Btn::FrontEnd | Btn::Multiplayer => 26.0,
-            Btn::Switch => 28.0,
             _ => 22.0,
         }
     }
@@ -197,6 +189,8 @@ pub enum Target {
     GBar,
     Card(crate::games::CardBtn),
     CardInfo,
+    /// The wordmark and its motto: the site's home page.
+    Wordmark,
     // the header's account corner: the portrait, the name, the lines under it
     Portrait,
     PlayerName,
@@ -211,15 +205,17 @@ pub struct Layout {
     pub header: Rect,
     pub wordmark: (i32, i32, i32),
     pub wordmark_right: i32,
+    /// The motto's place, and whether the window is wide enough for it.
     pub tagline: (i32, i32),
+    pub motto: bool,
     /// The console field and its « i », above Convert all; the language field, under the video timing (the left panel).
     pub system_field: Rect,
     pub system_info: Rect,
     pub language_field: Rect,
     pub divider: i32,
     pub corner: crate::account::Corner,
-    /// The small logo of the front-end's bar, which has no header.
-    pub logo: Rect,
+    /// The four tiles and the radio sign, between the wordmark and the corner.
+    pub band: crate::band::Band,
     pub buttons: Vec<(Btn, Rect)>,
     pub panel: Rect,
     pub pill: Option<Rect>,
@@ -309,10 +305,24 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    l.corner = crate::account::layout(ui, text, s, l.header, l.divider, l.wordmark_right);
+    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the tiles' words go
+    // first, then the motto, and only then something of the corner.
+    let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
+    let (apart, least) = (s.px(18.0), s.px(10.0));
+    for (words, motto) in [(true, true), (false, true), (false, false)] {
+        let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
+        let group = crate::band::width(s, words);
+        l.motto = motto;
+        l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
+        let (from, to) = (brand + apart.min(least), l.corner.left() - least - group);
+        let at = ((width - group) / 2).min(l.corner.left() - apart - group).max(brand + apart).min(to).max(from);
+        l.band = crate::band::layout(s, l.header, at, words);
+        if l.corner.whole && from <= to {
+            break;
+        }
+    }
     // --- the toolbar
-    // the front-end has no header (Arthur, 13 Dec 2026): a small logo and the four middle buttons are all its bar holds
-    let bar_top = if ui.wall.open { s.px(8.0) } else { header_h + s.px(STRIPE) + s.px(16.0) };
+    let bar_top = header_h + s.px(STRIPE) + s.px(16.0);
     let button_h = s.px(BUTTON);
     let square = button_h;
     let mut x = edge;
@@ -321,28 +331,21 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.buttons.push((btn, Rect::new(*x, bar_top, w, button_h)));
         *x += w;
     };
-    if ui.wall.open && ui.wall.fullscreen {
+    if ui.wall.open {
+        // the front-end has neither header nor toolbar (Arthur, 13 and 14 Dec 2026): its strip of consoles is its first line
         l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, 0, width, height)));
         // the header is not drawn here, so nothing of it may answer: its corner (Leaderboard, Sign in, the portrait) lay under the bar's
         // right-hand buttons and took their clicks (Arthur, 9 Dec 2026)
         l.header = Rect::default();
         l.corner = crate::account::Corner::default();
+        l.band = crate::band::Band::default();
         return l;
-    }
-    if ui.wall.open {
-        l.header = Rect::default();
-        l.corner = crate::account::Corner::default();
-        // at the left edge, smaller than the buttons beside it
-        let logo = s.px(24.0);
-        l.logo = Rect::new(edge, bar_top + (button_h - logo) / 2, logo, logo);
     }
     // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)
     let gap = s.px(BAR_GAP);
     // the left group: the view's own buttons, the output folder and the new paths. Options open leaves them in place (greyed
-    // where they do nothing there) and the front-end has none: the bar never changes shape under the pointer.
-    if ui.wall.open {
-        // the front-end: no queue's or collection's buttons, Full screen left of Discord
-    } else if ui.games.open && !ui.options_open {
+    // where they do nothing there): the bar never changes shape under the pointer.
+    if ui.games.open && !ui.options_open {
         // Compiled Games' own buttons: Play, Scan games, Add a games folder, and Stop while a line runs
         place(&mut l, Btn::Play, &mut x, s.px(40.0), 0);
         place(&mut l, Btn::ScanGames, &mut x, square, gap);
@@ -355,40 +358,21 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         place(&mut l, Btn::AddFolder, &mut x, square, gap);
         place(&mut l, Btn::Clear, &mut x, square, gap);
     }
-    if !ui.wall.open {
-        place(&mut l, Btn::OpenFolder, &mut x, square, gap);
-        place(&mut l, Btn::NewPaths, &mut x, square, gap);
-    }
-    let left_end = x;
+    place(&mut l, Btn::OpenFolder, &mut x, square, gap);
+    place(&mut l, Btn::NewPaths, &mut x, square, gap);
     let mut right_x = width - edge;
-    if !ui.wall.open {
-        let mut place_right = |l: &mut Layout, btn: Btn, w: i32, gap: i32| {
-            right_x -= gap + w;
-            l.buttons.push((btn, Rect::new(right_x, bar_top, w, button_h)));
-        };
-        if ui.sending_available {
-            place_right(&mut l, Btn::Report, s.px(30.0), 0);
-            place_right(&mut l, Btn::Credits, square, s.px(3.0));
-        } else {
-            place_right(&mut l, Btn::Credits, square, 0);
-        }
-        for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
-            place_right(&mut l, btn, square, gap);
-        }
+    let mut place_right = |l: &mut Layout, btn: Btn, w: i32, gap: i32| {
+        right_x -= gap + w;
+        l.buttons.push((btn, Rect::new(right_x, bar_top, w, button_h)));
+    };
+    if ui.sending_available {
+        place_right(&mut l, Btn::Report, s.px(30.0), 0);
+        place_right(&mut l, Btn::Credits, square, s.px(3.0));
+    } else {
+        place_right(&mut l, Btn::Credits, square, 0);
     }
-    // the middle: the queue / Compiled Games switch (moved here, Arthur 9 Dec 2026), Front-end, Multiplayer and Visible
-    let feature = s.px(44.0);
-    let centre_w = feature * 3 + gap * 3 + s.px(30.0);
-    let mut centre_x = left_end + ((right_x - left_end) - centre_w) / 2;
-    centre_x = centre_x.max(left_end + gap);
-    place(&mut l, Btn::Switch, &mut centre_x, feature, 0);
-    place(&mut l, Btn::FrontEnd, &mut centre_x, feature, gap);
-    place(&mut l, Btn::Multiplayer, &mut centre_x, feature, gap);
-    place(&mut l, Btn::Visible, &mut centre_x, s.px(30.0), gap);
-    if ui.wall.open {
-        let top = bar_top + button_h;
-        l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, top, width, height - top)));
-        return l;
+    for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
+        place_right(&mut l, btn, square, gap);
     }
     // --- the status line
     let foot = small_style(s);
@@ -575,6 +559,13 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         return Some(Target::Button(*btn));
     }
     if l.header.contains(x, y) {
+        if let Some(btn) = l.band.hit(x, y).filter(|_| ui.ready) {
+            return Some(Target::Button(btn));
+        }
+        let (left, top, cell) = l.wordmark;
+        if ui.ready && Rect::new(left, top, l.wordmark_right - left, (l.tagline.1 - top) + 4 * cell).contains(x, y) {
+            return Some(Target::Wordmark);
+        }
         if let Some(target) = crate::account::hit(ui, &l.corner, x, y) {
             return Some(target);
         }
@@ -636,18 +627,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     let pal = p.pal;
     let (width, height) = l.size;
     p.c.fill(Rect::new(0, 0, width, height), pal.background);
-    if let (true, Some(wall)) = (ui.wall.fullscreen, &l.wall) {
-        crate::wall_draw::paint(ui, wall, p);
-        paint_overlays(ui, l, p);
-        return;
-    }
-    if let (true, Some(wall)) = (ui.ready, &l.wall) {
-        if let Some(logo) = &ui.logo {
-            p.c.image(&crate::png::resize(logo, l.logo.w as usize, l.logo.h as usize), l.logo.x, l.logo.y);
-        }
-        for (btn, rect) in l.buttons.clone() {
-            paint_button(ui, p, btn, rect);
-        }
+    if let (true, Some(wall)) = (ui.ready || ui.wall.fullscreen, &l.wall) {
         crate::wall_draw::paint(ui, wall, p);
         paint_overlays(ui, l, p);
         return;
@@ -735,47 +715,30 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     }
     let tag = small_style(p.s);
     let corner = &l.corner;
-    let room = (corner.left() - l.tagline.0 - p.px(16.0)).max(0);
-    let tagline = p.text.elide(&ui.strings.t("brand_tagline"), room, tag);
-    p.text.draw(p.c, &tagline, l.tagline.0, l.tagline.1, tag, ink);
+    if l.motto {
+        let room = (l.band.tiles.first().map_or(corner.left(), |(_, rect)| rect.x + l.band.slant / 4) - l.tagline.0).max(0);
+        let tagline = p.text.elide(&ui.strings.t("brand_tagline"), room, tag);
+        p.text.draw(p.c, &tagline, l.tagline.0, l.tagline.1, tag, ink);
+    }
+    crate::band::paint(ui, &l.band, p);
     let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
     crate::account::paint(ui, &l.corner, shades, phase, p);
 }
 
 fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
-    paint_button_face(ui, p, btn, rect);
-    if btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
-        paint_count_badge(p, rect, ui.nearby_count.min(99));
-    }
-}
-
-/// A small gold count in a button's top right corner, inside its rounding.
-fn paint_count_badge(p: &mut Paint, rect: Rect, count: usize) {
-    let pal = p.pal;
-    let style = p.bold(7.0);
-    let text = count.to_string();
-    let line = p.text.line_height(style);
-    let w = (p.text.width(&text, style) + p.px(7.0)).max(line);
-    let badge = Rect::new(rect.right() - w - p.px(2.0), rect.y + p.px(2.0), w, line);
-    p.c.round_rect(badge, line / 2, pal.gold);
-    p.text_centred(badge, &text, style, pal.gold_text);
-}
-
-fn paint_button_face(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
     let pal = p.pal;
     let enabled = ui.enabled(btn);
     let target = Target::Button(btn);
-    let held = ui.pressed == Some(target) && ui.hover == Some(target) || btn == Btn::Options && ui.options_open
-        || btn == Btn::FrontEnd && ui.wall.open || btn == Btn::Visible && ui.visible || btn == Btn::Multiplayer && ui.mp.open;
+    let held = ui.pressed == Some(target) && ui.hover == Some(target) || btn == Btn::Options && ui.options_open;
     let state = State { hover: ui.hover == Some(target), pressed: held, disabled: !enabled };
     p.button_face(rect, btn.look(), state);
-    let accent = matches!(btn, Btn::FrontEnd | Btn::Multiplayer | Btn::Help | Btn::ConvertAll | Btn::Switch | Btn::FullScreen);
+    let accent = matches!(btn, Btn::Help | Btn::ConvertAll);
     let badge = (btn == Btn::NewPaths || btn == Btn::Update && ui.extras.news()) && enabled;
     let colour = if !enabled {
         pal.disabled
     } else if btn == Btn::Report {
         if state.hover { pal.text } else { pal.muted }
-    } else if accent || btn == Btn::Visible && ui.visible {
+    } else if accent {
         pal.gold
     } else {
         pal.text
@@ -795,12 +758,7 @@ fn paint_button_face(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
         }
         return;
     }
-    let Some(mut icon) = btn.icon(ui.paused) else { return };
-    if btn == Btn::FullScreen && ui.wall.fullscreen {
-        icon = Icon::FullscreenExit;
-    }
-    // the switch shows where a click leads: a cartridge back to the queue from Compiled Games
-    let icon = if btn == Btn::Switch && ui.games.open && !ui.options_open { Icon::SwitchQueue } else { icon };
+    let Some(icon) = btn.icon(ui.paused) else { return };
     let (cx, cy) = rect.centre();
     if worded {
         let word = ui.strings.t(if btn == Btn::ConvertAll { "start_all_word" } else { "start_word" });
@@ -1136,7 +1094,6 @@ mod tests {
             let l = layout(&ui(), &mut text, s, (1100, 800));
             let gap = s.px(BAR_GAP);
             for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::OpenFolder, Btn::NewPaths][..],
-                          &[Btn::Switch, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible][..],
                           &[Btn::Discord, Btn::Knowledge, Btn::Options, Btn::Update, Btn::Help][..]] {
                 assert!(gaps(&l, group).iter().all(|&g| g == gap), "{group:?} at {scale}: {:?} instead of {gap}", gaps(&l, group));
             }
@@ -1144,19 +1101,127 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_stands_in_the_middle_left_of_the_front_end_in_every_view() {
+    fn the_band_holds_four_slanted_tiles_and_the_radio_switch_hit_where_they_are_drawn() {
+        // Arthur's mock-up, 14 Dec 2026: Recomp., Play, Front-end and Multi in the band, four buttons, no switch between two pages
         let mut text = text();
-        let s = Scale(1.0);
-        let l = layout(&ui(), &mut text, s, (1100, 800));
-        let (switch, front_end) = (rect_of(&l, Btn::Switch), rect_of(&l, Btn::FrontEnd));
-        assert_eq!(front_end.x - switch.right(), s.px(BAR_GAP));
-        assert!(switch.x > rect_of(&l, Btn::NewPaths).right() && switch.right() < rect_of(&l, Btn::Help).x, "between the groups");
-        // Compiled Games keeps it there, its own buttons at the left
-        let mut games = ui();
-        games.games.open = true;
-        let l = layout(&games, &mut text, s, (1100, 800));
-        assert_eq!(rect_of(&l, Btn::Switch), switch);
-        assert!(rect_of(&l, Btn::Play).x < switch.x);
+        for (scale, size) in [(1.0, (1120, 940)), (1.0, (1920, 1080)), (1.0, (1060, 530)), (1.25, (1325, 663)), (1.5, (1590, 795)), (2.0, (2120, 1060))] {
+            for mut u in [ui(), signed_corner(false), signed_corner(true)] {
+                words(&mut u);
+                let l = layout(&u, &mut text, Scale(scale), size);
+                assert_eq!(l.band.tiles.iter().map(|(btn, _)| *btn).collect::<Vec<_>>(), [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer]);
+                let first = l.band.tiles[0].1;
+                assert!(first.x >= l.wordmark_right, "the tiles leave the wordmark alone at {size:?}: {first:?}");
+                assert!(l.band.visible.right() <= l.corner.left(), "and the corner: {:?} {}", l.band.visible, l.corner.left());
+                for (btn, rect) in &l.band.tiles {
+                    assert!(rect.y >= l.header.y && rect.bottom() <= l.header.bottom(), "inside the band");
+                    let (x, y) = rect.centre();
+                    assert_eq!(hit(&u, &l, x, y), Some(Target::Button(*btn)));
+                    // the corners the lean leaves free are not the tile's
+                    assert_ne!(hit(&u, &l, rect.x + 1, rect.y + 1), Some(Target::Button(*btn)));
+                    assert_ne!(hit(&u, &l, rect.right() - 1, rect.bottom() - 1), Some(Target::Button(*btn)));
+                }
+                for part in [l.band.sign, l.band.switch] {
+                    assert_eq!(hit(&u, &l, part.centre().0, part.centre().1), Some(Target::Button(Btn::Visible)));
+                }
+                assert!(l.buttons.iter().all(|(btn, _)| !matches!(btn, Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible)), "none under the band");
+            }
+        }
+    }
+
+    #[test]
+    fn a_narrow_band_drops_the_tiles_words_before_the_motto() {
+        let mut text = text();
+        let mut seen = Vec::new();
+        for width in (700..1400).rev().step_by(10) {
+            let mut u = signed_corner(false);
+            words(&mut u);
+            let l = layout(&u, &mut text, Scale(1.0), (width, 600));
+            let state = (l.band.words, l.motto);
+            if seen.last() != Some(&state) {
+                seen.push(state);
+            }
+        }
+        assert!([&[(true, true)][..], &[(true, true), (false, true)], &[(true, true), (false, true), (false, false)]].contains(&&seen[..]), "{seen:?}");
+        assert!(seen.len() >= 2, "a window this narrow has no room for the words");
+    }
+
+    #[test]
+    fn a_tiles_word_fits_between_its_leaning_sides_in_every_language() {
+        let mut text = text();
+        let mut words: Vec<String> = ["RECOMP.", "PLAY", "FRONT-END", "MULTI"].map(str::to_string).to_vec();
+        let locales = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/locales");
+        for code in ["de", "es", "it", "ja", "ru", "zh"] {
+            let locale = crate::json::Json::parse(&std::fs::read_to_string(locales.join(format!("{code}.json"))).unwrap()).unwrap();
+            words.extend(["tile_recomp", "tile_play", "tile_front_end", "tile_multi"].map(|key| locale.get("ui").get(key).str().to_string()));
+        }
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for word in &words {
+                let (width, room) = (crate::band::word_width(&mut text, Scale(scale), word), crate::band::word_room(Scale(scale)));
+                assert!(!word.is_empty() && width <= room, "« {word} » at {scale}: {width} of {room}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_tab_key_goes_round_the_tiles_and_the_radio_switch() {
+        use crate::band::next;
+        let mut at = None;
+        let round: Vec<Btn> = (0..6).map(|_| { at = next(at, false); at.unwrap() }).collect();
+        assert_eq!(round, [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible, Btn::Queue]);
+        assert_eq!((next(None, true), next(Some(Btn::Queue), true)), (Some(Btn::Visible), Some(Btn::Visible)));
+    }
+
+    #[test]
+    fn the_wordmark_leads_to_the_site_and_the_front_end_shows_neither_band_nor_toolbar() {
+        let mut text = text();
+        let mut u = ui();
+        let l = layout(&u, &mut text, Scale(1.0), (1120, 800));
+        assert_eq!(hit(&u, &l, l.wordmark.0 + 40, l.wordmark.1 + 8), Some(Target::Wordmark));
+        assert!(crate::extras::SITE_URL.starts_with("https://retro-recomp.com"));
+        u.wall.open = true;
+        let l = layout(&u, &mut text, Scale(1.0), (1120, 800));
+        assert!(l.buttons.is_empty() && l.band.tiles.is_empty() && l.header.is_empty());
+        let wall = l.wall.as_ref().unwrap();
+        assert!(wall.strip.y <= 4, "its strip of consoles is the first line: {:?}", wall.strip);
+        use crate::wall_draw::{Tool, WHit};
+        let side = |tool| wall.tools.iter().find(|(found, _)| *found == tool).unwrap().1;
+        let (cross, other) = (side(Tool::Close), side(Tool::Search));
+        assert!(cross.w * cross.h > other.w * other.h && cross.x < 20, "the cross is at the left, larger than the others");
+        assert_eq!(hit(&u, &l, cross.centre().0, cross.centre().1), Some(Target::Wall(WHit::Tool(Tool::Close))));
+    }
+
+    #[test]
+    fn one_tile_is_the_present_page() {
+        use crate::band::present;
+        let tiles = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer];
+        let shown = |u: &Ui| tiles.into_iter().filter(|btn| present(u, *btn)).collect::<Vec<_>>();
+        let mut u = ui();
+        assert_eq!(shown(&u), [Btn::Queue]);
+        u.games.open = true;
+        assert_eq!(shown(&u), [Btn::Library]);
+        u.options_open = true;
+        assert_eq!(shown(&u), [], "Options are a page of their own");
+    }
+
+    #[test]
+    fn a_tile_reads_in_every_theme_and_every_state() {
+        use crate::theme::{names, Palette};
+        for name in names() {
+            let pal = Palette::named(name);
+            let mut u = ui();
+            let mut faces = Vec::new();
+            for (hover, pressed, btn) in [(None, None, Btn::Library), (Some(Btn::Library), None, Btn::Library), (Some(Btn::Library), Some(Btn::Library), Btn::Library),
+                                          (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
+                u.hover = hover.map(Target::Button);
+                u.pressed = pressed.map(Target::Button);
+                let (face, edge, ink) = crate::band::colours(&u, btn, &pal);
+                assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
+                faces.push((face, edge, ink));
+            }
+            faces.sort();
+            faces.dedup();
+            assert_eq!(faces.len(), 5, "{name}: each state looks its own");
+        }
     }
 
     #[test]
@@ -1172,6 +1237,13 @@ mod tests {
         // the header holds none of them any more: the account's corner reaches the right edge
         assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
         assert!(l.corner.board.right() >= 1100 - EDGE as i32 - 2, "{:?}", l.corner.board);
+    }
+
+    /// The band's real words (without them a text is its key, far longer).
+    fn words(u: &mut Ui) {
+        u.strings.set([("brand_tagline", "ENTDECKE DEINE SPIELE NEU."), ("account_cell_points", "points"), ("account_cell_coins", "RR coins"),
+                       ("account_cell_pending", "pending"), ("leaderboard", "Leaderboard"), ("account_sign_in", "Sign in"), ("account_sign_out", "Sign out")]
+            .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
     }
 
     fn signed_corner(long: bool) -> Ui {
@@ -1221,12 +1293,13 @@ mod tests {
     }
 
     #[test]
-    fn the_account_corner_is_one_group_the_name_large_against_the_portrait_and_the_small_values_left_of_it() {
-        // Arthur, 13 Dec 2026: the portrait with air around it, the name the first thing read, the values small at its left
+    fn the_account_corner_is_three_lines_against_the_portrait_in_the_order_of_the_mock_up() {
+        // Arthur's mock-up, 14 Dec 2026: the badge and the name; the place in its medal, the pin and the title; the values on one line
         let mut text = text();
-        for (long, framed, scale, size) in [(false, false, 1.0, (1100, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
-                                            (false, true, 2.0, (2200, 1600))] {
+        for (long, framed, scale, size) in [(false, false, 1.0, (1120, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
+                                            (false, true, 2.0, (2240, 1600)), (false, true, 1.0, (1920, 1080))] {
             let mut u = signed_corner(long);
+            words(&mut u);
             if framed {
                 let frame = crate::gfx::Image { width: 2, height: 2, pixels: vec![0xffff_ffff; 4] };
                 u.player.frame = Some((frame, crate::looks::Hold { hole: 0.65, fit: None }));
@@ -1234,32 +1307,34 @@ mod tests {
             let l = layout(&u, &mut text, Scale(scale), size);
             let corner = &l.corner;
             let title = corner.title.as_ref().expect("a title").1;
-            assert_eq!(corner.numbers.len(), 4, "points, rank, coins and what waits at {size:?}");
             let side = if framed { crate::looks::frame_side(0.65, corner.portrait.w).unwrap() } else { corner.portrait.w };
             assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
-            assert!(corner.name.right() == title.right(), "the name and the title end together");
             let badge = corner.badge.expect("a badge");
             let gap = corner.name.x - badge.right();
             assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
-            assert!(corner.pin.expect("a pin").right() < title.x, "the pin keeps the title's line");
-            assert!(title.y >= corner.name.bottom() && corner.notes.iter().all(|(_, rect)| rect.y >= title.bottom()), "no line over another");
-            let cells: Vec<(crate::gfx::Rect, crate::gfx::Rect)> = corner.numbers.iter().map(|(_, _, value, word)| (*value, *word)).collect();
-            assert!(cells[0].0.y == cells[1].0.y && cells[2].0.y == cells[3].0.y && cells[2].0.y >= cells[0].0.bottom(), "two by two");
-            assert!(cells[0].0.x == cells[2].0.x && cells[0].1.x == cells[2].1.x && cells[1].1.x == cells[3].1.x && cells[0].1.right() < cells[1].0.x, "in aligned columns");
-            let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).collect::<Vec<_>>();
-            let first = corner.numbers[0].2.x;
-            assert!(lines.iter().chain([&badge]).all(|rect| rect.x > cells[1].1.right()), "and left of the name");
-            assert!(first >= l.wordmark_right, "nothing over the wordmark at {size:?}");
+            let (place, medal) = corner.medal.as_ref().expect("the place");
+            assert_eq!(place, "7");
+            assert!(medal.right() < corner.pin.expect("a pin").x && corner.pin.unwrap().right() < title.x, "the place, the pin, the title");
+            assert!(medal.y >= corner.name.bottom() && title.y >= corner.name.bottom(), "under the name");
+            assert!(corner.numbers.iter().all(|(_, _, value, word)| value.y >= medal.bottom() && value.y == word.y && value.right() < word.x), "then the values, on one line");
+            assert!(corner.numbers.windows(2).all(|pair| pair[0].3.right() < pair[1].2.x), "one after the other");
+            if !long {
+                assert_eq!(corner.numbers.len(), 3, "points, coins and what waits at {size:?}");
+                assert!(corner.whole && l.band.words, "nothing is cut at {size:?}");
+            }
+            let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).chain(corner.numbers.iter().map(|(_, _, _, word)| *word)).collect::<Vec<_>>();
             let ring = (side - corner.portrait.w) / 2;
-            assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y));
+            assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y), "{lines:?}");
+            assert!(corner.name.right() == title.right() && corner.numbers.last().is_none_or(|(_, _, _, word)| word.right() == title.right()), "the lines end together");
             assert!(corner.portrait.right() + ring <= corner.board.x, "the frame stays off the buttons");
             let mut bare = signed_corner(long);
+            words(&mut bare);
             bare.player.looks.badges.clear();
             bare.player.frame = u.player.frame.take();
             let without = layout(&bare, &mut text, Scale(scale), size).corner;
             u.player.frame = bare.player.frame.take();
             assert!(without.badge.is_none() && without.name.right() == corner.name.right(), "without a badge the name keeps its place");
-            assert_eq!(hit(&u, &l, corner.numbers[0].2.centre().0, corner.numbers[0].2.centre().1), Some(Target::PlayerLines));
+            assert_eq!(hit(&u, &l, medal.centre().0, medal.centre().1), Some(Target::PlayerLines));
         }
     }
 
@@ -1290,10 +1365,10 @@ mod tests {
         options.options_open = true;
         let open = layout(&options, &mut text, Scale(1.0), (1100, 800)).buttons;
         let kinds = |buttons: &Vec<(Btn, crate::gfx::Rect)>| buttons.iter().map(|(btn, rect)| (*btn, *rect)).collect::<Vec<_>>();
-        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::OpenFolder | Btn::NewPaths | Btn::Switch | Btn::FrontEnd)) {
+        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::OpenFolder | Btn::NewPaths)) {
             assert_eq!(kinds(&open).iter().find(|(b, _)| *b == btn).map(|(_, r)| *r), Some(rect), "{btn:?} keeps its place");
         }
         assert!(!options.enabled(Btn::AddRoms) && !options.enabled(Btn::AddFolder) && !options.enabled(Btn::Clear), "greyed, they act on the queue");
-        assert!(options.enabled(Btn::FrontEnd) && options.enabled(Btn::Options) && options.enabled(Btn::Switch), "the others stay");
+        assert!(options.enabled(Btn::FrontEnd) && options.enabled(Btn::Options) && options.enabled(Btn::Queue) && options.enabled(Btn::Library), "the others stay");
     }
 }

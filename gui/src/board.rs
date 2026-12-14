@@ -493,7 +493,7 @@ impl Board {
                 x += parts + gap;
             }
             if let Some(pin) = &looks.pin {
-                draw_pin(p.c, x, line_y - p.px(PIN_SIZE) / 2, pin, p.s.0);
+                draw_pin(p.c, x, line_y - p.px(PIN_SIZE) / 2, pin, p.s.0, pal.card);
                 x += pin_room;
             }
             if !shown.is_empty() {
@@ -504,7 +504,7 @@ impl Board {
             let name = if entry.name.is_empty() { strings.t("leaderboard_anonymous") } else { entry.name.clone() };
             let name = p.text.elide(&name, inner, name_font);
             let (w, lh) = (p.text.width(&name, name_font), p.text.line_height(name_font));
-            draw_name(p.c, p.text, &name, middle - w / 2, name_y - lh / 2, name_font, pal.text, looks, phase);
+            draw_name(p.c, p.text, &name, middle - w / 2, name_y - lh / 2, name_font, pal.text, &looks.over(pal.card), phase);
         }
     }
 
@@ -648,7 +648,7 @@ impl Board {
         let name = if entry.name.is_empty() { strings.t("leaderboard_anonymous") } else { entry.name.clone() };
         let name = p.text.elide(&name, (x_end - x0 - badge_room - tail).max(p.px(40.0)), name_font);
         let lh = p.text.line_height(name_font);
-        let used = draw_name(p.c, p.text, &name, x0, middle - lh / 2, name_font, colour, looks, phase);
+        let used = draw_name(p.c, p.text, &name, x0, middle - lh / 2, name_font, colour, &looks.over(pal.card), phase);
         let mut x = x0 + used + p.px(6.0);
         if !looks.badges.is_empty() {
             x += draw_badges(p, x, middle, &looks.badges, &looks.top, badge_font) + p.px(4.0);
@@ -656,7 +656,7 @@ impl Board {
         if !title.is_empty() || looks.pin.is_some() {
             x += p.px(6.0);
             if let Some(pin) = &looks.pin {
-                draw_pin(p.c, x, middle - p.px(PIN_SIZE) / 2, pin, p.s.0);
+                draw_pin(p.c, x, middle - p.px(PIN_SIZE) / 2, pin, p.s.0, pal.card);
                 x += p.px(PIN_SIZE + 4.0);
             }
             if !title.is_empty() && x < x_end {

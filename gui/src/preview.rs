@@ -65,15 +65,23 @@ fn preview() {
         row("r3", "Wonder Boy", "sms", "waiting", ""),
     ];
     ui.queue.selected.insert("r0".into());
+    ui.player.available = true;
     ui.converting = true;
     ui.counts = (1, 2, 4);
     for index in 0..40 {
         ui.log.push(&format!("[{index:02}] Converting a game: a line of the log long enough to wrap at the width of the panel, as long ones do."));
     }
+    // RETRO_RECOMP_PREVIEW_THEME: one of the themes of Options
+    if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+        ui.pal = crate::theme::Palette::named(&theme);
+    }
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-    ui.logo = std::fs::read(root.join("assets/Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
+    // RETRO_RECOMP_PREVIEW_LOGO: a logo (PNG) to show instead of the one in assets/
+    let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-icon-256.png"), PathBuf::from);
+    ui.logo = std::fs::read(logo).ok().and_then(|file| crate::png::decode(&file));
+    ui.trophy = std::fs::read(root.join("assets/board-trophy.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
@@ -84,19 +92,19 @@ fn preview() {
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
              ("wall-tv", 1920, 1080, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
-             ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
+             ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
              ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
-             ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
+             ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
-             ("signed-long", 1060, 530, 1.0, false)];
+             ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
-        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "board"
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
@@ -156,7 +164,7 @@ fn preview() {
         }
         extras(&mut ui, &root, name);
         ui.mp = Default::default();
-        ui.visible = false;
+        ui.visible = matches!(name, "signed" | "signed-wide");
         if name.starts_with("mp-") {
             multiplayer(&mut ui, name);
         }
@@ -170,7 +178,7 @@ fn preview() {
             front_end(&mut ui, &root, name);
         }
         ui.options_open = name.starts_with("options");
-        ui.games.open = name.starts_with("games");
+        ui.games.open = name.starts_with("games") || name == "signed-play";
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
                 {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
@@ -274,6 +282,10 @@ fn preview() {
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
+        // RETRO_RECOMP_PREVIEW_ROLL: where « credits-end » stands in the roll, 1 its end
+        if let ("credits-end", Some(crate::extras_app::Panel::Credits(credits))) = (name, ui.extras.panels.last_mut()) {
+            credits.go_to(std::env::var("RETRO_RECOMP_PREVIEW_ROLL").ok().and_then(|share| share.parse().ok()).unwrap_or(1.0));
+        }
         let started = Instant::now();
         for _ in 0..10 {
             view::paint(&mut ui, &layout, &mut paint);
@@ -283,7 +295,7 @@ fn preview() {
         if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
             let started = Instant::now();
             for _ in 0..10 {
-                credits.paint(&mut paint, (width, height), &ui.strings, &ui.version);
+                credits.paint(&mut paint, (width, height), &ui.strings, &ui.version, ui.logo.as_ref());
             }
             eprintln!("{name}: {:.1} ms a frame of the card alone", started.elapsed().as_secs_f64() * 100.0);
         }
@@ -355,13 +367,14 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
     let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
     let order = ui.system_order.clone();
+    let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
     let wall = &mut ui.wall;
     wall.fullscreen = name == "wall-tv";
     wall.memory.order = "title".into();
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
+    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
     wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));
@@ -395,14 +408,21 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     }
     wall.selected.clear();
     if name == "wall-menu" || name == "wall-menu-list" {
-        let rows = ["Play", "Choose box art…", "Refresh the box art", "Search box art online", "Search box art by title…",
-                    "Search the missing box art (4)", "Apply this cover to the game", "Add to favourites", "Host a multiplayer room",
-                    "Search a title", "Sort: by title", "Full screen", "Open folder", "[ ] Custom settings", "Reconvert", "Leave", "Quit"];
-        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.to_string(), enabled: index != 8,
-            act: WAct::Nothing, note: (index == 3).then(|| "Only the front-end shows it; the game keeps its icon.".to_string()) }).collect();
-        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 3, name == "wall-menu-list");
-        menu.visible = 15;
+        let count = [("count", 4usize.into())];
+        let words = |key: &str| ui.strings.t(key);
+        let rows = [words("play"), words("card_choose_cover"), words("front_end_refresh_cover"), words("front_end_find_cover"), words("front_end_find_by_title"),
+                    ui.strings.f("front_end_find_missing", &count), words("front_end_apply_cover"), words("cover_remove"), words("favorite_add"),
+                    words("mp_host_game"), words("front_end_search_open"), words("front_end_tv"), words("open_folder"),
+                    format!("[ ] {}", words("custom_settings")), words("reconvert"), words("delete_game"), words("front_end_leave"), words("front_end_quit")];
+        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.clone(), enabled: index != 9,
+            act: WAct::Nothing, note: (index == 7).then(|| words("cover_remove_note")) }).collect();
+        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 7, name == "wall-menu-list");
+        menu.visible = 18;
         wall.menu = Some(menu);
+    } else if name == "wall-delete" {
+        let row = |label: &str| MenuRow { label: ui.strings.t(label), enabled: true, act: WAct::Nothing, note: Some(ui.strings.t("front_end_delete_note")) };
+        let heading = ui.strings.f("front_end_delete_question", &[("title", "Alex Kidd in Miracle World".into())]);
+        wall.menu = Some(WallMenu::new(heading, vec![row("delete_game_confirm"), row("knowledge_cancel")], 1, true));
     } else if name == "wall-question" {
         let rows = vec![MenuRow { label: "Yes".into(), enabled: true, act: WAct::Nothing, note: None },
                         MenuRow { label: "No".into(), enabled: true, act: WAct::Nothing, note: None }];
@@ -431,7 +451,7 @@ fn rom_folders(modelled: bool) -> Json {
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
-        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche","de":"Archäologe der Spielmodule","ru":"Археолог картриджей"},"rank":12,"total":48210,"pending":3,"coins":1250,
+        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche","de":"Archäologe der Spielmodule","ru":"Археолог картриджей"},"rank":7,"total":204100,"pending":1000000,"coins":2148,
         "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
                  "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],
                  "pin":{"pixels":[".aa.","abba","abba",".aa."],"palette":{"a":"#f2c94c","b":"#ffffff"}}}}"##).unwrap();
@@ -569,7 +589,7 @@ fn extras(ui: &mut Ui, root: &std::path::Path, name: &str) {
     ui.extras.panels.clear();
     let panel = match name {
         "help" | "help-least" | "help-hidpi" => Panel::Help(crate::help::Help::default()),
-        "credits" | "credits-least" => {
+        "credits" | "credits-least" | "credits-end" => {
             let mut credits = crate::credits::Credits::new("full");
             credits.title = "Night Vector".into();
             credits.status = "playing".into();

@@ -108,10 +108,10 @@ impl App {
         let mut panels = std::mem::take(&mut ui.extras.panels);
         for panel in panels.iter_mut() {
             match panel {
-                Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available),
+                Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available, ui.logo.as_ref()),
                 Panel::Credits(credits) => {
                     dim(p, size);
-                    changed = credits.paint(p, size, &ui.strings, &ui.version);
+                    changed = credits.paint(p, size, &ui.strings, &ui.version, ui.logo.as_ref());
                 }
                 Panel::Notices(notices) => {
                     let (title, upx, close) = (ui.tr("credits_notices"), ui.tr("upx_source_link"), ui.tr("close"));
@@ -523,6 +523,13 @@ impl App {
     }
 
     // --- updates --------------------------------------------------------------------------------------------------------
+
+    /// The beta channel was turned on or off: the software offered until now is forgotten (a beta must not stay installable once it is
+    /// off), and a quiet look says what the channel chosen has.
+    pub(crate) fn channel_changed(&mut self) {
+        self.ui.extras.software = None;
+        self.x_request("update_look", obj([("startup", false.into())]), XPending::Look { manual: false });
+    }
 
     /// The Update button: with something known to be new it offers that; otherwise it looks, and says what it found.
     fn check_updates(&mut self) {

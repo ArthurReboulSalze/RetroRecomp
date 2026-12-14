@@ -1,0 +1,440 @@
+//! The middle of the header band (Arthur's mock-up of 14 December 2026): four slanted tiles, Recomp., Play, Front-end and
+//! Multi, each a drawing over its word in a thin outline, then the radio sign with its ON / OFF switch. One colour, the
+//! theme's: a tile is its outline and its drawing in the accent, the present page the same tile filled. The drawings are our
+//! own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
+
+use crate::app::Ui;
+use crate::gfx::{Image, Rect};
+use crate::icons::Icon;
+use crate::paint::{Paint, Scale};
+use crate::raster::{Fill, Pic};
+use crate::text::Style;
+use crate::theme::{mix, Rgb};
+use crate::view::{Btn, Target};
+
+/// The tiles, left to right, each with its drawing and its word.
+pub const TILES: [(Btn, Icon, &str); 4] = [
+    (Btn::Queue, Icon::TileRecomp, "tile_recomp"),
+    (Btn::Library, Icon::TilePlay, "tile_play"),
+    (Btn::FrontEnd, Icon::TileFrontEnd, "tile_front_end"),
+    (Btn::Multiplayer, Icon::TileMulti, "tile_multi"),
+];
+
+/// A tile's shape: its straight side, its height, how far its top leans to the right, the gap between two, and the share its
+/// drawing takes of its design size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shape {
+    side: f32,
+    height: f32,
+    slant: f32,
+    gap: f32,
+    picture: f32,
+    words: bool,
+}
+
+const WORDED: Shape = Shape { side: 72.0, height: 65.0, slant: 34.0, gap: 5.0, picture: 1.0, words: true };
+/// Where the window is too narrow for the words: lower tiles, the drawings alone.
+const BARE: Shape = Shape { side: 58.0, height: 48.0, slant: 28.0, gap: 8.0, picture: 0.8, words: false };
+const RADIUS: f32 = 6.0;
+const SIGN: f32 = 28.0;
+const SWITCH: (f32, f32) = (36.0, 16.0);
+/// Between the last tile and the radio sign.
+const APART: f32 = 8.0;
+
+#[derive(Clone, Default, Debug)]
+pub struct Band {
+    /// Each tile's button and box; the box leans: `slant` of its width is the lean of its top.
+    pub tiles: Vec<(Btn, Rect)>,
+    pub slant: i32,
+    pub words: bool,
+    picture: f32,
+    /// The radio sign and, under it, its switch: one button.
+    pub visible: Rect,
+    pub sign: Rect,
+    pub switch: Rect,
+}
+
+fn shape(words: bool) -> Shape {
+    if words { WORDED } else { BARE }
+}
+
+/// The width of the whole group: the tiles, the radio sign and its switch.
+pub fn width(s: Scale, words: bool) -> i32 {
+    let z = shape(words);
+    4 * s.px(z.side) + 3 * s.px(z.gap) + s.px(z.slant) + s.px(APART) + s.px(SWITCH.0)
+}
+
+pub fn layout(s: Scale, header: Rect, left: i32, words: bool) -> Band {
+    let z = shape(words);
+    let (side, height, slant, gap) = (s.px(z.side), s.px(z.height), s.px(z.slant), s.px(z.gap));
+    let top = header.y + (header.h - height) / 2;
+    let mut band = Band { slant, words, picture: z.picture, ..Band::default() };
+    let mut x = left;
+    for (btn, _, _) in TILES {
+        band.tiles.push((btn, Rect::new(x, top, side + slant, height)));
+        x += side + gap;
+    }
+    let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
+    let x = x - gap + slant + s.px(APART);
+    let (sign, between) = (s.px(SIGN), s.px(4.0));
+    let top = header.y + (header.h - sign - between - h) / 2;
+    band.sign = Rect::new(x + (w - sign) / 2, top, sign, sign);
+    band.switch = Rect::new(x, top + sign + between, w, h);
+    band.visible = Rect::new(x, top, w, sign + between + h);
+    band
+}
+
+impl Band {
+    /// The tile or switch at a point: the tiles' boxes overlap, so a tile is hit inside its leaning sides only.
+    pub fn hit(&self, x: i32, y: i32) -> Option<Btn> {
+        let inside = |rect: &Rect| {
+            let lean = self.slant * (rect.bottom() - y) / rect.h.max(1);
+            rect.contains(x, y) && x >= rect.x + lean && x < rect.right() - self.slant + lean
+        };
+        self.tiles.iter().find(|(_, rect)| inside(rect)).map(|(btn, _)| *btn)
+            .or_else(|| self.visible.contains(x, y).then_some(Btn::Visible))
+    }
+
+    /// The middle of a tile's width at `y`, along its lean.
+    fn middle(&self, rect: Rect, y: i32) -> i32 {
+        rect.x + (rect.w - self.slant) / 2 + self.slant * (rect.bottom() - y) / rect.h.max(1)
+    }
+}
+
+/// The button the Tab key goes to from `at`: the tiles then the radio's switch, round; none lit, the first (the last with Shift).
+pub fn next(at: Option<Btn>, back: bool) -> Option<Btn> {
+    let all = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible];
+    let at = at.and_then(|btn| all.iter().position(|found| *found == btn));
+    Some(all[match (at, back) {
+        (None, false) => 0,
+        (None, true) => all.len() - 1,
+        (Some(at), false) => (at + 1) % all.len(),
+        (Some(at), true) => (at + all.len() - 1) % all.len(),
+    }])
+}
+
+/// The page this button leads to is the one shown.
+pub fn present(ui: &Ui, btn: Btn) -> bool {
+    match btn {
+        Btn::Multiplayer => ui.mp.open,
+        Btn::FrontEnd => ui.wall.open,
+        Btn::Library => ui.games.open && !ui.options_open && !ui.wall.open,
+        Btn::Queue => !ui.games.open && !ui.options_open && !ui.wall.open,
+        _ => false,
+    }
+}
+
+/// The colours of a tile: its face, its edge, its ink.
+pub fn colours(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> (Rgb, Rgb, Rgb) {
+    let target = Some(Target::Button(btn));
+    let (hover, held) = (ui.hover == target, ui.hover == target && ui.pressed == target);
+    if !ui.enabled(btn) {
+        (pal.header, pal.subtle_border, pal.disabled)
+    } else if present(ui, btn) {
+        let face = if hover { pal.gold_hover } else { pal.gold };
+        (face, face, pal.gold_text)
+    } else if held {
+        (pal.selected, pal.gold, pal.gold)
+    } else if hover {
+        (pal.button, pal.gold_hover, pal.gold_hover)
+    } else {
+        (mix(pal.header, pal.button, 0.3), pal.gold, pal.gold)
+    }
+}
+
+fn word_style(s: Scale) -> Style {
+    Style::bold(s.pt(7.5))
+}
+
+pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
+    let pal = p.pal;
+    for ((btn, rect), (_, icon, word)) in band.tiles.iter().zip(TILES) {
+        let (face, edge, ink) = colours(ui, *btn, &pal);
+        let focused = ui.band_focus == Some(*btn);
+        let (edge, width) = if focused { (pal.text, 2.0) } else { (edge, 1.25) };
+        let image = tile(rect.w, rect.h, band.slant, RADIUS * p.s.0, width * p.s.0, face, edge);
+        p.c.image(&image, rect.x, rect.y);
+        let size = p.px(icon.design().0 as f32 * band.picture);
+        let tall = p.px(icon.design().1 as f32 * band.picture);
+        if band.words {
+            let style = word_style(p.s);
+            let line = p.text.line_height(style);
+            let y = rect.bottom() - p.px(5.0) - line;
+            let cy = rect.y + p.px(4.0) + (y - rect.y - p.px(4.0)) / 2;
+            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy.max(rect.y + p.px(3.0) + tall / 2)));
+            let cx = band.middle(*rect, y + line / 2);
+            let room = rect.w - band.slant - p.px(4.0);
+            p.text_centred(Rect::new(cx - room / 2, y, room, line), &ui.strings.t(word), style, ink);
+        } else {
+            let cy = rect.centre().1;
+            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy));
+        }
+        if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
+            count(p, (rect.right() - p.px(9.0), rect.y + p.px(9.0)), ui.nearby_count.min(99), face);
+        }
+    }
+    // the radio sign over its switch
+    let target = Some(Target::Button(Btn::Visible));
+    let (on, hover, focused) = (ui.visible, ui.hover == target, ui.band_focus == Some(Btn::Visible));
+    let enabled = ui.enabled(Btn::Visible);
+    let ink = if !enabled { pal.disabled } else if on { if hover { pal.gold_hover } else { pal.gold } } else if hover { pal.text } else { pal.muted };
+    p.icon(Icon::Antenna, ink, band.sign.w, false, band.sign.centre());
+    switch(p, band.switch, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, hover && enabled, focused);
+}
+
+/// A real switch: its word on the side the knob leaves free.
+fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused: bool) {
+    let pal = p.pal;
+    let radius = rect.h / 2;
+    let edge = if focused { pal.text } else if hover { pal.gold } else if on { mix(pal.header, pal.green, 0.75) } else { pal.border };
+    let face = if on { mix(pal.header, pal.green, 0.4) } else { pal.button };
+    let thick = p.px(if focused { 2.0 } else { 1.0 }).max(1);
+    p.c.round_rect(rect, radius, edge);
+    p.c.round_rect(rect.inset(thick, thick), (radius - thick).max(0), face);
+    let knob = rect.h / 2 - p.px(2.0);
+    let cx = if on { rect.right() - radius } else { rect.x + radius };
+    p.c.disc(cx as f32, rect.y as f32 + rect.h as f32 / 2.0, knob as f32, if on { pal.gold } else { pal.muted });
+    let room = rect.w - rect.h - p.px(1.0);
+    let free = Rect::new(if on { rect.x + p.px(3.0) } else { rect.right() - room - p.px(3.0) }, rect.y, room, rect.h);
+    let style = p.bold(6.5);
+    p.text_centred(free, word, style, if on { pal.text } else { pal.muted });
+}
+
+/// How many PCs are near, at the tile's top right corner.
+fn count(p: &mut Paint, centre: (i32, i32), count: usize, around: Rgb) {
+    let pal = p.pal;
+    let style = p.bold(7.0);
+    let text = count.to_string();
+    let line = p.text.line_height(style);
+    let w = (p.text.width(&text, style) + p.px(7.0)).max(line);
+    let badge = Rect::new(centre.0 - w / 2, centre.1 - line / 2, w, line);
+    p.c.round_rect(badge.inset(-p.px(1.0), -p.px(1.0)), line / 2 + p.px(1.0), around);
+    p.c.round_rect(badge, line / 2, pal.text);
+    p.text_centred(badge, &text, style, pal.background);
+}
+
+/// A leaning tile, its corners rounded, `slant` px of its width being its lean.
+fn tile(w: i32, h: i32, slant: i32, radius: f32, edge: f32, face: Rgb, ink: Rgb) -> Image {
+    let mut p = Pic::new(w.max(1) as usize, h.max(1) as usize, ink, 1.0);
+    let (w, h, slant) = (w as f64, h as f64, slant as f64);
+    let points = [(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)];
+    p.polygon(&points, &[radius as f64], Fill::Colour(face));
+    if face != ink {
+        // a width never whole, so that it is not rounded to whole pixels: the leaning sides would look heavier than the flat ones
+        p.outline(&points, edge as f64 + 0.001, &[radius as f64], Fill::Ink);
+    }
+    p.image()
+}
+
+// --- the drawings -----------------------------------------------------------------------------------------------------------
+
+/// The drawing's width and height in design pixels.
+pub fn design(icon: Icon) -> (f64, f64) {
+    match icon {
+        Icon::TileRecomp => (48.0, 39.0),
+        Icon::TilePlay => (46.0, 33.0),
+        Icon::TileFrontEnd => (59.0, 39.0),
+        Icon::TileMulti => (53.0, 38.0),
+        _ => (28.0, 28.0),
+    }
+}
+
+pub fn draw(icon: Icon, p: &mut Pic) {
+    match icon {
+        Icon::TileRecomp => recomp(p),
+        Icon::TilePlay => play(p),
+        Icon::TileFrontEnd => front_end(p),
+        Icon::TileMulti => multi(p),
+        _ => antenna(p),
+    }
+}
+
+fn gear(p: &mut Pic, cx: f64, cy: f64, radius: f64) {
+    for index in 0..8 {
+        let angle = index as f64 * std::f64::consts::FRAC_PI_4;
+        let (along, across) = ((angle.cos(), angle.sin()), (-angle.sin(), angle.cos()));
+        let corner = |reach: f64, side: f64| (cx + along.0 * reach + across.0 * side, cy + along.1 * reach + across.1 * side);
+        let (inner, outer, half) = (radius - 1.3, radius + 1.1, 0.85);
+        p.polygon(&[corner(inner, -half), corner(outer, -half * 0.8), corner(outer, half * 0.8), corner(inner, half)], &[], Fill::Ink);
+    }
+    p.ring(cx, cy, radius, radius * 0.52, None, Fill::Ink);
+}
+
+/// An arc that grows from its tail to its head, and the head: angles in degrees, clockwise as y goes down.
+fn swoosh(p: &mut Pic, centre: (f64, f64), radius: f64, from: f64, to: f64) {
+    let steps = 24;
+    let at = |angle: f64, reach: f64| (centre.0 + reach * angle.to_radians().cos(), centre.1 + reach * angle.to_radians().sin());
+    let (mut outer, mut inner) = (Vec::new(), Vec::new());
+    for step in 0..=steps {
+        let part = step as f64 / steps as f64;
+        let angle = from + (to - from) * part;
+        let half = 0.6 + 0.9 * part;
+        let point = at(angle, radius + half);
+        outer.push(p.point(point.0, point.1));
+        let point = at(angle, radius - half);
+        inner.push(p.point(point.0, point.1));
+    }
+    inner.reverse();
+    outer.extend(inner);
+    p.fill(&[outer], &Fill::Ink);
+    let turn = (to - from).signum();
+    let tip = at(to + turn * 21.0, radius + 0.6);
+    let (a, b) = (at(to - turn * 2.0, radius + 4.2), at(to - turn * 2.0, radius - 4.2));
+    p.polygon(&[a, tip, b], &[], Fill::Ink);
+}
+
+/// A cartridge turned into a chip: the two with an arrow each way, and two gears.
+fn recomp(p: &mut Pic) {
+    // the cartridge: its ridged side, its label, its connector
+    p.rect(0.0, 10.0, 20.0, 27.0, 1.0, Fill::Ink);
+    p.rect(3.0, 27.0, 17.0, 30.0, 0.0, Fill::Ink);
+    for y in [12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0] {
+        p.rect(2.0, y, 5.0, y + 1.0, 0.0, Fill::Erase);
+    }
+    p.rect(6.0, 10.0, 7.0, 27.0, 0.0, Fill::Erase);
+    p.frame(9.0, 12.0, 18.0, 22.0, 1.0, 0.0, Fill::Erase);
+    p.rect(12.0, 24.0, 15.0, 25.0, 0.0, Fill::Erase);
+    for x in [5.0, 8.0, 11.0, 14.0] {
+        p.rect(x, 28.0, x + 1.0, 30.0, 0.0, Fill::Erase);
+    }
+    // the chip: its pins, its frame, its die
+    for at in [0.0, 3.0, 6.0, 9.0] {
+        for (x1, y1, x2, y2) in [(32.0 + at, 11.0, 33.0 + at, 14.0), (32.0 + at, 28.0, 33.0 + at, 31.0)] {
+            p.rect(x1, y1, x2 + 0.5, y2, 0.0, Fill::Ink);
+        }
+        p.rect(27.0, 16.0 + at, 30.0, 17.5 + at, 0.0, Fill::Ink);
+        p.rect(44.0, 16.0 + at, 47.0, 17.5 + at, 0.0, Fill::Ink);
+    }
+    p.frame(30.0, 14.0, 44.0, 28.0, 1.0, 1.5, Fill::Ink);
+    p.rect(33.0, 17.0, 41.0, 25.0, 0.5, Fill::Ink);
+    swoosh(p, (22.0, 17.0), 13.5, 222.0, 305.0);
+    swoosh(p, (25.0, 22.0), 13.5, 42.0, 125.0);
+    gear(p, 42.0, 5.0, 3.6);
+    gear(p, 4.5, 35.0, 2.6);
+}
+
+/// A gamepad 40 wide and 25 high in its own units, its top left corner at (x, y), `k` design pixels a unit.
+fn pad(p: &mut Pic, x: f64, y: f64, k: f64, margin: f64) {
+    let at = |px: f64, py: f64| (x + px * k, y + py * k);
+    let grown = |points: &[(f64, f64)], by: f64| -> Vec<(f64, f64)> {
+        points.iter().map(|&(px, py)| at(20.0 + (px - 20.0) * (1.0 + by / 20.0), 12.0 + (py - 12.0) * (1.0 + by / 12.0))).collect()
+    };
+    let body = [(5.5, 1.0), (13.0, 1.0), (15.5, 3.0), (24.5, 3.0), (27.0, 1.0), (34.5, 1.0), (38.0, 6.0), (40.0, 18.0), (37.5, 25.0), (32.5, 25.0),
+                (27.0, 17.0), (13.0, 17.0), (7.5, 25.0), (2.5, 25.0), (0.0, 18.0), (2.0, 6.0)];
+    let round = [3.0, 2.0, 1.0, 1.0, 2.0, 3.0, 4.0, 4.0, 3.0, 3.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0].map(|r: f64| r * k);
+    if margin > 0.0 {
+        p.polygon(&grown(&body, margin / k), &round, Fill::Erase);
+    }
+    p.polygon(&grown(&body, 0.0), &round, Fill::Ink);
+    // the cross, the four buttons, Select and Start
+    let cut = |p: &mut Pic, x1: f64, y1: f64, x2: f64, y2: f64| {
+        let ((x1, y1), (x2, y2)) = (at(x1, y1), at(x2, y2));
+        p.rect(x1, y1, x2, y2, 0.0, Fill::Erase);
+    };
+    cut(p, 8.0, 5.5, 11.0, 14.5);
+    cut(p, 5.0, 8.5, 14.0, 11.5);
+    for (cx, cy) in [(30.5, 6.4), (30.5, 13.6), (26.9, 10.0), (34.1, 10.0)] {
+        let (cx, cy) = at(cx, cy);
+        p.disc(cx, cy, 1.75 * k, Fill::Erase);
+    }
+    cut(p, 16.4, 11.0, 19.2, 12.8);
+    cut(p, 21.0, 11.0, 23.8, 12.8);
+}
+
+/// Its cable: up from the middle of the pad, a bend to the right, up again.
+fn cable(p: &mut Pic, x: f64, y: f64, k: f64, width: f64) {
+    let points: Vec<(f64, f64)> = [(0.0, 3.0), (0.2, 0.0), (1.2, -2.0), (3.5, -3.2), (6.0, -4.2), (7.4, -6.0), (7.8, -8.6)].iter()
+        .map(|&(px, py)| (x + px * k + 0.0013, y + py * k + 0.0013)).collect();
+    p.path(&points, width + 0.001, 1, true);
+}
+
+/// A pad and the play triangle over its right hand.
+fn play(p: &mut Pic) {
+    cable(p, 19.0, 7.0, 0.95, 1.7);
+    pad(p, 0.0, 7.0, 0.95, 0.0);
+    p.polygon(&[(26.5, 3.5), (48.5, 17.0), (26.5, 30.5)], &[1.0], Fill::Erase);
+    p.polygon(&[(28.5, 7.5), (46.0, 17.0), (28.5, 26.5)], &[1.2], Fill::Ink);
+}
+
+/// Two pads and the wireless sign.
+fn multi(p: &mut Pic) {
+    cable(p, 40.5, 11.5, 0.62, 1.4);
+    pad(p, 28.0, 10.5, 0.62, 0.0);
+    cable(p, 11.5, 22.5, 0.66, 1.4);
+    pad(p, 0.0, 21.0, 0.66, 1.4);
+    p.disc(23.0, 14.2, 1.7, Fill::Ink);
+    for radius in [5.6, 9.4, 13.2] {
+        p.arc(23.0, 14.2, radius, 1.75, 228.0, 312.0);
+    }
+}
+
+/// The wall of games: small boxes leaning with the tile, the three dots of a page over them. Each glyph 7 x 8 cells.
+const GLYPHS: [[&str; 8]; 11] = [
+    ["..#.#..", ".#####.", "..###..", "..###..", "..###..", ".#####.", "#######", "......."], // a tower
+    [".......", "..#.#..", ".#####.", "#.##.##", "#######", "##...##", "#.....#", "......."], // a pad
+    ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#.", "......."], // a star
+    ["#######", ".......", "#######", ".......", ".##.##.", "#######", "#.....#", "......."], // a visor
+    ["#.....#", ".#...#.", ".#####.", "##.#.##", "#######", "#.###.#", "#.....#", ".##.##."], // an invader
+    [".####..", "##..##.", "....##.", "...##..", "..##...", ".......", "..##...", "......."], // ? (cut out of a full box)
+    ["", "", "", "", "", "", "", ""], // a road: its two bands are drawn whole (on a scale between two, steps of cells would close up)
+    ["..###..", ".#####.", "##.#.##", "#######", "##...##", ".#####.", "..###..", "......."], // a face
+    ["..##...", "..##...", "#######", "#######", "..##.##", "..##.##", "....##.", "......."], // blocks
+    [".......", ".####..", "######.", "######.", ".#####.", "..###..", ".......", "......."], // a planet
+    ["#######", "##...##", "#.....#", "#..#..#", "##.#.##", "#######", "...#...", "......."], // a helm
+];
+
+fn front_end(p: &mut Pic) {
+    for x in [15.0, 19.0, 23.0] {
+        p.rect(x, 0.0, x + 2.0, 2.0, 0.0, Fill::Ink);
+    }
+    // (row, its first column, its glyphs; the two « ? » and the blocks are full boxes)
+    let rows: [(f64, f64, &[usize]); 3] = [(4.0, 12.0, &[0, 1, 2, 3]), (16.0, 0.0, &[4, 5, 5, 6, 7]), (28.0, 0.0, &[8, 9, 10, 6])];
+    for (y, start, glyphs) in rows {
+        for (index, &glyph) in glyphs.iter().enumerate() {
+            let x = start + index as f64 * 12.0;
+            let full = matches!(glyph, 5 | 8);
+            if full {
+                p.rect(x, y, x + 11.0, y + 11.0, 0.0, Fill::Ink);
+            } else {
+                p.frame(x, y, x + 11.0, y + 11.0, 1.0, 0.0, Fill::Ink);
+            }
+            if glyph == 6 {
+                p.polygon(&[(x + 2.0, y + 6.0), (x + 6.0, y + 2.0), (x + 9.0, y + 2.0), (x + 2.0, y + 9.0)], &[], Fill::Ink);
+                p.polygon(&[(x + 9.0, y + 4.5), (x + 9.0, y + 7.0), (x + 7.0, y + 9.0), (x + 4.5, y + 9.0)], &[], Fill::Ink);
+            }
+            for (row, line) in GLYPHS[glyph].iter().enumerate() {
+                let mut column = 0;
+                let cells = line.as_bytes();
+                while column < cells.len() {
+                    let run = cells[column..].iter().take_while(|&&cell| cell == b'#').count();
+                    if run > 0 {
+                        let (x1, y1) = (x + 2.0 + column as f64, y + 2.0 + row as f64);
+                        p.rect(x1, y1, x1 + run as f64, y1 + 1.0, 0.0, if full { Fill::Erase } else { Fill::Ink });
+                    }
+                    column += run.max(1);
+                }
+            }
+        }
+    }
+}
+
+/// A mast and its waves on both sides.
+fn antenna(p: &mut Pic) {
+    p.disc(14.0, 11.0, 2.6, Fill::Ink);
+    p.rect(13.0, 12.0, 15.0, 25.0, 0.0, Fill::Ink);
+    for radius in [7.0, 11.5] {
+        p.arc(14.0, 11.0, radius, 2.0, -48.0, 48.0);
+        p.arc(14.0, 11.0, radius, 2.0, 132.0, 228.0);
+    }
+}
+
+/// The word of a tile fits beside its leaning sides in every language (view's test asks it).
+#[cfg(test)]
+pub fn word_room(s: Scale) -> i32 {
+    s.px(WORDED.side) - s.px(10.0)        // the word leaves air on both its sides
+}
+
+#[cfg(test)]
+pub fn word_width(text: &mut crate::text::Text, s: Scale, word: &str) -> i32 {
+    text.width(word, word_style(s))
+}
