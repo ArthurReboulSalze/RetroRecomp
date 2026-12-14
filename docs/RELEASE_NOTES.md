@@ -57,6 +57,7 @@ read where they were, and the download is still one file.
   it back by itself.
 - **Beta versions, if you want them:** « Test versions (beta) » in Options, off by default, offers you the betas we publish between two releases. It never takes you back to
   an older version ([INSTALLING.md](INSTALLING.md#beta-versions)).
+- **The program repairs itself:** if an antivirus removes one of its files, the next start puts it back.
 - **On Linux,** the window needs `libxkbcommon-x11`, which most desktops have. If it is missing, a message says how to install it ([LINUX.md](LINUX.md)).
 - **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it, and can delete a game after a question (the saves stay).
 - **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where

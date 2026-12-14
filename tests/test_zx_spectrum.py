@@ -531,12 +531,13 @@ class RomTests(unittest.TestCase):
         options = get_profile('zxs').option_key_names
         self.assertEqual(set(zxs_roms.MODEL_OPTION.values()), options)
 
-    def test_the_identity_is_the_pinned_image_without_a_valid_own_rom(self):
+    def test_the_identity_is_the_pinned_image_without_an_own_rom_and_refused_with_a_wrong_one(self):
         self.assertEqual(zxs_roms.rom_identity(None, '48k'), zxs_roms.FILES['48.rom'][1])
         self.assertEqual(zxs_roms.rom_identity(None, '128k'), zxs_roms.PAIR_128_SHA256)
         stranger = self.folder / 'not-a-rom.bin'
         stranger.write_bytes(bytes(0x4000))
-        self.assertEqual(zxs_roms.rom_identity(stranger, '16k'), zxs_roms.FILES['48.rom'][1])
+        # A file the conversion refuses never passes for the pinned image: an export made without it would hide the refusal.
+        self.assertEqual(zxs_roms.rom_identity(stranger, '16k'), 'refused')
         with self.assertRaisesRegex(ValueError, '48K ROM'):
             zxs_roms.own_rom(stranger, '48k')
         with self.assertRaisesRegex(ValueError, '128K ROM'):

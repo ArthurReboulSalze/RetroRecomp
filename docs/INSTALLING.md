@@ -192,8 +192,13 @@ happens, turn off **Options > Conversion > Compress games** (or add `--no-compre
 to `batch` or `convert`) and convert the game again with **Force regeneration**:
 it is then published uncompressed, the same program, 3 to 4 times larger.
 
+`Retro-Recomp.exe` is one file. The first start of a version unpacks it once (about 80 MB) into `%LOCALAPPDATA%\Retro-Recomp\runtime`, and
+later starts run it from there. If an antivirus or a cleaner takes a file away from that folder, the next start puts it back; if it cannot (a full disk,
+a file still blocked), the program starts with what is there, or says why it does not. Deleting the folder is safe.
+
 Uninstall through Windows Settings or the Start menu entry. Games, `datas`
 (settings, library, discoveries, covers) are always kept. The uninstaller then
+removes the unpacked copy too, unless a converter runs from it, and
 asks, with the size, whether to also remove the **build tools and compiler
 caches** that Retro-Recomp installed beside itself (`datas\tools`, `.deps` and
 `.build` in the installation folder, often several hundred megabytes). The
@@ -272,7 +277,8 @@ To uninstall while keeping all games, settings and learning data:
 ```
 
 Use your chosen prefix instead if you installed elsewhere. The uninstaller
-removes its managed program files and matching application-menu entry, and
+removes its managed program files, the unpacked copy in `~/.cache/Retro-Recomp`
+(unless another installation runs from it) and the matching application-menu entry, and
 keeps your games, settings and discoveries. In a terminal it also asks
 `Also remove the build tools and compiler caches (size)? [y/N]` (default No):
 Yes removes `datas/tools`, `.deps` and `.build` under the installation folder
