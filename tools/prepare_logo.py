@@ -4,9 +4,9 @@
     python -B tools/prepare_logo.py --source FILE.png    # first make the master from a new transparent drawing
     python -B tools/prepare_logo.py --menu               # print the in-game menu's bitmap (native/retro_menu.c)
 
-At 16, 20 and 24 pixels a scaled drawing turns to mud: those three are drawn pixel by pixel here, as is the mark of
-the games' menu. The banners and the README's headers carry the lettering alone, never the logo (Arthur, 13 December
-2026: the logo goes in the front-end only).
+At 16, 20, 24 and 32 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as is the mark of
+the games' menu. The README's headers carry the logo at the left of the lettering (Arthur, 14 December 2026); the other
+banners carry the lettering alone.
 """
 from pathlib import Path
 import sys
@@ -24,79 +24,116 @@ MASTER = 'MEDIAS/RetroRecomp_logo.png'
 CARTRIDGE = 'assets/Retro-Recomp-cartridge.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)
-COLOURS = {'.': CLEAR, 'k': (0, 0, 0, 255), 'w': (255, 255, 255, 255), 'g': (232, 176, 21, 255)}
+COLOURS = {'.': CLEAR, 'k': (0, 0, 0, 255), 'w': (255, 255, 255, 255), 'g': (221, 164, 37, 255)}
 
 # The lettering's width in cells: each letter and the column after it, the last column left out.
 WORDMARK_CELLS = sum(len(GLYPHS[letter][0]) + 1 for letter in 'Retro-Recomp') - 1
 TAGLINE = 'YOUR ROMS. EVERY PLATFORM. MADE SIMPLE.'
+HEADER_CELL, HEADER_GAP = 14, 56      # the headers' lettering, and the air between it and the logo
+OUTLINE = 10                          # the width of the drawing's own white outline, in the master's pixels
 
-# '.' nothing, 'k' black, 'w' white, 'g' gold. The frame, R and its mirror image, the stripe with its arrow, the pins.
+# '.' nothing, 'k' black, 'w' white, 'g' gold. The white outline, R and its mirror image, the line with its triangle,
+# the pins from 24 pixels up; the little squares of the mirrored R are left out, mud at these sizes.
 SMALL = {
     16: """
 ................
-..gggggggggggg..
-.gkkkkkkkkkkkkg.
-gkwwwwkkkkggggkg
-gkwwkwwkkggkggkg
-gkwwkwwkkggkggkg
-gkwwwwkkkkggggkg
-gkwwwkkkkkkgggkg
-gkwwkwkkkkgkggkg
-gkwwkwwkkggkggkg
-gkkkkkkkkkkkkkkg
-gkwwwwggggwwwwkg
-.gkkkkkggkkkkkg.
-..gggggggggggg..
-...g.g.gg.g.g...
+.wwwwwwwwwwwwww.
+wkkkkkkkkkkkkkkw
+wkwwwwkkkkggggkw
+wkwwkwwkkggkggkw
+wkwwkwwkkggkggkw
+wkwwwwkkkkggggkw
+wkwwwkkkkkkgggkw
+wkwwkwkkkkgkggkw
+wkwwkwwkkggkggkw
+wkkkkkkkkkkkkkkw
+wkwwwwggggwwwwkw
+wkkkkkkggkkkkkkw
+wkkkkkkkkkkkkkkw
+.wwwwwwwwwwwwww.
 ................
 """,
     20: """
 ....................
-..gggggggggggggggg..
-.gkkkkkkkkkkkkkkkkg.
-gkwwwwwwkkkkggggggkg
-gkwwwwwwwkkgggggggkg
-gkwwkkkwwkkggkkkggkg
-gkwwwwwwwkkgggggggkg
-gkwwwwwwkkkkggggggkg
-gkwwkwwkkkkkkggkggkg
-gkwwkkwwkkkkggkkggkg
-gkwwkkkwwkkggkkkggkg
-gkwwkkkwwkkggkkkggkg
-gkkkkkkkkkkkkkkkkkkg
-gkkwwwwwggggwwwwwkkg
-gkkkkkkkkggkkkkkkkkg
-.gkkkkkkkkkkkkkkkkg.
-..gggggggggggggggg..
-....gg.gg.gg.gg.....
-....gg.gg.gg.gg.....
+....................
+.wwwwwwwwwwwwwwwwww.
+wkkkkkkkkkkkkkkkkkkw
+wkwwwwwkkkkkkgggggkw
+wkwwwwwwkkkkggggggkw
+wkwwkkkwwkkggkkkggkw
+wkwwkkkwwkkggkkkggkw
+wkwwwwwwkkkkggggggkw
+wkwwwwwkkkkkkgggggkw
+wkwwkwwkkkkkkggkggkw
+wkwwkkwwkkkkggkkggkw
+wkwwkkkwwkkggkkkggkw
+wkkkkkkkkkkkkkkkkkkw
+wkwwwwwggggggwwwwwkw
+wkkkkkkkkggkkkkkkkkw
+wkkkkkkkkkkkkkkkkkkw
+.wwwwwwwwwwwwwwwwww.
+....................
 ....................
 """,
     24: """
 ........................
+..wwwwwwwwwwwwwwwwwwww..
+.wkkkkkkkkkkkkkkkkkkkkw.
+wkkwwwwwwkkkkkkggggggkkw
+wkkwwwwwwwkkkkgggggggkkw
+wkkwwkkkwwwkkgggkkkggkkw
+wkkwwkkkkwwkkggkkkkggkkw
+wkkwwkkkwwwkkgggkkkggkkw
+wkkwwwwwwwkkkkgggggggkkw
+wkkwwwwwwkkkkkkggggggkkw
+wkkwwkwwkkkkkkkkggkggkkw
+wkkwwkkwwkkkkkkggkkggkkw
+wkkwwkkkwwkkkkggkkkggkkw
+wkkwwkkkkwwkkggkkkkggkkw
+wkkkkkkkkkkkkkkkkkkkkkkw
+wkkwwwwwggggggggwwwwwkkw
+wkkkkkkkkggggggkkkkkkkkw
+wkkkkkkkkkggggkkkkkkkkkw
+wkkkkkkkkkkkkkkkkkkkkkkw
+.wkkkkkkkkkkkkkkkkkkkkw.
+..wwwgkgkgkgkgkgkgkwww..
+....wgkgkgkgkgkgkgkw....
+....wgkgkgkgkgkgkgkw....
 ........................
-..gggggggggggggggggggg..
-.gkkkkkkkkkkkkkkkkkkkkg.
-gkwwwwwwwkkkkkkgggggggkg
-gkwwwwwwwwkkkkggggggggkg
-gkwwwkkkwwwkkgggkkkgggkg
-gkwwwkkkwwwkkgggkkkgggkg
-gkwwwwwwwwkkkkggggggggkg
-gkwwwwwwwkkkkkkgggggggkg
-gkwwwkwwwkkkkkkgggkgggkg
-gkwwwkkwwwkkkkgggkkgggkg
-gkwwwkkwwwkkkkgggkkgggkg
-gkwwwkkkwwwkkgggkkkgggkg
-gkwwwkkkwwwkkgggkkkgggkg
-gkkkkkkkkkkkkkkkkkkkkkkg
-gkkwwwwwwggggggwwwwwwkkg
-gkkkkkkkkkkggkkkkkkkkkkg
-.gkkkkkkkkkkkkkkkkkkkkg.
-..gggggggggggggggggggg..
-....gg.gg.gg..gg.gg.gg..
-....gg.gg.gg..gg.gg.gg..
-........................
-........................
+""",
+    32: """
+................................
+..wwwwwwwwwwwwwwwwwwwwwwwwwwww..
+.wkkkkkkkkkkkkkkkkkkkkkkkkkkkkw.
+wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
+wkkkwwwwwwwwkkkkkkkkggggggggkkkw
+wkkkwwwwwwwwwwkkkkggggggggggkkkw
+wkkkwwwwwwwwwwwkkgggggggggggkkkw
+wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
+wkkkwwwkkkkkwwwkkgggkkkkkgggkkkw
+wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
+wkkkwwwwwwwwwwwkkgggggggggggkkkw
+wkkkwwwwwwwwwwkkkkggggggggggkkkw
+wkkkwwwwwwwwkkkkkkkkggggggggkkkw
+wkkkwwwkwwwkkkkkkkkkkgggkgggkkkw
+wkkkwwwkkwwwkkkkkkkkgggkkgggkkkw
+wkkkwwwkkkwwwkkkkkkgggkkkgggkkkw
+wkkkwwwkkkkwwwkkkkgggkkkkgggkkkw
+wkkkwwwkkkkwwwwkkggggkkkkgggkkkw
+wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
+wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
+wkkkwwwwwwwggggggggggwwwwwwwkkkw
+wkkkwwwwwwwwggggggggwwwwwwwwkkkw
+wkkkkkkkkkkkkggggggkkkkkkkkkkkkw
+wkkkkkkkkkkkkkggggkkkkkkkkkkkkkw
+wkkkkkkkkkkkkkkggkkkkkkkkkkkkkkw
+wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw
+.wkkkkkkkkkkkkkkkkkkkkkkkkkkkkw.
+..wwwwwgkgkgkgkgkgkgkgkgkwwwww..
+......wgkgkgkgkgkgkgkgkgkw......
+......wgkgkgkgkgkgkgkgkgkw......
+......wgkgkgkgkgkgkgkgkgkw......
+................................
 """,
 }
 
@@ -154,10 +191,27 @@ def on_square(logo: Image.Image, side: int) -> Image.Image:
     return square
 
 
+def outlined(logo: Image.Image, size: int) -> Image.Image:
+    """The drawing with its white outline grown outward to about one pixel of `size`; the letters are not touched."""
+    drawing = trimmed(logo)
+    steps = max(0, round(drawing.width / size) - OUTLINE) // 4
+    if not steps:
+        return drawing
+    wide = Image.new('RGBA', (drawing.width + 8 * steps, drawing.height + 8 * steps), CLEAR)
+    wide.alpha_composite(drawing, (4 * steps, 4 * steps))
+    alpha = wide.getchannel('A')
+    for _ in range(steps):
+        alpha = alpha.filter(ImageFilter.MaxFilter(9))
+    white = Image.new('RGBA', wide.size, (255, 255, 255, 0))
+    white.putalpha(alpha)
+    white.alpha_composite(wide)
+    return white
+
+
 def icon(logo: Image.Image, size: int) -> Image.Image:
     if size in SMALL:
         return pixel_art(size)
-    image = on_square(logo, size)
+    image = on_square(outlined(logo, size), size)
     if size <= 48:
         image = image.filter(ImageFilter.UnsharpMask(radius=0.6, percent=70, threshold=2))
     return image
@@ -168,19 +222,20 @@ def wordmark(draw: ImageDraw.ImageDraw, x: int, y: int, cell: int) -> None:
         draw.rectangle((left, top, right - 1, bottom - 1), fill=colour)
 
 
-def centred(picture: Image.Image) -> Image.Image:
-    """A header's lines of lettering, each centred, the block in the middle of the picture; their pixels unchanged."""
-    alpha = picture.getchannel('A')
-    filled = [alpha.crop((0, y, picture.width, y + 1)).getbbox() is not None for y in range(picture.height)] + [False]
-    lines = [y for y in range(len(filled)) if filled[y] != (filled[y - 1] if y else False)]
-    tops, bottoms = lines[0::2], lines[1::2]
-    moved = Image.new('RGBA', picture.size, CLEAR)
-    shift = (picture.height - (bottoms[-1] - tops[0])) // 2 - tops[0]
-    for top, bottom in zip(tops, bottoms):
-        line = picture.crop((0, top, picture.width, bottom))
-        line = line.crop(line.getchannel('A').getbbox())
-        moved.paste(line, ((picture.width - line.width) // 2, top + shift))
-    return moved
+def header(picture: Image.Image, logo: Image.Image) -> Image.Image:
+    """A README header: the logo at the left of the lettering, the two together in the middle, the lettering's pixels
+    unchanged. The lettering is the rightmost WORDMARK_CELLS cells of what is drawn, with or without a logo before it."""
+    right = picture.getchannel('A').getbbox()[2]
+    words = picture.crop((right - WORDMARK_CELLS * HEADER_CELL, 0, right, picture.height))
+    words = words.crop(words.getchannel('A').getbbox())
+    mark = trimmed(logo)
+    mark = mark.resize((round(mark.width * words.height / mark.height), words.height), Image.Resampling.LANCZOS)
+    left = (picture.width - mark.width - HEADER_GAP - words.width) // 2
+    top = (picture.height - words.height) // 2
+    image = Image.new('RGBA', picture.size, CLEAR)
+    image.alpha_composite(mark, (left, top))
+    image.paste(words, (left + mark.width + HEADER_GAP, top))
+    return image
 
 
 def site_banner(consoles: Image.Image) -> Image.Image:
@@ -221,11 +276,13 @@ def app_banner() -> Image.Image:
 
 
 def banners() -> None:
+    with Image.open(ROOT / MASTER) as source:
+        logo = source.convert('RGBA')
     for name in ('dark', 'light'):
         path = ROOT / f'MEDIAS/RetroRecomp_header_{name}.png'
         with Image.open(path) as source:
-            header = source.convert('RGBA')
-        centred(header).save(path, optimize=True)
+            picture = source.convert('RGBA')
+        header(picture, logo).save(path, optimize=True)
     with Image.open(ROOT / 'MEDIAS/RetroRecomp_consoles.png') as source:
         consoles = source.convert('RGBA')
     site_banner(consoles).save(ROOT / 'MEDIAS/RetroRecomp_ban.png', optimize=True)
