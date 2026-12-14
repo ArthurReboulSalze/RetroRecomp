@@ -53,6 +53,9 @@ read where they were, and the download is still one file.
   its own.
 - **The log** can be selected, copied and hidden, and every conversion keeps its own.
 - **Covers:** readable titles, a search by the title you type, and your machine's icon for a game with no cover.
+- **Beta versions, if you want them:** a switch in Options, off by default, offers you the betas we publish between two releases. It never takes you back to an older
+  version ([INSTALLING.md](INSTALLING.md#beta-versions)).
+- **On Linux,** the window needs `libxkbcommon-x11`, which most desktops have. If it is missing, a message says how to install it ([LINUX.md](LINUX.md)).
 - **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it.
 - **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where
   it stopped.

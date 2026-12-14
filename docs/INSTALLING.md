@@ -254,7 +254,8 @@ bash Retro-Recomp-<version>-linux-x86_64-install.run --prefix "$HOME/Application
 `--yes` skips the confirmation for unattended installation. Re-running the
 installer in its existing installation folder keeps your data. A folder without
 the installation marker is refused to avoid taking over an unrelated directory.
-The installer needs Bash, the usual GNU utilities and **glibc 2.41 or newer**;
+The installer needs Bash, the usual GNU utilities and **glibc 2.41 or newer**. On X11 the window
+needs `libxkbcommon-x11`, which most desktops have ([if it does not open](LINUX.md));
 the native application is checked on **Debian 13 x86-64**. Other distribution
 baselines and ARM64 remain unqualified. Python is included in the converter.
 
@@ -309,6 +310,17 @@ replaces the application and the base copy of the same release
 installer again for a converter update. The install location and shortcuts remain
 unchanged. An installed current version offers no update to itself. If you close the window while an update runs, it
 asks first; the update then stops at its next step, and what is installed stays as it is.
+
+### Beta versions
+
+From 1.15.0 on, we can publish a **beta** between two releases, for the players who want to try what comes next. You get none unless you ask for it: a switch in
+**Options**, off by default, adds the betas to what **Check for updates** and the look at startup offer you.
+
+- The number says what it is: `1.15.1-beta.2` is the second beta of 1.15.1. It has been tested less than a release, and your reports are what it is for.
+- With the switch on, you are offered each newer beta, then the release it prepares.
+- You can turn the switch off at any time. The converter never goes back to an older version: you keep the beta you have until a newer release is out, and it is then offered to you as usual.
+- As with any new version, some games may have to be converted again.
+- The versions before 1.15.0 do not know the betas and are never offered one.
 
 Settings, favorites, cards, downloaded covers and compilation observations stay
 in `datas` in the installation folder; generated games default to `Games` there.

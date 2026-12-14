@@ -4,7 +4,11 @@ This first native package targets **Linux x86-64, built on Debian 13
 (glibc 2.41)**. Older distributions and ARM64 are not qualified yet. It uses the
 same console implementations and verified compilation knowledge as Windows.
 
-**Tested on** (29 November 2026, the 1.11.0 tree): Debian 13 (Python 3.13, Tk 8.6) and Fedora 45 (Python 3.15, Tk 9.0), both in
+**The window of 1.15.0** is a new program, written in Rust ([BUILDING.md](BUILDING.md#the-window)). What was seen of it on Linux so far (14 December 2026): the packaged
+converter opened its window on Debian 13 in WSL2, on a virtual X11 screen, and that same package converted a Game Boy game. Not tried yet: a real desktop, Wayland, Fedora or
+any other distribution. If it fails on yours, [tell us](../README.md#community).
+
+**Tested before, with the former window** (29 November 2026, the 1.11.0 tree): Debian 13 (Python 3.13, Tk 8.6) and Fedora 45 (Python 3.15, Tk 9.0), both in
 WSL2 on one Windows 11 PC (kernel 6.18.58.1-microsoft-standard-WSL2). On each: the full test suite under a virtual X server (Xvfb,
 96 dpi), so the window tests ran too, with one test failure on Debian and two on Fedora, all in the tests themselves and fixed since
 (the full suite was not run again after the fix); the window's smoke test, both checks passed; two real conversions, all exit 0
@@ -13,7 +17,7 @@ without a window. The owner also opened the converter's window by hand in WSL on
 a Linux graphics driver (WSL draws through the Windows graphics card, so the CRT and LCD looks on a Linux graphics card are not
 measured yet), sound, gamepads, physical latency, the installers, and Python 3.14 on Linux. Details:
 [QUALIFICATION.md](QUALIFICATION.md#linux-in-wsl-29-november-2026).
-This record is about the window of then, written with Tk. The one of 1.15.0 is another program, in Rust ([BUILDING.md](BUILDING.md#the-window)).
+The conversions and the games of this record do not depend on the window; what it says of the window is about the one written with Tk.
 
 On Debian and Ubuntu, double-click the `.deb` package of the release (see
 [installation](INSTALLING.md)). Elsewhere, use the per-user `.run` installer to
@@ -69,14 +73,22 @@ on Rocky or Alma, replace `libglvnd-devel` by `mesa-libGLES-devel` (the converte
 does it by itself). The converter checks what it needs, the header files, not a
 package name: a system that already has them is never asked for the package.
 
-**The window does not open and names `libxkbcommon-x11`**: on X11 it reads the
-keyboard's layout through that library, which most desktops already have and a
-minimal system does not. The `.deb` brings it; with the `.run` installer or the
-archive, install it once (`libxkbcommon-x11` on Fedora, `sudo dnf install`):
+**The window does not open, and a message names `libxkbcommon-x11`**: on X11 the window
+reads the keyboard's layout through that library. Most desktops have it, a minimal
+system does not. The `.deb` brings it. With the `.run` installer, the archive or an
+update from an older version, install it once. On Debian and Ubuntu:
 
 ```sh
 sudo apt install --no-install-recommends libxkbcommon-x11-0
 ```
+
+On Fedora and its relatives:
+
+```sh
+sudo dnf install libxkbcommon-x11
+```
+
+The message is written in the terminal, and shown on the desktop when `zenity`, `kdialog` or `notify-send` is there.
 
 **In a container** (Distrobox, Toolbox) there is no `pkexec`: the converter says so
 and prints the command; run it in a terminal inside the container, with `sudo`,

@@ -244,7 +244,9 @@ digests), then on the panel's games (22 November 2026, taken again on 27 Novembe
   loss and a restart for everyone at frame 1,500 (61 corrections, at most 8 frames deep, digests equal on every 60th frame of
   3,000); Gryzor with the host's save at frame 1,800 and load at 2,400 for everyone (equal digests).
 
-Not yet: two PCs (Bomb Jack is in the multiplayer specialist's plan).
+Two PCs on a home network (27 November 2026, the multiplayer specialist's harness, the same commit on both PCs): Bomb Jack passed at two seats on both passes, in rollback:
+3,000 frames, 50 digests equal, the save, the load and the restart on the same frames, « 2 ports » on each side. It took an input delay of 10 frames there; the cause was in how the delay
+was measured, and after its correction (`75e6a89c`) the same match between the two PCs took 2. Not done: a match between two people on two PCs.
 
 ## 7. G14 checklist for the owner's play test (22 November 2026)
 
@@ -324,7 +326,7 @@ What a player of the supported CPC should know, each one measured or read from t
   [QUALIFICATION.md](QUALIFICATION.md), G11), among them the interrupts' phase from reset and 1 µs in the IM 1 acceptance.
 * **Written disks**: a game's writes go to a copy beside it, read back at the next start; a second save over a file and a full
   disk are not exercised.
-* **Multiplayer**: two seats in rollback, proven on one PC and between Windows and WSL; the two-PC test is the multiplayer
-  specialist's.
+* **Multiplayer**: two seats in rollback, proven by automatic runs on one PC, between Windows and WSL, and between two PCs (section 6); not by
+  two people playing.
 * **Firmware**: fetched from a pinned source under Amstrad's 1999 permission for emulators (Locomotive BASIC is not named in it),
   or the player's own; nothing is in the installer.
