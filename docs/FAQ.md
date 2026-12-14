@@ -200,7 +200,7 @@ to](MULTIPLAYER.md#playing-over-the-internet)).
 
 ### How do I play in full screen?
 
-Press F4: it goes through pixel-perfect, fit and stretched full screen, then back to the window ([every
+Press F4 (Ctrl+F4 on the Amiga, Atari ST, Amstrad CPC, MSX and X68000): it goes through pixel-perfect, fit and stretched full screen, then back to the window ([every
 key](CONTROLS.md#keys-of-every-game)). Alt+Enter works too. It's borderless, at your desktop's resolution. If you want your screen at the game's own rate, 50 Hz
 for a PAL game, turn on **Real full screen** in F2, then Options.
 
@@ -220,7 +220,7 @@ F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md)
 
 Yes, since 1.15.0, on the NES, the Super Nintendo, the Mega Drive, the PC Engine, the CPS-1 and the CPS-2. Turn it on in F2, then Options, and hold
 Backspace. It goes back up to a minute, never further than the game's own last save. A game that writes its save memory all the time
-(Super Mario RPG, Yoshi's Island) turns it off, and the row says « Not with this game ». Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
+(Super Mario RPG, Yoshi's Island) turns it off, and the row says « Not with this game ». On every machine, F8 saves a [quick state](GAME_STATES.md) and F9 loads it (with Ctrl on the Amiga, Atari ST, Amstrad CPC, MSX and X68000).
 
 ### Shaders, bezels, texture packs?
 

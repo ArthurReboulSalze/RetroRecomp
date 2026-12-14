@@ -214,8 +214,9 @@ the invitation.
 
 Every seat folds the inputs it was given into a running digest, and compares a digest of its machine's state with the
 host's every second. Before the first frame, the state after setup is compared too: a different save, option or firmware
-is refused with its reason. Each machine's rewinding was proven on real games run as two copies with simulated latency
-and lost packets, and on two PCs on a home network. The results are in [UPGRADES.md](UPGRADES.md).
+is refused with its reason. Each machine's rewinding was checked on real games run as two copies with simulated latency
+and lost packets, and on two PCs on a home network for part of them: the [table](#machines) says which machines had
+automatic runs on one PC only. The results are in [UPGRADES.md](UPGRADES.md).
 
 ## When a game closes by itself
 

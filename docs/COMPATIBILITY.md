@@ -347,9 +347,8 @@ of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach
 Massage) shows its own message and stops. CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
 latency are not established.
 
-The **Sega Saturn** profile (`saturn`) is in development (experimental and developer-only, offered in no installation): it converts
-nothing yet, and a Saturn disc chosen for it is refused with its reason. Native code, CPU fidelity, hardware fidelity, gameplay and
-physical latency are not established.
+The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no installation offers it, and no date is promised
+([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are supported from 13 December 2026
 ([page](SEGA_SYSTEM16.md)). They convert MAME and FBNeo romsets recognised by the CRC of their program ROMs, with a joystick, buttons and, for Laser Ghost,

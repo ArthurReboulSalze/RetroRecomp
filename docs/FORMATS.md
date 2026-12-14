@@ -5,8 +5,8 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 
 ## Playlists and shared names
 
-- **`.m3u` playlists** go to the machine of their first listed file: PlayStation discs (all the discs are read), Sega Saturn discs
-  (developer only; the first disc is converted), MSX2+ and X68000 disk sets. A playlist of a Mega-CD, PC Engine CD or CD-i disc is said
+- **`.m3u` playlists** go to the machine of their first listed file: PlayStation discs (all the discs are read), MSX2+ and X68000
+  disk sets. A playlist of a Mega-CD, PC Engine CD or CD-i disc is said
   not to be read yet. A listed file that is not there is named.
 - **A disc is one row.** In a folder, a CUE sheet stands for the disc: the BIN tracks it names, and the `.img` beside a `.ccd`, are not listed as games. A file you
   drop by itself is still read.
@@ -20,8 +20,8 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 ## Added aliases and readers
 
 `.szx` snapshots and `.tzx` tapes (ZX Spectrum, beside `.z80`, `.sna` and `.tap`), `.swc` (SNES, same 512-byte header as `.smc`; loose files, not inside a ZIP), `.lzh` (Amiga, same as `.lha`), `.di1`/`.di2` (MSX2+), a Nintendo 64 cartridge in a ZIP
-(read in memory: nothing is written when it is recognised; its conversion writes the image into the data folder and removes it at the end; same game as the loose file), raw Mega-CD `.bin`/`.img` and, for developers
-only, raw Sega Saturn `.bin`/`.img`/`.ccd` (recognised by the first sector). PC Engine CD raw `.bin` is not added.
+(read in memory: nothing is written when it is recognised; its conversion writes the image into the data folder and removes it at the end; same game as the loose file), raw Mega-CD `.bin`/`.img`
+(recognised by the first sector). PC Engine CD raw `.bin` is not added.
 
 A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name of the ROM>.msu` and `<name of the ROM>-<number>.pcm`, beside the ROM or its ZIP, not inside
 ([SNES.md](SNES.md#msu-1-the-players-own-pack)).

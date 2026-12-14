@@ -103,6 +103,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
 | Capcom CPS-2 | [here](#capcom-cps-2) | [CPS2.md](CPS2.md#players-switches-and-the-test-menu) |
+| Sega's and Konami's arcade boards | [here](#the-arcade-boards-of-1150), then each board | each board's page |
 | PC Engine | [here](#pc-engine) |  |
 | PC Engine CD | [here](#pc-engine-cd) |  |
 | MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
@@ -253,8 +254,8 @@ Arrows move; **D** is button I, **S** is button II, **Enter** is Run and **Shift
 keypad (9 and 8 for I and II, Enter for Run, 0 for Select). On a controller, B is I, A is II, Start is Run and Back is
 Select. Games that use the six-button pad (the Street Fighter II board) read **F / E / R / T** as III to VI (controller: X, Y
 and the two shoulder buttons). Most games pause on Run, so the first press of a new game may be a pause. F8/F9 quick states,
-F6 autofire and the F2 pages work as on the other machines. The multitap takes five players on a real console; a converted
-game is built for two today and the fifth multitap player is never offered.
+F6 autofire and the F2 pages work as on the other machines. A converted game takes two players, and
+up to four on the games known to read the multitap (Bomberman '93 today). The console's multitap takes five; the fifth player is never offered.
 
 ### PC Engine CD
 

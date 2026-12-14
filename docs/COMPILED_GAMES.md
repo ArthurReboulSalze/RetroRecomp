@@ -48,7 +48,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
-line, in the window as in full screen, and the yellow cross at its left closes it.
+line, in the window as in full screen, and the gold cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
@@ -105,7 +105,7 @@ The toolbar under it has two groups of pictures. A picture's hover hint names it
 
 - **At the left, the buttons of the visible view.** In the conversion queue: Add ROMs, Add games ROM folder and Clear list. In
   Compiled Games: Play game, Scan games, Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
-- **At the right:** Discord, **Knowledge** (a click shows four choices: import the base, export the base, update the base, Game memory), Options,
+- **At the right:** Discord, **Knowledge** (a click shows four choices: sync with the shared base, import shared discoveries, export yours, Game memory), Options,
   updates, Help, the credits and **Report a problem**.
 
 In the conversion queue, a narrow panel stands at the left of the list: Convert all and Convert, with **Pause**, Stop and Retry beside them. Under them
@@ -169,8 +169,8 @@ after the search get one more question for that console: **Yes** picks another
 folder (searched the same way), **No** skips those games, **Cancel** stops the
 reconversion. After that second search, ROMs still missing are skipped and
 listed in the log; the other games are reconverted. Cancelling the first folder
-dialog stops the reconversion, and **New paths** and the close-time recompile
-still skip a missing ROM without asking. Nothing is written beside the ROMs.
+dialog stops the reconversion, and **New paths**
+still skips a missing ROM without asking. Nothing is written beside the ROMs.
 
 New conversion reports also retain `source_rom` and the published directory.
 The collection retains manually relocated sources after successful validation.
@@ -201,7 +201,7 @@ confirmation says how many games change and how many are left as they are
 cover** puts the previous file back (one level). A new cover is never written
 into an executable that changed since its conversion.
 
-Find / refresh game info is **manual**. It is also available by right-clicking
+**Refresh info** runs only when you press it. It is also available by right-clicking
 one or several selected games. Bulk searches reuse existing cards, proceed one
 game at a time and can stop after the current request. Opening the collection,
 selecting a game or scanning executables never searches online for metadata.
