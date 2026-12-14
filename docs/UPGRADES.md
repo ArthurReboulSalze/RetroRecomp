@@ -482,6 +482,11 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
   Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
   And the 32X's (`retrorecomp/s32x_patch.py`): its games no longer start the recorder of fallback hints, which recorded nothing there, so F12 is dim.
 
+## Every machine with the host kit: a Help tile in F2 (next release)
+
+F2 has one tile more, **Help**, just before Quit: it opens the page of F1, and Esc or B come back to the tiles. A player with a gamepad alone reaches the keys and
+the controls from Home. In a match too. The **host** stamps of every machine move.
+
 ## Every machine with the host kit: F2's options in the five languages, without a row that does nothing (next release)
 
 The computers' row « Keyboard (Ctrl+Alt+K) », the PlayStation's Dithering, Aspect ratio and Overscan crop, and the Neo Geo's F11 were English in some languages. A few

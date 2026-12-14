@@ -441,6 +441,11 @@ static const uint64_t icon_saves[18] = {
     0x0ull, 0x15555554000ull, 0x5fffffa4000ull, 0x16ffaffa4000ull, 0x1affaffa4000ull, 0x1affaffa4000ull, 0x1afffffa4000ull,
     0x1aaaaaaa4000ull, 0x1aaaaaaa4000ull, 0x195555564000ull, 0x190000064000ull, 0x191555464000ull, 0x190000064000ull,
     0x190155464000ull, 0x190000064000ull, 0x190000064000ull, 0x155555554000ull, 0x0ull};
+/* The F2 tile that opens the F1 page: a question mark (accent) in a ring. */
+static const uint64_t icon_help[18] = {
+    0x0ull, 0x555000000ull, 0x5aaa500000ull, 0x1aaaaa40000ull, 0x1abfea40000ull, 0x6afafa90000ull, 0x6afafa90000ull,
+    0x6afaaa90000ull, 0x6abeaa90000ull, 0x6aafaa90000ull, 0x6aafaa90000ull, 0x6aaaaa90000ull, 0x6aafaa90000ull,
+    0x1aafaa40000ull, 0x1aaaaa40000ull, 0x5aaa500000ull, 0x555000000ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -504,6 +509,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
     {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18}, {icon_saves, 30, 18},
+    {icon_help, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},

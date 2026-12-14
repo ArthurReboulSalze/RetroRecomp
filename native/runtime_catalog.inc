@@ -312,6 +312,7 @@ static const char *const rr_translations[][5] = {
     {"H / Esc: close","H / Echap: fermer","H / Esc: chiudi","H / Esc: cerrar","H / Esc: schliessen"},
     {"Height","Hauteur","Altezza","Altura","Hoehe"},
     {"Help","Aide","Guida","Ayuda","Hilfe"},
+    {"Help: the keys and the controls","Aide : les touches et les commandes","Guida: tasti e comandi","Ayuda: teclas y controles","Hilfe: Tasten und Steuerung"},
     {"Hidden","Cache","Nascosto","Oculto","Verborgen"},
     {"Hidden from you: the game still sees it","Cache a l'ecran : le jeu le voit toujours","Nascosto a schermo: il gioco lo vede","Oculto en pantalla: el juego lo ve","Unsichtbar: das Spiel sieht ihn weiter"},
     {"Higher: less tilt needed","Plus haut : moins d'inclinaison","Piu alto: meno inclinazione","Mas alto: menos inclinacion","Hoeher: weniger neigen"},

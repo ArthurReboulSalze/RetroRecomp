@@ -510,7 +510,7 @@ X68000 too, without asking again**.
   do (rows, bindings, combinations, the Gamepad row); Left/Right, Tab and the shoulder buttons still turn them. A page opened
   another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. **The main
   page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Options**, the machine's own
-  pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Quit**; F2 opens on Controls;
+  pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Help** (the F1 page, Arthur, 14 December 2026; Esc and B come back to the tiles)**, Quit**; F2 opens on Controls;
   the lines balanced and centred: one line up to three tiles, else as few lines of at most five as hold them, at least two, the
   first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3, 8: 4 + 4); past two lines the tiles scroll (D31).
   The Controls sub-page keeps four tiles a line (two players a line). The capabilities self-test checks the order and the lines on

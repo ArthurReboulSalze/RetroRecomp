@@ -345,7 +345,7 @@ static void hub_order_and_lines(const char *machine) {
     fprintf(stderr, "\n");
     CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
     CHECK(machine_tile < 0 || (machine_tile > 2 && (saves < 0 || machine_tile < saves)));
-    CHECK(restart < 0 || restart == quit - 1);
+    CHECK(rrhk_hub_tile_of("help") == quit - 1 && (restart < 0 || restart == quit - 2));
     CHECK(tiles <= 3 ? n == 1 : n >= 2);
     for (int i = 1; i < n; ++i) CHECK(lines[i] <= lines[0] && lines[0] - lines[i] <= 1);
 }
@@ -1541,7 +1541,7 @@ static void controls_tile_script(void) {
         CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
         const int saves = rrhk_hub_tile_of("saves"), restart = rrhk_hub_tile_of("restart"), quit = rrhk_hub_tile_of("quit");
         CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 2 && saves < restart);
-        CHECK(restart == quit - 1);
+        CHECK(restart == quit - 2 && rrhk_hub_tile_of("help") == quit - 1);
         int lines[4];
         const int n = rrhk_hub_lines(lines, 4);
         fprintf(stderr, "[check] F2 tiles: %d in %d line(s): %d%s%d\n", quit + 1, n, lines[0], n > 1 ? " + " : "", n > 1 ? lines[1] : 0);
@@ -2309,11 +2309,27 @@ static int resets_mark;
 static void restart_tile_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: resets_mark = resets; hub_from_end(2); break;
+    case 0: resets_mark = resets; hub_from_end(3); break;
     case 1: CHECK(ui->menu == RRHK_MENU_HUB && resets == resets_mark); key(SDL_SCANCODE_RETURN); break;
     case 2: break;
     case 3: CHECK(ui->menu == 0 && resets == resets_mark + 1); break;
-    case 4: CHECK(resets == resets_mark + 1); stop = true; break;      /* once, not at every frame */
+    case 4:     /* once, not at every frame; then the Help tile (14 December 2026), just before Quit: the F1 page, as F1 opens it */
+        CHECK(resets == resets_mark + 1);
+        hub_from_end(2); key(SDL_SCANCODE_RETURN);
+        break;
+    case 5: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_help_section() == 0); key(SDL_SCANCODE_RIGHT); frames_mark = frames; break;
+    case 6: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_help_section() == 1 && frames == frames_mark); key(SDL_SCANCODE_ESCAPE); break;
+    case 7:     /* back on the tiles, Help still chosen; the pad's B comes back as Esc does, and the page opens at its top */
+        CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("help"));
+        key(SDL_SCANCODE_RETURN);
+        break;
+    case 8: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_help_section() == 0); button(SDL_CONTROLLER_BUTTON_B, true); break;
+    case 9: break;
+    case 10: button(SDL_CONTROLLER_BUTTON_B, false); CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_RETURN); break;
+    case 11: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_F2); break;       /* F2 closes it all, as from any page of the tiles */
+    case 12: CHECK(ui->menu == 0); key(SDL_SCANCODE_F1); break;
+    case 13: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;
+    case 14: CHECK(ui->menu == 0); stop = true; break;                   /* opened by F1 in play, it goes back to the game */
     default: break;
     }
 }
