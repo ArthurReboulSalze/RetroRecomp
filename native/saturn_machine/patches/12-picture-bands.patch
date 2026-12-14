@@ -1,0 +1,112 @@
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 4addd39..0e5baac 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -705,6 +705,34 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+ }
+ #endif
+ 
++/* One picture being composed. Its rows only read the machine, so they can be made in any order and on any thread. */
++typedef struct {
++    const SaturnVdp2 *video;
++    const uint8_t *sprites, *wide_sprites;
++    const SaturnWideHudLayout *hud;
++    uint8_t *rgb;
++    Vdp2Scene scene;
++    int native_width;
++    unsigned margin, side_layers, width, height, bands;
++} RowJob;
++
++static void compose_rows(const RowJob *job, unsigned first, unsigned end);
++
++static void compose_band(void *user, unsigned band)
++{
++    const RowJob *job = user;
++    compose_rows(job, job->height * band / job->bands, job->height * (band + 1) / job->bands);
++}
++
++static SaturnBandRunner band_runner;
++static unsigned band_count = 1;
++
++void saturn_vdp2_set_band_runner(SaturnBandRunner runner, unsigned bands)
++{
++    band_runner = bands > 1 ? runner : NULL;
++    band_count = band_runner ? bands : 1;
++}
++
+ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, const uint8_t *wide_sprites,
+                              unsigned margin, unsigned side_layers, uint8_t *rgb,
+                              size_t capacity, unsigned *width, unsigned *height)
+@@ -721,23 +749,39 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+         return true;
+     }
+ 
+-    Vdp2Scene scene = {0};
+-    if (!prepare_scene(video, &scene))
++    RowJob job = {.video = video, .sprites = sprites, .wide_sprites = wide_sprites, .hud = active_hud(video, margin),
++                  .rgb = rgb, .native_width = native_width, .margin = margin, .side_layers = side_layers,
++                  .width = *width, .height = *height, .bands = band_count};
++    if (!prepare_scene(video, &job.scene))
+         return false;
+-    const SaturnWideHudLayout *hud = active_hud(video, margin);
+-    const unsigned color_calculation = scene.color_calculation;
+-    const unsigned line_mix = scene.line_mix;
+     if (video->profile && video->profile->latest_field) {
+         unsigned side_count = 0;
+-        for (unsigned n = 0; n < scene.count; ++n)
+-            side_count += (side_layers >> scene.active[n]) & 1;
+-        const unsigned sprite_layer = scene.sprites_enabled ? 1 : 0;
+-        const uint64_t layer_pixels = (uint64_t)*height * ((unsigned)native_width * (scene.count + sprite_layer + 1) +
++        for (unsigned n = 0; n < job.scene.count; ++n)
++            side_count += (side_layers >> job.scene.active[n]) & 1;
++        const unsigned sprite_layer = job.scene.sprites_enabled ? 1 : 0;
++        const uint64_t layer_pixels = (uint64_t)*height * ((unsigned)native_width * (job.scene.count + sprite_layer + 1) +
+                                        2 * margin * (side_count + sprite_layer + 1));
+         SaturnPerfFrame *row = &video->profile->history[video->profile->latest_field % SATURN_PERF_HISTORY];
+         row->composed_layer_pixels += layer_pixels;
+     }
+-    for (unsigned y = 0; y < *height; ++y) {
++    if (band_runner)
++        band_runner(compose_band, &job, band_count);
++    else
++        compose_rows(&job, 0, *height);
++    return true;
++}
++
++static void compose_rows(const RowJob *job, unsigned first, unsigned end)
++{
++    const SaturnVdp2 *video = job->video;
++    const uint8_t *sprites = job->sprites, *wide_sprites = job->wide_sprites;
++    const SaturnWideHudLayout *hud = job->hud;
++    const Vdp2Scene scene = job->scene;
++    const int native_width = job->native_width;
++    const unsigned margin = job->margin, side_layers = job->side_layers;
++    const unsigned color_calculation = scene.color_calculation, line_mix = scene.line_mix;
++    uint8_t *rgb = job->rgb + (size_t)first * job->width * 3;
++    for (unsigned y = first; y < end; ++y) {
+         /* Only keep the regions intersecting this scanline. */
+         const SaturnWideHudRegion *regions[SATURN_WIDE_HUD_REGIONS];
+         unsigned region_count = 0;
+@@ -819,7 +863,6 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+             rgb[2] = (uint8_t)(color >> 16);
+         }
+     }
+-    return true;
+ }
+ 
+ bool saturn_vdp2_render(const SaturnVdp2 *video, const uint8_t *sprites, uint8_t *rgb,
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index bac7853..003bc62 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -206,6 +206,10 @@ const uint8_t *saturn_machine_vdp2_cram(const SaturnMachine *machine, size_t *by
+ bool saturn_machine_peek_vdp2_register(const SaturnMachine *machine, unsigned offset, uint16_t *value);
+ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, size_t capacity,
+                                   unsigned *width, unsigned *height);
++/* The rows of a software picture only read the machine: a host may give a runner that calls `band` once for each index below `count`, on
++   any threads, and returns when all are done. No runner (the default): the rows are made in order on the calling thread. Same picture. */
++typedef void (*SaturnBandRunner)(void (*band)(void *user, unsigned index), void *user, unsigned count);
++void saturn_vdp2_set_band_runner(SaturnBandRunner runner, unsigned bands);
+ enum { SATURN_WIDE_MAX_MARGIN = 160 };
+ /* Allocate presentation pixels outside the VDP1 hardware clipping rectangle. Guest reads and
+  * timings keep using the hardware framebuffer. Call once for a widescreen session. */

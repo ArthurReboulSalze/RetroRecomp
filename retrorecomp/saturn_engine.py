@@ -7,7 +7,7 @@ this repository. A conversion uses a staged copy:
   reach a game;
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
   requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally,
-  11 records the sound and DSP programs a run goes through);
+  11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -36,7 +36,10 @@ PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-state.patch', ''), ('04-converter.patch', ''),
           ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
           ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
-          ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''))
+          ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''),
+          ('12-picture-bands.patch', ''))
+# The patches that change only how a finished picture is made or shown: what a preparation run captures does not depend on them.
+PRESENTATION = ('12-picture-bands.patch',)
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -49,10 +52,11 @@ ADAPTATIONS = (
          "    p.add_argument('--shader-compiler',type=Path)\n"
          "    p.add_argument('--rr-engine-id',default='')\n"
          "    p.add_argument('--rr-core-id',default='')\n"
+         "    p.add_argument('--rr-capture-id',default='')\n"
          "    p.add_argument('--rr-configure',action='append',default=[])\n"
          "    p.add_argument('--rr-pad',action='append',default=[])\n"),
         ("              'engine':subprocess.check_output(['git','-C',str(ENGINE),'rev-parse','HEAD'],text=True).strip()}\n",
-         "              'engine':args.rr_engine_id}\n"),
+         "              'engine':args.rr_capture_id}\n"),
         ("             'core':subprocess.check_output(['git','-C',str(ENGINE/'external/sh2-recomp-core'),\n"
          "                                            'rev-parse','HEAD'],text=True).strip()}\n",
          "             'core':args.rr_core_id}\n"),
@@ -196,6 +200,12 @@ def identity(patches: Path = PATCHES, *, commit: str = ENGINE_COMMIT, series=SER
         digest.update((patches / name).read_bytes())
     digest.update(repr(adaptations).encode())
     return digest.hexdigest()
+
+
+def capture_identity() -> str:
+    """What a preparation run depends on: the engine without the `PRESENTATION` patches. A capture costs a game's whole preparation, and
+    the title build keeps it as long as this stays the same."""
+    return identity(series=tuple(row for row in SERIES if row[0] not in PRESENTATION))
 
 
 def adapt(text: str, replacements, name: str) -> str:

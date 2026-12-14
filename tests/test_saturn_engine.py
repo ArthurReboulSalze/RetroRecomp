@@ -51,6 +51,13 @@ class StageTests(unittest.TestCase):
         self.options = dict(commit=self.commit, series=(('engine.diff', ''),),
                             adaptations=(('tools/build.py', (('LIMIT = 3\n', 'LIMIT = 0\n'),)),))
 
+    def test_a_drawing_patch_keeps_the_captures_and_any_other_does_not(self):
+        self.assertTrue(set(saturn_engine.PRESENTATION) < {name for name, _ in saturn_engine.SERIES})
+        self.assertNotEqual(saturn_engine.capture_identity(), saturn_engine.identity())
+        kept = tuple(row for row in saturn_engine.SERIES if row[0] not in saturn_engine.PRESENTATION)
+        self.assertEqual(saturn_engine.capture_identity(), saturn_engine.identity(series=kept))
+        self.assertNotEqual(saturn_engine.capture_identity(), saturn_engine.identity(series=kept[:-1]))
+
     def test_the_pinned_tree_is_staged_patched_and_adapted(self):
         target = saturn_engine.stage(self.root / 'cache', self.repo, self.patches, **self.options)
         self.assertEqual((target / 'engine' / 'a.c').read_text(encoding='ascii'), 'int a = 2;\n')

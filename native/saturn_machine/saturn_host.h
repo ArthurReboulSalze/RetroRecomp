@@ -27,3 +27,5 @@ void rr_saturn_restart(void);
 bool rr_saturn_state_path(wchar_t *path, size_t capacity);
 bool rr_saturn_state_file(const wchar_t *path, bool load);
 int rr_saturn_sdl_main(const char *title);
+/* The picture on several threads (saturn_bands.c). */
+void rr_saturn_bands_start(void);

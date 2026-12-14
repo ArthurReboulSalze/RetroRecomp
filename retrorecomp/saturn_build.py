@@ -28,9 +28,9 @@ SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
-HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'retro_menu.c', 'runtime_feedback.c')
-HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_host.h', 'platform_io.h',
-              'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'retro_menu.c', 'runtime_feedback.c')
+HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c',
+              'saturn_machine/saturn_host.h', 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 
@@ -178,7 +178,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     command = [sys.executable, '-I', '-B', engine / 'tools' / 'build_title.py', '--title-root', title, '--disc', cue, '--bios', bios,
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
                '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
-               '--rr-engine-id', saturn_engine.identity(), '--rr-core-id', saturn_engine.identity()]
+               '--rr-engine-id', saturn_engine.identity(), '--rr-capture-id', saturn_engine.capture_identity(), '--rr-core-id', saturn_engine.identity()]
     from .platforms import sdl_install, sdl_library
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
