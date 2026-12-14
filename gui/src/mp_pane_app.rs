@@ -5,6 +5,7 @@ use crate::app::{App, Pending};
 use crate::json::{obj, Json};
 use crate::mp::{Hit, Page};
 use crate::view::Target;
+use winit::keyboard::{Key, NamedKey};
 
 impl crate::app::Ui {
     /// The Play view is on screen: neither the queue, Options nor the front-end.
@@ -14,6 +15,27 @@ impl crate::app::Ui {
 
     pub fn multi_shown(&self) -> bool {
         self.multi.open && self.play_shown()
+    }
+
+    /// `key` goes to the pane, not to the list: a field of its has the focus, or the player's last click was there and the key
+    /// would start or delete the selected game, or move in a page. The arrows and the letters stay the list's.
+    pub fn pane_takes(&mut self, key: &Key) -> bool {
+        if !self.multi_shown() || !self.mp.open {
+            return false;
+        }
+        if self.mp.editing.is_some() {
+            return true;
+        }
+        let Key::Named(named) = key else { return false };
+        if matches!(named, NamedKey::ArrowDown | NamedKey::ArrowUp) {
+            self.multi_held = false;        // the player is back in the list
+        }
+        self.multi_held && match named {
+            NamedKey::Enter => self.band_focus.is_none(),
+            NamedKey::Delete | NamedKey::PageUp | NamedKey::PageDown => true,
+            NamedKey::Tab => !self.mp.fields.is_empty() && self.band_focus.is_none(),
+            _ => false,
+        }
     }
 
     /// The multiplayer is on screen, in its pane or over the front-end.
@@ -107,11 +129,13 @@ impl App {
         }
         let mp = &self.ui.mp;
         if mp.open && !mp.popup && mp.loaded && mp.role.is_none() && mp.call_dialog.is_none() {
-            let chosen = crate::mp_pane::hostable(&self.ui);
-            if self.ui.mp.host_game != chosen {
+            // folded (its room ended meanwhile), it offers nothing to a PC nearby
+            let chosen = crate::mp_pane::hostable(&self.ui).filter(|_| self.ui.multi.open);
+            if self.ui.mp.host_game != chosen || self.ui.mp.told != chosen {
                 let mp = &mut self.ui.mp;
                 mp.host_console = chosen.as_deref().and_then(|key| mp.game(key)).map(|game| game.system.clone()).unwrap_or_default();
                 mp.host_game = chosen.clone();
+                mp.told = chosen.clone();
                 // what a PC nearby is offered when it asks to join
                 self.request("mp_host_choice", obj([("key", chosen.map_or(Json::Null, Json::from))]), Pending::Ignore);
                 self.redraw();

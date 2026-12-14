@@ -21,8 +21,8 @@ const fn scene(name: &'static str, language: &'static str, size: (i32, i32), sca
 
 const SCENES: [Scene; 13] = [
     scene("Converter", "en", (1280, 800), 1.25), scene("Collection", "en", (1280, 800), 1.25), scene("FrontEnd", "fr", (1280, 800), 1.0),
-    scene("FrontEnd_TV", "ru", (1280, 720), 0.8), scene("FrontEnd_Wheel", "de", (1280, 720), 1.0), scene("Multiplayer", "en", (1120, 944), 1.0),
-    scene("Multiplayer", "ja", (1120, 900), 1.0), scene("Options", "ja", (1280, 900), 1.0), scene("Options", "ru", (1280, 900), 1.0),
+    scene("FrontEnd_TV", "ru", (1280, 720), 0.8), scene("FrontEnd_Wheel", "de", (1280, 720), 1.0), scene("Multiplayer", "en", (1280, 940), 1.0),
+    scene("Multiplayer", "ja", (1280, 800), 1.0), scene("Options", "ja", (1280, 900), 1.0), scene("Options", "ru", (1280, 900), 1.0),
     scene("Help", "it", (1120, 1400), 1.0), scene("Credits", "zh", (1120, 920), 1.0), scene("Leaderboard", "fr", (1120, 940), 1.0),
     scene("RomFolders", "en", (1280, 900), 1.0),
 ];
@@ -79,9 +79,28 @@ fn actions(ui: &mut Ui) {
     ui.wall.menu = Some(WallMenu::grouped(title, groups, 0, false));
 }
 
-/// An Internet room for four players, all ready but the last, or the list of online games.
-fn together(ui: &mut Ui, list: bool) {
+/// The Play view on one console, one of its games chosen with its cover and card.
+fn play(ui: &mut Ui, data: &Json, language: &str, system: &str, title: &str) -> String {
+    ui.converting = false;
+    ui.set_status("ready", Vec::new());
+    ui.games.open = true;
+    let chosen = ui.games.list.iter().find(|game| game.system == system && game.title == title).expect("the chosen game").key.clone();
+    ui.games.console = ui.system_order.iter().position(|id| id == system).map_or(0, |at| at + 1);
+    let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+    ui.games.refilter(strings, systems, order);
+    ui.games.selected = [chosen.clone()].into();
+    ui.games.first = ui.games.shown.iter().position(|&at| ui.games.list[at].key == chosen).map_or(0, |row| row.saturating_sub(3));
+    ui.games.card.cover = file(data.get("covers").get(&chosen));
+    ui.games.card.metadata = data.get("metadata").get(&chosen).get(language).clone();
+    ui.games.card.key = Some(chosen.clone());
+    chosen
+}
+
+/// The pane under the list: an Internet room for four players, all ready but the last, or the list of online games.
+fn together(ui: &mut Ui, data: &Json, language: &str, list: bool) {
+    let chosen = play(ui, data, language, "snes", "NBA Jam");
     super::multiplayer(ui, if list { "mp-online" } else { "mp-lobby" });
+    (ui.multi.open, ui.multi.height) = (true, if list { 320.0 } else { 478.0 });
     ui.nearby_count = 2;
     let mp = &mut ui.mp;
     if list {
@@ -97,10 +116,9 @@ fn together(ui: &mut Ui, list: bool) {
             room("s32x", "Virtua Racing Deluxe", "Hugo", 1, 2, 55, 0)], loaded: true, ..Default::default() };
         return;
     }
-    mp.lobby_console = MEGADRIVE.into();
-    mp.lobby_key = Some("md/jam".into());
-    mp.games = vec![crate::mp::MpGame { key: "md/jam".into(), title: "NBA Jam".into(), system: MEGADRIVE.into(), stale: false }];
-    mp.consoles = vec![MEGADRIVE.into()];
+    (mp.lobby_console, mp.consoles) = ("snes".into(), vec!["snes".into()]);
+    mp.games = vec![crate::mp::MpGame { key: chosen.clone(), title: "NBA Jam".into(), system: "snes".into(), stale: false }];
+    (mp.host_game, mp.lobby_key) = (Some(chosen.clone()), Some(chosen));
     let player = |seat: i64, name: &str, ready: bool| crate::mp::Player {
         seat, guest: seat, name: name.into(), ready, check: if seat == 0 { "none" } else { "same" }.into(), role: "none".into(), asked: "none".into(),
         ..Default::default()
@@ -108,7 +126,7 @@ fn together(ui: &mut Ui, list: bool) {
     if let Some(room) = &mut mp.room {
         room.seats_max = 4;
         room.players = vec![player(0, "Pixelwitch", true), player(1, "Lucas", true), player(2, "Camille", true), player(3, "Noa", false)];
-        room.game = Some(crate::mp::GameInfo { title: "NBA Jam".into(), machine: MEGADRIVE.into(), gun_mode: "none".into(), ..Default::default() });
+        room.game = Some(crate::mp::GameInfo { title: "NBA Jam".into(), machine: "snes".into(), gun_mode: "none".into(), ..Default::default() });
         room.back = None;
     }
     mp.publish.reason = String::new();
@@ -171,17 +189,7 @@ fn pictures() {
                 ui.log_share = 0.55;
             }
             "Collection" => {
-                ui.converting = false;
-                ui.set_status("ready", Vec::new());
-                ui.games.open = true;
-                let chosen = ui.games.list.iter().find(|game| game.title == "Alex Kidd in Miracle World").expect("Alex Kidd").key.clone();
-                ui.games.console = ui.system_order.iter().position(|id| id == "sms").map_or(0, |at| at + 1);
-                let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
-                ui.games.refilter(strings, systems, order);
-                ui.games.selected.insert(chosen.clone());
-                ui.games.card.cover = file(data.get("covers").get(&chosen));
-                ui.games.card.metadata = data.get("metadata").get(&chosen).get(language).clone();
-                ui.games.card.key = Some(chosen);
+                play(&mut ui, &data, language, "sms", "Alex Kidd in Miracle World");
             }
             "FrontEnd" => shelf(&mut ui, &data, "sms", "Addams Family, The", 7),
             "FrontEnd_TV" => {
@@ -192,7 +200,7 @@ fn pictures() {
                 shelf(&mut ui, &data, "snes", "Chrono Trigger", 7);
                 actions(&mut ui);
             }
-            "Multiplayer" => together(&mut ui, language == "ja"),
+            "Multiplayer" => together(&mut ui, &data, language, language == "ja"),
             "Options" => {
                 ui.converting = false;
                 ui.options.load(&options_answer(&root, language), &ui.strings, MEGADRIVE);

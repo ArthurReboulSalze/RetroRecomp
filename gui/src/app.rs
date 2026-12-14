@@ -207,6 +207,8 @@ pub struct Ui {
     pub(crate) drag_multi: bool,
     /// The Play view's multiplayer pane: open or folded, and its height.
     pub multi: crate::mp_pane::Pane,
+    /// The last click was in the pane: Enter, Delete, Tab and the page keys are its own (pane_takes).
+    pub multi_held: bool,
 }
 
 impl Ui {
@@ -227,7 +229,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false, drag_card: false, drag_multi: false, multi: Default::default(),
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false, drag_card: false, drag_multi: false, multi: Default::default(), multi_held: false,
         }
     }
 
@@ -822,10 +824,12 @@ impl App {
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
         ui.log_hidden = split >= 0.999;
         ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
-        ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
-        ui.games.card_closed = answer.get("card_closed").bool();
-        ui.multi.open = answer.get("multi_open").bool();
-        ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
+        if !ui.ready {      // an early start's window may have been pulled and folded since
+            ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
+            ui.games.card_closed = answer.get("card_closed").bool();
+            ui.multi.open = answer.get("multi_open").bool();
+            ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
+        }
         ui.sending_available = answer.get("sending_available").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
@@ -1691,6 +1695,7 @@ impl App {
         if !self.option_field_at(target) {
             self.ui.options.editing = None;
         }
+        self.ui.multi_held = target == Some(Target::Multi);
         if target == Some(Target::Multi) {
             self.ui.games.editing = None;
             self.ui.band_focus = None;
@@ -1912,7 +1917,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.ui.mp.modal() || self.ui.hover == Some(Target::Multi) {
+        if self.ui.mp.modal() {
             self.mp_wheel(lines);
             self.redraw();
             return;
@@ -1937,6 +1942,11 @@ impl App {
             let over_strip = self.layout.wall.as_ref().is_some_and(|wall| wall.strip.contains(x, y));
             let control = self.mods.control_key() || self.mods.super_key();
             self.wall_wheel(lines, over_strip, control);
+            self.redraw();
+            return;
+        }
+        if self.ui.multi_shown() && self.ui.hover == Some(Target::Multi) {
+            self.mp_wheel(lines);
             self.redraw();
             return;
         }
@@ -2029,7 +2039,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.ui.mp.modal() || self.ui.mp.editing.is_some() && self.ui.multi_shown() {
+        if self.ui.mp.modal() {
             self.mp_key(key, typed);
             self.redraw();
             return;
@@ -2056,6 +2066,11 @@ impl App {
             if self.wall_key(key, typed, control, shift) {
                 self.redraw();
             }
+            return;
+        }
+        if self.ui.pane_takes(key) {
+            self.mp_key(key, typed);
+            self.redraw();
             return;
         }
         let control = self.mods.control_key() || self.mods.super_key();
@@ -2505,7 +2520,7 @@ impl App {
     fn close_window(&mut self, event_loop: &ActiveEventLoop) {
         match self.ui.closing(self.close_when_idle) {
             Closing::Room => {
-                self.mp_may_close();
+                self.mp_may_close(crate::mp_app::MAct::CloseApp);
             }
             Closing::Line => self.stop_dialog(Action::CloseNow, Action::CloseWait),
             Closing::Update => {

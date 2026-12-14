@@ -61,7 +61,7 @@ impl App {
         if !self.ui.extras.panels.is_empty() || self.ui.board.is_some() || self.ui.covers.is_some() || self.ui.wall.open {
             return false;
         }
-        if self.ui.mp.modal() || self.ui.hover == Some(crate::view::Target::Multi) {
+        if self.ui.mp.modal() {
             return self.mp_open_list_at(x, y);
         }
         if self.ui.memory.as_ref().is_some_and(|memory| memory.over_field(x, y)) {
@@ -70,6 +70,9 @@ impl App {
         }
         if self.ui.memory.is_some() {
             return false;
+        }
+        if self.ui.multi_shown() && hover == Some(Target::Multi) {
+            return self.mp_open_list_at(x, y);
         }
         if self.ui.options_open {
             let Some(Target::Opt(number, index)) = hover else { return false };

@@ -299,6 +299,8 @@ pub struct Mp {
     // the host's page
     pub host_console: String,
     pub host_game: Option<String>,
+    /// The game the converter was told to offer a PC nearby.
+    pub told: Option<String>,
     pub sharing: String,
     pub name: String,
     pub port: String,
@@ -557,6 +559,12 @@ impl Mp {
 
     pub fn games_of<'a>(&'a self, system: &'a str) -> impl Iterator<Item = &'a MpGame> + 'a {
         self.games.iter().filter(move |game| game.system == system)
+    }
+
+    /// The game the front-end's window offers to host: the one asked for, else the one already chosen, else the first.
+    pub fn game_to_host(&self) -> Option<String> {
+        [&self.first_pick, &self.host_game].into_iter().flatten().find(|key| self.game(key).is_some()).cloned()
+            .or_else(|| self.consoles.first().and_then(|system| self.games_of(system).next()).map(|game| game.key.clone()))
     }
 
     /// Over the front-end (`popup`) or in the pane: what each scrolling area showed was the other's.

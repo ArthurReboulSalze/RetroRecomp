@@ -955,3 +955,36 @@ fn a_room_goes_on_while_the_pane_is_folded() {
     drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0);
     assert!(!ui.mp.hits.iter().any(|(_, hit)| *hit == crate::mp::Hit::LobbySwitch), "a game the multiplayer does not play offers nothing");
 }
+
+#[test]
+fn the_keys_of_the_last_click_in_the_pane_stay_there() {
+    use winit::keyboard::{Key, NamedKey};
+    let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+    let mut ui = window_ui("fr");
+    state(&mut ui, "lobby");
+    drawn(&mut ui, &mut text, &mut Icons::default(), (1120, 940), 1.0);
+    ui.mp.editing = None;
+    let (enter, delete, letter) = (Key::Named(NamedKey::Enter), Key::Named(NamedKey::Delete), Key::Character("a".into()));
+    assert!(!ui.pane_takes(&enter), "the list's while the player is in the list");
+    ui.multi_held = true;
+    // « Send » pressed, then Enter: the selected game does not start
+    assert!(ui.pane_takes(&enter) && ui.pane_takes(&delete) && !ui.pane_takes(&letter) && !ui.pane_takes(&Key::Named(NamedKey::Escape)));
+    assert!(!ui.pane_takes(&Key::Named(NamedKey::ArrowDown)) && !ui.pane_takes(&enter), "an arrow goes back to the list, and Enter with it");
+    ui.mp.editing = Some(crate::form::Editing::new(crate::mp::Field::Chat.key(), ""));
+    assert!(ui.pane_takes(&letter));
+    ui.multi.open = false;
+    assert!(!ui.pane_takes(&letter), "folded, it takes nothing");
+}
+
+#[test]
+fn the_front_ends_window_keeps_the_game_chosen_when_the_games_are_read_again() {
+    let game = |key: &str, system: &str| crate::mp::MpGame { key: key.into(), title: key.into(), system: system.into(), stale: false };
+    let mut mp = crate::mp::Mp { games: vec![game("a", "nes"), game("b", "nes"), game("c", "sms")], consoles: vec!["nes".into(), "sms".into()], ..Default::default() };
+    assert_eq!(mp.game_to_host().as_deref(), Some("a"), "the first, when nothing was chosen");
+    mp.host_game = Some("c".into());
+    assert_eq!(mp.game_to_host().as_deref(), Some("c"));
+    mp.first_pick = Some("b".into());
+    assert_eq!(mp.game_to_host().as_deref(), Some("b"), "« Host this game… » first");
+    (mp.first_pick, mp.host_game) = (None, Some("gone".into()));
+    assert_eq!(mp.game_to_host().as_deref(), Some("a"));
+}

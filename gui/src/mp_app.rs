@@ -44,6 +44,8 @@ pub enum MAct {
     Close,
     /// Closing Retro-Recomp with a room open, said yes to.
     CloseApp,
+    /// The converter's update, which closes it, said yes to with a room open.
+    Update,
     /// Reconvert the host's pick of an earlier version, then pick it again.
     Stale(String),
     CallAnswer(i64, bool),
@@ -88,6 +90,12 @@ impl App {
         let popup = self.ui.mp.popup;
         if self.ui.mp.open {
             if self.ui.mp.role.is_none() {
+                if popup && self.ui.mp.host_game.is_none() {
+                    // the front-end's window has lists of its own: one game is always chosen there
+                    if let Some(key) = self.ui.mp.game_to_host() {
+                        self.mp_choose_game(&key);
+                    }
+                }
                 if let Some(key) = pick {
                     self.mp_choose_game(&key);
                     self.mp_show(if popup { Page::Host } else { Page::Entry });
@@ -146,10 +154,10 @@ impl App {
     }
 
     /// The converter closes with a room open: asked first, the question names the converter. True: asked.
-    pub(crate) fn mp_may_close(&mut self) -> bool {
+    pub(crate) fn mp_may_close(&mut self, yes: MAct) -> bool {
         let Some(role) = self.ui.mp.role.clone() else { return false };
         let key = if role == "host" { "mp_ask_close_app_host" } else { "mp_ask_close_app" };
-        self.mp_question(self.ui.tr(key), MAct::CloseApp);
+        self.mp_question(self.ui.tr(key), yes);
         true
     }
 
@@ -204,11 +212,13 @@ impl App {
         consoles.dedup();
         mp.consoles = consoles;
         mp.loaded = true;
-        let chosen = mp.first_pick.clone().filter(|key| mp.game(key).is_some())
-            .or_else(|| mp.consoles.first().and_then(|system| mp.games_of(system).next()).map(|game| game.key.clone()));
-        match chosen.filter(|_| self.ui.mp.popup) {
+        match mp.game_to_host().filter(|_| mp.popup) {
             Some(key) => self.mp_choose_game(&key),
-            None => self.ui.mp.host_console.clear(),        // the pane's follows the list's selection (multi_tick)
+            None => {
+                // the pane's follows the list's selection (multi_tick)
+                mp.host_console.clear();
+                mp.host_game = None;
+            }
         }
         self.mp_addresses(event.get("addresses"));
     }
@@ -222,6 +232,8 @@ impl App {
         };
         mp.host_console = game.system.clone();
         mp.host_game = Some(key.to_string());
+        mp.told = Some(key.to_string());
+        mp.first_pick = None;
         if shared_only(&self.ui.systems, &self.ui.mp.host_console) && self.ui.mp.sharing == "per_player" {
             self.ui.mp.sharing = "everyone".into();
         }
@@ -466,6 +478,9 @@ impl App {
         let mp = &mut self.ui.mp;
         if answer.get("refused").bool() {
             mp.drawn_game = None;           // the next snapshot shows the room's game again
+            if !mp.popup {
+                mp.lobby_key = None;        // the pane offers it again
+            }
             if answer.get("stale").bool() {
                 let title = mp.game(key).map_or(String::new(), |game| game.title.clone());
                 let text = self.ui.strings.f("mp_pick_stale_ask", &[("title", title.into())]);
@@ -891,6 +906,10 @@ impl App {
                 self.mp_show(page);
             }
             MAct::Close => self.mp_close(),
+            MAct::Update => {
+                self.mp_close();
+                self.download_update();
+            }
             MAct::CloseApp => {
                 self.mp_close();
                 self.ui.wall.quit = true;   // the window's close goes on at the next idle moment, asked no more
@@ -1320,6 +1339,7 @@ impl App {
                 self.mp_open_room();
             }
             Field::Name if self.ui.mp.page == Page::Join => self.mp_join(),
+            Field::Name if self.ui.mp.page == Page::Entry => self.ui.mp.editing = None,
             _ => {}
         }
     }

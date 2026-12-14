@@ -642,9 +642,9 @@ impl App {
         self.ui.extras.panels.push(Panel::Notes(notes));
     }
 
-    fn download_update(&mut self) {
+    pub(crate) fn download_update(&mut self) {
         let Some(software) = self.ui.extras.software.clone() else { return };
-        if self.ui.extras.updating {
+        if self.ui.extras.updating || self.mp_may_close(crate::mp_app::MAct::Update) {
             return;
         }
         self.ui.extras.updating = true;
