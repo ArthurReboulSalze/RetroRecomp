@@ -20,7 +20,7 @@ from retrorecomp.branding import COLORS, GLYPHS, wordmark_rectangles
 from retrorecomp.paths import ROOT
 
 MASTER = 'MEDIAS/RetroRecomp_logo.png'
-# Arthur's cartridge, his pixel version (14 December 2026; the interface's picture): a game's last icon, since the logo never stands for a game.
+# Arthur's cartridge (the interface's picture): a game's last icon, since the logo never stands for a game.
 CARTRIDGE = 'assets/Retro-Recomp-cartridge.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)

@@ -390,8 +390,6 @@ A game with no cover takes its machine's icon, else Retro-Recomp's cartridge ([B
 stamps move, no game stamp does, so an export is upgraded without rediscovery and nothing asks for a full conversion.
 The preference `machine_icon_always` is in no request. The table of the icons themselves (`machine_icon_pins.py`: the
 set's commit, one file and SHA-256 a machine) is in no stamp: adding or changing a machine's icon moves nothing.
-The cartridge is its pixel version since 14 December 2026 (Arthur's choice): its two icon files are host inputs of every
-machine, so the host stamps move once more; no game stamp does.
 
 ## File formats: playlists, aliases, and clear sentences for the formats nobody reads (next release)
 
