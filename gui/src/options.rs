@@ -77,6 +77,8 @@ pub enum Pick {
 pub enum Act {
     Close,
     BrowseOutput,
+    /// The « ROM folders » sheet (roms.rs), also under the machine list.
+    RomFolders,
     Browse { key: String, folder: bool },
     CheckFirmware(String),
     Default(String),
@@ -622,6 +624,8 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.check("custom_output", t("custom_output"), free, tip(&ui.strings, "tip_custom_output"), None, 0.0);
     f.line(vec![Piece::Field("output".into(), false, custom && free, tip(&ui.strings, "tip_output")),
                 Piece::Button(Act::BrowseOutput, t("browse"), custom && free, tip(&ui.strings, "tip_output"))]);
+    // the ROM folders beside the games folder: the entry under the machine list alone was not found (Arthur, 14 Dec 2026)
+    f.line(vec![Piece::Button(Act::RomFolders, t("roms_title"), free, tip(&ui.strings, "tip_rom_folders"))]);
     f.space(4.0);
     for (key, label, hint) in [("use_shared_base", "use_shared_base", "tip_use_shared_base"),
                                ("startup_update_check", "startup_update_check", "tip_startup_update_check"),

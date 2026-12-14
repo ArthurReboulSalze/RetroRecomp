@@ -72,7 +72,9 @@ pub struct WallLayout {
     pub details: Rect,
     pub grid: Grid,
     pub scale: f32,
+    /// Each tool's place; the cross answers round the one it is drawn in (`cross`).
     pub tools: Vec<(Tool, Rect)>,
+    pub cross: Rect,
     pub tabs: Vec<(usize, Rect, usize)>,
     pub tab_zone: (i32, i32),
     pub keyboard: Option<(Rect, i32, i32, i32)>,
@@ -101,6 +103,10 @@ impl Sizes {
     }
     fn cx(&self, value: f32) -> i32 {
         ((value * self.bars * self.s.0).round() as i32).max(1)
+    }
+    /// A length of the bars in exact pixels: a drawn line's.
+    fn c(&self, value: f32) -> f32 {
+        value * self.bars * self.s.0
     }
     fn ui(&self, points: f32) -> Style {
         Style::ui(self.s.pt(points) * self.wall)
@@ -190,6 +196,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
     l
 }
 
+/// The front-end's cross: a hair larger than the « LB » badge.
+fn cross_size(z: &Sizes) -> (i32, i32) {
+    let height = z.cx(22.0) - z.cx(22.0) % 2;
+    (height + z.cx(6.0) - z.cx(6.0) % 2, height)
+}
+
 fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let wall = &ui.wall;
     let strip = l.strip;
@@ -199,9 +211,11 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut x1 = strip.right();
     let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
     push(l, Tool::Screen, x1 - icon_w, x1);
-    // the cross at the left, larger than the others and filled: it closes the front-end (Arthur, 14 Dec 2026)
-    let (cross_w, cross_h) = (z.cx(42.0), z.cx(32.0));
-    l.tools.push((Tool::Close, Rect::new(strip.x, strip.y + strip.h / 2 - z.cx(1.0) - cross_h / 2, cross_w, cross_h)));
+    // the yellow cross at the left closes the front-end: drawn about as large as the « LB » beside it, on its line (Arthur,
+    // 14 Dec 2026), but answering all round, up to the window's corner
+    let (cross_w, cross_h) = cross_size(z);
+    l.cross = Rect::new(strip.x, strip.y + strip.h / 2 - z.cx(1.0) - cross_h / 2, cross_w, cross_h);
+    l.tools.push((Tool::Close, Rect::new(0, 0, l.cross.right() + z.cx(5.0), strip.bottom())));
     x1 -= icon_w + gap;
     let side = z.cx(26.0);
     let number = l.grid.columns.to_string();
@@ -224,7 +238,7 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     let glyph = z.cx(30.0);
-    let (zone_left, zone_right) = (strip.x + cross_w + gap + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
+    let (zone_left, zone_right) = (l.cross.right() + z.cx(10.0) + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
     l.tab_zone = (zone_left, zone_right);
     let size = entry_width(ui, text, z, wall.shelf, true);
     let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
@@ -305,6 +319,9 @@ fn menu_layout(text: &mut Text, z: &Sizes, menu: &crate::wall::WallMenu, wall: R
 
 pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
     let wall = &ui.wall;
+    if l.tools.iter().any(|(tool, rect)| *tool == Tool::Close && rect.contains(x, y)) {
+        return Some(WHit::Tool(Tool::Close));
+    }
     if l.strip.contains(x, y) {
         if let Some((tool, _)) = l.tools.iter().find(|(_, rect)| rect.contains(x, y)) {
             return Some(WHit::Tool(*tool));
@@ -425,10 +442,11 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             }
         }
     }
-    if let Some(rect) = rect_of(Tool::Close) {
-        p.c.round_rect(rect, radius, if hovered(ui, Tool::Close) { pal.gold_hover } else { pal.gold });
+    if rect_of(Tool::Close).is_some() {
+        let rect = l.cross;
+        p.c.round_rect(rect, rect.h / 2, if hovered(ui, Tool::Close) { pal.gold_hover } else { pal.gold });
         let colour = pal.gold_text;
-        let (cx, cy, arm, width) = ((rect.x + rect.w / 2) as f32, middle as f32, z.cx(6.0) as f32, z.cx(3.0) as f32);
+        let (cx, cy, arm, width) = (rect.x as f32 + rect.w as f32 / 2.0, middle as f32, z.c(4.0), z.c(2.0));
         p.c.line((cx - arm, cy - arm), (cx + arm, cy + arm), width, colour);
         p.c.line((cx - arm, cy + arm), (cx + arm, cy - arm), width, colour);
     }
@@ -1047,6 +1065,24 @@ mod menu_tests {
         let ui = Ui::new();
         let z = Sizes::new(&ui, Scale(1.0));
         menu_layout(&mut text, &z, &menu(count, index, plain), Rect::new(0, 0, 900, height))
+    }
+
+    #[test]
+    fn the_cross_is_about_the_size_of_the_lb_badge_and_answers_up_to_the_corner() {
+        // Arthur, 14 Dec 2026: « beaucoup trop grosse »
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let mut ui = Ui::new();
+        ui.wall.open = true;
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let (s, z) = (Scale(scale), Sizes::new(&ui, Scale(scale)));
+            let l = layout(&ui, &mut text, s, Rect::new(0, 0, s.px(1120.0), s.px(900.0)));
+            let badge = z.cx(20.0) - z.cx(20.0) % 2;
+            assert!(l.cross.h >= badge && l.cross.h <= badge + z.cx(3.0), "{:?} for a badge {badge} high", l.cross);
+            assert_eq!(l.cross.centre().1, l.strip.y + l.strip.h / 2 - z.cx(1.0), "on the badge's line");
+            for (x, y) in [(0, 0), l.cross.centre(), (l.cross.x, l.strip.bottom() - 1), (l.cross.right() + 2, l.cross.y - 4)] {
+                assert!(matches!(hit(&ui, &l, x, y), Some(WHit::Tool(Tool::Close))), "({x}, {y}) at {scale}");
+            }
+        }
     }
 
     #[test]

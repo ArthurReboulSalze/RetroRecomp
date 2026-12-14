@@ -146,6 +146,18 @@ impl Paint<'_, '_> {
         y - rect.y
     }
 
+    /// The first of `words` whole in the field of a list, else the last one (dropdown_field cuts it).
+    pub fn fullest(&mut self, words: &[String], style: Style, field: Rect) -> String {
+        let room = Self::field_room(self.s, field).w;
+        let whole = words.iter().find(|word| self.text.width(word, style) <= room);
+        whole.or(words.last()).cloned().unwrap_or_default()
+    }
+
+    /// Where a list's field writes its value: before its arrow.
+    fn field_room(s: Scale, rect: Rect) -> Rect {
+        Rect::new(rect.x + s.px(6.0), rect.y, rect.w - s.px(18.0) - s.px(8.0), rect.h)
+    }
+
     /// A field that opens a list: its text and the small arrow at its right end.
     pub fn dropdown_field(&mut self, rect: Rect, text: &str, style: Style, state: State, background: Rgb) {
         let pal = self.pal;
@@ -155,8 +167,7 @@ impl Paint<'_, '_> {
         self.c.round_rect(inner, self.px(3.0) - 1, background);
         let arrow = self.px(18.0);
         let ink = if state.disabled { pal.disabled } else { pal.text };
-        let text_rect = Rect::new(rect.x + self.px(6.0), rect.y, rect.w - arrow - self.px(8.0), rect.h);
-        self.text_left(text_rect, text, style, ink);
+        self.text_left(Self::field_room(self.s, rect), text, style, ink);
         let (cx, cy) = (rect.right() - arrow / 2 - 1, rect.y + rect.h / 2);
         let size = self.px(4.0) as f32;
         let colour = if state.disabled { pal.disabled } else { pal.gold };
