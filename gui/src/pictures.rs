@@ -83,8 +83,10 @@ fn together(ui: &mut Ui, list: bool) {
     ui.nearby_count = 2;
     let mp = &mut ui.mp;
     if list {
+        // the 32X plays in the standard mode (its profile has no rollback)
         let room = |system: &str, game: &str, host: &str, taken: i64, seats: i64, ping: i64, watching: i64| crate::mp::OnlineRoom {
-            room: format!("{game}-{host}"), system: system.into(), game: game.into(), seats, taken, mode: "rollback".into(), host: host.into(),
+            room: format!("{game}-{host}"), system: system.into(), game: game.into(), seats, taken,
+            mode: if system == "s32x" { "delay" } else { "rollback" }.into(), host: host.into(),
             state: "lobby".into(), public: true, ping: Some(ping), watching, spectators: 4, age: 60.0, play: true, watch: true, mine: true,
         };
         mp.online = crate::mp::OnlineList { rooms: vec![

@@ -818,7 +818,7 @@
     "scan_note_cdi": "Empfohlen: Standard: die Disc ohne Eingabe gestartet, dann eine Zeigerroute, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_pcecd": "Empfohlen: Standard: der Start plus eine kurze Spielroute, jede mit einem frischen interpretierten Lauf verglichen; auf einer Disc bleibt sie oft bei den ersten Bildschirmen. Erweitert fügt eine lange Route hinzu, die an den Menüs vorbeizukommen versucht und viel länger dauert. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "recompile_new_paths": "Neue Pfade ({count})",
-    "tip_recompile_new_paths": "Konvertiert nur die Spiele neu, in denen deine Partien seit der letzten Konvertierung neue Pfade gefunden haben (beim Beenden gespeicherte Hinweise), wie beim Schließen von Retro-Recomp. Spiele, deren ROM nicht gefunden wird, warten auf ein nächstes Mal.",
+    "tip_recompile_new_paths": "Konvertiert nur die Spiele neu, in denen deine Partien seit der letzten Konvertierung neue Pfade gefunden haben (beim Beenden gespeicherte Hinweise). Spiele, deren ROM nicht gefunden wird, warten auf ein nächstes Mal.",
     "knowledge_sync": "Mit der gemeinsamen Basis synchronisieren…",
     "knowledge_sync_signin": "Melde dich an (Menü Wissen), um auch deine Entdeckungen zu senden.",
     "signin_title": "Gemeinsame Retro-Recomp-Basis",
