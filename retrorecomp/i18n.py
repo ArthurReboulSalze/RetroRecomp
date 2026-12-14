@@ -236,7 +236,7 @@ STRINGS = {
     'mp_ready_on': ('Ready!', 'Prêt !'),
     'mp_ready_note': ('Click when you are ready to play.', 'Clique quand tu es prêt à jouer.'),
     'mp_ready_cancel_note': ('Click again if you are no longer ready.', "Clique encore si tu n'es plus prêt."),
-    'mp_ready_blocked': ("Your game must first match the host's: see the Game column.", "Ton jeu doit d'abord être le même que celui de l'hôte : vois la colonne Jeu."),
+    'mp_ready_blocked': ("Your game must first match the host's: see under your name.", "Ton jeu doit d'abord être le même que celui de l'hôte : regarde sous ton nom."),
     'mp_refused_system': ('Use the same system as the host (F11 in the game).', "Mets le même système que l'hôte (F11 dans le jeu)."),
     'mp_refused_setting': ('Your game cannot take the host\'s setting "{setting}".', "Ton jeu ne peut pas prendre le réglage « {setting} » de l'hôte."),
     'mp_where': ('Where to play?', 'Où jouer ?'),
@@ -1688,7 +1688,7 @@ STRINGS = {
     'conversions_wait_day': ('about 1 day', 'environ 1 jour'),
     # Front-end (gui_front_end, front_end_view): the compiled games as a wall of box art.
     'front_end': ('Front-end', 'Front-end'),
-    'tip_front_end': ('Front-end: your compiled games as a wall of box art, one console at a time. Mouse, keyboard or gamepad: LB/RB, Ctrl+Left/Right or the wheel over the console strip change console, L2/R2 set the covers per row, A plays, B goes back. X and Y together open the list of consoles.', 'Front-end : tes jeux compilés en mur de jaquettes, une console à la fois. Souris, clavier ou manette : LB/RB, Ctrl+Gauche/Droite ou la molette sur la bande des consoles changent de console, L2/R2 règlent les jaquettes par ligne, A lance, B revient. X et Y ensemble ouvrent la liste des consoles.'),
+    'tip_front_end': ('Front-end: your compiled games as a wall of box art, one console at a time. Mouse, keyboard or gamepad: LB/RB, Ctrl+Left/Right or the wheel over the console strip change console, L2/R2 set the covers per row, A plays, B goes back. X and Y together, or a right click on the strip, open the list of consoles.', 'Front-end : tes jeux compilés en mur de jaquettes, une console à la fois. Souris, clavier ou manette : LB/RB, Ctrl+Gauche/Droite ou la molette sur la bande des consoles changent de console, L2/R2 règlent les jaquettes par ligne, A lance, B revient. X et Y ensemble, ou un clic droit sur la bande, ouvrent la liste des consoles.'),
     'front_end_empty': ('No compiled game yet. Convert a game, or scan your folders in Compiled Games.', 'Aucun jeu compilé pour l’instant. Convertis un jeu, ou analyse tes dossiers dans Jeux recompilés.'),
     'front_end_add_cover': ('Add a cover', 'Ajouter une jaquette'),
     'front_end_back': ('Back', 'Retour'),

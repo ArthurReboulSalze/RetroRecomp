@@ -7,8 +7,9 @@
 use crate::gfx::{Image, Rect};
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
-use crate::looks::{shift_of, Hold, badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, effect_spot, portrait, title_in, Effect, Face, Looks,
+use crate::looks::{shift_of, Hold, badges_width, compact_number, draw_badges, draw_pin, draw_rank_mark, effect_picture, effect_spot, portrait, title_in, Effect, Face, Looks,
                    PIN_SIZE};
+use crate::name_looks::{draw_name, LiveName};
 use crate::paint::{thumb, Look, Paint, State};
 use crate::raster::{Fill, Pic};
 use crate::text::Style;
@@ -36,8 +37,6 @@ const COLUMNS: [(&str, &str, f32, bool); 7] = [("rank", "leaderboard_rank", 50.0
                                                ("platinum", "class_platinum", 86.0, false), ("diamond", "class_diamond", 86.0, false),
                                                ("points", "leaderboard_points", 84.0, true)];
 const GEMS: [&str; 3] = ["gold", "platinum", "diamond"];
-/// The pause between two frames while only a name sparkles (its band moves slowly: one pass in 3.2 s).
-pub const SPARKLE_TICK_MS: u64 = 120;
 
 pub struct Entry {
     pub rank: Option<i64>,
@@ -150,6 +149,8 @@ pub struct Board {
     row_h: i32,
     columns: [(i32, i32); 7],
     spots: Vec<(usize, Rect)>,
+    /// The names on view that move, as last drawn (names_app.rs).
+    pub live: std::cell::RefCell<Vec<LiveName>>,
 }
 
 impl Board {
@@ -160,7 +161,7 @@ impl Board {
             pictures: HashMap::new(), drawn: HashMap::new(), gems: GEMS.iter().map(|gem| read(&format!("board-gem-{gem}.png"))).collect(),
             trophy: read("board-trophy.png"), first: 0, opened: Instant::now(), rules_open: false, hover: None, effect: None,
             frame: Rect::default(), month: Rect::default(), all: Rect::default(), rules: Rect::default(), close: Rect::default(),
-            rows: Rect::default(), bar: Rect::default(), shown: 0, row_h: 1, columns: [(0, 0); 7], spots: Vec::new(),
+            rows: Rect::default(), bar: Rect::default(), shown: 0, row_h: 1, columns: [(0, 0); 7], spots: Vec::new(), live: Default::default(),
         }
     }
 
@@ -227,16 +228,10 @@ impl Board {
         self.opened = Instant::now() - std::time::Duration::from_secs(5);
     }
 
-    /// When to draw again: every 40 ms while the steps rise or a portrait animation plays; every 120 ms while a name that
-    /// shows sparkles (the podium's three and the rows on screen, not the whole list: each frame redraws the whole window,
-    /// and 25 frames a second for names nobody sees cost the converter several percent of the CPU); None when nothing moves.
+    /// When to draw the window again: every 40 ms while the steps rise or a portrait animation plays; None when nothing moves.
+    /// The names that move draw themselves (names_app.rs).
     pub fn tick_ms(&self) -> Option<u64> {
-        if self.opened.elapsed().as_secs_f32() < DELAY[0] + RISE + 0.05 || self.effect.is_some() {
-            return Some(40);
-        }
-        let podium = self.entries.iter().take(3).any(|entry| entry.looks.sparkles());
-        let rows = self.entries.iter().skip(self.first).take(self.shown.max(1)).any(|entry| entry.looks.sparkles());
-        (podium || rows).then_some(SPARKLE_TICK_MS)
+        (self.opened.elapsed().as_secs_f32() < DELAY[0] + RISE + 0.05 || self.effect.is_some()).then_some(40)
     }
 
     fn medal(&self, place: usize, gold: Rgb) -> Rgb {
@@ -269,8 +264,9 @@ impl Board {
         self.pictures.get(key).map(|image| (image, *hold))
     }
 
-    pub fn paint(&mut self, p: &mut Paint, strings: &Strings, language: &str, size: (i32, i32), phase: f32) {
+    pub fn paint(&mut self, p: &mut Paint, strings: &Strings, language: &str, size: (i32, i32), seconds: f32) {
         let pal = p.pal;
+        self.live.get_mut().clear();
         p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
         let width = p.px(800.0).min(size.0 - p.px(24.0));
         let height = p.px(812.0).min(size.1 - p.px(24.0));
@@ -347,11 +343,11 @@ impl Board {
         let podium = Rect::new(inner.x, top_end, inner.w, podium_h);
         let card = Rect::new(inner.x, podium.bottom() + p.px(6.0), inner.w, foot_y - p.px(10.0) - podium.bottom() - p.px(6.0));
         if podium_h > 0 {
-            self.paint_podium(p, podium, strings, language, phase);
+            self.paint_podium(p, podium, strings, language, seconds);
         } else {
             self.spots.clear();
         }
-        self.paint_card(p, card, strings, language, phase);
+        self.paint_card(p, card, strings, language, seconds);
         if self.rules_open || self.hover == Some(Hit::Rules) {
             let text = strings.t("leaderboard_rules");
             let room = p.px(420.0).min(frame.w - p.px(40.0));
@@ -369,7 +365,7 @@ impl Board {
         }
     }
 
-    fn paint_podium(&mut self, p: &mut Paint, area: Rect, strings: &Strings, language: &str, phase: f32) {
+    fn paint_podium(&mut self, p: &mut Paint, area: Rect, strings: &Strings, language: &str, seconds: f32) {
         let pal = p.pal;
         self.spots.clear();
         if self.entries.is_empty() {
@@ -497,11 +493,12 @@ impl Board {
             let name = if entry.name.is_empty() { strings.t("leaderboard_anonymous") } else { entry.name.clone() };
             let name = p.text.elide(&name, inner, name_font);
             let (w, lh) = (p.text.width(&name, name_font), p.text.line_height(name_font));
-            draw_name(p.c, p.text, &name, middle - w / 2, name_y - lh / 2, name_font, pal.text, &looks.over(pal.card), phase);
+            draw_name(p.c, p.text, &name, (middle - w / 2, name_y - lh / 2), name_font, pal.text, looks.over(pal.card).name_style, p.s.0, seconds,
+                      &mut self.live.borrow_mut());
         }
     }
 
-    fn paint_card(&mut self, p: &mut Paint, card: Rect, strings: &Strings, language: &str, phase: f32) {
+    fn paint_card(&mut self, p: &mut Paint, card: Rect, strings: &Strings, language: &str, seconds: f32) {
         let pal = p.pal;
         if card.h < p.px(60.0) {
             return;
@@ -566,7 +563,7 @@ impl Board {
                 break;
             }
             let clip = self.rows;
-            let mut layer = |p: &mut Paint| self.paint_pill(p, top, index, mine.as_deref(), strings, language, phase);
+            let mut layer = |p: &mut Paint| self.paint_pill(p, top, index, mine.as_deref(), strings, language, seconds);
             clip_paint(p, clip, &mut layer);
         }
         if self.entries.len() > shown {
@@ -577,7 +574,7 @@ impl Board {
             if !visible {
                 p.c.fill(Rect::new(inner.x + p.px(8.0), top + p.px(1.0), list_w - p.px(16.0), 1), pal.subtle_border);
                 let index = place.index();
-                self.paint_pill(p, top + p.px(4.0), index, mine.as_deref(), strings, language, phase);
+                self.paint_pill(p, top + p.px(4.0), index, mine.as_deref(), strings, language, seconds);
                 top += row_h + p.px(4.0);
             }
             let middle = top + p.px(12.0);
@@ -604,7 +601,7 @@ impl Board {
     /// One ranking row as a pill: the rank chip (the medal's colour for the first three), the name in its style with the
     /// badge, the pin and the title, then games, the three gems and the points. The player's own row is gold-rimmed.
     #[allow(clippy::too_many_arguments)]
-    fn paint_pill(&self, p: &mut Paint, top: i32, index: usize, mine: Option<&str>, strings: &Strings, language: &str, phase: f32) {
+    fn paint_pill(&self, p: &mut Paint, top: i32, index: usize, mine: Option<&str>, strings: &Strings, language: &str, seconds: f32) {
         let pal = p.pal;
         let entry = &self.entries[index];
         let row_h = self.row_h;
@@ -641,7 +638,8 @@ impl Board {
         let name = if entry.name.is_empty() { strings.t("leaderboard_anonymous") } else { entry.name.clone() };
         let name = p.text.elide(&name, (x_end - x0 - badge_room - tail).max(p.px(40.0)), name_font);
         let lh = p.text.line_height(name_font);
-        let used = draw_name(p.c, p.text, &name, x0, middle - lh / 2, name_font, colour, &looks.over(pal.card), phase);
+        let used = draw_name(p.c, p.text, &name, (x0, middle - lh / 2), name_font, colour, looks.over(pal.card).name_style, p.s.0, seconds,
+                             &mut self.live.borrow_mut());
         let mut x = x0 + used + p.px(6.0);
         if !looks.badges.is_empty() {
             x += draw_badges(p, x, middle, &looks.badges, &looks.top, badge_font) + p.px(4.0);
@@ -862,20 +860,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_names_that_show_sparkle_the_window_and_slowly() {
-        let mut board = Board::new(std::path::Path::new("."));
-        board.settle();
-        assert_eq!(board.tick_ms(), None, "nothing moves");
-        // thirty plain names then a sparkling one far down the list: nobody sees it, nothing is redrawn for it
+    fn only_the_names_on_view_move_and_the_window_is_not_drawn_for_them() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut text = crate::text::Text::load(&assets, false).unwrap();
+        let mut board = Board::new(&assets);
+        let mut live = |board: &mut Board| {
+            let mut pixels = vec![0u32; 1120 * 940];
+            let mut canvas = crate::gfx::Canvas::new(&mut pixels, 1120, 940);
+            let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut Default::default(), pal: crate::theme::Palette::named(""), s: crate::paint::Scale(1.0) };
+            board.settle();
+            board.paint(&mut paint, &Strings::default(), "en", (1120, 940), 0.0);
+            assert_eq!(board.tick_ms(), None, "the board itself is still");
+            board.live.borrow().len()
+        };
+        // thirty plain names then a moving one far down the list: nobody sees it
         board.entries = (0..30).map(|index| entry(&format!("P{index}"), index + 1, 1000 - index)).chain([sparkling("Far")]).collect();
-        board.shown = 8;
-        assert_eq!(board.tick_ms(), None);
-        board.first = 24;
-        assert_eq!(board.tick_ms(), Some(SPARKLE_TICK_MS), "scrolled to it: it shows");
+        assert_eq!(live(&mut board), 0);
+        board.first = 30;
+        assert_eq!(live(&mut board), 1, "scrolled to it");
         board.first = 0;
         board.entries[1] = sparkling("Second");
-        assert_eq!(board.tick_ms(), Some(SPARKLE_TICK_MS), "on the podium");
-        assert!(SPARKLE_TICK_MS >= 100, "a slow band is not drawn 25 times a second");
+        assert_eq!(live(&mut board), 2, "on the podium and in its row");
         board.opened = Instant::now();
         assert_eq!(board.tick_ms(), Some(40), "the steps rising keep their smooth 40 ms");
     }

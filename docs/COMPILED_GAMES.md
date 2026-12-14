@@ -38,7 +38,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | A | Enter | Play the game |
 | Y (when let go) | Space or the Menu key | Actions: play or host the game, multiplayer, sort, favourite, open the folder, reconvert, choose, search or remove the box art, delete the game |
 | X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
-| X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
+| X and Y together | A right click on any console of the strip | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | Back (View) | Ctrl+F or F3 | Search a title |
