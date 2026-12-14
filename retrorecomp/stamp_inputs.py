@@ -1760,6 +1760,7 @@ INPUTS = _resolve({
         'retrorecomp.saturn_guns',
         'retrorecomp.saturn_files',
         'retrorecomp.saturn_learned',
+        'retrorecomp.saturn_script',
         'retrorecomp.saturn_split',
         'retrorecomp.saturn_title',
         'native/saturn_machine/patches/01-word-lanes.patch',

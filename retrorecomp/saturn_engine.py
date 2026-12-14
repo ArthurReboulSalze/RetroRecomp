@@ -18,7 +18,6 @@ A staged copy is named after everything that makes it (`identity()`), so it is m
 from __future__ import annotations
 
 import hashlib
-import inspect
 import io
 import os
 import shutil
@@ -27,8 +26,6 @@ import tarfile
 from pathlib import Path
 
 from .paths import ROOT
-from .saturn_learned import learned_programs
-from .saturn_split import split_functions
 
 # The engine's commit our patches apply to.
 ENGINE_COMMIT = '41a0fde992de04996928890b653ded23bf1f0d58'
@@ -69,22 +66,28 @@ ADAPTATIONS = (
          "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
-        # A large generated module is compiled in pieces, side by side (saturn_split); the title's CMake file adds them to the game.
-        ("def main():\n", inspect.getsource(split_functions) + '\n' + inspect.getsource(learned_programs) + "\ndef main():\n"),
+        # The script runs inside the converter (saturn_script), so it takes the converter's own functions: a large generated module is compiled in
+        # pieces, side by side (saturn_split; the title's CMake file adds them to the game), and the sound programs a run went through (saturn_learned).
+        ("from title_manifest import load\n",
+         "from title_manifest import load, write_header\n"
+         "from retrorecomp.saturn_learned import learned_programs\n"
+         "from retrorecomp.saturn_script import run_tool\n"
+         "from retrorecomp.saturn_split import split_functions\n"),
+        # The title's header, which the engine's CMake file had a Python program write: no Python is looked for (a player has none).
+        ("    configure=[args.cmake,", "    write_header(data,args.build/'title-data'/'saturn_title_data.h')\n    configure=[args.cmake,"),
         ("    modules=[]\n    evidence=", "    modules=[]\n    parts=[]\n    evidence="),
         ("        modules.append(symbol+'='+output.as_posix())\n",
          "        pieces=split_functions(output,symbol)\n        modules.append(symbol+'='+pieces[0].as_posix())\n"
          "        parts+=[piece.as_posix() for piece in pieces[1:]]\n"),
         ("    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules)}\n",
          "    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules),'RR_SATURN_FUNCTION_PARTS':';'.join(parts)}\n"),
-        # No byte-code cache in the staged engine.
-        ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
-         "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
+        # The generator's script runs in this process: a packaged converter is not a Python command line.
+        ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',", "        command=[ENGINE/'tools/function-inputs.py',"),
         # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span. So is a piece
         # a learned span cut a module into (`cut`, saturn_title.modules), or a bank of work RAM, that the run entered only by a jump: no observed
         # entry (exit 2). The check run then names its entries and the next pass compiles it (Power Slave's low work RAM).
         ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
-         "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
+         "            try:\n                run_tool(command)\n            except subprocess.CalledProcessError as error:\n"
          "                if module['source']!='file' and (not (module['source']=='ip' or (error.returncode==2 and (module.get('cut') or module['source'] in ('low_ram','high_ram')))) or module.get('roots')):\n"
          "                    raise\n"
          "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
@@ -136,6 +139,13 @@ ADAPTATIONS = (
          "        preparation={**preparation,'frames':min(preparation['frames'],max(fields)+600)}\n"),
     )),
     ('cmake/SaturnTitle.cmake', (
+        ('find_package(Python3 REQUIRED COMPONENTS Interpreter)\n', ''),
+        ('    execute_process(COMMAND "${Python3_EXECUTABLE}" "${SATURNLLR_ENGINE_ROOT}/tools/title_manifest.py"\n'
+         '                    "${T_MANIFEST}" "${header_dir}/saturn_title_data.h"\n'
+         '                    COMMAND_ERROR_IS_FATAL ANY)\n',
+         '    if(NOT EXISTS "${header_dir}/saturn_title_data.h")\n'
+         '        message(FATAL_ERROR "tools/build_title.py writes saturn_title_data.h before it configures")\n'
+         '    endif()\n'),
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'
          '                        OUTPUT_VARIABLE ${component}_commit OUTPUT_STRIP_TRAILING_WHITESPACE\n'
          '                        COMMAND_ERROR_IS_FATAL ANY)\n',

@@ -343,6 +343,10 @@ def main() -> int:
                 print(str(exc), file=sys.stderr)
             return 1
         return 0
+    if len(sys.argv) >= 3 and sys.argv[1] == '_saturn-build':
+        # The Saturn engine's own build script, in a process of its own for each game (retrorecomp/saturn_script.py).
+        from retrorecomp.saturn_script import main as saturn_build
+        return saturn_build(sys.argv[2:])
     if len(sys.argv) == 3 and sys.argv[1] == '_recipe-convert':
         # The conversion of a multiplayer recipe (retrorecomp/netplay_recipe.py), started by `apply_recipe` with
         # recipe mode in its environment.

@@ -6,8 +6,7 @@ takes, made from any container through the common reader), and the engine's buil
 (`tools/build_title.py`, adapted in `saturn_engine.ADAPTATIONS`): a preparation run of the original code, the native modules generated from
 what it saw, then the game itself, with our portable tools and the core budget's jobs.
 
-The engine's build runs Python scripts and CMake looks for a Python install: the frozen converter cannot run them yet, so the machine stays
-developer only.
+The engine's build is a Python script: the converter runs it itself (`saturn_script`), so a player needs no Python.
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import psx_disc, saturn_disc, saturn_engine, saturn_title
+from . import psx_disc, saturn_disc, saturn_engine, saturn_script, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -161,8 +160,6 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
           profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
           emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
-    if getattr(sys, 'frozen', False):
-        raise ConversionError('The Sega Saturn build runs Python scripts: it needs a developer install of Retro-Recomp for now.')
     from . import core
     from .platforms import build_jobs
     from .toolchain import tools_directory
@@ -176,7 +173,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
-    command = [sys.executable, '-I', '-B', engine / 'tools' / 'build_title.py', '--title-root', title, '--disc', cue, '--bios', bios,
+    command = [*saturn_script.command(engine), '--title-root', title, '--disc', cue, '--bios', bios,
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
                '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
                '--rr-engine-id', saturn_engine.identity(), '--rr-capture-id', saturn_engine.capture_identity(), '--rr-core-id', saturn_engine.identity()]
