@@ -94,11 +94,12 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The band at the top holds four tiles, each a picture without words that leads to its page, the present one filled in gold: the conversion queue, Compiled Games,
-the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**.
-Multiplayer opens beside Compiled Games: while its pane is open, both tiles are filled, its own in a darker gold. The hover hint names a tile:
+The band at the top holds four tiles, each a picture without words that leads to its page: the conversion queue, Compiled Games,
+the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
+which page is shown; it slides to the next one when the page changes.
+Multiplayer opens beside Compiled Games: while its pane is open, three short strokes stand under its tile. The hover hint names a tile:
 **Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
-or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
+or with Tab, a tile's picture plays once and the tile takes the theme's gold, its picture in negative. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
 
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 

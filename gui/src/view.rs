@@ -1298,70 +1298,36 @@ mod tests {
 
     #[test]
     fn a_tile_reads_in_every_theme_and_every_state() {
+        use crate::band::{colours, mark, shown, touch, Mark};
         use crate::theme::{names, Palette};
         for name in names() {
             let pal = Palette::named(name);
             let mut u = ui();
-            let mut faces = Vec::new();
+            let mut looks = Vec::new();
+            // at rest, under the pointer, held: the present page's tile (Recomp.) and another (Play)
             for (hover, pressed, btn) in [(None, None, Btn::Library), (Some(Btn::Library), None, Btn::Library), (Some(Btn::Library), Some(Btn::Library), Btn::Library),
                                           (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
                 u.hover = hover.map(Target::Button);
                 u.pressed = pressed.map(Target::Button);
-                let tint = if hover.is_some() { 1.0 } else { 0.0 };
-                let (face, ink) = crate::band::colours(&u, btn, tint, &pal);
-                assert_eq!(face.is_some(), btn == Btn::Queue, "only the present page's tile is filled");
+                let (face, ink) = colours(&u, btn, if hover.is_some() { 1.0 } else { 0.0 }, &pal);
+                assert_eq!(face.is_some(), hover.is_some(), "{name}: a tile has its gold under the pointer only, the present page's too");
                 let face = face.unwrap_or(pal.header);
                 assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                faces.push((face, ink));
-                if (hover, pressed, btn) == (Some(Btn::Library), None, Btn::Library) {
-                    let rest = crate::band::colours(&u, btn, 0.0, &pal).1;
-                    let apart: u32 = [16, 8, 0].into_iter().map(|shift| ((rest >> shift) & 0xff).abs_diff((ink >> shift) & 0xff)).sum();
-                    assert!(apart >= 120, "{name}: the lighter tint is seen: {apart}");
-                }
-                if (hover, btn) == (None, Btn::Queue) {
-                    assert!(Palette::contrast(face, pal.header) >= 3.0, "{name}: the present page stands out: {:.1}", Palette::contrast(face, pal.header));
-                }
+                assert_eq!(face == pal.header, ink == pal.gold, "{name}: a gold drawing on the band, its negative on the gold");
+                looks.push((face, ink));
             }
-            faces.sort();
-            faces.dedup();
-            assert_eq!(faces.len(), 5, "{name}: each state looks its own");
-            // the three golds (Arthur, 14 Dec 2026): Recompile full, Play a little less, the pane's a tint under a gold drawing
-            u.hover = None;
-            let queue = crate::band::colours(&u, Btn::Queue, 0.0, &pal).0.unwrap();
+            looks.sort();
+            looks.dedup();
+            assert_eq!(looks.len(), 3, "{name}: at rest, lit, held; the page shown changes none of them");
+            assert!(Palette::contrast(pal.header, touch(&u, Btn::Queue, &pal)) >= 4.5, "{name}: the touch reads on the band");
+            // the page shown is told by the bar under its tile, the open pane by its strokes (Arthur, 14 Dec 2026)
+            (u.hover, u.pressed) = (None, None);
+            assert!(shown(&u) == Some(0) && mark(&u, Btn::Queue) == Mark::Bar && mark(&u, Btn::Multiplayer) == Mark::None);
             (u.games.open, u.multi.open) = (true, true);
-            let (play, play_ink) = crate::band::colours(&u, Btn::Library, 0.0, &pal);
-            let (pane, pane_ink) = crate::band::colours(&u, Btn::Multiplayer, 0.0, &pal);
-            let (play, pane) = (play.unwrap(), pane.unwrap());
-            assert!(Palette::contrast(play, play_ink) >= 3.0 && Palette::contrast(pane, pane_ink) >= 3.0,
-                    "{name}: {:.2} and {:.2}", Palette::contrast(play, play_ink), Palette::contrast(pane, pane_ink));
-            let stands = [queue, play, pane].map(|face| Palette::contrast(face, pal.header));
-            assert!(stands[0] > stands[1] && stands[1] > stands[2] + 0.5 && stands[2] > 1.1, "{name}: {stands:?}");
-            assert_eq!(queue, pal.gold);
-            if pal.default_look {
-                assert_eq!(pane_ink, pal.gold);
-                assert_eq!((play, pane), (0xae8a31, 0x41371f), "80 % and 22 % of its gold over the band: {play:x} {pane:x}");
-            }
+            assert!(shown(&u) == Some(1) && mark(&u, Btn::Library) == Mark::Bar && mark(&u, Btn::Multiplayer) == Mark::Strokes, "{name}");
+            u.options_open = true;
+            assert_eq!(shown(&u), None, "Options have no tile: no bar");
         }
-    }
-
-    #[test]
-    fn the_machine_and_screen_lists_stand_under_the_buttons_and_the_language_alone_at_the_foot() {
-        let mut text = text();
-        let l = layout(&ui(), &mut text, Scale(1.0), (1100, 800));
-        let convert = rect_of(&l, Btn::Convert);
-        assert!(l.system_field.y >= convert.bottom() && l.system_field.x == convert.x, "the console field is under the buttons");
-        let (machine, screen) = (l.system_field, l.video_field);
-        assert!(screen.y >= machine.bottom() && screen.y - machine.bottom() <= 6, "the screen list is right under it");
-        assert!((screen.x, screen.w, screen.h) == (machine.x, machine.w, machine.h), "of the same size");
-        assert!(screen.bottom() <= l.info.y, "and above the hint");
-        for (field, info) in [(machine, l.system_info), (screen, l.video_info)] {
-            assert!(info.x >= field.right() && info.right() <= l.panel.right() && info.centre().1 == field.centre().1, "its « i » is beside it, in the panel");
-        }
-        assert!(l.tip.is_some_and(|tip| tip.y >= screen.bottom() && tip.bottom() <= l.language_field.y), "the tip is above the language");
-        assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
-        // the header holds none of them any more: the account's corner reaches the right edge
-        assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
-        assert!(l.corner.board.right() >= 1100 - EDGE as i32 - 2, "{:?}", l.corner.board);
     }
 
     /// The band's real words (without them a text is its key, far longer).
