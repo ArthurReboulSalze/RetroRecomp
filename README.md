@@ -184,15 +184,17 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega Saturn](docs/ROADMAP.md) | in development | `░░░░░` 0 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
+| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~60 % † | — | — |
+| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~50 % † | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
 **Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
-**Studied**: the feasibility study is done, and the machine is not in the converter yet.
+**In development**: a machine being worked on, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the converter yet: nothing of it can be converted, no installation offers it, and no date is promised.
+
+† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five

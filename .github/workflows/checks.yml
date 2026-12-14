@@ -20,7 +20,8 @@ jobs:
       # Windows: the converter's own pinned build tools (llvm-mingw, CMake, Ninja), as on a player's PC. The native sources are written
       # for that compiler; the runner's Visual Studio refuses some of them.
       - if: runner.os == 'Windows'
-        run: python -c "from retrorecomp.updater import install_toolchain; install_toolchain(lambda *step: None)"
+        run: |
+          python -c "from retrorecomp.updater import install_toolchain; install_toolchain(lambda *step: None)"
       - run: python -m unittest discover -s tests
       # The window (gui/, Rust): its logic, without opening one. The runner's images carry cargo.
       - run: cargo test --locked

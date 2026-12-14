@@ -64,8 +64,10 @@ MULTIPLAYER_NOTE = (
 # multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is in
 # development (Arthur, 6 December 2026: work started in December, a first game runs in private tests, it is in no installation).
 # The Commodore 64 is studied (players asked for it on 3 December; its first tests run and it waits behind the machines in progress).
-COMING_MACHINES = {'Commodore 64': 'studied'}
-COMING_NOTES = {'Commodore 64': 'first tests'}   # a cell that is not « not started »: no gate is passed
+COMING_MACHINES = {'Commodore 64': 'in development'}
+# How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
+COMING_PROGRESS = {'Sega Saturn': 60, 'Commodore 64': 50}
+COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
 COMING_LEGEND = {
@@ -317,9 +319,19 @@ def short(text: str) -> str:
     # A machine no installation lists yet (SystemProfile.developer_only) is in development for the README's reader: nothing is offered.
     from retrorecomp.systems import ALL_PROFILES
     unlisted = {profile.id for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental'}
+    def rough(name: str) -> str:
+        percent = COMING_PROGRESS.get(name)
+        if percent is None:
+            return 'not started'
+        filled = int(percent / 100 * README_CELLS + 0.5)
+        return f"`{'█' * filled}{'░' * (README_CELLS - filled)}` ~{percent} % †"
+
+    coming = [row['name'] for row in ordered if row['id'] in unlisted]
     for row in ordered:
+        if row['id'] in unlisted:
+            continue
         mark = '\\*' if row['id'] in EMULATOR_CORE else ''
-        status = 'in development' if row['id'] in unlisted else row['status']
+        status = row['status']
         filled = int(row['percent'] / 100 * README_CELLS + 0.5)
         bar = '█' * filled + '░' * (README_CELLS - filled)
         lines.append(f"| [{row['name']}](docs/{pages[row['id']]}){mark} | {status} | `{bar}` {row['percent']} % "
@@ -327,14 +339,16 @@ def short(text: str) -> str:
     for console, name, status in emulated_categories():
         lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                      f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
-    for name, status in COMING_MACHINES.items():
-        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {COMING_NOTES.get(name, 'not started')} | — | — |")
+    waiting = {**dict.fromkeys(coming, 'in development'), **COMING_MACHINES}
+    for name, status in waiting.items():
+        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {rough(name)} | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
               '',
               MULTIPLAYER_NOTE,
               '',
-              *(legend for status, legend in COMING_LEGEND.items() if status in COMING_MACHINES.values()),
+              *(legend for status, legend in COMING_LEGEND.items() if status in waiting.values()),
+              *(['', COMING_PROGRESS_NOTE] if any(name in COMING_PROGRESS for name in waiting) else []),
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',

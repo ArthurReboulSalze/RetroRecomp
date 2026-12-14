@@ -96,16 +96,21 @@ class PageTests(unittest.TestCase):
         text = qg.short(_page())
         names = {profile.name.casefold() for profile in ALL_PROFILES}
         self.assertNotIn('Sega Saturn', qg.COMING_MACHINES)          # its experimental profile joined the registry
-        self.assertEqual(qg.COMING_MACHINES['Commodore 64'], 'studied')
-        for name, status in qg.COMING_MACHINES.items():
+        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) and the Commodore 64 are in development, each with a rough figure.
+        unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
+        waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
+        self.assertEqual(waiting, {'Sega Saturn': 'in development', 'Commodore 64': 'in development'})
+        for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
-            self.assertIn(f' | {status} | {qg.COMING_NOTES.get(name, "not started")} | ', line)
+            self.assertIn(f' | {status} | ', line)
+            self.assertIn(f'~{qg.COMING_PROGRESS[name]} % †', line)
             self.assertIn(qg.COMING_ANCHOR, line)
+        for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
-        # « in development » is no coming status since the Saturn's profile joined the registry; the loop below checks the legends.
+        self.assertIn(qg.COMING_PROGRESS_NOTE, text)
         # Each status a row uses is explained under the table, and only those.
         for status, legend in qg.COMING_LEGEND.items():
-            self.assertEqual(legend in text, status in qg.COMING_MACHINES.values(), status)
+            self.assertEqual(legend in text, status in waiting.values(), status)
 
 
 class MachineCountTests(unittest.TestCase):
@@ -200,6 +205,8 @@ class ReadmeTests(unittest.TestCase):
         self.assertLessEqual(set(facts), ids)
         rows = [line for line in block.splitlines() if line.startswith('| [') or line.startswith('| **[')]
         for profile in ALL_PROFILES:
+            if profile.developer_only and profile.status == 'experimental':
+                continue        # in development: nothing is measured yet
             row = next(line for line in rows if f'[{profile.name}](docs/' in line)
             cell = row.rstrip(' |').rsplit(' | ', 1)[1]
             self.assertEqual(cell, facts.get(profile.id, 'not measured'), profile.id)
