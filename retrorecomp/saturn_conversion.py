@@ -157,6 +157,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     project = Path(work) if work else ROOT / '.build' / 'saturn' / item.sha256[:12]
     project.mkdir(parents=True, exist_ok=True)
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
+    from .feedback import ingest
+    # The shell stages the common recorder; no record of SH-2 code is written yet, so there is nothing to read back.
+    played = {**ingest('saturn', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available on this machine yet'}
     presentation = {'title': title, 'path': item.path, 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                     'boxart_dir': boxart_dir, 'emit': emit}
     roots: list[int] = []
@@ -239,7 +242,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                               'full_game_validated': False},
         'native_coverage': native_coverage,
         'audio_cpu': 'm68000', 'audio_model': {'kind': 'SCSP (32 voices and its DSP), interpreted DSP', 'rate': 44100, 'channels': 2},
-        'counter_unit': 'retired instructions', 'runtime_learning': False,
+        'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': played,
         'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact build of this game (engine, title, disc)',
                         'validation': {'round_trip_same_picture': window['state_round_trip']}},
