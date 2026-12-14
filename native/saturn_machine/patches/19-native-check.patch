@@ -1,0 +1,472 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 47bdd78..e877752 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -89,6 +89,7 @@ struct SaturnMachine {
+     bool scu_dma_access;           /* The SCU's own transfer is on the bus (wait_scu_dma). */
+ #ifdef SATURNLLR_FUNCTION_CPU
+     SaturnFunctionImages functions;
++    struct SaturnNativeCheck *native_check; /* native_check.inc; NULL: nothing is checked */
+     struct SaturnMoreMisses *more_misses;   /* allocated at the first place past the stats' table; kept across a state load */
+     SaturnDigitalPad latched_pads[2];
+     uint64_t event_clock;
+@@ -701,6 +702,7 @@ void saturn_machine_destroy(SaturnMachine *machine)
+         free(machine->functions.binding);
+         free(machine->functions.refused);
+         free(machine->more_misses);
++        free(machine->native_check);
+ #endif
+ #ifdef SATURNLLR_BLOCK_AUDIO
+         saturn_scsp_release_code(&machine->sound);
+@@ -1672,6 +1674,8 @@ static void finish_profile_field(SaturnMachine *machine)
+ }
+ 
+ #ifdef SATURNLLR_FUNCTION_CPU
++#include "native_check.inc"
++
+ static void charge_function(SaturnCpu *cpu)
+ {
+     Sh2FunctionContext *function = &cpu->function;
+@@ -1846,6 +1850,8 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+     }
+     if (!write) {
+         const bool ok = read(cpu, address, size, false, false, value) == SH2_BUS_OK;
++        if (ok)
++            check_access(cpu, address, size, false, *value);
+         if (ok && machine->function_write_fault) {
+             cpu->miss_reason = SATURN_MISS_CODE_WRITE;
+             cpu->result = SH2_STEP_NATIVE_MISS;
+@@ -1871,6 +1877,7 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+             }
+         }
+     }
++    check_access(cpu, address, size, true, *value);
+     if (write_data(cpu, address, size, *value) != SH2_BUS_OK)
+         return false;
+     end_slice_at_new_event(cpu, physical);
+@@ -1991,7 +1998,11 @@ static Sh2StepResult function_interrupt(SaturnCpu *cpu)
+         machine->fault = (SaturnBusFault){.address = handler_pc, .instruction = true};
+         return SH2_STEP_NATIVE_MISS;
+     }
++    check_begin(cpu);
+     const Sh2FunctionResult result = sh2_function_finish_tails(function, handler(function));
++    if (cpu->result == SH2_STEP_OK && result == SH2_FUNCTION_RETURNED && !function->has_unbound_target)
++        check_end(cpu);
++    check_cancel(machine);
+     if (cpu->result != SH2_STEP_OK)
+         return cpu->result;
+     if (function->has_unbound_target) {
+@@ -2019,6 +2030,7 @@ static bool function_service(Sh2FunctionContext *function)
+ {
+     SaturnCpu *cpu = function->user;
+     SaturnMachine *machine = cpu->machine;
++    check_end(cpu);
+     charge_function(cpu);
+     publish_function(cpu, &cpu->context.state);
+     do {
+@@ -2031,7 +2043,10 @@ static bool function_service(Sh2FunctionContext *function)
+         if (cpu->result == SH2_STEP_OK && machine->function_write_fault)
+             cpu->result = function_write_fault_miss(cpu, function->pc);
+     } while (function->sleeping && cpu->result == SH2_STEP_OK && !cpu->dispatch_resume);
+-    return cpu->result == SH2_STEP_OK && !cpu->dispatch_resume;
++    if (cpu->result != SH2_STEP_OK || cpu->dispatch_resume)
++        return false;
++    check_begin(cpu);
++    return true;
+ }
+ 
+ static bool function_idle_poll(Sh2FunctionContext *function, uint32_t address, unsigned size, uint32_t mask,
+@@ -2074,6 +2089,7 @@ bool saturn_function_linear_copy(Sh2FunctionContext *function, Sh2FunctionResult
+     if (!to)
+         return false;
+ 
++    check_cancel(machine);
+     const uint64_t cost = (uint64_t)bytes * 6 + 5;
+     function->pending_cost += cost;
+     function->pending_instructions += (uint64_t)bytes * 5 + 5;
+@@ -2096,6 +2112,7 @@ bool saturn_function_linear_copy(Sh2FunctionContext *function, Sh2FunctionResult
+         }
+     }
+ 
++    check_cancel(machine);
+     const uint32_t last = from[bytes - 1];
+     memcpy(to, from, bytes);
+     regs->r[0] = regs->r[5] + bytes;
+@@ -2119,7 +2136,11 @@ static void run_function_cpu(void *user)
+             cpu->result = SH2_STEP_NATIVE_MISS;
+             break;
+         }
++        check_begin(cpu);
+         const Sh2FunctionResult result = sh2_function_finish_tails(function, entry(function));
++        if (cpu->result == SH2_STEP_OK && result == SH2_FUNCTION_RETURNED && !function->has_unbound_target)
++            check_end(cpu);
++        check_cancel(cpu->machine);
+         charge_function(cpu);
+         if (cpu->dispatch_resume || result == SH2_FUNCTION_RETURNED || result == SH2_FUNCTION_RESTART) {
+             cpu->dispatch_resume = false;
+@@ -2244,6 +2265,29 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+     return result;
+ }
+ 
++bool saturn_machine_check_native(SaturnMachine *machine, unsigned period)
++{
++    if (!machine->native_check && !(machine->native_check = calloc(1, sizeof(*machine->native_check))))
++        return false;
++    machine->native_check->period = period ? period : 4096;
++    machine->native_check->bios = machine->bios;
++    return true;
++}
++
++SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu)
++{
++    SaturnNativeCheckStats stats = {0};
++    const struct SaturnNativeCheck *check = machine->native_check;
++    if (!check)
++        return stats;
++    stats = check->stats[cpu != SATURN_MASTER];
++    for (unsigned bank = 0; bank < 3; ++bank)
++        for (size_t i = 0; i < sizeof(check->proved[bank]); ++i)
++            for (unsigned bits = check->proved[bank][i]; bits; bits &= bits - 1)
++                ++stats.places;
++    return stats;
++}
++
+ Sh2StepResult saturn_machine_step(SaturnMachine *machine)
+ {
+     bool attached;
+@@ -2933,6 +2977,8 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     uint64_t *const function_refused = machine->functions.refused;
+     const uint64_t function_moment = machine->functions.moment + 1;    /* other code in memory: look again */
+     struct SaturnMoreMisses *const more_misses = machine->more_misses;
++    check_cancel(machine);
++    struct SaturnNativeCheck *const native_check = machine->native_check;
+     const SaturnFunctionHandoff *const function_handoffs = machine->functions.handoffs;
+     const size_t function_handoff_count = machine->functions.handoff_count;
+ #endif
+@@ -2980,6 +3026,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->functions.refused = function_refused;
+     machine->functions.moment = function_moment;
+     machine->more_misses = more_misses;
++    machine->native_check = native_check;
+     machine->functions.handoffs = function_handoffs;
+     machine->functions.handoff_count = function_handoff_count;
+     if (state->binding_count)
+@@ -3161,6 +3208,7 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+     image->functions.refused = live->functions.refused;
+     image->functions.moment = live->functions.moment;
+     image->more_misses = live->more_misses;
++    image->native_check = live->native_check;
+     image->functions.handoffs = live->functions.handoffs;
+     image->functions.handoff_count = live->functions.handoff_count;
+ #endif
+diff --git a/engine/native_check.inc b/engine/native_check.inc
+new file mode 100644
+index 0000000..ce7c914
+--- /dev/null
++++ b/engine/native_check.inc
+@@ -0,0 +1,233 @@
++/* The native code held against the interpreter, while a game runs. A stretch of native code, between two safepoints of one processor, touches its
++   registers, the work RAM and the devices it reads and writes. Some stretches are run a second time by the interpreter: from a copy of the
++   registers and of the work RAM taken before, with the same answers from the devices, for the same number of instructions. Registers, both work RAMs
++   and every device access must come out the same. The machine itself is only read. Checked: each place a stretch begins, three
++   times, more often while instructions just after it were never checked, and one stretch in `period` beside them. Time is not compared: the native code does not charge the waits of the memory bus, the interpreter does. */
++enum { CHECK_ACCESSES = 8192, CHECK_PLACES = 1 << 16, CHECK_EACH = 3, CHECK_AHEAD = 48, CHECK_NEW = 64, CHECK_SHOWN = 12 };
++
++typedef struct {
++    uint32_t address, value;
++    uint8_t size;
++    bool write;
++} CheckAccess;
++
++struct SaturnNativeCheck {
++    SaturnNativeCheckStats stats[2];
++    unsigned period, tick, shown;
++    const SaturnCpu *cpu;              /* the processor whose stretch is being noted; NULL: none */
++    const uint8_t *bios;
++    Sh2FunctionRegisters before;
++    uint32_t pc;
++    uint64_t steps;
++    unsigned count, next;              /* device accesses noted, then replayed */
++    const char *wrong;                 /* the replay's first difference on the bus */
++    CheckAccess accesses[CHECK_ACCESSES];
++    uint8_t places[CHECK_PLACES];
++    uint8_t proved[3][WORK_RAM_SIZE / 16];      /* the instructions checked: low RAM, high RAM, BIOS, one bit a word */
++    uint8_t ram[2][WORK_RAM_SIZE];
++};
++
++static uint64_t check_steps(const SaturnCpu *cpu)
++{
++    return cpu->stats.native_steps + cpu->function.pending_instructions;
++}
++
++/* The stretch under way cannot be checked: another hand wrote work RAM, or the native code left in the middle. */
++static void check_cancel(SaturnMachine *machine)
++{
++    struct SaturnNativeCheck *check = machine->native_check;
++    if (check && check->cpu) {
++        ++check->stats[check->cpu != &machine->cpu[SATURN_MASTER]].left_out;
++        check->cpu = NULL;
++    }
++}
++
++/* An instruction soon after `pc` that no checked stretch went through (or a word that is no instruction: CHECK_NEW bounds the attempts). */
++static bool check_new(const struct SaturnNativeCheck *check, uint32_t pc)
++{
++    uint32_t physical;
++    if (!external_address(pc, &physical))
++        return false;
++    const unsigned bank = physical < 0x00100000 ? 2 : physical >= 0x06000000;
++    for (unsigned n = 0; n < CHECK_AHEAD; ++n) {
++        const uint32_t offset = (physical + 2 * n) & (bank == 2 ? SATURN_BIOS_SIZE - 1 : WORK_RAM_SIZE - 1);
++        if (!(check->proved[bank][offset >> 4] & (1u << ((offset >> 1) & 7))))
++            return true;
++    }
++    return false;
++}
++
++static void check_begin(SaturnCpu *cpu)
++{
++    SaturnMachine *machine = cpu->machine;
++    struct SaturnNativeCheck *check = machine->native_check;
++    if (!check)
++        return;
++    check_cancel(machine);
++    uint8_t *place = &check->places[(cpu->function.pc * UINT32_C(2654435761)) >> 16];
++    const bool periodic = ++check->tick >= check->period;
++    if (periodic)
++        check->tick = 0;
++    if (!periodic && *place >= CHECK_EACH && (*place >= CHECK_NEW || !check_new(check, cpu->function.pc)))
++        return;
++    *place = (uint8_t)(*place < CHECK_NEW ? *place + 1 : *place);
++    check->cpu = cpu;
++    check->before = cpu->function.registers;
++    check->pc = cpu->function.pc;
++    check->steps = check_steps(cpu);
++    check->count = 0;
++    memcpy(check->ram[0], machine->low_ram, WORK_RAM_SIZE);
++    memcpy(check->ram[1], machine->high_ram, WORK_RAM_SIZE);
++}
++
++static void check_access(SaturnCpu *cpu, uint32_t address, unsigned size, bool write, uint32_t value)
++{
++    struct SaturnNativeCheck *check = cpu->machine->native_check;
++    if (!check || check->cpu != cpu)
++        return;
++    uint32_t physical;
++    const bool external = external_address(address, &physical);
++    if (external && (physical < 0x00100000 || work_ram(cpu->machine, physical)))
++        return;                                              /* the replay has its own */
++    /* The controller's transfers and its DSP write work RAM. */
++    if ((external && physical >= 0x05fe0000 && physical < 0x05fe0090 && (write || physical >= 0x05fe0080)) || check->count == CHECK_ACCESSES) {
++        check_cancel(cpu->machine);
++        return;
++    }
++    check->accesses[check->count++] = (CheckAccess){.address = address, .value = value, .size = (uint8_t)size, .write = write};
++}
++
++static uint8_t *check_memory(struct SaturnNativeCheck *check, uint32_t address)
++{
++    uint32_t physical;
++    if (!external_address(address, &physical))
++        return NULL;
++    if (physical >= 0x00200000 && physical < 0x00400000)
++        return check->ram[0] + (physical & (WORK_RAM_SIZE - 1));
++    return physical >= 0x06000000 ? check->ram[1] + (physical & (WORK_RAM_SIZE - 1)) : NULL;
++}
++
++static Sh2BusResult check_bus(struct SaturnNativeCheck *check, uint32_t address, unsigned size, bool write, uint32_t *value)
++{
++    uint8_t *bytes = check_memory(check, address);
++    uint32_t physical;
++    if (bytes) {
++        if (write)
++            saturn_write_be(bytes, size, *value);
++        else
++            *value = saturn_read_be(bytes, size);
++        return SH2_BUS_OK;
++    }
++    if (!write && external_address(address, &physical) && physical < 0x00100000) {
++        *value = saturn_read_be(check->bios + (physical & (SATURN_BIOS_SIZE - 1)), size);
++        return SH2_BUS_OK;
++    }
++    const CheckAccess *noted = &check->accesses[check->next];
++    const uint32_t mask = size == 4 ? UINT32_MAX : (UINT32_C(1) << (8 * size)) - 1;
++    if (check->next == check->count || noted->address != address || noted->size != size || noted->write != write ||
++        (write && ((noted->value ^ *value) & mask))) {
++        check->wrong = check->next == check->count ? "a device access the native code did not make" : "another device access";
++        return SH2_BUS_FAULT;
++    }
++    if (!write)
++        *value = noted->value & mask;
++    ++check->next;
++    return SH2_BUS_OK;
++}
++
++static Sh2BusResult check_read(void *user, uint32_t address, unsigned size, uint32_t *value)
++{
++    return check_bus(user, address, size, false, value);
++}
++
++static Sh2BusResult check_write(void *user, uint32_t address, unsigned size, uint32_t value)
++{
++    return check_bus(user, address, size, true, &value);
++}
++
++static Sh2BusResult check_fetch(void *user, uint32_t address, uint16_t *word)
++{
++    struct SaturnNativeCheck *check = user;
++    uint32_t value = 0, physical;
++    const Sh2BusResult result = check_bus(check, address, 2, false, &value);
++    *word = (uint16_t)value;
++    if (result == SH2_BUS_OK && external_address(address, &physical)) {
++        const unsigned bank = physical < 0x00100000 ? 2 : physical >= 0x06000000;
++        const uint32_t offset = physical & (bank == 2 ? SATURN_BIOS_SIZE - 1 : WORK_RAM_SIZE - 1);
++        check->proved[bank][offset >> 4] |= (uint8_t)(1u << ((offset >> 1) & 7));
++    }
++    return result;
++}
++
++static void check_end(SaturnCpu *cpu)
++{
++    SaturnMachine *machine = cpu->machine;
++    struct SaturnNativeCheck *check = machine->native_check;
++    if (!check || check->cpu != cpu)
++        return;
++    check->cpu = NULL;
++    const uint64_t steps = check_steps(cpu) - check->steps;
++    if (!steps)
++        return;
++    static const Sh2Bus bus = {check_read, check_write, check_fetch};
++    Sh2Context context;
++    sh2_init(&context, &bus, check);
++    Sh2State *state = &context.state;
++    memcpy(state->r, check->before.r, sizeof(state->r));
++    state->sr = check->before.sr;
++    state->gbr = check->before.gbr;
++    state->vbr = check->before.vbr;
++    state->pr = check->before.pr;
++    state->mach = check->before.mach;
++    state->macl = check->before.macl;
++    state->pc = check->pc;
++    check->next = 0;
++    check->wrong = NULL;
++    Sh2StepResult result = SH2_STEP_OK;
++    uint64_t done = 0;
++    uint32_t last_pc = check->pc;
++    for (; done < steps && result == SH2_STEP_OK; ++done) {
++        bool interpreted;
++        last_pc = state->pc;
++        result = sh2_step_with_fallback(&context, NULL, &interpreted);
++    }
++    const Sh2FunctionRegisters *regs = &cpu->function.registers;
++    SaturnNativeCheckStats *stats = &check->stats[cpu != &machine->cpu[SATURN_MASTER]];
++    const char *wrong = check->wrong;
++    uint32_t where = last_pc, native = 0, interpreted = 0;
++    if (!wrong && result != SH2_STEP_OK)
++        wrong = "the interpreter stopped";
++    if (!wrong && check->next != check->count)
++        wrong = "a device access the interpreter did not make";
++#define CHECK_SAME(name, a, b) if (!wrong && (a) != (b)) { wrong = name; native = (a); interpreted = (b); }
++    for (unsigned i = 0; i < 16; ++i)
++        CHECK_SAME("a general register", regs->r[i], state->r[i])
++    CHECK_SAME("PC", cpu->function.pc, state->pc)
++    CHECK_SAME("SR", regs->sr & 0x3f3, state->sr & 0x3f3)
++    CHECK_SAME("GBR", regs->gbr, state->gbr)
++    CHECK_SAME("VBR", regs->vbr, state->vbr)
++    CHECK_SAME("PR", regs->pr, state->pr)
++    CHECK_SAME("MACH", regs->mach, state->mach)
++    CHECK_SAME("MACL", regs->macl, state->macl)
++#undef CHECK_SAME
++    const uint8_t *const live[2] = {machine->low_ram, machine->high_ram};
++    for (unsigned bank = 0; !wrong && bank < 2; ++bank)
++        if (memcmp(live[bank], check->ram[bank], WORK_RAM_SIZE)) {
++            uint32_t at = 0;
++            while (live[bank][at] == check->ram[bank][at])
++                ++at;
++            wrong = "work RAM";
++            where = (bank ? 0x06000000 : 0x00200000) + at;
++            native = live[bank][at];
++            interpreted = check->ram[bank][at];
++        }
++    ++stats->stretches;
++    stats->instructions += steps;
++    if (wrong) {
++        ++stats->different;
++        if (check->shown++ < CHECK_SHOWN)
++            fprintf(stderr, "native_check_difference processor=%s field=%llu from=%08x to=%08x instructions=%llu what=\"%s\" at=%08x native=%08x interpreter=%08x\n",
++                    cpu == &machine->cpu[SATURN_MASTER] ? "master-sh2" : "slave-sh2", (unsigned long long)machine->frames, (unsigned)check->pc,
++                    (unsigned)cpu->function.pc, (unsigned long long)steps, wrong, (unsigned)where, (unsigned)native, (unsigned)interpreted);
++    }
++}
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index 003bc62..2840a60 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -166,6 +166,17 @@ uint64_t saturn_machine_frame_count(const SaturnMachine *machine);
+ unsigned saturn_machine_last_cpu(const SaturnMachine *machine);
+ const Sh2State *saturn_machine_cpu_state(const SaturnMachine *machine, unsigned cpu);
+ SaturnCpuStats saturn_machine_cpu_stats(const SaturnMachine *machine, unsigned cpu);
++#ifdef SATURNLLR_FUNCTION_CPU
++/* The native code held against the interpreter while the game runs (native_check.inc): each place a stretch of native code begins, three times, and one
++   stretch in `period` (0: 4,096) beside them. It only reads the machine; a run with it is slower and the same. */
++typedef struct {
++    uint64_t stretches, instructions, different;   /* checked, the instructions in them, those that did not come out the same */
++    uint64_t left_out;                             /* begun but not checkable: a transfer wrote work RAM meanwhile, or the code left in the middle */
++    uint64_t places;                               /* different instructions checked, both processors together */
++} SaturnNativeCheckStats;
++bool saturn_machine_check_native(SaturnMachine *machine, unsigned period);
++SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu);
++#endif
+ SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
+ void saturn_machine_scu_dsp_program(const SaturnMachine *machine, uint8_t program[4 * SATURN_SCU_DSP_PROGRAM_STEPS]);
+ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine);
+diff --git a/runner/bios.c b/runner/bios.c
+index a3cfe6f..13e1c13 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -482,6 +482,9 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     const char *battery_path = NULL;
+     const char *sound_dump = NULL;
+     const char *learn_prefix = NULL;
++#ifdef SATURNLLR_FUNCTION_CPU
++    const char *check_native = NULL;       /* --check-native <period>: saturn_machine_check_native */
++#endif
+     LearnPrograms *learn = NULL;
+     bool learn_ok = true;
+     const char *high_ram_dump = NULL;
+@@ -599,6 +602,10 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             battery_path = argv[++i];
+         else if (strcmp(argv[i], "--dump-sound-ram") == 0 && !sound_dump && i + 1 < argc)
+             sound_dump = argv[++i];
++#ifdef SATURNLLR_FUNCTION_CPU
++        else if (strcmp(argv[i], "--check-native") == 0 && !check_native && i + 1 < argc)
++            check_native = argv[++i];
++#endif
+         else if (strcmp(argv[i], "--learn-programs") == 0 && !learn_prefix && i + 1 < argc)
+             learn_prefix = argv[++i];
+         else if (strcmp(argv[i], "--dump-high-ram") == 0 && !high_ram_dump && i + 1 < argc)
+@@ -1137,6 +1144,10 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             saturn_replay_session_close(&diagnostic);
+         }
+     }
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (check_native && !saturn_machine_check_native(machine, (unsigned)strtoul(check_native, NULL, 10)))
++        fputs("Could not allocate the native check\n", stderr);
++#endif
+     if (learn_prefix && !(learn = learn_programs_open(learn_prefix)))
+         learn_ok = false;
+     SaturnPadReplay pad_replay;
+@@ -1423,6 +1434,13 @@ review_finished:
+     const SaturnCpuStats *const sh2_stats[] = {&stats, &slave_stats};
+     const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
+         "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
++#ifdef SATURNLLR_FUNCTION_CPU
++    for (unsigned i = 0; check_native && i < 2; ++i) {
++        const SaturnNativeCheckStats c = saturn_machine_native_check(machine, i);
++        printf("native_check processor=%s stretches=%" PRIu64 " instructions=%" PRIu64 " different=%" PRIu64 " left_out=%" PRIu64 " places=%" PRIu64 "\n",
++               processors[i], c.stretches, c.instructions, c.different, c.left_out, c.places);
++    }
++#endif
+     for (unsigned i = 0; i < 2; ++i) {
+         const SaturnCpuStats *s = sh2_stats[i];
+         printf("native_episodes processor=%s episodes=%" PRIu64 " rebound=%" PRIu64 " in_fallback=%u overflow=%" PRIu64 "\n",

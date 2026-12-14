@@ -12,9 +12,11 @@ that gives the same picture again.
 The game finds its data beside it: the player's BIOS and the working copy of the disc in `datas/saturn/<disc>/` (written here), its battery
 memory in `datas/saves`. Nothing of them is shipped by Retro-Recomp, and nothing leaves the player's PC.
 
-What is not proven, and reported so: the native code is not compared with a reference frame by frame (the engine's precise route gives the
-same pictures and sound on Guardian Heroes but on a different clock); CPU and hardware fidelity, the gameplay and the latency are not
-validated.
+On each check run many stretches of the native code are run again by the interpreter from the same registers and work RAM, with the same answers
+from the devices: one difference refuses the conversion (19-native-check.patch).
+
+What is not proven, and reported so: the time (the native code charges no wait of the memory bus, so after a while it is some fields away from
+an interpreted machine, which runs the same instructions more slowly); CPU and hardware fidelity against a console, the gameplay and the latency.
 """
 from __future__ import annotations
 
@@ -235,9 +237,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                             for found in files],
                           'sound_programs': saturn_build.learned_counts(project), 'window': window},
         'final_checks': [final],
-        # No reference run is compared with the native one yet: neither passed nor failed (report_schema reads "not reported").
-        'native_validation': {'passed': None, 'not_compared': 'the native run is not compared with a reference run frame by frame yet',
-                              'reference_before_learning': False, 'reference_kind': None, 'cpu_agreement': None,
+        # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
+        'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM and device accesses',
+                              'compared': result['checked'], 'not_compared': 'time (the native code charges no wait of the memory bus), the pictures and the sound '
+                              'of a whole run, the sound processor', 'reference_before_learning': False,
+                              'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,
                               'full_game_validated': False},
         'native_coverage': native_coverage,

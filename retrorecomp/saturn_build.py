@@ -245,16 +245,21 @@ SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+
 
 def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
-    CPU's native and interpreted counts, and the restarts that found no native entry (`saturn_title.discovered_roots`)."""
+    CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
+    against the interpreter on many stretches of the run: one that differs refuses the conversion."""
     import subprocess
     with open(log, 'w', encoding='utf-8', errors='replace') as out:
-        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue),
+        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
                                *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
                               stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
     return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
 
 
 RESULT = re.compile(r'^result=ok .* interrupts=(\d+)', re.M)
+# The native code held against the interpreter (19-native-check.patch), one line a processor, and the first differences in words.
+CHECK_PERIOD = 256
+CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instructions=(\d+) different=(\d+) left_out=(\d+) places=(\d+)', re.M)
+DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
 def read_run(text: str, code: int, log: Path) -> dict:
@@ -265,11 +270,18 @@ def read_run(text: str, code: int, log: Path) -> dict:
         raise ConversionError(f'The Sega Saturn game stopped in its check run (exit {code}): {log}')
     if not int(result.group(1)):
         raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
+    checked = {name: {'stretches': int(stretches), 'instructions': int(instructions), 'different': int(different), 'left_out': int(left), 'places': int(places)}
+               for name, stretches, instructions, different, left, places in CHECKED.findall(text)}
+    if any(row['different'] for row in checked.values()):
+        found = DIFFERENCE.search(text)
+        raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')
+    if not sum(row['stretches'] for row in checked.values()):
+        raise ConversionError(f'The native code of this Sega Saturn game was not compared with the interpreter in its check run: {log}')
     rows = [{'processor': processor, 'target': int(target, 16), 'reason': reason, 'first_field': int(field), 'hits': int(hits)}
             for processor, target, reason, field, hits in MISS.findall(text)]
     return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
                        for name, native, interpreted, active in SHARE.findall(text)},
-            'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
+            'checked': checked, 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
 
 
 def executed_ranges(project: Path) -> list[tuple[int, int]]:
