@@ -56,6 +56,7 @@ class GameBoyAdvanceProfile(SystemProfile):
     # Witnessed on a Debian 13 PC (six cartridges on 6 November 2026, four converted and run on their routes on 13 November 2026, docs/GAME_BOY_ADVANCE.md); the player there is not played by a person.
     linux = 'witnessed'
     feedback_kinds = frozenset({21})
+    records_play = False                                 # no game of this machine writes a record yet
     default_frames = 3600
     quick_frames = 1800
     fallback_display = 'opcodes'

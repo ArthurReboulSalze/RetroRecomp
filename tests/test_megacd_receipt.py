@@ -16,6 +16,7 @@ from retrorecomp.delivery_evidence import DeliveredFile
 from retrorecomp.disc_pack import Pack
 from retrorecomp.feedback import Observation, encode, stage
 from retrorecomp.library import file_sha256
+from retrorecomp.systems import get_profile
 
 try:
     from test_megacd import Discs
@@ -184,6 +185,18 @@ class ReceiptTests(Discs):
         self.assertNotIn('export_receipt', report)
         self.assertEqual(self.batch()['status'], 'success')
         self.assertEqual(self.conversions, 2)
+
+    def test_a_machine_whose_games_record_nothing_is_up_to_date_without_the_record(self):
+        """Until 14 December 2026 the GBA, the MSX, the 32X and five others got no receipt: every batch converted their games again."""
+        real = megacd_conversion.write_report
+
+        def without(path, report):
+            return real(path, {key: value for key, value in report.items() if key != 'runtime_feedback'})
+        with mock.patch('retrorecomp.megacd_conversion.write_report', without), \
+                mock.patch.object(type(get_profile('megacd')), 'records_play', False):
+            self.assertEqual(self.batch()['status'], 'success')
+            self.assertEqual(self.batch()['status'], 'current')
+        self.assertEqual(self.conversions, 1)
 
 
 del Discs

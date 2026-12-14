@@ -63,6 +63,7 @@ class AmstradCpcProfile(SystemProfile):
     # RR_FB_CPC in native/runtime_feedback.h, reserved with the other new machines' in one change (1.10.0). Nothing is recorded
     # under it yet: the game never starts the recorder, as on the MSX.
     feedback_kinds = frozenset({31})
+    records_play = False                                 # no game of this machine writes a record yet
     # Multiplayer (docs/HOST_KIT.md 2.5, the multiplayer checklist of 21 Nov 2026): rollback on the game's own snapshots, two seats
     # (joystick 1 on keyboard row 9, joystick 2 on row 6), the host typing for everyone, the host's disk A as the match's save.
     netplay_session = True

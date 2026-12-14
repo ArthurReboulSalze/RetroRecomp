@@ -614,7 +614,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                     retire_launcher(previous_executable,item.sha256)
                 except OSError as exc:
                     emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
-        if report.get('version') == __version__ and feedback(report).get('fingerprint'):
+        if report.get('version') == __version__ and (feedback(report).get('fingerprint') or not system.records_play):
             if pending:
                 from .publishing import job_path
                 published_hash = json.loads(job_path(target).read_text(encoding='utf-8'))['sha256']

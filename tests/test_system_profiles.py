@@ -91,6 +91,26 @@ class RegistryTests(unittest.TestCase):
         bound = int(re.search(r'RR_FB_MAX_KIND=(\d+)', header).group(1))
         self.assertLessEqual(max(seen), bound)
 
+    def test_a_machine_says_whether_its_games_record_their_play(self):
+        """`records_play` against the machine's own modules: one that reads the record (feedback.py) must say so in its report or
+        its games get no receipt, and one that never reads it is up to date without (14 December 2026: nine machines converted
+        every game again at every batch)."""
+        import importlib.util
+        import re
+        from retrorecomp.compilation_inputs import manifest_names, stamp_units
+        everyones = {'retrorecomp.knowledge', 'retrorecomp.library', 'retrorecomp.console16'}
+        # The 32X builds on the Mega Drive's modules, whose records s32x_patch takes out. ScummVM runs no native code.
+        for profile in ALL_PROFILES:
+            if profile.id in ('s32x', 'scummvm'):
+                continue
+            units = stamp_units(profile.id) or ('',)
+            names = {name for unit in units for name in manifest_names(profile.id, unit) if name.startswith('retrorecomp.')} - everyones
+            reads = [name for name in sorted(names) if re.search(
+                r'from \.+feedback import|from \. import [^\n]*\bfeedback\b',
+                Path(importlib.util.find_spec(name).origin).read_text(encoding='utf-8'))]
+            with self.subTest(machine=profile.id):
+                self.assertEqual(profile.records_play, bool(reads), reads)
+
     def test_feedback_limit_is_a_power_of_two_and_only_four_machines_raise_it(self):
         # native/runtime_feedback.c takes the bound from runtime_feedback_config.h (feedback.stage writes it only above
         # 4,096) and falls back to 4,096 for the five hand-written headers: a second machine above 4,096 needs a test here.

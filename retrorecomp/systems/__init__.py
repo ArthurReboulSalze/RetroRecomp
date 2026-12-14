@@ -122,6 +122,10 @@ class SystemProfile(ProfileHooks):
     # Most distinct records one game's record keeps (feedback.py): a power of
     # two from 4,096 to 65,536. Above 4,096 the file is version 2 (RUNTIME_FEEDBACK.md).
     feedback_limit: int = 4096
+    # The machine's games keep a record of the places their interpreter ran while played, and its conversion reads it and says so
+    # in its report (runtime_feedback). False for a machine whose games write none: its exports are then up to date without
+    # one (freshness.current). A machine that says True and reports none gets no receipt: its games convert at every batch.
+    records_play: bool = True
     # (extension, most bytes) of the cartridges this machine reads from a ZIP (systems.archived_rom_limits).
     archived_rom_limits: tuple[tuple[str, int], ...] = ()
     default_frames: int = 3600

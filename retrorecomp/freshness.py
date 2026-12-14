@@ -190,6 +190,8 @@ def current(item, target, report_path, signature, emit):
                 receipt['request'] != signature or not _own_export(item, target, report, receipt)
                 or not _identity_current(report)):
             return None
+        if not feedback(report) and not get_profile(item.system).records_play:
+            return report               # its games record nothing: there is never a hint to learn from (an upgrade stays refused below)
         return report if _no_new_hints(item, report, report_path, emit) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None

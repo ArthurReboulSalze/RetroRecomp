@@ -61,6 +61,7 @@ class ZxSpectrumProfile(SystemProfile):
     # RR_FB_ZXS in native/runtime_feedback.h, reserved with the SG-1000's, the ColecoVision's and the CPC's in one change (1.10.0) so
     # that every machine's stamp moved once. Nothing is recorded under it yet: the game never starts the recorder, as on the MSX.
     feedback_kinds = frozenset({28})
+    records_play = False                                 # no game of this machine writes a record yet
     fallback_display = 'cycles'
     # The banked Z80 chain's generator and core, the counted fallback's reference interpreter, and the ROMs' permission notice
     # (every game holds a Spectrum ROM, the player's own or the pinned one).

@@ -137,6 +137,7 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
 
 Thank you for the reports: more than 130 of them were about faults this version fixes.
 
+- **Game Boy Advance, MSX, MSX2, MSX2+, ZX Spectrum, Amstrad CPC, SG-1000 and ColecoVision:** a game already converted is no longer converted again each time you convert its folder.
 - **Master System and Game Gear:** 22 good games were refused as frozen.
 - **Amiga:** 40 archives were refused by mistake, and two more packers are read.
 - **Amiga:** 28 games that stopped on a black picture or at the quick-state check get past it. Thirteen were converted from start to end; the others were only checked

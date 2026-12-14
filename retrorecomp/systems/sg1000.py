@@ -54,6 +54,7 @@ class Sg1000Profile(SystemProfile):
     # RR_FB_SG1000 in native/runtime_feedback.h, reserved with the other new machines' in one change (1.10.0). Nothing is recorded
     # under it yet: the game never starts the recorder, as on the MSX.
     feedback_kinds = frozenset({29})
+    records_play = False                                 # no game of this machine writes a record yet
     # The third-party components its games will compile in (retrorecomp/notices.py; the player shell's are added): the banked Z80
     # chain's generator and core, the corrected reference interpreter of the counted fallback. No BIOS: nothing else.
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')

@@ -191,6 +191,16 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
 
+## Nine machines: a game already converted is left as it is (next release)
+
+Converting a folder again skips the games that are up to date. On the Game Boy Advance, the MSX, MSX2 and MSX2+, the ZX Spectrum, the
+Amstrad CPC, the SG-1000, the ColecoVision and the 32X it never did: every game was converted again each time. The batch wrote its receipt only
+for a game whose conversion reads the places recorded during play, and the games of these machines record none. They now say so
+(`records_play` of the profile), and get their receipt like the others. The first conversion with 1.15.0 writes it. When only the menus changed, their games still convert in
+full: the quick rebuild stays with the machines that had it.
+
+**Moves:** every game stamp, with the release.
+
 ## Mega Drive and 32X: a word sent under a read command is dropped (next release)
 
 The video chip stored a data word sent while the current command was a read or undefined one; it now takes its turn in the queue and changes

@@ -43,6 +43,7 @@ class Sega32XProfile(SystemProfile):
     capabilities = Capabilities(battery=True)
     # The machine's own number, for a record of SH-2 code: reserved, no record is written yet (as the MSX family's 26 and 27). Player feedback is off in its games.
     feedback_kinds = frozenset({32})
+    records_play = False                                 # no game of this machine writes a record yet
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
     notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md', 'licenses/s32x-machine.md')
     # What a conversion writes that decides the run, below the folder of a game's build (build_cleanup.report_project: s32x/<sha12>, whose `project` is the generated

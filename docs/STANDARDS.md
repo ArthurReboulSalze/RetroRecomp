@@ -97,7 +97,7 @@ In code (`retrorecomp/systems/__init__.py`) the data attributes are `status`,
 `scope_note`, `cpus` (`Cpu`: architecture, role, counter unit),
 `cartridge_devices`, `media_kinds`, `firmware`, `quick_state_family`,
 `capabilities` (`Capabilities`: guns, mouse, keyboard, battery, disks),
-`linux`, `feedback_kinds`, `default_frames`, `quick_frames`,
+`linux`, `feedback_kinds`, `records_play`, `default_frames`, `quick_frames`,
 `fallback_display`, `title_from_romset`, `converter_publishes` and
 `option_keys` (`OptionKey`: the console-specific converter options and whether
 each one enters the request signature). Defaults sit on the base class; the

@@ -71,6 +71,7 @@ class MsxProfile(SystemProfile):
     linux = 'witnessed'   # Nemesis (MSX1) and Metal Gear (MSX2) converted headless on a Debian 13 PC, 12 November 2026: same report fields as Windows, quick states pass; not played in a window there
     # Its kind in native/runtime_feedback.h (RR_FB_MSX), reserved: nothing is recorded for path sharing, which the MSX declines (docs/MSX.md, section 7).
     feedback_kinds = frozenset({26})
+    records_play = False                                 # no game of this machine writes a record yet
     # The third-party components compiled into its games (retrorecomp/notices.py; the player shell's are added): the banked
     # Z80 chain's generator and core, the corrected reference interpreter of the counted fallback; C-BIOS only in a game that
     # boots it (no MSX BIOS of the player's own).
