@@ -73,8 +73,8 @@ impl Btn {
     /// The words of its hover hint: its name (None: the hint alone) and the hint.
     pub fn words(self, paused: bool) -> (Option<&'static str>, &'static str) {
         match self {
-            Btn::Queue => (None, "tip_conversion_queue"),
-            Btn::Library => (None, "tip_compiled_games"),
+            Btn::Queue => (Some("tile_recomp"), "tip_conversion_queue"),
+            Btn::Library => (Some("tile_play"), "tip_compiled_games"),
             Btn::AddRoms => (Some("add_roms"), "tip_add_roms"),
             Btn::AddFolder => (Some("add_folder"), "tip_add_folder"),
             Btn::Clear => (Some("clear"), "tip_clear"),
@@ -162,6 +162,7 @@ pub enum Target {
     SystemInfo,
     LanguageField,
     VideoField,
+    VideoInfo,
     Heading(usize),
     Row(usize),
     TableEmpty,
@@ -226,6 +227,8 @@ pub struct Layout {
     pub tip_lines: Vec<String>,
     pub tip_arrow: Rect,
     pub video_field: Rect,
+    /// Its « i », as the machine list's.
+    pub video_info: Rect,
     pub table: Rect,
     pub heading: Rect,
     pub body: Rect,
@@ -317,19 +320,18 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let right = width - edge;
     l.divider = right + s.px(16.0);
     // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the
-    // corner is shortened first (a title cut, a value less: its hint says them all), then the tiles' words go (Arthur's order, the
-    // same day), then the motto.
+    // corner is shortened first (a title cut, a value less: its hint says them all), then the motto goes.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
     let (apart, least) = (s.px(40.0), s.px(10.0));
-    for (words, motto) in [(true, true), (false, true), (false, false)] {
+    for motto in [true, false] {
         let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
-        let group = crate::band::width(s, words);
+        let group = crate::band::width(s);
         l.motto = motto;
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at, words);
+        l.band = crate::band::layout(s, l.header, at);
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -432,6 +434,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.system_field = Rect::new(edge, y + s.px(8.0), panel_w - info_w - s.px(4.0), field_h);
     l.system_info = Rect::new(edge + panel_w - info_w, y + s.px(8.0), info_w, field_h);
     l.video_field = Rect::new(edge, l.system_field.bottom() + s.px(4.0), l.system_field.w, field_h);
+    l.video_info = Rect::new(l.system_info.x, l.video_field.y, info_w, field_h);
     y = l.video_field.bottom();
     if ui.pill_text().is_some() {
         let pill_h = line.max(s.px(14.0)) + s.px(8.0) + 2;
@@ -598,6 +601,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     }
     if l.video_field.contains(x, y) {
         return Some(Target::VideoField);
+    }
+    if l.video_info.inset(-3, -3).contains(x, y) {
+        return Some(Target::VideoInfo);
     }
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
@@ -837,6 +843,8 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     let state = State { hover: ui.hover == Some(Target::VideoField), disabled: ui.video_choice().is_none(), ..State::default() };
     let shown = p.fullest(&video_display(ui), field, l.video_field);
     p.dropdown_field(l.video_field, &shown, field, state, pal.field);
+    let (mx, my) = l.video_info.centre();
+    p.note_mark(Rect::new(mx - mark / 2, my - mark / 2, mark, mark), ui.hover == Some(Target::VideoInfo));
     // the language, at the foot
     let state = State { hover: ui.hover == Some(Target::LanguageField), ..State::default() };
     p.dropdown_field(l.language_field, &language_display(ui), field, state, pal.field);
@@ -1153,7 +1161,7 @@ mod tests {
                 let mut u = signed_corner(false);
                 words(&mut u);
                 let l = layout(&u, &mut text, Scale(scale), wide(width));
-                assert!(l.band.words && l.motto);
+                assert!(l.motto);
                 places.push(l.band.tiles[0].1.x - l.wordmark_right);
             }
             let first = places[0];
@@ -1226,7 +1234,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_name_or_title_is_shortened_before_the_tiles_lose_their_words() {
+    fn a_long_name_or_title_is_shortened_before_the_motto_goes() {
         let mut text = text();
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let mut u = signed_corner(false);
@@ -1239,44 +1247,10 @@ mod tests {
                                ("account_cell_coins", "monedas RR"), ("account_cell_pending", "en espera")]
                     .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
                 let l = layout(&u, &mut text, Scale(scale), ((1060.0 * scale) as i32, (530.0 * scale) as i32));
-                assert!(l.band.words && l.motto, "{board} at {scale}");
+                assert!(l.motto, "{board} at {scale}");
                 assert!(!l.corner.numbers.is_empty(), "{board} at {scale}: the corner keeps the points");
                 assert!(board == "Leaderboard" || !l.corner.whole, "{board} at {scale}: the corner gave way: {:?}", l.corner.title);
                 assert!(l.band.visible.right() <= l.corner.left());
-            }
-        }
-    }
-
-    #[test]
-    fn a_narrow_band_drops_the_tiles_words_before_the_motto() {
-        let mut text = text();
-        let mut seen = Vec::new();
-        for width in (700..1400).rev().step_by(10) {
-            let mut u = signed_corner(false);
-            words(&mut u);
-            let l = layout(&u, &mut text, Scale(1.0), (width, 600));
-            let state = (l.band.words, l.motto);
-            if seen.last() != Some(&state) {
-                seen.push(state);
-            }
-        }
-        assert!([&[(true, true)][..], &[(true, true), (false, true)], &[(true, true), (false, true), (false, false)]].contains(&&seen[..]), "{seen:?}");
-        assert!(seen.len() >= 2, "a window this narrow has no room for the words");
-    }
-
-    #[test]
-    fn a_tiles_word_fits_between_its_leaning_sides_in_every_language() {
-        let mut text = text();
-        let mut words: Vec<String> = ["RECOMP.", "PLAY", "FRONT-END", "MULTI"].map(str::to_string).to_vec();
-        let locales = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/locales");
-        for code in ["de", "es", "it", "ja", "ru", "zh"] {
-            let locale = crate::json::Json::parse(&std::fs::read_to_string(locales.join(format!("{code}.json"))).unwrap()).unwrap();
-            words.extend(["tile_recomp", "tile_play", "tile_front_end", "tile_multi"].map(|key| locale.get("ui").get(key).str().to_string()));
-        }
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            for word in &words {
-                let (width, room) = (crate::band::word_width(&mut text, Scale(scale), word), crate::band::word_room(Scale(scale)));
-                assert!(!word.is_empty() && width <= room, "« {word} » at {scale}: {width} of {room}");
             }
         }
     }
@@ -1364,7 +1338,9 @@ mod tests {
         assert!(screen.y >= machine.bottom() && screen.y - machine.bottom() <= 6, "the screen list is right under it");
         assert!((screen.x, screen.w, screen.h) == (machine.x, machine.w, machine.h), "of the same size");
         assert!(screen.bottom() <= l.info.y, "and above the hint");
-        assert!(l.system_info.x >= l.system_field.right() && l.system_info.right() <= l.panel.right(), "its « i » is beside it, in the panel");
+        for (field, info) in [(machine, l.system_info), (screen, l.video_info)] {
+            assert!(info.x >= field.right() && info.right() <= l.panel.right() && info.centre().1 == field.centre().1, "its « i » is beside it, in the panel");
+        }
         assert!(l.tip.is_some_and(|tip| tip.y >= screen.bottom() && tip.bottom() <= l.language_field.y), "the tip is above the language");
         assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
         // the header holds none of them any more: the account's corner reaches the right edge
@@ -1453,7 +1429,7 @@ mod tests {
             assert!(corner.numbers.windows(2).all(|pair| pair[0].3.right() < pair[1].2.x), "one after the other");
             if !long {
                 assert_eq!(corner.numbers.len(), 3, "points, coins and what waits at {size:?}");
-                assert!(corner.whole && l.band.words, "nothing is cut at {size:?}");
+                assert!(corner.whole, "nothing is cut at {size:?}");
             }
             let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).chain(corner.numbers.iter().map(|(_, _, _, word)| *word)).collect::<Vec<_>>();
             let ring = (side - corner.portrait.w) / 2;

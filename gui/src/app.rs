@@ -388,6 +388,11 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
+    /// What « Screen » is, whatever the state of its list: the list greyed says nothing by itself.
+    pub fn video_info_text(&self) -> String {
+        format!("{}\n{}\n\n{}", self.tr("screen_title"), self.tr("screen_explain"), self.tr("tip_video_one_row"))
+    }
+
     pub fn system_info_text(&self) -> String {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
@@ -408,6 +413,7 @@ impl Ui {
             }
             Target::SystemField => format!("{}\n{}", crate::view::system_display(self)[0], self.tr("tip_console_format")),
             Target::SystemInfo => self.system_info_text(),
+            Target::VideoInfo => self.video_info_text(),
             Target::LanguageField => format!("{}\n{}", self.tr("language"), self.tr("tip_language")),
             Target::VideoField => {
                 let key = if self.converting { "tip_video_busy" } else if self.queue.selected.len() != 1 { "tip_video_one_row" } else { "tip_video_timing" };
@@ -552,6 +558,15 @@ impl App {
             }
         }
         app
+    }
+
+    /// The interface's language, from the list at the foot of the panel or the one in Options.
+    pub(crate) fn pick_language(&mut self, index: usize) {
+        if let Some((code, _)) = self.ui.languages.get(index).cloned() {
+            if code != self.ui.language {
+                self.request("strings", obj([("language", code.clone().into())]), Pending::Strings(code));
+            }
+        }
     }
 
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
@@ -1067,13 +1082,7 @@ impl App {
                 self.request("set_system", obj([("mode", mode.into())]), Pending::Ignore);
                 self.reload_queue();
             }
-            Action::LanguagePicked(index) => {
-                if let Some((code, _)) = self.ui.languages.get(index).cloned() {
-                    if code != self.ui.language {
-                        self.request("strings", obj([("language", code.clone().into())]), Pending::Strings(code));
-                    }
-                }
-            }
+            Action::LanguagePicked(index) => self.pick_language(index),
             Action::VideoPicked(index) => {
                 let Some(key) = self.ui.queue.selected_keys().first().cloned() else { return };
                 let system = self.ui.queue.rows.iter().find(|row| row.key == key).and_then(|row| self.ui.systems.get(&row.system));
@@ -1719,6 +1728,7 @@ impl App {
                 // a click keeps the explanation up (a hover shows it after a moment): it goes with the next move or click
                 self.ui.tooltip = Some((self.ui.system_info_text(), self.mouse));
             }
+            Target::VideoInfo => self.ui.tooltip = Some((self.ui.video_info_text(), self.mouse)),
             Target::LanguageField if self.ui.ready => {
                 let entries: Vec<String> = self.ui.languages.iter().map(|(_, name)| name.clone()).collect();
                 let chosen = self.ui.languages.iter().position(|(code, _)| *code == self.ui.language).unwrap_or(0);

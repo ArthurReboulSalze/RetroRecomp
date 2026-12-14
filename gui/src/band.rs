@@ -1,5 +1,5 @@
 //! The middle of the header band (Arthur's mock-up of 14 December 2026): four slanted tiles, Recomp., Play, Front-end and
-//! Multi, each a drawing over its word, then the radio sign with its ON / OFF switch. One colour, the theme's. The tiles run the
+//! Multi, each a drawing (its name is in its hint), then the radio sign with its ON / OFF switch. One colour, the theme's. The tiles run the
 //! band's whole height, as if it had cut them: neither top nor bottom, one slanted line between two neighbours and one at each
 //! end; the present page is its tile filled from line to line (Arthur, the same day, on trying it). The drawings are our own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
 
@@ -9,37 +9,24 @@ use crate::gfx::{Image, Rect};
 use crate::icons::Icon;
 use crate::paint::{Paint, Scale};
 use crate::raster::{Fill, Pic};
-use crate::text::Style;
 use crate::theme::{mix, Rgb};
 use crate::view::{Btn, Target};
 
-/// The tiles, left to right, each with its drawing and its word.
-pub const TILES: [(Btn, Icon, &str); 4] = [
-    (Btn::Queue, Icon::TileRecomp, "tile_recomp"),
-    (Btn::Library, Icon::TilePlay, "tile_play"),
-    (Btn::FrontEnd, Icon::TileFrontEnd, "tile_front_end"),
-    (Btn::Multiplayer, Icon::TileMulti, "tile_multi"),
+/// The tiles, left to right, each with its drawing. No word under it (Arthur, 14 Dec 2026, on trying them): the hint names it.
+pub const TILES: [(Btn, Icon); 4] = [
+    (Btn::Queue, Icon::TileRecomp),
+    (Btn::Library, Icon::TilePlay),
+    (Btn::FrontEnd, Icon::TileFrontEnd),
+    (Btn::Multiplayer, Icon::TileMulti),
 ];
 
-/// The tiles' shape: how far one is from the next, how far their top leans to the right, and the share a drawing takes of its
-/// design size.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Shape {
-    step: f32,
-    slant: f32,
-    picture: f32,
-    words: bool,
-}
-
-const WORDED: Shape = Shape { step: 71.0, slant: 41.0, picture: 1.0, words: true };
-/// Where the window is too narrow for the words: narrower tiles, the drawings alone.
-const BARE: Shape = Shape { step: 64.0, slant: 41.0, picture: 0.8, words: false };
+/// How far a tile is from the next, and how far its top leans to the right.
+const STEP: f32 = 71.0;
+const SLANT: f32 = 41.0;
 /// How far the lighter tint goes from the accent to the text's colour.
 const LIT: f32 = 0.65;
 /// The slanted lines.
 const LINE: f32 = 1.25;
-/// The words' foot, above the band's line.
-const FOOT: f32 = 12.0;
 const SIGN: f32 = 23.0;
 const SWITCH: (f32, f32) = (30.0, 13.0);
 /// Between the last slanted line and the radio, where they are the nearest: at the radio's top, where the line has leant REACH.
@@ -51,30 +38,22 @@ pub struct Band {
     /// Each tile's button and box; the box leans: `slant` of its width is the lean of its top.
     pub tiles: Vec<(Btn, Rect)>,
     pub slant: i32,
-    pub words: bool,
-    picture: f32,
     /// The radio sign and, under it, its switch: one button.
     pub visible: Rect,
     pub sign: Rect,
     pub switch: Rect,
 }
 
-fn shape(words: bool) -> Shape {
-    if words { WORDED } else { BARE }
-}
-
 /// The width of the whole group: the tiles, the radio sign and its switch.
-pub fn width(s: Scale, words: bool) -> i32 {
-    let z = shape(words);
-    4 * s.px(z.step) + s.px(REACH) + s.px(APART) + s.px(SWITCH.0)
+pub fn width(s: Scale) -> i32 {
+    4 * s.px(STEP) + s.px(REACH) + s.px(APART) + s.px(SWITCH.0)
 }
 
-pub fn layout(s: Scale, header: Rect, left: i32, words: bool) -> Band {
-    let z = shape(words);
-    let (step, slant) = (s.px(z.step), s.px(z.slant));
-    let mut band = Band { slant, words, picture: z.picture, ..Band::default() };
+pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
+    let (step, slant) = (s.px(STEP), s.px(SLANT));
+    let mut band = Band { slant, ..Band::default() };
     let mut x = left;
-    for (btn, _, _) in TILES {
+    for (btn, _) in TILES {
         band.tiles.push((btn, Rect::new(x, header.y, step + slant, header.h)));
         x += step;
     }
@@ -167,10 +146,6 @@ fn picture(ui: &Ui, part: usize, icon: Icon, ink: Rgb, before: Rgb, behind: Rgb,
     p.c.image(&image, centre.0 - image.width as i32 / 2, centre.1 - image.height as i32 / 2);
 }
 
-fn word_style(s: Scale) -> Style {
-    Style::bold(s.pt(7.5))
-}
-
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
     for (part, (btn, rect)) in band.tiles.iter().enumerate() {
@@ -187,28 +162,15 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
             p.c.image(&line, x - room, first.y);
         }
     }
-    for (part, ((btn, rect), (_, icon, word))) in band.tiles.iter().zip(TILES).enumerate() {
+    for (part, ((btn, rect), (_, icon))) in band.tiles.iter().zip(TILES).enumerate() {
         let (face, ink) = colours(ui, *btn, ui.band_motion.tint(part), &pal);
         let behind = face.unwrap_or(pal.header);
         let before = colours(ui, *btn, 0.0, &pal).1;
         // the light: toward the text on the band; on the present page's full tile, toward the tile
         let light = if face.is_some() { mix(ink, behind, 0.45) } else { pal.text };
-        let size = p.px(icon.design().0 as f32 * band.picture);
-        let tall = p.px(icon.design().1 as f32 * band.picture);
-        if band.words {
-            let style = word_style(p.s);
-            let line = p.text.line_height(style);
-            let y = rect.bottom() - p.px(FOOT) - line;
-            let cy = rect.y + p.px(9.0) + (y - rect.y - p.px(9.0)) / 2;
-            let centre = (band.middle(*rect, cy), cy.max(rect.y + p.px(7.0) + tall / 2));
-            picture(ui, part, icon, ink, before, behind, light, size, centre, p);
-            let cx = band.middle(*rect, y + line / 2);
-            let room = rect.w - band.slant - p.px(4.0);
-            p.text_centred(Rect::new(cx - room / 2, y, room, line), &ui.strings.t(word), style, ink);
-        } else {
-            let cy = rect.centre().1;
-            picture(ui, part, icon, ink, before, behind, light, size, (band.middle(*rect, cy), cy), p);
-        }
+        let size = p.px(icon.design().0 as f32);
+        let cy = rect.centre().1;
+        picture(ui, part, icon, ink, before, behind, light, size, (band.middle(*rect, cy), cy), p);
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
             count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
         }
@@ -519,15 +481,4 @@ fn antenna(p: &mut Pic, pose: Option<&Pose>) {
         p.arc_in(14.0, 11.0, radius, 2.0, (-48.0, 48.0), wave(index));
         p.arc_in(14.0, 11.0, radius, 2.0, (132.0, 228.0), wave(index));
     }
-}
-
-/// The word of a tile fits beside its leaning sides in every language (view's test asks it).
-#[cfg(test)]
-pub fn word_room(s: Scale) -> i32 {
-    s.px(WORDED.step) - s.px(10.0)        // the word leaves air on both its sides
-}
-
-#[cfg(test)]
-pub fn word_width(text: &mut crate::text::Text, s: Scale, word: &str) -> i32 {
-    text.width(word, word_style(s))
 }

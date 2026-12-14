@@ -70,6 +70,8 @@ pub enum Pick {
     Value(String, Vec<String>),
     Machine,
     Provider,
+    /// The interface's language, changed at once as from the main window.
+    Language,
 }
 
 /// What a button of the page does.
@@ -643,6 +645,11 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.y -= f.px(4.0);
     let (lights, chosen) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
     f.line(vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, chosen, free, tip(&ui.strings, "tip_pad_light"))]);
+    // the same list as at the foot of the main window (Arthur, 14 Dec 2026)
+    f.paragraph(&t("language"), false);
+    f.y -= f.px(4.0);
+    let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
+    f.line(vec![Piece::Choice(Pick::Language, ui.languages.iter().map(|(_, name)| name.clone()).collect(), chosen, free, tip(&ui.strings, "tip_language"))]);
     f.check("internet_warning", t("internet_warning"), free, tip(&ui.strings, "tip_internet_warning"), None, 0.0);
     f.end();
     // right under General, the ROM folders' neighbour (Arthur, 14 Dec 2026)

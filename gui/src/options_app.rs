@@ -308,6 +308,7 @@ impl App {
                     self.request_estimate();
                 }
             }
+            Pick::Language => self.pick_language(index),
             Pick::Provider => self.ui.options.provider = index.min(self.ui.options.providers.len().saturating_sub(1)),
         }
     }
