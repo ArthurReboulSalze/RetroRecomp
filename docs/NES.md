@@ -222,13 +222,13 @@ tile and the empty or visible sprite slots of the deferred PPU run in registers,
 (`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
 are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 
-**MMC3 on the deferred clock (next release).** Mapper 4 now defers its PPU dots like mappers 0, 1 and 2. Its scanline
+**MMC3 on the deferred clock (1.15.0).** Mapper 4 now defers its PPU dots like mappers 0, 1 and 2. Its scanline
 counter listens to the PPU's address line 12, so every pending dot keeps the CPU cycle it belongs to, and while the
 counter's interrupt is enabled the CPU is never let past the earliest cycle that could raise it
 (`native/nes_ppu_lazy.inc`). `--exact` keeps the tick by tick clock. The other boards that watch that line (118, 119 and
 the rest) are unchanged.
 
-**MC-ACC (mapper 4, submapper 3; next release).** Acclaim's MMC3 counts the falls of address line 12 through a
+**MC-ACC (mapper 4, submapper 3; 1.15.0).** Acclaim's MMC3 counts the falls of address line 12 through a
 divide-by-8 counter that a write to $C001 restarts, without the MMC3's filter; banking is the MMC3's. It stays on the
 tick by tick clock. The model follows krikzz's published measurements (also Mesen2's); no comparison with hardware was
 made here.
@@ -345,7 +345,7 @@ On every NES game, **F5** toggles the optional extra sprites described in
 [controls](CONTROLS.md); it no longer opens the Zapper page. The
 choice is saved in `[NES.Video] reduce_sprite_flicker`; off by default.
 
-**Rewind** (F2 › Options, off by default, next release): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
+**Rewind** (F2 › Options, off by default, 1.15.0): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
 
 ### Zapper
 
@@ -394,7 +394,7 @@ evidence; it does not certify every gameplay path or host display timing.
 ## 6. States and saves
 
 **F8 saves and F9 loads**, including after closing and reopening the game.
-The quick state lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`; F2 › **Saves** adds ten numbered slots beside it (next release,
+The quick state lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`; F2 › **Saves** adds ten numbered slots beside it (1.15.0,
 [GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)). The state is around
 266–270 KiB for the checked configurations (the header says `RRNESST2`), about 5 KB once packed on disk. It captures CPU, RAM, PPU,
 mapper, CHR RAM, APU and mapper audio, including VRC7, and Zapper sensor state.

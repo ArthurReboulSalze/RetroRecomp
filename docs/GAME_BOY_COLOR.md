@@ -93,7 +93,7 @@ on `aeafa681`, plus the two check tools), the scratch libraries empty, two conve
 | G15 `Y` | Read again with the exit: this page, CONTROLS, MULTIPLAYER and the eight languages' strings that name the Color claim no exact fidelity, full game, hardware accuracy or latency; `hardware_accuracy` and `full_game` are false in the reports and physical latency is not measured | Pages that are not the Color's are the documentation specialist's |
 | G16 `P` | Shares its paths ([below](#shared-paths-g16)), experimental tier: schema 3 records, withdrawable | The online service must know `gbc` before the release; a path is qualified only once another player's conversion reached it |
 
-**Precision mode** (F2 › Options, Optimisations, next release; off by default) runs the Color without our shortcuts, as on the original Game Boy; in a match it is the host's choice for everyone.
+**Precision mode** (F2 › Options, Optimisations, 1.15.0; off by default) runs the Color without our shortcuts, as on the original Game Boy; in a match it is the host's choice for everyone.
 
 ## Shared paths (G16)
 

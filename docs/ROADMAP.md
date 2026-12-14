@@ -155,7 +155,7 @@ interpreter) and the cost of a frame on a quiet PC.
 Supported since 1.7.5, on the owner's decision of 14 November 2026 (open as experimental in 1.7.0; [AMIGA.md](AMIGA.md)): a pinned machine core (vAmiga, with its 68000 Moira) driven frame by frame, native 68000
 steps structured by the shared decoder; games installed for WHDLoad, with no WHDLoad run (its services are answered by our own code). Installs
 that ask for a Kickstart 1.3 convert with the player's own image since 1.7.0, and the Kickstart's code runs as guarded native steps since 1.7.1. Since 1.15.0 those that ask
-for a Kickstart 1.2, or for the 3.1 of the A500, A600 and A2000, convert too ([AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-for-the-a500-a600-and-a2000-next-release)).
+for a Kickstart 1.2, or for the 3.1 of the A500, A600 and A2000, convert too ([AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-for-the-a500-a600-and-a2000-1150)).
 Next: ADF images.
 
 ### Atari ST

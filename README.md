@@ -8,7 +8,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.12.1-d4a737" alt="Release version 1.12.1">
+  <img src="https://img.shields.io/badge/release-1.15.0-d4a737" alt="Release version 1.15.0">
   <img src="https://img.shields.io/badge/recompiled_machines-32-626262" alt="32 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -184,7 +184,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega Saturn](docs/ROADMAP.md) | experimental (developer-only) | `░░░░░` 0 % | not offered | not measured |
+| [Sega Saturn](docs/ROADMAP.md) | in development | `░░░░░` 0 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 

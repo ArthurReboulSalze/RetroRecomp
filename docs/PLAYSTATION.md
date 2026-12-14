@@ -35,7 +35,7 @@ compared with the figures of a machine whose game code is translated, and it say
   mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
   Start); a shot off the picture is an off-screen shot, the reload of most games. The host kit draws the reticle (F2's pointer
   page: shape, size, colour); the core's own cursor is off. Both guns read how bright the console's own line is under their
-  aim; Beetle gives them that line with its software renderer only, so until the next release no shot counted with the graphics card, the default
+  aim; Beetle gives them that line with its software renderer only, so until 1.15.0 no shot counted with the graphics card, the default
   (Maximum Force, Arthur, 13 December 2026: the clip never emptied). The line is now read from the software copy of video memory, kept beside the card: a gun sees
   the same with both renderers (`retrorecomp/psx_beetle.py`), in a 480-line picture too (read only: no gun scene in 480 lines was met).
   Where a shot lands (13 December 2026): Beetle scaled an aim over a fixed window and reported the beam of the cropped line, so a game
@@ -56,7 +56,7 @@ compared with the figures of a machine whose game code is translated, and it say
   (3 and 4 December 2026): with a GunCon in port 1 the disc does not start (« Unsupported controller in controller port 1 »); with the
   pad in port 1 and the GunCon in port 2, player 1 holds both, as on the console: the pad plays the game, the mouse aims the gun, and in
   practice mode's shooting range the port 2 gun's shots knock the boards down and empty the clip, and a shot off the picture reloads. From two reviewed lists (named in the table), in the
-  next release: Area 51, Project Horned Owl and Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan; the US edition has
+  1.15.0: Area 51, Project Horned Owl and Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan; the US edition has
   no gun), Ghoul Panic, Rescue Shot, Judge Dredd, Gunfighter (its GunCon in port 2), Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X and The
   Gun Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game
   that the gun serves only in part (Die Hard Trilogy, Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no
@@ -234,7 +234,7 @@ neither figure. CPU fidelity: what the core's interpreter does (each route's nat
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
 
-Test options of a delivered game (next release, off unless asked; headless or not). `--tty FILE` writes what the program prints
+Test options of a delivered game (1.15.0, off unless asked; headless or not). `--tty FILE` writes what the program prints
 through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
 TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
 build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512

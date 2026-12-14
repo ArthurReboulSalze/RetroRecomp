@@ -37,7 +37,7 @@ RGBA mixing, boundaries and these workloads without a ROM or window.
 
 ## CRT and LCD looks
 
-Since 1.10.0, F3 continues with **CRT flat** and **CRT curved** (since the next release, once per style), and on the
+Since 1.10.0, F3 continues with **CRT flat** and **CRT curved** (since 1.15.0, once per style), and on the
 handhelds (Game Boy, Game Boy Color, Game Boy Advance, Game Gear) with **LCD screen** (host kit decision
 [D35](HOST_KIT.md#d35)). They are drawn without a shader, with the same calls on every graphics driver:
 
@@ -55,10 +55,10 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
 
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
   between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
-  light, a slighter curve) or **Light** (next release: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
+  light, a slighter curve) or **Light** (1.15.0: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
   the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
 - **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default) or **Grid** (the cells above). The soft
-  screen keeps about a third of the real screen's effect and the colours of the picture (next release). The real screen imitates
+  screen keeps about a third of the real screen's effect and the colours of the picture (1.15.0). The real screen imitates
   the handheld's own panel: on the Game Boy, a dot matrix whose gaps show a pale screen behind dark dots; on the Game Boy
   Color and Game Boy Advance, a colour TFT with a dark matrix and red, green and blue columns in each pixel; on the Game
   Gear, a softer colour screen. Each keeps part of the last picture in the next, as those slow screens did: moving things

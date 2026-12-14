@@ -1,5 +1,5 @@
 {
- "schema": 1,
+ "schema": 2,
  "releases": {
   "1.9.0": {
    "a1200": {
@@ -1036,6 +1036,307 @@
     "host": "79fb8b0cc6601a5c3fc80b95d065fb7dc51c30dba6e84515fd000e94148414f3",
     "build": "d93e6be621890685c13d557926bda894c82373ec7fcd5ad810571d22d5a79592"
    }
+  },
+  "1.15.0": {
+   "a1200": {
+    "game": "79ba107b61b5494a514e13022951e4af8a18db9c035e39144a8bc44c6e869cd9",
+    "host": "2ef5918dc3b944e5c2fd34c83785c16f5d4ee76b10e9479e47384c28f2680644",
+    "build": "230c2c09ae7f226eba1d26ff8e3fdad3b89da799c4e3c34aa3a254958f37d69b",
+    "rows": "8dc9972d649c8f8bf16193a54225ba305dcb031c42aacc671445264fc47d3922"
+   },
+   "amiga": {
+    "game": "93fc9f7b625045a7a2795088c1e113d3707167df259b27b82fc1b9f117848c02",
+    "host": "8dd9033e08cc900c0921feb94034f11fa57930f27fd66966a8cbfdf8ddeef470",
+    "build": "a14613a8053de8e6b52c7086ccd47fafd7732e82c9950b54c9e9cd2f01cf8d8f",
+    "rows": "8dc9972d649c8f8bf16193a54225ba305dcb031c42aacc671445264fc47d3922"
+   },
+   "atarist": {
+    "game": "16157e7297164f38bc598ff4d41f718702063ae7c1168f82f2a7f30d3b821a2f",
+    "host": "8fa2921635a4c3a0721b3dac4424c2930e02e286c9d85579dfaf7c2a69330e8d",
+    "build": "0b4dff2f26c0877bd7a0d21f711119c0e4648ad5200eba68b48abc69e49049ca",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "cdi": {
+    "game": "8dde09622b5aa50896fe40a68bf178bb40a85ef9b86f7668a91c70a5d930664d",
+    "host": "a4d6dfda0674af8c81ddb4998f2105bdd0c9c22342e3595858dca584c9fe3636",
+    "build": "c6375c4bf9d3739ad6513520e110ec959ccdc6c77c22267aa55b99f33baee6f9",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "coleco": {
+    "game": "15de287cfa0f32a0981eb81308d0d4f66c77c21cd74ae2586235e243c143454b",
+    "host": "667c5c22acb5d43e02513abf7467fc7c997c332ebcf4de4e3ab87165ec616f0e",
+    "build": "7bcca584d467ff47124add95e3c2e62140eb82347d16780eae1714d4af7ca352",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "cpc": {
+    "game": "e3a10dbe6871a59835fe76da3cbf2a31183376eeced59ab910a456e96fd7e9ac",
+    "host": "3cc4476c0eb1a085958b96aea47c98f46c127fa7646730beab9b97b9380ac60e",
+    "build": "aebeeb2f501d07767b572cd43badd8c30e4ffab3b8b059d5e40b5c5bd919d396",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "cps1": {
+    "game": "6ba103dfd1806d024977ed93b96f2daeddd80e06633a95afdc41ff61cb574047",
+    "host": "41efc5ec01e1c7da7e57f07fddc16270369f4eb7956605c9ab0d3362068284f4",
+    "build": "ef91dd518f1468bfd4fc8b03c143379581294e57045520f57e8143b5946606e8",
+    "rows": "2e38e7ee058a3425bde7a6a05d5bceecde67568571640c1aaf9ca554fa44f847"
+   },
+   "cps2": {
+    "game": "5d68706890fbfb5521d8fbdde64038eb4504a50c87fafae50338c3054be02e71",
+    "host": "1b2b79f02a2339f6e33f62dc42ad58fcab5069ff757da429f316b7d18d73f451",
+    "build": "ec9be9e7786f1804e0399a16c84a4190f2c2b5e9d8c1534583c2f6f8e16899c8",
+    "rows": "eff91eed76ec3d65582b2af3160edfbe24b9baf413f3a97ab2651b4d80747c3c"
+   },
+   "gb": {
+    "game": "51e51330b8c77eaa29e9e356cbbe35591c6917764f3ceb7e4bde8ffbaa1fb444",
+    "host": "38aeb6bc2cef1cb4892e45cd3a0fad0bf05676f9024585f67eb5652d0ba35a00",
+    "build": "651038f7449958a95b1115380c11726bcee16f984b1b5d0b91bf521d14f36c22",
+    "rows": "a629732fe5d2e3dd975c0c67844f58d4c7835b57e551fc2e102e6ff52639cd20"
+   },
+   "gba": {
+    "game": "71dc3cee09f671361166b729d52c064116aa888f4a4a4315fc5009a1028fd7d8",
+    "host": "58ecf0455e9ae73b1f2f14a08309fd812a0cfbc1382a4f91f83062e66dcbf7e0",
+    "build": "0f537c629a16ab9fa66ee8f34134ee56b545ccee5ffb8b8de518aa8f54c362fe",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "gbc": {
+    "game": "707f33adbb20f532f5c3cae01bc34094c1d5813562ee9d8548d8f54f8cab04c0",
+    "host": "972a60ebde10525bed5f299444f2567886a266eb2de8a4a673d1908a4a5e2728",
+    "build": "5b86f0e28dbed8ceec6e106c422b7cb6e3bcb598c2ecee6f89f217b57bfe814a",
+    "rows": "a629732fe5d2e3dd975c0c67844f58d4c7835b57e551fc2e102e6ff52639cd20"
+   },
+   "gg": {
+    "game": "2e026feeb61fd29b85752352ce3e12e4d365f375ba9f1c6c4c9995f4ac284029",
+    "host": "853fb715c5d92c85c36dd03df300eea2fdda6307f44f0a227b88306d663c2500",
+    "build": "5ccc8538bd23fb383f5e661677777c85ac38baf2591eb29a0119033851ba0ea3",
+    "rows": "bef213ba47817e9beca7abc23e0a99d1dd2bb68a9e7769192ba2d658d440b44e"
+   },
+   "gx400": {
+    "game": "0261e76cec2f154c0bfebfa353c0ef35dc466e5b5b1b790dc177ed7a11e5519b",
+    "host": "633f855401b3a0dca0f3f481d0d21b5d161c96d6ae6e93f73413747c3b887ca3",
+    "build": "5f7e0bf21371197ccbf564c0d4ffd2f699ec4ff8b9afea5d8a2cad95be5bdacf",
+    "rows": "ebcb81c8fa34fffaca80d01d923d550f9fc17ef3ad13d4838ba0c9311a2941aa"
+   },
+   "konami/base": {
+    "game": "bcbd4dd34b564b609d6143cc4306efb5e98bcfad65c67654af165e78fe810f46",
+    "host": "ffc2516af8f34297e73c4ec3961ca1923b64e407c579a1f0454d5a2e0a730676",
+    "build": "6a2570499f83ee2d4bc1974b715d56a30fc3657b6015849724c0f98e0d08743e",
+    "rows": "0d2dd669ff77651c56bd0c00336d3e5537c12c2af941d2a8770f633488128466"
+   },
+   "konami/rungun": {
+    "game": "ac85e5a9ad10e3218868dfa96355e42713d9b845f3131e81f9ba754e839f5948",
+    "host": "b55b1e8ece93413656c12824d4d46446340eecc0e77af70dda46249899f51159",
+    "build": "56787a37d392b71b62ea2e2e563a2d51bbd89a76fc2671ef10dd088eb3284dce",
+    "rows": "0d2dd669ff77651c56bd0c00336d3e5537c12c2af941d2a8770f633488128466"
+   },
+   "konami/tmnt2": {
+    "game": "f1d75c40da8b34224bff803de573c35cc3950c27da798331d67af18bffb62c4e",
+    "host": "fb42ed2c3d15da53746d316d2da1d3d67ba69cc075e72df44da2ffdc0fd7ebcd",
+    "build": "555134e49b8652c86ecd108befdba405704382fa635639c476a406bb197b30d0",
+    "rows": "0d2dd669ff77651c56bd0c00336d3e5537c12c2af941d2a8770f633488128466"
+   },
+   "konami/xmen": {
+    "game": "47dea62c4ed276592343277080c333e0fdcf02083717548c06d847ae8f931498",
+    "host": "6556a6eb7f6f2ea63b0cd8ffab7ac68d353ace12d6e94768d2184a1762ded00d",
+    "build": "8a2d59e3f5f4a9e5b09d833eb6dd956d6c3246ff6ff8f81bcff1a0b5cdacd3e5",
+    "rows": "0d2dd669ff77651c56bd0c00336d3e5537c12c2af941d2a8770f633488128466"
+   },
+   "md": {
+    "game": "7d5bf175d39a61096805cbcdf2f0f01d09d7ff2f12c708d70603be0449b306de",
+    "host": "47769e82299828c4c06de3340fbd2481e48e7f415ae4fb4542541e0201dc9687",
+    "build": "208b7868ede1d6c7f4301307b3c7639a0b7dd646d3b193210d7636bd6a6dad85",
+    "rows": "9d0eedf9c014e43ea0337803e421e78a1d480a9d3762cbbc6daf3dd4fd556210"
+   },
+   "megacd": {
+    "game": "704245e1a460a9dbd14d72d8d89888c5dbf4b91ad73f3fc1276ebfe40da139cc",
+    "host": "437df31a381c980566523dbeab930f35371164557a4a3ea103128447e951e9e8",
+    "build": "05ec718879e5f961334b7b45dad8482f5767849891cb2da8c8bc2806fd287ac6",
+    "rows": "dfcbb0e3bc9b9cba903d4b62dfd83c81c338e728ffa16bfd699dfc609d9bea3e"
+   },
+   "msx": {
+    "game": "1d34392cc22641580ace4daa359b3faadc52e4c299d3d321d0947e9276d1768f",
+    "host": "fb6ad9447a817e735b71d73db2c699304a6e086a9f77c6877c0b1b7de3f09059",
+    "build": "17bdb9ba2e52b0310a1ff4c590669e658102c8afd5e5a63cd54071a64470d062",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "msx2": {
+    "game": "7dd1e620b237deba56b4037e84205521e0bbbecd0f8054448b7e6db066f8eeaf",
+    "host": "5ee0337de4006ff11db666f72b5dc465df05ddd6900600942982f876f7ad0413",
+    "build": "93f883b8c01b7e61a5a5d5b8051bde06c7c0b624b9c1bb210bd4919e47760fd4",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "msx2plus": {
+    "game": "c6dfd47eaf28349af45411709c0d5137d160ef4c75d5a369525f12963d430d97",
+    "host": "826e7b3d79a80923dd1f16ba7fcca91b5a34e982ad736ad23f4f0f0c9364fb85",
+    "build": "1230a573cdb00d7bb45e528d9924c39571e649aaf34c40a27f196f33a3265b06",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "n64": {
+    "game": "ba57198b9a19925e00d555677aee3c622f1fd7732639be81bda6855d0b0b6d28",
+    "host": "181a4bc759bf3fd13af5cd5affd756f2bb2705e0d6f0ace7dc6876a58d1c5e7e",
+    "build": "c399a5ebf307fc7995dd9e568569dddfc0b64e93fc91fc5070d5b1bc55612639",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "nes": {
+    "game": "d83a1b0ff4eab8826aeeb198ad2af647f27a80b2e79288ba020f752ac6f52f7d",
+    "host": "95662c942414abe67866c579caf7b79fba871000cae5ee3e5d0b96ddf3a00e2c",
+    "build": "55592035961ff7ddbba04ba6037c0c874bed46e02f825c612a388768bc4660fe",
+    "rows": "2b85e3a054615458a6ff70b32d9060f2797b904e1f6665f4f8d00124ab99746a"
+   },
+   "ng": {
+    "game": "55e76ee14dae1e4e1d0a39fb0d3ed6b90a3d13157492e22dd4c2ac3f62b121f2",
+    "host": "556221d12ab4003e4a20647f4c5530c8986535da1c5f98e3824350be57971b97",
+    "build": "fe172a229d651e5b7564d37b74f713588b733a4dee72a72d6e1146493b2aa2cb",
+    "rows": "f812feb1e67df106da1f27a4b3ab11478c1934cfd0c6d046d7d5724a383d3273"
+   },
+   "pce": {
+    "game": "ba9548007e0b9927675f2530ea9298b69ff5aa91aca8e6efd107bc23c8edc598",
+    "host": "72e95fc0f5c84f469c9dbc7338b6a987bc4728b1128451ad22d8c3b9227ff6b6",
+    "build": "bd6c517c9cb14a053ab4452faec6b075cf1bc85fee45b964ec6b07d6211aea4c",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "pcecd": {
+    "game": "939608ae5cbc4b96098e6482e16b881d1911ae95fec6fb0307e0729c02f29260",
+    "host": "b5afed13c9e0c46c8b64e837ec7e94135ea08f4bba62712e3c1436bdb5e9804e",
+    "build": "92327f9e4fe4a0568a0bc3546d1b32493b61fe7562c7a3aa9c9119052ff5818a",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "psx": {
+    "game": "e99071e04a922438d0b0aa7c88d1eff84524041816a291c60edcd1eda3ef52f0",
+    "host": "c0944696d57f218b0d28c4509e81deac19e5f1514ddecdefb2ff587f3ffc01b0",
+    "build": "d28a9d21ba8ddaa6b86a7607d3791a618c2d8e35f1b5591531bab34d5bf0dc06",
+    "rows": "e50ae869ce6cadf89abd72da6e48da9ecb20a2835b35db159ef9adbe3080fae6"
+   },
+   "s32x": {
+    "game": "3db87696ad776508d0566aeb42746f675ae2a6656a55c39e99133b5ce6eba16e",
+    "host": "ca73b3f1a1341e8adc174665728d93e25045b4715b298f80cfea326d690535cf",
+    "build": "b3c3731b9edd9b9f3e2a1a43d79463724da193ad511efc4bd8ccdbabd73ae192",
+    "rows": "fd4531ee575756699caaec484c733378dc666ad24af64094c6c5f942527e5bb4"
+   },
+   "saturn": {
+    "game": "51ad85bbae236ce4bee4bf3d8509067ea5cad4d04768f0083735eb883d2479ba",
+    "host": "d481ec3cce5300d4ccc2651f0e33ca61f10d48d13d183d8b2530f518654c69e5",
+    "build": "e870fc0fc8901800cb863c08e32682a543682abb228631ef54af4846744794b3",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "scummvm": {
+    "game": "ea4b2e46155f700fac132ef7c5b423fb34fc4eadc7d00badd12295529f04fa88",
+    "host": "7b8e6f226ff6b776125ae4f93314abaaa8e60a704cfe9576cc3070e3121ae851",
+    "build": "58ef86a915ee29511b9fa45137b8fa6df1158bff5053e906bf2b6484f6f56066",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "sg1000": {
+    "game": "ac622dd01223b73549f30a2bab4da87d9eb430716f9c7cb61bca7b3f4ddc0399",
+    "host": "55535b40f9bb556715f37c031078aa52b26134544f4a5346328fe66762310781",
+    "build": "a55eb800cb3e832258a32b638733a9d7a646d5a6d32b0ad481300d42e4d11db3",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   },
+   "sms": {
+    "game": "310799f5caf6abfa37a1a89e7f046e4b1c4eb8975857df738ef4125c48ae8ebf",
+    "host": "ef8dd5d1cc2a3ed4de7a63474a8c28de1f7decb4f849b9fc160878bb070e80a7",
+    "build": "bb0bf44b7c53bd9f49d562933009ae47a60b78363ce869164b2c9d8f53715c25",
+    "rows": "b919e15cf3edfb8ebcf305ab949334737b465f060591fad684988f58fa3ee4cf"
+   },
+   "snes": {
+    "game": "9c1902105a64038f7b5950b9f2d6f82b908d2451ec572955515a0516e6490ad0",
+    "host": "459bd93b458e8b3ad844b141a99ac2fd087f2515a597faa502d8df81cf1b0205",
+    "build": "2c49feb6ecbf81145b74e2fbb5e8658d1440798561b27e54f9c1e74cfcab5963",
+    "rows": "ae9cb66cf02bbe2c9491147dd37ba5284ff9013ae06bfdb24617a49c7c880fc9"
+   },
+   "sys16": {
+    "game": "163594d36e1972d1aa77dca83033ed742594a0cd774c318da1f8ad50cccae5a3",
+    "host": "4771a4f94bc15f8fc1e414051c39e1516145244970c0d11982fd96a77ef76c69",
+    "build": "613189467e1486df3681905c2acbbc7d2ee48217dc948e1062a5e07611c82413",
+    "rows": "b7dd7c6a68616d160e9aabf637d3c6fb90b544c2e9634518f2068cdb6351932f"
+   },
+   "sys18": {
+    "game": "214cf27b793f17f038c5deb3030afedabe74ccff003eb0a33bd2175fafb94693",
+    "host": "c22a6f859807bc2b97cd2f13f77c416d8b7ca174091d91d651033354601acce4",
+    "build": "a92ee8123a189250d7fa99d5212459b8799cb5329f874b5465231b2a1fbc47e3",
+    "rows": "55aab85768cd1cdb71a091fa0b048b452a35ecc9b5abea7c705cd471e369f495"
+   },
+   "sys24": {
+    "game": "d1224e6ef93c4f01e56daeb43f9267d0a36ccb39c7b6a3e116fd72d6611539ca",
+    "host": "1344da88116350ac9db1fb22bdc0a054258e121ac5ba830a8a1131d53311147b",
+    "build": "19041d1dbbe4e52f750dad5e65c63d8ba2d884bcb0c04151d6cb8b5248d003fe",
+    "rows": "e0509cc39e911bf7146fd81c87a0b0898b01d275efcb07dd3ccaabd95984a19b"
+   },
+   "sys32": {
+    "game": "2543f6a4fe210988b14bdc5caf4c2b11f291e691d4bd64fdf0421cb2a1368f64",
+    "host": "40644335d3d3ae952b886f34ab1d745ac0786461a755a7a367e58ddb835e3113",
+    "build": "9ddda6d6b3b428b111f0e3b5029116aba1b5406ef19ce9b84728fde6cb1f8fcb",
+    "rows": "a27805a2c10600bef1c18513a8ebdcb10879c3ab6d74076269a48834829d0f1f"
+   },
+   "x68": {
+    "game": "c20fe31c34050c4a38640f83f0b820c593e192d8bf645e496dd49300e7c63649",
+    "host": "c22efe6588b0b63b6345f3b12242d30efb1693cc6b73f1ae9a265a85665ee7fb",
+    "build": "f31702e885eccef24e5a487ac041c5a271a92b2ace91ce21a714aff2df772b4e",
+    "rows": "0358fc3a010ac4b4be1fc569f7dc99b408284cbbc5aa4bac67f7f77f8e7f665b"
+   },
+   "xboard": {
+    "game": "0c9d82a5b79fd511b686418d8767271d54284103f11bc049dcd4b365105628b0",
+    "host": "867eda66599acb96b1a37d1c26d9618aca88aad3d6b93c218e74e30007469b52",
+    "build": "27d64dd3a3b309a2b361a7ab8077e893a0692f3ae9fb2587a632666e041adc0a",
+    "rows": "8d87b3afd81fed395d08d4e3603a73e582bec52e023403bf667d489c390ec04c"
+   },
+   "yboard": {
+    "game": "e762f8d2b64190a687538edc228fb48f9557410efaa915157f2c267fc6947dab",
+    "host": "aa3eb7fd37fd147173c9a6036bb3feeffafcdb2d0c8fad7b2e3a3377964ee55c",
+    "build": "c5c844fe373d62875077cb20f55b6bdf3aa602c9dde435d9329754a6c70103ff",
+    "rows": "adf992498eb269e0a9b7697262f3723c986d8b46743660a298a7051e5222d90f"
+   },
+   "zxs": {
+    "game": "0cccf46543d7d86d3c4a5debb83e164c680375e75689cfd13ac3da715d9b07be",
+    "host": "46696ac0df002c62c810f97a2a40d9c6af6f8c6eb2661ffcd4e36242999c24fe",
+    "build": "afdad1266d38aa84ad153238b7aa65187037346892eeac6807eca6ef819d9725",
+    "rows": "720fbec27a6ae858e29313960d5105f59c75697c9cc00c32c18f0fb309200a82"
+   }
+  }
+ },
+ "recorded_with": {
+  "1.9.0": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.9.1": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.10.0": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.11.0": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.11.1": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.11.2": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.12.0": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.12.1": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v3"
+  },
+  "1.15.0": {
+   "platform": "win32",
+   "python": "3.14",
+   "label": "v4"
   }
  }
 }

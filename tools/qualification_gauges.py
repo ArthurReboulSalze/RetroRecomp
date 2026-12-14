@@ -314,12 +314,12 @@ def short(text: str) -> str:
     lines = ['| Console | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
     # By name, the experimental machines after the supported ones (Arthur, 14 Nov 2026); the emulated categories come last.
     ordered = sorted(gauges(text), key=lambda row: (row['status'] == 'experimental', row['name'].casefold()))
-    # An experimental machine no installation lists yet (SystemProfile.developer_only) says so beside its status.
+    # A machine no installation lists yet (SystemProfile.developer_only) is in development for the README's reader: nothing is offered.
     from retrorecomp.systems import ALL_PROFILES
     unlisted = {profile.id for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental'}
     for row in ordered:
         mark = '\\*' if row['id'] in EMULATOR_CORE else ''
-        status = row['status'] + (' (developer-only)' if row['id'] in unlisted else '')
+        status = 'in development' if row['id'] in unlisted else row['status']
         filled = int(row['percent'] / 100 * README_CELLS + 0.5)
         bar = '█' * filled + '░' * (README_CELLS - filled)
         lines.append(f"| [{row['name']}](docs/{pages[row['id']]}){mark} | {status} | `{bar}` {row['percent']} % "

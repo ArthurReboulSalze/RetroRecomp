@@ -44,10 +44,10 @@ Decided on 5 November 2026.
 - **Not recognised:** the Populous RAM board, SuperGrafx images and CD images. A ZIP holds exactly one `.pce` (several or
   none are refused, and a `.sgx` is refused). The size limit of a ZIP member is declared by the profile.
 - **SuperGrafx games.** The five that need its second video chip (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are recognised
-  by their checksums and refused when they are added, with the reason (next release). Another one would start on one chip, show no picture, and be refused at the end (« no picture was produced »).
+  by their checksums and refused when they are added, with the reason (1.15.0). Another one would start on one chip, show no picture, and be refused at the end (« no picture was produced »).
 - **Saves:** a HuCard has no save memory of its own, but a game can keep 2 KiB on the console's backup unit, and some do: the
   export gives it that memory, in a file beside the game ([Saves](#6-saves)).
-- **Rewind** (Backspace held, off by default, next release) is offered; the PC Engine CD does not have it yet.
+- **Rewind** (Backspace held, off by default, 1.15.0) is offered; the PC Engine CD does not have it yet.
 
 ## 3. How a HuCard file is read
 

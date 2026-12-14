@@ -43,7 +43,7 @@ and are compared with the reference CPU before anything is learned.
 routine before it sets its own stack wrote over the mapper's registers.
 
 **Build.** With the portable compiler, the five runtime files every Master System and Game Gear game shares are built with a profile recorded once (`native/sms_runtime.profdata`,
-[UPGRADES.md](UPGRADES.md#master-system-and-game-gear-the-runtime-is-built-with-a-profile-next-release)); the game's own code is not. Same results, less processor time.
+[UPGRADES.md](UPGRADES.md#master-system-and-game-gear-the-runtime-is-built-with-a-profile-1150)); the game's own code is not. Same results, less processor time.
 
 ## Structure of the machine
 

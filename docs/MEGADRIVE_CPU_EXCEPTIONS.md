@@ -44,7 +44,7 @@ fallback. This work does not complete the Mega Drive hardware profile.
 
 Unknown decoder patterns and unsupported later-CPU operations remain explicit
 limitations. They are not automatically reclassified as a supported illegal
-instruction. One start through an illegal instruction is accepted (next release): a cartridge whose reset address is 0 runs the high word of its own stack pointer, takes the
+instruction. One start through an illegal instruction is accepted (1.15.0): a cartridge whose reset address is 0 runs the high word of its own stack pointer, takes the
 illegal-instruction vector and begins there, as Micro Machines Military and Micro Machines Turbo Tournament 96 do; any other bad start address is still refused. Address/bus-error frames and electrical interrupt scheduling remain
 separate qualification work.
 

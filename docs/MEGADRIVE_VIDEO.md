@@ -33,7 +33,7 @@ and comparison fixtures stay outside the packaged program.
 
 HBlank boundaries use the published
 [logic-analyser measurements by Nemesis](https://gendev.spritesmind.net/forum/viewtopic.php?p=17681#p17681).
-The addresses of the window and of the sprite table use only the bits the chip uses in each width (next release): in 40 columns the two low bits of register 3 and the lowest of register 5 are
+The addresses of the window and of the sprite table use only the bits the chip uses in each width (1.15.0): in 40 columns the two low bits of register 3 and the lowest of register 5 are
 ignored, in 32 columns the lowest of register 3. Rolling Thunder 2's status bar did not show without it.
 
 Reads currently sample the instruction-start clock. IRQ delivery is scheduled

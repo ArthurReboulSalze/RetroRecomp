@@ -111,10 +111,10 @@ Adaptations we carry on the generated project:
   inline path, 1.3 percent are handed to the real `gb_tick` (a timer edge, mostly) and 11.7 percent are the direct calls of the generated
   bodies, which keep calling the real `gb_tick` since forcing the inline there would add about 400 bytes at each of thousands of call sites
   per source file. The code of `gbrt.c` grows by roughly 44 KB. It is a speed change only: `tools/gameboy_tick_selftest.py` compares both on random operation streams, field by field. The speed
-  gain is not measured here. **Precision mode** (F2 › Options, next release) puts the real `gb_tick` back on every tick, with the scalar timer and the audio stepped at once
+  gain is not measured here. **Precision mode** (F2 › Options, 1.15.0) puts the real `gb_tick` back on every tick, with the scalar timer and the audio stepped at once
   (`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and draws a line that has sprites one dot at a time again: the exact version of each of these shortcuts, selectable between two frames
-  without a reset (see [UPGRADES.md](UPGRADES.md#game-boy-and-game-boy-color-the-precision-mode-row-next-release)).
-- **The runtime built with a recorded profile (next release).** The C runtime library of a game (`gbrt`: picture chip, clock, sound) is the same code
+  without a reset (see [UPGRADES.md](UPGRADES.md#game-boy-and-game-boy-color-the-precision-mode-row-1150)).
+- **The runtime built with a recorded profile (1.15.0).** The C runtime library of a game (`gbrt`: picture chip, clock, sound) is the same code
   in every game of a machine, and where its time goes does not depend on the game. clang is given a recorded profile of one run of it
   (`-fprofile-instr-use`, only on the twelve C files of `runtime/src` that make that library's own code, listed in `gameboy_pgo.PROFILED_SOURCES`: the host kit shell, the feedback and platform layers and the generated game code are not profiled, and nothing is trained at conversion time). The profile is a file of the
   repository, one per machine (`native/gb_pgo_dmg.profdata` with its record `native/gb_pgo_dmg.json`; the Color has its own), recorded by

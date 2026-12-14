@@ -830,7 +830,7 @@ X68000 too, without asking again**.
       144 pictures compared before and after (three games, flat and curved, 1080p and 4K, the card's pass and stage 1), 143 are
       identical to the pixel, and the last (Final Fight, curved, soft, Direct3D 11) varies by itself from run to run: nine pixels by one
       level, the same two pictures with either build. Number 3 is unknown to a 1.12.1 export, which shows its machine's default.
-    * **Light scanlines and F3's looks** (Arthur, 6 December 2026, G8 and G9; next release). Filter 7, **Light scanlines**: the
+    * **Light scanlines and F3's looks** (Arthur, 6 December 2026, G8 and G9; 1.15.0). Filter 7, **Light scanlines**: the
       bands of filter 3 (now named **Strong scanlines**) on the same rows, at most `RR_SCANLINES_LIGHT` dark of 255 instead of
       `RR_SCANLINES_STRONG` (85): 28, a third, the lighter of the two Arthur saw (43, half, and 28: three games, 1080p and 4K;
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
@@ -1205,14 +1205,14 @@ X68000 too, without asking again**.
     `[<Console>.Options] screenshot_key0` to `2` and `screenshot_pad`; a missing key entry reads as the default, a 0 as cleared. The keys the
     kit uses alone are refused. F10 was free: the kit and the adapters use it nowhere, except as a guest's key of a computer, which keeps it
     (`rrhk_options_screenshot`: `rr_options_host_fkey`'s rule, then Ctrl+F10).
-  * **The picture** (G7, Arthur, 6 December 2026, next release) is the one the player sees: the game's area of the window at its size on the
+  * **The picture** (G7, Arthur, 6 December 2026, 1.15.0) is the one the player sees: the game's area of the window at its size on the
     screen, with F3's filter or look and its style, read back from the frame (`rrhk_shot_grab`, `SDL_RenderReadPixels`) inside
     `rrhk_present_picture`, before the reticle, the menus, the notices and a gun's border are drawn: none of them is in it, nor the black
     bands beside the game. One read-back per shot (up to 8K). Under fast forward it waits for the next frame shown.
     **The exact way** (rule 13) stays: the machine's own picture (`shot_copy_raw`, `pixels()`), no filter or look, at its internal
     resolution, its rows or columns repeated where its pixels are far from square (`rrhk_picture_shape`, from 1.5 up, the nearest whole
     number, 4 at most) unless the file would pass 3840 x 2160 pixels (`SHOT_REPEATED_MAX`). It is taken when the frame cannot be read
-    back (or no frame was shown for 30 iterations), and always in a build with `RRHK_SHOT_RAW` defined (until the next release, the only way).
+    back (or no frame was shown for 30 iterations), and always in a build with `RRHK_SHOT_RAW` defined (until 1.15.0, the only way).
     A machine without a picture says « Screenshot not saved ».
   * **The frame loop only copies it** (one copy at the press). A thread turns it into a PNG and writes it, one at a time; a second press
     meanwhile does nothing; the window's close waits for it. The PNG and its deflate (fixed codes, a short match search) are written in the file:
@@ -1519,7 +1519,7 @@ X68000 too, without asking again**.
     other axis is half as much again. (The self-test drives the repeat's clock itself, `rrhk_test_clock`.) As with a keyboard, the last direction pressed repeats and letting it go does not bring an
     earlier one back. Checked by the capabilities self-test's held-direction script.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
-      game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+      game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-1150)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
       so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact on the Mega Drive
       side only. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.

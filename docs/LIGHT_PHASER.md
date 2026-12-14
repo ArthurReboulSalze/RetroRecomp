@@ -23,7 +23,7 @@ cross, dot or hidden, size 1 to 5, and red, white or pure green. Up/Down selects
 Enter/A or + changes it and - goes back, since Left/Right turn the pages. A
 click on the left part of a row steps back. A preview shows the result.
 
-The size is a share of the picture's height on the screen, the same on every machine (next release): at size 3, the default, an arm of the cross is 2.2 % of it, 24 pixels on a
+The size is a share of the picture's height on the screen, the same on every machine (1.15.0): at size 3, the default, an arm of the cross is 2.2 % of it, 24 pixels on a
 1080-line picture ([HOST_KIT D62](HOST_KIT.md#d62)). The dot is two thirds of an arm across. Both are clipped at the visible image edges. Pure RGB
 colors are red `(255,0,0)`, white `(255,255,255)`, and green `(0,255,0)`.
 
@@ -38,7 +38,7 @@ fullscreen scaling, HiDPI renderer units, filters and automatic left masking.
 The system cursor is hidden over the active game image and restored in menus.
 
 Original gun software produces bright flashes for its sensor measurement.
-The game still draws them and the gun still reads them; you no longer see them (next release): the picture before the flash stays on the screen.
+The game still draws them and the gun still reads them; you no longer see them (1.15.0): the picture before the flash stays on the screen.
 The row **Shot flash: Shown** of the gun page gives them back ([HOST_KIT D64](HOST_KIT.md#d64)).
 
 ## Automatic icon tag

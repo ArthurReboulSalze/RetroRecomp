@@ -157,7 +157,7 @@ Thank you for the reports: more than 130 of them were about faults this version 
 - **Mega Drive:** Zombies Ate My Neighbors and the homebrew Bonk's Revenge answer the pad, and Micro Machines Military and Micro Machines Turbo Tournament
   96 are no longer refused. A six-button pad read many times in a row is no longer taken for no pad (seen on a 32X game so far).
 - **MSX2+:** the automatic disk change could take out a disk the game had just accepted. On SD Snatcher, a save could then land on a
-  game disk ([how to mend it](UPGRADES.md#msx2-a-disk-the-game-took-is-no-longer-changed-under-it-next-release)).
+  game disk ([how to mend it](UPGRADES.md#msx2-a-disk-the-game-took-is-no-longer-changed-under-it-1150)).
 - **Super Nintendo:** the European Yoshi's Island was refused on its language screen. It should convert now; we could not check that very version.
 - **NES:** the two WWF cartridges convert.
 - **Game Boy Advance:** a conversion that hung on a late pass goes back to the last good one, and a game that saves no longer fails the last check.

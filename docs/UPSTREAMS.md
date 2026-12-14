@@ -528,7 +528,7 @@ sources, and `GENESIS_Z80_RECOMP` is never defined. Nothing to patch; `tests/tes
 
 The engine is staged per conversion and patched by anchored text replacements (`retrorecomp/gba_patches.py`, applied by
 `gba_engine.stage`; an anchor that is not found exactly once refuses the pinned engine instead of patching blindly). The pins
-do not move. The 77 patches (47 in 1.7.2; one reads the strict switch once, the last row, next release; eight take a pending interrupt at the return of an exception, the row before it, since 1.11.1; three route the interpreter bridge through the runtime; six carry upstream fixes since 1.11.0, the last rows of the table; five are new in 1.7.3, the last two rows before the player's seam, and the probe's RAM sampler was rewritten as a helper; four are new in 1.9.0: the counted interpreter fallback of a cable match; three are new in 1.7.5: the hash of the mixed samples) are general: none names a game. They were found by the gate of 5 November 2026 (public vectors,
+do not move. The 77 patches (47 in 1.7.2; one reads the strict switch once, the last row, 1.15.0; eight take a pending interrupt at the return of an exception, the row before it, since 1.11.1; three route the interpreter bridge through the runtime; six carry upstream fixes since 1.11.0, the last rows of the table; five are new in 1.7.3, the last two rows before the player's seam, and the probe's RAM sampler was rewritten as a helper; four are new in 1.9.0: the counted interpreter fallback of a cable match; three are new in 1.7.5: the hash of the mixed samples) are general: none names a game. They were found by the gate of 5 November 2026 (public vectors,
 authored hardware tests and four commercial cartridges; the guest-timed clock and the common end of a bounded run, by the panel of the same week with Pokémon Emerald), kept as small as the defect, and checked after the fact: the eight
 authored ROMs that can pass (ARM, Thumb, BIOS, memory and the four save variants) pass with them, and the call-stack fix
 changes nothing on three of the four cartridges (same return code, coverage, picture hash and cycle count over 3,600 frames).
@@ -599,7 +599,7 @@ fixes we offered upstream. Both are in v5.1 (pull requests #1036 and #1039, merg
 Our two other pull requests of the same day (#1037, the A1200 scheme choosing its bank map, and #1038, a manual page) are in v5.1 too; the A1200's
 bank map is no longer set by `amiga_session.cpp` as well.
 
-Since the next release, a third layer, `amiga_vamiga_ports.REPLACEMENTS` (between the picture's and the session's), carries the CD32
+Since 1.15.0, a third layer, `amiga_vamiga_ports.REPLACEMENTS` (between the picture's and the session's), carries the CD32
 pad: vAmiga's joystick has three buttons, and the CD32 installs read seven through the pad's serial protocol. It is our own
 addition, off unless the session turns it on; it could be offered upstream as a new device of the control port (on Arthur's word).
 

@@ -1,6 +1,6 @@
 # Runtime performance without changing the output
 
-## NES on Windows: a profile trained on each game (6 December 2026, next release)
+## NES on Windows: a profile trained on each game (6 December 2026, 1.15.0)
 
 On Windows the NES machine core is now built with a clang profile taken on the game being converted, the way the Super Nintendo and
 the Mega Drive are (`retrorecomp/nes_optimization.py`, [NES.md](NES.md#runtime-performance-the-linux-and-windows-builds)). The

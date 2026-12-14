@@ -88,7 +88,7 @@ C buttons are the kit's stick-direction bindings, rebindable in F2 like any butt
 and Y and B are free. F2 shows every binding (the four Stick rows read "Left stick" on the gamepad page) and the stick's dead zone,
 which comes on top of the core's own (a round 15 %). The options page offers **Screen format: 4:3 / 16:9**, kept per game, for a game
 that squeezes a widescreen picture with its own option (GoldenEye 007's Ratio 16:9): at 16:9 the picture is shown 16 wide for 9 high;
-the game and its picture are not changed. F3 opens the graphics rows (the first part of the options list since the next release, HOST_KIT D57; a page of their own before), six rows since 1.7.6: internal resolution (1x, 2x, 4x, 8x),
+the game and its picture are not changed. F3 opens the graphics rows (the first part of the options list since 1.15.0, HOST_KIT D57; a page of their own before), six rows since 1.7.6: internal resolution (1x, 2x, 4x, 8x),
 supersampling (off by default: the renderer draws at twice the internal resolution and reduces the picture by two after the
 console's video interface, so each pixel shown is the mean of four drawn ones, at the size the resolution row gives; at 8x, the
 renderer's largest, it has nothing larger to draw and does nothing; the cost is below), edge smoothing (the console's anti-aliasing, with its divot filter), smooth scaling (the console's horizontal

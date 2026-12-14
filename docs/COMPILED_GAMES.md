@@ -156,7 +156,7 @@ does not write beside ROMs. `datas/rom-index.json` caches unchanged candidates;
 conversion independently checks the selected source before using it.
 
 When no source is found, Reconvert takes the original back from the converted game itself, on the machines that allow it
-([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original-next-release)).
+([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
 
 When Reconvert still finds no source for some games, it no longer asks for each
 ROM file in turn. It asks once per console for the **folder** that holds that

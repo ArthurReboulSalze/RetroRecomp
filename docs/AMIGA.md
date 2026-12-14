@@ -18,7 +18,7 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 | --- | --- |
 | Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
 | Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
-| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (next release: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
+| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (1.15.0: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
 | The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | ADF and IPF disk images, hard-disk images, CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
@@ -27,11 +27,11 @@ A `.lha` that holds no slave is refused with a sentence. With several slaves (40
 named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used, and the others in `other_slaves`);
 when that same slave is also kept in the data folder, the copy in the install's folder is taken (4 of the 40). An archive where no single
 slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is never
-guessed: from the next release each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
+guessed: from 1.15.0 each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
 archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
-that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (next release): inside
+that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (1.15.0): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
@@ -121,7 +121,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    yet, and a slower PC may not hold 50 frames a second at x4 on a demanding game. A game whose logic counts pictures, or whose music or delays count CPU cycles, would run faster or
    break: the player sees it and goes back to Normal.
 
-## 2c. Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
+## 2c. Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (1.15.0)
 
 Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (headers and calls of the slaves): 1,311 installs ask for Kickstart 1.3, 17 for
 1.2 (33.180) and 33 for a 512 KiB one. Of those 33, 21 say they need a 68020 or AGA and 12 do not.
@@ -197,7 +197,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   the machine runs vAmiga's most precise mode (its default 2, which vAmiga calls cycle-exact; not checked here against hardware). A faster CPU changes the course of the game, so that run
   cannot be compared and nothing is claimed from it. Whether a real Amiga 500 shows it as strongly is not measured here (hardware
   fidelity is not claimed).
-- **Impact: a black screen, fixed (next release).** Reported by a player on 1.12.1, on the Amiga 500 and the Amiga 1200, the reference machine
+- **Impact: a black screen, fixed (1.15.0).** Reported by a player on 1.12.1, on the Amiga 500 and the Amiga 1200, the reference machine
   and the native game alike. The slave (v1.1, 2003, both `Impact.lha` and `Impact 95.lha`) reads the right mouse button with the CD32 pad
   routine and never sets the number of the CIA bit it works on (D3): it takes what the game left there. On the title's first interrupt that
   is 0, the ROM overlay's line, which it makes an input; the line goes high, the ROM covers the first 512 KiB and the game's code is gone
@@ -240,7 +240,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
   route, and its RAM then differs from frame 859 of that route with the detection on).
 - (1.7.2) The files an install saves go to `datas/games/amiga-<identity>/saves` (one game of an archive of several: the archive's
-  SHA-256, shared by its games, next release), below that folder only, whole or not at all (a temporary file replaces the old
+  SHA-256, shared by its games, 1.15.0), below that folder only, whole or not at all (a temporary file replaces the old
   one once every byte is flushed and closed; a refusal is reported to the slave as a full disk and leaves the file and the game's view of it as they were).
   Shown on one game, 5th Gear (`tools/amiga_saves_check.py`, 8 November 2026): it writes `5thgear.highs` by itself on the exploration route, a relaunch keeps it, a fresh
   process reads it (through a one-byte-changed copy: the game saved what its install already holds), a quick state does not roll it back, a damaged file never stops the
@@ -358,7 +358,7 @@ not changed by it.
 - **Packed files.** `resload_Decrunch` unpacks Crunch-Mania (standard and LZH modes, delta-coded or not) on both Amigas since 1.7.6:
   Gloom and Super Stardust convert with it on the Amiga 1200, and Five A Side Soccer on the Amiga 500 (46 files unpacked on its main
   route, every check passed).
-- **RNC and TPWM (next release).** `resload_Decrunch` also unpacks Rob Northen's RNC (both methods, and the older header without checksums) and TPWM, our own C again; players' reports
+- **RNC and TPWM (1.15.0).** `resload_Decrunch` also unpacks Rob Northen's RNC (both methods, and the older header without checksums) and TPWM, our own C again; players' reports
   of 13 December 2026 asked for them.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The

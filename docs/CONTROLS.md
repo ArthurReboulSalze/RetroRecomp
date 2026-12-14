@@ -369,12 +369,12 @@ first:
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
-- **Pad light** (next release, every machine): the light of a DualShock 4 or a DualSense, **Dim orange** (the default), **Off** or
+- **Pad light** (1.15.0, every machine): the light of a DualShock 4 or a DualSense, **Dim orange** (the default), **Off** or
   **Leave as it is**, one choice for every game of the folder (`[Manettes] pad_light`); the converter's Options set it for the
   front-end and its games. The colour stays once the game closes (the pad keeps it until it is switched off or another program
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
-- **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
+- **F3, the Graphics part of the options**: F3 opens the options list on it (since 1.15.0; before, a page of its own).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
@@ -405,7 +405,7 @@ other speeds are never locked. None of this is a latency figure: physical latenc
 ## F2 settings pages
 
 F2 gathers every setting in one place, on every console. It opens a **menu of tiles**, on the first one: the arrows (or the D-pad) choose a tile, **Enter**
-(or A) opens it, **Esc** (or B) comes back to the tiles and then to the game, and F2 closes everything at once. The tiles, in this order (next release):
+(or A) opens it, **Esc** (or B) comes back to the tiles and then to the game, and F2 closes everything at once. The tiles, in this order (1.15.0):
 
 - **Controls**, a second set of tiles: each player's **keyboard** then **gamepad** page; the **Wheel and pedals** page where a wheel makes sense
   ([below](#wheels-and-pedals)); in a gun game, the **gun page** (Light Phaser, Zapper, Menacer, Justifier, GunCon, Super Scope or an arcade gun): cross, dot or hidden, size,
@@ -434,7 +434,7 @@ longer one (a PlayStation's or a Nintendo 64's gamepad page) scrolls with the
 selected row, a small arrow saying that more lies above or below.
 The game stays paused while F2 is open.
 
-**Settings: Shared / This game** (the first row of Misc, next release; not in a match). **Shared**: the game uses the settings of all the games of its console. **This game**: it has
+**Settings: Shared / This game** (the first row of Misc, 1.15.0; not in a match). **Shared**: the game uses the settings of all the games of its console. **This game**: it has
 settings of its own, a copy of the shared ones the first time, and what you change in the game's menus then changes this game only. It is the same choice as « Custom settings »
 in the converter's list ([HOST_KIT D36](HOST_KIT.md#d36)).
 
@@ -503,7 +503,7 @@ A light gun that acts as a mouse (OpenFIRE, GUN4IR, Sinden with its own software
 with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each console's page.
 
 - **Crosshair:** the first row of the gun page: **Cross**, **Dot** or **Hidden** (a real gun needs none, and some games draw their own).
-- **Shot flash** (next release): most gun games flash the screen white or black at each shot, that is how they see where the gun points. **Hidden**, the
+- **Shot flash** (1.15.0): most gun games flash the screen white or black at each shot, that is how they see where the gun points. **Hidden**, the
   default, keeps the flash for the game and shows you the picture before it; **Shown** gives it back, for a real gun that reads a tube television.
   Details: [HOST_KIT D64](HOST_KIT.md#d64).
 - **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
@@ -714,7 +714,7 @@ there is no gun page. P no longer pauses: Enter is the cartridge Start. F3/F4/F6
 with independent NeoGeo video/mapping sections. F8/F9 includes fresh-process
 loading with exact cartridge/BIOS identity. See [Neo Geo scope](NEOGEO.md).
 
-Neo Geo **Test** (next release): the cabinet's Test button, a last row of each player's keyboard page, **0** by default (the key of the arcade boards' Test), no pad
+Neo Geo **Test** (1.15.0): the cabinet's Test button, a last row of each player's keyboard page, **0** by default (the key of the arcade boards' Test), no pad
 button until you bind one. Hold it and the BIOS opens its system menu (soft DIP switches, calendar, memory management: its « clear backup RAM » erases the
 game's saves, so look before you press). Arcade MVS only: a console AES has no such button and the row does nothing there.
 

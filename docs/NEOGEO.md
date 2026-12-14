@@ -79,7 +79,7 @@ reported, not fatal; the report records `scan_level`.
 
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
-watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (next release,
+watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (1.15.0,
 `retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
@@ -189,7 +189,7 @@ The Neo Geo shares the common menus, the F3 looks and the F2 pages
   5/2/1/3, 8/9/6/4 for A/B/C/D, keypad Enter, keypad 0. **Controllers**: D-pad or
   left stick, A/B/X/Y, Start, Back (Coin). Start of player 2 is wired to
   STATUS_B bit 2, separately from Select. F2 remaps keyboard and gamepad per player. Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X C V) moves to the new one by itself, and a key you chose in F2 is kept.
-- **Test button** (next release). The cabinet's Test button is the last row of each player's keyboard page of F2, **0** by default, with no pad button until you
+- **Test button** (1.15.0). The cabinet's Test button is the last row of each player's keyboard page of F2, **0** by default, with no pad button until you
   bind one; held, it opens the BIOS system menu (REG_SYSTYPE bit 7: soft DIP switches, calendar, memory management). Its « clear backup RAM » erases the
   game's saves. Arcade MVS only: in console AES the row does nothing. A script (`--script`) holds it with an optional sixth column of 0 or 1. The key
   is on the F1 page, with each player's controls (**This game**).
