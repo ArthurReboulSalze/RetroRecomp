@@ -124,6 +124,8 @@ class _LibraryZstd:
     """What this file uses of `compression.zstd`, from a libzstd loaded by ctypes: the same release at the same level gives the same bytes. ctypes releases
     the interpreter's lock during a call, so the blocks are still compressed side by side."""
 
+    ZstdError = PackError       # what its functions raise: the name the module gives its own error
+
     def __init__(self, library: ctypes.CDLL):
         size, pointer, text = ctypes.c_size_t, ctypes.c_void_p, ctypes.c_char_p
         for name, result, arguments in (('ZSTD_versionNumber', ctypes.c_uint, []), ('ZSTD_createCCtx', pointer, []), ('ZSTD_freeCCtx', size, [pointer]),

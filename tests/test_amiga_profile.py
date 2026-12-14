@@ -399,7 +399,8 @@ class SeveralGamesTests(unittest.TestCase):
             seen.append((variant, title))
             output.mkdir(parents=True, exist_ok=True)
             exe = output / 'Game.exe'
-            exe.write_bytes(b'MZ authored')
+            from test_batch import NATIVE_MAGIC
+            exe.write_bytes(NATIVE_MAGIC)
             (output / 'conversion-report.json').write_text('{"executable": "Game.exe", "rom": {"name": "Pack.lha"}, '
                                                             '"final_checks": [{"interpreter_percent": 0}]}', encoding='utf-8')
             return exe

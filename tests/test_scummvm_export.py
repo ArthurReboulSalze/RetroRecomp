@@ -1207,8 +1207,8 @@ int main(int argc, char **argv) {
     int state = rrProfileResolve(argv[1]);
     for (int i = 2; i < argc; ++i) {
         if (!strcmp(argv[i], "resolve")) printf("resolve %d offered %d\n", rrProfileState(), rrProfileOffered());
-        else if (!strcmp(argv[i], "on")) printf("on %d state %d\n", rrProfileSwitch(1, argv[++i]), rrProfileState());
-        else if (!strcmp(argv[i], "off")) printf("off %d state %d\n", rrProfileSwitch(0, NULL), rrProfileState());
+        else if (!strcmp(argv[i], "on")) { const int done = rrProfileSwitch(1, argv[++i]); printf("on %d state %d\n", done, rrProfileState()); }
+        else if (!strcmp(argv[i], "off")) { const int done = rrProfileSwitch(0, NULL); printf("off %d state %d\n", done, rrProfileState()); }
     }
     printf("first %d\n", state);
     return 0;
@@ -1241,7 +1241,8 @@ int main(int argc, char **argv) {
         (sources / 'driver.c').write_text(cls.DRIVER, encoding='utf-8')
         cls.game = cls.work / 'game' / ('Test Game.exe' if os.name == 'nt' else 'Test Game')
         cls.game.parent.mkdir()
-        built = subprocess.run([str(compiler), '-std=c11', '-Wall', '-Wno-unused-function', *(['-static'] if os.name == 'nt' else []),
+        # gnu11: ScummVM's build names no C standard, so the compiler's own extensions (readlink on Linux) are there
+        built = subprocess.run([str(compiler), '-std=gnu11', '-Wall', '-Wno-unused-function', *(['-static'] if os.name == 'nt' else []),
                                 '-o', str(cls.game), str(sources / 'driver.c'), str(sources / 'rr-profile.c')],
                                capture_output=True, text=True)
         if built.returncode:

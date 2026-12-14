@@ -17,10 +17,11 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m pip install -r requirements.txt
+      # Windows: the converter's own pinned build tools (llvm-mingw, CMake, Ninja), as on a player's PC. The native sources are written
+      # for that compiler; the runner's Visual Studio refuses some of them.
+      - if: runner.os == 'Windows'
+        run: python -c "from retrorecomp.updater import install_toolchain; install_toolchain(lambda *step: None)"
       - run: python -m unittest discover -s tests
-        env:
-          # The runner has Visual Studio, not the converter's portable tools: the native tests ask for it by name (1.7.8).
-          RETRO_RECOMP_TOOLCHAIN: ${{ matrix.os == 'windows-latest' && 'msvc' || '' }}
       # The window (gui/, Rust): its logic, without opening one. The runner's images carry cargo.
       - run: cargo test --locked
         working-directory: gui
