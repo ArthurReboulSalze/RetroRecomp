@@ -1048,6 +1048,21 @@ table entry changed moves exactly its users, the pins equal the files and live i
 reads of a catalogue is a reviewed list), `tests/test_stamp_growth.py` (a set appended to each catalogue moves no other
 set's game stamp or record).
 
+## Light guns: each game is hashed with its own row (next release)
+
+The gun tables of the Master System (Light Phaser), Mega Drive, Super Nintendo, 32X and Mega-CD are data in
+`retrorecomp/gun_rows.py`, which no stamp hashes. Each game's request holds its own row (found as its conversion finds it:
+CRC-32, SHA-256, file name or disc number), none when the game takes no gun. After 1.15.0 a gun game added, or an offset
+measured, converts that game again and no other (before: every export of those machines). The rows are those of before:
+`tests/test_gun_rows.py` compares every lookup with the old tables' answers.
+
+Also in 1.15.0: a set of System 16, System 24, System 32, X Board or Y Board says `supported` in its report, as its
+machine does; and the files fetched one by one (the 32X's SH-2 core, the System 32's MAME cores, the ZX Spectrum's and
+Amstrad CPC's ROMs) share one fetcher (`retrorecomp/pinned_files.py`), with a clear sentence when offline. Same files, same
+folders: nothing is fetched again.
+
+**Moves:** game stamps of machines that move in 1.15.0 anyway. No game behaves differently.
+
 ## Every machine on the player shell: a feedback kind belongs to its machine (next release)
 
 `RR_FB_MAX_KIND` (`native/runtime_feedback.h`) goes from 31 to 255, the most a record's one-byte kind holds (Arthur, 7 December

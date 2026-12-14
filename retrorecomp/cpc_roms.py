@@ -20,11 +20,12 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
+from . import pinned_files
+
 # ColinPitrat/caprice32, the commit the maintainer pinned on 21 November 2026.
 SOURCE_REPOSITORY = 'ColinPitrat/caprice32'
 SOURCE_COMMIT = '276658ae9a9e40fc899987e69c3f5653ece37693'
 SOURCE_URL = f'https://raw.githubusercontent.com/{SOURCE_REPOSITORY}/{SOURCE_COMMIT}/rom/'
-RETRY_SECONDS = 3
 # file name in the pinned folder -> (option it fills, bytes, Git blob SHA-1 at the commit, SHA-256). The SHA-256 recorded on
 # 22 November 2026 from the first download (Arthur's yes): both files are the commit's blobs and the ones MAME 0.289 lists (the
 # English CPC 6128's system ROM, AMSDOS).
@@ -70,42 +71,16 @@ def problem(name: str, data: bytes) -> str | None:
     return None
 
 
-def _checked(path: Path, name: str) -> bool:
-    try:
-        return problem(name, path.read_bytes()) is None
-    except OSError:
-        return False
-
-
 def fetch(emit=print) -> Path:
-    """The folder holding the pinned firmware, fetched and checked on first use (up to eight conversions wait on one lock)."""
-    from .library import entry_lock
-    folder = directory()
-    with entry_lock(folder, timeout=900):
-        missing = [name for name in FILES if not _checked(folder / name, name)]
-        if missing:
-            from .updater import download_pinned
-            folder.mkdir(parents=True, exist_ok=True)
-            emit('Amstrad CPC: fetching the Amstrad firmware (the 6128 system ROM and AMSDOS, 48 KiB) from the Caprice32 '
-                 'project, under Amstrad\'s permission for emulators.')
-            for name in missing:
-                _option, size, _blob, sha256 = FILES[name]
-                target = folder / name
-                partial = target.with_name(name + '.part')
-                try:
-                    if sha256 is None:
-                        raise ValueError('no pinned SHA-256')
-                    download_pinned(SOURCE_URL + name, partial, size, sha256, size, f'{name}: not the pinned ROM image.',
-                                    wait=RETRY_SECONDS)
-                    reason = problem(name, partial.read_bytes())
-                    if reason:
-                        raise ValueError(reason)
-                    partial.replace(target)
-                except Exception as exc:  # noqa: BLE001 - every failure is the same sentence for the player
-                    partial.unlink(missing_ok=True)
-                    raise ValueError(f'The Amstrad CPC firmware could not be fetched ({exc.__class__.__name__}): choose your '
-                                     'own system ROM and AMSDOS ROM in Options, or try again once online.') from None
-    return folder
+    """The folder holding the pinned firmware, fetched and checked on first use."""
+    return pinned_files.fetch(
+        directory(), SOURCE_URL, {name: (size, sha256) for name, (_option, size, _blob, sha256) in FILES.items()},
+        emit=emit, problem=problem,
+        announce='Amstrad CPC: fetching the Amstrad firmware (the 6128 system ROM and AMSDOS, 48 KiB) from the Caprice32 '
+                 'project, under Amstrad\'s permission for emulators.',
+        offline='The Amstrad CPC firmware could not be fetched ({cause}): choose your own system ROM and AMSDOS ROM in '
+                'Options, or try again once online.',
+        mismatch='{name}: not the pinned ROM image.')
 
 
 def firmware_for(options: dict, emit=print) -> FirmwareSet:

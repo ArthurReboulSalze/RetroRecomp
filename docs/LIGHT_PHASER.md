@@ -1,7 +1,7 @@
 # Master System Light Phaser
 
 RetroRecomp includes a virtual Light Phaser on controller port 1 since 0.10.6.
-Conversion selects it from an explicit cartridge catalogue, not by searching
+Conversion selects it from an explicit cartridge catalogue (`retrorecomp/gun_rows.py`), not by searching
 the Z80 program for gun instructions. Known CRC32 identities take precedence
 over filenames; full-title matching handles renamed regional dumps that keep
 their title. Assault City's known joypad edition is explicitly excluded.

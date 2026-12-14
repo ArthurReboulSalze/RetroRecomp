@@ -191,6 +191,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
                                # catalogue is read; a set's game stamp hashes its own record, never the whole file's pin.
                                'catalogue_pins',
+                               # The per-game gun tables (stamps after 1.15.0; 7 December 2026): data only, read by
+                               # peripherals and guns16 (game inputs); a game's request holds its own row.
+                               'gun_rows',
                                # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
                                # which stamps exist, never what a game is; a game's request holds its unit's stamps.
                                'stamp_units'))
@@ -747,6 +750,10 @@ INPUTS = _resolve({
     # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
     ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
+    ),
+    # The fetching of files one by one from a pinned revision (sh2_core, sys32_mame, zxs_roms, cpc_roms). Game role.
+    ('s32x', 'sys32', 'zxs', 'cpc'): (
+        'retrorecomp.pinned_files',
     ),
     # The Sega 32X (docs/SEGA_32X.md): its cartridge reader and the
     # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine, the adapter's board and its join

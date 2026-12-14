@@ -149,7 +149,7 @@ hit. Brightness sensitivity and infrared interference are not simulated.
 starts at dot 22 of line 1 and the scope answers about 18 dots late (fullsnes gives X = OPHCT - 40, Y = OPVCT - 1, and snes9x
 latches the same; other emulators differ). Until then it was dot x + 10 of line y - 3, and a game that does not calibrate drew
 its sight about 30 pixels left of the pointer. A game that calibrates absorbs either. A cartridge whose own sight sits
-elsewhere takes reviewed offsets keyed by its dump (`retrorecomp/guns16.py`, `SNES_SCOPE`): today **T2 - The Arcade Game
+elsewhere takes reviewed offsets keyed by its dump (`retrorecomp/gun_rows.py`, `SNES_SCOPE`): today **T2 - The Arcade Game
 (USA)**, -3 dots and -8 lines.
 
 Measured headless with a scripted aim: T2's sight sits on the aim at five positions (before: 27 pixels left, 4 below);

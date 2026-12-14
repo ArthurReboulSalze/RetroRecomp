@@ -16,7 +16,7 @@ FAMILY = capcom_sets.Family('Sega Y Board', yboard_catalogue)
 class YBoardSet(capcom_sets.CapcomSet):
     """A Y Board set."""
     system_id: str = 'yboard'
-    tier: str = 'experimental'
+    tier: str = 'supported'
 
 
 def display_title(title: str) -> str:

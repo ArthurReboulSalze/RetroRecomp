@@ -30,7 +30,7 @@ FAMILY = capcom_sets.Family('Sega System 24', sys24_catalogue, _missing_hint)
 class System24Set(capcom_sets.CapcomSet):
     """A System 24 set. `mapper`: fd1094 when the second 68000 is encrypted."""
     system_id: str = 'sys24'
-    tier: str = 'experimental'
+    tier: str = 'supported'
 
     def metadata(self):
         """The key file never appears in a report, not even by name or hash (the rule of the CPS-2 sets)."""
