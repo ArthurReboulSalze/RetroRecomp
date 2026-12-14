@@ -1653,7 +1653,8 @@
     "credits_s32x_boot": "Dort beschrieben: was der Start des 32X hinterlässt",
     "credits_cdi_machine": "CD-i-Maschinenlaufzeit · Samuele Voltan",
     "credits_cdi_rules": "Regeln der Codesuche",
-    "credits_sega_board": "Platinenmodelle, Romset-Kataloge und DIP-Schalter · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…"
+    "credits_sega_board": "Platinenmodelle, Romset-Kataloge und DIP-Schalter · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
+    "size_mb": "{value} MB"
   },
   "runtime": {
     "F12  Fallback hints": "F12  Fallback-Hinweise",

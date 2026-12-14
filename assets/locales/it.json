@@ -1653,7 +1653,8 @@
     "credits_s32x_boot": "Ciò che lascia l’avvio del 32X, descritto lì",
     "credits_cdi_machine": "Runtime della macchina CD-i · Samuele Voltan",
     "credits_cdi_rules": "Regole della ricerca del codice",
-    "credits_sega_board": "Modelli delle schede, cataloghi dei romset e interruttori DIP · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…"
+    "credits_sega_board": "Modelli delle schede, cataloghi dei romset e interruttori DIP · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
+    "size_mb": "{value} MB"
   },
   "runtime": {
     "F12  Fallback hints": "F12  Indizi fallback",

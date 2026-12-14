@@ -1653,7 +1653,8 @@
     "credits_s32x_boot": "32X 起動後の状態",
     "credits_cdi_machine": "CD-i 本体のランタイム · Samuele Voltan",
     "credits_cdi_rules": "コード検索のルール",
-    "credits_sega_board": "基板モデル、ROM セットカタログ、DIP スイッチ · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…"
+    "credits_sega_board": "基板モデル、ROM セットカタログ、DIP スイッチ · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
+    "size_mb": "{value} MB"
   },
   "runtime": {
     "F12  Fallback hints": "F12  フォールバック記録",

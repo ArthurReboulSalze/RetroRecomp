@@ -1653,7 +1653,8 @@
     "credits_s32x_boot": "32X 启动后的状态",
     "credits_cdi_machine": "CD-i 主机运行库 · Samuele Voltan",
     "credits_cdi_rules": "代码搜索方法",
-    "credits_sega_board": "主板模型、ROM 集目录与 DIP 开关 · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…"
+    "credits_sega_board": "主板模型、ROM 集目录与 DIP 开关 · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
+    "size_mb": "{value} MB"
   },
   "runtime": {
     "F12  Fallback hints": "F12  回退提示",

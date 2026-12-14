@@ -1563,6 +1563,7 @@ STRINGS = {
     'auto': ('Auto', 'Auto'),
     'chosen': ('Selected', 'Choisie'),
     'size': ('{value} KB', '{value} Ko'),
+    'size_mb': ('{value} MB', '{value} Mo'),
     'fallback': ('Fallback: {percent:g}% of tested cycles · {comparison}', 'Secours : {percent:g} % des cycles testés · {comparison}'),
     'fallback_cycles': ('Fallback: up to {cycles} interpreter cycles per tested scenario · hardware unverified', 'Secours : jusqu’à {cycles} cycles interprétés par scénario testé · matériel non validé'),
     'ram_one_by_one': ('{count} instructions in RAM and in the 0xFF00-0xFF7F range executed one by one (not native)', '{count} instructions en RAM et dans la plage 0xFF00-0xFF7F exécutées une à une (non natives)'),
