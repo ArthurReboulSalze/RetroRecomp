@@ -23,9 +23,9 @@ typedef struct { uint16_t first[4097]; Sh2Version *item; } Sh2Versions;         
 /* How a run jumps the waits of a program (sh2c_idle, COUNT): the turn of the loop under way, as it was at its last branch back. Speed only: the clocks, the counts and
    what the program reads are those of the loop run turn by turn. Never part of a state. */
 typedef struct {
-    uint32_t r[16], sr, pc;             /* the registers at the branch back to pc */
+    uint32_t r[16], rest[6], pc;        /* the registers at the branch back to pc; rest: PR, SR, GBR, VBR, MACH, MACL */
     uint64_t at, odd, made;             /* its time; what else had happened to the CPU by then: interrupts, exceptions, DMA units; the instructions made by then */
-    uint32_t reads, seen, other, known; /* reads of shared memory so far, and at `at`; writes and other accesses that cannot be jumped so far, and at `at` */
+    uint32_t reads, seen, other, known; /* reads of shared memory so far, and at `at`; writes, code lines fetched and other accesses that cannot be jumped so far, and at `at` */
     uint32_t address;                   /* of the last shared read: physical, the long word that holds it */
     uint64_t time;                      /* and when */
     uint32_t slice, read_in;            /* slices begun; the one of that read: between two, the peer may have written the word */
@@ -115,8 +115,10 @@ uint64_t sh2c_idle(Sh7604 *c, uint32_t pc, uint64_t made);
 void sh2c_unpark(Sh7604 *c, uint64_t time);
 /* The peer is past this CPU's time. */
 static inline bool sh2c_passed(const Sh7604 *c) { return c->second ? c->peer->core.state.cycles > c->core.state.cycles : c->peer->core.state.cycles >= c->core.state.cycles; }
+/* Past the end of the run: the instruction under way went over it. The access waits for the next run, wherever the peer is: what the board does in between comes before it. */
+static inline bool sh2c_late(const Sh7604 *c) { return c->shared && c->core.state.cycles >= c->until; }
 /* Nothing to look at before an access: the peer is past it, and not parked in a loop that reads what this access may change. */
-static inline bool sh2c_in_order(const Sh7604 *c) { return !c->peer->idle.parked && sh2c_passed(c); }
+static inline bool sh2c_in_order(const Sh7604 *c) { return !c->peer->idle.parked && sh2c_passed(c) && !sh2c_late(c); }
 /* The board's interrupt line (0: none) and DMA requests, held until it changes them (an edge request is taken by its transfer). */
 void sh2c_irl(Sh7604 *c, unsigned level);
 void sh2c_dreq(Sh7604 *c, unsigned channel, bool on);

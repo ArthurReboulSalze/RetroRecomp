@@ -262,6 +262,7 @@ static bool order(Sh7604 *c, bool write, uint32_t a)
 {
     S32xBoard *b = c->board;
     Sh7604 *const y = c->peer;
+    if (sh2c_late(c)) return false;                                         /* what the 68000 does next, or an event, may come before it */
     for (unsigned turn = 0; turn < 2; ++turn) {
         if (y->idle.parked) {
             if (!touches(y, write, a)) return true;
@@ -345,12 +346,14 @@ void s32x_init(S32xBoard *b, const uint8_t *rom, uint32_t rom_size, bool pal, co
 /* ---- the order of the SH-2 and the events */
 static uint64_t next_event(const S32xBoard *b) { const uint64_t t = b->events ? b->event[0].time : UINT64_MAX; return t < b->pwm_next ? t : b->pwm_next; }
 
+/* A CPU stands still until `to`. The turn of a loop it stood still in says nothing of the next ones. */
+static void held(Sh7604 *c, uint64_t to) { if (c->core.state.cycles < to) { c->core.state.cycles = to; ++c->idle.other; } }
 /* A CPU whose exception entry itself faults (its stack is nowhere) does nothing more: held and counted, never retried for ever. */
 static void stuck(S32xBoard *b, Sh7604 *c, Sh2StepResult r, uint64_t to)
 {
     if (r == SH2_STEP_OK || r == SH2_STEP_WAIT) return;
     ++b->stopped;
-    if (c->core.state.cycles < to) c->core.state.cycles = to;
+    held(c, to);
 }
 
 void s32x_run(S32xBoard *b, uint64_t until)
@@ -360,8 +363,8 @@ void s32x_run(S32xBoard *b, uint64_t until)
         const uint64_t next = next_event(b);
         b->stop = next < until ? next : until;
         if (!b->running || b->rv) {                                         /* held in reset; or the 68000 has the cartridge bus: both wait (a real one goes on from its SDRAM) */
-            if (m->core.state.cycles < b->stop) m->core.state.cycles = b->stop;
-            if (s->core.state.cycles < b->stop) s->core.state.cycles = b->stop;
+            held(m, b->stop);
+            held(s, b->stop);
         }
         while (m->core.state.cycles < b->stop || s->core.state.cycles < b->stop) {
             Sh7604 *x = m->core.state.cycles <= s->core.state.cycles ? m : s, *const y = x == m ? s : m;
