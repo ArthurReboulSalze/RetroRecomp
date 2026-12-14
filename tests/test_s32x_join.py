@@ -44,6 +44,15 @@ class PatchTests(unittest.TestCase):
         with self.assertRaises(ConversionError):
             s32x_patch.check_tables(pinned)
 
+    def test_a_game_never_starts_the_recorder_whose_rows_are_taken_out(self):
+        """Else F1 and F2 offer a record of fallback hints, and switch one, that holds nothing."""
+        native = ROOT / 'native'
+        program = s32x_patch.probe((native / 'console16_main.c').read_text(encoding='utf-8'))
+        self.assertNotIn('rr_feedback_', program)
+        sound = s32x_patch.sound_processor((native / 'md_z80_runtime.c').read_text(encoding='utf-8'))
+        self.assertNotIn('rr_feedback_note(', sound)
+        self.assertNotIn('rr_feedback_enabled()', s32x_patch.backend((native / 'md_backend.c').read_text(encoding='utf-8')))
+
     def test_the_mega_drive_files_of_the_repository_hold_no_call_of_the_adapter(self):
         """Their stamps may not move: only the copies staged for a 32X game are edited."""
         for path in [*(ROOT / 'native').glob('md_*'), *(ROOT / 'retrorecomp').glob('megadrive*.py'), ROOT / 'retrorecomp/console16.py']:

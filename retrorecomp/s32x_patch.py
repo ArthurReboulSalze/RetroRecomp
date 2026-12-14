@@ -172,13 +172,15 @@ def adapter(text: str) -> str:
 
 
 def probe(text: str) -> str:
-    """`--rollback-check`: every half second of a run without a window, some frames are taken back and replayed."""
+    """The host's program: `--rollback-check` (every half second of a run without a window, some frames are taken back and replayed), and no record of what a
+    play taught, whose rows `backend` and `sound_processor` take out: the recorder never starts, so that F1 and F2 do not offer it."""
     text = replace_once(text, '        else if (!strcmp(argv[i], "--reset-check")) reset_check = true;\n',
                         '        else if (!strcmp(argv[i], "--reset-check")) reset_check = true;\n        else if (!strcmp(argv[i], "--rollback-check")) rollback_check = true;\n')
     text = replace_once(text, '    bool ignore_load_error = false;\n', '    bool ignore_load_error = false, rollback_check = false;\n')
     text = replace_once(text, '        if (!rr16_frame(input, script_p2)) break;\n',
                         '        if (rollback_check && completed % 30 == 7 && !rr_s32x_rollback(input, script_p2)) { fprintf(stderr, "rollback: not the same at frame %u", completed); return 11; }\n'
                         '        if (!rr16_frame(input, script_p2)) break;\n')
+    text = replace_once(text, '    rr_feedback_start(!frames);\n', '')
     return '#include "s32x_md.h"\n' + text
 
 

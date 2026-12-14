@@ -478,8 +478,9 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
 ([HOST_KIT D66](HOST_KIT.md#d66)). A computer's Ctrl+Alt shortcuts are in that page, its second page under Tab is gone. Nothing saved changes.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/hostkit.h`, the shell's new `rrhk_help.inc`, `rrhk_menu.c`, `rrhk_events.c`,
-  `rrhk_options.c`, `native/retro_menu.c`, every adapter, the runtime catalogue): every export is outdated once. One game stamp moves, the
+  `rrhk_options.c`, `native/retro_menu.c`, every adapter, the runtime catalogue): every export is outdated once. Two game stamps move: the
   Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
+  And the 32X's (`retrorecomp/s32x_patch.py`): its games no longer start the recorder of fallback hints, which recorded nothing there, so F12 is dim.
 
 ## Every machine with the host kit: « Fit the picture » (next release)
 
