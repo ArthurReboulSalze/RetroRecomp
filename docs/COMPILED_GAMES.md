@@ -55,6 +55,12 @@ covers for the front-end only (the games and their icons do not change). **Optio
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
 
+## What the status says
+
+Each game shows how much of it ran on the interpreter during the conversion's checks: « No saved fallback », « Fallback during conversion checks », or « Native · cartridge chip interpreted »
+when only its cartridge's own chip is (CX4, Super FX, SA-1: interpreted by design, and counted). « Report missing » means that the executable was copied without its
+`datas/reports` folder. None of them says that a game is complete.
+
 ## Keeping the list current
 
 Each row remembers the sizes and dates of the files it shows: the game, its

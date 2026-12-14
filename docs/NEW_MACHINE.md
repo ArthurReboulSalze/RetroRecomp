@@ -131,6 +131,8 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   `feedback_kinds` and names it in its own files (since 1.15.0, `RR_FB_MAX_KIND` is 255). `native/runtime_feedback.h` is not edited: it is in the game stamp
   of every machine (`tests/test_stamp_growth.py` fails on a new name there). A board on the arcade player takes « arcade places »
   (`native/arcade_player/arcade_hints.h`).
+- [ ] **An arcade machine's catalogue** is named `assets/<id>-catalogue.json`: the name keeps it out of every stamp (`SLICED_FILES` of `stamp_inputs.py`). Each game hashes the record of its
+  own set (`catalogue_record.py`), so a corrected row moves that set only. A machine whose boards have files of their own can be cut into units (`retrorecomp/stamp_units.py`, as Konami's is).
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when

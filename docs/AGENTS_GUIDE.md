@@ -79,6 +79,9 @@ that converts a real game needs the player's own ROM, outside the repository.
   A module that only decides, schedules, locates or records (freshness, batch, scan levels, paths) is a **judge**:
   in no stamp (`JUDGE_MODULES`); to overturn its earlier verdicts, raise `freshness.JUDGE_REVISION`. Owners follow
   the builds and imports: `tests/test_stamp_isolation.py` fails when one machine's change would move another's stamp.
+  Three rules keep a new machine or board from moving the others (since 1.15.0): a file every machine owns never names one (`tests/test_shared_names_no_machine.py`); an arcade
+  catalogue (`assets/*-catalogue.json`) is in no stamp, each game hashes the record of its own set (`catalogue_record.py`, `SLICED_FILES`); and a family of boards can be cut into
+  units (`stamp_units.py`), so that a new board moves its own sets only.
 - **The public file list is explicit.** A file ships only if it is in
   `PUBLIC_FILES` in `tools/prepare_publication.py` and, for `docs/`, is
   un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.

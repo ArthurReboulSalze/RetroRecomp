@@ -275,6 +275,20 @@ except on the new boards, which had none.
   added, with the reason, instead of failing after a conversion with « no picture was produced ».
 - **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
 
+## Game Boy Advance: a late pass that hangs, and the last check (next release)
+
+- **A probe that reaches its time limit on a later pass no longer ends the conversion** (a player's report of 13 December 2026: the third pass, fifteen minutes on 600 frames). The
+  conversion builds again from the last pass that ran, learns nothing from the one that hung, and reports the fallback that is left. Checked by putting a time-out in the second pass of a real
+  conversion.
+- **The check of the delivered file starts each run from a copy in an empty folder.** Before, two runs could share one cartridge save, and a game that writes its save could fail once with
+  « the delivered (compressed) player differs », then pass.
+
+## The converter reaches its service on a fresh Windows (next release)
+
+- Windows adds a missing root certificate only when Windows itself checks a site, and Python reads the store as it is: on a PC that had never met Let's Encrypt's two roots, the converter said
+  « cannot be reached » while a browser opened the site. The converter now trusts them by itself (`retrorecomp/tls_roots.py`), besides the system's store.
+- **No stamp moves.**
+
 ## PlayStation: the light guns shoot with the graphics card (next release)
 
 With the graphics card's renderer, the default, the core gave a light gun no picture to read: no shot ever counted, in any gun game (Maximum Force, Arthur,

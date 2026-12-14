@@ -163,8 +163,9 @@ summary used to be computed twice, in `batch.py` and in the window.
 through and the one reader of every shape. It is an interface module: no stamp
 hashes it, because the report does not change what a game is or does.
 
-- **Shape.** One section per CPU (main, audio) and per cartridge device, with
-  interpreted counts per scenario in one unit, instructions. A writer that only
+- **Shape.** One section per CPU (`main`, `sub`, `sub2`, `sub3`, `audio`) and per cartridge device, with
+  interpreted counts per scenario in one unit, instructions. A processor a board runs in an emulator on purpose (the System 32's V25, a
+  microcontroller of Sega's boards) is a device of kind `emulated_processor`, outside the native share. A writer that only
   counted cycles keeps them beside the counts under `cycles`, and the
   instruction count stays `None`. Counters of different CPUs or devices are
   never added together.

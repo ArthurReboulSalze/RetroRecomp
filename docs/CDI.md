@@ -42,7 +42,7 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 
 ## 2. Discs
 
-Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN files, in raw 2,352-byte sectors. A disc is recognised by what it holds, never
+Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN files (also kept together in one ZIP, unpacked into `datas/unzipped-discs`), in raw 2,352-byte sectors. A disc is recognised by what it holds, never
 by its extension: the label in sector 16 (`CD-I `, system `CD-RTOS`), which names the application the player starts. `retrorecomp/cdi_disc.py` reads the
 label and the directories of the Green Book on top of the converter's common disc readers (`psx_disc`, `cd_chd`).
 
@@ -89,6 +89,9 @@ has the Amiga's number 22 in this machine's own files, which no other machine re
 instruction is left out. They make no translated region: a region needs more code than a record holds. Proved on 3 December 2026 with Lemmings on a route of 9,000 fields the game was not made from:
 143 instructions interpreted (35 different) before, none after the next conversion, the trace equal to the interpreted run both times; a damaged file, a cut one, another machine's and another
 disc's are refused. Nothing is recorded in frames a match runs again.
+
+**When a pad does not move the pointer as it should**, start the game with the environment variable `RETRORECOMP_INPUT_LOG=<file>`: for its first 90 seconds it writes there what the pad gives, what
+reaches the pointer and where the pointer went. Nothing is written without it, nor in a match.
 
 **Left out today**: path sharing (what a disc's players would exchange is code of the disc, and no measure says what it would save); light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).

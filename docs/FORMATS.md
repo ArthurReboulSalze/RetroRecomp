@@ -23,6 +23,9 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 (read in memory: nothing is written when it is recognised; its conversion writes the image into the data folder and removes it at the end; same game as the loose file), raw Mega-CD `.bin`/`.img` and, for developers
 only, raw Sega Saturn `.bin`/`.img`/`.ccd` (recognised by the first sector). PC Engine CD raw `.bin` is not added.
 
+A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name of the ROM>.msu` and `<name of the ROM>-<number>.pcm`, beside the ROM or its ZIP, not inside
+([SNES.md](SNES.md#msu-1-the-players-own-pack)).
+
 ## Formats not read
 
 One sentence per format, in the eight interface languages, in a single drop, a folder drop (one line per format with a count), a scan and

@@ -146,8 +146,9 @@ instrumentation and ThinLTO, run for 1,800 frames of the standard play route
 (a private training run, nothing of it is kept but a 400 KB profile in the build
 folder), then again with that profile and ThinLTO. It is the clang counterpart
 of the Linux profile-guided build and changes how fast the same code runs, not
-what it does (`RETRO_RECOMP_PGO=0` switches it off; Visual Studio and the other
-consoles keep the ordinary build). The Mega Drive gain is not measured yet. Measured on a Ryzen 9 3900X: 44 to 57 % less host time per frame
+what it does (`RETRO_RECOMP_PGO=0` switches it off; Visual Studio keeps the ordinary build). The
+Game Boy, the Game Boy Color, the Master System and the Game Gear use a profile recorded once for the runtime their games share (`native/sms_runtime.profdata` for the two Sega consoles;
+`retrorecomp/gameboy_pgo.py`, `retrorecomp/sega8_pgo.py`), only with the compiler and the sources it was recorded with; the other machines keep the ordinary build. The Mega Drive gain is not measured yet. Measured on a Ryzen 9 3900X: 44 to 57 % less host time per frame
 in Super FX gameplay and in F-Zero, see [SNES_SUPERFX.md](SNES_SUPERFX.md#host-cost-26-october-2026).
 
 A NES game gets the same kind of build for its machine core, with a safeguard of its own: the plain build is made and kept first,

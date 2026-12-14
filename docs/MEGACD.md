@@ -7,7 +7,7 @@ the machine converts, by which route, what was checked and what [« supported »
 
 ## 1. What is converted and what is not
 
-Accepted: a Mega-CD disc as the player gives it, a CHD, a CUE sheet with its BIN files, a bare raw `.bin`/`.img` or an ISO. It is recognised by the `SEGADISCSYSTEM` of its first
+Accepted: a Mega-CD disc as the player gives it, a CHD, a CUE sheet with its BIN files (also kept together in one ZIP), a bare raw `.bin`/`.img` or an ISO. It is recognised by the `SEGADISCSYSTEM` of its first
 sector, never by its extension; a disc of another machine in the same container is left to it. The game's identity is the digest of its raw sectors, so a
 CHD and the CUE/BIN set it was made from are the same game.
 
