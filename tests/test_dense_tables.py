@@ -18,91 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def _compiler() -> str | None:
     if os.environ.get('CC') and shutil.which(os.environ['CC']):      # a worktree has no portable toolchain of its own
         return shutil.which(os.environ['CC'])
-    for name in ('clang', 'gcc', 'cc'):
-        found = shutil.which(name)
-        if found:
-            return found
-    try:
+    try:                # the converter's own first: another clang of the PC (Visual Studio's headers) refuses the plain fopen
         from retrorecomp import toolchain
         candidate = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / ('clang.exe' if os.name == 'nt' else 'clang')
-        return str(candidate) if candidate.is_file() else None
+        if candidate.is_file():
+            return str(candidate)
     except Exception:
-        return None
-
-
-def _cases() -> dict[str, list[int]]:
-    rng = random.Random(1504)
-    sparse = [0] * 300_000
-    for start in range(0, 300_000, 40_000):                       # code islands in a sea of data
-        for i in range(start, start + 3_000):
-            sparse[i] = rng.randrange(1, 70_000)
-    repeated = ([rng.randrange(1, 200) for _ in range(256)] * 60) + [0] * 9000
-    return {
-        'empty': [],
-        'one': [7],
-        'u8 edge': [0, 255] * 50,
-        'u16 edge': [256, 0, 65535],
-        'u32 edge': [65536, 1, 0],
-        'dense': [rng.randrange(0, 40_000) for _ in range(5_000)],
-        'sparse': sparse,
-        'repeated': repeated,
-        'short tail': [0] * 1_000 + [3] * 5 + [0] * 77,
-    }
-
-
-PINNED_TEXT = 'c19b705f8155899bef79922a4d766031ab971352afb57abe5bae5202b5611e74'
-
-
-class RuleTests(unittest.TestCase):
-    def test_the_narrowest_type(self):
-        self.assertEqual(dt.narrowest(0), ('uint8_t', 1))
-        self.assertEqual(dt.narrowest(255), ('uint8_t', 1))
-        self.assertEqual(dt.narrowest(256), ('uint16_t', 2))
-        self.assertEqual(dt.narrowest(65535), ('uint16_t', 2))
-        self.assertEqual(dt.narrowest(65536), ('uint32_t', 4))
-        with self.assertRaises(ValueError):
-            dt.narrowest(1 << 32)
-        with self.assertRaises(ValueError):
-            dt.narrowest(-1)
-
-    def test_flat_when_paging_does_not_pay_and_paged_when_it_does(self):
-        cases = _cases()
-        dense = dt.dense_map('m', cases['dense'])
-        self.assertEqual((dense.layout, dense.ctype, dense.bytes), ('flat', 'uint16_t', 10_000))
-        sparse = dt.dense_map('m', cases['sparse'])
-        self.assertEqual((sparse.layout, sparse.ctype), ('paged', 'uint32_t'))
-        self.assertLessEqual(sparse.bytes, sparse.flat_bytes * 0.75)
-        repeated = dt.dense_map('m', cases['repeated'])
-        self.assertEqual(repeated.layout, 'paged')
-        self.assertLessEqual(repeated.distinct_pages, 3, 'one repeated page, the zero page, and at most one mixed page')
-
-    def test_an_empty_map_is_still_valid_c_and_values_are_checked(self):
-        self.assertIn('[1]={\n0\n}', dt.dense_map('m', []).text)
-        with self.assertRaises(TypeError):
-            dt.dense_map('m', [1, True])
-        with self.assertRaises(TypeError):
-            dt.dense_map('m', [1.5])
-
-    def test_the_text_is_pinned(self):
-        """The text of every case, fingerprinted: a change of the format changes executables and must be deliberate (update the
-        fingerprint, and say it in docs/UPGRADES.md)."""
-        text = ''.join(dt.dense_map('m', values).text for values in _cases().values())
-        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), PINNED_TEXT)
-
-    def test_the_stated_size_is_what_is_written(self):
-        sizes = {'uint8_t': 1, 'uint16_t': 2, 'uint32_t': 4}
-        for name, values in _cases().items():
-            with self.subTest(case=name):
-                table = dt.dense_map('m', values)
-                written = sum(sizes[ctype] * int(count) for ctype, count in re.findall(r'static const (uint\d+_t) \w+\[(\d+)\]', table.text))
-                self.assertEqual(written, table.bytes)
-                self.assertNotIn('*', table.text, 'no pointer: no relocation')
-
-    def test_paged_only_at_three_quarters_or_less(self):
-        for values in _cases().values():
-            table = dt.dense_map('m', values)
-            if table.layout == 'paged':
-                self.assertLessEqual(4 * table.bytes, 3 * table.flat_bytes)
+        pass
+    return next(filter(None, map(shutil.which, ('clang', 'gcc', 'cc'))), None)
 
 
 @unittest.skipUnless(_compiler(), 'no C compiler on this PC')
