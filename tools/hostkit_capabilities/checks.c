@@ -4788,6 +4788,12 @@ int main(int argc, char **argv) {
         fit_machine = "computer"; begin(short_texts_script);
         CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
         CHECK(step >= 22); }
+    {   /* 10g. A machine with no control lines of its own: the kit lists player 1's keys (14 December 2026: the Saturn's F1 crashed) */
+        RrhkMachine silent = full;
+        silent.help_controls = NULL;
+        fit_machine = "without lines"; begin(short_texts_script);
+        CHECK(rrhk_main(&silent, "Capabilities", 2) == 0);
+        CHECK(step >= 22); }
 
     /* last: D60's and review B1's pictures, on request only (the window grows: nothing after them) */
     if ((saves_shots_dir = getenv("RR_SAVES_SHOTS")) != NULL) {
