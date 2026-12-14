@@ -48,6 +48,8 @@ read where they were, and the download is still one file.
 
 - **Four tiles at the top** lead to the pages: the queue, your compiled games, the front-end and multiplayer. Point at one: its picture moves once, and its
   name appears.
+- **Your name's style** from the site's shop is drawn in the window too, all eleven of them, beside your name and in the leaderboard. Those that move do so
+  under the pointer.
 - **Multiplayer beside your games:** it opens under the list, where you choose the game to host. The cover can be made narrower, or hidden.
 - **ROM folders,** in Options: choose one main folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).

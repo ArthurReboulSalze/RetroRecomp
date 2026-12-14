@@ -132,7 +132,8 @@ before they resume. If the converter is killed while paused, the frozen processe
 lost, nothing was published); on Linux, a kill of the converter's whole process group can leave them stopped until the session
 ends. The cover that goes into an exe is chosen from the right-click menu
 of a row. While games are being reconverted, the last two converter lines appear
-quietly under the status line, beside the same small spinning circle.
+quietly under the list, above the same small spinning circle. The middle of the window's last line counts the ROMs of the queue, or the
+games the list shows.
 
 When the ROMs you add (files, a folder or a mixed drop) include games that
 already have an export in the output folder, the queue asks once whether to

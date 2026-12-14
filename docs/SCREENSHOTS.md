@@ -34,7 +34,7 @@ Each video opens on the website, in the language you choose.
 ![The converter in English: the four tiles at the top, the toolbar, a queue of eleven games from eleven machines, three of them converting, and the log](../MEDIAS/RetroRecomp_Converter_en.png)
 
 The converter, in English: drop games from several machines (here cartridges, arcade boards and a CD-i disc) and press **Convert all**. The four tiles at the top lead to the
-pages: the queue, your converted games, the front-end and multiplayer. The toolbar under
+pages: the queue, your converted games, the front-end and multiplayer; a gold bar stands under the one shown. The toolbar under
 them keeps the queue's buttons on the left, and Discord, Knowledge, Options, updates, help and credits on the right. The log says what each
 conversion checked, the interpreter's share included.
 
@@ -43,7 +43,8 @@ conversion checked, the interpreter's share included.
 ![Compiled Games in English, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
 
 Compiled Games, in English, filtered to one console: each game's scan level, the version that built it,
-its saved hints and its fallback status, and the chosen game's cover and card.
+its saved hints and its fallback status, and the chosen game's cover and card. The gold handle beside them makes them narrower; the one
+under the list opens the multiplayer pane ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)).
 
 ## The front-end
 
@@ -69,10 +70,10 @@ F3 looks, captured from the real window of converted games (the CRT looks drawn 
 
 ## In a game: the F2 menu
 
-![The F2 menu over Streets of Rage 2, converted from the Mega Drive: its six tiles, Controls selected, and the version, 1.15.0](../MEDIAS/RetroRecomp_F2_Menu_en.png)
+![The F2 menu over Streets of Rage 2, converted from the Mega Drive: its seven tiles, Controls selected, and the version, 1.15.0](../MEDIAS/RetroRecomp_F2_Menu_en.png)
 
 F2 opens the same menu in every converted game: the controls, the display, the options (the graphics are in them), the saves, restarting
-the game and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
+the game, the help (F1's page: every key and control of the game) and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## In a game: Resume last session
 
@@ -93,12 +94,12 @@ it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 ![Compiled Games in English with the multiplayer pane under the list: an Internet room with its four players on NBA Jam, the invitation key, the public address, the chat and the Launch button, sample data](../MEDIAS/RetroRecomp_Multiplayer_en.png)
 
 An Internet room for four players, in English, in the pane under the list ([MULTIPLAYER.md](MULTIPLAYER.md)): the seats and their checks,
-the controls mode, the chat, the invitation key with the public address the box opened (UPnP), and the choice to publish the room in the
-online list. **Launch** waits until everyone is ready. The players are samples and the address is a documentation address.
+the controls mode, the chat, the invitation key, the public address with the port the router opened (UPnP), and the choice to publish the room
+in the online list. **Launch** waits until everyone is ready. The players are samples and the address is a documentation address.
 
-![The list of online games in Japanese: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
+![The list of online games in Japanese, in the pane under the list: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
 
-The list of online games, in Japanese: the rooms their hosts published, with the machine, the game, the seats taken, the mode and the ping. You ask to play, or
+The list of online games, in Japanese: the rooms their hosts published, with the machine, the game, the seats taken, the mode and the ping (these five are « Public »). You ask to play, or
 you watch. The rooms are samples.
 
 ## Options
@@ -129,15 +130,15 @@ ChipLoom music. **Bundled licenses and notices**, at the foot, opens the full no
 
 ## Help
 
-![Help page in Italian: how RetroRecomp works in five steps, the keys every game shares and how to play together](../MEDIAS/RetroRecomp_Help_it.png)
+![Help page in Italian: how RetroRecomp works in five steps, the keys every game shares, how to play together and how to save](../MEDIAS/RetroRecomp_Help_it.png)
 
-Help, in Italian: how it works in five steps, the keys every game shares and how to play together, then the guides and the FAQ.
+Help, in Italian: how it works in five steps, the keys every game shares, how to play together and how to save, then the guides and the FAQ.
 
 ## Leaderboard
 
-![Leaderboard window in French with the trophy, a podium with three crowns, the class gems and the badges players equip from the shop, sample data](../MEDIAS/RetroRecomp_Leaderboard_fr.png)
+![Leaderboard window in French with the trophy, a podium with three crowns, the class gems, and the name styles and badges players equip from the shop, sample data](../MEDIAS/RetroRecomp_Leaderboard_fr.png)
 
-The leaderboard, in French (sample players): podium, crowns, class gems and shop badges.
+The leaderboard, in French (sample players): podium, crowns, class gems, and the name styles and badges of the shop.
 
 ## Master System games in Windows Explorer
 

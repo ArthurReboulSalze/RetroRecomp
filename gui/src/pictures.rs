@@ -23,7 +23,7 @@ const SCENES: [Scene; 13] = [
     scene("Converter", "en", (1280, 800), 1.25), scene("Collection", "en", (1280, 800), 1.25), scene("FrontEnd", "fr", (1280, 800), 1.0),
     scene("FrontEnd_TV", "ru", (1280, 720), 0.8), scene("FrontEnd_Wheel", "de", (1280, 720), 1.0), scene("Multiplayer", "en", (1280, 940), 1.0),
     scene("Multiplayer", "ja", (1280, 800), 1.0), scene("Options", "ja", (1280, 900), 1.0), scene("Options", "ru", (1280, 900), 1.0),
-    scene("Help", "it", (1120, 1400), 1.0), scene("Credits", "zh", (1120, 920), 1.0), scene("Leaderboard", "fr", (1120, 940), 1.0),
+    scene("Help", "it", (1120, 2000), 1.0), scene("Credits", "zh", (1120, 920), 1.0), scene("Leaderboard", "fr", (1120, 940), 1.0),
     scene("RomFolders", "en", (1280, 900), 1.0),
 ];
 
@@ -211,7 +211,14 @@ fn pictures() {
                 ui.options.account = (true, Some("player@example.org".into()));
                 ui.options_open = true;
             }
-            "Leaderboard" => ui.board = Some(board(&ui, &root, &["Mega Collector", "Camille", "Retro Fan", "Lucas", "Noa", "Hugo", "Mika", "Léa", "Tom"])),
+            "Leaderboard" => {
+                let mut board = board(&ui, &root, &["Mega Collector", "Camille", "Retro Fan", "Lucas", "Noa", "Hugo", "Mika", "Léa", "Tom"]);
+                // a few of the shop's name styles, as players wear them
+                for (place, look) in [(0, "foil"), (2, "starfield"), (3, "lcd"), (5, "crt"), (6, "molten")] {
+                    board.entries[place].looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style(look)).unwrap());
+                }
+                ui.board = Some(board);
+            }
             "RomFolders" => {
                 let mut sheet = crate::roms::Roms::default();
                 sheet.take(data.get("roms"));
