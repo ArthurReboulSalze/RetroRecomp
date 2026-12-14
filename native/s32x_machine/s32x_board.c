@@ -26,12 +26,10 @@ static void pwm_restart(S32xBoard *b, uint64_t now)
     const bool on = b->pwm_cycle != 1 && (side_on(b->pwm_control & 3) || side_on(b->pwm_control >> 2 & 3));
     if (!on) b->pwm_next = UINT64_MAX;
     else if (b->pwm_next == UINT64_MAX) b->pwm_next = now + pwm_period(b);
-#if !RR_S32X_TURNS
     if (b->pwm_next < b->stop) {                                            /* the slice under way ends there, for both */
         b->stop = b->pwm_next;
         for (unsigned i = 0; i < 2; ++i) sh2c_shorten(&b->cpu[i], b->stop);
     }
-#endif
 }
 static uint16_t fifo_take(S32xFifo *f)
 {
@@ -333,7 +331,7 @@ void s32x_init(S32xBoard *b, const uint8_t *rom, uint32_t rom_size, bool pal, co
         Sh7604 *c = &b->cpu[id];
         sh2c_init(c, id);
         c->board = b; c->device = device; c->dma_taken = dma_taken; c->low = b->boot[id];
-        c->peer = &b->cpu[id ^ 1]; c->order = order; c->second = (uint8_t)id; c->shared = !RR_S32X_TURNS;
+        c->peer = &b->cpu[id ^ 1]; c->order = order; c->second = (uint8_t)id; c->shared = true;
         for (unsigned p = 0; p < 16; ++p) {                                 /* 4 MiB, the cartridge repeated */
             c->rpage[(0x02000000 >> PAGE_SHIFT) + p] = (uint8_t *)rom + ((p << PAGE_SHIFT) & (rom_size - 1));
             c->pcost[(0x02000000 >> PAGE_SHIFT) + p] = ROM_COST;
@@ -372,17 +370,7 @@ void s32x_run(S32xBoard *b, uint64_t until)
                 if (y->idle.parked || y->core.state.cycles >= b->stop) { sh2c_unpark(x, b->stop); continue; }
                 x = y;
             }
-#if RR_S32X_TURNS
-            const uint64_t lead = y->core.state.cycles + RR_S32X_TURNS;
-            const Sh2StepResult r = sh2c_run(x, lead < b->stop ? lead : b->stop, b->native);
-            if (r == SH2_STEP_WAIT && x->core.state.cycles < b->stop) {
-                const uint64_t t = x->core.state.cycles + 1;                /* the other must pass it first */
-                if (y->core.state.cycles < t) stuck(b, y, sh2c_run(y, t, b->native), t);
-            }
-            stuck(b, x, r, b->stop);
-#else
             stuck(b, x, sh2c_run(x, b->stop, b->native), b->stop);
-#endif
         }
         if (m->idle.parked) sh2c_unpark(m, b->stop);
         if (s->idle.parked) sh2c_unpark(s, b->stop);

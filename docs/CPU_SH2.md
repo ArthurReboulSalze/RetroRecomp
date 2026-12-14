@@ -100,8 +100,13 @@ with the clocks, counts and reads of the loop run turn by turn:
 - a program that comes back to the same branch with the same registers, has written nothing and has read at most one shared word since, will do the same again: it goes to the next event, or is parked until the other CPU is
   about to write that word. A turn may be a small loop or a larger one around it: what is compared is the whole turn, never the shape of the code.
 
-Two traps, each kept as a known mistake in `tools/s32x_join_selftest.py`: the other CPU may write the word while the waiting one is ahead of it in time; and, when a slice ends between
-the read and the branch, the word may have changed before the jump.
+Traps, each kept as a known mistake in `tools/s32x_join_selftest.py` or `tools/s32x_board_selftest.py`:
+
+- the other CPU may write the word while the waiting one is ahead of it in time;
+- when a slice ends between the read and the branch, the word may have changed before the jump;
+- an instruction that began before the end of a slice may reach its access after it. That access waits for the next slice, whatever the other CPU does: if it is made when the other is parked and left when it is not, what the
+  board does between two slices comes before it or after it (`68343a21`; NBA Jam Tournament Edition, whose 68000 takes the bus just there, was refused by its conversion);
+- the turn just made must be worth the next ones (`06c90830`): not when it fetched one of its code lines, as in a loop entered in its middle; not when the CPU stood still in it; and what is compared is every register, PR, GBR, VBR, MACH and MACL too.
 
 ## 6. Tests and what they show
 

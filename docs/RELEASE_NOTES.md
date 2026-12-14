@@ -12,7 +12,7 @@ covers stay where they are.
   discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
 - **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone. A
   Japanese disc needs a Mega-CD 2 BIOS (2.00 or later). Not converted: games that change discs, 32X discs, the RAM cartridge, CD+G and the mouse.
-- **Sega 32X** ([SEGA_32X.md](SEGA_32X.md)): cartridges (`.32x`, or a ZIP holding one), with no BIOS to find. Sixteen were converted so far. Not converted: 32X discs
+- **Sega 32X** ([SEGA_32X.md](SEGA_32X.md)): cartridges (`.32x`, or a ZIP holding one), with no BIOS to find. Twenty-five were converted so far. Not converted: 32X discs
   and After Burner's analogue stick.
 - **Sega System 16 and System 18** ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)): 119 romsets of the System 16A, 16B and 18, encrypted ones included. Laser Ghost takes
   up to three guns.

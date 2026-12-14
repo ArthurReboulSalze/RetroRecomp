@@ -449,6 +449,7 @@ The machine is in development; only a developer's own exports exist. The serial 
 a quick state keeps the four-player adapter; the start adds up the cartridge as the machine's does, which unblocked Motocross Championship; a conversion plays its way through the menus, then, from the standard level on,
 a short pseudo-random route of the exact dump.
 **What moves:** the 32X's game stamp only. Its exports are converted again, and its earlier quick states are refused with a message. No other machine's file changes.
+The developer's switch back to the order by turns (`RETRO_RECOMP_S32X_TURNS`) is taken out: the compiled code is the same, the stamp moves once more.
 
 ## Sega System 32 leaves the experimental status (next release)
 

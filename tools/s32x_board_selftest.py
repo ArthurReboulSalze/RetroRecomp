@@ -107,7 +107,7 @@ def run_checks(project: Path, board: Path | None = None) -> tuple[int, list[str]
 DEFECTS = (
     ('the accesses of the two SH-2 are not ordered', '    if (!held && !sh2c_in_order(c) && !order(c, write, a)) return SH2_BUS_WAIT;\n', ''),
     ('TAS.B lets the other in between its read and its write', 'c->shared && !(write && c->locked) && c->wpage', 'c->shared && c->wpage'),
-    ('memory is not ordered, only the registers', 'c->shared = !RR_S32X_TURNS;', 'c->shared = 0;'),
+    ('memory is not ordered, only the registers', 'c->shared = true;', 'c->shared = 0;'),
     ('an access does not wait for the events before it', 'if (!held && ((b->events && b->event[0].time <= now) || b->pwm_next <= now)) return SH2_BUS_WAIT;', ''),
     ('an access past the end of its run is made when the other SH-2 is ahead', '    if (sh2c_late(c)) return false; ', '    '),
     ('a turn in which the CPU stood still gives its length to the next ones', 'c->core.state.cycles = to; ++c->idle.other;', 'c->core.state.cycles = to;'),
