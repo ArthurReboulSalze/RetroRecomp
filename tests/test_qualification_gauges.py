@@ -212,18 +212,32 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn('minus sign means faster', qg.performance_note(pairs))
         self.assertNotIn('response time', block)
 
-    def test_the_change_is_against_the_previous_version_of_the_same_machine_and_system(self):
+    def test_the_change_is_against_the_previous_version_timed_the_same_day(self):
         page = '\n'.join([qg.PERFORMANCE_HEADER, '|' + '---|' * 9,
                           '| md | Mega Drive | Windows | Sonic 2 | 2.0000 | 1 % | 3 x 240 | 1.8.0 | 2026-11-20 |',
                           '| md | Mega Drive | Windows | Sonic 2 | 2.2000 | 1 % | 3 x 240 | 1.10.0 | 2026-12-01 |',
-                          '| md | Mega Drive | Windows | Sonic 2 | 1.8000 | 1 % | 3 x 240 | 1.9.0 (main abc) | 2026-11-20 |',
+                          '| md | Mega Drive | Windows | Sonic 2 | 1.8000 | 1 % | 3 x 240 | 1.9.0 (main abc) | 2026-12-01 |',
+                          '| nes | NES | Windows | Metroid | 2.0000 | 1 % | 3 x 240 | 1.9.0 | 2026-11-20 |',
+                          '| nes | NES | Windows | Metroid | 1.5000 | 1 % | 3 x 240 | 1.10.0 | 2026-12-01 |',
                           '| md | Mega Drive | Linux | Sonic 2 | 2.0500 | 1 % | 3 x 240 | 1.9.0 | 2026-11-20 |',
                           '| sms | Master System | Windows | Sonic | 0.8600 | 1 % | 3 x 240 | 1.9.0 | 2026-11-20 |', ''])
         facts, pairs = qg.performance_facts(page)
         self.assertEqual(facts['md'], '[Win 2.20 ms (+22 %) · Linux 2.05 ms](docs/PERFORMANCE.md#the-figures)')
         self.assertEqual(facts['sms'], '[Win 0.86 ms](docs/PERFORMANCE.md#the-figures)')
+        self.assertEqual(facts['nes'], '[Win 1.50 ms](docs/PERFORMANCE.md#the-figures)', 'two days are not compared')
         self.assertEqual(pairs, {('1.10.0', '1.9.0')})
         self.assertIn('1.10.0 against 1.9.0', qg.performance_note(pairs))
+
+    def test_a_remark_leaves_with_the_version_it_speaks_of(self):
+        head = [qg.PERFORMANCE_HEADER, '|' + '---|' * 9]
+        row = '| psx | PlayStation | Windows | Ape Escape | 4.0000 | 1 % | 3 x 240 | {} | 2026-12-14 |'
+        remark = ' ' + qg.PERFORMANCE_REMARKS['psx', '1.15.0']
+        self.assertEqual(qg.performance_remarks('\n'.join([*head, row.format('1.15.0 (main abc)'), ''])), remark)
+        self.assertEqual(qg.performance_remarks('\n'.join([*head, row.format('1.15.0'), row.format('1.16.0'), ''])), '')
+
+    def test_one_row_per_machine_system_and_version(self):
+        keys = [(row['id'], row['system'], row['version'].split()[0]) for row in qg.performance_rows()]
+        self.assertEqual(len(keys), len(set(keys)), 'two rows of one version would be compared with each other')
 
     def test_every_console_of_the_matrix_has_a_page_that_exists(self):
         page = _page()

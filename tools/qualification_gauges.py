@@ -184,7 +184,7 @@ def performance_rows(text: str | None = None) -> list[dict]:
         if not line.startswith('| '):
             break
         cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
-        rows.append({'id': cells[0], 'system': cells[2], 'median': float(cells[4]), 'version': cells[7]})
+        rows.append({'id': cells[0], 'system': cells[2], 'median': float(cells[4]), 'version': cells[7], 'date': cells[8]})
     return rows
 
 
@@ -196,7 +196,8 @@ def _change(new: float, old: float) -> str:
 def performance_facts(text: str | None = None) -> tuple[dict[str, str], set[tuple[str, str]]]:
     """({console id: the README's « CPU per frame » cell}, {(newest version, previous version) compared}) from the table of
     docs/PERFORMANCE.md (Arthur, 20 Nov 2026): per system the newest median, and in parentheses its change against the
-    previous version measured for that machine on that system. A machine without a row is not in the dict (« not measured »)."""
+    previous version timed the same day for that machine on that system: two days differ by more than most versions do, so a
+    figure timed without its previous version has no change. A machine without a row is not in the dict (« not measured »)."""
     rows = performance_rows(text)
     cells, pairs = {}, set()
     for console in dict.fromkeys(row['id'] for row in rows):
@@ -207,12 +208,29 @@ def performance_facts(text: str | None = None) -> tuple[dict[str, str], set[tupl
             if not mine:
                 continue
             part = f"{label} {mine[-1]['median']:.2f} ms"
-            if len(mine) > 1:
-                part += f" ({_change(mine[-1]['median'], mine[-2]['median'])})"
-                pairs.add((mine[-1]['version'].split()[0], mine[-2]['version'].split()[0]))
+            same_day = [row for row in mine[:-1] if row['date'] == mine[-1]['date']]
+            if same_day:
+                part += f" ({_change(mine[-1]['median'], same_day[-1]['median'])})"
+                pairs.add((mine[-1]['version'].split()[0], same_day[-1]['version'].split()[0]))
             parts.append(part)
         cells[console] = f"[{' · '.join(parts)}]({PERFORMANCE_ANCHOR})"
     return cells, pairs
+
+
+# A percentage that misleads without its reason: {(console id, version): the sentence}, said while that version is the newest figure.
+PERFORMANCE_REMARKS = {
+    ('psx', '1.15.0'): "The PlayStation's change is the first four seconds of the game only; over 1,500 frames it was 9 % faster.",
+}
+
+
+def performance_remarks(text: str | None = None) -> str:
+    """The sentences of PERFORMANCE_REMARKS whose version is still the machine's newest figure on Windows, each after a space."""
+    newest = {}
+    for row in performance_rows(text):
+        if row['system'] == 'Windows':
+            version = row['version'].split()[0]
+            newest[row['id']] = max(newest.get(row['id'], version), version, key=_version_key)
+    return ''.join(f' {remark}' for (console, version), remark in PERFORMANCE_REMARKS.items() if newest.get(console) == version)
 
 
 def performance_note(pairs: set[tuple[str, str]]) -> str:
@@ -223,7 +241,7 @@ def performance_note(pairs: set[tuple[str, str]]) -> str:
         versions = f' ({new} against {old} here)'
     return ("**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC "
             f"([PERFORMANCE.md]({PERFORMANCE_ANCHOR})), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In "
-            f"parentheses, the change from the previous version measured{versions}; a minus sign means faster. A 60 Hz frame lasts "
+            f"parentheses, the change from the previous version timed the same day{versions}; a minus sign means faster. A 60 Hz frame lasts "
             "16.7 ms, and other PCs differ.")
 
 
@@ -322,7 +340,7 @@ def short(text: str) -> str:
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',
               "measures, and it never decides a status: leaving the experimental status is the owner's own decision.",
               '',
-              performance_note(compared)]
+              performance_note(compared) + performance_remarks()]
     return '\n'.join(lines)
 
 
