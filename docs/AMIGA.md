@@ -30,7 +30,8 @@ slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge
 guessed: from the next release each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
-archive: the Amiga 1200 when it sits in an Amiga 1200 folder or one of its games asks for a 68020 or AGA. The install's folder is found wherever it sits in the archive (next release): inside
+archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
+that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (next release): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
@@ -138,7 +139,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   order names the Amiga 1200's first. Five start: Enemy 2 (English and German), Funturatum, Valhalla Before the War and Valhalla and the Lord of Infinity.
   **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
   stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
-- An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
+- An install that accepts the Amiga 1200's image alone goes to the Amiga 1200 by itself. If you choose the Amiga 500 for it, the conversion stops with a sentence that says so.
 - **Seven native conversions** through the converter (3 December 2026, tree `b2f4105a`, the standard level, two routes of 3,600 frames each, a scratch library): Xenon and
   World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the 3.1 for the A500, A600 and A2000), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
   All seven are ready. Both routes of each equal the interpreted reference machine (picture, sound, RAM, registers), and so does the packed copy. None gets the warning
@@ -438,7 +439,7 @@ they stay `P`; no gate was relaxed for the exit.
 
 **Scope of the status.** Amiga 1200 WHDLoad installs (an `.lha` with a slave) on the A1200 model, with the player's own Kickstart 3.1
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
-Not converted: ADF disk images, the CD32. Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
+Not converted: ADF disk images and CD32 discs (the WHDLoad installs of CD32 games are). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
 claimed. The slow RAM at `$C00000` is kept as it is, on the owner's decision of 16 November 2026 (« Ok, on garde comme ça, note-le »).
 
@@ -448,7 +449,7 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
 2026: « pour les consoles à sprite, j'aimerais quand même atteindre ce qu'on arrive à faire avec la NES… Y compris pour de l'Amiga »).
 
 - **What the session carries.** The two joysticks (port 2, and port 1, which holds the joystick for the whole match) and Start, the
-  guest's Return key. The keyboard and the mouse are not carried yet, so a mouse game is not for a session.
+  guest's Return key; and the host's keyboard (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
 - **The snapshot** (`rr_amiga_snap_*`, in memory only, one per frame on the rollback tier) is the whole machine: vAmiga's state through
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every

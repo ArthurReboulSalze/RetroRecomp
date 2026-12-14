@@ -17,12 +17,16 @@
   - No one has played a game through; the multiplayer was played by scripts only, and with the two cartridges that have a serial memory not at all.
   - 32X discs, the analogue stick of After Burner and cartridges that use the serial link between the two SH-2 are left out. A 256-point Mega Drive picture is widened in place.
   - Player feedback and path sharing are off.
+- **Qualification**: the `s32x` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list). Partial there: the CPU vectors (G10: none exists for the SH-2) and the hardware proof (G11).
 
 ## 1. Scope
 
 | Included | Left out |
 |---|---|
 | Cartridges (`.32x`, or a ZIP holding one), up to 4 MiB, NTSC and PAL, with battery RAM and the serial EEPROM of two cartridges, three- and six-button pads, four pads | 32X discs (they also need the Mega-CD), the analogue stick of After Burner, cartridges that use the serial link between the two SH-2 |
+
+**What you give:** the cartridge's file, nothing else. The machine has no option of its own: NTSC or PAL comes from the header (a cartridge for Europe only runs in PAL), and the video timing of the conversion
+list overrides it. **The keys and pads** are the Mega Drive's ([MEGADRIVE.md](MEGADRIVE.md#controls-and-options)).
 
 The machine is a Mega Drive with an adapter: two SH-2 (SH7604) at 23 MHz with their cache, 256 KiB of SDRAM, two frame buffers and a video
 chip that mixes its picture with the Mega Drive's pixel by pixel, PWM sound, and communication registers shared with the 68000.
@@ -31,7 +35,7 @@ chip that mixes its picture with the Mega Drive's pixel by pixel, PWM sound, and
 
 By two headers, never by its name: the Mega Drive header at `$100`, then the module header at `$3C0`, which tells the adapter's boot where
 the SH-2 program is in the cartridge, where it goes in SDRAM, its length, and the entry point and vector base of each SH-2. Each address must be possible.
-The name in front of the module header is not checked: some cartridges write their title there. A `.32x` file without these headers is refused.
+The name in front of the module header is not checked: some cartridges write their title there. A `.32x` file without these headers is refused, and so is one of an odd size or over 4 MiB.
 
 Two facts a header does not give come from a short table by product number (`retrorecomp/s32x.py`, read in ares, ISC): the serial memory of NBA Jam Tournament Edition (24C04) and of NFL Quarterback Club (24C02), whose headers only say
 that there is one; and the regions of Shadow Squadron, whose lone `E` is the hexadecimal mask of America and Europe, not the letter of Europe, so it starts in NTSC.
@@ -87,7 +91,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
-`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts ten mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts its table of mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
 
 Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
 
@@ -138,7 +142,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
 that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too, and a quick state taken while the 68000 reads the four-player
-adapter must go on in a fresh process as the run it came from. `--defects` puts nine mistakes back and must see each.
+adapter must go on in a fresh process as the run it came from. `--defects` puts its table of mistakes back and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
@@ -287,6 +291,9 @@ mixed-build gate was run, `netplay_portable` is false).
 The interpreter is counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.
 
 ## 7. In the project
+
+The pins (the SH-2 core, the references) are in [UPSTREAMS.md](UPSTREAMS.md#the-pins). The Mega Drive half keeps its engine's terms, PolyForm Noncommercial
+([notice](../licenses/segagenesisrecomp.md)); the SH-2 core is MIT ([notice](../licenses/sh2-recomp-core.md)); the adapter is ours ([s32x-machine.md](../licenses/s32x-machine.md)).
 
 | Area | Files |
 |---|---|

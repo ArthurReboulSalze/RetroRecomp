@@ -141,7 +141,7 @@ buttons, Mode and Start.
   is used. See [UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release).
 - **Sound**: the engine opens its own audio device; volume, mute, audio filter and output device are host-kit options
   ([HOST_KIT.md](HOST_KIT.md), [AUDIO.md](AUDIO.md)).
-- **Scan level** (Options tab of the console, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`
+- **Scan level** (the machine's page of Options, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`
   means thorough): how many routes and frames the conversion explores, up to 24,000 attract frames and two
   pseudo-random routes at the thorough level. The shared description is in
   [CONSOLES_16BIT.md](CONSOLES_16BIT.md#scan-levels); the Mega Drive routes (six-button actions, the T2 menu
@@ -150,7 +150,7 @@ buttons, Mode and Start.
 
 ## States and saves
 
-**Quick states** (F8 save, F9 load): one slot per game in `datas/states/<game-slug>-<rom-sha12>.rrstate`, a Windows
+**Quick states** (F8 save, F9 load): one quick save per game, and ten slots in F2 › Saves ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)), in `datas/states/<game-slug>-<rom-sha12>.rrstate`, a Windows
 x64 runtime snapshot, not a format shared with other tools. The header checks the full ROM SHA-256, console, NTSC/PAL,
 the build's state key, a bounded size and an integrity hash. The key hashes the native files this console owns
 ([`stamp_inputs.py`](../retrorecomp/stamp_inputs.py)), the layout version (`MD_PORTABLE_STATE_ABI`, currently 11) and the
@@ -167,7 +167,7 @@ to retire. Details and every release's key: [GAME_STATES.md](GAME_STATES.md#mega
 container that checks the full ROM SHA-256, geometry, payload length and an integrity hash. It holds only cartridge
 memory (an 8 KiB save is 8,304 bytes), is independent of the state layout, and survives a rebuilt game. Reading creates
 nothing; writes are atomic, after the memory settled or on exit; volatile RAM creates no folder; an unsupported or
-damaged file is preserved. F1 keeps the RAM and restores the boot latches; a successful rewind with F9 also updates the
+damaged file is preserved. Shift+F1 keeps the RAM and restores the boot latches; a quick state loaded with F9 also updates the
 battery file. Conversion probes use blank cartridge memory and never read or write the player's saves.
 
 **Compatibility across releases**: only the previous release is supported (N-1). Layouts of ABI 2 to 11 were migrated

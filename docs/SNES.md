@@ -135,7 +135,7 @@ game stamp and can move the quick-state key ([GAME_STATES.md](GAME_STATES.md)).
 A conversion builds the cartridge, runs the exports headless under host-input scenarios and compares the native path with
 the fully interpreted reference path (CPU registers, memory, visible frames, PCM, clocks, device state) before it teaches
 the library anything; a mismatch keeps the previous export. The Super Nintendo uses the shared four scan levels of the
-Options tab (`--scan-level quick|standard|extended|thorough`; `--md-advanced-scan` still means thorough):
+machine's page of Options (`--scan-level quick|standard|extended|thorough`; `--md-advanced-scan` still means thorough):
 
 | Level | Passes and scenarios (defaults: 3 passes, 1,200 frames per test) |
 |---|---|
@@ -188,7 +188,7 @@ Conversion options: the machine's page of **Options** sets the scan level, passe
 
 ## States and saves
 
-- **Quick states (F8/F9):** one slot in `datas/states/<game-slug>-<rom-sha12>.rrstate`, family `rr16` shared with the Mega
+- **Quick states (F8/F9):** one quick save, and ten slots in F2 › Saves ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)), in `datas/states/<game-slug>-<rom-sha12>.rrstate`, family `rr16` shared with the Mega
   Drive. The header binds the full ROM SHA-256, console, PAL/NTSC, build signature and an integrity hash; other
   cartridges, standards or builds are rejected. The state holds the CPU residue and beam-driver resume point, APU and PAL
   clock fractions, memory, PPU (including the OBJ cursor, VRAM/CGRAM/OAM latches and field parity), DSP, cartridge and device

@@ -115,7 +115,7 @@ revisions, boards and peripherals keep their own scope.
 
 ### Capcom CPS-2
 
-Supported since 1.7.0 (experimental in 1.6.9), once the owner's decision is recorded: its own profile built on the CPS-1 and CPS-1.5 modules, with the
+Supported since 1.7.0 (experimental in 1.6.9), on the owner's decision: its own profile built on the CPS-1 and CPS-1.5 modules, with the
 68000's encrypted program decrypted by the key file of the player's own romset (keys are never shipped), the CPS-2 object chip and raster effects, and
 QSound sound. First scope: the 236 standard boards; the ten spinner, paddle and single-board sets joined after 1.10.0, the three games with inputs of their own later. Next: more of the
 236 sets converted and played, the cause of the three one-picture differences with MAME, and a low-level model of the QSound chip's DSP16, done once for the

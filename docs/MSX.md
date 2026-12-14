@@ -94,6 +94,8 @@ The keys of a converted game, also in [CONTROLS.md](CONTROLS.md#msx-and-msx2):
 | Ctrl+Alt+K | Hands the whole keyboard to the MSX; F1 to F5 are the MSX's own keys in any case (since 6 December 2026, R26), and the help is at Ctrl+F1 |
 | Ctrl+F2 (or F12), options | **Sprite flicker reduction** (off by default): the sprites past the line limit (4 on the TMS9918A and in the V9938's sprite mode 1, 8 in its sprite mode 2) are also drawn, behind the others; the picture only, nothing the game reads changes. Ctrl+F5 held is fast loading |
 
+A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)). Two players can play together over a network; the host types on the keyboard ([MULTIPLAYER.md](MULTIPLAYER.md#machines)).
+
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 
 Ctrl+F8 saves a quick state and Ctrl+F9 loads it (F8 and F9 are the computer's since R26, 6 December 2026), at the end of a frame, in the game's folder beside its settings (`datas/games/msx-<identity>`, or `msx2-<identity>`
@@ -223,8 +225,7 @@ disks on the MSX1 and MSX2 profiles.
 **MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.6.4 (MIT, vendored unmodified in
 `native/msx_machine/emu2413/`, the files the NES engine vendors for its VRC7), one sample every 72 Z80 cycles at its own rate, added to the
 other sounds; its BIOS in slot 3-1 page 1: C-BIOS's music ROM by default, or your own (16 KiB with the "APRLOPLL" signature, Options > MSX2+,
-never shipped). Built only into MSX2+ games: an MSX or MSX2 game links nothing of it and its sound is unchanged (the same image and sound
-hashes on Aleste). Its level against the PSG was set to openMSX 22.0's balance on an authored cartridge (`tools/msx_fm_cart.py`, one voice
+never shipped). Since 1.11.0 an MSX or MSX2 cartridge that names it gets it too ([section 2](#2-how-the-conversion-works)); every other MSX or MSX2 game links nothing of it. Its level against the PSG was set to openMSX 22.0's balance on an authored cartridge (`tools/msx_fm_cart.py`, one voice
 and one PSG tone): the FM 0.382 and the PSG 0.379 of openMSX's levels, the envelope per frame correlated at 0.91, the pitches within 0.5 %; not
 compared on games. The chip is in the quick state (layout `msx-state-7` since emu2413 1.6.4).
 

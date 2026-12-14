@@ -77,7 +77,7 @@ changed. The player supplies the disks (and his TOS if he wants it); Retro-Recom
    own words by the decoder's length table (`--opcode-lengths`): Hatari's table gives the length of its handlers' fetches, which
    is shorter for some instructions (JMP (d8,PC,Xn)), and an instruction observed without its extension word cannot be decoded.
 7. **The player's own record** (since 1.7.3). An exported game notes what its 68000 runs on the interpreter while the player plays: a window of 16 bytes at such an
-   instruction, from RAM or the TOS ROM, with the TOS it ran on (feedback kind 24, `native/runtime_feedback.c`; F12 turns it off, at most 4,096 windows per game, kept in
+   instruction, from RAM or the TOS ROM, with the TOS it ran on (feedback kind 24, `native/runtime_feedback.c`; Ctrl+F12 turns it off, at most 4,096 windows per game, kept in
    `datas/fallbacks` beside the game, private, never shared). The next conversion of that game reads it, keeps the windows of the same TOS whose ROM bytes still match,
    and walks each into instructions (`retrorecomp/m68k_record_walk.py`, shared with the Amiga): the first ran there ("learned"), the others a walk through the window finds
    ("walked", which may never have run). They become native code with the same guard, counted apart (`player_record` and `final_checks.native_learned`/`native_walked` in the
@@ -235,11 +235,14 @@ equal those of the same disk as plain sectors. With the fix the flux and the sec
 
 ## 4. Controls
 
-Player 1 plays the ST's joystick port (the port games read by default): the arrows, W for the fire button (Button A) and X for
+Player 1 plays the ST's joystick port (the port games read by default): the arrows, S for the fire button (Button A) and D for
 Button B (an ST joystick has one button, so B does nothing in most games), Enter for Start; or a gamepad (the first one
 plugged is player 1). Player 2 plays the other port, the one the mouse uses (a two-player game reads it): the second keys
 of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
 (Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
+**Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match.
+A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+Two players can play together over a network ([MULTIPLAYER.md](MULTIPLAYER.md#machines)).
 Ctrl+Alt+K gives the whole keyboard to the Atari (to type a protection's word); Ctrl+Alt+M or a middle click lets the mouse go;
 Ctrl+Alt+Page Up and Page Down change the disk in drive A: the game's disks, then the blank save disk (section 5, Saves).
 

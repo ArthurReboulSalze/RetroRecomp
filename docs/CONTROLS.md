@@ -345,7 +345,7 @@ first:
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
   an unbound trigger keeps it, and Tab and the backquote key always do.
 - **More options**: F2's options are one list in three parts ([below](#f2-settings-pages)); it shows thirteen lines at a time and scrolls the same way.
-- **Filter in the Graphics part**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
+- **Filter in the Graphics part**: sharp pixels, light and strong scanlines, and the CRT looks. Scale2x and xBR smooth are pixel-art
   filters and are not offered on a 3D machine (since 1.11.1; a saved one reads as sharp pixels). Scanlines need a window at
   least twice as tall as the picture's rows and a picture of 300 lines or fewer (since 1.11.1, every machine: a 480-line
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
@@ -357,7 +357,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
   defaults**.

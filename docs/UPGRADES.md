@@ -4842,7 +4842,7 @@ converted by the batch into a scratch library: an identity of 39 generated sourc
 
 ## Amstrad CPC (developer only): the Gate Array draws from tables, memory is read through a pointer per window (1.10.0)
 
-Two changes of the optimisation plan ([AMSTRAD_CPC.md](AMSTRAD_CPC.md#8-optimisation-plan-step-4-22-november-2026-nothing-timed-yet)),
+Two changes of the optimisation plan ([AMSTRAD_CPC.md](AMSTRAD_CPC.md#8-optimisation-plan-step-4-22-november-2026)),
 each its own commit and each proved to give the same output on the eight panel games (every route's hashes, every frame row of
 the native, reference and delivered runs, the snapshot digests, every release_check gate): the pens of a screen byte and the
 hardware colours come from tables built once from the same functions (`cpc_gate_array.c`), and a read goes through the window's

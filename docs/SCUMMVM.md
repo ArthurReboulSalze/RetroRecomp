@@ -61,7 +61,7 @@ game), and a disc that is nobody's is refused with the reason: unreadable image,
 `.bin` of a sheet says to convert the sheet. One image is one disc: a game on several CDs is copied into one folder, as
 ScummVM asks, and the folder is added. Not read: CHD, CloneCD (`.ccd`), Mac HFS discs, a disc whose first track is audio.
 
-**The pack.** Options, Consoles, Adventure (ScummVM) has a button (an `OptionKey` of kind `action`, `run_option_action`
+**The pack.** In Options, the page of Adventure (ScummVM) (the list at the top right) has a button (an `OptionKey` of kind `action`, `run_option_action`
 of this profile) that makes ahead of time what a first use would: the build tools if they are missing, the pinned sources of
 ScummVM, FreeType and SDL, FreeType and SDL built, and the detection runtime. It runs off the window's thread, and it says so
 when the pack is already there. The runtime of an engine family is not part of it: the first conversion with that family builds it.

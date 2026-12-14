@@ -337,7 +337,7 @@ A/B and Start/Back. Since 1.7.6 player 1's buttons sit on keys at the same place
 [CONTROLS.md](CONTROLS.md).
 
 F1 opens help, Shift+F1 restarts, Enter (Start) pauses the game itself, F3 cycles sharp pixels, Scale2x, xBR smooth, scanlines, CRT,
-F4 cycles window/integer fullscreen/fit fullscreen, F6 toggles gamepad
+F4 cycles window/integer fullscreen/fit fullscreen/stretched fullscreen, F6 toggles gamepad
 autofire, and F7 changes language. Autofire is sampled once per guest frame;
 the game's own input sampling determines its effective rate.
 
@@ -702,7 +702,7 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 - Open bus, unobserved RAM opcodes and unsupported memory windows retain counted interpreter
   fallback.
 - Mapper 40 has no retail qualification; the X1-017 IRQ circuitry is not modelled.
-- A quick state holds one slot per game and is tied to the ABI key of the build that wrote it:
+- A quick state is tied to the ABI key of the build that wrote it (one quick save per game, and ten slots in F2 › Saves):
   a game rebuilt with changed machine code or layout refuses the old slot (cleanly, nothing is
   misread). States of releases before 1.6.5 (`RRNESST1`) are always refused.
 - The quick state does not carry the queued host audio or any host pointer; the audio output

@@ -579,7 +579,7 @@ Interpreter fallback is counted per CPU. The report carries `latency_ms: null`.
 - The Backup RAM is a model of ours (its bank is in the RAM hash, equal on Linux on the panel's routes): plain RAM, no lock, formatted when there is no file, one file per card ([Saves](#6-saves)). The saving paths are
   not on the routes, so they run partly interpreted, and counted.
 - Out of scope here: CD-ROM2 (see [PC Engine CD](PC_ENGINE_CD.md)), SuperGrafx (the five known games are refused when they are added), PAL timing, the Populous RAM board, and the fifth
-  multitap player. A converted game is built for two players.
+  multitap player.
 - The Linux build is witnessed on the 15 cards of the release-tree panel, route hashes only ([above](#the-whole-panel-on-linux-9-and-10-november-2026)); nobody played on Linux, and a quick state is not shared between Windows and Linux.
 - Audio is the engine's raw PSG output at 44.1 kHz.
 - No claim is made about hardware behaviour, complete gameplay or latency.
