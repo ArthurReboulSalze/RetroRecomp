@@ -63,6 +63,7 @@ class MultiplayerServices:
         from .netplay import invitation
         with self.mp_lock:
             self.mp_window = True
+            self.mp_host_choice = None              # said again by the page that chooses one
         self.mp_poll_start()
         self.mp_load_games()
         secret = bytes(range(16))
@@ -77,8 +78,15 @@ class MultiplayerServices:
         """The window closes (the player answered its question): the room is left, the online list stops."""
         with self.mp_lock:
             self.mp_window = False
+            self.mp_host_choice = None
             self.mp_leave_room()
         self.mp_online_close()
+        return {}
+
+    def op_mp_reload(self):
+        """The collection changed under the Play view's pane (a conversion, a scan): the games to host are read again (`mp_games`)."""
+        if self.mp_window:
+            self.mp_load_games()
         return {}
 
     def mp_load_games(self):

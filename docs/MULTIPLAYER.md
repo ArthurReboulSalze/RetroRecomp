@@ -11,9 +11,15 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Hosting and joining
 
-- **Host:** in the converter, open **Multiplayer** and choose **Host**, or right-click a game in **Compiled Games** and
-  choose **Host a multiplayer game…**. In the front-end, a game's menu has both: **Host this game…**, and **Multiplayer** for the rest (join, online games). Pick the game, open the room, then **Copy** the invitation and send it to your
-  friends. The invitation holds the room's secret: share it only with the players.
+- **Where it is:** the **Multiplayer** tile of the converter's band opens **Compiled Games** with a pane under the list. The pane
+  hosts, joins, finds the PCs of your network, lists the online games and holds the room (the invitation and **Launch** at the left, the
+  players in the middle, the chat at the right). Its handle changes its height; its cross, the handle at the bottom or the tile close it.
+  **Closing the pane never leaves a room**: a green light on the tile says that one is open, and a press on the tile shows it again. **Leave the
+  room** leaves it, after asking. In the front-end, the same functions are in a window of their own.
+- **Host:** select the game in the list, then **Open the room**. A right click on a game offers **Host a multiplayer game…** too. Choose
+  the controls first if you like, then **Copy** the invitation and send it to your friends. The invitation holds the room's secret: share it
+  only with the players. While the room is open you can look at other games in the list: the room keeps its game, until you press
+  **Play … instead**. In the front-end, a game's menu has both: **Host this game…**, and **Multiplayer** for the rest (join, online games).
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
   missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
@@ -47,7 +53,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | | |
 |---|---|
 | **Controls** | Three modes on every machine: **One controller per player**, **Everyone** (shared controls, all at once) and **Turns** (shared controls, one player at a time). One controller per player puts each player on the machine's ports, up to four players. On the handhelds (Game Boy, Game Boy Color, Game Gear, Game Boy Advance) it is their **link cable** (below), said under the choice; there is no separate « link » mode. |
-| **Turns** | The player who has the controller passes it with F2's **Pass the controller** tile; the host gives it to anyone (**Give the controller to…**) and switches between Everyone and Turns, in the game or in the Multiplayer window. A badge shows who has it (it can be hidden in F2's options). |
+| **Turns** | The player who has the controller passes it with F2's **Pass the controller** tile; the host gives it to anyone (**Give the controller to…**) and switches between Everyone and Turns, in the game or in the room. A badge shows who has it (it can be hidden in F2's options). |
 | **Link cable** | On the Game Boy, the Game Boy Color, the Game Gear and the Game Boy Advance, **One controller per player** plays over the link cable: each player plays their own console, linked as by a real cable. Every PC runs every console, so only the controllers travel, and each PC shows and plays the sound of its own player's console (F2 says « You are P2 »). Two consoles. Every console starts from the host's save, and only the host's console's save is written back at the end. On the Game Boy Advance every game links: the code only the cable runs is interpreted when the game's cable code has not been reviewed (counted and written in the game's log, never a stop of the match). Single-Pak (multiboot) link modes, where one cartridge sends its game to consoles that have none (Bomberman Tournament's Group mode, Mario Kart's one-cartridge race), are not supported yet. |
 | **Advanced mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
 | **Standard mode (synchronised)** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD and the Sega 32X, and for any game that cannot rewind. |

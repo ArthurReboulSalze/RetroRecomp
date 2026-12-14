@@ -109,6 +109,8 @@ pub struct Kit<'k, 'a, 'b> {
     pub editing: Option<Editing>,
     pub pics: Pictures,
     pub windows: bool,
+    /// The Play view's pane: tighter, its cards without a background of their own, its buttons as the window's.
+    pub pane: bool,
 }
 
 impl Kit<'_, '_, '_> {
@@ -209,15 +211,16 @@ impl Kit<'_, '_, '_> {
 
     pub fn button_h(&self, kind: Kind) -> i32 {
         self.px(match kind {
-            Kind::GoldBig => 34.0,
             Kind::RowGold | Kind::RowSoft => 24.0,
+            _ if self.pane => 28.0,
+            Kind::GoldBig => 34.0,
             _ => 30.0,
         })
     }
 
     fn button_style(&self, kind: Kind) -> Style {
         match kind {
-            Kind::Gold | Kind::GoldBig => self.bold(if kind == Kind::GoldBig { 11.0 } else { 10.0 }),
+            Kind::Gold | Kind::GoldBig => self.bold(if kind == Kind::GoldBig && !self.pane { 11.0 } else { 10.0 }),
             Kind::RowGold => self.bold(9.0),
             Kind::RowSoft => self.ui(9.0),
             _ => self.ui(10.0),
@@ -239,7 +242,7 @@ impl Kit<'_, '_, '_> {
         let pal = self.p.pal;
         let hover = enabled && self.hovered(hit);
         let held = hover && self.pressed == Some(hit);
-        let radius = rect.h / 2;
+        let radius = if self.pane { self.px(5.0) } else { rect.h / 2 };
         let gold = matches!(kind, Kind::Gold | Kind::GoldBig | Kind::RowGold);
         let (fill, ink) = if !enabled {
             (pal.button, pal.disabled)
@@ -251,7 +254,7 @@ impl Kit<'_, '_, '_> {
             (if held { pal.selected } else if hover { pal.hover } else { pal.button }, pal.text)
         };
         match kind {
-            Kind::Ghost | Kind::RowSoft => {
+            _ if matches!(kind, Kind::Ghost | Kind::RowSoft) || self.pane && kind == Kind::Soft => {
                 self.p.c.round_rect(rect, radius, if hover { pal.gold } else { pal.border });
                 self.p.c.round_rect(rect.inset(1, 1), (radius - 1).max(0), fill);
             }
@@ -297,7 +300,7 @@ impl Kit<'_, '_, '_> {
     }
 
     pub fn field_h(&self) -> i32 {
-        self.px(30.0)
+        self.px(if self.pane { 27.0 } else { 30.0 })
     }
 
     /// A field that opens a list.
@@ -368,9 +371,9 @@ impl Kit<'_, '_, '_> {
     /// A segmented choice: its parts side by side in a dark track; returns the track.
     pub fn segment(&mut self, x: i32, y: i32, parts: &[(String, Option<Glyph>, bool, bool, Hit)], background: Rgb) -> Rect {
         let pal = self.p.pal;
-        let style = self.bold(10.0);
-        let pad = self.px(3.0);
-        let h = self.px(30.0);
+        let style = self.bold(if self.pane { 9.0 } else { 10.0 });
+        let pad = self.px(if self.pane { 2.0 } else { 3.0 });
+        let h = self.px(if self.pane { 22.0 } else { 30.0 });
         let widths: Vec<i32> = parts.iter().map(|(label, icon, ..)| self.width(label, style) + self.px(24.0)
                                                     + if icon.is_some() { self.px(20.0) } else { 0 }).collect();
         let track = Rect::new(x, y, widths.iter().sum::<i32>() + 2 * pad, h + 2 * pad);
@@ -468,8 +471,9 @@ pub fn end(k: &mut Kit, mp: &mut Mp, area: Area, room: Rect, saved: Rect, top: i
     mp.scroll.insert(area, first);
     mp.extent.insert(area, (room, content));
     k.scrollbar(area, room, content, first);
-    if content > room.h {
-        k.hits.insert(0, (room, Hit::Scroll(area)));
+    let shown = room.intersect(saved);
+    if content > room.h && !shown.is_empty() {
+        k.hits.insert(0, (shown, Hit::Scroll(area)));
     }
 }
 
@@ -477,9 +481,13 @@ pub fn end(k: &mut Kit, mp: &mut Mp, area: Area, room: Rect, saved: Rect, top: i
 
 /// The page's title row with the room's mode on the right: a chip that goes back to where to play. Its height.
 pub fn head(k: &mut Kit, mp: &Mp, words: &Words, area: Rect, title: &str, chip: bool) -> (i32, i32) {
+    if k.pane {
+        return crate::mp_pane::head(k, mp, words, area, title);
+    }
     let pal = k.p.pal;
     let style = k.bold(16.0);
     let line = k.line(style);
+    let area = Rect::new(area.x, area.y, area.w - k.px(CROSS), area.h);      // the window's cross is at its right
     let mut chip_x = area.right();
     if chip {
         let internet = mp.shown_internet();
@@ -509,6 +517,14 @@ pub fn head(k: &mut Kit, mp: &Mp, words: &Words, area: Rect, title: &str, chip: 
 
 /// The foot of a page: Back (or Close) on the left, the page's main button on the right. Its top.
 pub fn foot(k: &mut Kit, area: Rect, left: (&str, Hit), right: Option<(&str, Hit, bool, Kind)>) -> i32 {
+    if k.pane {
+        // the pane has Back in its title row
+        let Some((label, hit, enabled, kind)) = right else { return area.bottom() + k.px(6.0) };
+        let (w, h) = (k.button_w(label, kind, false), k.button_h(kind));
+        let y = area.bottom() - h;
+        k.button(Rect::new(area.right() - w, y, w, h), label, kind, hit, enabled, None);
+        return y + k.px(4.0);
+    }
     let h = k.button_h(Kind::GoldBig);
     let y = area.bottom() - h;
     let w = k.button_w(left.0, Kind::Ghost, false);
@@ -521,52 +537,74 @@ pub fn foot(k: &mut Kit, area: Rect, left: (&str, Hit), right: Option<(&str, Hit
     y
 }
 
-/// The whole window: its frame over the main window, and the page shown.
-pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
+/// What the cross takes at the right of the window's title row.
+const CROSS: f32 = 30.0;
+
+/// Draw with the window's state taken out of `ui`, and what can be pointed at kept in it.
+pub fn with_kit(ui: &mut Ui, p: &mut Paint, pane: bool, draw: impl FnOnce(&mut Kit, &mut Mp, &Words)) {
     let mut mp = std::mem::take(&mut ui.mp);
-    let pal = p.pal;
-    p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
-    let width = p.px(900.0).min(size.0 - p.px(16.0));
-    // a room of three or four players shows them all where the window is tall enough
-    let crowded = mp.page == Page::Lobby && mp.room.as_ref().is_some_and(|room| room.seats_max > 2);
-    let height = p.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - p.px(16.0));
-    let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
-    mp.frame = frame;
-    p.c.fill(frame, pal.gold);
-    p.c.fill(frame.inset(1, 1), pal.background);
     let windows = ui.target.to_lowercase().contains("windows");
     let mut kit = Kit {
         p, hits: Vec::new(), fields: Vec::new(), hover: mp.hover, pressed: mp.pressed, editing: mp.editing.take(),
-        pics: std::mem::take(&mut ui.mp_pictures), windows,
+        pics: std::mem::take(&mut ui.mp_pictures), windows, pane,
     };
-    let area = Rect::new(frame.x + kit.px(16.0), frame.y + kit.px(14.0), frame.w - kit.px(32.0), frame.h - kit.px(28.0));
-    let words = Words { strings: &ui.strings, systems: &ui.systems };
-    let saved = kit.p.c.clip;
-    kit.p.c.clip = saved.intersect(frame);
-    match mp.page {
-        Page::Entry => entry(&mut kit, &mut mp, &words, area),
-        Page::Host => host(&mut kit, &mut mp, &words, area),
-        Page::Join => join(&mut kit, &mut mp, &words, area),
-        Page::Nearby => nearby(&mut kit, &mut mp, &words, area),
-        Page::Online => online(&mut kit, &mut mp, &words, area),
-        Page::Lobby => crate::mp_lobby::lobby(&mut kit, &mut mp, &words, area),
-    }
-    kit.p.c.clip = saved;
-    if mp.page == Page::Lobby && mp.details_open {
-        kit.hits.clear();
-        kit.fields.clear();
-        crate::mp_lobby::details(&mut kit, &mut mp, &words, size);
-    }
-    if mp.call_dialog.is_some() {
-        kit.hits.clear();
-        kit.fields.clear();
-        call_dialog(&mut kit, &mut mp, &words, size);
-    }
+    draw(&mut kit, &mut mp, &Words { strings: &ui.strings, systems: &ui.systems });
     mp.hits = kit.hits;
     mp.fields = kit.fields;
     mp.editing = kit.editing;
     ui.mp_pictures = kit.pics;
     ui.mp = mp;
+}
+
+/// The whole window, over the front-end: its frame, its cross and the page shown.
+pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
+    let pal = p.pal;
+    p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+    with_kit(ui, p, false, |k, mp, words| {
+        let width = k.px(900.0).min(size.0 - k.px(16.0));
+        // a room of three or four players shows them all where the window is tall enough
+        let crowded = mp.page == Page::Lobby && mp.room.as_ref().is_some_and(|room| room.seats_max > 2);
+        let height = k.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - k.px(16.0));
+        let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
+        mp.frame = frame;
+        k.p.c.fill(frame, pal.gold);
+        k.p.c.fill(frame.inset(1, 1), pal.background);
+        let area = Rect::new(frame.x + k.px(16.0), frame.y + k.px(14.0), frame.w - k.px(32.0), frame.h - k.px(28.0));
+        let saved = k.p.c.clip;
+        k.p.c.clip = saved.intersect(frame);
+        match mp.page {
+            Page::Entry => entry(k, mp, words, area),
+            Page::Host => host(k, mp, words, area),
+            Page::Join => join(k, mp, words, area),
+            Page::Nearby => nearby(k, mp, words, area),
+            Page::Online => online(k, mp, words, area),
+            Page::Lobby => crate::mp_lobby::lobby(k, mp, words, area),
+        }
+        // the cross does what Close does: in a room, it asks before leaving it
+        let side = k.px(24.0);
+        crate::mp_pane::close_mark(k, Rect::new(frame.right() - side - k.px(10.0), frame.y + k.px(12.0), side, side), Hit::Close);
+        k.p.c.clip = saved;
+        dialogs(k, mp, words, size);
+    });
+}
+
+/// The dialogs over the pane, which is drawn with the Play view.
+pub fn paint_dialogs(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
+    with_kit(ui, p, false, |k, mp, words| dialogs(k, mp, words, size));
+}
+
+/// « Address and code », and the call of a PC nearby: over everything, the only things to point at while they are there.
+fn dialogs(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
+    if mp.page == Page::Lobby && mp.details_open {
+        k.hits.clear();
+        k.fields.clear();
+        crate::mp_lobby::details(k, mp, words, size);
+    }
+    if mp.call_dialog.is_some() {
+        k.hits.clear();
+        k.fields.clear();
+        call_dialog(k, mp, words, size);
+    }
 }
 
 // --- where to play --------------------------------------------------------------------------------------------------------
@@ -597,38 +635,9 @@ fn entry(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
                 &words.t("mp_internet_soon"), small, pal.muted);
     }
     y = track.bottom();
-    // the three warnings, confirmed before Internet is on
     if mp.asking_warnings() {
         y += k.px(14.0);
-        let pad = k.px(16.0);
-        let inner_w = area.w - 2 * pad;
-        let heading = k.bold(11.0);
-        let lines: Vec<String> = ["mp_warn_address", "mp_warn_port", "mp_warn_trust"].iter().map(|key| words.t(key)).collect();
-        let icon = k.px(14.0) + k.px(8.0);
-        let mut h = pad + k.line(heading);
-        for line in &lines {
-            h += k.px(6.0) + k.para_h(line, inner_w - icon, body);
-        }
-        h += k.px(12.0) + k.button_h(Kind::Gold) + pad;
-        let card = Rect::new(area.x, y, area.w, h);
-        k.card_outlined(card, c.warn, pal.gold, 16.0);
-        let mut ly = y + pad;
-        let (x, gold) = (area.x + pad, pal.gold_hover);
-        ly += k.label(x, ly, inner_w, &words.t("mp_warn_title"), heading, gold).min(0) + k.line(heading);
-        for line in &lines {
-            ly += k.px(6.0);
-            let size = k.px(14.0);
-            k.picture(Glyph::Shield, size, gold, (x + size / 2, ly + k.line(body) / 2));
-            ly += k.para(x + icon, ly, inner_w - icon, line, body, pal.text);
-        }
-        ly += k.px(12.0);
-        let ok = words.t("mp_warn_ok");
-        let ok_w = k.button_w(&ok, Kind::Gold, false);
-        k.button(Rect::new(x, ly, ok_w, k.button_h(Kind::Gold)), &ok, Kind::Gold, Hit::WarnOk, true, None);
-        let stay = words.t("mp_warn_stay");
-        let stay_w = k.button_w(&stay, Kind::Ghost, false);
-        k.button(Rect::new(x + ok_w + k.px(8.0), ly, stay_w, k.button_h(Kind::Ghost)), &stay, Kind::Ghost, Hit::WarnStay, true, None);
-        y = card.bottom();
+        y += warnings(k, words, Rect::new(area.x, y, area.w, 0));
     }
     // host, join, the PCs nearby, the online games: four cells sharing the width
     y += k.px(16.0);
@@ -679,15 +688,52 @@ fn entry(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     end(k, mp, Area::Page, room, saved, top, y);
 }
 
+/// The three warnings, confirmed before Internet is on, at the top of `area`; their height.
+pub fn warnings(k: &mut Kit, words: &Words, area: Rect) -> i32 {
+    let pal = k.p.pal;
+    let c = colours(k.p);
+    let body = k.ui(10.0);
+    let y = area.y;
+    let pad = k.px(16.0);
+    let inner_w = area.w - 2 * pad;
+    let heading = k.bold(11.0);
+    let lines: Vec<String> = ["mp_warn_address", "mp_warn_port", "mp_warn_trust"].iter().map(|key| words.t(key)).collect();
+    let icon = k.px(14.0) + k.px(8.0);
+    let mut h = pad + k.line(heading);
+    for line in &lines {
+        h += k.px(6.0) + k.para_h(line, inner_w - icon, body);
+    }
+    h += k.px(12.0) + k.button_h(Kind::Gold) + pad;
+    let card = Rect::new(area.x, y, area.w, h);
+    k.card_outlined(card, c.warn, pal.gold, 16.0);
+    let mut ly = y + pad;
+    let (x, gold) = (area.x + pad, pal.gold_hover);
+    ly += k.label(x, ly, inner_w, &words.t("mp_warn_title"), heading, gold).min(0) + k.line(heading);
+    for line in &lines {
+        ly += k.px(6.0);
+        let size = k.px(14.0);
+        k.picture(Glyph::Shield, size, gold, (x + size / 2, ly + k.line(body) / 2));
+        ly += k.para(x + icon, ly, inner_w - icon, line, body, pal.text);
+    }
+    ly += k.px(12.0);
+    let ok = words.t("mp_warn_ok");
+    let ok_w = k.button_w(&ok, Kind::Gold, false);
+    k.button(Rect::new(x, ly, ok_w, k.button_h(Kind::Gold)), &ok, Kind::Gold, Hit::WarnOk, true, None);
+    let stay = words.t("mp_warn_stay");
+    let stay_w = k.button_w(&stay, Kind::Ghost, false);
+    k.button(Rect::new(x + ok_w + k.px(8.0), ly, stay_w, k.button_h(Kind::Ghost)), &stay, Kind::Ghost, Hit::WarnStay, true, None);
+    card.h
+}
+
 // --- the host's page ------------------------------------------------------------------------------------------------------
 
 /// The rows of a form: their labels in one column as wide as the widest.
-fn label_column(k: &mut Kit, words: &Words, keys: &[&str]) -> i32 {
+pub fn label_column(k: &mut Kit, words: &Words, keys: &[&str]) -> i32 {
     let style = k.ui(10.0);
     keys.iter().map(|key| k.width(&words.t(key), style)).max().unwrap_or(0) + k.px(14.0)
 }
 
-fn row_label(k: &mut Kit, x: i32, y: i32, w: i32, text: &str) {
+pub fn row_label(k: &mut Kit, x: i32, y: i32, w: i32, text: &str) {
     let style = k.ui(10.0);
     let line = k.line(style);
     let field = k.field_h();
@@ -804,27 +850,29 @@ fn host(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
 
 // --- the guest's page -----------------------------------------------------------------------------------------------------
 
-fn join(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
+pub fn join(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     let pal = k.p.pal;
     let c = colours(k.p);
     let (head_h, _) = head(k, mp, words, area, &words.t("mp_join_title"), true);
     let join_word = words.t("mp_join");
     let foot_y = foot(k, area, (&words.t("mp_back"), Hit::Back), Some((&join_word, Hit::Join, mp.role.is_none(), Kind::GoldBig)));
-    let top = area.y + head_h + k.px(14.0);
+    let top = area.y + head_h + k.px(if k.pane { 10.0 } else { 14.0 });
     let room = Rect::new(area.x, top, area.w, foot_y - k.px(12.0) - top);
     let (saved, start) = begin(k, mp, Area::Page, room);
-    let pad = k.px(18.0);
+    let pad = if k.pane { 0 } else { k.px(18.0) };
     let fh = k.field_h();
-    let row_gap = k.px(10.0);
+    let row_gap = k.px(if k.pane { 7.0 } else { 10.0 });
     let body = k.ui(10.0);
     let key_word = words.t(if mp.internet { "mp_by_key" } else { "mp_invitation" });
     let label_keys = [if mp.internet { "mp_by_key" } else { "mp_invitation" }, "mp_host_address", "mp_port", "mp_code", "mp_name"];
     let label_w = label_column(k, words, &label_keys);
-    let inner_w = area.w - 2 * pad;
+    let inner_w = area.w - 2 * pad - if k.pane { k.px(10.0) } else { 0 };
     let note_h = if mp.join_by_key { k.px(12.0) + k.para_h(&words.t("mp_paste_key"), inner_w, body) } else { 0 };
     let rows = if mp.join_by_key { 2 } else { 4 };
-    let card_h = 2 * pad + k.px(36.0) + note_h + k.px(8.0) + rows * (fh + row_gap) - row_gap;
-    k.card(Rect::new(area.x, start, area.w, card_h), c.card, 16.0);
+    let card_h = 2 * pad + k.px(if k.pane { 26.0 } else { 36.0 }) + note_h + k.px(8.0) + rows * (fh + row_gap) - row_gap;
+    if !k.pane {
+        k.card(Rect::new(area.x, start, area.w, card_h), c.card, 16.0);
+    }
     let x0 = area.x + pad;
     let mut y = start + pad;
     let parts = [(key_word.clone(), None, mp.join_by_key, true, Hit::JoinBy(true)),
@@ -918,6 +966,16 @@ fn nearby(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     let status_h = k.para_h(&status, card.w - 2 * pad, body);
     let list = Rect::new(card.x + pad, card.y + pad, card.w - 2 * pad, card.h - 2 * pad - status_h - if status_h > 0 { k.px(8.0) } else { 0 });
     let (saved, top) = begin(k, mp, Area::List, list);
+    let ry = near_rows(k, mp, words, list, top);
+    end(k, mp, Area::List, list, saved, top, ry);
+    let colour = k.tone(tone);
+    k.para(card.x + pad, card.bottom() - pad - status_h, card.w - 2 * pad, &status, body, colour);
+}
+
+/// The PCs that answered, one a row from `top` at the width of `list`; where they end.
+pub fn near_rows(k: &mut Kit, mp: &Mp, words: &Words, list: Rect, top: i32) -> i32 {
+    let pal = k.p.pal;
+    let body = k.ui(10.0);
     let mut ry = top;
     let call = words.t("mp_nearby_call");
     let call_w = k.button_w(&call, Kind::Gold, false);
@@ -932,9 +990,7 @@ fn nearby(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
         k.button(Rect::new(list.right() - call_w - k.px(8.0), ry, call_w, bh), &call, Kind::Gold, Hit::NearCall(index), true, None);
         ry += bh + k.px(6.0);
     }
-    end(k, mp, Area::List, list, saved, top, ry);
-    let colour = k.tone(tone);
-    k.para(card.x + pad, card.bottom() - pad - status_h, card.w - 2 * pad, &status, body, colour);
+    ry
 }
 
 // --- the online games -----------------------------------------------------------------------------------------------------
@@ -989,6 +1045,24 @@ fn online(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     let below = status_h + try_h + if status_h + try_h > 0 { k.px(8.0) } else { 0 };
     let list = Rect::new(card.x + pad, card.y + pad, card.w - 2 * pad, card.h - 2 * pad - below);
     let (saved, top) = begin(k, mp, Area::List, list);
+    let ry = online_rows(k, mp, words, list, top);
+    end(k, mp, Area::List, list, saved, top, ry);
+    let colour = k.tone(tone);
+    let sy = card.bottom() - pad - below + if below > 0 { k.px(8.0) } else { 0 };
+    k.para(card.x + pad, sy, card.w - 2 * pad, &status, body, colour);
+    if mp.online.stopped {
+        let again = words.t("mp_online_try");
+        let w = k.button_w(&again, Kind::Soft, false);
+        k.button(Rect::new(card.x + pad, sy + status_h + k.px(6.0), w, k.button_h(Kind::Soft)), &again, Kind::Soft, Hit::OnlineTry, true, None);
+    }
+}
+
+/// The rooms shown, one a row from `top` at the width of `list`; where they end.
+pub fn online_rows(k: &mut Kit, mp: &Mp, words: &Words, list: Rect, top: i32) -> i32 {
+    let pal = k.p.pal;
+    let body = k.ui(10.0);
+    let shown = online_rooms(mp, words);
+    let asking = matches!(mp.flow.state.as_str(), "asking" | "waiting");
     let mut ry = top;
     let bh = k.button_h(Kind::Gold);
     let bold = k.bold(10.0);
@@ -1032,15 +1106,7 @@ fn online(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
         k.label(x, mid, right - x - k.px(8.0), &format!("·   {}", parts.join("   ·   ")), body, pal.muted);
         ry += bh + k.px(6.0);
     }
-    end(k, mp, Area::List, list, saved, top, ry);
-    let colour = k.tone(tone);
-    let sy = card.bottom() - pad - below + if below > 0 { k.px(8.0) } else { 0 };
-    k.para(card.x + pad, sy, card.w - 2 * pad, &status, body, colour);
-    if mp.online.stopped {
-        let again = words.t("mp_online_try");
-        let w = k.button_w(&again, Kind::Soft, false);
-        k.button(Rect::new(card.x + pad, sy + status_h + k.px(6.0), w, k.button_h(Kind::Soft)), &again, Kind::Soft, Hit::OnlineTry, true, None);
-    }
+    ry
 }
 
 // --- the Nearby page's call -----------------------------------------------------------------------------------------------

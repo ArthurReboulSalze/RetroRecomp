@@ -65,7 +65,7 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 <p align="center"><sub><em>F3 looks in every game: CRT curved or flat, and the handhelds' LCD screens (zooms on the pixels).</em></sub></p>
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer window: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="640">
+  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="Compiled Games with the multiplayer pane under the list: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="860">
 </p>
 <p align="center"><sub><em>Multiplayer: a room, an invitation, and up to four players (sample players).</em></sub></p>
 

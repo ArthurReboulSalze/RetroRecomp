@@ -99,7 +99,7 @@ pub fn next(at: Option<Btn>, back: bool) -> Option<Btn> {
 /// The page this button leads to is the one shown.
 pub fn present(ui: &Ui, btn: Btn) -> bool {
     match btn {
-        Btn::Multiplayer => ui.mp.open,
+        Btn::Multiplayer => ui.mp_shown() || ui.multi_shown(),
         Btn::FrontEnd => ui.wall.open,
         Btn::Library => ui.games.open && !ui.options_open && !ui.wall.open,
         Btn::Queue => !ui.games.open && !ui.options_open && !ui.wall.open,
@@ -113,6 +113,16 @@ pub fn lit(ui: &Ui) -> [bool; motion::PARTS] {
     [on(Btn::Queue), on(Btn::Library), on(Btn::FrontEnd), on(Btn::Multiplayer), ui.visible]
 }
 
+/// How much of the theme's gold is in the face of a present page's tile, over the band (Arthur, 14 December 2026: a scale of three). The
+/// Multiplayer pane is open beside the Play view, whose own tile stays the stronger.
+fn gilding(btn: Btn) -> f32 {
+    match btn {
+        Btn::Library => 0.80,
+        Btn::Multiplayer => 0.22,
+        _ => 1.0,
+    }
+}
+
 /// The colours of a tile: its face and its ink, `tint` (0 to 1) on the way to the lighter ones. Only the present page has a face
 /// of its own; every other tile is the band itself, under the pointer too (Arthur, 14 Dec 2026).
 pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Option<Rgb>, Rgb) {
@@ -120,10 +130,18 @@ pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Op
     let held = ui.hover == target && ui.pressed == target;
     if !ui.enabled(btn) {
         (None, pal.disabled)
-    } else if present(ui, btn) {
-        (Some(mix(pal.gold, pal.gold_hover, tint)), pal.gold_text)
     } else {
-        (None, mix(pal.gold, pal.text, if held { 0.9 } else { LIT * tint }))
+        let gold = mix(pal.gold, pal.text, if held { 0.9 } else { LIT * tint });
+        match gilding(btn) {
+            _ if !present(ui, btn) => (None, gold),
+            // too little gold under a dark drawing: the drawing is the gold
+            part if part < 0.5 => {
+                let face = mix(pal.header, pal.gold, part);
+                // a light theme's gold is close to its own tint: a little of the text's colour keeps the drawing clear
+                (Some(face), if crate::theme::Palette::contrast(face, gold) < 3.0 { mix(gold, pal.text, 0.2) } else { gold })
+            }
+            part => (Some(mix(pal.header, mix(pal.gold, pal.gold_hover, tint), part)), pal.gold_text),
+        }
     }
 }
 
@@ -167,12 +185,19 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
         let behind = face.unwrap_or(pal.header);
         let before = colours(ui, *btn, 0.0, &pal).1;
         // the light: toward the text on the band; on the present page's full tile, toward the tile
-        let light = if face.is_some() { mix(ink, behind, 0.45) } else { pal.text };
+        let light = if ink == pal.gold_text && face.is_some() { mix(ink, behind, 0.45) } else { pal.text };
         let size = p.px(icon.design().0 as f32);
         let cy = rect.centre().1;
         picture(ui, part, icon, ink, before, behind, light, size, (band.middle(*rect, cy), cy), p);
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
             count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
+        }
+        // a room is open while the pane is folded: a green light at the tile's foot
+        if *btn == Btn::Multiplayer && ui.mp.role.is_some() && !present(ui, *btn) {
+            let y = rect.bottom() - p.px(13.0);
+            let centre = (band.middle(*rect, y) as f32, y as f32);
+            p.c.disc(centre.0, centre.1, p.s.0 * 5.5, behind);
+            p.c.disc(centre.0, centre.1, p.s.0 * 4.0, pal.green);
         }
     }
     // the radio sign over its switch

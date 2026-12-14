@@ -132,6 +132,11 @@ class Calls(unittest.TestCase):
         self.assertEqual(owner.op_mp_call_answer(events(owner, 'mp_call')[-1]['call'], False), {})
         owner.nearby_visible.refuse.assert_called_once()
 
+    def test_a_closed_pane_offers_its_game_no_more(self):
+        owner = self.host(mp_host_choice='k', mp_lock=threading.RLock(), mp_leave_room=lambda: None, mp_online_close=lambda: None)
+        owner.op_mp_close()
+        self.assertIsNone(owner.mp_host_choice, 'opened again with nothing selected, it has no game to host')
+
     def test_a_room_on_another_network_is_never_sent(self):
         owner = self.host()
         owner.nearby_visible.call_address.return_value = '10.0.0.2'

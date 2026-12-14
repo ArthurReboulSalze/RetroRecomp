@@ -161,7 +161,13 @@ class BridgeTest(unittest.TestCase):
 
     def test_preferences_are_merged(self):
         self.window.ask('preferences', values={'log_split': 0.3})
-        self.assertEqual(self.window.ask('hello')['log_split'], 0.3)
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['log_split'], hello['log_closed']), (0.3, False))
+        self.window.ask('preferences', values={'log_closed': True})
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['log_split'], hello['log_closed']), (0.3, True), 'folded, it keeps its share')
+        self.window.ask('preferences', values={'log_split': 1.0, 'log_closed': False})
+        self.assertTrue(self.window.ask('hello')['log_closed'], 'a share of 1: folded by an earlier window')
 
     def test_the_covers_width_and_whether_it_is_closed_are_kept(self):
         hello = self.window.ask('hello')
@@ -407,6 +413,17 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.window.ask('nearby_add', address='example.com')['error'], 'mp_nearby_friend_bad')
         self.assertEqual(self.window.ask('nearby_add', address='100.64.0.7')['friends'], ['100.64.0.7'])
         self.assertEqual(self.window.ask('mp_open')['friends'], ['100.64.0.7'])
+
+    def test_the_hostable_games_are_read_again_only_while_the_multiplayer_is_open(self):
+        self.window.ask('mp_reload')
+        self.window.ask('mp_open')
+        self.window.wait_for('mp_games')
+        self.window.ask('mp_reload')
+        self.window.wait_for('mp_games')
+        self.window.ask('mp_close')
+        self.window.ask('mp_reload')
+        self.window.ask('hello')
+        self.assertFalse([event for event in self.window.events if event.get('ev') == 'mp_games'])
         self.assertIs(self.window.ask('mp_call_answer', call=99, yes=True)['gone'], True)
         self.assertEqual(self.window.ask('online_answer', call=99, choice='accept'), {'re': self.window.number})
         self.assertIs(self.window.ask('visible', on=False)['on'], False)

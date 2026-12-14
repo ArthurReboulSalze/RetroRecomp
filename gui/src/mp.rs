@@ -274,7 +274,12 @@ pub struct CallDialog {
 
 #[derive(Default)]
 pub struct Mp {
+    /// The converter's side is open: the games, the addresses, a room.
     pub open: bool,
+    /// Shown over the front-end as a window of its own, rather than in the Play view's pane (mp_pane.rs).
+    pub popup: bool,
+    /// The converter was told the online list is on screen.
+    pub online_shown: bool,
     pub page: Page,
     /// Local or Internet, as chosen on the first page (Local at every opening).
     pub internet: bool,
@@ -294,6 +299,8 @@ pub struct Mp {
     // the host's page
     pub host_console: String,
     pub host_game: Option<String>,
+    /// The game the converter was told to offer a PC nearby.
+    pub told: Option<String>,
     pub sharing: String,
     pub name: String,
     pub port: String,
@@ -369,6 +376,8 @@ pub enum Hit {
     Field(Field),
     Chip,
     Close,
+    /// The pane's cross: it folds, the room stays.
+    Fold,
     Back,
     ModeLocal,
     ModeInternet,
@@ -378,6 +387,7 @@ pub enum Hit {
     OnlineCreate,
     HostConsole,
     HostGame,
+    HostSharing,
     Sharing(usize),
     Address,
     PublicFold,
@@ -399,6 +409,9 @@ pub enum Hit {
     LobbyConsole,
     LobbyGame,
     LobbySharing(usize),
+    LobbySharingList,
+    /// The host's room goes to the game selected in the list.
+    LobbySwitch,
     Gun(usize),
     Round,
     Fix,
@@ -546,6 +559,27 @@ impl Mp {
 
     pub fn games_of<'a>(&'a self, system: &'a str) -> impl Iterator<Item = &'a MpGame> + 'a {
         self.games.iter().filter(move |game| game.system == system)
+    }
+
+    /// The game the front-end's window offers to host: the one asked for, else the one already chosen, else the first.
+    pub fn game_to_host(&self) -> Option<String> {
+        [&self.first_pick, &self.host_game].into_iter().flatten().find(|key| self.game(key).is_some()).cloned()
+            .or_else(|| self.consoles.first().and_then(|system| self.games_of(system).next()).map(|game| game.key.clone()))
+    }
+
+    /// Over the front-end (`popup`) or in the pane: what each scrolling area showed was the other's.
+    pub fn move_to(&mut self, popup: bool) {
+        self.popup = popup;
+        self.scroll.clear();
+        self.extent.clear();
+        self.hits.clear();
+        (self.hover, self.pressed) = (None, None);
+        self.chat_to_end();
+    }
+
+    /// It takes every click and key: the front-end's window, or a dialog over the pane.
+    pub fn modal(&self) -> bool {
+        self.open && (self.popup || self.call_dialog.is_some() || self.page == Page::Lobby && self.details_open)
     }
 
     pub fn host(&self) -> bool {

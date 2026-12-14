@@ -260,6 +260,13 @@ Python program, asked through a bridge ([ARCHITECTURE.md](ARCHITECTURE.md#the-wi
   update; the games stay under **New paths**, and a send that was waiting leaves with the window.
 - **Stamps:** none. The window and its bridge are interface code, which no stamp hashes; no export changes because of it.
 
+## The converter: multiplayer beside the list, a cover that folds, Help in F2 (next release)
+
+The band's Multiplayer tile opens a pane under the list of compiled games, where there was a window over it; the window stays for the front-end. The
+game hosted is the one selected in the list. The cover's panel takes the width you give it, and folds at the window's edge. Both are
+remembered ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)). This changes the converter only, no game. In the games, F2 has a **Help** tile
+that opens F1's page: a game shows it once it is converted again.
+
 ## The converter: beta versions, for those who ask (next release)
 
 **Options › General › Test versions (beta)**, off by default, lets the update check offer the betas too ([INSTALLING.md](INSTALLING.md#beta-versions)). When the box changes, what the

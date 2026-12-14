@@ -21,12 +21,7 @@ const PANEL: f32 = 136.0;              // gui_panel.PANEL_MIN
 const PANEL_GAP: f32 = 6.0;
 const SMALL: f32 = 46.0;
 const PANEL_BUTTONS: f32 = 146.0;      // three small buttons and their two gaps
-const HANDLE: f32 = 9.0;
-const GRIP: f32 = 36.0;
 const LIST_MIN: f32 = 120.0;
-const LOG_MIN: f32 = 60.0;
-/// Let go of the handle with a log lower than this, it is folded away.
-pub const LOG_FOLD: f32 = 30.0;
 const TALL_AREA: f32 = 520.0;
 const TIP_AREA: f32 = 560.0;
 const HEADING: f32 = 26.0;
@@ -168,7 +163,8 @@ pub enum Target {
     TableEmpty,
     EmptyState,
     TableBar,
-    Handle,
+    /// The handle of the log, the cover (closed, the tab that brings it back) or the multiplayer pane.
+    Grip(crate::grip::Grip),
     Log,
     LogBar,
     TipArrow,
@@ -190,8 +186,8 @@ pub enum Target {
     GBar,
     Card(crate::games::CardBtn),
     CardInfo,
-    /// The handle between the list and the cover, or the tab that brings the cover back.
-    CardHandle,
+    /// The multiplayer pane, whose own buttons are mp.rs's.
+    Multi,
     /// The wordmark and its motto: the site's home page.
     Wordmark,
     // the header's account corner: the portrait, the name, the lines under it
@@ -239,7 +235,10 @@ pub struct Layout {
     pub row: i32,
     pub rows_shown: usize,
     pub handle: Rect,
-    pub split_room: (i32, i32),       // the split's top and height
+    /// What the list and the log share, the height `log_share` is a share of, and the most the log gets.
+    pub split_room: i32,
+    pub split_reference: i32,
+    pub log_most: i32,
     pub log: Rect,
     pub log_text: Rect,
     pub log_bar: Rect,
@@ -480,21 +479,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // --- the list over the log
     let split_x = edge + panel_w + s.px(12.0);
     let split_w = (width - edge - split_x).max(s.px(200.0));
-    let handle = s.px(HANDLE);
+    let handle = s.px(crate::grip::ROW);
     let room = area_h - handle;
     let reference = room.max(s.px(TALL_AREA) - handle) as f32;
     let least = s.px(LIST_MIN);
-    let most = area_h - handle - s.px(LOG_MIN);
-    // the handle in hand goes down to the bottom edge; folded, it stays there
-    let dragged = (reference * ui.log_share).round() as i32;
-    let list_h = if ui.dragging_handle() {
-        dragged.max(least).min((area_h - handle).max(least))
-    } else if ui.log_hidden {
-        (area_h - handle).max(least)
+    l.log_most = room - least;
+    let list_h = if ui.log_hidden {
+        room.max(least)         // folded: its handle alone, at the bottom edge
     } else {
-        dragged.max(least).min(most.max(least))
+        ((reference * ui.log_share).round() as i32).max(least).min((room - s.px(crate::grip::Grip::Log.sizes().1)).max(least))
     };
-    l.split_room = (area_top, area_h);
+    (l.split_room, l.split_reference) = (room, reference as i32);
     l.table = Rect::new(split_x, area_top, split_w, list_h);
     l.handle = Rect::new(split_x, area_top + list_h, split_w, handle);
     l.log = Rect::new(split_x, area_top + list_h + handle, split_w, (area_h - list_h - handle).max(1));
@@ -628,7 +623,7 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         return Some(if index < ui.queue.rows.len() { Target::Row(index) } else { Target::TableEmpty });
     }
     if l.handle.contains(x, y) {
-        return Some(Target::Handle);
+        return Some(Target::Grip(crate::grip::Grip::Log));
     }
     if l.log_bar.contains(x, y) {
         return Some(Target::LogBar);
@@ -674,7 +669,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     } else {
         paint_panel(ui, l, p);
         paint_table(ui, l, p);
-        paint_handle(ui, l, p);
+        crate::grip::paint(ui, crate::grip::Grip::Log, l.handle, p);
         paint_log(ui, l, p);
     }
     paint_footer(ui, l, p);
@@ -695,8 +690,10 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         memory.paint(p, ui, size);
         ui.memory = Some(memory);
     }
-    if ui.mp.open {
+    if ui.mp.popup && ui.mp.open {
         crate::mp_draw::paint(ui, p, size);
+    } else if ui.mp.modal() {
+        crate::mp_draw::paint_dialogs(ui, p, size);
     }
     // Help, the credits and the other panels, the last opened on top
     if let Some(stage) = crate::app::App::paint_panels(ui, p, size) {
@@ -966,15 +963,6 @@ pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(Strin
             p.c.line((cx, tip), (cx + size, base), p.s.0 * 1.5, pal.gold);
         }
     }
-}
-
-fn paint_handle(ui: &Ui, l: &Layout, p: &mut Paint) {
-    let pal = p.pal;
-    let lit = ui.hover == Some(Target::Handle) || ui.dragging_handle();
-    let half = p.px(GRIP) / 2;
-    let (cx, cy) = l.handle.centre();
-    let thick = (p.px(3.0)).max(2) as f32;
-    p.c.line(((cx - half) as f32, cy as f32), ((cx + half) as f32, cy as f32), thick, if lit { pal.text } else { pal.muted });
 }
 
 fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
@@ -1337,6 +1325,22 @@ mod tests {
             faces.sort();
             faces.dedup();
             assert_eq!(faces.len(), 5, "{name}: each state looks its own");
+            // the three golds (Arthur, 14 Dec 2026): Recompile full, Play a little less, the pane's a tint under a gold drawing
+            u.hover = None;
+            let queue = crate::band::colours(&u, Btn::Queue, 0.0, &pal).0.unwrap();
+            (u.games.open, u.multi.open) = (true, true);
+            let (play, play_ink) = crate::band::colours(&u, Btn::Library, 0.0, &pal);
+            let (pane, pane_ink) = crate::band::colours(&u, Btn::Multiplayer, 0.0, &pal);
+            let (play, pane) = (play.unwrap(), pane.unwrap());
+            assert!(Palette::contrast(play, play_ink) >= 3.0 && Palette::contrast(pane, pane_ink) >= 3.0,
+                    "{name}: {:.2} and {:.2}", Palette::contrast(play, play_ink), Palette::contrast(pane, pane_ink));
+            let stands = [queue, play, pane].map(|face| Palette::contrast(face, pal.header));
+            assert!(stands[0] > stands[1] && stands[1] > stands[2] + 0.5 && stands[2] > 1.1, "{name}: {stands:?}");
+            assert_eq!(queue, pal.gold);
+            if pal.default_look {
+                assert_eq!(pane_ink, pal.gold);
+                assert_eq!((play, pane), (0xae8a31, 0x41371f), "80 % and 22 % of its gold over the band: {play:x} {pane:x}");
+            }
         }
     }
 

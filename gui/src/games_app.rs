@@ -112,6 +112,10 @@ impl App {
         self.refilter_games();
         self.wall_list_changed(false);
         self.memory_retitle();
+        if self.ui.mp.open && self.ui.mp.loaded {
+            // the pane stays open while games are converted or scanned: those it can host are read again
+            self.games_request("mp_reload", Json::Obj(Vec::new()), GPending::Plain);
+        }
     }
 
     pub(crate) fn refilter_games(&mut self) {
@@ -1070,22 +1074,9 @@ impl App {
                 self.card_follow();
             }
             Target::Card(btn) if !right => self.card_button(btn),
-            Target::CardHandle if !right => {
-                self.drag = Some(crate::app::Drag::Card { grab: x - l.card_handle.right(), moved: false });
-                self.ui.drag_card = true;
-            }
+            Target::Grip(grip) if !right => self.grip_press(grip),
             _ => {}
         }
-    }
-
-    /// The cover's handle let go: pulled, its width and whether it is closed are kept; pressed alone, a closed cover opens.
-    pub(crate) fn card_released(&mut self, moved: bool) {
-        let games = &mut self.ui.games;
-        if !moved && !std::mem::take(&mut games.card_closed) {
-            return;
-        }
-        let values = [("card_width", Json::Num(games.card_width as f64)), ("card_closed", games.card_closed.into())];
-        self.request("preferences", obj([("values", obj(values))]), crate::app::Pending::Ignore);
     }
 
     pub(crate) fn games_thumb(&mut self, grab: i32, y: i32) {

@@ -105,14 +105,13 @@ pub(crate) enum Pending {
 }
 
 pub(crate) enum Drag {
-    Handle { moved: bool },
+    /// The handle of the log, the cover or the multiplayer pane (grip.rs).
+    Grip(crate::grip::Held),
     TableThumb(i32),
     LogThumb(i32),
     LogSelect,
     OptionThumb(usize, i32),
     GamesThumb(i32),
-    /// The handle between the list and the cover: where in it the pointer holds it, and whether it has moved.
-    Card { grab: i32, moved: bool },
     BoardThumb(i32),
     WallThumb(i32),
 }
@@ -200,8 +199,12 @@ pub struct Ui {
     pub extras: crate::extras_app::Extras,
     /// The credits' effects stage, changed while drawing: told to the converter after the frame.
     pub extras_stage: Option<&'static str>,
-    drag_handle: bool,
-    pub(crate) drag_card: bool,
+    /// The handle in the player's hand.
+    pub gripped: Option<crate::grip::Grip>,
+    /// The Play view's multiplayer pane: open or folded, and its height.
+    pub multi: crate::mp_pane::Pane,
+    /// The last click was in the pane: Enter, Delete, Tab and the page keys are its own (pane_takes).
+    pub multi_held: bool,
 }
 
 impl Ui {
@@ -222,7 +225,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false, drag_card: false,
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false,
         }
     }
 
@@ -313,14 +316,6 @@ impl Ui {
     pub fn count_text(&self) -> String {
         let count = self.queue.rows.len();
         format!("{count} ROM{}", if count == 1 { "" } else { "s" })
-    }
-
-    pub fn dragging_handle(&self) -> bool {
-        self.drag_handle
-    }
-
-    pub fn dragging_card(&self) -> bool {
-        self.drag_card
     }
 
     pub fn busy(&self) -> bool {
@@ -422,6 +417,9 @@ impl Ui {
             Target::Button(Btn::Update) if self.extras.news() => {
                 format!("{}\n\n{}", crate::app::App::news_lines(self).join("\n"), self.tr("tip_check_updates"))
             }
+            Target::Button(Btn::Multiplayer) if self.mp.role.is_some() && !self.mp_shown() => {
+                format!("{}\n{}", self.tr("mp_title"), self.tr("mp_room_kept"))
+            }
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
                 let tip = self.tr(tip);
@@ -442,7 +440,7 @@ impl Ui {
             Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
-            Target::CardHandle if self.games.card_closed => self.tr("card_show"),
+            Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             Target::Info if elided => info.to_string(),
             _ => return None,
         };
@@ -471,7 +469,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 5]),
+    layout_key: (i32, i32, u32, [bool; 6]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -542,7 +540,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 5]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -808,10 +806,14 @@ impl App {
         ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
-        ui.log_hidden = split >= 0.999;
-        ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
-        ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
-        ui.games.card_closed = answer.get("card_closed").bool();
+        if !ui.ready {      // an early start's window may have been pulled and folded since
+            ui.log_hidden = answer.get("log_closed").bool();
+            ui.log_share = if split >= 0.999 { 0.5 } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
+            ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
+            ui.games.card_closed = answer.get("card_closed").bool();
+            ui.multi.open = answer.get("multi_open").bool();
+            ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
+        }
         ui.sending_available = answer.get("sending_available").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
@@ -1087,7 +1089,7 @@ impl App {
                     Btn::FrontEnd => self.toggle_front_end(),
                     Btn::Board => self.account_act(crate::account_app::AAct::Board),
                     Btn::Sign => self.account_act(crate::account_app::AAct::Sign),
-                    Btn::Multiplayer => self.mp_open(None, self.ui.nearby_count > 0 && self.ui.visible),
+                    Btn::Multiplayer => self.mp_tile(),
                     Btn::Visible => self.mp_visible(),
                     Btn::Help | Btn::Credits | Btn::Update | Btn::Report => self.extra_button(btn),
                     _ => self.games_button(btn),
@@ -1411,27 +1413,14 @@ impl App {
 
     fn pointer_moved(&mut self, x: i32, y: i32) {
         self.mouse = (x, y);
+        if let Some(Drag::Grip(held)) = self.drag {
+            self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
+        }
         if let Some(drag) = &mut self.drag {
             let l = &self.layout;
             match drag {
-                Drag::Handle { moved } => {
-                    *moved = true;
-                    let (top, height) = l.split_room;
-                    let handle = l.handle.h;
-                    let reference = (height - handle).max(Scale(self.scale).px(520.0) - handle) as f32;
-                    let pointer = (y - top - handle / 2) as f32;
-                    self.ui.log_share = (pointer / reference).clamp(0.05, 1.0);
-                }
                 Drag::LogSelect => self.log_drag(x, y),
-                Drag::Card { grab, moved } => {
-                    if let Some(games) = &l.games {
-                        let (s, width) = (self.scale, games.card_edge - (x - *grab));
-                        if *moved || (x - *grab - games.card_handle.right()).abs() > 2 {
-                            *moved = true;
-                            self.ui.games.pull_card(width as f32 / s, games.card_most as f32 / s);
-                        }
-                    }
-                }
+                Drag::Grip(_) => {}
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1508,7 +1497,7 @@ impl App {
             }
             return;
         }
-        if self.ui.mp.open {
+        if self.ui.mp.modal() {
             if self.mp_hover(x, y) {
                 self.redraw();
             }
@@ -1542,7 +1531,8 @@ impl App {
             }
             return;
         }
-        if self.main_hover(x, y) {
+        let main = self.main_hover(x, y);
+        if self.multi_hover(x, y) || main {
             self.redraw();
         }
     }
@@ -1561,9 +1551,9 @@ impl App {
         if let Some(window) = &self.window {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
-                Some(Target::Handle) => CursorIcon::NsResize,
-                Some(Target::CardHandle) if self.ui.games.card_closed => CursorIcon::Pointer,
-                Some(Target::CardHandle) => CursorIcon::EwResize,
+                Some(Target::Grip(crate::grip::Grip::Card)) if self.ui.games.card_closed => CursorIcon::Pointer,
+                Some(Target::Grip(crate::grip::Grip::Card)) => CursorIcon::EwResize,
+                Some(Target::Grip(_)) => CursorIcon::NsResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
@@ -1578,7 +1568,7 @@ impl App {
     /// change is found again at the pointer, so the next click on a button lands without first moving the mouse.
     fn refresh_hover(&mut self) {
         let (x, y) = self.mouse;
-        let quiet = self.drag.is_none() && self.ui.overlay.is_none() && self.ui.extras.panels.is_empty() && !self.ui.mp.open
+        let quiet = self.drag.is_none() && self.ui.overlay.is_none() && self.ui.extras.panels.is_empty() && !self.ui.mp.modal()
             && self.ui.memory.is_none() && self.ui.board.is_none() && self.ui.covers.is_none();
         if quiet && x >= 0 && y >= 0 && self.main_hover(x, y) {
             self.redraw();
@@ -1627,7 +1617,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.ui.mp.open {
+        if self.ui.mp.modal() {
             if button == MouseButton::Left {
                 self.mp_pressed(x, y);
             }
@@ -1665,6 +1655,18 @@ impl App {
         if !self.option_field_at(target) {
             self.ui.options.editing = None;
         }
+        self.ui.multi_held = target == Some(Target::Multi);
+        if target == Some(Target::Multi) {
+            self.ui.games.editing = None;
+            self.ui.band_focus = None;
+            if button == MouseButton::Left {
+                self.mp_hover(x, y);
+                self.mp_pressed(x, y);
+            }
+            self.redraw();
+            return;
+        }
+        self.ui.mp.editing = None;
         if target == Some(Target::Wordmark) {
             if button == MouseButton::Left {
                 crate::local::open_page(crate::extras::SITE_URL);
@@ -1778,13 +1780,7 @@ impl App {
             Target::EmptyState => self.open_picker(false),
             Target::TipArrow => self.ui.tip = (self.ui.tip + 1) % DAILY_TIPS,
             Target::Log => self.log_press(),
-            Target::Handle => {
-                if std::mem::take(&mut self.ui.log_hidden) {
-                    self.ui.log_share = 1.0; // the drag starts from the bottom edge, where the handle is
-                }
-                self.drag = Some(Drag::Handle { moved: false });
-                self.ui.drag_handle = true;
-            }
+            Target::Grip(grip) => self.grip_press(grip),
             Target::TableBar => {
                 let total = self.ui.queue.rows.len() as f32;
                 let (top, h) = thumb(l.table_bar, self.ui.table_first as f32, l.rows_shown as f32, total);
@@ -1814,27 +1810,14 @@ impl App {
     }
 
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(Drag::Handle { moved }) = self.drag {
-            // let go low enough, the log is folded away; a press on the folded handle without a move leaves it folded
-            self.fresh_layout();
-            self.ui.log_hidden = self.layout.log.h < Scale(self.scale).px(view::LOG_FOLD);
-            if !self.ui.log_hidden {
-                self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
-            }
-            if moved {
-                let share = if self.ui.log_hidden { 1.0 } else { (self.ui.log_share as f64 * 1000.0).round() / 1000.0 };
-                self.request("preferences", obj([("values", obj([("log_split", Json::Num(share))]))]), Pending::Ignore);
-            }
-        }
-        if let Some(Drag::Card { moved, .. }) = self.drag {
-            self.card_released(moved);
+        if let Some(Drag::Grip(held)) = self.drag {
+            self.grip_released(held);
         }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;
         }
         self.drag = None;
-        self.ui.drag_handle = false;
-        self.ui.drag_card = false;
+        self.ui.gripped = None;
         self.panel_released();
         if self.ui.mp.open {
             self.mp_release();
@@ -1871,7 +1854,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.ui.mp.open {
+        if self.ui.mp.modal() {
             self.mp_wheel(lines);
             self.redraw();
             return;
@@ -1896,6 +1879,11 @@ impl App {
             let over_strip = self.layout.wall.as_ref().is_some_and(|wall| wall.strip.contains(x, y));
             let control = self.mods.control_key() || self.mods.super_key();
             self.wall_wheel(lines, over_strip, control);
+            self.redraw();
+            return;
+        }
+        if self.ui.multi_shown() && self.ui.hover == Some(Target::Multi) {
+            self.mp_wheel(lines);
             self.redraw();
             return;
         }
@@ -1988,7 +1976,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.ui.mp.open {
+        if self.ui.mp.modal() {
             self.mp_key(key, typed);
             self.redraw();
             return;
@@ -2015,6 +2003,11 @@ impl App {
             if self.wall_key(key, typed, control, shift) {
                 self.redraw();
             }
+            return;
+        }
+        if self.ui.pane_takes(key) {
+            self.mp_key(key, typed);
+            self.redraw();
             return;
         }
         let control = self.mods.control_key() || self.mods.super_key();
@@ -2128,7 +2121,7 @@ impl App {
     /// The band alone is on view: nothing over it, so a tile that plays can be drawn again by itself.
     fn band_bare(&self) -> bool {
         let ui = &self.ui;
-        ui.ready && !ui.wall.open && !ui.mp.open && ui.overlay.is_none() && ui.tooltip.is_none() && ui.covers.is_none() && ui.board.is_none()
+        ui.ready && !ui.wall.open && !ui.mp.modal() && ui.overlay.is_none() && ui.tooltip.is_none() && ui.covers.is_none() && ui.board.is_none()
             && ui.memory.is_none() && ui.extras.panels.is_empty() && !self.layout.band.tiles.is_empty()
     }
 
@@ -2464,7 +2457,7 @@ impl App {
     fn close_window(&mut self, event_loop: &ActiveEventLoop) {
         match self.ui.closing(self.close_when_idle) {
             Closing::Room => {
-                self.mp_may_close();
+                self.mp_may_close(crate::mp_app::MAct::CloseApp);
             }
             Closing::Line => self.stop_dialog(Action::CloseNow, Action::CloseWait),
             Closing::Update => {
@@ -2537,6 +2530,10 @@ impl App {
 #[cfg(test)]
 #[path = "preview.rs"]
 mod preview;
+
+#[cfg(test)]
+#[path = "match_rig.rs"]
+mod match_rig;
 
 #[cfg(test)]
 mod protocol_tests {
@@ -2639,6 +2636,7 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 5]) {
-    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed])
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 6]) {
+    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
+                                      ui.multi.open])
 }
