@@ -66,7 +66,7 @@ def user_sectors(ip: bytes) -> list[bytes]:
     pvd[156:156 + 34] = _record(b'\0', 18, 2048, folder=True)
     sectors[16] = bytes(pvd)
     root = (_record(b'\0', 18, 2048, folder=True) + _record(b'\1', 18, 2048, folder=True) +
-            _record(b'MAIN.BIN;1', 30, 9000) + _record(b'0BOOT.BIN;1', 24, 1500))
+            _record(b'0BOOT.BIN;1', 24, 1500) + _record(b'MAIN.BIN;1', 30, 9000) + _record(b'NOTE.TXT;1', 22, 34))
     sectors[18] = root.ljust(2048, b'\0')
     return sectors
 
@@ -118,7 +118,7 @@ class DiscTests(unittest.TestCase):
         self.assertEqual(found.header.first_read_address, 0x06004000)
         self.assertEqual(found.header.zones, ('North America', 'Asia (NTSC)'))
 
-    def test_the_first_file_is_the_first_on_the_disc_not_in_the_directory(self):
+    def test_the_first_file_is_the_first_in_the_directory_not_on_the_disc(self):
         found = saturn_disc.describe(write_disc(self.folder, 'disc', header()))
         self.assertEqual(found.first_file, saturn_disc.SaturnFile('0BOOT.BIN;1', 24, 1500))
 
