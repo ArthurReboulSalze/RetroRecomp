@@ -62,7 +62,7 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          # « Pad light » (HOST_KIT D61): the window lights its pads and copies it into the games' settings files.
                          'pad_light',
                          # Where the player left the handle between the list and the log (gui_panel), the list's share.
-                         'log_split',
+                         'log_split', 'log_closed',
                          # The Play view's cover: its width in units of 1x, and whether the player closed it.
                          'card_width', 'card_closed',
                          # The Play view's multiplayer pane: its height in units of 1x, and whether the player left it open.

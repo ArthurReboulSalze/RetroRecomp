@@ -105,16 +105,13 @@ pub(crate) enum Pending {
 }
 
 pub(crate) enum Drag {
-    Handle { moved: bool },
+    /// The handle of the log, the cover or the multiplayer pane (grip.rs).
+    Grip(crate::grip::Held),
     TableThumb(i32),
     LogThumb(i32),
     LogSelect,
     OptionThumb(usize, i32),
     GamesThumb(i32),
-    /// The handle between the list and the cover: where in it the pointer holds it, and whether it has moved.
-    Card { grab: i32, moved: bool },
-    /// The handle over the multiplayer pane.
-    Multi { grab: i32, moved: bool },
     BoardThumb(i32),
     WallThumb(i32),
 }
@@ -202,9 +199,8 @@ pub struct Ui {
     pub extras: crate::extras_app::Extras,
     /// The credits' effects stage, changed while drawing: told to the converter after the frame.
     pub extras_stage: Option<&'static str>,
-    drag_handle: bool,
-    pub(crate) drag_card: bool,
-    pub(crate) drag_multi: bool,
+    /// The handle in the player's hand.
+    pub gripped: Option<crate::grip::Grip>,
     /// The Play view's multiplayer pane: open or folded, and its height.
     pub multi: crate::mp_pane::Pane,
     /// The last click was in the pane: Enter, Delete, Tab and the page keys are its own (pane_takes).
@@ -229,7 +225,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false, drag_card: false, drag_multi: false, multi: Default::default(), multi_held: false,
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false,
         }
     }
 
@@ -320,18 +316,6 @@ impl Ui {
     pub fn count_text(&self) -> String {
         let count = self.queue.rows.len();
         format!("{count} ROM{}", if count == 1 { "" } else { "s" })
-    }
-
-    pub fn dragging_handle(&self) -> bool {
-        self.drag_handle
-    }
-
-    pub fn dragging_card(&self) -> bool {
-        self.drag_card
-    }
-
-    pub fn dragging_multi(&self) -> bool {
-        self.drag_multi
     }
 
     pub fn busy(&self) -> bool {
@@ -456,7 +440,7 @@ impl Ui {
             Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
-            Target::CardHandle if self.games.card_closed => self.tr("card_show"),
+            Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             Target::Info if elided => info.to_string(),
             _ => return None,
         };
@@ -822,9 +806,9 @@ impl App {
         ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
-        ui.log_hidden = split >= 0.999;
-        ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
         if !ui.ready {      // an early start's window may have been pulled and folded since
+            ui.log_hidden = answer.get("log_closed").bool();
+            ui.log_share = if split >= 0.999 { 0.5 } else { split.clamp(0.05, 0.95) as f32 };
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
@@ -1429,37 +1413,14 @@ impl App {
 
     fn pointer_moved(&mut self, x: i32, y: i32) {
         self.mouse = (x, y);
+        if let Some(Drag::Grip(held)) = self.drag {
+            self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
+        }
         if let Some(drag) = &mut self.drag {
             let l = &self.layout;
             match drag {
-                Drag::Handle { moved } => {
-                    *moved = true;
-                    let (top, height) = l.split_room;
-                    let handle = l.handle.h;
-                    let reference = (height - handle).max(Scale(self.scale).px(520.0) - handle) as f32;
-                    let pointer = (y - top - handle / 2) as f32;
-                    self.ui.log_share = (pointer / reference).clamp(0.05, 1.0);
-                }
                 Drag::LogSelect => self.log_drag(x, y),
-                Drag::Multi { grab, moved } => {
-                    if let Some(games) = &l.games {
-                        let (s, top) = (self.scale, y - *grab);
-                        if *moved || (top - games.multi_handle.y).abs() > 2 {
-                            *moved = true;
-                            let height = games.multi.bottom() - top - games.multi_handle.h;
-                            self.ui.multi.pull(height as f32 / s, games.multi_most as f32 / s);
-                        }
-                    }
-                }
-                Drag::Card { grab, moved } => {
-                    if let Some(games) = &l.games {
-                        let (s, width) = (self.scale, games.card_edge - (x - *grab));
-                        if *moved || (x - *grab - games.card_handle.right()).abs() > 2 {
-                            *moved = true;
-                            self.ui.games.pull_card(width as f32 / s, games.card_most as f32 / s);
-                        }
-                    }
-                }
+                Drag::Grip(_) => {}
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1590,10 +1551,9 @@ impl App {
         if let Some(window) = &self.window {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
-                Some(Target::Handle) => CursorIcon::NsResize,
-                Some(Target::MultiHandle) => CursorIcon::NsResize,
-                Some(Target::CardHandle) if self.ui.games.card_closed => CursorIcon::Pointer,
-                Some(Target::CardHandle) => CursorIcon::EwResize,
+                Some(Target::Grip(crate::grip::Grip::Card)) if self.ui.games.card_closed => CursorIcon::Pointer,
+                Some(Target::Grip(crate::grip::Grip::Card)) => CursorIcon::EwResize,
+                Some(Target::Grip(_)) => CursorIcon::NsResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
@@ -1820,13 +1780,7 @@ impl App {
             Target::EmptyState => self.open_picker(false),
             Target::TipArrow => self.ui.tip = (self.ui.tip + 1) % DAILY_TIPS,
             Target::Log => self.log_press(),
-            Target::Handle => {
-                if std::mem::take(&mut self.ui.log_hidden) {
-                    self.ui.log_share = 1.0; // the drag starts from the bottom edge, where the handle is
-                }
-                self.drag = Some(Drag::Handle { moved: false });
-                self.ui.drag_handle = true;
-            }
+            Target::Grip(grip) => self.grip_press(grip),
             Target::TableBar => {
                 let total = self.ui.queue.rows.len() as f32;
                 let (top, h) = thumb(l.table_bar, self.ui.table_first as f32, l.rows_shown as f32, total);
@@ -1856,31 +1810,14 @@ impl App {
     }
 
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(Drag::Handle { moved }) = self.drag {
-            // let go low enough, the log is folded away; a press on the folded handle without a move leaves it folded
-            self.fresh_layout();
-            self.ui.log_hidden = self.layout.log.h < Scale(self.scale).px(view::LOG_FOLD);
-            if !self.ui.log_hidden {
-                self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
-            }
-            if moved {
-                let share = if self.ui.log_hidden { 1.0 } else { (self.ui.log_share as f64 * 1000.0).round() / 1000.0 };
-                self.request("preferences", obj([("values", obj([("log_split", Json::Num(share))]))]), Pending::Ignore);
-            }
-        }
-        if let Some(Drag::Card { moved, .. }) = self.drag {
-            self.card_released(moved);
-        }
-        if let Some(Drag::Multi { moved, .. }) = self.drag {
-            self.multi_released(moved);
+        if let Some(Drag::Grip(held)) = self.drag {
+            self.grip_released(held);
         }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;
         }
         self.drag = None;
-        self.ui.drag_handle = false;
-        self.ui.drag_card = false;
-        self.ui.drag_multi = false;
+        self.ui.gripped = None;
         self.panel_released();
         if self.ui.mp.open {
             self.mp_release();

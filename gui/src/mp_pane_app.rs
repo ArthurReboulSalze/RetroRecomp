@@ -2,6 +2,7 @@
 //! list's selection while no room is open; and the window's converter side (mp_app.rs) lives as long as the pane or a room needs it.
 
 use crate::app::{App, Pending};
+use crate::grip::Grip;
 use crate::json::{obj, Json};
 use crate::mp::{Hit, Page};
 use crate::view::Target;
@@ -64,14 +65,14 @@ impl App {
         }
         self.show_games(true);
         if !std::mem::replace(&mut self.ui.multi.open, true) {
-            self.multi_kept();
+            self.grip_kept(Grip::Multi);
         }
     }
 
     /// The cross, or the tile again: the pane folds. A room stays open; without one, the converter's side closes.
     pub(crate) fn mp_fold(&mut self) {
         self.ui.multi.open = false;
-        self.multi_kept();
+        self.grip_kept(Grip::Multi);
         self.mp_folded();
     }
 
@@ -83,21 +84,8 @@ impl App {
         }
     }
 
-    /// Where the player left the pane.
-    fn multi_kept(&mut self) {
-        let values = [("multi_height", Json::Num(self.ui.multi.height as f64)), ("multi_open", self.ui.multi.open.into())];
-        self.request("preferences", obj([("values", obj(values))]), Pending::Ignore);
-    }
-
-    /// The pane's handle let go: pulled, its place is kept; pressed alone, a folded pane opens.
-    pub(crate) fn multi_released(&mut self, moved: bool) {
-        if !moved {
-            if self.ui.multi.open {
-                return;
-            }
-            self.ui.multi.open = true;
-        }
-        self.multi_kept();
+    /// The pane's handle let go (grip.rs).
+    pub(crate) fn multi_released(&mut self) {
         if !self.ui.multi.open {
             self.mp_folded();
         }

@@ -16,6 +16,7 @@ mod extras_app;
 mod form;
 mod games;
 mod games_app;
+mod grip;
 mod gfx;
 mod help;
 mod i18n;

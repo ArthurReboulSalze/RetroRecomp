@@ -141,7 +141,7 @@ fn preview() {
              ("games-narrow", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
              ("pane-join", 1120, 940, 1.0, false), ("pane-nearby", 1120, 940, 1.0, false), ("pane-online", 1120, 940, 1.0, false),
-             ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 1120, 940, 1.0, false),
+             ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 760, 940, 1.0, false),
              ("pane-entry-least", 1060, 530, 1.0, false), ("pane-lobby-least", 1060, 530, 1.0, false), ("pane-lobby-hidpi", 2240, 1880, 2.0, false),
              ("pane-folded", 1120, 940, 1.0, false), ("pane-closed", 1120, 940, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
@@ -256,7 +256,7 @@ fn preview() {
         }
         ui.options_open = name.starts_with("options");
         ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
-        ui.games.card_width = if name == "games-narrow" { 190.0 } else if name == "pane-lobby-narrow" { 520.0 } else { 0.0 };
+        ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
         ui.games.card_closed = name.starts_with("games-closed") || name == "pane-closed";
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[

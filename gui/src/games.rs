@@ -7,6 +7,7 @@
 use crate::app::Ui;
 use crate::form::Editing;
 use crate::gfx::{Image, Rect};
+use crate::grip::Grip;
 use crate::i18n::{Arg, Strings};
 use crate::icons::Icon;
 use crate::json::Json;
@@ -420,22 +421,10 @@ pub struct GamesLayout {
     pub log_shown: bool,
 }
 
-/// The cover's pane: its usual and its least width, what the list keeps, and the width under which the handle let go closes it.
-const CARD: f32 = 320.0;
-const CARD_LEAST: f32 = 180.0;
+/// What the list keeps beside the cover, and the width the multiplayer pane is at ease in: while it is open the cover gives way.
 const LIST_LEAST: f32 = 460.0;
-const CARD_CLOSE: f32 = 100.0;
+const PANE_EASE: f32 = 800.0;
 const CARD_GAP: f32 = 14.0;
-
-impl Games {
-    /// The handle pulled so that the cover is `width` units wide: under a least width it closes, past it it opens.
-    pub fn pull_card(&mut self, width: f32, most: f32) {
-        self.card_closed = width < CARD_CLOSE;
-        if !self.card_closed {
-            self.card_width = width.clamp(CARD_LEAST, most.max(CARD_LEAST)).round();
-        }
-    }
-}
 
 fn field_style(s: Scale) -> Style {
     Style::ui(s.pt(9.0))
@@ -543,9 +532,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let height = (body_bottom - top).max(s.px(80.0));
     let gap = s.px(CARD_GAP);
     l.card_edge = area.right();
-    l.card_most = (area.w - gap - s.px(LIST_LEAST)).max(s.px(CARD_LEAST));
-    let wanted = if games.card_width > 0.0 { games.card_width } else { CARD };
-    let card_w = if games.card_closed { 0 } else { s.px(wanted).clamp(s.px(CARD_LEAST), l.card_most) };
+    let (_, least, usual) = Grip::Card.sizes();
+    let beside = if ui.multi.open { PANE_EASE } else { LIST_LEAST };
+    // never wider than usual: the player makes it narrower (Arthur, 14 December 2026)
+    l.card_most = (area.w - gap - s.px(beside)).min(s.px(usual)).max(s.px(least));
+    let wanted = if games.card_width > 0.0 { games.card_width } else { usual };
+    let card_w = if games.card_closed { 0 } else { s.px(wanted).clamp(s.px(least), l.card_most) };
     l.table = Rect::new(area.x, top, area.w - card_w - gap - if games.card_closed { s.px(4.0) } else { 0 }, height);
     l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
     l.card = Rect::new(l.card_handle.right(), top, card_w, height);
@@ -641,13 +633,13 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
         return Some(if index < ui.games.shown.len() { Target::GRow(index) } else { Target::GEmpty });
     }
     if l.multi_handle.contains(x, y) {
-        return Some(Target::MultiHandle);
+        return Some(Target::Grip(Grip::Multi));
     }
     if l.multi.contains(x, y) {
         return Some(Target::Multi);
     }
     if l.card_handle.contains(x, y) {
-        return Some(Target::CardHandle);
+        return Some(Target::Grip(Grip::Card));
     }
     if let Some((btn, _)) = l.card_buttons.iter().find(|(_, rect)| rect.contains(x, y)) {
         return Some(Target::Card(*btn));
@@ -684,7 +676,7 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         p.text_right(l.summary.right(), l.summary.y + (l.summary.h - line) / 2, l.summary.w, &summary, small, pal.muted);
     }
     paint_list(ui, l, p);
-    crate::mp_pane::paint_handle(ui, l.multi_handle, p);
+    crate::grip::paint(ui, Grip::Multi, l.multi_handle, p);
     if !l.multi.is_empty() {
         crate::mp_pane::paint(ui, l.multi, p);
     }
@@ -812,17 +804,14 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     }
 }
 
-/// The handle between the list and the cover, as the log's; the cover closed, a tab at the window's edge that opens it again.
+/// The cover's handle; the cover closed, a tab at the window's edge that opens it again.
 fn paint_card_handle(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
-    let pal = p.pal;
-    let lit = ui.hover == Some(Target::CardHandle) || ui.dragging_card();
-    let (cx, cy) = l.card_handle.centre();
-    let half = p.px(18.0);
-    let thick = p.px(3.0).max(2) as f32;
     if !ui.games.card_closed {
-        p.c.line((cx as f32, (cy - half) as f32), (cx as f32, (cy + half) as f32), thick, if lit { pal.text } else { pal.muted });
-        return;
+        return crate::grip::paint(ui, Grip::Card, l.card_handle, p);
     }
+    let pal = p.pal;
+    let lit = ui.hover == Some(Target::Grip(Grip::Card)) || ui.gripped == Some(Grip::Card);
+    let cy = l.card_handle.centre().1;
     let tab = Rect::new(l.card_handle.x + p.px(4.0), cy - p.px(30.0), l.card_handle.w - p.px(4.0), p.px(60.0));
     p.button_face(tab, Look::Plain, State { hover: lit, ..State::default() });
     let (x, y) = (tab.centre().0 as f32, tab.centre().1 as f32);
@@ -965,8 +954,9 @@ mod tests {
                             let (_, l, over) = play(&mut text, size, scale, width, false, cover, Strings::of_repository(language));
                             let at = format!("{language} {size:?} {width}");
                             assert!(over < 0, "a button's words are {over} past it: {at}");
-                            assert!(l.table.w >= Scale(scale).px(LIST_LEAST) - 1 || l.card.w <= Scale(scale).px(CARD_LEAST) , "the list: {at}");
-                            assert!(l.card.w >= Scale(scale).px(CARD_LEAST) && l.card.right() == l.card_edge, "{at}");
+                            assert!(l.table.w >= Scale(scale).px(LIST_LEAST) - 1 || l.card.w <= Scale(scale).px(Grip::Card.sizes().1) , "the list: {at}");
+                            assert!(l.card.w >= Scale(scale).px(Grip::Card.sizes().1) && l.card.right() == l.card_edge, "{at}");
+                            assert!(l.card.w <= Scale(scale).px(Grip::Card.sizes().2), "never wider than usual: {at}");
                             assert!(l.table.right() <= l.card_handle.x && l.card_handle.right() <= l.card.x, "{at}");
                             assert!(l.cover.x >= l.card.x && l.cover.right() <= l.card.right(), "{at}");
                             let top = l.card_buttons[0].1.y;
@@ -984,23 +974,13 @@ mod tests {
 
     #[test]
     fn the_handle_closes_the_cover_at_the_edge_and_a_tab_brings_it_back() {
-        let mut games = Games::default();
-        games.pull_card(250.4, 600.0);
-        assert_eq!((games.card_width, games.card_closed), (250.0, false));
-        games.pull_card(130.0, 600.0);
-        assert_eq!((games.card_width, games.card_closed), (CARD_LEAST, false), "never narrower than its buttons");
-        games.pull_card(9000.0, 600.0);
-        assert_eq!(games.card_width, 600.0);
-        games.pull_card(250.0, 600.0);
-        games.pull_card(40.0, 600.0);
-        assert_eq!((games.card_width, games.card_closed), (250.0, true), "closed, it keeps the width it opens at");
         let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
         for (w, h) in [(1060, 530), (1120, 940)] {
             let (ui, l, _) = play(&mut text, (w, h), 1.0, 250.0, true, Some((512, 362)), Strings::default());
             assert!(l.card.w == 0 && l.card_buttons.is_empty() && l.table.w > w - 60, "the list takes the room");
             let (x, y) = l.card_handle.centre();
             assert!(l.card_handle.w >= 14 && l.card_handle.right() <= w);
-            assert_eq!(hit(&ui, &l, x, y), Some(Target::CardHandle));
+            assert_eq!(hit(&ui, &l, x, y), Some(Target::Grip(Grip::Card)));
         }
     }
 

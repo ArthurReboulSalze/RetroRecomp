@@ -161,7 +161,13 @@ class BridgeTest(unittest.TestCase):
 
     def test_preferences_are_merged(self):
         self.window.ask('preferences', values={'log_split': 0.3})
-        self.assertEqual(self.window.ask('hello')['log_split'], 0.3)
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['log_split'], hello['log_closed']), (0.3, False))
+        self.window.ask('preferences', values={'log_closed': True})
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['log_split'], hello['log_closed']), (0.3, True), 'folded, it keeps its share')
+        self.window.ask('preferences', values={'log_split': 1.0, 'log_closed': False})
+        self.assertTrue(self.window.ask('hello')['log_closed'], 'a share of 1: folded by 1.12.1')
 
     def test_the_covers_width_and_whether_it_is_closed_are_kept(self):
         hello = self.window.ask('hello')

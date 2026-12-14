@@ -6,19 +6,14 @@
 use crate::app::Ui;
 use crate::games::Game;
 use crate::gfx::Rect;
+use crate::grip::Grip;
 use crate::mp::{hint, shared_only, Area, Field, Hit, Mp, Page, Player, Room, Words, SHARINGS};
 use crate::mp_draw::{begin, colours, end, label_column, near_rows, online_rows, row_label, sharing_choice, warnings, with_kit, Kind, Kit};
 use crate::mp_lobby::{banner, chat, fix_choice, invite_card, keep_open_offered, late_count, link_line, players_card,
                       publish_card, room_game, round_state, Look};
 use crate::paint::{Paint, Scale};
-use crate::view::Target;
 
-/// The pane's usual and least height, and the height under which the handle let go folds it away.
-const HEIGHT: f32 = 302.0;
-const LEAST: f32 = 150.0;
-const FOLD: f32 = 80.0;
-/// The handle's row, and what the list keeps over it: its heading and three games.
-pub const HANDLE: f32 = 12.0;
+/// What the list keeps over the pane: its heading and three games.
 const LIST: f32 = 100.0;
 /// Three columns from this width on; under it the room is one column that scrolls.
 const WIDE: f32 = 620.0;
@@ -32,22 +27,13 @@ pub struct Pane {
     pub height: f32,
 }
 
-impl Pane {
-    /// The handle pulled so that the pane is `height` units high: under a least height it folds, past it it opens.
-    pub fn pull(&mut self, height: f32, most: f32) {
-        self.open = height >= FOLD;
-        if self.open {
-            self.height = height.clamp(LEAST, most.max(LEAST)).round();
-        }
-    }
-}
-
 /// The list, the handle and the pane in `area`: (the list's height, the handle, the pane, the highest it gets).
 pub fn place(pane: Pane, s: Scale, area: Rect) -> (i32, Rect, Rect, i32) {
-    let handle = s.px(HANDLE);
-    let most = (area.h - handle - s.px(LIST)).max(s.px(LEAST).min(area.h - handle - s.px(50.0)));
-    let wanted = s.px(if pane.height > 0.0 { pane.height } else { HEIGHT });
-    let height = if pane.open { wanted.max(s.px(LEAST)).min(most) } else { 0 };
+    let handle = s.px(crate::grip::ROW);
+    let (_, least, usual) = Grip::Multi.sizes();
+    let most = (area.h - handle - s.px(LIST)).max(s.px(least).min(area.h - handle - s.px(50.0)));
+    let wanted = s.px(if pane.height > 0.0 { pane.height } else { usual });
+    let height = if pane.open { wanted.max(s.px(least)).min(most) } else { 0 };
     let list = area.h - handle - height;
     (list, Rect::new(area.x, area.y + list, area.w, handle), Rect::new(area.x, area.bottom() - height, area.w, height), most)
 }
@@ -68,15 +54,6 @@ pub fn hostable(ui: &Ui) -> Option<String> {
 pub fn opening_sharing(mp: &Mp, words: &Words) -> String {
     let shared = mp.host_choice().is_some_and(|game| shared_only(words.systems, &game.system));
     if shared && mp.sharing == "per_player" { "everyone".into() } else { mp.sharing.clone() }
-}
-
-/// The handle between the list and the pane, as the log's.
-pub fn paint_handle(ui: &Ui, rect: Rect, p: &mut Paint) {
-    let pal = p.pal;
-    let lit = ui.hover == Some(Target::MultiHandle) || ui.dragging_multi();
-    let half = p.px(18.0);
-    let (cx, cy) = rect.centre();
-    p.c.line(((cx - half) as f32, cy as f32), ((cx + half) as f32, cy as f32), p.px(3.0).max(2) as f32, if lit { pal.text } else { pal.muted });
 }
 
 /// What the pane says of the list's selection: the game's title, and whether it can be hosted.
@@ -652,26 +629,12 @@ mod tests {
                 for wanted in [0.0, 60.0, 250.0, 5000.0] {
                     let (list, handle, pane, most) = place(Pane { open: true, height: wanted }, s, area);
                     assert!(list >= s.px(LIST) - 1, "{scale} {height} {wanted}: the list has {list}");
-                    assert!(pane.h >= s.px(LEAST).min(most) && pane.h <= most && pane.bottom() == area.bottom());
+                    assert!(pane.h >= s.px(Grip::Multi.sizes().1).min(most) && pane.h <= most && pane.bottom() == area.bottom());
                     assert!(handle.y == area.y + list && handle.bottom() == pane.y && pane.w == area.w);
                 }
                 let (list, handle, pane, _) = place(Pane::default(), s, area);
                 assert!(pane.is_empty() && handle.bottom() == area.bottom() && list == area.h - handle.h, "folded: its handle alone, at the list's foot");
             }
         }
-    }
-
-    #[test]
-    fn the_handle_folds_the_pane_at_the_edge_and_opens_it_again() {
-        let mut pane = Pane::default();
-        assert!(!pane.open, "folded at first");
-        pane.pull(260.4, 500.0);
-        assert_eq!(pane, Pane { open: true, height: 260.0 });
-        pane.pull(100.0, 500.0);
-        assert_eq!(pane, Pane { open: true, height: LEAST });
-        pane.pull(900.0, 500.0);
-        assert_eq!(pane.height, 500.0);
-        pane.pull(20.0, 500.0);
-        assert_eq!(pane, Pane { open: false, height: 500.0 }, "folded, it keeps the height it opens at");
     }
 }
