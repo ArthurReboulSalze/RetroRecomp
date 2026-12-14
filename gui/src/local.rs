@@ -255,13 +255,8 @@ fn clipboard_tools() -> Vec<(&'static [&'static str], &'static [&'static str])> 
 }
 
 fn tool(words: &[&str]) -> Command {
-    let mut command = Command::new(words[0]);
+    let mut command = crate::process::command(words[0]);
     command.args(&words[1..]).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     command
 }
 

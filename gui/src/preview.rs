@@ -15,7 +15,7 @@ fn python() -> &'static str {
 
 fn strings(root: &std::path::Path, language: &str) -> Strings {
     let script = "import json,sys; from retrorecomp.ui_bridge import interface_strings; print(json.dumps(interface_strings(sys.argv[1])))";
-    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
+    let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
     let json = Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("strings");
     let mut strings = Strings::default();
     strings.set(json.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
@@ -28,7 +28,7 @@ fn options_answer(root: &std::path::Path, language: &str) -> Json {
 class C:\n    def event(self,*a,**k): pass\n\
 b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
     let data = std::env::temp_dir().join("retro-recomp-preview-data");
-    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root)
+    let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root)
         .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
     Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("options")
 }

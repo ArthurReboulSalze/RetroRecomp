@@ -35,6 +35,7 @@ mod options_app;
 mod overlay;
 mod paint;
 mod png;
+mod process;
 mod prompt;
 mod raster;
 mod roms;
@@ -60,12 +61,12 @@ fn tell(text: &str) {
     if cfg!(windows) {
         let file = std::env::temp_dir().join("Retro-Recomp.txt");
         if std::fs::write(&file, text.replace('\n', "\r\n")).is_ok() {
-            let _ = std::process::Command::new("notepad.exe").arg(&file).spawn();
+            let _ = process::command("notepad.exe").arg(&file).spawn();
         }
         return;
     }
     for (program, arguments) in [("zenity", &["--error", "--text"][..]), ("kdialog", &["--error"][..]), ("notify-send", &["Retro-Recomp"][..])] {
-        if std::process::Command::new(program).args(arguments).arg(text).status().is_ok_and(|status| status.success()) {
+        if process::command(program).args(arguments).arg(text).status().is_ok_and(|status| status.success()) {
             break;
         }
     }
