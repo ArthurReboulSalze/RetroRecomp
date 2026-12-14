@@ -398,12 +398,12 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `app.rs`, `view.rs`, `model.rs` | the state of the window, its layout and painting, the queue's rows |
 | `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
 | `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs` | menus, dialogs, the file picker, lists of choices, text fields |
-| `options*.rs`, `roms.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, the ROM folders, Compiled Games, box art, Game memory |
+| `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |
 | `account*.rs`, `board.rs`, `welcome.rs` | the player corner and sign-in, the leaderboard, the log's welcome |
 | `wall*.rs`, `mp*.rs` | the front-end, multiplayer |
 | `help.rs`, `credits.rs`, `extras*.rs` | Help, the credits and their music, notices, updates, build tools, problem reports, estimates, ROM patches, the firmware search |
 | `bridge.rs`, `json.rs`, `i18n.rs`, `theme.rs`, `looks.rs` | the converter's services, JSON, the strings, the colour themes, the shop's looks |
-| `native_pick.rs`, `wheel_pick.rs` | the system's own file dialog; a field's value turned with the wheel |
+| `roms.rs`, `native_pick.rs`, `wheel_pick.rs` | the ROM folders; the system's own file dialog; a field's value turned with the wheel |
 | `local.rs` | the early start, the file picker's folders, the clipboard, the licences, opening a web page |
 
 | Python module | Services |

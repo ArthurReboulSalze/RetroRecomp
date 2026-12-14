@@ -36,7 +36,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | LB / RB | Shift+Tab / Tab, or Ctrl+Left / Ctrl+Right | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
-| Y (when let go), Start | Space, the Menu key or Shift+F10 | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
+| Y (when let go) | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
 | X (when let go) | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
 | X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
@@ -44,6 +44,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | Back (View) | Ctrl+F or F3 | Search a title |
 | | A letter | The next game whose title starts with it |
 | | Ctrl+A | Every game of the shelf, for an action on all of them |
+| Start | Shift+F10 | Actions, as Y |
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 console. The front-end opens on your favourites the first time, then where you left it. In the window its bar keeps a small logo and the middle
@@ -51,7 +52,7 @@ buttons only, and the cross at the left of the strip closes it.
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
-covers for the front-end only (the games and their icons do not change). **Options › General** can start Retro-Recomp straight in
+covers for the front-end only (the games and their icons do not change). **Options › Common** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
 

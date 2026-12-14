@@ -48,7 +48,7 @@ python -B tools/check_doc_links.py --public
 python -B tools/qualification_gauges.py --check
 ```
 
-The first two are the public CI job. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
+The public CI job runs the first two and the fourth, on Windows and Linux. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
 (several at once): minutes instead of tens of minutes, the failed tests run once more alone at the end (wall-clock bounds a busy PC
 misses); `run_tests.py netplay` runs only the matching modules. It runs below normal priority, every process it starts is a test
 run with its own scratch data folder; it takes half the logical cores (`-j` or `RETRO_RECOMP_TEST_JOBS`), a full run
