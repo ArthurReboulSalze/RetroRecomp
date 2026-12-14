@@ -1155,6 +1155,32 @@ mod tests {
     }
 
     #[test]
+    fn the_tiles_run_the_bands_whole_height_and_share_their_slanted_lines() {
+        // Arthur, 14 Dec 2026: no gap, no top, no bottom; one line between two neighbours
+        let mut text = text();
+        for (scale, size) in [(1.0, (1920, 1080)), (1.0, (1060, 530)), (1.5, (1590, 795)), (2.0, (2120, 1060))] {
+            let mut u = signed_corner(false);
+            words(&mut u);
+            let l = layout(&u, &mut text, Scale(scale), size);
+            for (_, rect) in &l.band.tiles {
+                assert_eq!((rect.y, rect.bottom()), (l.header.y, l.header.bottom()), "down to the band's line, not over it");
+            }
+            for pair in l.band.tiles.windows(2) {
+                assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
+            }
+            let lean = l.band.slant * (l.header.bottom() - l.band.visible.y) / l.header.h;
+            let line = l.band.tiles[3].1.right() - l.band.slant + lean;
+            assert!(l.band.visible.x - line >= Scale(scale).px(8.0), "the radio leaves the last line alone");
+            // no hole between two of them, at any height
+            for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
+                let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
+                let (from, to) = (l.band.tiles[0].1.x + lean, l.band.tiles[3].1.right() - l.band.slant + lean);
+                assert!((from..to).all(|x| matches!(l.band.hit(x, y), Some(btn) if btn != Btn::Visible)), "at {y} in {size:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_narrow_band_drops_the_tiles_words_before_the_motto() {
         let mut text = text();
         let mut seen = Vec::new();
@@ -1240,9 +1266,13 @@ mod tests {
                                           (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
                 u.hover = hover.map(Target::Button);
                 u.pressed = pressed.map(Target::Button);
-                let (face, edge, ink) = crate::band::colours(&u, btn, &pal);
+                let (face, ink) = crate::band::colours(&u, btn, &pal);
+                let face = face.unwrap_or(pal.header);
                 assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                faces.push((face, edge, ink));
+                faces.push((face, ink));
+                if (hover, btn) == (None, Btn::Queue) {
+                    assert!(Palette::contrast(face, pal.header) >= 3.0, "{name}: the present page stands out: {:.1}", Palette::contrast(face, pal.header));
+                }
             }
             faces.sort();
             faces.dedup();

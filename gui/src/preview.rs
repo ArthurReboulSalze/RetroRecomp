@@ -170,6 +170,11 @@ fn preview() {
             }
             ui.log.welcome = Some(welcome);
         }
+        // RETRO_RECOMP_PREVIEW_BAND: a tile under the pointer and one with the keyboard's focus, beside the present page
+        if std::env::var("RETRO_RECOMP_PREVIEW_BAND").is_ok() {
+            ui.hover = Some(Target::Button(Btn::Library));
+            ui.band_focus = Some(Btn::FrontEnd);
+        }
         extras(&mut ui, &root, name);
         ui.mp = Default::default();
         ui.visible = matches!(name, "signed" | "signed-wide");

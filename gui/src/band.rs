@@ -1,7 +1,7 @@
 //! The middle of the header band (Arthur's mock-up of 14 December 2026): four slanted tiles, Recomp., Play, Front-end and
-//! Multi, each a drawing over its word in a thin outline, then the radio sign with its ON / OFF switch. One colour, the
-//! theme's: a tile is its outline and its drawing in the accent, the present page the same tile filled. The drawings are our
-//! own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
+//! Multi, each a drawing over its word, then the radio sign with its ON / OFF switch. One colour, the theme's. The tiles run the
+//! band's whole height, as if it had cut them: neither top nor bottom, one slanted line between two neighbours and one at each
+//! end; the present page is its tile filled from line to line (Arthur, the same day, on trying it). The drawings are our own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
 
 use crate::app::Ui;
 use crate::gfx::{Image, Rect};
@@ -20,26 +20,28 @@ pub const TILES: [(Btn, Icon, &str); 4] = [
     (Btn::Multiplayer, Icon::TileMulti, "tile_multi"),
 ];
 
-/// A tile's shape: its straight side, its height, how far its top leans to the right, the gap between two, and the share its
-/// drawing takes of its design size.
+/// The tiles' shape: how far one is from the next, how far their top leans to the right, and the share a drawing takes of its
+/// design size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shape {
-    side: f32,
-    height: f32,
+    step: f32,
     slant: f32,
-    gap: f32,
     picture: f32,
     words: bool,
 }
 
-const WORDED: Shape = Shape { side: 72.0, height: 65.0, slant: 34.0, gap: 5.0, picture: 1.0, words: true };
-/// Where the window is too narrow for the words: lower tiles, the drawings alone.
-const BARE: Shape = Shape { side: 58.0, height: 48.0, slant: 28.0, gap: 8.0, picture: 0.8, words: false };
-const RADIUS: f32 = 6.0;
-const SIGN: f32 = 28.0;
-const SWITCH: (f32, f32) = (36.0, 16.0);
-/// Between the last tile and the radio sign.
-const APART: f32 = 8.0;
+const WORDED: Shape = Shape { step: 77.0, slant: 41.0, picture: 1.0, words: true };
+/// Where the window is too narrow for the words: narrower tiles, the drawings alone.
+const BARE: Shape = Shape { step: 64.0, slant: 41.0, picture: 0.8, words: false };
+/// The slanted lines.
+const LINE: f32 = 1.25;
+/// The words' foot, above the band's line.
+const FOOT: f32 = 12.0;
+const SIGN: f32 = 23.0;
+const SWITCH: (f32, f32) = (30.0, 13.0);
+/// Between the last slanted line and the radio, where they are the nearest: at the radio's top, where the line has leant REACH.
+const APART: f32 = 10.0;
+const REACH: f32 = 31.0;
 
 #[derive(Clone, Default, Debug)]
 pub struct Band {
@@ -61,25 +63,30 @@ fn shape(words: bool) -> Shape {
 /// The width of the whole group: the tiles, the radio sign and its switch.
 pub fn width(s: Scale, words: bool) -> i32 {
     let z = shape(words);
-    4 * s.px(z.side) + 3 * s.px(z.gap) + s.px(z.slant) + s.px(APART) + s.px(SWITCH.0)
+    4 * s.px(z.step) + s.px(REACH) + s.px(APART) + s.px(SWITCH.0)
+}
+
+/// The switch over the sign instead of under it: the second proposal, drawn for Arthur's choice only.
+fn switch_first() -> bool {
+    cfg!(test) && std::env::var("RETRO_RECOMP_PREVIEW_SWITCH").is_ok_and(|place| place == "above")
 }
 
 pub fn layout(s: Scale, header: Rect, left: i32, words: bool) -> Band {
     let z = shape(words);
-    let (side, height, slant, gap) = (s.px(z.side), s.px(z.height), s.px(z.slant), s.px(z.gap));
-    let top = header.y + (header.h - height) / 2;
+    let (step, slant) = (s.px(z.step), s.px(z.slant));
     let mut band = Band { slant, words, picture: z.picture, ..Band::default() };
     let mut x = left;
     for (btn, _, _) in TILES {
-        band.tiles.push((btn, Rect::new(x, top, side + slant, height)));
-        x += side + gap;
+        band.tiles.push((btn, Rect::new(x, header.y, step + slant, header.h)));
+        x += step;
     }
     let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
-    let x = x - gap + slant + s.px(APART);
+    let x = x + s.px(REACH) + s.px(APART);
     let (sign, between) = (s.px(SIGN), s.px(4.0));
     let top = header.y + (header.h - sign - between - h) / 2;
-    band.sign = Rect::new(x + (w - sign) / 2, top, sign, sign);
-    band.switch = Rect::new(x, top + sign + between, w, h);
+    let (sign_y, switch_y) = if switch_first() { (top + h + between, top) } else { (top, top + sign + between) };
+    band.sign = Rect::new(x + (w - sign) / 2, sign_y, sign, sign);
+    band.switch = Rect::new(x, switch_y, w, h);
     band.visible = Rect::new(x, top, w, sign + between + h);
     band
 }
@@ -124,21 +131,21 @@ pub fn present(ui: &Ui, btn: Btn) -> bool {
     }
 }
 
-/// The colours of a tile: its face, its edge, its ink.
-pub fn colours(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> (Rgb, Rgb, Rgb) {
+/// The colours of a tile: its face, when it has one of its own, and its ink. Without outlines a state is a fill: the present
+/// page's full, a light one under the pointer or the keyboard (which adds a mark under the word), a little stronger when held.
+pub fn colours(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> (Option<Rgb>, Rgb) {
     let target = Some(Target::Button(btn));
     let (hover, held) = (ui.hover == target, ui.hover == target && ui.pressed == target);
     if !ui.enabled(btn) {
-        (pal.header, pal.subtle_border, pal.disabled)
+        (None, pal.disabled)
     } else if present(ui, btn) {
-        let face = if hover { pal.gold_hover } else { pal.gold };
-        (face, face, pal.gold_text)
+        (Some(if hover { pal.gold_hover } else { pal.gold }), pal.gold_text)
     } else if held {
-        (pal.selected, pal.gold, pal.gold)
-    } else if hover {
-        (pal.button, pal.gold_hover, pal.gold_hover)
+        (Some(mix(pal.header, pal.gold, 0.18)), pal.gold)
+    } else if hover || ui.band_focus == Some(btn) {
+        (Some(mix(pal.header, pal.gold, 0.11)), pal.gold)
     } else {
-        (mix(pal.header, pal.button, 0.3), pal.gold, pal.gold)
+        (None, pal.gold)
     }
 }
 
@@ -148,20 +155,31 @@ fn word_style(s: Scale) -> Style {
 
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
+    for (btn, rect) in &band.tiles {
+        if let Some(face) = colours(ui, *btn, &pal).0 {
+            p.c.image(&slanted(rect.w, rect.h, band.slant, face), rect.x, rect.y);
+        }
+    }
+    // one line between two neighbours, one at each end
+    let thick = LINE * p.s.0;
+    let room = thick.ceil() as i32 + 1;
+    if let (Some((_, first)), Some((_, last))) = (band.tiles.first(), band.tiles.last()) {
+        let line = separator(band.slant, first.h, room, thick, pal.gold);
+        for x in band.tiles.iter().map(|(_, rect)| rect.x).chain([last.right() - band.slant]) {
+            p.c.image(&line, x - room, first.y);
+        }
+    }
     for ((btn, rect), (_, icon, word)) in band.tiles.iter().zip(TILES) {
-        let (face, edge, ink) = colours(ui, *btn, &pal);
+        let (face, ink) = colours(ui, *btn, &pal);
         let focused = ui.band_focus == Some(*btn);
-        let (edge, width) = if focused { (pal.text, 2.0) } else { (edge, 1.25) };
-        let image = tile(rect.w, rect.h, band.slant, RADIUS * p.s.0, width * p.s.0, face, edge);
-        p.c.image(&image, rect.x, rect.y);
         let size = p.px(icon.design().0 as f32 * band.picture);
         let tall = p.px(icon.design().1 as f32 * band.picture);
         if band.words {
             let style = word_style(p.s);
             let line = p.text.line_height(style);
-            let y = rect.bottom() - p.px(5.0) - line;
-            let cy = rect.y + p.px(4.0) + (y - rect.y - p.px(4.0)) / 2;
-            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy.max(rect.y + p.px(3.0) + tall / 2)));
+            let y = rect.bottom() - p.px(FOOT) - line;
+            let cy = rect.y + p.px(9.0) + (y - rect.y - p.px(9.0)) / 2;
+            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy.max(rect.y + p.px(7.0) + tall / 2)));
             let cx = band.middle(*rect, y + line / 2);
             let room = rect.w - band.slant - p.px(4.0);
             p.text_centred(Rect::new(cx - room / 2, y, room, line), &ui.strings.t(word), style, ink);
@@ -169,8 +187,15 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
             let cy = rect.centre().1;
             p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy));
         }
+        if focused {
+            // the keyboard's mark: a short bar under the word
+            let (w, h) = (p.px(26.0), p.px(2.5).max(2));
+            let y = rect.bottom() - p.px(6.0) - h;
+            let colour = if present(ui, *btn) { pal.gold_text } else { pal.text };
+            p.c.fill(Rect::new(band.middle(*rect, y) - w / 2, y, w, h), colour);
+        }
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
-            count(p, (rect.right() - p.px(9.0), rect.y + p.px(9.0)), ui.nearby_count.min(99), face);
+            count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), face.unwrap_or(pal.header));
         }
     }
     // the radio sign over its switch
@@ -196,7 +221,7 @@ fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused:
     p.c.disc(cx as f32, rect.y as f32 + rect.h as f32 / 2.0, knob as f32, if on { pal.gold } else { pal.muted });
     let room = rect.w - rect.h - p.px(1.0);
     let free = Rect::new(if on { rect.x + p.px(3.0) } else { rect.right() - room - p.px(3.0) }, rect.y, room, rect.h);
-    let style = p.bold(6.5);
+    let style = p.bold(5.75);
     p.text_centred(free, word, style, if on { pal.text } else { pal.muted });
 }
 
@@ -213,16 +238,21 @@ fn count(p: &mut Paint, centre: (i32, i32), count: usize, around: Rgb) {
     p.text_centred(badge, &text, style, pal.background);
 }
 
-/// A leaning tile, its corners rounded, `slant` px of its width being its lean.
-fn tile(w: i32, h: i32, slant: i32, radius: f32, edge: f32, face: Rgb, ink: Rgb) -> Image {
-    let mut p = Pic::new(w.max(1) as usize, h.max(1) as usize, ink, 1.0);
+/// A leaning tile filled from its top to its foot, `slant` px of its width being its lean.
+fn slanted(w: i32, h: i32, slant: i32, face: Rgb) -> Image {
+    let mut p = Pic::new(w.max(1) as usize, h.max(1) as usize, face, 1.0);
     let (w, h, slant) = (w as f64, h as f64, slant as f64);
-    let points = [(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)];
-    p.polygon(&points, &[radius as f64], Fill::Colour(face));
-    if face != ink {
-        // a width never whole, so that it is not rounded to whole pixels: the leaning sides would look heavier than the flat ones
-        p.outline(&points, edge as f64 + 0.001, &[radius as f64], Fill::Ink);
-    }
+    p.polygon(&[(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)], &[], Fill::Ink);
+    p.image()
+}
+
+/// A slanted line `thick` px wide, its foot `room` px from the picture's left.
+fn separator(slant: i32, h: i32, room: i32, thick: f32, ink: Rgb) -> Image {
+    let mut p = Pic::new((slant + 2 * room).max(1) as usize, h.max(1) as usize, ink, 1.0);
+    let (h, slant, foot) = (h as f64, slant as f64, room as f64);
+    // the same width across the line at every lean; real pixels, so nothing is rounded to whole ones
+    let half = thick as f64 / 2.0 * (h * h + slant * slant).sqrt() / h;
+    p.fill(&[vec![(foot + slant - half, 0.0), (foot + slant + half, 0.0), (foot + half, h), (foot - half, h)]], &Fill::Ink);
     p.image()
 }
 
@@ -431,7 +461,7 @@ fn antenna(p: &mut Pic) {
 /// The word of a tile fits beside its leaning sides in every language (view's test asks it).
 #[cfg(test)]
 pub fn word_room(s: Scale) -> i32 {
-    s.px(WORDED.side) - s.px(10.0)        // the word leaves air on both its sides
+    s.px(WORDED.step) - s.px(16.0)        // the word leaves air on both its sides
 }
 
 #[cfg(test)]
