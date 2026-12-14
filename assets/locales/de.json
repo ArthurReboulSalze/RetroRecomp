@@ -883,6 +883,7 @@
     "delete_game_busy": "Während einer Konvertierung, eines Updates oder eines Scans kann kein Spiel gelöscht werden.",
     "delete_game_running": "Schließe das Spiel, bevor du es löschst.",
     "delete_game_refused": "Nicht gelöscht: Es ist nicht belegt, dass die Dateien dieser Spiele von Retro-Recomp stammen, oder sie liegen außerhalb der Ausgabeordner: {titles}",
+    "newer_export": "Mit einem neueren Retro-Recomp erstellt: Nichts wurde verändert. Aktualisiere zuerst Retro-Recomp.",
     "delete_game_done": "{count} Spiel(e) gelöscht.",
     "delete_game_failed": "Einige Dateien konnten nicht gelöscht werden:\n{errors}",
     "send_after_batch": "Neue Entdeckungen nach den Durchgängen senden (höchstens alle 15 Minuten)",

@@ -311,7 +311,7 @@ class GamesServices(CoverApplier):
 
     def op_delete_plan(self, keys):
         """« Delete game… »: what would go for each game (game_removal.plan), kept for `delete`; the titles refused."""
-        from .game_removal import Refused, plan, share_out
+        from .game_removal import Newer, Refused, plan, share_out
         from .ui_bridge import conversion_preferences
         games = self.chosen_games(keys)
         if self.games_running or self.line is not None:
@@ -319,13 +319,19 @@ class GamesServices(CoverApplier):
         if any(self.game_running(game) for game in games):
             raise ValueError(self.tr('delete_game_running'))
         roots = [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
-        plans, refused = [], []
+        plans, refused, newer = [], [], []
         leaving = {game.identity for game in games}
         for game in games:
             try:
                 plans.append(plan(game, roots, leaving))
+            except Newer:
+                newer.append(game.title)
             except Refused:
                 refused.append(game.title)
+        if newer:
+            # Said with its own sentence, and nothing of the selection goes: the player takes those out and asks again.
+            self.delete_plans = []
+            raise ValueError(f"{', '.join(newer)}: {self.tr('newer_export')}")
         share_out(plans)
         self.delete_plans = plans
         return {'plans': [{'title': item.game.title, 'files': [str(path) for path in item.files]} for item in plans],

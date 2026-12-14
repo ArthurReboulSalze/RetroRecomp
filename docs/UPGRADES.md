@@ -82,6 +82,18 @@ is compatible with, and its hint names both: « Converti avec 1.9.0 · compatibl
   The conversion report keeps the version the export was made with, and **the game itself still shows the version it was
   compiled with** (`RR_RECOMP_VERSION`): no file of the export is written, no stamp moves.
 
+## Exports of a later release are left as they are
+
+An export whose conversion report, or the identity record at the end of its executable, names a machine this converter
+does not know was made by a later release (`batch.newer_export`). From 1.15.0 it is never rebuilt over, replaced or
+deleted: a batch leaves it (« skipped »), the collection's « Reconvert » and « Delete game » refuse it, a cover is
+neither applied nor undone, and the scan writes no report of its own over it. Each says to update Retro-Recomp first.
+This protects a folder a later release converted (a downgrade, or an export folder shared by two PCs). A later release
+keeps the dump's first 12 hex digits in the name of its report folder; that is where this one looks. Not covered: an
+executable with neither a report nor an identity record says nothing and is treated as before; a game's custom settings
+are still edited from the list; and a replacement already waiting for a running game to close is installed without
+looking again (`publishing.py` is a stamped host file).
+
 ## What an upgrade does
 
 The console's normal conversion runs at the **quick** scan level: one pass on

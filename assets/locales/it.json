@@ -883,6 +883,7 @@
     "delete_game_busy": "Non si può eliminare un gioco durante una conversione, un aggiornamento o una scansione.",
     "delete_game_running": "Chiudi il gioco prima di eliminarlo.",
     "delete_game_refused": "Non eliminati: non risulta che i file di questi giochi siano di Retro-Recomp, oppure sono fuori dalle cartelle di uscita: {titles}",
+    "newer_export": "Fatto con un Retro-Recomp più recente: non è stato toccato nulla. Aggiorna prima Retro-Recomp.",
     "delete_game_done": "{count} gioco/i eliminato/i.",
     "delete_game_failed": "Alcuni file non sono stati eliminati:\n{errors}",
     "send_after_batch": "Invia le mie nuove scoperte dopo i lotti (al massimo ogni 15 minuti)",

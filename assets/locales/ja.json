@@ -883,6 +883,7 @@
     "delete_game_busy": "変換、更新、スキャンの実行中はゲームを削除できません。",
     "delete_game_running": "削除する前にゲームを閉じてください。",
     "delete_game_refused": "削除しませんでした：これらのゲームのファイルが Retro-Recomp のものと確認できないか、出力フォルダーの外にあります：{titles}",
+    "newer_export": "新しいバージョンの Retro-Recomp で作成されています。何も変更していません。先に Retro-Recomp を更新してください。",
     "delete_game_done": "{count} 本のゲームを削除しました。",
     "delete_game_failed": "一部のファイルを削除できませんでした：\n{errors}",
     "send_after_batch": "変換の後に新しい発見を送信（最短15分間隔）",

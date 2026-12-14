@@ -970,6 +970,7 @@ STRINGS = {
     'custom_settings_running': ('This game is running: close it first.', 'Ce jeu est en cours : ferme-le d’abord.'),
     'custom_settings_failed': ('The custom settings could not be saved.', 'Les réglages personnalisés n’ont pas pu être enregistrés.'),
     'delete_game_refused': ("Not deleted: these games' files cannot be shown to be Retro-Recomp's own, or lie outside the output folders: {titles}", 'Non supprimés : rien ne prouve que les fichiers de ces jeux viennent de Retro-Recomp, ou ils sont hors des dossiers de sortie : {titles}'),
+    'newer_export': ('Made with a newer Retro-Recomp: nothing was touched. Update Retro-Recomp first.', 'Fait avec un Retro-Recomp plus récent : rien n’a été touché. Mets d’abord Retro-Recomp à jour.'),
     'delete_game_done': ('{count} game(s) deleted.', '{count} jeu(x) supprimé(s).'),
     'delete_game_failed': ('Some files could not be deleted:\n{errors}', 'Certains fichiers n’ont pas pu être supprimés :\n{errors}'),
     'send_after_batch': ('Send my new discoveries after batches (at most every 15 minutes)', 'Envoyer mes nouvelles découvertes après les lots (au plus toutes les 15 minutes)'),
