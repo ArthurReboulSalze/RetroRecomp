@@ -2,7 +2,7 @@
  *
  * Included by native/amiga_machine/amiga_player.c, which owns the Amiga session (amiga_session.h) and defines the frontend
  * variables that rrhk_computer.inc reads. What the computers share (the guest keyboard and its Ctrl+Alt chords, the captured
- * mouse, the mouse-game profile, the function keys, the second help page, the window preferences) comes from
+ * mouse, the mouse-game profile, the function keys, the rows of the F1 page, the window preferences) comes from
  * rrhk_computer.inc, unchanged; what is the Amiga's stays here: the joystick of port 2, port 1 (the mouse, or the second player's
  * joystick: a_port1_*), the raw key codes, the picture and the sound of the session. Guest state is never filtered. */
 #include "hostkit/hostkit.h"
@@ -71,7 +71,9 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #define RRC_BIT(action) A_BIT(action)
 #define RRC_INI_SECTION L"Amiga"
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Amiga)"
-#define RRC_HELP_DISKS   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
+#define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"
+#define RRC_HELP_MOUSE 1
+#define RRC_HELP_DISKS 0   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* The Amiga raw key code of an SDL scancode (US layout positions), 0xFF: none. */
@@ -154,17 +156,10 @@ static void a_port1_notice(void) {
    if (ca.windowed) rrhk_notice(rr_tr(device ? "Mouse port: pad 2" : "Mouse port: mouse"), 3500);
 }
 
-/* The F1 help's two lines under the keys: the computers' Tab line (rrhk_computer.inc), then how two players play, in place of the
- * computers' Ctrl+Alt+K line (the panel holds two lines there: a third ran past its edge in the capture; Ctrl+Alt+K stays on the
- * second page, Tab, as "full guest keyboard"). An Amiga game chooses one or two players in its own menu, and its player 2 holds the
+/* The F1 page: the computers' rows, then how two players play. An Amiga game chooses one or two players in its own menu, and its player 2 holds the
  * joystick of port 1, where the mouse usually is: player 2's pad plays there (a_port1_*; in a session port 1 is the joystick on every
  * seat). Arthur did not find Alien Breed 2's two-player mode (19 Nov 2026): it is its title screen's "Number Of Players", 1 by default. */
-static void a_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
-   rr_menu_text_plain(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y + RR_MENU_LINE, 242 - 14,
-                      rr_tr("2 players: game menu | pad 2: mouse port"), RR_MENU_GOLD);
-}
+static void a_help_rows(RrhkHelp *help) { x_help_rows(help); rrhk_help_note(help, RRHK_HELP_GAME, "2 players: game menu | pad 2: mouse port"); }
 
 /* The row "Mouse port" at the top of player 2's gamepad page (the shell's RrhkPadRow): its value is the player's choice, kept per game; its
  * icon shows the device port 1 holds now (a mouse or a joystick plugged into the port). */
@@ -502,12 +497,12 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.audio = a_audio; machine.interpreted = a_interpreted; machine.audio_interpreted = a_zero;
       machine.native_caption = RRHK_CORE_CAPTION;
       machine.state_path = a_state_path; machine.state_ready = a_state_ready; machine.state_file = a_state_file; machine.resume = true; machine.unattended = a_unattended; machine.input_frame = a_input_frame;
-      machine.settings_loaded = x_settings_loaded; machine.help_lines = x_help_lines; machine.help_controls = a_help_controls;
+      machine.settings_loaded = x_settings_loaded; machine.help_rows = a_help_rows;
       /* The F2 row "Keyboard (Ctrl+Alt+K): game controls / computer only" of rrhk_computer.inc, kept per game in player.cfg. */
       machine.option_rows = a_option_rows; machine.key_event = a_key_event;   /* the computers' keyboard row, then the CPU's speed */
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.pad_rows = a_pad_rows; machine.pad_row_count = 1;      /* "Mouse port" on player 2's gamepad page */
       machine.snap_bound = a_snap_bound; machine.snap_save = a_snap_save; machine.snap_load = a_snap_load;
       machine.digest = a_digest; machine.side_effects = a_side_effects;

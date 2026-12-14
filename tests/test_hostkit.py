@@ -29,13 +29,13 @@ class StagingTests(unittest.TestCase):
                 staged = [*listed, *([included] if included else []), *(f'hostkit/{name}' for name in hostkit.adapter_includes(family))]
                 for name in (*staged, 'hostkit/hostkit.h', 'hostkit/hostkit_internal.h', 'hostkit/hostkit_session.h',
                              'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-                             'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc'):
+                             'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc'):
                     self.assertEqual((project / name).read_bytes(), (KIT / name.split('/', 1)[1]).read_bytes())
                 self.assertEqual(sorted(path.relative_to(project).as_posix() for path in (project / 'hostkit').rglob('*')
                                         if path.is_file()), sorted([*staged, 'hostkit/hostkit.h', 'hostkit/hostkit_internal.h',
                                                                    'hostkit/hostkit_session.h', 'hostkit/shell/rrhk_session.inc',
                                                                    'hostkit/shell/rrhk_chat.inc', 'hostkit/shell/rrhk_crt_shader.inc',
-                                                                   'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc']))
+                                                                   'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc']))
 
     def test_an_unchanged_file_keeps_its_timestamp(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -209,7 +209,7 @@ class SoundAndSpeedTests(unittest.TestCase):
         self.assertIn('rrhk.max_speed ? 500 : rrhk.fast_hold ? 250 : 100', main)
         # the pacing of a normal speed is the expression it always was
         self.assertIn('if (r->speed != 100) period = period * 100 / (Uint64)r->speed;', main)
-        self.assertIn('Tab  Fast-forward', (KIT / 'shell/rrhk_menu.c').read_text(encoding='utf-8'))
+        self.assertIn('"Fast forward");', (KIT / 'shell/rrhk_help.inc').read_text(encoding='utf-8'))       # the F1 page names them (D66)
 
     def test_the_game_boy_preferences_of_1_6_2_are_read(self):
         adapter = (KIT / 'adapters/rrhk_gb.inc').read_text(encoding='utf-8')
@@ -250,9 +250,9 @@ class SoundAndSpeedTests(unittest.TestCase):
     def test_a_chord_of_the_quit_or_restart_combination_is_not_a_sound_key(self):
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
         # the keys of Pause and Change disc, the Tab hold, and M / backquote; and the multiplayer session's refusal of the
-        # backquote and Change disc keys, which asks the same question; the Backspace hold of Rewind (D53). Their pad buttons are
+        # backquote and Change disc keys, which asks the same question; the Backspace hold of Rewind (D53); what the F1 page names (D66). Their pad buttons are
         # D44's (rrhk_pad_taken, rrhk_pad_longer)
-        self.assertEqual(events.count('rrhk_options_component('), 7)
+        self.assertEqual(events.count('rrhk_options_component('), 8)
         self.assertIn('rrhk_pad_taken(p, pad) || rrhk_pad_longer(p, pad, held, true)', events)
 
     def test_the_new_strings_are_in_every_locale(self):
@@ -260,7 +260,7 @@ class SoundAndSpeedTests(unittest.TestCase):
         for code in ('fr', 'it', 'es', 'de', 'ja', 'ru', 'zh'):
             runtime = json.loads((ROOT / f'assets/locales/{code}.json').read_text(encoding='utf-8'))['runtime']
             for key in ('Maximum speed ON', 'Maximum speed OFF', 'Sound muted', 'Sound on', 'Volume: %s', 'M Sound: %s',
-                        'Output device: %s', 'System default', '` Max speed: %s', 'Tab  Fast-forward | `  Max speed | M  Mute'):
+                        'Output device: %s', 'System default', '` Max speed: %s', 'Fast forward', 'Max speed', 'Sound'):
                 self.assertIn(key, runtime, code)
 
 

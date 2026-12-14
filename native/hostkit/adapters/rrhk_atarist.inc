@@ -3,7 +3,7 @@
  *
  * Included by native/atarist_machine/atarist_player.c, which owns the Atari ST session (atarist_session.h) and defines the frontend
  * variables that rrhk_computer.inc reads. What the computers share (the guest keyboard and its Ctrl+Alt chords, the captured
- * mouse, the mouse-game profile, the floppy keys, the function keys, the second help page, the window preferences) comes from
+ * mouse, the mouse-game profile, the floppy keys, the function keys, the rows of the F1 page, the window preferences) comes from
  * rrhk_computer.inc, unchanged; what is the ST's stays here: the joysticks of ports 1 and 0, the mouse of port 0, the keys as
  * libretro key codes (Hatari's IKBD maps them to ST scan codes), the floppy changes, the picture and the sound of the session.
  * Guest state is never filtered. */
@@ -41,7 +41,9 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_BIT(action) S_BIT(action)
 #define RRC_INI_SECTION L"AtariST"
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Atari ST)"
-#define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: disk",   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
+#define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"
+#define RRC_HELP_MOUSE 1
+#define RRC_HELP_DISKS 1   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -358,11 +360,11 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.audio = s_audio; machine.interpreted = s_interpreted; machine.audio_interpreted = s_zero;
       machine.native_caption = RRHK_CORE_CAPTION;
       machine.state_path = s_state_path; machine.state_ready = s_state_ready; machine.state_file = s_state_file; machine.resume = true; machine.unattended = s_unattended; machine.input_frame = s_input_frame;
-      machine.settings_loaded = x_settings_loaded; machine.help_lines = x_help_lines; machine.help_controls = x_help_controls;
+      machine.settings_loaded = x_settings_loaded; machine.help_rows = x_help_rows;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;
       machine.session_keys = x_session_keys;

@@ -87,22 +87,12 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
             "F11 Arcade MVS -> Console AES (restart)");
 }
 
-static void help_lines(int slot, const char **lines, int *count) {
-    if (slot == 0)
-        lines[(*count)++] = rr_ng_enhanced() ? rrhk_tr("F5 Enhanced Neo Geo: ON", "F5 Neo Geo amelioree : OUI") :
-                                               rrhk_tr("F5 Enhanced Neo Geo: OFF", "F5 Neo Geo amelioree : NON");
-    else
-        lines[(*count)++] = rr_ng_arcade_only() ? "F11 Arcade Only" : !rr_ng_aes_available() ? "F11 AES: BIOS neo-epo.bin required" :
-                            rr_ng_aes() ? "F11 Console AES -> Arcade MVS (restart)" : "F11 Arcade MVS -> Console AES (restart)";
+static void help_rows(RrhkHelp *help) {
+    rrhk_help_fkey(help, 5, 0, "Enhanced", rr_ng_enhanced() ? "ON" : "OFF");
+    if (!rr_ng_arcade_only())      /* an arcade-only cartridge: the key only says so, it is dim */
+        rrhk_help_fkey(help, 11, 0, !rr_ng_aes_available() ? "AES: no BIOS" : rr_ng_aes() ? "AES -> Arcade" : "Arcade -> AES", NULL);
 }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/F/E: A/B/C/D", "Fleches + S/D/F/E : A/B/C/D"));
-    /* In AES the Coin action drives nothing (rr_ng_host_coin_bits), so only Start is listed. */
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_ng_aes() ? rrhk_tr("Enter / pad Start: cartridge Start", "Entree / Start manette : Start jeu") :
-                                                       rrhk_tr("Enter: Start; Shift: coin; 0: Test", "Entree: Start; Maj: credit; 0: Test"));
-}
 
 static bool coin_slot(void) { return !rr_ng_aes(); }     /* the F1 page's « Coins: » line: an MVS only (G11) */
 
@@ -186,8 +176,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = rr16_input_frame,
-            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,
-            .help_controls = help_controls, .key_event = key_event, .coin_slot = coin_slot,
+            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_rows = help_rows,
+            .key_event = key_event, .coin_slot = coin_slot,
             .snap_bound = rr_ng_snap_bound, .snap_save = rr_ng_snap_save, .snap_load = rr_ng_snap_load,
             .digest = rr_ng_digest, .side_effects = rr_ng_side_effects, .session_begin = rr_ng_session_clock,
             .session_option = session_option, .session_options = session_options,

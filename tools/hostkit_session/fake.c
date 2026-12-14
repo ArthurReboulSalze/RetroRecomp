@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include "display_settings.h"
 #include "hostkit/hostkit.h"
+#include "retro_menu.h"
 #include "hostkit/hostkit_internal.h"         /* the options page, pressed as a player would (SESSION_FAKE_PRECISION_AT) */
 
 /* What a game links beside the kit and this fake does not need (as tools/hostkit_capabilities/checks.c). */
@@ -63,6 +64,8 @@ static uint16_t held1, held2;
 /* SESSION_FAKE_MENU_AT=n: the player opens Help (F1) during frame n - 1 and closes it (Esc) thirty iterations later, while
  * the session may be paused and no frame runs: the menu's pause request and its end must both reach the worker. */
 static unsigned menu_at, menu_countdown;
+static char f1_keys[400] = "-";
+static void f1_keep(void);
 /* SESSION_FAKE_RESTART_AT=n: the player presses Shift+F1 during frame n - 1 (alone: the game restarts before frame n; in a
  * session: the host's request goes to the worker, a guest is told only the host can). */
 static unsigned restart_at;
@@ -92,6 +95,7 @@ static void key_with(SDL_Scancode code, SDL_Keycode sym, Uint16 mod) {
 static void key(SDL_Scancode code, SDL_Keycode sym) { key_with(code, sym, KMOD_NONE); }
 static void frame_start(void *window, void *renderer) {
     (void)window; (void)renderer;
+    if (menu_countdown == 5) f1_keep();
     if (menu_countdown && !--menu_countdown) key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE);
     if (chat_countdown && !--chat_countdown) key(SDL_SCANCODE_RETURN, SDLK_RETURN);
     if (tile_step) {
@@ -122,7 +126,6 @@ static void reset(void) {
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static uint64_t zero(void) { return 0; }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) { (void)ui; (void)ctx; (void)y; }   /* F1 draws it */
 
 /* SESSION_FAKE_SLOW_MS=n: every frame (live or silent) costs n ms more, a stand-in for a heavy machine on a slow PC (the
  * rollback tier's safety floor). A sleep, never a busy loop. */
@@ -323,13 +326,26 @@ static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2) {
     return rest | (uint64_t)held[4] << 40 | (uint64_t)held[5] << 41 | (uint64_t)held[224] << 42;
 }
 
+/* With SESSION_FAKE_MENU_AT, a key that sets an option of the run (F5, as the Neo Geo's and the NES's): the F1 page names it for who may
+ * press it. The page's first-screen keys that have a text are in the RESULT (f1=F1,F2,...). */
+static void help_rows(RrhkHelp *help) { rrhk_help_fkey(help, 5, 0, "Enhanced", "OFF"); }
+static void run_rows(int slot, RrhkOptionRows *rows) { if (slot == 0) rrhk_option_row_run(rows, SDL_SCANCODE_F5, RR_ICON_ROW_SPRITE, "F5 Enhanced: %s", "OFF"); }
+static void f1_keep(void) {
+    char *const out = f1_keys;
+    static RrhkHelpRow rows[160];
+    const int count = rrhk_help_list(rows, 160);
+    for (int i = 0, used = 0; i < count; ++i)
+        if (rows[i].section != RRHK_HELP_GAME && rows[i].text[0] && used < (int)sizeof f1_keys)
+            used += snprintf(out + used, sizeof f1_keys - used, "%s%s", used ? "," : "", rows[i].cap);
+    for (char *c = out; *c; ++c) if (*c == ' ') *c = '_';
+}
 static RrhkMachine machine = {
     .ini_section = L"SessionFake", .console_name = "Session fake", .table_players = 4, .players = players,
     .actions = actions, .action_count = ACTIONS, .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
     .max_width = 16, .max_height = 16, .frame_seconds = 1.0 / 500.0,
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = size16, .visible_height = size16, .raster_height = size16, .display_width = size16,
-    .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
+    .audio = audio, .interpreted = zero, .audio_interpreted = zero,
     .state_path = quick_path, .state_ready = quick_ready, .state_file = quick_file,
     .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load, .digest = digest,
     .side_effects = side_effects, .session_option = session_option, .session_options = session_options, .frame_start = frame_start};
@@ -346,6 +362,7 @@ int main(int argc, char **argv) {
     SDL_SetMainReady();
     const char *menu = getenv("SESSION_FAKE_MENU_AT");
     menu_at = menu ? (unsigned)atoi(menu) : 0;
+    if (menu_at) { machine.help_rows = help_rows; machine.option_rows = run_rows; }
     const char *slow = getenv("SESSION_FAKE_SLOW_MS");
     slow_ms = slow ? (unsigned)atoi(slow) : 0;
     if (slow_ms > 40) slow_ms = 40;
@@ -444,10 +461,10 @@ int main(int argc, char **argv) {
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
     printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
-           " precision=%d saved=%d saves=%d refused=%d\n",
+           " precision=%d saved=%d saves=%d refused=%d f1=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused);
+           precision_refused, f1_keys);
     fflush(stdout);
     SDL_Quit();
     return status;

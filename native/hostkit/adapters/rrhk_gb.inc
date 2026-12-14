@@ -576,15 +576,9 @@ static void rr_gb_option_rows(int slot, RrhkOptionRows *rows) {
                              rr_tr(g_palette_idx == 1 ? "Monochrome" : "Classic green"));
 }
 
-static void rr_gb_help_lines(int slot, const char **lines, int *count) {
-    if (slot == 0) { if (!rr_gb_color_game()) lines[(*count)++] = rrhk_tr("F5  Monochrome / classic green", "F5  Monochrome / vert classique"); }   /* a Color game has no palette to choose, as the options row */
-    else lines[(*count)++] = rrhk_tr("P  Pause | Enter  Start", "P  Pause | Entree  Start");
-}
+/* a Color game has no palette to choose, as on the options page: F5 is dim there */
+static void rr_gb_help_rows(RrhkHelp *help) { if (!rr_gb_color_game()) rrhk_help_fkey(help, 5, 0, "Palette", g_palette_idx == 1 ? "Mono" : "Green"); }
 
-static void rr_gb_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Gamepad menu: Guide button", "Menu manette : bouton Guide"));
-}
 
 static void rr_gb_pause_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     (void)ui;
@@ -647,8 +641,8 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.session_save = rr_gb_session_save; rr_gb_machine.session_save_put = rr_gb_session_save_put;
         rr_gb_machine.session_save_commit = rr_gb_session_save_commit;
         rr_gb_machine.settings_loaded = rr_gb_settings_loaded;
-        rr_gb_machine.option_rows = rr_gb_option_rows; rr_gb_machine.help_lines = rr_gb_help_lines;
-        rr_gb_machine.help_controls = rr_gb_help_controls; rr_gb_machine.key_event = rr_gb_key_event;
+        rr_gb_machine.option_rows = rr_gb_option_rows; rr_gb_machine.help_rows = rr_gb_help_rows;
+        rr_gb_machine.key_event = rr_gb_key_event;
         rr_gb_machine.pause_page = rr_gb_pause_page;
         rr_gb_machine.precision = rr_gb_precision;
     }

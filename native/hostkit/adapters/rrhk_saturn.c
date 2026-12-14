@@ -7,7 +7,6 @@
 #include <wchar.h>
 
 #include "platform_io.h"
-#include "retro_menu.h"
 #include "saturn_host.h"
 #include "hostkit/hostkit.h"
 
@@ -108,13 +107,6 @@ static size_t audio(int16_t *pcm, size_t capacity) { return rr_saturn_take_audio
 static bool audio_enable(unsigned rate) { return rate == 44100; }
 static bool state_ready(void) { return true; }       /* a frame ends between two instructions of every processor */
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; S (A), D (B), F (C)", "Fleches ; S (A), D (B), F (C)"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("E (X), R (Y), T (Z); Q (L), W (R)", "E (X), R (Y), T (Z) ; Q (L), W (R)"));
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start", "Entree Start"));
-}
-
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
     if (!machine.actions) {
@@ -130,7 +122,6 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,
-            .help_controls = help_controls,
             .state_path = rr_saturn_state_path, .state_ready = state_ready, .state_file = rr_saturn_state_file,
             .native_caption = RRHK_CORE_CAPTION,
         };

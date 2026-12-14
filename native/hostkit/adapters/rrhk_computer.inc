@@ -1,23 +1,23 @@
 /* The computer's side of a host kit adapter (docs/HOST_KIT.md, section 5). Original Retro-Recomp code, MIT.
  *
  * What every computer that boots from disks and is played with a pad shares, written once: the guest keyboard and its Ctrl+Alt chords, the captured mouse
- * and the mouse-game profile, the floppy drives (swap, eject), the fast-loading key, the function keys the computer keeps, the second help page, the
+ * and the mouse-game profile, the floppy drives (swap, eject), the fast-loading key, the function keys the computer keeps, its rows of the F1 page, the
  * window preferences, the pad that stands for the mouse. The Sharp X68000 includes it from rrhk_x68k.inc; the Amiga includes it from its own adapter.
  *
  * The including adapter defines, before the #include:
  *   the actions of its pad table and their bit:      RRC_UP RRC_DOWN RRC_LEFT RRC_RIGHT RRC_BUTTON_A RRC_BUTTON_B RRC_START RRC_PAUSE   RRC_BIT(action)
  *   its section of the settings file:                RRC_INI_SECTION
  *   the notice of the full guest keyboard (a translated text, it names the machine): RRC_KEYBOARD_ON
- *   optionally RRC_HELP_FKEYS, the line of its help's second page about its function keys (a translated text)
- *   the disk keys its help page lists, each followed by a comma: RRC_HELP_DISKS (only those the computer answers)
+ *   for the F1 page: RRC_HELP_FKEYS, what its plain function keys are (English, in the catalogue); RRC_HELP_MOUSE, 1 when it has a mouse;
+ *   RRC_HELP_DISKS, the drives its disk keys answer for (0, 1, 2)
  * and its frontend (the file that includes the adapter) defines these variables, which the libretro callbacks and the kit's loop share:
  *   guest_keyboard mouse_grab mouse_game input_focus fast_forward loading_holdoff want_swap swap_drive swap_direction want_eject
  *   keys mouse_dx mouse_dy mouse_buttons width height aspect_ratio player_config
  * What the computer does not decide stays in the adapter: the actions themselves, the picture, the sound, the state, the machine table.
  * A key of the machine on a control of the pad (docs/HOST_KIT.md D48): the adapter gives its frame's words to rrc_pads, asks rrc_guest_key for each key of
  * the PC's keyboard its table knows, and wires guest_keys, key_rows (RRC_KEY1, its « Key 1 » action) and pad_keys_path.
- * The machine table wires the computer's hooks: settings_loaded, option_rows, key_event, help_lines, help_controls, frame_start,
- * finished, event, keyboard_pad, fast_forward, game_rect, help_page and action_held (the x_ functions below). */
+ * The machine table wires the computer's hooks: settings_loaded, option_rows, key_event, help_rows, frame_start,
+ * finished, event, keyboard_pad, fast_forward, game_rect and action_held (the x_ functions below). */
 
 /* The function keys F1-F10 are the computer's own (Arthur, 6 December 2026, R26 choice D), on every computer, by default (game_options.h keeps
  * a player's "fkeys_machine=0"): they reach the guest, and every Retro-Recomp shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 menu,
@@ -39,7 +39,7 @@ static struct {
    bool windowed;                 /* the kit runs the loop */
    uint16_t pad[2];               /* the kit's pad word of each player for this frame, without the controls that hold a key (D48) */
    Uint8 pad_key[SDL_NUM_SCANCODES];   /* the keys those controls hold, as host keys */
-   int help_page, escape_held;
+   int escape_held;
    bool started, relative;
    bool capture_click;            /* the click that captured the mouse is the host's: the guest's left button stays up until it is released */
 } ca;
@@ -427,7 +427,7 @@ static void x_frame_start(void *window, void *renderer) {
 }
 
 /* The computer's own events, before the kit sees them: the guest keyboard, Ctrl+Alt chords, focus, mouse capture,
- * pause (F11 or the Pause binding), the second help page. true: consumed. */
+ * pause (F11 or the Pause binding). true: consumed. */
 static bool x_event(const SDL_Event *e, bool *running) {
    RrhkUi *ui = rrhk_ui();
    int key = e->type == SDL_KEYDOWN && !e->key.repeat ? e->key.keysym.scancode : 0;
@@ -502,51 +502,43 @@ static bool x_event(const SDL_Event *e, bool *running) {
       return true;
    }
    if (key == SDL_SCANCODE_F11) { ui->paused = !ui->paused; return true; }
-   if (key == SDL_SCANCODE_TAB && ui->menu == RRHK_MENU_HELP) { ca.help_page ^= 1; return true; }
    /* The Pause binding of either player, when no menu is open and the guest does not have the keyboard. */
    if (!(rrc_session() ? session_typing : guest_keyboard) && rrhk_action_pressed(e, RRC_PAUSE)) { ui->paused = !ui->paused; return true; }
    return false;
 }
 
 /* ---- help (F1) ---- */
-static void x_help_lines(int slot, const char **lines, int *count) {
-   if (slot == 0) lines[(*count)++] = rr_tr("F5  Fast loading (hold)");      /* the help page puts Ctrl+ before it while F1-F10 are the guest's */
-   else lines[(*count)++] = rr_tr("F11 Pause");
-}
-static void x_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_fkeys_guest() ? rrhk_tr("Ctrl+Alt+K: keyboard only | F12: menu", "Ctrl+Alt+K : clavier seul | F12 : menu")
-                                                           : rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
-}
-static bool x_help_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
-   const char *const lines[] = {"Ctrl+Alt+K: full guest keyboard", rrhk_tr("Ctrl+Alt+M / middle click: mouse", "Ctrl+Alt+M / clic milieu : souris"), "Ctrl+Alt+F: rapid fire",
-      RRC_HELP_DISKS "Ctrl+Alt+H: help", "Ctrl+Alt+O: options",
-      "Ctrl+Alt+Enter: display mode", "Ctrl+Alt+Q: quit", "Ctrl+F1-F12: Retro-Recomp shortcuts"};
-   /* 1.7.6: each line has its icon; the computer's disk lines (RRC_HELP_DISKS, between the first three and the last five) the
-    * floppy */
-   static const int first_icons[3] = {RR_ICON_ROW_KEYBOARD, RR_ICON_ROW_MOUSE, RR_ICON_ROW_AUTOFIRE};
-   static const int last_icons[5] = {RR_ICON_ROW_HELP, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_DISPLAY, RR_ICON_ROW_EXIT, RR_ICON_ROW_FKEY};
-   const unsigned count = sizeof lines / sizeof lines[0];
-   unsigned n;
-   (void)ui;
-   if (!ca.help_page) return false;
-   for (n = 0; n < count; n++) {
-      const int y = RR_MENU_FIRST_LINE + (int)n * RR_MENU_LINE;
-      rrhk_menu_icon(ctx, 20, y, n < 3 ? first_icons[n] : n >= count - 5 ? last_icons[n - (count - 5)] : RR_ICON_ROW_DISK);
-      rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 32, y, rr_tr(lines[n]), RR_MENU_GOLD);
-   }
-#ifdef RRC_HELP_FKEYS      /* what the computer's function keys press, where they are not simply its own (the CPC, the MSX) */
-   if (rrhk_fkeys_guest()) {
-      const int y = RR_MENU_FIRST_LINE + (int)count * RR_MENU_LINE;
-      rrhk_menu_icon(ctx, 20, y, RR_ICON_ROW_FKEY);
-      rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 32, y, RRC_HELP_FKEYS, RR_MENU_GOLD);
+/* The computers' part of the F1 page (D66): its F5 and F11, then the chords x_event answers, each once. A chord is read by its letter,
+ * so it is named by it on every keyboard. */
+static void x_help_rows(RrhkHelp *help) {
+   const int chord = RRHK_HELP_CTRL | RRHK_HELP_ALT, letter = chord | RRHK_HELP_LETTER;
+   if (!rrc_session()) rrhk_help_fkey(help, 5, RRHK_HELP_HELD, "Fast loading", NULL);      /* it would change one seat only */
+   rrhk_help_fkey(help, 11, 0, "Pause", NULL);
+   if (!rrhk_session_guest()) rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_k, letter, "Whole keyboard to the game");
+#if RRC_HELP_MOUSE
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_m, letter, "Take or free the mouse");
+   rrhk_help_input(help, RRHK_HELP_MACHINE, "Middle click", "Free the mouse");
+#endif
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_f, letter, "Autofire");
+#if RRC_HELP_DISKS
+   if (!rrc_session()) {
+#if RRC_HELP_DISKS > 1
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEUP, chord, "Drive 0: previous disk");
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEDOWN, chord, "Drive 0: next disk");
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_BACKSPACE, chord, "Drive 0: eject");
+      rrhk_help_note(help, RRHK_HELP_MACHINE, "The same with Shift: drive 1");
+#else
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEUP, chord, "Previous disk");
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEDOWN, chord, "Next disk");
+#endif
    }
 #endif
-   rrhk_menu_line(ctx, RR_MENU_LAST_LINE, rr_tr("Tab: game / computer shortcuts"));
-   return true;
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_h, letter, "Help");
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_o, letter, "Options");
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, chord, "Display");
+   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_q, letter, "Quit at once");
+   if (rrhk_fkeys_guest()) rrhk_help_note(help, RRHK_HELP_MACHINE, RRC_HELP_FKEYS);
 }
-
 /* Preferences written when the game closes, as the former host did (the keyboard's owner is the game's own, in player.cfg). */
 static void player_store_exit(void) {
    const RrhkUi *ui = rrhk_ui();

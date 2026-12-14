@@ -326,25 +326,8 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
     if (slot == 0) rr_sprite_option_row(rows, true);
 }
 
-static void help_lines(int slot, const char **lines, int *count) {
-    if (slot == 0) lines[(*count)++] = rr_sprite_option_help();
-    else lines[(*count)++] =
-#ifdef RETRO_GAME_GEAR
-        rrhk_tr("P  Pause | Enter  Start", "P  Pause | Entree  Start");
-#else
-        rrhk_tr("Enter  Pause", "Entree  Pause");
-#endif
-}
+static void help_rows(RrhkHelp *help) { rr_sprite_option_help(help); }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    const char *line = NULL;
-    if (sms_light_phaser) line = rrhk_tr("Gun: mouse/left click", "Gun : souris/clic gauche");
-#ifdef RETRO_GAME_GEAR
-    line = rrhk_tr("Enter / pad Start: cartridge Start", "Entree / Start manette : Start jeu");
-#endif
-    if (line) rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, line, RR_MENU_ACCENT);   /* under the keys (the F1 page measures it) */
-}
 
 static void window_icon(SDL_Window *window) { smsrecomp_set_window_icon(window); }
 
@@ -528,8 +511,8 @@ const RrhkMachine *rrhk_adapter(void) {
 #endif
             .audio_reopen = host_audio_reopen, .audio_device_id = host_audio_device_id,
             .audio_ratio = host_audio_ratio,     /* 1.7.7 (HOST_KIT D30): Sync to display */
-            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,
-            .help_controls = help_controls, .key_event = key_event, .game_rect = game_rect, .pause_page = pause_page,
+            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_rows = help_rows,
+            .key_event = key_event, .game_rect = game_rect, .pause_page = pause_page,
         };
     }
     machine.resume = resume_possible();      /* D38 */

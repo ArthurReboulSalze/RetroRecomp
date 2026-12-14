@@ -76,7 +76,6 @@ static void reset(void) {}
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static uint64_t zero(void) { return 0; }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) { (void)ui; (void)ctx; (void)y; }
 static bool run_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; ++frames; return true; }
 static int width(void) { return W; }
 static int height(void) { return H; }
@@ -89,7 +88,7 @@ static RrhkMachine machine = {
     .max_width = W, .max_height = H, .frame_seconds = 1.0 / 60.0,
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
-    .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
+    .audio = audio, .interpreted = zero, .audio_interpreted = zero,
     .frame_start = frame_start, .rumble = true, .widescreen = true};
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 

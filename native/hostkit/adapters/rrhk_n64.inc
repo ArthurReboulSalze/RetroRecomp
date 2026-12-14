@@ -371,13 +371,6 @@ static bool n64_state_file(const wchar_t *path, bool load) {
     return (load ? state_load(utf8) : state_save(utf8)) == 0;
 }
 
-static void n64_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows stick; X A, C B, W Z; Q/E L/R", "Fleches stick ; X A, C B, W Z ; Q/E L/R"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("I/K/J/L C buttons; T/F/G/H d-pad", "I/K/J/L boutons C ; T/F/G/H croix"));
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start", "Entree Start"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -395,7 +388,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .visible_height = n64_visible_height, .raster_height = n64_raster_height, .display_width = n64_display_width,
             .audio = n64_audio, .interpreted = n64_interpreted, .audio_interpreted = n64_zero,
             .state_path = n64_state_path, .state_ready = n64_state_ready, .state_file = n64_state_file,
-            .input_frame = n64_input_frame, .help_controls = n64_help_controls,
+            .input_frame = n64_input_frame,
             .cost_enabled = n64_cost_enabled, .cost = n64_cost,
             .analog_sticks = 1, .wheel = RRHK_WHEEL_PLUGGED, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .widescreen = true,   /* GoldenEye 007, Perfect Dark, Banjo-Tooie... squeeze a 16:9 picture with their own option */

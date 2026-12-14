@@ -572,14 +572,6 @@ static int media_count(void) { return rr_psx_disc_count(rr_psx_host_session()); 
 static int media_current(void) { return rr_psx_disc_current(rr_psx_host_session()); }
 static bool media_select(int index) { return rr_psx_disc_select(rr_psx_host_session(), index) != 0; }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; X Cross, C Circle, W Square", "Fleches ; X Croix, C Rond, W Carre"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("A Triangle; S/D L1/R1, Q/E L2/R2", "A Triangle ; S/D L1/R1, Q/E L2/R2"));
-    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start; Shift Select; F Analog", "Entree Start ; Maj Select ; F Analog"));
-    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("N: change disc", "N : changer de disque"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
@@ -597,7 +589,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
-            .input_frame = input_frame, .help_controls = help_controls, .event = event,
+            .input_frame = input_frame, .event = event,
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
             /* Some games have their own 16:9 option and draw a squeezed (anamorphic) picture: the options page offers "Screen

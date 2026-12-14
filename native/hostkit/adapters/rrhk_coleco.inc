@@ -143,19 +143,8 @@ static bool s_event(const SDL_Event *e, bool *running) { (void)running; return r
 static bool s_action_held(int player, int action) { return rrhk_keypad_held(&s_keypad, player, action); }
 static void s_before_present(SDL_Renderer *renderer) { rrhk_keypad_draw(&s_keypad, renderer); }
 
-static void s_help_lines(int slot, const char **lines, int *count) {
-   if (slot == 0) lines[(*count)++] = rr_sprite_option_help();
-   static char pad_line[96];
-   if (slot == 1 && rrhk_keypad_help(&s_keypad, pad_line, sizeof pad_line)) lines[(*count)++] = pad_line;
-}
+static void s_help_rows(RrhkHelp *help) { rr_sprite_option_help(help); }
 
-static void s_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   (void)ui;
-   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: stick; D, S: fire 1, 2", "Fleches : manette ; D, S : feu 1, 2"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("1-9, 0: keypad; [ ]: * #", "1-9, 0 : clavier ; [ ] : * #"));
-   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr_tr("Player 2: I J K L, U O, numeric pad keys"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine adapter;
@@ -180,7 +169,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.input_frame = s_input_frame;
       /* Multiplayer (hostkit.h): an in-process snapshot for rollback and the digest (the state's body without the picture, hashed). */
       adapter.snap_bound = cv_snap_bound; adapter.snap_save = cv_snap_save; adapter.snap_load = cv_snap_load; adapter.digest = cv_snap_digest;
-      adapter.help_lines = s_help_lines; adapter.help_controls = s_help_controls;
+      adapter.help_rows = s_help_rows;
       adapter.key_event = s_key_event; adapter.settings_loaded = s_settings_loaded; adapter.option_rows = s_option_rows;
       adapter.event = s_event; adapter.action_held = s_action_held; adapter.combo_actions = 1u << C_KEYPAD; adapter.before_present = s_before_present;
    }

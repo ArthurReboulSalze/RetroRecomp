@@ -26,18 +26,6 @@ static const RrhkAction actions[ACTIONS] = {
     {"Left", L"Left", 64, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT}},
     {"Right", L"Right", 128, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT}}};
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    if (RR16_GUN) {
-        rrhk_menu_line(ctx, y, rrhk_tr("Mouse: aim | Left: fire", "Souris : viser | Gauche : tirer"));
-        rrhk_menu_line(ctx, y + RR_MENU_LINE, RR16_GUN == RR_GUN_SCOPE ? rrhk_tr("Right: cursor | Middle/Enter: gun pause", "Droit : curseur | Milieu/Entree : pause gun") :
-            rrhk_tr("Enter Start; Shift Select", "Entree Start; Maj Select"));
-    } else {
-        rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/E/R; F/T shoulders", "Fleches + S/D/E/R; F/T gachettes"));
-        rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start; Shift Select", "Entree Start; Maj Select"));
-    }
-    rrhk_help_sound_line(ctx, y + 2 * RR_MENU_LINE);
-}
 
 /* Defined by the Super Nintendo backend (snes_backend.c), declared here: the shared 16-bit header is not this machine's. */
 uint64_t rr16_compiled_unobserved(void);
@@ -46,9 +34,10 @@ unsigned rr16_save_notice(void);
 
 /* RAM code compiled at a position no scan has seen executing (either CPU): said in the help beside the interpreter-fallback
  * lines, only when there is some. The window title belongs to the shell and is not changed here. */
-static void help_lines(int slot, const char **lines, int *count) {
-    if (slot == 1 && (rr16_compiled_unobserved() || rr16_audio_compiled_unobserved()))
-        lines[(*count)++] = rrhk_tr("RAM code: compiled, not observed", "Code en RAM : compile, non observe");
+static void help_rows(RrhkHelp *help) {
+    if (RR16_GUN == RR_GUN_SCOPE) { rrhk_help_input(help, RRHK_HELP_GAME, "Right click", "Cursor"); rrhk_help_input(help, RRHK_HELP_GAME, "Middle click", "Pause of the gun"); }
+    rrhk_help_sound_note(help);
+    if (rr16_compiled_unobserved() || rr16_audio_compiled_unobserved()) rrhk_help_note(help, RRHK_HELP_GAME, "RAM code: compiled, not observed");
 }
 
 /* A save file the game could not use never stops it: it is set aside and the game starts blank; the player is told once. */
@@ -163,7 +152,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
-            .help_controls = help_controls, .help_lines = help_lines, .before_frame = before_frame,
+            .help_rows = help_rows, .before_frame = before_frame,
             .settings_loaded = settings_loaded, .precision = precision,
         };
     }

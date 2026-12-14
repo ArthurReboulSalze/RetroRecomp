@@ -1,14 +1,13 @@
-"""Every machine's own lines of the F1 page fit the panel in the five game languages (Arthur, 7 December 2026: lines ran into the
-second column). The capabilities self-test measures the kit's page as drawn on three made-up machines (rrhk_help_overflow); the
-real machines' adapters are not built there, so their own lines are measured here from their sources: each text an adapter draws
-with rrhk_menu_line (from x 14, 228 units of the menu's font) and each line of a computer's own page (from x 32, 210 units), in
-English and French for an rrhk_tr pair, in the five languages of native/runtime_catalog.inc for an rr_tr key. The menu's font is
-fixed-width, 5 units a character (retro_menu.c: GW); the catalogue's texts are ASCII."""
+"""What the F1 page says of every machine, read from the sources (docs/HOST_KIT.md, D66): the chords and the function keys a machine
+answers to are those its rows name, every word of a row is in the five game languages, and the lines the adapters still draw
+themselves fit the panel. The page itself is built and measured for every real adapter by tools/hostkit_f1_selftest.py, which needs a
+compiler. The menu's font is fixed-width, 5 units a character (retro_menu.c: GW); the catalogue's texts are ASCII."""
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+ADAPTERS, KIT = ROOT / 'native/hostkit/adapters', ROOT / 'native/hostkit/shell'
 GLYPH = 5
 STRING = r'"((?:[^"\\]|\\.)*)"'
 PAIR = re.compile(r'rrhk_tr\(\s*' + STRING + r'\s*,\s*' + STRING + r'\s*\)')
@@ -17,7 +16,8 @@ KEY = re.compile(r'rr_tr\(\s*' + STRING + r'\s*\)')
 
 def catalogue():
     rows = {}
-    text = (ROOT / 'native/runtime_catalog.inc').read_text(encoding='utf-8')
+    files = [ROOT / 'native/runtime_catalog.inc', *sorted((ROOT / 'native/hostkit/words').glob('*.inc'))]
+    text = '\n'.join(path.read_text(encoding='utf-8') for path in files)
     for row in re.findall(r'\{' + r'\s*,\s*'.join([STRING] * 5) + r'\}', text):
         rows[row[0]] = row
     return rows
@@ -60,19 +60,45 @@ class MachineHelpLines(unittest.TestCase):
         self.assertGreater(len(files), 20)
         self.assertEqual(too_wide, [])
 
-    def test_a_computer_s_own_page_fits_beside_its_icons(self):
+    def test_the_computers_list_each_chord_they_answer_and_no_other(self):
+        # the Ctrl+Alt chords of x_event against the rows of x_help_rows: both in rrhk_computer.inc, the two a player compares
+        source = (ADAPTERS / 'rrhk_computer.inc').read_text(encoding='utf-8')
+        answered = source[source.index('if (key && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) {\n      SDL_Keycode sym'):]
+        answered = set(re.findall(r'sym == SDLK_(\w+)', answered[:answered.index('return true;')]))
+        rows = source[source.index('static void x_help_rows('):]
+        listed = re.findall(r'rrhk_help_key\(help, RRHK_HELP_MACHINE, (?:SDLK|SDL_SCANCODE)_(\w+), (?:chord|letter), ', rows[:rows.index('\n}\n')])
+        self.assertEqual({key.lower() for key in listed}, {key.lower() for key in answered})
+        self.assertGreater(len(answered), 8)
+
+    def test_f5_and_f11_are_declared_by_the_adapters_that_answer_to_them(self):
+        # the kit has neither: a machine that takes one says what it does on the page, a machine that does not leaves it dim
+        taken = {}
+        for path in sorted(ADAPTERS.glob('rrhk_*')):
+            source = path.read_text(encoding='utf-8', errors='replace')
+            answers = {int(n) for n in re.findall(r'key (?:==|!=) SDL_SCANCODE_F(5|11)\b', source)}
+            declared = {int(n) for n in re.findall(r'rrhk_help_fkey\(help, (5|11),', source)}
+            declared |= {5} if 'rr_sprite_option_help(help)' in source else set()
+            answers |= {5} if 'rr_sprite_option_key(' in source and '#define RR_SPRITE_OPTION_KEY' not in source else set()     # the MSX's is a row of F2 only
+            if answers or declared:
+                taken[path.name] = (answers, declared)
+        taken.pop('rrhk_computer.inc')      # F11 pauses there; its F5 is held (x_fast_loading), both declared: the chords' test reads it
+        taken.pop('rrhk_sprite_option.inc')         # the part the Z80 machines include: its F5 is theirs
+        for name, (answers, declared) in taken.items():
+            self.assertEqual(answers, declared, name)
+        self.assertGreater(len(taken), 4)
+
+    def test_every_word_of_a_row_is_in_the_five_languages(self):
         rows = catalogue()
-        source = (ROOT / 'native/hostkit/adapters/rrhk_computer.inc').read_text(encoding='utf-8')
-        body = source[source.index('static bool x_help_page('):]
-        body = body[:body.index('\n}\n')]
-        listed = body[body.index('lines[] = {'):body.index('};')]
-        too_wide = []
-        for literal in re.findall(STRING, listed):
-            row = rows.get(literal)
-            for language, text in (zip(('en', 'fr', 'it', 'es', 'de'), row) if row else [('en', literal)]):
-                if len(text) * GLYPH > 210:
-                    too_wide.append((language, len(text) * GLYPH, text))
-        self.assertEqual(too_wide, [])
+        same = {'Menu', 'CRT', 'LCD', 'xBR', 'Scale2x', 'Chat', 'B', 'C', 'AES -> Arcade', 'Arcade -> AES', 'R3 + Select'}
+        missing, read = [], 0
+        for path in [*sorted(ADAPTERS.glob('*')), KIT / 'rrhk_help.inc', *sorted((ROOT / 'native').glob('*.h'))]:
+            for call in re.findall(r'rrhk_help_(?:fkey|key|input|note)\((?:help|h), [^;]*;|#define RRC_HELP_FKEYS .*', path.read_text(encoding='utf-8', errors='replace')):
+                for text in re.findall(STRING, call):
+                    read += 1
+                    if text not in rows and text not in same:
+                        missing.append((path.name, text))
+        self.assertGreater(read, 40)
+        self.assertEqual(missing, [])
 
     def test_the_gun_and_wheel_pages_plain_lines_fit_in_every_language(self):
         # their hint lines are plain text across the panel (228 units); a line with « | » is a row of key caps, measured as drawn

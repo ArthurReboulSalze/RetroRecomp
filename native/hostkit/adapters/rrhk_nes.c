@@ -163,18 +163,11 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
                                         rr_tr(extra_sprites ? "ON" : "OFF"));
 }
 
-static void help_lines(int slot, const char **lines, int *count) {
-    /* short, half a line like the others (Arthur, 7 December 2026); its state is on the options list */
-    if (slot == 0) lines[(*count)++] = rr_tr("F5  Flicker reduction");
+static void help_rows(RrhkHelp *help) {
+    rrhk_help_fkey(help, 5, 0, "Less flicker", extra_sprites ? "ON" : "OFF");
+    if (RR_NES_FOUR_SCORE) rrhk_help_note(help, RRHK_HELP_GAME, "Four controllers (Four Score)");
 }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("NES: arrows + S/D; Enter Start", "NES : fleches + S/D; Entree Start"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, RR_NES_ZAPPER ? rrhk_tr("Mouse: aim/fire; right: offscreen", "Souris : viser/tirer; droit : hors ecran") :
-        RR_NES_FOUR_SCORE ? rrhk_tr("Shift Select; four controllers (Four Score)", "Maj Select; quatre manettes (Four Score)") :
-            rrhk_tr("Shift Select; two controllers", "Maj Select; deux manettes"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -197,8 +190,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = state_path, .state_ready = state_ready, .state_file = rr_nes_state_file, .resume = true,
             .pointer_input = pointer_input,
             .page = RR_NES_ZAPPER ? &rrhk_pointer_page : NULL,
-            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines, .precision = precision,
-            .help_controls = help_controls, .key_event = key_event, .before_frame = before_frame,
+            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_rows = help_rows, .precision = precision,
+            .key_event = key_event, .before_frame = before_frame,
             .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_nes_snap_bound, .snap_save = rr_nes_snap_save, .snap_load = rr_nes_snap_load,
             .digest = rr_nes_digest, .session_option = session_option,

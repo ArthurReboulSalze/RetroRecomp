@@ -162,7 +162,11 @@ static void variant(int n) { (void)n; }
 static const int old_controls = S_PAUSE, up = S_UP;
 #endif
 
-int rr_feedback_toggle(void) { return 0; }
+#if defined(PADKEYS_MSX) || defined(PADKEYS_CPC) || defined(PADKEYS_ZXS)
+int rr_feedback_toggle(void) { return 0; }          /* these games never start the recorder (docs/RUNTIME_FEEDBACK.md) */
+#else
+int rr_feedback_toggle(void) { static int on; return on = !on; }
+#endif
 const char *rr_feedback_label(void) { return ""; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
@@ -451,13 +455,13 @@ static int check(Uint8 *held) {
 }
 #endif
 
-/* `shot <file>`: the second help page of the machine, drawn by the real kit on a software renderer (dummy video, nothing shown), saved as a BMP. */
+/* `shot <file>`: the F1 page of the machine, drawn by the real kit on a software renderer (dummy video, nothing shown), saved as a BMP. */
 static int shot(const char *file) {
     SDL_Window *window = SDL_CreateWindow("help", 0, 0, 768, 576, SDL_WINDOW_HIDDEN);
     SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE) : NULL;
     if (!renderer || !rr_menu_init(renderer)) return 2;
     rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
-    rrhk_ui()->menu = RRHK_MENU_HELP; ca.help_page = 1;
+    rrhk_ui()->menu = RRHK_MENU_HELP;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); SDL_RenderClear(renderer);
     rrhk_menu_draw(renderer);
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);

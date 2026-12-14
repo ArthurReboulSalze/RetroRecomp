@@ -1,5 +1,5 @@
 """Every machine's adapter gives the host kit what its shell calls without a check (14 December 2026: the Saturn's adapter had no
-`help_controls`, and F1 called address 0 in every Saturn game). The self-tests run the shell around made-up machines, which have
+`help_controls`, a hook of the former F1 page, and F1 called address 0 in every Saturn game). The self-tests run the shell around made-up machines, which have
 them all; the real adapters are compiled only by a conversion, so they are read here from their sources."""
 import re
 import unittest
@@ -78,12 +78,9 @@ class Adapters(unittest.TestCase):
         missing = {name: lost for name, text in self.machines.items() if (lost := sorted(hook for hook in REQUIRED if not sets(text, hook)))}
         self.assertEqual(missing, {})
 
-    def test_every_machine_has_its_own_lines_on_the_f1_page(self):
-        self.assertEqual([name for name, text in self.machines.items() if not sets(text, 'help_controls')], [])
-
     def test_the_check_sees_a_missing_hook(self):
-        broken = {'x.c': 'void f(void) {\n    m->help_controls(ui, c, y);\n}\n', 'y.c': 'if (m->help_controls) m->help_controls(ui, c, y);\n'}
-        self.assertEqual(called_unchecked(broken, 'help_controls'), ['x.c:2'])
+        broken = {'x.c': 'void f(void) {\n    m->help_rows(h);\n}\n', 'y.c': 'if (m->help_rows) m->help_rows(h);\n'}
+        self.assertEqual(called_unchecked(broken, 'help_rows'), ['x.c:2'])
 
 
 if __name__ == '__main__':

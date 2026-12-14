@@ -528,27 +528,33 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'pipe lost: message shown, closed by itself in {seconds:.1f} s')
 
-    # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes.
-    game = Game(executable, out, menu_at=31)
-    setup(game)
-    history = []
-    for frame in range(31):
-        live_frame(game, frame, (0, *remote(frame)), history)
-    frame, word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
-    assert (frame, word, system) == (31, 0, CONSTANTS['RRHK_SYS_PAUSE']), (frame, word, system)
-    name = b'Arthur'
-    game.send('RRHK_MSG_PAUSE', bytes([1, len(name)]) + name)
-    frame, word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
-    assert (frame, word, system) == (31, 0, 0), (frame, word, system)        # Help closed: the same frame, no pause asked
-    game.send('RRHK_MSG_PAUSE', bytes([0, 0]))
-    game.send('RRHK_MSG_RUN', run_payload(31, (0, *remote(31))))
-    assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 31
-    history.append((0, *remote(31)))
-    check_digest(game, history)
-    stop(game)
-    code, result, _text = game.finish()
-    assert code == 0 and int(result['frames']) == 32, result
-    passed.append('menu: pause asked by opening Help, resumed by closing it')
+    # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes. The menu is the
+    # F1 page (D66), drawn during the pause: it names what this player may press, the host or a guest.
+    for guest in (False, True):
+        game = Game(executable, out, menu_at=31)
+        setup(game, seat=1 if guest else 0, guest=guest)
+        history = []
+        for frame in range(31):
+            live_frame(game, frame, (0, *remote(frame)), history)
+        frame, word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
+        assert (frame, word, system) == (31, 0, CONSTANTS['RRHK_SYS_PAUSE']), (frame, word, system)
+        name = b'Arthur'
+        game.send('RRHK_MSG_PAUSE', bytes([1, len(name)]) + name)
+        frame, word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
+        assert (frame, word, system) == (31, 0, 0), (frame, word, system)        # Help closed: the same frame, no pause asked
+        game.send('RRHK_MSG_PAUSE', bytes([0, 0]))
+        game.send('RRHK_MSG_RUN', run_payload(31, (0, *remote(31))))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 31
+        history.append((0, *remote(31)))
+        check_digest(game, history)
+        stop(game)
+        code, result, _text = game.finish()
+        assert code == 0 and int(result['frames']) == 32, result
+        named = set(result['f1'].split(','))
+        assert {'F1', 'F2', 'F3', 'F4', 'F6', 'F7', 'M', 'Y', 'Escape'} <= named, named
+        assert not named & {'Tab', '`', 'R2', 'L2'}, named                       # the pace is nobody's in a match
+        assert ({'F5', 'Shift+F1', 'Select_+_Start'} <= named) if not guest else not named & {'F5', 'F8', 'F9', 'Shift+F1', 'Select_+_Start'}, named
+        passed.append(f"menu: pause asked by opening Help, resumed by closing it, its page as the {'guest' if guest else 'host'}'s")
 
     # 8. A hidden-window test run (the conversion's checks) is never a session, even with the pipes handed to it.
     game = Game(executable, out, frames=50)

@@ -98,15 +98,6 @@ static uint64_t interpreted(void) { PceCounters c; pce_machine_counters(&c); ret
 static uint64_t audio_interpreted(void) { return 0; }   /* the PSG is part of the HuC6280: there is no sound CPU */
 static uint64_t input_frame(void) { return rr_pce_frame_index(); }
 
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; D: I, S: II; Enter Run; Shift Select",
-                                   "Fleches ; D I, S II ; Entree Run ; Maj Select"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, RR_PCE_PAD_BUTTONS == 6 ? rrhk_tr("F/E/R/T: III-VI (six-button pad)",
-                                                                              "F/E/R/T : III-VI (manette six boutons)")
-                                                                   : RR_PCE_PLAYERS > 2 ? rrhk_tr("Up to four players", "Jusqu'a quatre joueurs")
-                                                                                        : rrhk_tr("Two players", "Deux joueurs"));
-}
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -124,7 +115,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
-            .input_frame = input_frame, .help_controls = help_controls,
+            .input_frame = input_frame,
             .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_pce_snap_bound, .snap_save = rr_pce_snap_save, .snap_load = rr_pce_snap_load, .digest = rr_pce_digest,
             .side_effects = rr_pce_side_effects, .session_begin = session_begin,

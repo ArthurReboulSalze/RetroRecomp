@@ -381,20 +381,27 @@ typedef struct {
     bool wheel_game, wheel_in_use, pedals_in_use;
 } RrhkSpecialNow;
 void rrhk_special_now(RrhkSpecialNow *out);
-/* G11 (rrhk_menu.c): the F1 page's « In this game » lines, from rrhk_special_now and the machine: each gun the game reads and what
- * aims it, the wheel and the pedals, where the coins go (player 1's key `cap`, `between` « or », his button `cap2`), a computer's
- * Ctrl+Alt+K. Translated; `accent`: drawn in the emphasis colour. Returns how many (at most `max`). */
-/* The longest key cap the help and the options draw, in characters (« Ctrl+Umschalt+F1 », a computer's in German, R26): every
- * buffer of a cap is RRHK_HELP_CAP_MAX + 1, and a longer key is drawn as plain text, never cut nor copied past its buffer. */
+/* The longest key cap an options row draws, in characters (« Ctrl+Umschalt+F1 », a computer's in German, R26): a longer key is drawn as
+ * plain text, never cut nor copied past its buffer. */
 #define RRHK_HELP_CAP_MAX 16
-typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];      /* R26 and G11: one limit and one buffer for every key cap, so the two cannot drift */
-typedef struct { int icon; bool accent; RrhkHelpCap cap, cap2; char text[120], between[16]; } RrhkHelpLine;
-/* The key cap a help line or an options row starts with, in `cap` (RRHK_HELP_CAP_MAX + 1 bytes; empty: none); returns its text
- * after the key. A help line's key is a function key, a key followed by two spaces or a combination with '+'; a row's, a function
- * key, M or `, after modifiers (« Ctrl+F3 »). For the self-test too. */
-const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap);
+typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];
+/* The key cap an options row starts with, in `cap` (empty: none): a function key, M or `, after modifiers (« Ctrl+F3 »); returns its
+ * text after the key. For the self-test too. */
 const char *rrhk_row_key(const char *text, RrhkHelpCap cap);
-int rrhk_help_special(RrhkHelpLine *out, int max);
+/* The F1 page (D66, rrhk_help.inc). A row: the key (`key` and `how`, RRHK_HELP_*; `action` 1 + the index of a control of `player`), its
+ * cap as drawn and its text, both in the player's language. */
+typedef struct { int section, key, how, action, player; bool accent; char cap[40], text[112]; } RrhkHelpRow;
+void rrhk_help_draw(const RrhkMenuCtx *ctx);
+void rrhk_help_top(void);                 /* the page opens at its first screen */
+void rrhk_help_screen(int way);           /* Page Up, Page Down */
+void rrhk_help_jump(int way);             /* Left, Right: the section before, after */
+int rrhk_help_section(void);              /* the section lit on the tabs: 0 the keys, then RRHK_HELP_* */
+const char *rrhk_key_label(SDL_Scancode key);               /* a key's name in the player's language; the next call overwrites it */
+int rrhk_help_list(RrhkHelpRow *out, int max);      /* every key and control the page holds now, for the self-tests */
+bool rrhk_kit_key_free(SDL_Scancode key);  /* events.c: no control and no combination has this key of the kit */
+bool rrhk_restart_offered(void);          /* menu.c: this player may restart the game now */
+bool rrhk_chat_opens(bool gamepad);       /* chat.inc: the key, or R3 + Select, opens the chat now */
+bool rrhk_speed_free(int index);          /* events.c: no control of the game uses this pace combination's triggers */
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
 extern const RrhkPage rrhk_motion_page;
@@ -468,12 +475,10 @@ void rrhk_title_marks(const RrhkMenuCtx *c);
 #define RRHK_TITLE_BODY 31
 void rrhk_menu_title(const RrhkMenuCtx *c, const char *page);
 void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated);   /* « GRAPHICS ──── », « IN THIS GAME ──── » */
-/* Review B1: the F1 page's body scrolls when it is taller than the panel: Up / Down move it a line; its height, the first unit
- * shown and the room it has (units), for the self-test. */
+/* The F1 page scrolls by whole rows; its height, the first unit shown and the room it has (units), for the self-test. */
 void rrhk_help_scroll(int lines);
 void rrhk_help_layout(int *height, int *first, int *room);
 void rrhk_toggle_settings(void);
-size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its longest key plus the terminator */
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
@@ -545,7 +550,6 @@ const char *rrhk_option_note(int row);      /* the note under a row (English), N
 /* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */
 int rrhk_help_overflow(char *first, size_t size);
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
-int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
 bool rrhk_combo_capturing_pad(void);     /* a gamepad combination waits for its buttons */
 bool rrhk_combo_capturing(int index, bool gamepad);   /* this combination waits for its keys or buttons */

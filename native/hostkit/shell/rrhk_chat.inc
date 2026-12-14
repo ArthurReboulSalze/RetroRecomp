@@ -100,6 +100,9 @@ static bool chat_r3_bound(void) {
     for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[0][a] == SDL_CONTROLLER_BUTTON_RIGHTSTICK) return true;
     return false;
 }
+bool rrhk_chat_opens(bool gamepad) {      /* Y, or R3 + Select, opens the chat here: for the F1 page (D66) */
+    return rrhk_session_on && !(gamepad ? chat_r3_bound() : !rrhk.machine->keyboard_pad && chat_key_bound(SDL_GetScancodeFromKey(SDLK_y)));
+}
 static bool chat_local_pad(SDL_JoystickID which) {
     return rrhk.pads[0] && which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk.pads[0]));
 }

@@ -227,6 +227,19 @@ typedef struct RrhkMenuCtx {
 } RrhkMenuCtx;
 typedef struct RrhkOptionRows RrhkOptionRows;
 
+/* The F1 page's rows (D66). The texts are English, looked up in the catalogue (five languages: tests/test_f1_lines.py measures
+ * them). A key is named as the player's keyboard prints it.
+ * rrhk_help_fkey: what F<number> does on this machine (text NULL: nothing, it is drawn dim), with its state if it has one.
+ * rrhk_help_key: a key or a chord of a section, `key` an SDL scancode (an SDL keycode with RRHK_HELP_LETTER) and `how` what is held.
+ * rrhk_help_input: something that is no key (the mouse's buttons). rrhk_help_note: a line of text. */
+typedef struct RrhkHelp RrhkHelp;
+enum { RRHK_HELP_MACHINE = 1, RRHK_HELP_PAD, RRHK_HELP_GAME };
+enum { RRHK_HELP_SHIFT = 1, RRHK_HELP_CTRL = 2, RRHK_HELP_ALT = 4, RRHK_HELP_HELD = 8, RRHK_HELP_LETTER = 16 };
+void rrhk_help_fkey(RrhkHelp *help, int number, int how, const char *text, const char *state);
+void rrhk_help_key(RrhkHelp *help, int section, int key, int how, const char *text);
+void rrhk_help_input(RrhkHelp *help, int section, const char *input, const char *text);
+void rrhk_help_note(RrhkHelp *help, int section, const char *text);
+
 /* A machine's own row at the top of one player's gamepad page (1.7.5: the Amiga's mouse port): a setting of that pad with a few
  * values. Enter (A) chooses the next value, - the previous one; the machine applies and keeps it in `set` (and says so with its
  * own notice if it wants one). The texts are English, looked up in the game catalogue. */
@@ -348,8 +361,9 @@ typedef struct RrhkMachine {
     int wheel;
     void (*settings_loaded)(RrhkUi *ui);    /* preferences read: machine options */
     void (*option_rows)(int slot, RrhkOptionRows *rows);   /* slot 0 after F4, 1 after F7 */
-    void (*help_lines)(int slot, const char **lines, int *count);   /* slot 0 after F4, 1 after F9 */
-    void (*help_controls)(RrhkUi *ui, const RrhkMenuCtx *ctx, int y);     /* NULL: F1 lists player 1's keys of `actions` */
+    /* The F1 page (D66): what this machine adds to it, with the rrhk_help_* functions below, gathered at each drawing: only what is
+     * true now. The kit's own keys, the bindings and the combinations are the kit's to list. NULL: the machine adds nothing. */
+    void (*help_rows)(RrhkHelp *help);
     bool (*key_event)(RrhkUi *ui, SDL_Scancode key, bool *running);  /* true: handled */
     void (*timing_report)(FILE *file, Uint64 frequency);   /* extra JSON fields */
     unsigned (*frame_limit)(void);          /* hidden-window test frame count */
@@ -365,7 +379,6 @@ typedef struct RrhkMachine {
     bool (*action_held)(int player, int action);   /* a device of the machine (a captured mouse) also holds this action */
     bool (*fast_forward)(void);             /* true: no pacing, no sound, a few pictures a second, a moving notice */
     bool (*game_rect)(int canvas_w, int canvas_h, int display_mode, SDL_Rect *rect);   /* the machine's own placement */
-    bool (*help_page)(RrhkUi *ui, const RrhkMenuCtx *ctx);   /* true: drew the whole help page */
     /* Master System, Game Gear (phase 4). */
     void (*pause_page)(RrhkUi *ui, const RrhkMenuCtx *ctx);   /* the body of the Pause menu (RRHK_MENU_PAUSE) */
     /* Sound controls (1.6.3). A machine that opens its own sound device (own_audio: Mega Drive, Master System, Game Gear)
@@ -666,7 +679,7 @@ void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with
  * no picture of its own. */
 void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon);
-void rrhk_help_sound_line(const RrhkMenuCtx *ctx, int y);
+void rrhk_help_sound_note(RrhkHelp *help);      /* the sound CPU: native code, or the interpreter fallback it ran */
 /* The key of the computers' keyboard row on the options page (rrhk_computer.inc): the kit gives it the keyboard icon. */
 #define RRHK_ROW_KEYBOARD (SDL_NUM_SCANCODES + 1)
 /* The key of the « sprite flicker reduction » row on a computer whose F5 is « fast loading » (rrhk_sprite_option.inc, the MSX family). */
