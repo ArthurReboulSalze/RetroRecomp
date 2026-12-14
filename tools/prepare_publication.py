@@ -174,7 +174,6 @@ docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_H
 docs/AGENT_TEAM.md
 tools/qualification_gauges.py tests/test_qualification_gauges.py
 tools/test_rom_results.py tests/test_test_rom_results.py
-MEDIAS/RetroRecomp_UI_1.1.5.jpg
 tests/test_compiled_games.py
 retrorecomp/credits_music.py
 tools/credits_audio/CMakeLists.txt tools/credits_audio/player.c tools/build_credits_audio.py
@@ -229,12 +228,8 @@ docs/MASTER_SYSTEM.md docs/MEGADRIVE.md docs/CPU_68000.md docs/CPU_Z80.md docs/C
 docs/NES_LOG.md docs/GAME_BOY_LOG.md docs/NEOGEO_LOG.md docs/SNES_LOG.md docs/MEGADRIVE_LOG.md docs/CPS1_LOG.md docs/SCREENSHOTS.md
 MEDIAS/RetroRecomp_logo.png MEDIAS/RetroRecomp_ban.png
 MEDIAS/RetroRecomp_logo_outlined.png MEDIAS/RetroRecomp_cartridge_rr.png MEDIAS/RetroRecomp_header_dark.png MEDIAS/RetroRecomp_header_light.png MEDIAS/RetroRecomp_consoles.png
-MEDIAS/RetroRecomp_UI_1.1.3.png
 MEDIAS/RetroRecomp_Master_System_Collection.png
-MEDIAS/RetroRecomp_Compiled_Games.png MEDIAS/RetroRecomp_Credits.png
-MEDIAS/RetroRecomp_Queue_en.png MEDIAS/RetroRecomp_Collection_fr.png MEDIAS/RetroRecomp_Options_de.png
 MEDIAS/RetroRecomp_Converter_en.png MEDIAS/RetroRecomp_Collection_en.png MEDIAS/RetroRecomp_FrontEnd_fr.jpg MEDIAS/RetroRecomp_Multiplayer_en.png MEDIAS/RetroRecomp_Multiplayer_ja.png
-MEDIAS/RetroRecomp_Credits_ja.png MEDIAS/RetroRecomp_Closing_it.gif
 MEDIAS/RetroRecomp_Help_it.png MEDIAS/RetroRecomp_Leaderboard_fr.png
 MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg MEDIAS/RetroRecomp_FrontEnd_Wheel_de.jpg MEDIAS/RetroRecomp_Options_ja.png MEDIAS/RetroRecomp_Options_ru.png MEDIAS/RetroRecomp_Credits_zh.png MEDIAS/RetroRecomp_F2_Menu_en.png MEDIAS/RetroRecomp_Looks.jpg MEDIAS/RetroRecomp_Video_Explainer.jpg MEDIAS/RetroRecomp_Video_Architecture.jpg MEDIAS/RetroRecomp_Video_Multiplayer.jpg MEDIAS/RetroRecomp_Resume_en.png MEDIAS/RetroRecomp_RomFolders_en.png
 MEDIAS/RetroRecomp_learning_cycle.png
@@ -847,6 +842,9 @@ def audit_tracked(root: Path) -> dict:
         if name not in PUBLIC_SET:
             raise ValueError(f"Not on the public allowlist: {name}")
         check_public_file(name, (root / name).read_bytes())
+    missing = sorted(PUBLIC_SET.difference(paths))
+    if missing:         # on this disk perhaps, but a clone has not got it (a new file .gitignore hides)
+        raise ValueError(f"On the public allowlist, not in git: {', '.join(missing)}")
     return {"tracked_count": len(paths), "tracked_files": paths}
 
 
