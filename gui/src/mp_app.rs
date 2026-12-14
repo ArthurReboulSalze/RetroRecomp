@@ -336,6 +336,7 @@ impl App {
         let text = if gone && code == "closed" { strings.t("mp_host_closed_room") }
                    else if gone || was_in { strings.f("mp_room_lost", &[("detail", reason.into())]) }
                    else { strings.f(if host { "mp_room_failed" } else { "mp_join_failed" }, &[("detail", reason.into())]) };
+        self.mp_said(&text);
         let mp = &mut self.ui.mp;
         mp.role = None;
         mp.room = None;
@@ -709,6 +710,7 @@ impl App {
             MPending::Host => {
                 if let Some(key) = answer.get("error").opt_str() {
                     let text = self.ui.strings.f("mp_room_failed", &[("detail", self.ui.tr(key).into())]);
+                    self.mp_said(&text);
                     let mp = &mut self.ui.mp;
                     mp.role = None;
                     mp.host_status = (text, Tone::Error);
@@ -718,6 +720,7 @@ impl App {
             MPending::Join => {
                 if let Some(key) = answer.get("error").opt_str() {
                     let text = self.ui.tr(key);
+                    self.mp_said(&text);
                     let mp = &mut self.ui.mp;
                     mp.role = None;
                     mp.join_status = (text, Tone::Error);

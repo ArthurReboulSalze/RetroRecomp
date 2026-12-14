@@ -424,7 +424,11 @@ pub struct GamesLayout {
 /// What the list keeps beside the cover, and the width the multiplayer pane is at ease in: while it is open the cover gives way.
 const LIST_LEAST: f32 = 460.0;
 const PANE_EASE: f32 = 800.0;
-const CARD_GAP: f32 = 14.0;
+/// Between the list and the cover's words: the handle stands in the first part, the rest keeps it off the words.
+const CARD_GAP: f32 = 20.0;
+const CARD_GRIP: f32 = 14.0;
+/// The closed cover's tab, at the window's edge.
+const CARD_TAB: f32 = 18.0;
 
 fn field_style(s: Scale) -> Style {
     Style::ui(s.pt(9.0))
@@ -538,7 +542,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.card_most = (area.w - gap - s.px(beside)).min(s.px(usual)).max(s.px(least));
     let wanted = if games.card_width > 0.0 { games.card_width } else { usual };
     let card_w = if games.card_closed { 0 } else { s.px(wanted).clamp(s.px(least), l.card_most) };
-    l.table = Rect::new(area.x, top, area.w - card_w - gap - if games.card_closed { s.px(4.0) } else { 0 }, height);
+    l.table = Rect::new(area.x, top, area.w - card_w - if games.card_closed { s.px(CARD_TAB) } else { gap }, height);
     l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
     l.card = Rect::new(l.card_handle.right(), top, card_w, height);
     let (list_h, handle, pane, most) = crate::mp_pane::place(ui.multi, s, l.table);
@@ -807,7 +811,8 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
 /// The cover's handle; the cover closed, a tab at the window's edge that opens it again.
 fn paint_card_handle(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     if !ui.games.card_closed {
-        return crate::grip::paint(ui, Grip::Card, l.card_handle, p);
+        let side = Rect::new(l.card_handle.x, l.card_handle.y, p.px(CARD_GRIP), l.card_handle.h);
+        return crate::grip::paint(ui, Grip::Card, side, p);
     }
     let pal = p.pal;
     let lit = ui.hover == Some(Target::Grip(Grip::Card)) || ui.gripped == Some(Grip::Card);

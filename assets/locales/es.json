@@ -1186,6 +1186,7 @@
     "mp_pane_more": "Dirección y puerto…",
     "mp_pane_launch": "Iniciar la partida",
     "mp_room_kept": "Tu sala sigue abierta. Haz clic para volver.",
+    "mp_behind": "El multijugador está abierto en la vista Jugar, detrás de esta ventana.",
     "mp_your_room": "Tu sala",
     "mp_key": "Clave de invitación",
     "mp_by_key": "Clave",

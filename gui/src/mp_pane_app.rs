@@ -2,6 +2,7 @@
 //! list's selection while no room is open; and the window's converter side (mp_app.rs) lives as long as the pane or a room needs it.
 
 use crate::app::{App, Pending};
+use crate::extras_app::Panel;
 use crate::grip::Grip;
 use crate::json::{obj, Json};
 use crate::mp::{Hit, Page};
@@ -9,6 +10,12 @@ use crate::view::Target;
 use winit::keyboard::{Key, NamedKey};
 
 impl crate::app::Ui {
+    /// A line of the window's own, in the conversion's log and under the list of games.
+    pub fn say(&mut self, text: &str) {
+        self.log.push(text);
+        self.games.log_line(text);
+    }
+
     /// The Play view is on screen: neither the queue, Options nor the front-end.
     pub fn play_shown(&self) -> bool {
         self.games.open && !self.options_open && !self.wall.open
@@ -66,6 +73,21 @@ impl App {
         self.show_games(true);
         if !std::mem::replace(&mut self.ui.multi.open, true) {
             self.grip_kept(Grip::Multi);
+        }
+        // a call was accepted under another window: one that only shows something closes, the others stay and the log says where to look
+        (self.ui.board, self.ui.memory) = (None, None);
+        while matches!(self.ui.extras.panels.last(), Some(Panel::Help(_) | Panel::Credits(_) | Panel::Notices(_))) {
+            self.close_panel();
+        }
+        if self.ui.covers.is_some() || !self.ui.extras.panels.is_empty() || self.ui.options_open {
+            self.ui.say(&self.ui.tr("mp_behind"));
+        }
+    }
+
+    /// Why a room ended, or could not open, while its page is not on screen.
+    pub(crate) fn mp_said(&mut self, text: &str) {
+        if !self.ui.mp_shown() {
+            self.ui.say(text);
         }
     }
 

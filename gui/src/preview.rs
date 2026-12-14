@@ -957,6 +957,14 @@ fn a_room_goes_on_while_the_pane_is_folded() {
 }
 
 #[test]
+fn what_is_said_while_the_pane_is_folded_goes_to_the_log() {
+    let mut ui = window_ui("fr");
+    let lines = ui.log.lines.len();
+    ui.say("L'hôte a fermé le salon.");
+    assert_eq!((ui.log.lines.len(), ui.games.log.back().map(String::as_str)), (lines + 1, Some("L'hôte a fermé le salon.")));
+}
+
+#[test]
 fn the_keys_of_the_last_click_in_the_pane_stay_there() {
     use winit::keyboard::{Key, NamedKey};
     let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();

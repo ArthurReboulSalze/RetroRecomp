@@ -259,6 +259,7 @@ STRINGS = {
     'mp_pane_more': ('Address and port…', 'Adresse et port…'),
     'mp_pane_launch': ('Launch the game', 'Lancer la partie'),
     'mp_room_kept': ('Your room is still open. Click to come back to it.', 'Ton salon est toujours ouvert. Clique pour y revenir.'),
+    'mp_behind': ('Multiplayer is open in the Play view, behind this window.', 'Le multijoueur est ouvert dans la vue Jouer, derrière cette fenêtre.'),
     'mp_your_room': ('Your room', 'Ton salon'),
     'mp_key': ('Invitation key', "Clé d'invitation"),
     'mp_by_key': ('Key', 'Clé'),

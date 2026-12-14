@@ -344,7 +344,7 @@ impl App {
         }
     }
 
-    fn close_panel(&mut self) {
+    pub(crate) fn close_panel(&mut self) {
         if let Some(Panel::Credits(_)) = self.ui.extras.panels.pop() {
             self.request("music_close", Json::Obj(Vec::new()), Pending::Ignore);
         }
