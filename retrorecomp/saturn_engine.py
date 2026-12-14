@@ -7,7 +7,8 @@ this repository. A conversion uses a staged copy:
   reach a game;
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
   requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally,
-  11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads);
+  11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads,
+  13 gives a run that plays the room to record all its calls);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -37,7 +38,7 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
           ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
           ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''),
-          ('12-picture-bands.patch', ''))
+          ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''))
 # The patches that change only how a finished picture is made or shown: what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch',)
 MARKER = '.retrorecomp-staged'

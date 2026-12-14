@@ -65,3 +65,4 @@ native/saturn_machine/patches/09-vdp1-late-change.patch -text
 native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch -text
 native/saturn_machine/patches/11-learn-programs.patch -text
 native/saturn_machine/patches/12-picture-bands.patch -text
+native/saturn_machine/patches/13-longer-evidence.patch -text
