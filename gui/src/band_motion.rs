@@ -14,8 +14,8 @@ pub const PARTS: usize = 5;
 pub const RADIO: usize = 4;
 /// One play, the same for all.
 pub const PLAY: Duration = Duration::from_millis(440);
-/// The passage to the lighter tint, and back.
-const TINT: Duration = Duration::from_millis(160);
+/// A lit tile's gold opens from the middle of the band to its top and its foot, and closes again.
+const TINT: Duration = Duration::from_millis(200);
 /// The marks at the tiles' foot, which are drawn again as one part: the present page's bar and the pane's three strokes.
 pub const MARKS: usize = PARTS;
 /// A mark's way from a place to the next, and how long after a stroke the next one leaves.
@@ -41,6 +41,8 @@ struct Marks {
     slid: Option<Instant>,
     strokes: bool,
     turned: Option<Instant>,
+    /// A tile the bar is led to before its page opens, and when it is there.
+    led: Option<(usize, Instant)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -116,10 +118,24 @@ impl Motion {
         (self.marks.bar, self.marks.strokes, self.marks.aimed) = (bar, strokes, true);
     }
 
-    /// The bar of the page under tile `present`: where it is, in tiles from the first, and its length beside the one it has at
-    /// rest (it stretches a little on its way).
+    /// The bar goes to `tile` before the page of that tile opens: the front-end takes the whole window, so its bar would
+    /// never be seen to go there (Arthur, 14 December 2026). None: nothing is led any more.
+    pub fn lead(&mut self, tile: Option<usize>, now: Instant) {
+        self.marks.led = tile.map(|tile| (tile, now + SLIDE));
+        if tile.is_some() {
+            self.aim(tile, self.marks.strokes, now);
+        }
+    }
+
+    /// The tile the bar is led to, and when it is there.
+    pub fn led(&self) -> Option<(usize, Instant)> {
+        self.marks.led
+    }
+
+    /// The bar of the page under tile `present`, or of the tile it is led to: where it is, in tiles from the first, and its
+    /// length beside the one it has at rest (it stretches a little on its way).
     pub fn bar(&self, present: Option<usize>) -> Option<(f32, f32)> {
-        self.bar_at(present, self.now())
+        self.bar_at(self.marks.led.map(|(tile, _)| tile).or(present), self.now())
     }
 
     fn bar_at(&self, present: Option<usize>, now: Instant) -> Option<(f32, f32)> {
@@ -320,6 +336,28 @@ mod tests {
         let (middle, _) = motion.bar(Some(3)).unwrap();
         motion.aim(Some(0), false, at);
         assert!((1.5..2.5).contains(&middle) && (motion.bar(Some(0)).unwrap().0 - middle).abs() < 1e-3, "no jump: {middle}");
+    }
+
+    #[test]
+    fn the_bar_is_led_to_a_tile_before_its_page_opens() {
+        let (start, mut motion) = (Instant::now(), Motion::default());
+        motion.aim(Some(1), false, start);
+        motion.lead(Some(2), start);
+        assert_eq!(motion.led(), Some((2, start + SLIDE)));
+        after(&mut motion, start, SLIDE.as_millis() as u64 / 2);
+        let (at, _) = motion.bar(Some(1)).unwrap();
+        assert!((1.2..1.8).contains(&at) && motion.moving().eq([MARKS]), "on its way while the page is still the old one: {at}");
+        // there: the page opens, and the bar does not move again
+        let at = after(&mut motion, start, SLIDE.as_millis() as u64);
+        motion.lead(None, at);
+        motion.aim(Some(2), false, at);
+        assert!(motion.bar(Some(2)) == Some((2.0, 1.0)) && motion.moving().count() == 0);
+        // given up on the way: it goes back
+        motion.lead(Some(0), at);
+        let at = after(&mut motion, start, SLIDE.as_millis() as u64 + 200);
+        motion.lead(None, at);
+        motion.aim(Some(2), false, at);
+        assert!(motion.moving().eq([MARKS]) && motion.bar(Some(2)).unwrap().0 < 1.5);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 
 pub const EDGE: f32 = 12.0;
-const HEADER: f32 = 79.0;              // round(132 * 0.6), gui_drawing.HEADER_HEIGHT
+pub const HEADER: f32 = 79.0;              // round(132 * 0.6), gui_drawing.HEADER_HEIGHT
 const WORDMARK_CELL: f32 = 3.0;        // round(5 * 0.6)
 const STRIPE: f32 = 2.0;
 const BUTTON: f32 = 34.0;
@@ -1183,9 +1183,13 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            let lean = l.band.slant * (l.header.bottom() - l.band.visible.y) / l.header.h;
-            let line = l.band.tiles[3].1.right() - l.band.slant + lean;
-            assert!(l.band.visible.x - line >= Scale(scale).px(8.0), "the radio leaves the last line alone");
+            // the radio sign and its switch lean with the last line: as far from it at the sign's foot as at the switch's
+            let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
+            let (sign, switch) = (l.band.sign, l.band.switch);
+            let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
+            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(2.0),
+                    "the radio leaves the last line alone: {apart:?}");
+            assert!(l.band.visible.right() <= l.band.tiles[0].1.x + crate::band::width(Scale(scale)), "and stays in the group's width");
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;

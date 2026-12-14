@@ -1060,6 +1060,10 @@ impl App {
                 if !self.ui.enabled(btn) {
                     return;
                 }
+                // another button pressed while the bar is on its way to the front-end's tile: the front-end is given up
+                if btn != Btn::FrontEnd {
+                    self.ui.band_motion.lead(None, Instant::now());
+                }
                 match btn {
                     Btn::AddRoms => self.open_picker(false),
                     Btn::AddFolder => self.open_picker(true),
@@ -2173,8 +2177,18 @@ impl App {
         let now = Instant::now();
         let lit = crate::band::lit(&self.ui);
         self.ui.band_motion.follow(lit, now);
+        // the bar was led to the front-end's tile: there, the front-end opens
+        if self.ui.band_motion.led().is_some_and(|(_, due)| now >= due) {
+            self.ui.band_motion.lead(None, now);
+            self.enter_front_end(false);
+        }
+        let led = self.ui.band_motion.led();
         let strokes = crate::band::mark(&self.ui, crate::view::Btn::Multiplayer) == crate::band::Mark::Strokes;
-        self.ui.band_motion.aim(crate::band::shown(&self.ui), strokes, now);
+        self.ui.band_motion.aim(led.map(|(tile, _)| tile).or(crate::band::shown(&self.ui)), strokes, now);
+        let sooner = |at: Option<Instant>| match (at, led) {
+            (Some(at), Some((_, due))) => Some(at.min(due)),
+            (at, led) => at.or(led.map(|(_, due)| due)),
+        };
         // the portrait's animation is a part of the band like a tile's play; between two of its plays the window sleeps
         let seen = self.ui.wall.focused_window && !self.ui.wall.open;
         let portrait = self.ui.portrait_effect().filter(|_| seen);
@@ -2182,15 +2196,15 @@ impl App {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
-            return match portrait {
+            return sooner(match portrait {
                 Some((_, Err(wait))) => Some(now + Duration::from_secs_f32(wait.max(0.001))),
                 _ => None,
-            };
+            });
         }
         let window = self.window.as_ref()?;
         let due = self.band_next.unwrap_or(now);
         if due > now {
-            return Some(due);
+            return sooner(Some(due));
         }
         let rate = window.current_monitor().and_then(|monitor| monitor.refresh_rate_millihertz()).unwrap_or(60_000).clamp(30_000, 240_000);
         let step = Duration::from_nanos(1_000_000_000_000 / rate as u64);
@@ -2199,7 +2213,7 @@ impl App {
         // on the beat of the last frame, unless it is long gone
         let next = if now - due < step { due + step } else { now + step };
         self.band_next = Some(next);
-        Some(next)
+        sooner(Some(next))
     }
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.

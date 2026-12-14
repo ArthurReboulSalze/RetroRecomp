@@ -113,8 +113,12 @@ impl App {
             // Options are saved and closed first, then the front-end opens in their place (options_answer)
             self.ui.then_front_end = true;
             self.toggle_options();
-        } else {
+        } else if self.layout.band.tiles.is_empty() {
             self.enter_front_end(false);
+        } else {
+            // the bar goes to the front-end's tile first; the front-end opens when it is there (App::band_tick)
+            let tile = crate::band::TILES.iter().position(|(btn, _)| *btn == crate::view::Btn::FrontEnd);
+            self.ui.band_motion.lead(tile, Instant::now());
         }
     }
 

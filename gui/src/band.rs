@@ -2,7 +2,8 @@
 //! Multi, each a drawing (its name is in its hint), then the radio sign with its ON / OFF switch. The tiles run the band's whole
 //! height, as if it had cut them: neither top nor bottom, one slanted line between two neighbours and one at each end, fading
 //! toward its top and its foot. At rest every tile is the band itself under a gold drawing with a touch of the text's colour.
-//! Under the pointer the drawing plays, the tile takes its gold in slats and the drawing goes negative. The present page has a
+//! Under the pointer the drawing plays, the tile's gold opens in slats from the middle of the band and the drawing goes negative
+//! where the gold is. The present page has a
 //! gold bar under its tile, which slides to the next page; the open multiplayer pane has three strokes, which come out of that
 //! bar. The drawings are our own, in sharp cells of one design pixel, drawn at the size they are shown (raster.rs).
 
@@ -29,12 +30,14 @@ const SLANT: f32 = 41.0;
 /// The slanted lines, and the share of their height they take to fade in from each end.
 const LINE: f32 = 1.25;
 const FADE: f32 = 0.38;
-/// The radio sign (its drawing's own size) and its switch.
-const SIGN: (f32, f32) = (28.0, 25.0);
+/// The radio sign (its drawing's own size) and its switch. Both lean as the tiles do, the sign's mast on the leaning line
+/// through the middle of the switch: MAST is where the mast's foot is in the drawing.
+const SIGN: (f32, f32) = (40.0, 25.0);
+const MAST: f32 = 14.0;
 const SWITCH: (f32, f32) = (34.0, 13.0);
-/// Between the last slanted line and the radio, where they are the nearest: at the radio's top, where the line has leant REACH.
-const APART: f32 = 10.0;
-const REACH: f32 = 31.0;
+/// Between the last slanted line and the switch, along the band; and what the two take after that line's foot.
+const APART: f32 = 12.0;
+const GROUP: f32 = 72.0;
 /// A lit tile's gold: whole in the middle, then these steps down to nothing toward the top and the foot, as a console draws a
 /// gradient. Each slat's height, and what stays bare at each end.
 const SLATS: [f32; 4] = [0.20, 0.42, 0.64, 0.84];
@@ -59,7 +62,7 @@ pub struct Band {
 
 /// The width of the whole group: the tiles, the radio sign and its switch.
 pub fn width(s: Scale) -> i32 {
-    4 * s.px(STEP) + s.px(REACH) + s.px(APART) + s.px(SWITCH.0)
+    4 * s.px(STEP) + s.px(GROUP)
 }
 
 pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
@@ -71,12 +74,15 @@ pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
         x += step;
     }
     let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
-    let x = x + s.px(REACH) + s.px(APART);
     let (sign, between) = ((s.px(SIGN.0), s.px(SIGN.1)), s.px(4.0));
     let top = header.y + (header.h - sign.1 - between - h) / 2;
-    band.sign = Rect::new(x + (w - sign.0) / 2, top, sign.0, sign.1);
-    band.switch = Rect::new(x, top + sign.1 + between, w, h);
-    band.visible = Rect::new(x, top, w, sign.1 + between + h);
+    let below = top + sign.1 + between;
+    let lean = |y: i32| slant * (header.bottom() - y) / header.h.max(1);
+    let x = x + lean(below + h) + s.px(APART);
+    band.switch = Rect::new(x, below, w, h);
+    let foot = x + w / 2 + lean(top + sign.1) - lean(below + h / 2);
+    band.sign = Rect::new(foot - s.px(MAST), top, sign.0, sign.1);
+    band.visible = Rect::new(x, top, band.sign.right() - x, sign.1 + between + h);
     band
 }
 
@@ -155,13 +161,14 @@ fn gilt(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> Rgb {
     if ui.hover == target && ui.pressed == target { pal.gold_hover } else { pal.gold }
 }
 
-/// The colours of a tile, `tint` (0 to 1) on its way to lit: the gold in the middle of its slats (none at rest: the tile is
-/// the band, present page or not) and its ink, gold at rest and the negative on the gold (Arthur, 14 Dec 2026).
+/// The colours of a tile at rest (`tint` 0) and where its gold has opened: the gold in the middle of its slats (none at rest:
+/// the tile is the band, present page or not) and its ink, gold on the band and the negative on the gold (Arthur, 14 Dec 2026).
 pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Option<Rgb>, Rgb) {
-    if !ui.enabled(btn) {
-        return (None, pal.disabled);
+    match (ui.enabled(btn), tint > 0.0) {
+        (false, _) => (None, pal.disabled),
+        (true, false) => (None, pal.gold),
+        (true, true) => (Some(gilt(ui, btn, pal)), pal.gold_text),
     }
-    ((tint > 0.0).then(|| mix(pal.header, gilt(ui, btn, pal), tint)), mix(pal.gold, pal.gold_text, tint))
 }
 
 /// The touch of another colour in each drawing: the text's, white on a dark theme and dark on a light one; it stays what it is
@@ -192,10 +199,18 @@ fn picture(ui: &Ui, part: usize, icon: Icon, mut pose: Pose, size: i32, centre: 
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
     let (Some((_, first)), Some((_, last))) = (band.tiles.first().copied(), band.tiles.last().copied()) else { return };
+    // a lit tile's gold opens from the middle of the band toward its top and its foot, and closes the same way: its rows
+    let opened = |part: usize, btn: Btn, rect: Rect| {
+        let half = if ui.enabled(btn) { (rect.h as f32 * ui.band_motion.tint(part) / 2.0).ceil() as i32 } else { 0 };
+        Rect::new(rect.x, rect.y + rect.h / 2 - half, rect.w, 2 * half)
+    };
+    let whole = p.c.clip;
     for (part, (btn, rect)) in band.tiles.iter().enumerate() {
-        let tint = ui.band_motion.tint(part);
-        if tint > 0.0 && ui.enabled(*btn) {
-            p.c.image(&slats(*rect, band.slant, p.s, pal.header, gilt(ui, *btn, &pal), tint), rect.x, rect.y);
+        let rows = opened(part, *btn, *rect);
+        if !rows.is_empty() {
+            p.c.clip = whole.intersect(rows);
+            p.c.image(&slats(*rect, band.slant, p.s, pal.header, gilt(ui, *btn, &pal)), rect.x, rect.y);
+            p.c.clip = whole;
         }
     }
     // one line between two neighbours, one at each end
@@ -215,16 +230,21 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let step = band.tiles.get(1).map_or(0, |(_, rect)| rect.x - first.x) as f32;
     let rest = |at: f32| band.middle(first, foot) as f32 + at * step;
     for (part, ((btn, rect), (_, icon))) in band.tiles.iter().zip(TILES).enumerate() {
-        let tint = ui.band_motion.tint(part);
-        let (face, ink) = colours(ui, *btn, tint, &pal);
-        let behind = face.unwrap_or(pal.header);
-        let before = colours(ui, *btn, 0.0, &pal).1;
-        // the light that passes: toward the text on the band, toward the gold on the lit tile
-        let light = mix(pal.text, mix(ink, behind, 0.45), tint);
+        let rows = opened(part, *btn, *rect);
         let size = p.px(icon.design().0 as f32);
         let cy = rect.centre().1;
-        let pose = Pose { time: 1.0, before, after: ink, light, behind, touch: touch(ui, *btn, &pal) };
+        let mut behind = pal.header;
+        // the gold drawing on the band, the light that passes toward the text; then its negative over the rows of gold, the
+        // light toward the gold
+        let ink = colours(ui, *btn, 0.0, &pal).1;
+        let pose = Pose { time: 1.0, before: ink, after: ink, light: pal.text, behind, touch: touch(ui, *btn, &pal) };
         picture(ui, part, icon, pose, size, (band.middle(*rect, cy), cy), p);
+        if let (Some(face), ink) = colours(ui, *btn, if rows.is_empty() { 0.0 } else { 1.0 }, &pal) {
+            behind = face;
+            p.c.clip = whole.intersect(rows);
+            picture(ui, part, icon, Pose { before: ink, after: ink, light: mix(ink, face, 0.45), behind, ..pose }, size, (band.middle(*rect, cy), cy), p);
+            p.c.clip = whole;
+        }
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
             count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
         }
@@ -322,8 +342,8 @@ fn count(p: &mut Paint, centre: (i32, i32), count: usize, around: Rgb) {
     p.text_centred(badge, &text, style, pal.background);
 }
 
-/// A lit tile: slats of its gold from its top to its foot, `strength` of the way from the band to the gold.
-fn slats(rect: Rect, slant: i32, s: Scale, under: Rgb, gold: Rgb, strength: f32) -> Image {
+/// A lit tile: slats of its gold from its top to its foot, over the band's own colour.
+fn slats(rect: Rect, slant: i32, s: Scale, under: Rgb, gold: Rgb) -> Image {
     let (w, h) = (rect.w.max(1), rect.h.max(1));
     let mut p = Pic::new(w as usize, h as usize, gold, 1.0);
     let mut slat = |top: i32, bottom: i32, part: f32| {
@@ -331,7 +351,7 @@ fn slats(rect: Rect, slant: i32, s: Scale, under: Rgb, gold: Rgb, strength: f32)
             let lean = |y: i32| slant as f64 * (h - y) as f64 / h as f64;
             let (wide, top_y, bottom_y) = ((w - slant) as f64, top as f64, bottom as f64);
             p.polygon(&[(lean(top), top_y), (lean(top) + wide, top_y), (lean(bottom) + wide, bottom_y), (lean(bottom), bottom_y)], &[],
-                      Fill::Colour(mix(under, gold, part * strength)));
+                      Fill::Colour(mix(under, gold, part)));
         }
     };
     let (edge, tall) = (s.px(EDGE), s.px(SLAT).max(1));
@@ -756,15 +776,27 @@ fn front_end(p: &mut Pic, pose: Option<&Pose>) {
     }
 }
 
-/// A mast and its waves on both sides. Turned on, they go out one after the other.
+/// A mast and its waves on both sides, leaning as the tiles do (Arthur, 14 December 2026: the sign and its switch on one
+/// leaning line): each cell is asked where it would be in the upright sign, so the waves stay whole. Turned on, they go out
+/// one after the other.
 fn antenna(p: &mut Pic, pose: Option<&Pose>) {
     let wave = |index: usize| pose.map_or(Tone::Ink, |pose| Tone::Colour(pose.wave(0.1 + 0.3 * index as f64)));
-    let mut all = Cells::new(28, 25);
-    all.rows(11, 8, &["..##..", ".####.", "######", "######", ".####.", "..##.."], Tone::Ink);
-    all.rect(13, 12, 15, 25, Some(Tone::Ink));
-    for (index, radius) in [7.0, 11.0].into_iter().enumerate() {
-        all.ring((14.0, 11.0), (radius - 1.0, radius + 1.0), (-48.0, 48.0), wave(index));
-        all.ring((14.0, 11.0), (radius - 1.0, radius + 1.0), (132.0, 228.0), wave(index));
+    let mut all = Cells::new(SIGN.0 as i32, SIGN.1 as i32);
+    let (lean, centre) = ((SLANT / crate::view::HEADER) as f64, (MAST as f64, 11.0));
+    for y in 0..all.h {
+        for x in 0..all.w {
+            let upright = (x as f64 + 0.5 - lean * (all.h as f64 - 1.0 - y as f64), y as f64 + 0.5);
+            let (dx, dy) = (upright.0 - centre.0, upright.1 - centre.1);
+            let (reach, angle) = (dx.hypot(dy), dy.atan2(dx).to_degrees().abs());
+            if reach < 2.8 || dx.abs() < 1.0 && dy >= 0.0 {
+                all.set(x, y, Some(Tone::Ink));
+            }
+            for (index, radius) in [6.5, 10.5].into_iter().enumerate() {
+                if (reach - radius).abs() < 1.0 && !(42.0..=138.0).contains(&angle) {
+                    all.set(x, y, Some(wave(index)));
+                }
+            }
+        }
     }
     all.emit(p);
 }
