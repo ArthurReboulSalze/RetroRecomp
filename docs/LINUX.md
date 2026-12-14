@@ -34,7 +34,7 @@ environment is needed to open the converter. The file is the window with the
 converter appended: the first start of a version unpacks the converter once (about
 80 MB) into `~/.cache/Retro-Recomp/runtime` (`$XDG_CACHE_HOME` when set), and every
 later start runs it from there. A version no start has used for a week is removed
-there once another is unpacked; deleting that folder is safe. To create or refresh a local
+there once another is unpacked; a file gone from it is put back at the next start, and deleting the folder is safe. To create or refresh a local
 launcher with its icon after moving the folder, run
 `./Retro-Recomp _install-launcher`. Dolphin may ask you to trust that launcher.
 Generated games have their own cover launchers beside their native executables.
