@@ -133,7 +133,8 @@ def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = W
             'measured_fps': host.get('measured_fps'), 'target_fps': host.get('target_fps')}
 
 
-def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES, saturn_bios=None, work=None, emit=print, **unused) -> Path:
+def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=PASSES, frames=CHECK_FRAMES,
+            saturn_bios=None, work=None, emit=print, **unused) -> Path:
     """Convert one disc; `work` is the build project's folder (default `.build/saturn/<disc>`, a developer check may give another)."""
     from .paths import ROOT, games_directory
     from .systems.sega_saturn import SEGA_SATURN
@@ -156,6 +157,8 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     project = Path(work) if work else ROOT / '.build' / 'saturn' / item.sha256[:12]
     project.mkdir(parents=True, exist_ok=True)
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
+    presentation = {'title': title, 'path': item.path, 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
+                    'boxart_dir': boxart_dir, 'emit': emit}
     roots: list[int] = []
     overlays: list[dict] = []
     held: dict = {}
@@ -170,7 +173,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, replaced=replaced, name=name, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -241,6 +244,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact build of this game (engine, title, disc)',
                         'validation': {'round_trip_same_picture': window['state_round_trip']}},
         'battery_memory': {'supported': True, 'file': 'datas/saves/<game>-<disc>.sav', 'validation': None},
+        **json.loads((project / 'host' / saturn_build.PRESENTED).read_text(encoding='utf-8')),
         'executable': executable_name(title), 'build_executable': str(exe), 'toolchain': toolchain_description(),
         'build_directory': str(project), 'conversion_phases_seconds': timings,
         'conversion_wall_seconds': round(time.perf_counter() - started, 3),

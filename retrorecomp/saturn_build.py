@@ -26,6 +26,7 @@ from .paths import ASSETS, data_directory
 SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
+PRESENTED = 'presented.json'         # what stage_host put in the game of its cover and its properties, for the report
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
 HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'retro_menu.c', 'runtime_feedback.c')
 HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c',
@@ -45,10 +46,10 @@ def _png_1x1() -> bytes:
             chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00')) + chunk(b'IEND', b''))
 
 
-def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -> Path:
+def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', presentation: dict | None = None) -> Path:
     """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
-    adapter, the shared menu and the exit-only recorder, the notices and the export marker as resources. Unchanged files keep
-    their timestamps."""
+    adapter, the shared menu and the exit-only recorder, the notices, the export marker, the icon and the game's properties as resources.
+    `presentation`: the title and what the player chose for the cover (None: no cover looked for). Unchanged files keep their timestamps."""
     from . import feedback, hostkit
     from .conversion_common import export_identity_marker
     from .notices import notice_text
@@ -63,7 +64,20 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -
     # The game's name and disc (its data folder, its saves and states: native/saturn_machine/saturn_game.c).
     write_if_changed(host / 'saturn_game_config.h', (f'#pragma once\n#define RR_SATURN_GAME_NAME {json.dumps(name)}\n'
                                                      f'#define RR_SATURN_DISC_SHA {json.dumps(digest)}\n').encode('utf-8'))
-    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n')
+    from .metadata import write_game_metadata
+    from .core import executable_name
+    title = (presentation or {}).get('title') or name
+    artwork = {'embedded': False, 'source': 'disabled'}
+    if presentation:
+        from .artwork import prepare_icon
+        from .paths import ROOT, boxart_cache_directory
+        artwork = prepare_icon(host, Path(presentation['path']), title, presentation.get('boxart_dir') or ROOT / 'BoxArt', explicit=presentation.get('cover'),
+                               online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True),
+                               cache_directory=boxart_cache_directory('saturn'), system_id='saturn', emit=presentation.get('emit', print))
+    metadata = write_game_metadata(host, title, executable_name(title), light_phaser=False, icon=artwork['embedded'], standard='ntsc', system_id='saturn')
+    write_if_changed(host / PRESENTED, json.dumps({'artwork': artwork, 'windows_metadata': metadata}, indent=2).encode('utf-8'))
+    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
+                                          b'#include "game_resources.rc"\n')
     return host
 
 
@@ -158,7 +172,7 @@ def _configure_values() -> list[str]:
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
           profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
-          emit: Callable[[str], None] = print) -> Path:
+          presentation: dict | None = None, emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     from . import core
     from .platforms import build_jobs
@@ -167,7 +181,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    host = stage_host(project, digest, engine, name)
+    host = stage_host(project, digest, engine, name, presentation)
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
                         replaced=replaced, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
