@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="MEDIAS/RetroRecomp_header_dark.png?v=9059243ecf82">
-    <img src="MEDIAS/RetroRecomp_header_light.png?v=71e9a8994923" alt="RetroRecomp: rediscover your games" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="MEDIAS/RetroRecomp_header_dark.png?v=933d8724e339">
+    <img src="MEDIAS/RetroRecomp_header_light.png?v=68deebe9ce81" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
 <p align="center"><strong>Static recompiler for 32 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>

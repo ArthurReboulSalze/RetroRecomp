@@ -9,8 +9,7 @@ MEDIAS/RetroRecomp_logo_black.png, the same for a light page (Arthur's logo of 1
 The application's icon stands on a dark plate: it is shown on light and dark desktops alike, where the white or the black
 letters alone would be lost. At 16, 20 and 24 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as
 is the mark of the games' menu. In the window the logo has no plate and takes the theme's colours (gui/src/looks.rs). The
-README's headers carry the logo at the left of the lettering (Arthur, 14 December 2026); the other banners carry the
-lettering alone.
+README's headers and the other banners carry the lettering alone (Arthur, 14 December 2026).
 """
 from pathlib import Path
 import sys
@@ -37,7 +36,7 @@ COLOURS = {'.': CLEAR, 'k': PLATE, 'w': (255, 255, 255, 255), 'g': (214, 163, 36
 # The lettering's width in cells: each letter and the column after it, the last column left out.
 WORDMARK_CELLS = sum(len(GLYPHS[letter][0]) + 1 for letter in 'Retro-Recomp') - 1
 TAGLINE = 'YOUR ROMS. EVERY PLATFORM. MADE SIMPLE.'
-HEADER_CELL, HEADER_GAP = 14, 56      # the headers' lettering, and the air between it and the logo
+HEADER_CELL = 14                      # the headers' lettering
 CARTRIDGE_WIDTH = 384
 
 # '.' nothing, 'k' the plate, 'w' white, 'g' gold. R and its mirror image, the line with its triangle; the little squares of the
@@ -198,19 +197,14 @@ def wordmark(draw: ImageDraw.ImageDraw, x: int, y: int, cell: int) -> None:
         draw.rectangle((left, top, right - 1, bottom - 1), fill=colour)
 
 
-def header(picture: Image.Image, logo: Image.Image) -> Image.Image:
-    """A README header: the logo at the left of the lettering, the two together in the middle, the lettering's pixels
-    unchanged. The lettering is the rightmost WORDMARK_CELLS cells of what is drawn, with or without a logo before it."""
+def header(picture: Image.Image) -> Image.Image:
+    """A README header: the lettering and its motto alone, in the middle, their pixels unchanged (Arthur, 14 December 2026, on
+    seeing it there with the logo: too much). The lettering is the rightmost WORDMARK_CELLS cells of what is drawn."""
     right = picture.getchannel('A').getbbox()[2]
     words = picture.crop((right - WORDMARK_CELLS * HEADER_CELL, 0, right, picture.height))
     words = words.crop(words.getchannel('A').getbbox())
-    mark = trimmed(logo)
-    mark = mark.resize((round(mark.width * words.height / mark.height), words.height), Image.Resampling.LANCZOS)
-    left = (picture.width - mark.width - HEADER_GAP - words.width) // 2
-    top = (picture.height - words.height) // 2
     image = Image.new('RGBA', picture.size, CLEAR)
-    image.alpha_composite(mark, (left, top))
-    image.paste(words, (left + mark.width + HEADER_GAP, top))
+    image.paste(words, ((picture.width - words.width) // 2, (picture.height - words.height) // 2))
     return image
 
 
@@ -252,13 +246,11 @@ def app_banner() -> Image.Image:
 
 
 def banners() -> None:
-    for name, master in (('dark', MASTER), ('light', MASTER_BLACK)):
-        with Image.open(ROOT / master) as source:
-            logo = source.convert('RGBA')
+    for name in ('dark', 'light'):
         path = ROOT / f'MEDIAS/RetroRecomp_header_{name}.png'
         with Image.open(path) as source:
             picture = source.convert('RGBA')
-        header(picture, logo).save(path, optimize=True)
+        header(picture).save(path, optimize=True)
     with Image.open(ROOT / 'MEDIAS/RetroRecomp_consoles.png') as source:
         consoles = source.convert('RGBA')
     site_banner(consoles).save(ROOT / 'MEDIAS/RetroRecomp_ban.png', optimize=True)
