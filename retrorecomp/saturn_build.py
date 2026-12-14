@@ -55,6 +55,7 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', p
     from . import feedback, hostkit
     from .conversion_common import export_identity_marker
     from .notices import notice_text
+    from .resources import embed_resources
     host = project / 'host'
     for file in HOST_FILES:
         write_if_changed(host / Path(file).name, (ASSETS / 'native' / file).read_bytes())
@@ -80,6 +81,7 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', p
     write_if_changed(host / PRESENTED, json.dumps({'artwork': artwork, 'windows_metadata': metadata}, indent=2).encode('utf-8'))
     write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
                                           b'#include "game_resources.rc"\n')
+    embed_resources(host, {203: host / 'notices.txt', 205: host / 'export-identity.bin'})      # Linux: content.rc's files as linked bytes
     return host
 
 
@@ -99,7 +101,7 @@ def host_cmake(host: Path) -> str:
         '  if(WIN32)', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/content.rc")',
         '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
         '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',
-        '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c")', '  endif()',
+        '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c" "${RR_HOST}/embedded_resources.c" "${RR_HOST}/embedded_resources.S")', '  endif()',
         '  target_include_directories(saturn-bios PRIVATE "${RR_HOST}")',
         '  target_link_libraries(saturn-bios PRIVATE SDL2::SDL2-static)',
         '  target_compile_definitions(saturn-bios PRIVATE SATURNLLR_RUNNER_ENTRY=saturn_runner_main SATURNLLR_EXTERNAL_HOST=1',
@@ -119,6 +121,7 @@ def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path,
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
+        'if(NOT WIN32)\n  enable_language(ASM)\nendif()\n'          # embedded_resources.S; before the engine's folder, which holds the game's target
         f'include("{(engine / "cmake" / "SaturnTitle.cmake").as_posix()}")\n'
         'saturnllr_add_title(MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/title.json")\n'
         + (host_cmake(host) if host else '')).encode('utf-8'))
@@ -188,10 +191,10 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
                         replaced=replaced, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
-    llvm = tools_directory() / 'llvm-mingw' / 'bin'
+    compilers = [(tools_directory() / 'llvm-mingw' / 'bin' / name).as_posix() for name in ('clang.exe', 'clang++.exe')] if sys.platform == 'win32' else ['cc', 'c++']
     command = [*saturn_script.command(engine), '--title-root', title, '--disc', cue, '--bios', bios,
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
-               '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
+               '--cc', compilers[0], '--cxx', compilers[1],
                '--rr-engine-id', saturn_engine.identity(), '--rr-capture-id', saturn_engine.capture_identity(), '--rr-core-id', saturn_engine.identity()]
     from .platforms import sdl_install, sdl_library
     sdl = sdl_install()
