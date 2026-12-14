@@ -148,7 +148,7 @@ class ExtrasServices:
         from .updater import check_for_update
         software, software_known, error = None, False, None
         try:
-            software, software_known = check_for_update(), True
+            software, software_known = check_for_update(beta=self.saved.get('beta_channel') is True), True
         except Exception as exc:
             error = update_error_text(exc, self.language)
         base = self.look_at_base(force=not startup)

@@ -24,7 +24,7 @@ SCHEMA = 2
 
 
 def envelope(command: str, code: int, result=None, error: str | None = None, status: str | None = None) -> dict:
-    """The one object `--json` prints on stdout: {"schema": 1, "command", "ok", "exit_code", "status", "result", "error"}.
+    """The one object `--json` prints on stdout: {"schema": 2, "command", "ok", "exit_code", "status", "result", "error"}.
     Keys never change inside a schema; a new key means a new schema number."""
     return {'schema': SCHEMA, 'command': command, 'ok': code == OK, 'exit_code': code,
             'status': status or EXIT_CODES.get(code, 'failed'), 'result': result,

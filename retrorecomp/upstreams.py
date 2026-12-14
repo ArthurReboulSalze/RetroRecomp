@@ -428,14 +428,14 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'ng': (GEOLITH, LITHOGEN, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     'cps1': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'cps2': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # The Konami 68000 boards (in development): the parts of the Capcom boards; MAME's Konami drivers and chips are the model.
+    # The Konami 68000 boards: the parts of the Capcom boards; MAME's Konami drivers and chips are the model.
     'konami': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # Konami's GX400 family (in development): the same.
+    # Konami's GX400 family: the same.
     'gx400': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # The Sega System 16 and System 18 (in development): the catalogues today, the CPS-1's route for the games.
+    # The Sega System 16 and System 18: the CPS-1's route.
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # The Mega-CD (in development): its own pins, beside the Mega Drive's and never in place of them.
+    # The Mega-CD: its own pins, beside the Mega Drive's and never in place of them.
     'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH, LIBCHDR),       # of Geolith, its Z80 core only (z80_boards); of libchdr, two decoders it bundles (disc_pack)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
@@ -464,17 +464,17 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'sg1000': (SMSGGRECOMP, Z80_RECOMP_CORE),
     # The ColecoVision on the same chain, on its own region map; the BIOS is the player's own (no pinned ROM source, so no entry for it).
     'coleco': (SMSGGRECOMP, Z80_RECOMP_CORE),
-    # The Amstrad CPC (in development): the same banked Z80 chain, the route of its games; its chips are our own C, written from
+    # The Amstrad CPC: the same banked Z80 chain, the route of its games; its chips are our own C, written from
     # floooh/chips (zlib) and Clock Signal (MIT) read as documentation, nothing of them compiled.
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
-    # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
+    # The Sega System 32: MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
     'sys32': (MAME_SYS32, GEOLITH, YMFM),
     's32x': (SH2_CORE, ARES_S32X, MAME_S32X, CHAOTIX_RECOMPILED),
-    # The Sega X Board (in development): the 68000 chain, the YM2151, the catalogue and the board model from MAME's driver.
+    # The Sega X Board: the 68000 chain, the YM2151, the catalogue and the board model from MAME's driver.
     'xboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # The Sega Y Board (in development): the same.
+    # The Sega Y Board: the same.
     'yboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
-    # The Sega System 24 (in development): the 68000 chain and the catalogue.
+    # The Sega System 24: the 68000 chain and the catalogue.
     'sys24': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).

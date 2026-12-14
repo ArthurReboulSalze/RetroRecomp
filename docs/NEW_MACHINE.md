@@ -131,6 +131,8 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   `feedback_kinds` and names it in its own files (since 1.15.0, `RR_FB_MAX_KIND` is 255). `native/runtime_feedback.h` is not edited: it is in the game stamp
   of every machine (`tests/test_stamp_growth.py` fails on a new name there). A board on the arcade player takes « arcade places »
   (`native/arcade_player/arcade_hints.h`).
+- [ ] **An arcade machine's catalogue** is named `assets/<id>-catalogue.json`: the name keeps it out of every stamp (`SLICED_FILES` of `stamp_inputs.py`). Each game hashes the record of its
+  own set (`catalogue_record.py`), so a corrected row moves that set only. A machine whose boards have files of their own can be cut into units (`retrorecomp/stamp_units.py`, as Konami's is).
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
@@ -400,7 +402,7 @@ The profile's `status` says so; nothing else may contradict it (`tools/status_li
 | Profile, detection, reader | yes | yes |
 | Paths section, report through `write_report` | yes | yes |
 | Stamps, host adapter or declared own shell | yes | yes |
-| Interface tab, scan note, 8 languages, README and COMPATIBILITY rows | yes | yes |
+| Options page, scan note, 8 languages, README and COMPATIBILITY rows | yes | yes |
 | `release_check` reader, campaign folder and extensions, risk-case list | yes (the list may be empty) | at least four cases (four or five a machine, the owner's rule of 27 October 2026; `tests/test_machine_registry.py`) |
 | QUALIFICATION column | yes, mostly `?` | no `N`; G1, G2, G4 at least `P` |
 | Linux witness (`linux = 'witnessed'`) | no (`pending`) | yes |
@@ -521,7 +523,7 @@ from the profiles (a share that names its folders differently is told in `SHARE_
 `tools/campaign-risk-cases.json` is optional while the machine is experimental. `tools/std_baseline.py` and
 `tools/status_lint.py` read the profiles. Gates G9, G12.
 
-**11. Interface.** The options tab, the firmware fields and their saved paths (`paths.py`), the command-line flags
+**11. Interface.** The machine's page of Options, the firmware fields and their saved paths (`paths.py`), the command-line flags
 (`RetroRecomp.py`) and the preferences are generated from `option_keys` and `firmware`; the pad of the random routes from
 `input_layout` (a new script format needs a writer in `random_routes.SCRIPT_WRITERS`); the box-art repository and the
 catalogue tables from `catalogues`; the memory window from `library_layout` (a machine may decline the pad layout, the
@@ -553,17 +555,20 @@ states, saves, packed replay, languages, headless routes) plus its own.
 
 | CPU | Machines today | Reuse | New for a machine on this CPU |
 |---|---|---|---|
-| 68000 | Mega Drive, Neo Geo, X68000, CPS-1, CPS-2, Atari ST; the Amiga 500 on its own chain | `m68000.py`, `megadrive_codegen.py`, `neogeo_codegen.py`, `native/m68000_backend.*`, path profile `m68k` shapes `insn`/`span`, SingleStepTests vectors; the Amiga's chain on Moira with translated forms (`retrorecomp/amiga_translate.py`) | memory map, bus, path map name (`m68k/<id>`), sources |
+| 68000 | Mega Drive, Neo Geo, X68000, CPS-1, CPS-2, Mega-CD, 32X, Sega System 16, 18 and 24, X and Y Board, Konami 68000 and GX400, Atari ST; the Amiga 500 on its own chain | `m68000.py`, `megadrive_codegen.py`, `neogeo_codegen.py`, `native/m68000_backend.*`, `m68000_boards.py` for one to four 68000 on an arcade board, path profile `m68k` shapes `insn`/`span`, SingleStepTests vectors; the Amiga's chain on Moira with translated forms (`retrorecomp/amiga_translate.py`) | memory map, bus, path map name (`m68k/<id>`), sources |
 | 68EC020 | Amiga 1200 | the Amiga's chain on Moira and vAmiga, `tools/amiga_m68020_vectors.py` | a second model to compare with (G10) |
-| Z80 | Master System, Game Gear, MSX, MSX2, MSX2+; the sound CPU of the Mega Drive, Neo Geo and CPS boards | `cpu.py`/`core.py`, `megadrive_z80.py`, `neogeo_z80.py`, `cps1_z80`, path profiles `z80/*`, SingleStepTests vectors; for a main-CPU Z80, the banked chain through `z80_chain.py` (group `z80_main`): the machine declares a `Z80Machine` (slots and bank key, RAM cut, M1 wait states, an NMI pin, its own instruction costs as a `Z80Costs` table when its bus stretches them, 16-bit ports when it decodes the high byte) | bus and ports, path map, its `Z80Machine` |
+| Z80 | Master System, Game Gear, MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC; the sound CPU of the Mega Drive, Mega-CD, 32X, Neo Geo and the arcade boards (`z80_boards.py`) | `cpu.py`/`core.py`, `megadrive_z80.py`, `neogeo_z80.py`, `cps1_z80`, path profiles `z80/*`, SingleStepTests vectors; for a main-CPU Z80, the banked chain through `z80_chain.py` (group `z80_main`): the machine declares a `Z80Machine` (slots and bank key, RAM cut, M1 wait states, an NMI pin, its own instruction costs as a `Z80Costs` table when its bus stretches them, 16-bit ports when it decodes the high byte) | bus and ports, path map, its `Z80Machine` |
 | 6502 | NES | `nes_codegen.py`, `nes_runtime.py`, path profile `mos6502` | a variant's opcodes and banking |
-| HuC6280 | PC Engine | the pinned PC Engine engine, `tools/fetch_huc6280_vectors.py`, `tools/pce_huc6280_vector_selftest.py`, shapes `insn` and `opcode_ptr` | another HuC6280 machine (SuperGrafx, CD-ROM²) adds its devices |
-| SM83 | Game Boy | `gameboy_*.py`, path profile `sm83` | none for another SM83 machine |
+| HuC6280 | PC Engine, PC Engine CD | the pinned PC Engine engine, `tools/fetch_huc6280_vectors.py`, `tools/pce_huc6280_vector_selftest.py`, shapes `insn` and `opcode_ptr` | another HuC6280 machine (SuperGrafx) adds its devices |
+| SM83 | Game Boy, Game Boy Color | `gameboy_*.py`, path profile `sm83` | none for another SM83 machine |
 | 65816 and SPC700 | Super Nintendo | `snes_codegen.py`, `snes_spc.py`, path profiles `w65c816`, `spc700` | cartridge devices as `DEVICES` entries |
 | ARM7TDMI | Game Boy Advance | the pinned engine and its ARM core, `tools/fetch_gba_vectors.py`, `tools/gba_vector_selftest.py`, shapes `phys` and `span` | an ARM9 or a second ARM CPU would be new |
 | MIPS R3000A | PlayStation | guarded native steps on the pinned core, `tools/fetch_psx_vectors.py`, `tools/psx_vector_selftest.py` | another R3000A machine: its bus |
 | MIPS VR4300 | Nintendo 64 | guarded native blocks on the pinned core; test programs converted like games for G10 | no per-instruction vector set exists |
-| SH-2, x86 and others | none | nothing | a recompiler or a core, a CPU vector set, a path profile and shapes, a report CPU entry |
+| SH-2 | Sega 32X | `sh2_core.py`, `sh2_decode.py`, `sh2_chain.py`, `native/sh2_chain/`, path profile `sh2` ([CPU_SH2.md](CPU_SH2.md)) | memory map and devices; independent vectors, which nobody has (G10) |
+| NEC V60 | Sega System 32 | native steps on MAME's pinned core (`native/sys32_machine/`, [SYSTEM32.md](SYSTEM32.md)) | the V70 of the Multi 32 is another one |
+| SCC68070 | Philips CD-i | `cdi_translate.py`, `cdi_codegen.py` ([CDI.md](CDI.md#5-the-native-code)) | - |
+| x86 and others | none | nothing | a recompiler or a core, a CPU vector set, a path profile and shapes, a report CPU entry |
 
 CPS-2 reuses the CPS-1 modules (68000, Z80, romset reader, kit adapter) and adds the QSound device as a cartridge-device entry; the
 Atari ST reuses the 68000 chain, the computer adapter of the kit and the media knowledge it shares with the X68000 and the Amiga.
@@ -575,7 +580,7 @@ The MSX family runs on the banked Z80 chain of the Master System. Adventure (Scu
 status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`scan_levels`, `feedback`, `compilation_inputs`); `path_profiles`
 (`SYSTEMS`, `SYSTEM_SECTIONS`, `PROFILES`, `SOURCE_BOUNDS`); `report_schema._SHAPES` equal to the profile's CPUs; the stamp manifest (profile
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
-recognisers in `firmware_search.RECOGNISERS`; the tab and scan
+recognisers in `firmware_search.RECOGNISERS`; the title of its Options page and its scan
 note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
 `PUBLIC_FILES`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk

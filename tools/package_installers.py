@@ -127,7 +127,9 @@ def deb_tree(files: dict[str, bytes], version: str, root: Path) -> None:
     size = sum(path.stat().st_size for path in root.rglob('*') if path.is_file())
     put('DEBIAN/control', '\n'.join((
         'Package: retro-recomp', f'Version: {version}', 'Architecture: amd64', 'Section: games',
-        'Priority: optional', f'Maintainer: {DEB_MAINTAINER}', 'Depends: libc6 (>= 2.41)',
+        'Priority: optional', f'Maintainer: {DEB_MAINTAINER}', 
+        # what the window loads by name when it starts on X11 (winit); Wayland's own libraries come with a Wayland desktop
+        'Depends: libc6 (>= 2.41), libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon-x11-0',
         f'Installed-Size: {(size + 1023) // 1024}', 'Homepage: https://retro-recomp.com',
         'Description: retro game recompiler into native executables',
         ' Retro-Recomp converts your own Master System, Game Gear, Game Boy, NES,',

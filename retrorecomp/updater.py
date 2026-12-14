@@ -175,20 +175,44 @@ def _version(value: str) -> tuple[int, int, int] | None:
     return parse_version(value) if isinstance(value, str) and value.startswith('v') else None
 
 
+STABLE = 1 << 30        # a release comes after every beta of its version
+
+
+def _stage(label: str) -> int:
+    """Where a build stands among those of its version: its beta's number ('beta' is the first), STABLE without a label, 0 for
+    any other label (older than all)."""
+    if not label:
+        return STABLE
+    found = re.fullmatch(r'beta(?:\.([1-9][0-9]{0,3}))?', label)
+    return int(found.group(1) or 1) if found else 0
+
+
+def _release(tag) -> tuple | None:
+    """A release tag as (its numbers, its stage): 'v1.15.1' is a release, 'v1.15.1-beta.2' a beta. Anything else is None. The
+    converters of before 1.15.0 read no beta tag at all, so none of them is ever offered one."""
+    numbers, dash, label = tag.partition('-') if isinstance(tag, str) else ('', '', '')
+    number = _version(numbers)
+    stage = _stage(label) if label or not dash else 0
+    return (number, stage) if number and stage else None
+
+
 def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None,
-                  label: str = __label__) -> Update | None:
+                  label: str = __label__, beta: bool = False) -> Update | None:
+    """The newest release above the installed build; `beta` (the player's choice) counts the betas too. Never an older one: a
+    player who leaves the betas waits for the release that follows."""
     target = target or target_id()
     wanted = release_asset(target)
     installed = _version("v" + current)
     if installed is None:
         raise ValueError("Invalid installed version")
+    installed = installed, _stage(label)
     candidates = []
     notes = []
     for release in releases:
         tag = release.get("tag_name", "")
-        number = _version(tag)
+        number = _release(tag)
         # A labelled build (a beta) is older than its own version's release: that release is offered too.
-        if not number or (number < installed if label else number <= installed) or release.get("draft"):
+        if not number or number <= installed or release.get("draft") or (number[1] != STABLE and not beta):
             continue
         text = release_notes(release.get("body"))
         if text:
@@ -214,7 +238,7 @@ def select_update(releases: list[dict], current: str = __version__, *, target: s
                   base[0] if base else "", base[1] if base else 0)
 
 
-def check_for_update() -> Update | None:
+def check_for_update(beta: bool = False) -> Update | None:
     request = urllib.request.Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": f"RetroRecomp/{__version__}",
@@ -226,7 +250,7 @@ def check_for_update() -> Update | None:
     releases = json.loads(payload)
     if not isinstance(releases, list):
         raise ValueError("Invalid GitHub release response")
-    return select_update(releases)
+    return select_update(releases, beta=beta)
 
 
 def _safe_job_dir(job_dir: Path, target: Path) -> Path:
@@ -543,9 +567,9 @@ LINUX_PACKAGES = ('build-essential', 'cmake', 'ninja-build', 'pkg-config', 'git'
                   'libxinerama-dev', 'libxss-dev', 'libxfixes-dev', 'libxkbcommon-dev', 'libwayland-dev',
                   'libasound2-dev', 'libpulse-dev', 'libudev-dev', 'libgl-dev', 'libegl-dev', 'libgles-dev',
                   'libdrm-dev', 'libgbm-dev', 'libdbus-1-dev',
-                  # What the converter's own window needs at run time, absent from a minimal container: the interface
-                  # fonts are registered through fontconfig, and Tk draws its text with Xft.
-                  'fontconfig', 'libxft2')
+                  # What the converter's own window loads by name when it starts on X11, absent from a minimal system and
+                  # brought by none of the above: it reads the keyboard's layout through it (gui/, winit).
+                  'libxkbcommon-x11-0')
 
 
 # The same set for Fedora (and RHEL-like systems), one name for one name: build-essential becomes gcc, gcc-c++ and make.
@@ -556,7 +580,7 @@ DNF_PACKAGES = ('gcc', 'gcc-c++', 'make', 'cmake', 'ninja-build', 'pkgconf-pkg-c
                 'libXinerama-devel', 'libXScrnSaver-devel', 'libXfixes-devel', 'libxkbcommon-devel',
                 'wayland-devel', 'alsa-lib-devel', 'pulseaudio-libs-devel', 'systemd-devel',
                 'mesa-libGL-devel', 'mesa-libEGL-devel', 'libglvnd-devel', 'libdrm-devel',
-                'mesa-libgbm-devel', 'dbus-devel', 'fontconfig', 'libXft')
+                'mesa-libgbm-devel', 'dbus-devel', 'libxkbcommon-x11')
 FEDORA_GLES_REPLACED_IN = 45        # first Fedora release without mesa-libGLES-devel
 LEGACY_GLES_PACKAGE = 'mesa-libGLES-devel'
 GLES_PACKAGE = 'libglvnd-devel'

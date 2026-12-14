@@ -82,10 +82,11 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [SG-1000](SG1000.md) | none | main | none | none | none |
 | [ColecoVision](COLECOVISION.md) | none | main | none | none | none |
 | [Amstrad CPC](AMSTRAD_CPC.md) | none | main | none | none | none |
+| [ZX Spectrum](ZX_SPECTRUM.md) | none | main | none | none | none |
 | *Processor page* | [CPU_68000.md](CPU_68000.md) | [CPU_Z80.md](CPU_Z80.md) | [CPU_6502.md](CPU_6502.md) | [CPU_SM83.md](CPU_SM83.md) | [CPU_65816_SPC700.md](CPU_65816_SPC700.md) |
 
-The PC Engine (HuC6280), the Game Boy Advance (ARM), the Nintendo 64 (VR4300) and the Sony PlayStation (R3000A) have no processor page yet: their processor
-is described on their machine page. "Main" is the processor that runs the game; "sound" is a processor dedicated to the sound chips. The X68000 has no
+The PC Engine (HuC6280), the Game Boy Advance (ARM), the Nintendo 64 (VR4300), the Sony PlayStation (R3000A), the Philips CD-i (SCC68070), the Amiga 1200 (68EC020) and the System 32's NEC V60
+have no processor page: their processor is described on their machine page. "Main" is the processor that runs the game; "sound" is a processor dedicated to the sound chips. The X68000 has no
 sound processor in the project: its YM2151 and ADPCM are part of the reference machine.
 
 ## Play
@@ -122,8 +123,8 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 Each page covers one processor family across all the machines that use it: who uses it, the recompiler and its
 upstream, how code is found and translated, what stays interpreted, semantics and timing, tests and vectors.
 
-- [CPU_68000.md](CPU_68000.md) — Motorola 68000: Mega Drive, Neo Geo, Capcom CPS-1, Sharp X68000.
-- [CPU_Z80.md](CPU_Z80.md) — Zilog Z80: Master System, Game Gear, MSX and MSX2 (main), Mega Drive, Neo Geo and CPS-1 (sound).
+- [CPU_68000.md](CPU_68000.md) — Motorola 68000: the Mega Drive, Mega-CD and 32X, the Neo Geo, Capcom's, Sega's and Konami's arcade boards, the Sharp X68000.
+- [CPU_Z80.md](CPU_Z80.md) — Zilog Z80: the Master System, Game Gear, MSX family, SG-1000, ColecoVision, Amstrad CPC and ZX Spectrum (main); the sound processor of the Mega Drive, the Neo Geo and the arcade boards.
 - [CPU_6502.md](CPU_6502.md) — 6502 (Ricoh 2A03 and 2A07): NES.
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
@@ -158,7 +159,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **PC Engine / TurboGrafx-16** — [PC_ENGINE.md](PC_ENGINE.md) (HuCards, panel, shared paths, limits; open since 1.6.9, supported since 1.7.2).
 - **PC Engine CD / TurboGrafx-CD** — [PC_ENGINE_CD.md](PC_ENGINE_CD.md) (supported since 1.10.0: discs as CHD, CUE/BIN or ISO with your own System Card; scope, the five measures, where it stands).
 - **Game Boy Advance** — [GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md) (supported since 1.7.6, experimental from 1.7.0: scope, BIOS, engine, the panels, the exit record, known gaps).
-- **Commodore Amiga** — [AMIGA.md](AMIGA.md) (supported since 1.7.5, open since 1.7.0: Amiga 500 WHDLoad installs, with your own Kickstart 1.x when one asks for it; scope, the five measures, licences); [section 7](AMIGA.md#7-the-amiga-1200-a1200) is the Amiga 1200 profile (supported since 1.7.8, experimental from 1.7.6: AGA WHDLoad installs, with your own Kickstart 3.1 when one asks for it; the exit record).
+- **Commodore Amiga** — [AMIGA.md](AMIGA.md) (supported since 1.7.5, open since 1.7.0: Amiga 500 WHDLoad installs, with your own Kickstart when one asks for it; scope, the five measures, licences); [section 7](AMIGA.md#7-the-amiga-1200-a1200) is the Amiga 1200 profile (supported since 1.7.8, experimental from 1.7.6: AGA WHDLoad installs, with your own Kickstart 3.1 when one asks for it; the exit record).
 - **Atari ST** — [ATARI_ST.md](ATARI_ST.md) (supported since 1.7.5, open since 1.7.1: ST, STF and Mega ST floppy games on Hatari; scope, the five measures, licences); [ATARI_ST_TRANSLATION.md](ATARI_ST_TRANSLATION.md) (a plan for translated 68000 code, not started).
 - **Nintendo 64** — [NINTENDO_64.md](NINTENDO_64.md) (supported since 1.7.6, experimental from 1.7.1: cartridges on Mupen64Plus-Next with the ParaLLEl renderer on Vulkan, guarded native blocks of the VR4300; scope, the five measures, licences).
 - **Sony PlayStation** — [PLAYSTATION.md](PLAYSTATION.md) (supported since 1.7.6, open as experimental in 1.7.1: discs on Beetle PSX with guarded native steps; scope, the five measures, licences, the exit record).
@@ -184,7 +185,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 
 - [QUALIFICATION.md](QUALIFICATION.md) — per-console qualification record: the G1-G16 gates, the status matrix and the owner-acceptance log.
 - [UPGRADES.md](UPGRADES.md) — upgrading exports without rediscovery; host versus game inputs; the current and the previous release.
-- [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md) and [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) — the same detail for releases 1.6.9, 1.6.7 and 1.6.6, and for 1.6.5 and before.
+- [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md) and [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) — the same detail for releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6, and for 1.6.5 and before.
 - [UPSTREAMS.md](UPSTREAMS.md) — every pinned upstream repository (revision, where it is pinned, licence, what we compile, last review), how to check them with `tools/check_upstreams.py`, the rules for moving a pin or carrying a fix, and the deferred list.
 - [NEW_MACHINE.md](NEW_MACHINE.md) — the playbook for adding a machine, from the study to the release (experimental profile, qualification, multiplayer, optimisation, sharing, release kit, who decides what, a progress board), then the registration steps, reuse by CPU and the Atari ST dry run behind them.
 - [RELEASE_NOTES.md](RELEASE_NOTES.md) — what changed, release by release.

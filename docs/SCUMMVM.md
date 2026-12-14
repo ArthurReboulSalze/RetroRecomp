@@ -61,7 +61,7 @@ game), and a disc that is nobody's is refused with the reason: unreadable image,
 `.bin` of a sheet says to convert the sheet. One image is one disc: a game on several CDs is copied into one folder, as
 ScummVM asks, and the folder is added. Not read: CHD, CloneCD (`.ccd`), Mac HFS discs, a disc whose first track is audio.
 
-**The pack.** Options, Consoles, Adventure (ScummVM) has a button (an `OptionKey` of kind `action`, `run_option_action`
+**The pack.** In Options, the page of Adventure (ScummVM) (the list at the top right) has a button (an `OptionKey` of kind `action`, `run_option_action`
 of this profile) that makes ahead of time what a first use would: the build tools if they are missing, the pinned sources of
 ScummVM, FreeType and SDL, FreeType and SDL built, and the detection runtime. It runs off the window's thread, and it says so
 when the pack is already there. The runtime of an engine family is not part of it: the first conversion with that family builds it.
@@ -168,7 +168,7 @@ saves). Nothing is written anywhere else.
 ## The CRT looks, pause and pads (patch 0004)
 
 `0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
-**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade and, from `0007-retrorecomp-crt-light.patch`, light: the kit's names and numbers,
+**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (light, soft, sharp, arcade; light comes from `0007-retrorecomp-crt-light.patch`: the kit's names and numbers,
 `native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
 looks: no adventure game was made for a handheld LCD.
 
@@ -270,6 +270,7 @@ recognise is refused or does not start). The known limits below stay in force.
   made from it with two authored audio tracks: the game's files inside the executable are those of the folder, byte for byte.
   The CD music itself has not been heard from a real mixed-mode disc, and no such executable has been played.
 * No splash. No LCD looks (adventure games have no handheld LCD).
+* No [multiplayer](MULTIPLAYER.md): an adventure has one player.
 
 ## Evidence so far
 

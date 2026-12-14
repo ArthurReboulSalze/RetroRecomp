@@ -8,6 +8,23 @@ below, and equal to MAME means equal to an emulator.
 Sources and licences: [sega-yboard.md](../licenses/sega-yboard.md). The machine is a board model of our own after MAME's BSD-3-Clause files, the shared
 68000 translation for the three 68000, and a counted interpreter for the rest. Much of it is shared with the [X Board](SEGA_XBOARD.md).
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP. No firmware, no key: no set is encrypted |
+| Controls | flight stick, wheel, pedals, a gear lever, or guns, on a pad ([section 4](#4-controls)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | 16 KiB of RAM with a battery |
+| Players | one or two, one-player games in turns, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Native code | 0 interpreted instructions of the three 68000 and of the Z80 in the five games ([section 3](#3-where-the-work-stands)) |
+| CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 passes its vectors |
+| Hardware fidelity | none claimed: compared with MAME 0.289, which runs this board on an older 68000 core with other timings |
+| Gameplay validation | the owner played Power Drift and Galaxy Force 2, an impression and not a measure |
+| Physical latency | not measured |
+| Qualification | the `yboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), the hardware proof (G11) and Linux (G13) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
+
 ## 1. Scope
 
 | In | Out |
@@ -35,9 +52,9 @@ MAME. Neither was measured on a board.
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries | done: the five parent sets of FBNeo are read |
-| 2. The board model, compared with MAME | begun: five games run, see below |
-| 3. Conversions through the shared arcade player and loop | begun, see below |
+| 1. Profile, catalogue, romset reader, registries | done: 20 sets of 21 |
+| 2. The board model, compared with MAME | done on the five games of the board, see below |
+| 3. Conversions through the shared arcade player and loop | done: the five games convert; Arthur played two |
 
 ### What was measured (2 December 2026, Windows)
 
@@ -79,6 +96,9 @@ on the delay tier with a state saved and loaded; Power Drift with rollback (40 m
 
 The battery RAM goes to the save file of the shared player, and the games use it: in three
 starts of 700 frames with the window's loop on SDL's offscreen driver, each of the five games went on from the operating counters of the start before (3 December 2026). A high score was not followed from one start to the next.
+
+In the project: the profile `retrorecomp/systems/sega_yboard.py`; the catalogue `assets/yboard-catalogue.json` (`tools/build_yboard_catalogue.py`, `retrorecomp/yboard_catalogue.py`); the romsets
+`retrorecomp/yboard.py`; the machine `retrorecomp/yboard_board.py` and `native/yboard_board.c`, `yboard_machine.c`; the checks `tools/yboard_chips_selftest.py`, `tests/test_yboard.py`.
 
 ## 4. Controls
 

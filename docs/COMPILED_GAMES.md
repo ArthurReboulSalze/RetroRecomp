@@ -33,15 +33,18 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 
 | Gamepad | Keyboard | What it does |
 | --- | --- | --- |
-| LB / RB | Shift+Tab / Tab | Previous / next console (the current one stays in the middle of the top strip) |
+| LB / RB | Shift+Tab / Tab, or Ctrl+Left / Ctrl+Right | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
 | Y (when let go) | Space or the Menu key | Actions: choose, search or remove the box art, favourite, sort, open the folder, reconvert, delete the game |
 | X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
 | X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
-| L2 / R2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
+| R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
-| | Ctrl+F or F3 | Search a title |
+| Back (View) | Ctrl+F or F3 | Search a title |
+| | A letter | The next game whose title starts with it |
+| | Ctrl+A | Every game of the shelf, for an action on all of them |
+| Start | Shift+F10 | Actions, as Y |
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
@@ -54,6 +57,12 @@ game's file too, and no search brings the old image back by itself ([BOXART.md](
 the game and says what goes: its executable and its report; the saves and the ROM stay. **Options › General** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
+
+## What the status says
+
+Each game shows how much of it ran on the interpreter during the conversion's checks: « No saved fallback », « Fallback during conversion checks », or « Native · cartridge chip interpreted »
+when only its cartridge's own chip is (CX4, Super FX, SA-1: interpreted by design, and counted). « Report missing » means that the executable was copied without its
+`datas/reports` folder. None of them says that a game is complete.
 
 ## Keeping the list current
 
@@ -72,7 +81,7 @@ Retro-Recomp closes with such games on Master System, Game Gear, Game Boy,
 NES, Mega Drive or Super Nintendo, a card offers the same recompilation
 before closing. Its **Send and close** button, like **Sync with the shared
 base** in the Knowledge menu, sends the new discoveries once
-signed in. With *Send my new discoveries after each batch* (Options › Common ›
+signed in. With *Send my new discoveries after batches* (Options ›
 Retro-Recomp account), they also leave in the background after each batch
 and after each reconversion from the collection; see
 [the shared base](COMPILATION_LIBRARY.md) for what is fetched before a batch.
@@ -94,6 +103,9 @@ In the conversion queue, a narrow panel stands at the left of the list: Convert 
 come the console field (Automatic, or the machine you choose; the small « i » explains it), then a small spinning circle and
 « 3 running · 7/11 », which count the conversions, and the window's one information text. At the foot of the panel stand a tip (picked at random
 at each start; the small arrow shows the next), the selected game's **video timing** (Auto / PAL / NTSC) and the language.
+
+While a line runs, **Convert all** and **Retry** add only the games it does not hold yet, and Compiled Games can be scanned. Changing the
+video timing of a converted game puts it back to waiting, so that the next conversion applies it.
 
 A handle between the list and the log moves the split, and the window remembers it. Dragged to the bottom edge, it hides the log; dragged up again, the
 log comes back. The log's text is selected with the mouse (Shift extends the selection) and copied with Ctrl+C; a right click offers both.

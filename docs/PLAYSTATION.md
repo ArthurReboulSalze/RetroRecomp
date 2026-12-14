@@ -28,7 +28,7 @@ compared with the figures of a machine whose game code is translated, and it say
   set's sheet, the same exported file byte for byte (docs/UPGRADES.md). The cost is the size: the game holds the decoded disc (as
   large as the BIN files), not the CHD. A CHD with a parent, a GD-ROM, a DVD or a track mode other than raw Mode 1, raw Mode 2 and
   audio is refused with its reason; a CHD of another machine's disc (the PC Engine CD's) is left to that machine. A CHD holds one
-  disc: a multi-disc set of CHDs waits for playlists, like CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
+  disc: a game of several discs is given as an `.m3u` playlist of its CHDs or CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
   out of scope).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
 - **Light guns** (1.11.0): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
@@ -134,7 +134,7 @@ compared with the figures of a machine whose game code is translated, and it say
   (measured on Ape Escape: at 2x, RAM and CPU differ from frame 96 on); on the card it does not (the comparison above). The
   conversion's checks use the CPU at 1x and the core's own settings. Since 1.7.6 there is no deinterlacing row: the picture is
   always progressive.
-- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, scanlines, CRT flat and CRT
+- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, light and strong scanlines, CRT flat and CRT
   curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
   dark lines on a 480-line picture. On the card, the CRT looks keep the internal resolution, and the **CRT picture** row
   chooses Internal resolution (the default) or Console resolution, the picture first reduced to the console's lines.

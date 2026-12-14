@@ -4,6 +4,18 @@
 converts them through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what "supported" covers, what was measured and what
 is left out.
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME romset ZIP. No firmware, no key; a missing EEPROM file is not asked for |
+| Controls | a joystick and up to six buttons, a wheel, pedals, guns or trackballs by game ([CONTROLS.md](CONTROLS.md#sega-system-32)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the 93C46 EEPROM: settings and scores |
+| Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU vectors (G10: none exists for the V60), the hardware proof (G11) and the panel (G12) |
+| Sources | section 4, and [UPSTREAMS.md](UPSTREAMS.md#the-pins): this machine has a MAME pin of its own, for the V60 core |
+
 ## What "supported" means here
 
 * **What is offered.** The single-board System 32 games of the catalogue, from the player's own MAME romset ZIPs: the NEC V60 and the sound Z80 run as native
@@ -21,7 +33,7 @@ is left out.
 
 ## 1. Scope
 
-| Planned first | Left out of this profile |
+| In scope | Left out of this profile |
 |---|---|
 | The single-board System 32 games: 39 sets (15 parents) of the 63 the driver lists (24 parents), read from the player's own MAME romset ZIPs | the games on two linked boards (`f1en`, `arescue`), the quiz boards with a CD-ROM drive and a printer, the sets MAME marks as not working, the Multi 32 |
 
@@ -283,7 +295,7 @@ No two PCs, no person, no Internet.
 Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
 CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
 menu and choose in it, the accelerator and the brake as one analogue word each, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
-keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no match was made between two PCs.
+keeps it, as a cabinet switched off and on. The owner played three games with them (13 December 2026, a mouse for the guns), without checking each one; no match was made between two PCs.
 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
@@ -306,8 +318,8 @@ conversion ran the same session with none, with the trace of before and of the r
 RAM was not met by a game.
 
 **The gear lever** of Slip Stream and Rad Rally keeps its place since 3 December 2026 (MAME's `PORT_TOGGLE`; before, the car stayed in one gear unless button 1 was
-held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. The
-conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
+held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. At each change the window
+says « Gear: High » or « Gear: Low ». The conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
 
 **The special controls, set by set** (6 December 2026, conversions from lead/wave3 ef31416e plus spec/sys32-13, Extended, 0 V60 and 0 Z80 instructions
 interpreted). The wheel is on the left stick (full lock at full tilt) or left and right; the accelerator on the right stick up, the brake down, or on the
@@ -330,8 +342,7 @@ person was tried.
 closes, a second process leaves it as it is, a byte changed in both of its copies is noticed by the game, and on `spidman` one such byte survived. A
 damaged file is set aside under another name and the game starts with a blank EEPROM. No setting or score was made and found again by a person.
 
-What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
-for the pedals, and the switch page of a gun set.
+What a player's window lacks is what the shared player lacks ([its limits](ARCADE_PLAYER.md#limits)): seats beyond four, and a mouse for the trackballs.
 
 ## 3. The five measures
 

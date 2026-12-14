@@ -18,7 +18,8 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
   missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
   standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
-  room checks it again by itself. A host whose pick was converted with a forced standard is told so under the game.
+  room checks it again by itself. A game converted by an earlier version is listed « (to reconvert) » when the host picks one: choose it, and the room offers to convert it again
+  while it stays open. A host whose pick was converted with a forced standard is told so under the game.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or
@@ -26,14 +27,15 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
-  let in to play (**Let in**) or to watch (**Watch**), without starting again. It works on fifteen machines: the Master System, the Game Gear,
+  let in to play (**Let in**) or to watch (**Watch**), without starting again. You can even launch alone and wait for friends. Who arrives during the match waits in the room and can
+  ask to play or to watch; up to eight can watch. It works on fifteen machines: the Master System, the Game Gear,
   the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2, the Amiga 500
-  and the Atari ST. On the others, the room says that the newcomer plays from the next start.
+  and the Atari ST. On the others, and in a match over the link cable, the room says that the newcomer plays from the next start.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
   covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
-  changes it.
+  changes it. The room reads it again while it is open, and the warning goes once you added the rule or a guest got in.
 - **This PC's address** lists each address with its adapter's name and says which one is a hotspot this PC makes, a VPN or a
   virtual machine's network. The network with a gateway comes first, then a hotspot this PC makes. Choose the network your
   friends are on. A local room needs neither a box nor the Internet, so a hotspot should do; this has not been tried on a
@@ -47,17 +49,17 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Controls** | Three modes on every machine: **One controller per player**, **Everyone** (shared controls, all at once) and **Turns** (shared controls, one player at a time). One controller per player puts each player on the machine's ports, up to four players. On the handhelds (Game Boy, Game Boy Color, Game Gear, Game Boy Advance) it is their **link cable** (below), said under the choice; there is no separate « link » mode. |
 | **Turns** | The player who has the controller passes it with F2's **Pass the controller** tile; the host gives it to anyone (**Give the controller to…**) and switches between Everyone and Turns, in the game or in the Multiplayer window. A badge shows who has it (it can be hidden in F2's options). |
 | **Link cable** | On the Game Boy, the Game Boy Color, the Game Gear and the Game Boy Advance, **One controller per player** plays over the link cable: each player plays their own console, linked as by a real cable. Every PC runs every console, so only the controllers travel, and each PC shows and plays the sound of its own player's console (F2 says « You are P2 »). Two consoles. Every console starts from the host's save, and only the host's console's save is written back at the end. On the Game Boy Advance every game links: the code only the cable runs is interpreted when the game's cable code has not been reviewed (counted and written in the game's log, never a stop of the match). Single-Pak (multiboot) link modes, where one cartridge sends its game to consoles that have none (Bomberman Tournament's Group mode, Mario Kart's one-cartridge race), are not supported yet. |
-| **Smooth mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
-| **Delay mode** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD and the Sega 32X, and for any game that cannot rewind. |
+| **Advanced mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
+| **Standard mode (synchronised)** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD and the Sega 32X, and for any game that cannot rewind. |
 | **Pause** | The pause and the menus (F1, F2) pause the match for everyone. The player who paused, or the host, resumes it. |
-| **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. |
+| **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. On the Amiga and the Atari ST, once somebody joined or watched a match that was running, it starts the whole match again. |
 | **Quick save and load** | F8 and F9 (or the pad's combinations) save and load the match for everyone, from the host only. That save lives in memory for the current match: your own quick states are never read or written. |
 | **The game's own saves** | Battery saves, memory cards, EEPROMs and save files are the host's for the match: the guests play on a copy in memory and never write their own. |
-| **The host's settings** | Settings that change how the game runs (PGXP, the CPU resolution and, in a game with the choice, the device of port 1 on the PlayStation, the CPU speed of the Amiga and the Nintendo 64, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the CPS boards, the controller paks of the Nintendo 64…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
+| **The host's settings** | Settings that change how the game runs (PGXP, the CPU resolution and, in a game with the choice, the device of port 1 on the PlayStation, the CPU speed of the Amiga and the Nintendo 64, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the arcade boards, the controller paks of the Nintendo 64, Precision mode…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
 | **The computer's keyboard** | On the Amiga, Atari ST, X68000 and MSX, the host types for everyone: Ctrl+Alt+K hands the host's keyboard to the computer, and every PC's computer gets the same keys at the same frame. The guests stay on their controllers. The function keys stay the converter's in a match. |
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
-| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port, nor a PlayStation game that wants a pad in the first port and the gun in the second: one player holds both). A two-gun game (Lethal Enforcers, Point Blank) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
+| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port, nor a PlayStation game that wants a pad in the first port and the gun in the second: one player holds both). A two-gun game (Lethal Enforcers, Point Blank, and the arcade's Laser Ghost, Alien3, Jurassic Park, Line of Fire and Rail Chase) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
 | **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). |
 | **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
@@ -69,38 +71,38 @@ match. On the PlayStation, a disc cannot be changed during a match.
 
 | Machine | Mode | Players | Notes |
 |---|---|---|---|
-| NES | smooth | up to 4 | Four Score / NES Satellite games read players 3 and 4 |
-| Master System | smooth | 2 | |
-| Game Gear | smooth | shared, or 2 by link cable | |
-| Mega Drive | smooth | up to 4 | Team Player, EA 4 Way Play and J-Cart, chosen per game from three players on |
-| Super Nintendo | smooth | up to 4 | every enhancement chip; Super Multitap games from three players on |
-| PC Engine | smooth | up to 4 | the multitap is always plugged for a game built for two or more |
-| PC Engine CD | smooth | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
-| Neo Geo | smooth | 2 | |
-| CPS-1, CPS-1.5, CPS-2 | smooth | up to 4 | |
-| Sega System 24 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
-| Sega Y Board | smooth | up to 2, one-player games in turns or shared | automatic runs on one PC only |
-| Sega X Board | smooth | up to 2, one-player games in turns or shared | automatic runs on one PC only |
-| Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
-| Konami 68000 | smooth | the set's own number, up to 4 | automatic runs on one PC only |
-| Konami GX400 | smooth | 2, one on the driving games | automatic runs on one PC only |
-| Sega System 32 | smooth | up to 4 | automatic runs on one PC only; no match between two PCs tried |
-| MSX, MSX2, MSX2+ | smooth | 2 | the host types on the keyboard |
-| SG-1000 | smooth | 2 | Pause is a bit of each seat's word |
-| ColecoVision | smooth | 2 | the keypad's keys travel in the word, both PCs need the same BIOS |
-| ZX Spectrum | smooth | 2 | player 1 on the snapshot's joystick, player 2 on the Interface 2 keys player 1 does not use; the host types on the keyboard; both PCs need the same ROMs |
-| Amstrad CPC | smooth | 2 | the host types on the keyboard; the host's disk A is the match's save, both PCs need the same firmware |
-| Game Boy | smooth | shared, or 2 by link cable | |
-| Game Boy Color | smooth | shared, or 2 by link cable | the cable joins two Color consoles of the same game, in every pairing of normal and double speed (no Color with a Game Boy) |
-| Game Boy Advance | delay | shared, or 2 by link cable | the cable on every game (not Single-Pak) |
-| Amiga 500 and 1200 | smooth | 2 | the host types on the keyboard |
-| Atari ST | smooth | 2 | the host types on the keyboard |
-| X68000 | smooth | 2 | the host types on the keyboard |
-| PlayStation | delay | 2 | PGXP kept and set by the host |
-| Nintendo 64 | delay | up to 4 | analogue sticks carried |
-| Sega 32X | delay | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two, not yet played by a person on two PCs |
-| Mega-CD | delay | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; automatic runs on one PC and on two (Final Fight CD and Sonic CD on a home network), not yet played by a person |
-| Philips CD-i | smooth | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
+| NES | advanced | up to 4 | Four Score / NES Satellite games read players 3 and 4 |
+| Master System | advanced | 2 | |
+| Game Gear | advanced | shared, or 2 by link cable | |
+| Mega Drive | advanced | up to 4 | Team Player, EA 4 Way Play and J-Cart, chosen per game from three players on |
+| Super Nintendo | advanced | up to 4 | every enhancement chip; Super Multitap games from three players on |
+| PC Engine | advanced | up to 4 | the multitap is always plugged for a game built for two or more |
+| PC Engine CD | advanced | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
+| Neo Geo | advanced | 2 | |
+| CPS-1, CPS-1.5, CPS-2 | advanced | up to 4 | |
+| Sega System 24 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
+| Sega Y Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC only |
+| Sega X Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC only |
+| Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
+| Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
+| Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
+| Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
+| MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
+| SG-1000 | advanced | 2 | Pause is a bit of each seat's word |
+| ColecoVision | advanced | 2 | the keypad's keys travel in the word, both PCs need the same BIOS |
+| ZX Spectrum | advanced | 2 | player 1 on the snapshot's joystick, player 2 on the Interface 2 keys player 1 does not use; the host types on the keyboard; both PCs need the same ROMs |
+| Amstrad CPC | advanced | 2 | the host types on the keyboard; the host's disk A is the match's save, both PCs need the same firmware |
+| Game Boy | advanced | shared, or 2 by link cable | |
+| Game Boy Color | advanced | shared, or 2 by link cable | the cable joins two Color consoles of the same game, in every pairing of normal and double speed (no Color with a Game Boy) |
+| Game Boy Advance | standard | shared, or 2 by link cable | the cable on every game (not Single-Pak) |
+| Amiga 500 and 1200 | advanced | 2 | the host types on the keyboard |
+| Atari ST | advanced | 2 | the host types on the keyboard |
+| X68000 | advanced | 2 | the host types on the keyboard |
+| PlayStation | standard | 2 | PGXP kept and set by the host |
+| Nintendo 64 | standard | up to 4 | analogue sticks carried |
+| Sega 32X | standard | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two, not yet played by a person on two PCs |
+| Mega-CD | standard | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; automatic runs on one PC and on two (Final Fight CD and Sonic CD on a home network), not yet played by a person |
+| Philips CD-i | advanced | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
 | Adventure (ScummVM) | not offered | | one player |
 
 ## Networks

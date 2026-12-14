@@ -18,8 +18,8 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 | --- | --- |
 | Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
 | Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
-| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (next release: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
-| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (F8/F9) and the files an install saves | ADF disk images, IPF, hard-disk images, Amiga 1200 (68020, AGA), CD32, CDTV |
+| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (next release: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
+| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | ADF and IPF disk images, hard-disk images, CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
 
@@ -30,7 +30,8 @@ slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge
 guessed: from the next release each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
-archive: the Amiga 1200 when it sits in an Amiga 1200 folder or one of its games asks for a 68020 or AGA. The install's folder is found wherever it sits in the archive (next release): inside
+archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
+that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (next release): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
@@ -106,7 +107,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
-8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of F2's options page sets Normal (the model's own clock: the
+8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of the options (Ctrl+F2) sets Normal (the model's own clock: the
    68000's 7 MHz, the A1200's 68EC020 at 14 MHz), x2 or x4, as an accelerator card gave; it is kept per game (`cpu.cfg` beside its quick
    state). vAmiga runs the CPU's own cycles faster, while chip-bus and CIA accesses keep the chipset's pace. The conversion never uses
    it: its routes, checks and state proofs run at Normal, and nothing it generates depends on the speed (each native form calls the same
@@ -129,7 +130,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
   Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
   take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
-  players' start buttons, F5 the configuration, F10 quits. In an exported game those keys are Retro-Recomp's, until **Ctrl+Alt+K** gives the whole keyboard to the game.
+  players' start buttons, F5 the configuration, F10 quits. They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
 - **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
@@ -138,7 +139,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   order names the Amiga 1200's first. Five start: Enemy 2 (English and German), Funturatum, Valhalla Before the War and Valhalla and the Lord of Infinity.
   **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
   stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
-- An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
+- An install that accepts the Amiga 1200's image alone goes to the Amiga 1200 by itself. If you choose the Amiga 500 for it, the conversion stops with a sentence that says so.
 - **Seven native conversions** through the converter (3 December 2026, tree `b2f4105a`, the standard level, two routes of 3,600 frames each, a scratch library): Xenon and
   World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the 3.1 for the A500, A600 and A2000), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
   All seven are ready. Both routes of each equal the interpreted reference machine (picture, sound, RAM, registers), and so does the packed copy. None gets the warning
@@ -152,7 +153,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
 | Measure | What is known today |
 | --- | --- |
 | Native code | Measured with the 1.7.2 tree (8 November 2026; main and exploration routes of 3,600 frames; native entries, then instructions left on the counted interpreter): Rick Dangerous 36.1 M and 36.5 M, 0 and 0; Civilization (Kickstart) 4.42 M and 4.35 M, 19 and 19; California Games (Kickstart) 45.8 M and 46.1 M, 48 and 49; Twylyte (Kickstart) 49.0 M and 43.1 M, 10,638 and 10,601 (0.022 % and 0.025 %). Every interpreted instruction of the three Kickstart installs is the Kickstart's, counted apart (`kickstart_interpreted`). **Not measured again since 1.7.0:** the ten-install panel (6 November 2026: 0 interpreted on every route of 3,000 frames, 44.8 to 76.0 million native entries per game over two routes) and the five Kickstart 1.3 installs (main route, native entries / Kickstart instructions interpreted: Black Tiger 31.1 M / 2.34 M, Flying Shark 23.7 M / 1.58 M, North & South (NTSC) 13.1 M / 3.42 M, Dungeon Master 19.7 M / 7.67 M, Hostages 23.7 M / 5.32 M); the Kickstart counts there were taken before 1.7.2 stopped a slave's patched words from missing their guard. |
-| Native code, the player's own record | Pinball Dreams (the NTSC archive) at the quick level on Windows (9 November 2026), played by script, headless, with the recorder on, then reconverted beside its game: on Ignition the same script went from 13.4 million interpreted instructions to 0 (10.9 million `native_learned`, 2.4 million `native_walked`). With all four tables recorded (18,000 frames each, 1,337 records of 4,096, none dropped), the same scripts ran 0 interpreted on all four. Steel Wheel and Beat Box equal their fresh reference on all 18,000 frames, Ignition on 7,000 (picture, sound, RAM, CPU registers). In a hidden window, a normal exit writes the file; with F12 off it writes none. On a Debian 13 PC (same day, headless, the PAL archive): the same path on Ignition went from 16.9 million interpreted instructions to 0 (14.3 million `native_learned`, 2.6 million `native_walked`, 560 records, none dropped) and equals its fresh reference on all 7,000 frames; the reconverted game was validated on both Standard routes, compressed copy and quick state included. Rick Dangerous interpreted nothing over 18,000 frames there, so it recorded nothing. No window was run on Linux and no frame was compared across the two systems for this path. Scripted keys, not a person's play; one game on each system |
+| Native code, the player's own record | Pinball Dreams (the NTSC archive) at the quick level on Windows (9 November 2026), played by script, headless, with the recorder on, then reconverted beside its game: on Ignition the same script went from 13.4 million interpreted instructions to 0 (10.9 million `native_learned`, 2.4 million `native_walked`). With all four tables recorded (18,000 frames each, 1,337 records of 4,096, none dropped), the same scripts ran 0 interpreted on all four. Steel Wheel and Beat Box equal their fresh reference on all 18,000 frames, Ignition on 7,000 (picture, sound, RAM, CPU registers). In a hidden window, a normal exit writes the file; with the hints off (Ctrl+F12) it writes none. On a Debian 13 PC (same day, headless, the PAL archive): the same path on Ignition went from 16.9 million interpreted instructions to 0 (14.3 million `native_learned`, 2.6 million `native_walked`, 560 records, none dropped) and equals its fresh reference on all 7,000 frames; the reconverted game was validated on both Standard routes, compressed copy and quick state included. Rick Dangerous interpreted nothing over 18,000 frames there, so it recorded nothing. No window was run on Linux and no frame was compared across the two systems for this path. Scripted keys, not a person's play; one game on each system |
 | Native code, panel | 15 installs at the extended level, 9 November 2026 ([QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-the-panel-9-november-2026)): 14 converted, 3.48 billion native instructions, 420 interpreted, all the Kickstart's; 337.8 million Blitter copy words in specialised routines, none in vAmiga's microprogram. Only what the routes ran is measured: three of Pinball Dreams' four tables run partly on the interpreter (16 % to 52 % of the 3,000 frames after the table is picked), counted and shown |
 | Native code, Blitter | Measured with the 1.7.2 tree (9 November 2026; two routes of 3,600 frames): every copy word of the routes ran in a specialised routine on Rick Dangerous (1 shape), Apidya (4), Lemmings (3) and Civilization (12), and none changed shape on the way; Civilization's line blits, 32 and 16, stay in vAmiga's microprogram. These counts are of the shapes the same routes taught: a shape new to a player's game runs on vAmiga, counted. The Blitter is 0.1 to 3.6 % of a frame (private profile, a loaded PC), so this is not where the machine spends its time. |
 | CPU fidelity | `tools/amiga_vector_selftest.py`: every translated opcode (40,586) against Moira's handler on random states, 0 differ. Moira (MIT) was compared with the SingleStepTests 68000 vectors; its deviations from them are recorded in 15 families (private engine-gate notes). On Rick Dangerous the trace of every frame (picture, sound, RAM, CPU registers) and the resload log of the native game are identical to the interpreted reference machine's, on both routes. |
@@ -167,7 +168,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   for each file's information) and 1,040 of those also ask for a Kickstart. Until 1.7.1 they stopped at boot with a
   memory error (see UPGRADES); the fix is checked headless on eight of them, and through the converter on the ones listed
   in section 3. The other Examine installs are not checked.
-- Kickstart 3.x installs, ADF, Amiga 1200, CD32 and CDTV are out of scope; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
+- ADF images, CD32 discs and CDTV are out of scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
   resload layer at no emulated cost: loading is faster than on the real machine (a hardware-fidelity limit, not claimed
   otherwise).
 - The first conversion needs the pinned vAmiga sources (fetched into the workspace) and the C++ toolchain of the converter.
@@ -270,6 +271,8 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   move the pointer onto that button, click it and then the level's briefing, so level 1 is played from about frame 4,500 on.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).
 
+**In play**: **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+
 ## 5. Licences
 
 - Retro-Recomp's Amiga files (the converter modules, `native/amiga_whdload/`, `native/amiga_machine/`, the host-kit adapter) are MIT.
@@ -355,6 +358,8 @@ not changed by it.
 - **Packed files.** `resload_Decrunch` unpacks Crunch-Mania (standard and LZH modes, delta-coded or not) on both Amigas since 1.7.6:
   Gloom and Super Stardust convert with it on the Amiga 1200, and Five A Side Soccer on the Amiga 500 (46 files unpacked on its main
   route, every check passed).
+- **RNC and TPWM (next release).** `resload_Decrunch` also unpacks Rob Northen's RNC (both methods, and the older header without checksums) and TPWM, our own C again; players' reports
+  of 13 December 2026 asked for them.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The
   clock is off; Pinball Illusions, Slam Tilt, Banshee, Fears, Gloom and Civilization give the same traces as before (none reads it).
@@ -436,7 +441,7 @@ they stay `P`; no gate was relaxed for the exit.
 
 **Scope of the status.** Amiga 1200 WHDLoad installs (an `.lha` with a slave) on the A1200 model, with the player's own Kickstart 3.1
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
-Not converted: ADF disk images, the CD32. Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
+Not converted: ADF disk images and CD32 discs (the WHDLoad installs of CD32 games are). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
 claimed. The slow RAM at `$C00000` is kept as it is, on the owner's decision of 16 November 2026 (« Ok, on garde comme ça, note-le »).
 
@@ -446,7 +451,7 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
 2026: « pour les consoles à sprite, j'aimerais quand même atteindre ce qu'on arrive à faire avec la NES… Y compris pour de l'Amiga »).
 
 - **What the session carries.** The two joysticks (port 2, and port 1, which holds the joystick for the whole match) and Start, the
-  guest's Return key. The keyboard and the mouse are not carried yet, so a mouse game is not for a session.
+  guest's Return key; and the host's keyboard (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
 - **The snapshot** (`rr_amiga_snap_*`, in memory only, one per frame on the rollback tier) is the whole machine: vAmiga's state through
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every

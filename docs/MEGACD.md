@@ -7,7 +7,7 @@ the machine converts, by which route, what was checked and what [« supported »
 
 ## 1. What is converted and what is not
 
-Accepted: a Mega-CD disc as the player gives it, a CHD, a CUE sheet with its BIN files, a bare raw `.bin`/`.img` or an ISO. It is recognised by the `SEGADISCSYSTEM` of its first
+Accepted: a Mega-CD disc as the player gives it, a CHD, a CUE sheet with its BIN files (also kept together in one ZIP), a bare raw `.bin`/`.img` or an ISO. It is recognised by the `SEGADISCSYSTEM` of its first
 sector, never by its extension; a disc of another machine in the same container is left to it. The game's identity is the digest of its raw sectors, so a
 CHD and the CUE/BIN set it was made from are the same game.
 
@@ -23,6 +23,9 @@ field, which says "J" on US discs (Snatcher, Super Strike Trilogy).
 A disc whose mark is none of these is refused with the mark. The BIOS is the player's own 128 KiB file, checked by its SHA-1 against the table of
 `megacd_bios.py` (the values of MAME 0.289), and it must be of the disc's own zone: a disc whose zone has no BIOS given is refused with that sentence. A BIOS of
 another zone is never used in its place, and there is no region bypass: the BIOS itself refuses a console of another zone.
+
+You choose it in **Options**, on the Mega-CD's page: a file, or a folder that holds several, from which the converter takes the one of the disc's zone (a ZIP is not opened). « Find firmware in a folder… »
+finds them too. It is the machine's only option: the disc's zone decides NTSC or PAL.
 
 Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc, CD+G, the mouse, 32X discs, changing discs during play.
 
@@ -275,6 +278,9 @@ One launch of the last run stopped at once (code 2) before a room opened, and wa
 
 The pads were scripted and no one has played. **Not done: the Internet, Windows with Linux, the gun games on two PCs, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
+**Keys.** Player 1: S, D and F are A, B and C, Enter is Start, the arrows move; player 2 has the numeric keypad (8, 9, 6; 7; 5, 2, 1, 3). With a six-button disc, E, R and T are X, Y and Z and the
+right Shift is Mode (keypad 0, the dot, Enter and 4). On a pad: A, B and X are A, B and C; Y and the two shoulders are X, Y and Z; Back is Mode. F2 moves them all ([CONTROLS.md](CONTROLS.md)).
+
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
 disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
 A six-button pad answers like an ordinary one past its fourth TH pulse, as on the Mega Drive. Open: its sequence restarts at each frame here, not after 1.5 ms of rest as in our Mega Drive games.
@@ -380,3 +386,18 @@ reach of both 68000 and of the Z80, and compares every route with a fully interp
 - **Light guns:** on the discs listed in section 4; nobody has aimed with a mouse.
 - The pictures, the sound and the drive are compared with MAME 0.289 and ares, emulators, not with a console. No route reaches the end of a game. Frame cost and
   physical latency are not measured.
+- **Qualification**: the `megacd` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list). Partial there: the CPU vectors (G10), the hardware proof (G11) and the panel (G12).
+
+## 9. Where the code is
+
+| File | Role |
+|---|---|
+| `retrorecomp/systems/mega_cd.py` | the profile |
+| `retrorecomp/megacd.py`, `megacd_disc.py`, `megacd_bios.py` | the input and its identity; the disc's header and zone; the table of BIOS |
+| `retrorecomp/megacd_engine.py`, `megacd_patches.py` | the pinned engine and the corrections of its copy |
+| `retrorecomp/megacd_build.py`, `megacd_conversion.py`, `megacd_routes.py`, `megacd_player.py` | the project of a game; the routes, the checks, the report; the reviewed routes; the player |
+| `retrorecomp/megacd_knowledge.py` | the shared paths |
+| `native/megacd_machine/`, `native/hostkit/adapters/rrhk_megacd.c` | the machine; the machine on the common player shell |
+| `tests/test_megacd*.py`, `tools/megacd_machine_selftest.py`, `tools/megacd_m68000_vectors.py` | checks without a disc |
+
+The pins are in [UPSTREAMS.md](UPSTREAMS.md#the-pins).

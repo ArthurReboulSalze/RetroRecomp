@@ -11,14 +11,8 @@ prepares local adaptations of pinned dependencies and emits C. CMake/MSVC
 builds a game with ROM data, CPU code, hardware runtime and SDL2 host.
 No JIT compiler is added to the resulting game.
 
-The Neo Geo development prototype shares the corrected 68000 generator helpers
-and stack/exception helpers with Mega Drive, behind explicit board interfaces.
-Multi-region cartridge/BIOS preparation, a reference MVS host and guarded native
-P/BIOS/M1/SM1 instructions are implemented separately from the six supported
-profiles. NAM-1975 has bounded zero-fallback native/reference qualification;
-the prototype now uses the shared menus, two-player mappings, persistent
-display settings and exact-cart/BIOS F8/F9 envelope. Production profile/knowledge
-integration and wider hardware support remain separate. See [Neo Geo](NEOGEO.md).
+The Neo Geo and the arcade boards share the corrected 68000 generator helpers
+and stack/exception helpers of the Mega Drive, behind explicit board interfaces ([CPU_68000.md](CPU_68000.md#used-by)).
 
 The converter combines its local observations with the compressed, ROM-free
 snapshot embedded in `Retro-Recomp.exe`. Records are bound to the console,
@@ -109,7 +103,7 @@ through an optional profile hook; machines without it are untouched.
 - **Its title.** The game's own name as the machine reads it (the Amiga: the
   slave's `ws_name`), made distinct within the file when two are alike; brackets
   are kept, since they may be all that sets two games apart. The window's
-  readable-title lookup (`gui_titles.readable_title`) leaves a variant its
+  readable-title lookup (`game_titles.readable_title`) leaves a variant its
   name: it reads the whole file and would give all its games one name.
 - **The way back.** A file becomes rows through `batch.identify_all` (window,
   command line). Everything that starts from a report or a recipe finds its game
@@ -137,8 +131,8 @@ does not overlay interpreter diagnostics on gameplay.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines that run on an emulator core
 
-Most machines are recompiled: the converter translates the game's own code into C, and the game is that C plus a hardware runtime. Four machines work differently: the
-**Sony PlayStation**, the **Nintendo 64**, the **Atari ST** and the **Commodore Amiga** (the adventure games of ScummVM are emulated outright, with no native code at all). The game
+Most machines are recompiled: the converter translates the game's own code into C, and the game is that C plus a hardware runtime. Five machines work differently: the
+**Sony PlayStation**, the **Nintendo 64**, the **Atari ST**, the **Commodore Amiga** and the **Amiga 1200** (the adventure games of ScummVM are emulated outright, with no native code at all). The game
 executable holds a **complete emulator core**, with its machine, its chips and their timing: Beetle PSX; Mupen64Plus-Next with ParaLLEl-RSP and ParaLLEl-RDP; Hatari; vAmiga with the
 Moira 68000. The converter watches the game run on the core's interpreter and keeps the main CPU's instructions it saw executing. Each straight run of them becomes a "native" step or
 block: a piece of C in which every instruction is **the core's own handler** for that instruction (called directly, or on the PlayStation its body expanded in place), with the opcode fixed (decoded once, at conversion time), behind a guard.
@@ -148,23 +142,24 @@ This is **not a standalone translation of the game**. Everything that is not the
 controller; on the Nintendo 64 the RSP, whose microcode ParaLLEl-RSP recompiles at run time, and the RDP, which runs on the graphics card through Vulkan; on the Atari ST and the Amiga
 the video, sound, disk and custom chips of Hatari and of vAmiga.
 
-**How to read the native share of these four machines.** It measures how much of the main CPU's code avoids the core's interpreter. It cannot be compared with the native share of a
+**How to read the native share of these five machines.** It measures how much of the main CPU's code avoids the core's interpreter. It cannot be compared with the native share of a
 machine whose game code is translated (the same percentage means something else there), and it says nothing about hardware fidelity, which is the core's and is not measured here. The
 five measures stay separate: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
 
 ## Report schema 2
 
-Seven converters write `conversion-report.json` in seven shapes: Master System
+Before schema 2, seven converters wrote `conversion-report.json` in seven shapes: Master System
 and Game Gear, Game Boy, NES, Mega Drive and Super Nintendo, Neo Geo, CPS-1 and
-X68000. They count the interpreter in cycles (Master System, Game Gear, Game
+X68000. They counted the interpreter in cycles (Master System, Game Gear, Game
 Boy, NES) or in opcodes, under several key names. The one-line fallback
 summary used to be computed twice, in `batch.py` and in the window.
 `retrorecomp/report_schema.py` defines schema 2, the one builder the writers go
 through and the one reader of every shape. It is an interface module: no stamp
 hashes it, because the report does not change what a game is or does.
 
-- **Shape.** One section per CPU (main, audio) and per cartridge device, with
-  interpreted counts per scenario in one unit, instructions. A writer that only
+- **Shape.** One section per CPU (`main`, `sub`, `sub2`, `sub3`, `audio`) and per cartridge device, with
+  interpreted counts per scenario in one unit, instructions. A processor a board runs in an emulator on purpose (the System 32's V25, a
+  microcontroller of Sega's boards) is a device of kind `emulated_processor`, outside the native share. A writer that only
   counted cycles keeps them beside the counts under `cycles`, and the
   instruction count stays `None`. Counters of different CPUs or devices are
   never added together.
@@ -173,7 +168,7 @@ hashes it, because the report does not change what a game is or does.
   that is never stronger than the flag the writer stored. Scan level, routes,
   states, saves, the packed-executable check and the honesty flags have their
   own sections.
-- **Writing (dual-write, one version).** Each of the seven writers ends with
+- **Writing (dual-write, one version).** Every writer, those seven and all the machines since, ends with
   `write_report(path, report)`. It keeps every key the writer always wrote, with
   the same value, and adds `schema` (first), `read_from` and the sections above
   to the same document, derived from those keys by the code that reads an old
@@ -241,7 +236,7 @@ hashes it, because the report does not change what a game is or does.
 
 ## Input freshness and presentation
 
-All seven console adapters stage the same `native/xbr_filter.h` and
+Every adapter of the host kit stages the same `native/xbr_filter.h` and
 `native/xbr_sdl.h`. The xBR host retains the previous source pixels and filtered
 texture, dilates exact pixel changes by the filter's two-pixel radius, and
 recalculates only affected 4x blocks. Resolution changes or failed texture uploads
@@ -409,12 +404,13 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `wall*.rs`, `mp*.rs` | the front-end, multiplayer |
 | `help.rs`, `credits.rs`, `extras*.rs` | Help, the credits and their music, notices, updates, build tools, problem reports, estimates, ROM patches, the firmware search |
 | `bridge.rs`, `json.rs`, `i18n.rs`, `theme.rs`, `looks.rs` | the converter's services, JSON, the strings, the colour themes, the shop's looks |
+| `roms.rs`, `native_pick.rs`, `wheel_pick.rs` | the ROM folders; the system's own file dialog; a field's value turned with the wheel |
 | `local.rs` | the early start, the file picker's folders, the clipboard, the licences, opening a web page |
 
 | Python module | Services |
 | --- | --- |
 | `ui_bridge.py` | the protocol, the queue, scans, conversions, the log |
-| `ui_bridge_options.py`, `options_service.py` | Options |
+| `ui_bridge_options.py`, `options_service.py`, `ui_bridge_roms.py` | Options, the ROM folders |
 | `ui_bridge_games.py`, `reconvert_run.py`, `cover_requests.py` | Compiled Games, reconversions, box art |
 | `ui_bridge_online.py`, `board_data.py` | the account, sharing, the leaderboard (Game memory is read by the window itself: `gui/src/memory.rs`) |
 | `ui_bridge_front_end.py` | the front-end |

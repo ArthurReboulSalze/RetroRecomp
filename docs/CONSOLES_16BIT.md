@@ -63,7 +63,7 @@ private build directories and are created only by explicit conversion tests.
 
 ## Scan levels
 
-Each console tab in **Options** sets a **discovery scan level**, with optional
+Each machine's page in **Options** sets a **discovery scan level**, with optional
 pass and frame overrides and a short note on what is recommended. *Quick* runs
 one pass on a capped scenario length; *Standard* is the qualified default (demo
 and play); *Extended* adds a 12,000-frame attract test, the authored Mega Drive

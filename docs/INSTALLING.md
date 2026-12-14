@@ -33,8 +33,8 @@ alert.
    file of your own: see
    [Files some machines need from you](#files-some-machines-need-from-you).
    A split CPS-1 clone also needs the ZIP of its parent beside it. If your BIOS files are in one
-   folder (a Batocera `bios` folder, or files in bulk), **Options > Consoles >
-   Find firmware in a folder…** fills the firmware paths of every machine at
+   folder (a Batocera `bios` folder, or files in bulk), **Options > BIOS and
+   firmware > Find firmware in a folder…** fills the firmware paths of every machine at
    once: see [Finding firmware in a folder](#finding-firmware-in-a-folder).
    **A `.bin`, a `.rom`, a `.dsk` or a ZIP can belong to several machines.** For the
    best detection, keep each machine's games in a folder named after it
@@ -52,11 +52,15 @@ alert.
 Playing a converted game needs no development tools. ROMs and downloaded box art
 are never included with Retro-Recomp: bring your own.
 
+When you choose a file or a folder, your system's own dialog opens: Explorer on Windows, with your network places;
+`zenity` or `kdialog` on Linux, when one is installed. Without them, Retro-Recomp draws its own list of folders, where you can
+also type or paste a path, a network one included.
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
-Nothing in this table comes with Retro-Recomp. You choose the file in the machine's
-tab of **Options**, or let **Find firmware in a folder…** fill the paths. Each
+Nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
+page of the machine (the list at the top right), or let **Find firmware in a folder…** fill the paths. Each
 machine's page gives the accepted images.
 
 | Machine | What it needs |
@@ -87,7 +91,7 @@ romset. Six Konami games need their EEPROM file too, which recent romsets hold (
 
 ### Finding firmware in a folder
 
-**Options > Consoles > Find firmware in a folder…** (since 1.7.7) looks through
+**Options > BIOS and firmware > Find firmware in a folder…** (since 1.7.7) looks through
 the folder you choose and its subfolders once and proposes, machine by machine
 and option by option, the files that fill the firmware paths: the Neo Geo BIOS
 archive, the QSound DSP ROM (CPS-1.5 and CPS-2), the Game Boy Advance BIOS, the
@@ -178,7 +182,7 @@ browser control) to play them.
 If your antivirus flags a file, please tell us: it is a false positive (often
 caused by executable compression) that we will report to the vendor. Windows
 Defender in particular sometimes flags a freshly built compressed game. If that
-happens, turn off **Options > Common > Compress games** (or add `--no-compress`
+happens, turn off **Options > Conversion > Compress games** (or add `--no-compress`
 to `batch` or `convert`) and convert the game again with **Force regeneration**:
 it is then published uncompressed, the same program, 3 to 4 times larger.
 
@@ -199,7 +203,7 @@ add `/PURGETOOLS`:
 The question comes with the uninstaller of a setup from version 1.5.2 or later;
 an older installation gets it once you run the newer setup over it. If you
 keep them and want the space back later, delete those three folders by hand or
-use **Options > Common > Disk space > Remove build tools and caches** (below).
+use **Options > Disk space > Remove build tools and caches** (below).
 The next conversion offers to install the tools again.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
@@ -216,7 +220,7 @@ kept and where **Check for updates** keeps working without a password. A newer
 package refreshes that copy on the next start. Removing the package
 (`sudo apt remove retro-recomp`) keeps every user's copy and data: a package
 removal cannot ask questions and never touches home folders. To leave nothing
-behind, first open **Options > Common > Disk space** in Retro-Recomp and use
+behind, first open **Options > Disk space** in Retro-Recomp and use
 **Remove build tools and caches** (see below), then remove the package; your
 games, settings and discoveries stay in `~/.local/opt/Retro-Recomp`.
 
@@ -276,7 +280,7 @@ Close the converter and any conversions before installation or uninstall.
 
 ### Removing the build tools and compiler caches from the application
 
-Whatever the installer, **Options > Common > Disk space** has a second action,
+Whatever the installer, **Options > Disk space** has a second action,
 **Remove build tools and caches (size)**, after the removal of leftover
 per-game build folders. It asks for confirmation, then removes `datas/tools`
 (portable compiler, CMake, Ninja and Git on Windows), `.deps` (engine sources,
@@ -297,13 +301,14 @@ installing. When the window opens, the converter also looks quietly (at most eve
 6 hours, downloading nothing) for a new version and a new shared base, and shows a
 dot on the button, and it reads the developer's short message to players, if there is one,
 shown in the log panel (a plain request to retro-recomp.com that sends nothing about
-you or your games); **Options › Common › Check for updates at startup** turns that
+you or your games); **Options › General › Check for updates at startup** turns that
 off. The update downloads the
 matching native converter, checks size, SHA-256, architecture and version, then
 replaces the application and the base copy of the same release
 (`Retro-Recomp-base.zip`, beside it) and restarts it. You do not need to download the
 installer again for a converter update. The install location and shortcuts remain
-unchanged. An installed current version offers no update to itself.
+unchanged. An installed current version offers no update to itself. If you close the window while an update runs, it
+asks first; the update then stops at its next step, and what is installed stays as it is.
 
 Settings, favorites, cards, downloaded covers and compilation observations stay
 in `datas` in the installation folder; generated games default to `Games` there.
@@ -314,8 +319,9 @@ and compiler caches can be removed with it, when you ask). Back them up if neede
 An existing portable installation is not imported automatically. You can keep
 using it, or close both copies and copy its `datas` and `Games` into the new
 installation before first use. Leave your ROMs where they are. Set per-console
-ROM/export folders in Options (Reconvert also asks for a console's ROM folder
-when it cannot find the original ROMs, and remembers it); rescan games or repair
+ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game on the
+machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks for the console's ROM folder and
+remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.
 

@@ -85,9 +85,8 @@ picture reloads. Nobody has played it by hand, and the window's mouse path was n
 
 ## Controls
 
-Move the mouse to aim and left-click to fire. A small red cross is the default.
-The cross uses two display-pixel-wide strokes on both 16-bit profiles.
-The gun page of F2, after the four control pages, holds the gun settings; F5
+Move the mouse to aim and left-click to fire. A red cross is the default, the same size on the screen on every machine ([HOST_KIT D62](HOST_KIT.md#d62)).
+The gun page of F2 › Controls holds the gun settings; F5
 no longer opens them. Choose cross, dot or hidden, size 1–12, and red, white or pure
 green (Enter/A or + next, - previous). A real light gun that acts as a mouse, its border and two such guns:
 [CONTROLS.md](CONTROLS.md#real-light-guns). The overlay is drawn after
@@ -107,7 +106,7 @@ Scope Turbo is the last row of the same F2 gun page, on by default. It represent
 gun's physical turbo switch; F6 still controls gamepad autofire. Non-turbo
 Scope Fire and Pause are edge-triggered; Cursor stays active while held.
 Follow each game's original calibration and controller-selection screens.
-Original flashes remain intact. P no longer pauses the RetroRecomp host; Start pauses the game independently
+The game still draws its flash at each shot, and the gun reads it; the player no longer sees it unless **Shot flash** is **Shown** ([HOST_KIT D64](HOST_KIT.md#d64)). P no longer pauses the RetroRecomp host; Start pauses the game independently
 of a console gun's Pause button.
 
 Only an explicit setting change creates `datas/Retro-Recomp.ini`. Gun settings

@@ -6,11 +6,11 @@ Every 2D machine on the host kit cycles through **Sharp pixels**, **Scale2x**, *
 **Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style in Arthur's order
 (Light, Soft, Sharp, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
 release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
-offer the same looks without Scale2x and xBR on their graphics page (since 1.11.1: Scale2x and xBR are pixel-art filters).
+offer the same looks without Scale2x and xBR, in the Graphics part of F2's options, which F3 opens there (since 1.11.1: Scale2x and xBR are pixel-art filters).
 The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
 as the CRT looks' beams. On the 3D machines the CRT looks keep the internal resolution (since 1.11.1): the beams, the mask
 and the curve are laid over the picture as drawn at 2x, 4x or 8x, instead of a picture rebuilt at the console's size. Their
-graphics page's **CRT picture** row chooses: **Internal resolution** (the default) or **Console resolution**, the picture first
+**CRT picture** row, in the same place, chooses: **Internal resolution** (the default) or **Console resolution**, the picture first
 reduced to the console's lines by a true average (a television picture, the internal resolution as anti-aliasing). Stored IDs remain unchanged so existing settings keep their
 chosen effect. Mode 1 retains its stored setting ID and replaces
 the earlier Scale2x + AA attempt with a CPU adaptation of Hyllian's xBR-lv2.
@@ -56,8 +56,7 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
   between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
   light, a slighter curve) or **Light** (next release: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
-  the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo) start in the arcade style, the others in soft.
-  On a 3D machine the row is on the graphics page.
+  the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
 - **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default) or **Grid** (the cells above). The soft
   screen keeps about a third of the real screen's effect and the colours of the picture (next release). The real screen imitates
   the handheld's own panel: on the Game Boy, a dot matrix whose gaps show a pale screen behind dark dots; on the Game Boy

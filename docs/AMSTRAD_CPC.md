@@ -14,12 +14,12 @@ converter did not list it).
 
 ## 1. Scope
 
-| Planned first | Later | Left out of this profile |
+| Converted | On the same board | Left out of this profile |
 |---|---|---|
 | CPC 6128 disk games: a `.dsk` image (standard or extended) or a ZIP holding one, started from BASIC by the command its catalogue gives | the CPC 664's firmware on the 6128's board (accepted), CRTC types 0 and 2 for a game whose reviewed data asks for one | tapes (`.cdt`), snapshots (`.sna`), the CPC 464's firmware, the Plus range and the GX4000 (their ASIC and `.cpr` cartridges), IPF and flux images, light guns, the AMX mouse |
 
-The Z80 is to run on the shared banked Z80 chain of the Master System and the MSX, its time rounded to the Gate Array's
-microsecond; the code a disk loads into RAM is to be learned with byte guards and kept as offsets in the disk, as the MSX2+'s
+The Z80 runs on the shared banked Z80 chain of the Master System and the MSX, its time rounded to the Gate Array's
+microsecond; the code a disk loads into RAM is learned with byte guards and kept as offsets in the disk, as the MSX2+'s
 disks are. What is not native runs on the reference interpreter, counted and shown. Disk protections that decrypt themselves in
 RAM may stay interpreted, counted and shown.
 
@@ -35,13 +35,12 @@ RAM may stay interpreted, counted and shown.
 | The reference Z80 interpreter on the board (the counted fallback's copy, with the CPC's costs and 16-bit ports), run by authored programs as the system ROM: the costs in microseconds, 300 Hz interrupts, the drawn picture, a sector read as AMSDOS reads it | `native/cpc_machine/cpc_reference_main.c`, `tools/cpc_reference.py` | `tests/test_cpc_reference.py` |
 | Native code: the same authored programs translated by the CPC's own generator on the banked Z80 chain, run headless through `cpc_glue.inc` and compared with the reference field by field (CPU, time, interrupts, RAM, picture, Gate Array, AY, controller): equal on all three, 0 interpreted steps; code built in RAM interpreted and counted (600 steps), then native with byte guards once learned (0) | `native/cpc_machine/cpc_native_main.c`, `tools/cpc_native.py` | `tests/test_cpc_native.py` |
 | Firmware recognition (the player's system ROM and AMSDOS ROM, by their public SHA-1) | `retrorecomp/cpc_firmware.py` | `tests/test_cpc_profile.py` |
-| The game: the board with the disk in drive A, the host kit's window through the CPC adapter (`rrhk_cpc.inc` on the computers' adapter), the start command typed from the machine's frame count; quick states (F8/F9) and the multiplayer snapshots and digest on the chain's shared state files (`z80_chain_state.inc`, `state_file.h`) | `native/cpc_machine/cpc_player.c`, `cpc_state_file.inc`, `retrorecomp/cpc_build.py` | `tests/test_cpc_build.py`; a state saved at frame 40 continued by a fresh process equals the uninterrupted run, the snapshot probe passes |
+| The game: the board with the disk in drive A, the host kit's window through the CPC adapter (`rrhk_cpc.inc` on the computers' adapter), the start command typed from the machine's frame count; quick states (Ctrl+F8 and Ctrl+F9) and the multiplayer snapshots and digest on the chain's shared state files (`z80_chain_state.inc`, `state_file.h`) | `native/cpc_machine/cpc_player.c`, `cpc_state_file.inc`, `retrorecomp/cpc_build.py` | `tests/test_cpc_build.py`; a state saved at frame 40 continued by a fresh process equals the uninterrupted run, the snapshot probe passes |
 | One headless run shared by the reference runner, the native check and the game (options, the frame's sound, a row per frame, the report, the boot keys), so the three are compared field by field and row by row | `native/cpc_machine/cpc_headless.inc`, `cpc_boot_input.h` | `tools/cpc_native.py` (every row equal) |
 | The conversion: the start command written, the firmware translated and the code run from RAM learned (`learn_passes`), the native run against the reference on every field and every row (a difference refuses it), the game built, the delivered (compressed) file replayed against both, quick states in a fresh process (13 damaged states refused), the report | `retrorecomp/cpc_conversion.py` | `tests/test_cpc_conversion.py` (the refusals); run end to end on an authored disk and authored programs in place of the firmware: 0 interpreted on its boot route |
 
 These checks are tests of our chips and of the chain against their documented behaviour, on images, screens and programs the
-checks build: they say nothing yet about a game. The conversion's route is the start of a game only (the command typed, then the
-frames that follow, no joystick).
+checks build: they say nothing about a game. What was measured on games is in [section 5](#5-panel-22-november-2026-taken-again-on-27-november-with-the-routes-fire-on-the-sticks-default-line).
 
 ### The start command
 
@@ -224,7 +223,7 @@ their bytes.
 **Found on the way**: the native side acknowledged the Gate Array's interrupt after running the acceptance's microseconds, the
 reference before; an HSYNC inside them moved the next interrupt, and Bomb Jack lost one while AMSDOS loaded (now acknowledged at
 the start of the acceptance, as the machine does). Most CPC games were written for the built-in mono speaker: the sound is mono by
-default, the headphone jack's stereo an option (F2).
+default, the headphone jack's stereo an option (Ctrl+F2).
 
 ## 6. Multiplayer
 
@@ -260,12 +259,13 @@ About three minutes a game, on Bomb Jack, Gryzor and Head over Heels as delivere
 4. **Controls**: the pad is joystick 1 (A the fire, as a one-button stick's, B the second fire, Start SPACE, Select RETURN); the keyboard at the CPC's positions,
    Ctrl+Alt+K for the full keyboard. Reactivity is the owner's impression, never a latency figure.
 5. **Quick states**: Ctrl+F8, play on, Ctrl+F9; then Ctrl+F1 (help), pause and the restart (Ctrl+Shift+F1). F1 to F9 and F10 go to the game as its f1 to f9 and f0.
+   **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
 **Result (27 November 2026)**: the owner played the three, re-delivered through the batch from main `e6bc5eec` with the pad's fire
 fix, and found them working, inputs included (« CPC bien »), then gave G14 (« Ok, je valide le G14 »). His impression of the
 games as he saw and heard them; no latency figure, nothing claimed about the hardware.
 
-## 8. Optimisation plan (step 4, 22 November 2026; nothing timed yet)
+## 8. Optimisation plan (step 4, 22 November 2026)
 
 Read from the code, not measured: what a CPC frame costs on the player's path and what could cost less. Each change is proved on
 its own before any timing (the same pictures, sound and state hashes on the panel's routes, every frame's row, and the snapshot
@@ -318,7 +318,7 @@ What a player of the supported CPC should know, each one measured or read from t
   extended level) runs on the counted interpreter, shown per route; on the 18,000-frame routes, the panel's standard exports ran
   0 to 2,565,973 interpreted steps after frame 3,600.
 * **Runtime feedback**: its runtime-feedback kind is 31 (reserved); the Z80 chain records nothing from play, so its games record
-  nothing and the F12 row stays OFF. What a conversion learns comes from its own routes, as on the MSX; its paths are not shared
+  nothing and the fallback hints' row stays OFF. What a conversion learns comes from its own routes, as on the MSX; its paths are not shared
   (G16).
 * **Measured against an emulator, not a CPC**: the comparison with MAME's `cpc6128` lists five differences (section 4 and
   [QUALIFICATION.md](QUALIFICATION.md), G11), among them the interrupts' phase from reset and 1 µs in the IM 1 acceptance.
@@ -328,17 +328,3 @@ What a player of the supported CPC should know, each one measured or read from t
   specialist's.
 * **Firmware**: fetched from a pinned source under Amstrad's 1999 permission for emulators (Locomotive BASIC is not named in it),
   or the player's own; nothing is in the installer.
-
-## 11. Release lines (drafts for the documentation specialist)
-
-**RELEASE_NOTES** (one entry, under the release that ships it):
-
-> **Amstrad CPC leaves experimental.** CPC 6128 disk games (DSK and extended DSK, or a ZIP holding one) convert in every
-> installation, started from BASIC by the command the disk's catalogue gives, on the 6128's firmware fetched once from a pinned
-> source or on your own ROMs. The panel's eight games run 0 interpreted instructions on their routes and equal the reference
-> interpreter frame by frame, the same on Windows and Linux; what a game writes on its disk is kept in a copy beside it; two
-> players in rollback. The owner played Bomb Jack, Gryzor and Head over Heels (G14). Not measured: hardware fidelity and latency;
-> no tapes, snapshots, CPC 464 or Plus range. Paths are not shared (nothing useful to share, G16). See docs/AMSTRAD_CPC.md.
-
-**In-app « What's new »** (plain text, one line): Amstrad CPC: supported. CPC 6128 disk games convert in every installation
-(firmware fetched once, or your own ROMs).

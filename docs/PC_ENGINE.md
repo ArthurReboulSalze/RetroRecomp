@@ -38,15 +38,16 @@ Decided on 5 November 2026.
 - **Video:** NTSC.
 - **Pads:** the two-button pad, and the six-button pad of the Street Fighter II board. The multitap seats four players at
   most (the console takes five; Bomberman is the named case): the fifth player is not offered. A converted game is built
-  for two players today; the build recipe supports the four-seat variant, which no option of the converter selects yet.
+  for two players, and for four when a reviewed table names its dump (`pce_build.MULTITAP_PLAYERS`: Bomberman '93 so far).
 - **Boards:** the standard boards from 8 KiB to 1 MiB, including the 384 KiB and 768 KiB mirror maps, and the Street
   Fighter II board (2.5 MiB).
 - **Not recognised:** the Populous RAM board, SuperGrafx images and CD images. A ZIP holds exactly one `.pce` (several or
   none are refused, and a `.sgx` is refused). The size limit of a ZIP member is declared by the profile.
-- **A SuperGrafx game** (a `.pce` that needs the second video chip) cannot be told from its bytes: it starts on one chip,
-  shows no picture, and the conversion refuses it ("no picture was produced"). Dai Makaimura is the example tried.
+- **SuperGrafx games.** The five that need its second video chip (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are recognised
+  by their checksums and refused when they are added, with the reason (next release). Another one would start on one chip, show no picture, and be refused at the end (« no picture was produced »).
 - **Saves:** a HuCard has no save memory of its own, but a game can keep 2 KiB on the console's backup unit, and some do: the
   export gives it that memory, in a file beside the game ([Saves](#6-saves)).
+- **Rewind** (Backspace held, off by default, next release) is offered; the PC Engine CD does not have it yet.
 
 ## 3. How a HuCard file is read
 
@@ -54,7 +55,7 @@ Decided on 5 November 2026.
 kept or written by the reader.
 
 - **Header.** A file whose size is whole 8 KiB banks plus 512 bytes carries a copier header (`copier512`); the 512 bytes
-  are skipped. Any other size that is not whole banks is refused.
+  are skipped. Any other size that is not whole banks is refused. A patch made for the dump without its header applies to the headered file too.
 - **Bit order.** The reset vector of bank 0 (bytes `$1FFE` and `$1FFF`) must point into `$E000-$FFFF`, where the processor
   starts. A dump that passes only once each byte's bits are reversed is `bit-reversed`. A card that is plausible in neither
   order is refused. When both orders are plausible (a high byte of `$E7`, `$EF`, `$F7` or `$FF`: 4 of the 91 US cards of the
@@ -92,7 +93,7 @@ is built from the engine's runtime plus the machine bridge and the host kit's ad
 **Nine engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches, since 28 November 2026 the
 removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed), and since 1 December 2026
 five more cheaper-frame patches (patches 9 to 13: the CD drive's and the timer's clocks, the instruction-start sync, the CD audio cursor, the bus-trace
-observer), each byte-equal in its results. Modules are emitted in
+observer), each byte-equal in its results, and patch 14, a repair of the CD drive's answers. Modules are emitted in
 the engine's `shared` layout: identical guarded ranges of different bank contexts share one function (the Street Fighter II board's module: 48 s to build instead
 of 688 s, 17.6 MB instead of 88.3 MB unpacked, the same instructions and the same results on its routes).
 
@@ -577,8 +578,8 @@ Interpreter fallback is counted per CPU. The report carries `latency_ms: null`.
   stage) and most stay in their first stage; a stall is a limit of the walk, not a statement about the game.
 - The Backup RAM is a model of ours (its bank is in the RAM hash, equal on Linux on the panel's routes): plain RAM, no lock, formatted when there is no file, one file per card ([Saves](#6-saves)). The saving paths are
   not on the routes, so they run partly interpreted, and counted.
-- Out of scope here: CD-ROM2 (see [PC Engine CD](PC_ENGINE_CD.md)), SuperGrafx (refused when no picture appears), PAL timing, the Populous RAM board, and the fifth
-  multitap player. A converted game is built for two players.
+- Out of scope here: CD-ROM2 (see [PC Engine CD](PC_ENGINE_CD.md)), SuperGrafx (the five known games are refused when they are added), PAL timing, the Populous RAM board, and the fifth
+  multitap player.
 - The Linux build is witnessed on the 15 cards of the release-tree panel, route hashes only ([above](#the-whole-panel-on-linux-9-and-10-november-2026)); nobody played on Linux, and a quick state is not shared between Windows and Linux.
 - Audio is the engine's raw PSG output at 44.1 kHz.
 - No claim is made about hardware behaviour, complete gameplay or latency.

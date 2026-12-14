@@ -116,7 +116,7 @@ They become shared library paths once a conversion validates them.
 ## Next generation
 
 The converter searches beside the selected exports, including the parent export
-directory when its output argument is a report folder. **Options → each console**
+directory when its output argument is a report folder. **Options → the machine's page**
 also offers an additional games folder. Its subfolders are searched read-only,
 without following links/junctions or traversing save-state, artwork or library
 contents. The standard export location is still checked. Searches are bounded
@@ -131,7 +131,7 @@ The game file and private converter copy each have the size limit above (per mac
 Renaming an executable does not change its embedded identity. Neo Geo includes
 the prepared cartridge and selected BIOS in its key.
 
-**Options → console → Import fallback hints** (French: **Rapatrier les fallbacks**)
+**Options → the machine's page → Import fallback hints** (French: **Rapatrier les fallbacks**)
 imports every saved feedback file found in that console's usual export folder
 and its configured additional folder, including subfolders. No ROM selection or
 recompilation is needed. The background import reports the number of games,
@@ -149,12 +149,16 @@ alone never promotes raw candidates into the qualified shared knowledge snapshot
 | Profile | Candidates consumed on regeneration |
 | --- | --- |
 | Master System / Game Gear | Mapped ROM entries and four-byte guarded writable-code patterns |
-| Game Boy | Verified ROM entry PC/bank pairs; other safe writable-memory misses are retained for compiler investigation |
+| Game Boy, Game Boy Color | Verified ROM entry PC/bank pairs; other safe writable-memory misses are retained for compiler investigation |
 | NES | Physical 4 KiB ROM bank/PC roots and live PC/opcode RAM guards |
 | Mega Drive | Physical ROM roots, guarded 68000 RAM instructions and structural Z80 variants |
 | Super Nintendo | Guarded 65816 RAM instructions and SPC700 PC/opcode variants |
 | Neo Geo | Cartridge/BIOS physical roots, guarded 68000 RAM instructions and Z80 variants |
 | Capcom CPS-1 | Guarded work-RAM 68000 instructions (kind 15) and sound-RAM Z80 variants (kind 16) as private build hints of this conversion only; they are not written into the library. Kind 14 (a program-ROM instruction left interpreted) is recorded and read by nobody: the ROM is swept whole, so no path can change it. Diagnostic only, never shared |
+| Capcom CPS-2 | As the CPS-1, under the kinds 17 to 19 |
+| The arcade boards of 1.15.0: Sega System 16, 18, 24, X Board and Y Board, System 32 (its sound Z80), Konami 68000 and GX400 | The places where a processor ran an instruction without a native step, in one format for every board (kinds 14 to 16, with another meaning than the CPS-1's), as private build hints of this conversion; never in the library, never shared ([ARCADE_PLAYER.md](ARCADE_PLAYER.md#what-a-play-teaches-f12)) |
+| PC Engine, Atari ST, PlayStation, Mega-CD, Philips CD-i | What the interpreter ran in play, in each machine's own form (kinds 20, 24, 23, 5 to 7, and 22), described on its page: [PC Engine](PC_ENGINE.md#the-players-own-record-12-november-2026), [Atari ST](ATARI_ST.md), [PlayStation](PLAYSTATION.md), [Mega-CD](MEGACD.md), [CD-i](CDI.md) |
+| Game Boy Advance, PC Engine CD, Sega 32X | Nothing: their games record no play |
 | Sharp X68000 | Interpreted instruction words (kind 13) reused as memory-word observation variants of the next discovery |
 | Commodore Amiga (and Amiga 1200) | Windows of 16 bytes at an interpreted 68000 / 68EC020 instruction in RAM (kind 22), as build hints of this conversion: not written into the library's observations. From 1.7.9 the first instruction of each window, once a conversion that passed made it native, joins the player's shared path record when it sits in the install (the owner's decision of 16 November 2026, [AMIGA.md](AMIGA.md#shared-paths-175)); code the game unpacked stays private. The first instruction of a window ran and counts as `native_learned`. The instructions a walk finds after it count as `native_walked`, because a walk can reach bytes the game never ran. Each keeps the same guard. The Kickstart is not recorded |
 | Nintendo 64 | The straight runs of VR4300 code the interpreter started beside the native blocks, in RDRAM (KSEG0) or TLB-mapped code (kind 25: four words a record, with the run's length and a fold of its words, so that a cut or damaged run is left out), as build hints of this conversion: not written into the library's observations, never shared. Written: the runs that make all but 0.5 % of what the session interpreted (or but 0.01 % of all it ran), and only those that ran eight times or more; up to 65,536 records (2 MiB) a game. These are the game's own instructions, up to hundreds of kilobytes: the file stays private like every other |

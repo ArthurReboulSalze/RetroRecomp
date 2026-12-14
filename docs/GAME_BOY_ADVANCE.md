@@ -401,11 +401,11 @@ pacing, the controls, the menus, the quick state and the sound.
 | Picture | 240 x 160, the engine's latched frame (RGB888) turned into the kit's 0xAARRGGBB |
 | Sound | the engine's mono blocks at 32,768 Hz times a power of two, averaged down to 32,768 Hz, into the kit's ring |
 | Controls | ten buttons (A, B, L, R, Select, Start, the pad), one player; the kit's bindings, autofire and controllers |
-| Quick state | F8 / F9, one slot: the engine's own container (magic, version, ROM SHA-1), 0.6 MB, in `datas/states` |
+| Quick state | F8 / F9, and ten slots in F2 › Saves: the engine's own container (magic, version, ROM SHA-1), 0.6 MB before it is packed, in `datas/states` |
 | Battery | SRAM, Flash or EEPROM, the engine's raw file in `datas/saves`, written at most every two seconds when it changed and at exit |
 | Reset | a power cycle: the machine is built again in the same process (the window is created again) |
 | Honesty | the interpreter's instruction count and the engine's coverage report (with the addresses it ran), in `datas/learning` |
-| Not yet | the RTC and the sensors beyond what the engine does, the box-art icon on a first conversion without the network, compression of the executable, the gameplay feedback record; Linux: the conversion is witnessed (below), the Linux player was never played |
+| Not yet | the cartridge sensors, the box-art icon on a first conversion without the network, the gameplay feedback record (its number, 21, is reserved and nothing is recorded); Linux: the conversion is witnessed (below), the Linux player was never played |
 
 Checked on the first game (a hidden window, no sound device, development measurements): the player's picture at frame 300 is
 pixel for pixel the probe host's; a quick state saved at frame 200 and loaded at frame 260 gives the same picture 60 frames later;
@@ -762,7 +762,7 @@ One trial (28 November 2026, Alien Hominid, one conversion, engine identical): f
 
 | Piece | File |
 | --- | --- |
-| Profile (experimental, listed with its files) | `retrorecomp/systems/gba.py` |
+| Profile (supported since 1.7.6, listed with its files) | `retrorecomp/systems/gba.py` |
 | Cartridge reader: header, checksum, hash, save chip by library identification strings, BIOS hash | `retrorecomp/gba.py` |
 | Engine pin, the conversion loop (observe, learn paths, rebuild), the player export, the delivered file's evidence, the report | `retrorecomp/gba_conversion.py` |
 | The player: the project of the executable, its resources, the kit | `retrorecomp/gba_player.py`, `native/gba_machine.cpp`, `native/gba_machine.h`, `native/gba_driver.h`, `native/hostkit/adapters/rrhk_gba.c` |
@@ -788,4 +788,4 @@ measures unclaimed; interpreted instructions are counted per CPU, in one unit.
 | 6. Panel and fixes | a small panel chosen by risk, general fixes only | G8, G9, G12 |
 | 7. Release candidate | documents, release check, Linux witness (the Debian pass of the tree to merge, see [the section](#the-linux-witness-of-the-six-cartridges-6-november-2026)) | G13 (`P`, done 6 November 2026) |
 
-Leaving the experimental status is the owner's own decision after a very high bar of evidence ([QUALIFICATION.md](QUALIFICATION.md)).
+The machine left the experimental status on 14 November 2026 ([the record](#the-exit-from-the-experimental-status-14-november-2026-supported-from-176)).

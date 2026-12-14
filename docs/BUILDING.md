@@ -146,8 +146,9 @@ instrumentation and ThinLTO, run for 1,800 frames of the standard play route
 (a private training run, nothing of it is kept but a 400 KB profile in the build
 folder), then again with that profile and ThinLTO. It is the clang counterpart
 of the Linux profile-guided build and changes how fast the same code runs, not
-what it does (`RETRO_RECOMP_PGO=0` switches it off; Visual Studio and the other
-consoles keep the ordinary build). The Mega Drive gain is not measured yet. Measured on a Ryzen 9 3900X: 44 to 57 % less host time per frame
+what it does (`RETRO_RECOMP_PGO=0` switches it off; Visual Studio keeps the ordinary build). The
+Game Boy, the Game Boy Color, the Master System and the Game Gear use a profile recorded once for the runtime their games share (`native/sms_runtime.profdata` for the two Sega consoles;
+`retrorecomp/gameboy_pgo.py`, `retrorecomp/sega8_pgo.py`), only with the compiler and the sources it was recorded with; the other machines keep the ordinary build. The Mega Drive gain is not measured yet. Measured on a Ryzen 9 3900X: 44 to 57 % less host time per frame
 in Super FX gameplay and in F-Zero, see [SNES_SUPERFX.md](SNES_SUPERFX.md#host-cost-26-october-2026).
 
 A NES game gets the same kind of build for its machine core, with a safeguard of its own: the plain build is made and kept first,
@@ -157,6 +158,7 @@ fixed input, else the plain build is exported with the reason (`retrorecomp/nes_
 
 - Python 3.11 or newer for source usage (release built with 3.14.5).
 - Git on PATH.
+- Rust (Cargo) for source usage only: it builds the converter's window once ([the window](#the-window)).
 - The portable build tools above (installed by the converter on first use). A developer
   may ask for Visual Studio Build Tools 2022 instead (`RETRO_RECOMP_TOOLCHAIN=msvc`,
   x64 C++ tools, CMake and Windows SDK); the converter never picks it by itself.
@@ -217,7 +219,7 @@ command runs once more after 5 seconds (`packing.DEFENDER_RETRY_WAIT`; once per 
 before. No other option or form of the file is tried to get past a detection.
 **Compress games (1.6.6).** Windows Defender's machine-learning detection sometimes mistakes a
 freshly built, UPX-packed game for a threat (`Program:Win32/Contebrew.A!ml`, a false positive).
-The global option **Options > Common > Compress games** (preference `compress_games`, on by
+The global option **Options > Conversion > Compress games** (preference `compress_games`, on by
 default) and the switch `--no-compress` of `convert` and `batch` (`--compress` forces it on for
 one run; without a switch the saved option applies) turn the compression off: UPX is not run,
 each game is published exactly as built and validated (3 to 4 times larger, the same program),
@@ -362,10 +364,9 @@ uses the local base as it is, without the network.
 `ROMS` is a local folder for your own ROMs; it is not committed. Source usage
 exports to `Export`; build files and dependencies stay in `.build` and `.deps`.
 The packaged converter creates `Games` beside its executable. Automatic
-identification routes supported ROMs into `Master System`, `Game Gear`,
-`Game Boy`, `Nintendo NES`, `Mega Drive`, `Super Nintendo`, `Neo Geo`, `CPS-1`
-or `Sharp X68000` subfolders; unknown formats are reported and skipped. `--output`
-selects another Games root, and `--system sms|gg|gb|nes|md|snes` resolves ambiguous
+identification routes supported ROMs into one subfolder per machine
+(`Master System`, `CPS-1`, `Philips CD-i`...); unknown formats are reported and skipped. `--output`
+selects another Games root, and `--system ID` (`convert --help` lists the ids) resolves ambiguous
 `.bin`/`.rom` dumps when their console is known to the user. The GUI offers
 the same Automatic/manual console selector and an opt-in custom export folder.
 The supported Neo Geo `ng` profile also detects multi-region cartridge ZIPs and `.neo`
@@ -385,7 +386,7 @@ Batch conversion keeps current exports when their converter/runtime fingerprint,
 ROM, options, manual cover, selected BIOS and imported fallback candidates match
 the successful export receipt and the EXE's SHA-256. Missing or older receipts
 regenerate conservatively. **Convert selected** limits work to selected rows.
-**Options → General → Force regeneration** overrides freshness checks; disabling
+**Options → Conversion → Force regeneration of up-to-date games** overrides freshness checks; disabling
 overwrite still protects existing games. New unsupported hints are attempted
 once per changed set, not repeatedly for an identical file.
 Merged ZIP revisions are selected only through matching program/component
@@ -395,7 +396,7 @@ mix of supported consoles (**Processor and memory**, above). Set **Concurrent
 games** in the window or use `batch --jobs N` (0, the default: automatic).
 `--jobs 1` runs sequentially. Stopping waits for
 already active games and leaves the rest of the queue untouched.
-Each console tab of **Options** also has its own **Concurrent games** field
+Each machine's page of **Options** also has its own **Concurrent games** field
 (for example 8 for Master System, 2 for Neo Geo, 1 for X68000). Empty follows
 the shared value, which stays the default and the overall limit: a console never
 runs more games at once than the shared value. The window applies it by cutting
@@ -408,7 +409,7 @@ progress bar and one end summary and announcement. The console's number also
 sets how many compiler tasks each of its games gets, so a heavy console set to 1
 or 2 compiles with a larger share. Reconvert from the collection follows the
 same per-console numbers. The command line keeps a single `--jobs`.
-**Overwrite existing games** is enabled by default; disable it to keep already
+**Overwrite existing executables** is enabled by default; disable it to keep already
 exported games when running a large batch. Distinct ROM bytes with the same
 base title receive region/revision labels from filenames when available, or
 version A/B labels. Identical ROM bytes under different names are reported
@@ -442,7 +443,7 @@ compilers and step decoders, `neogeo-preparation`, `cps1-reference` and the
 X68000 SDK bases. Learned paths live in the library under `datas`, so a later
 upgrade or reconversion needs nothing from the removed folder; it only rebuilds
 from scratch, without the incremental build an earlier folder allowed.
-**Options › Common › Disk space** measures the folders left by earlier versions
+**Options › Disk space** measures the folders left by earlier versions
 or by failed and stopped conversions, and removes them after a confirmation.
 Only folders named like one game's project are counted (per console, by the
 ROM identity in the name); links are not followed, and a folder used within the
@@ -481,7 +482,7 @@ compiler made and gives it back only when every input is the same:
 A build with the cache gives the same bytes as one without it, cold or warm (measured 1 December 2026 on one game of the
 Master System, Mega Drive, PlayStation and X68000, and on main `ba7270f8` on the Super Nintendo too, whose build is
 byte-reproducible since spec/snes-repro; quiet-PC figures in [UPGRADES.md](UPGRADES.md#every-machine-the-compiled-code-cache-1120)).
-**Options › Common › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
+**Options › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
 player's choice with no low upper limit (a size larger than the free disk space is said, never refused); the oldest
 objects and profiles go first so that `.build/object-store` stays under that size (ccache keeps its objects under 90 %
 of it, the profiles under 5 %); « Clear the cache » empties it. Turned off, the launcher stays and `CCACHE_DISABLE` is
@@ -500,6 +501,7 @@ long a build takes, never what it builds: like `core_budget`, `object_store` is 
 | nesrecomp (NES; noncommercial license) | `1b0c621a927db17afa9723bf456a89ad15809907` |
 | Independent SingleStepTests/Z80 corpus | `ebe1875d48f374bcfd4b505d8eb8ee751568b5f7` |
 
+Every other machine's pins are in [UPSTREAMS.md](UPSTREAMS.md#the-pins).
 The converter checks revisions and applies adaptations to generated copies.
 It does not edit the pinned checkouts. Dependencies are downloaded at setup,
 not vendored in the release. Read [the licensing notices](../THIRD_PARTY_NOTICES.md)
