@@ -268,6 +268,9 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
   scripts count frames, not seconds. A check that measures the pacing (the timing report's `work_ms` in the capabilities
   self-test) turns it off for its own run. Never read outside a test run. The session's ending message (3.5 s) can be shortened
   only at build time (`RRHK_SESSION_ENDING_MS`): the session self-test's fake builds with 200 ms.
+* **A silent test run** (`RETRORECOMP_HOST_TEST_NO_AUDIO=1`, with `RETRORECOMP_HOST_TEST_FRAMES`): no sound device is opened, on the kit's two
+  paths and, since 14 December 2026, in `native/audio_output.inc` (the Z80 machines). Never read by the two outside a test run. The Mega Drive's own device (`md_backend.c`)
+  obeys it in play too, for a comparison asked for by hand ([LINUX.md](LINUX.md)). A game exported before that date still sounds: a script that starts one also sets `SDL_AUDIODRIVER=dummy`.
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 

@@ -482,6 +482,11 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
   Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
   And the 32X's (`retrorecomp/s32x_patch.py`): its games no longer start the recorder of fallback hints, which recorded nothing there, so F12 is dim.
 
+## The Z80 machines: a silent test run opens no sound device (next release)
+
+`RETRORECOMP_HOST_TEST_NO_AUDIO=1` is obeyed by `native/audio_output.inc` too, in a hidden test run only: nothing changes for a player. The **host** stamps
+of the Master System, Game Gear, SG-1000, ColecoVision, MSX family, Amstrad CPC and ZX Spectrum move.
+
 ## Every machine with the host kit: « Fit the picture » (next release)
 
 A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this
