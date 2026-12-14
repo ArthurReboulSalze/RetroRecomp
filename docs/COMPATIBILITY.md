@@ -364,7 +364,7 @@ tried; hardware fidelity and physical latency are unmeasured.
 
 The **Sega 32X** profile (`s32x`) is supported from 1.15.0 ([limits](SEGA_32X.md#what-supported-means-here)): it converts the cartridges (`.32x`), recognised by their
 Mega Drive header and their module header. No BIOS is needed. Code a route never reached is interpreted and counted per processor. 32X discs are outside it.
-Sixteen cartridges of the 33 looked at were converted; compared with MAME on two; hardware fidelity and physical latency are unmeasured.
+Twenty-five cartridges of the 33 looked at were converted; compared with MAME on two; hardware fidelity and physical latency are unmeasured.
 
 The **Sega System 24** profile (`sys24`) is supported ([limits](SEGA_SYSTEM24.md#5-what-supported-means-here)): it converts the MAME romsets of the System 24
 games, except the two mahjong sets. An encrypted set needs the key file of the player's own romset, never supplied, and a floppy game its disk image. Code a route
