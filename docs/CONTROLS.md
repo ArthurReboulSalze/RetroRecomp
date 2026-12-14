@@ -339,7 +339,7 @@ first:
 - **Analog sticks**: the sticks go to the game as sticks, so the left stick no longer moves the four directions (the d-pad
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
   gives the default back: 0% (the raw stick) on the consoles, 15% on an arcade board with a wheel, a flight stick or another analogue control. Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
-- **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fourteen rows at
+- **More controls**: a pad of up to twenty controls (eighteen on a PlayStation). A control page of F2 then shows fourteen rows at
   a time and scrolls with Up/Down (small arrows at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
@@ -405,7 +405,7 @@ F2 gathers every setting in one place, on every console. It opens a **menu of ti
   Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not on the Master System and the Game Gear, nor in a match
   ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
 - In a multiplayer match: **Chat**, and the tiles that pass or share the controller.
-- **Restart the game**, then **Quit the game**, always the last two.
+- **Restart the game** (in a match, the host's only), then **Quit the game**, always last.
 
 Inside a page, Left/Right, Tab/Shift+Tab and LB/RB go to the next page and wrap around: the players' pages, the wheel, the machine's pages (the gun's first, then the DIP
 switches), the options, then F1's help page. Small squares at the top right show how many pages there are: those up to the current page are filled, the
@@ -528,7 +528,8 @@ Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the controls and 
 display mode, Ctrl+F5 fast loading (held), Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 quick save and load, Ctrl+Shift+F1 restart,
 Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; **F11 pauses**, and a function key does what it does
 for Retro-Recomp while a menu is open. The consoles and the arcade boards are unchanged (F1, F2, F8...). **Ctrl+Alt+K** still gives the whole
-keyboard to the computer; the Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
+keyboard to the computer, **Ctrl+Alt+M** lets the mouse go, **Ctrl+Alt+Enter** changes the display mode and **Ctrl+Alt+Q** quits; on the X68000 and the Atari ST, **Ctrl+Alt+Page Up**
+and **Page Down** change the disk. The help page lists them (Tab on Ctrl+F1). The Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
 f1 to f9 and f0, the MSX's F1 to F5 its own and F6 to F10 its Shift+F1 to Shift+F5, and **the ZX Spectrum, which has none, keeps every function
 key for Retro-Recomp** (F1 help, F2 menu, F8/F9 states...). A shortcut under Ctrl keeps its Ctrl: the computer's own Ctrl key (SYMBOL SHIFT on the
 Spectrum, CTRL on the MSX) is not pressed while a Retro-Recomp shortcut is held, and an F key taken by the host stays the host's until you let it go.
@@ -690,7 +691,7 @@ Player 1: arrows, **S/D/F/E** for **A/B/C/D**, **Enter** for Start and either
 **Shift** for Coin. Player 2: keypad **5/2/1/3**, **8/9/6/4**, keypad Enter and
 keypad 0 respectively. Two controllers use D-pad/left stick, A/B/X/Y, Start
 and Back (Coin in arcade MVS). In console AES, the Coin action is inactive:
-Back/Select does not open the BIOS menu. **P** pauses; **F1** opens help and **Shift+F1** restarts. Stick clicks have no game action by default. F2 remaps each player's keyboard and gamepad on their own pages;
+Back/Select does not open the BIOS menu. **F1** opens help and **Shift+F1** restarts. Stick clicks have no game action by default. F2 remaps each player's keyboard and gamepad on their own pages;
 there is no gun page. P no longer pauses: Enter is the cartridge Start. F3/F4/F6/F7 preferences persist in the common local INI
 with independent NeoGeo video/mapping sections. F8/F9 includes fresh-process
 loading with exact cartridge/BIOS identity. See [Neo Geo scope](NEOGEO.md).
@@ -720,7 +721,7 @@ Back are cartridge Start/Select, and the Guide button opens F2, which pauses. Si
 F2 has the keyboard and gamepad pages of player 1 with the Quit and Restart
 combinations and the Gamepad row, then the options; the Pause/Menu action
 (P; no controller button by default) is a row of the page like the Game Gear's. F3 cycles every
-filter, from sharp pixels to xBR smooth, CRT flat, CRT curved and the LCD screen; F4 keeps the same three display
+look, as on every machine; F4 the same four display
 modes. F5 immediately switches between pseudo black-and-white monochrome
 (the default) and classic green, without opening a menu or pausing the game.
 The palette choice is saved with the other Game Boy settings.
