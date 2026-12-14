@@ -244,9 +244,9 @@ def main() -> int:
         from retrorecomp.netplay_recipe import run_job
         return run_job(Path(sys.argv[2]))
     if len(sys.argv) == 3 and sys.argv[1] == '_verify-update':
-        from retrorecomp import __version__
+        from retrorecomp import version_text     # with its label: a beta is never taken for the release, nor the reverse
 
-        return 0 if __version__ == sys.argv[2] else 1
+        return 0 if version_text() == sys.argv[2] else 1
     if len(sys.argv) == 4 and sys.argv[1] == '_apply-update':
         from retrorecomp.updater import apply_update
 

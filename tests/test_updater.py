@@ -85,6 +85,28 @@ class UpdaterTests(unittest.TestCase):
         self.assertIsNone(select_update(releases, current="1.15.0", target='windows-x86_64', label=""))
         self.assertIsNone(select_update([release("v1.12.1")], current="1.15.0", target='windows-x86_64', label="beta"))
 
+    def test_betas_are_offered_to_the_players_who_ask_for_them_only(self):
+        def release(tag):
+            return {"tag_name": tag, "draft": False, "prerelease": '-' in tag, "body": f"- What {tag} changes.",
+                    "assets": [{"name": "Retro-Recomp.exe", "state": "uploaded", "size": 25, "digest": "sha256:" + "a" * 64}]}
+
+        def offered(tags, current, label="", beta=True):
+            update = select_update([release(tag) for tag in tags], current=current, target='windows-x86_64', label=label, beta=beta)
+            return update and update.version
+        betas = ["v1.15.0", "v1.15.1-beta.1", "v1.15.1-beta.2", "v1.15.1-beta.10"]
+        self.assertIsNone(offered(betas, "1.15.0", beta=False))                     # off, the default: no beta
+        self.assertEqual(offered(betas, "1.15.0"), "1.15.1-beta.10")                # the newest, numbers read as numbers
+        self.assertIsNone(offered(betas, "1.15.1", "beta.10"))                      # installed: nothing above it
+        self.assertEqual(offered(betas, "1.15.1", "beta"), "1.15.1-beta.10")        # « beta » alone is the first
+        self.assertEqual(offered([*betas, "v1.15.1"], "1.15.1", "beta.10"), "1.15.1")       # then its release, channel on
+        self.assertEqual(offered([*betas, "v1.15.1"], "1.15.1", "beta.10", beta=False), "1.15.1")   # or off
+        self.assertIsNone(offered(betas, "1.15.1", "beta.2", beta=False))           # left the betas: it waits, never goes back
+        self.assertIsNone(offered(betas, "1.15.1"))                                 # the release is above its betas
+        self.assertIsNone(offered(["v1.16.0-rc1", "v1.16.0-", "v1.16.0-beta.0", "1.16.0-beta.1"], "1.15.0"))
+        update = select_update([release(tag) for tag in betas], current="1.15.0", target='windows-x86_64', label="", beta=True)
+        self.assertTrue(update.url.endswith("/download/v1.15.1-beta.10/Retro-Recomp.exe"))
+        self.assertIn("What v1.15.1-beta.2 changes", update.notes)
+
     def test_offer_carries_the_published_notes_of_every_skipped_version(self):
         def release(version, body, asset=True):
             return {"tag_name": version, "draft": False, "body": body,

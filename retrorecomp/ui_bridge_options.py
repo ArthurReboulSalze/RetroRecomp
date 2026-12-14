@@ -14,7 +14,7 @@ from .options_service import firmware_row, firmware_status, level_estimate_text,
 from .paths import console_options, games_root, load_preferences, save_preferences
 
 # The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
-COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('start_front_end', False),
+COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('beta_channel', False), ('start_front_end', False),
                 ('start_front_end_fullscreen', False), ('internet_warning', True), ('overwrite', True), ('force', False),
                 ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', True),
                 ('use_cover', True), ('icon_tags', True), ('online_cover', True), ('ask_missing_cover', True),
