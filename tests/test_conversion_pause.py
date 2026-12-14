@@ -538,13 +538,14 @@ class TheWindowsOwnWorkDuringAPause(unittest.TestCase):
         self.assertGreaterEqual(got[0], 1)
 
     def test_a_marked_build_step_still_writing_goes_past_its_limit_and_no_stop_ends_it(self):
-        writer = 'import sys, time\nfor n in range(6):\n    print(n, flush=True); time.sleep(0.2)\nprint("done")'
+        # Three seconds of writing against a limit of two: the limit leaves a loaded PC the time to start Python.
+        writer = 'import sys, time\nfor n in range(15):\n    print(n, flush=True); time.sleep(0.2)\nprint("done")'
         result = {}
         def own_work():
             with core.outside_conversions():
                 try:
                     result['done'] = core.run_process([sys.executable, '-I', '-c', writer], stdout=subprocess.PIPE,
-                                                      stderr=subprocess.STDOUT, encoding='utf-8', timeout=0.5, progress=True)
+                                                      stderr=subprocess.STDOUT, encoding='utf-8', timeout=2.0, progress=True)
                 except BaseException as error:
                     result['error'] = error
         core.stop_processes()                               # a « Stop now » of the batch meanwhile
@@ -555,7 +556,7 @@ class TheWindowsOwnWorkDuringAPause(unittest.TestCase):
         finally:
             core.reset_stop()
         self.assertNotIn('error', result, result.get('error'))
-        self.assertEqual(result['done'].stdout.split(), ['0', '1', '2', '3', '4', '5', 'done'])
+        self.assertEqual(result['done'].stdout.split(), [*map(str, range(15)), 'done'])
 
 
 class TheWindowsWorkersAreMarked(unittest.TestCase):
