@@ -107,7 +107,7 @@ class MsxProfile(SystemProfile):
         try:
             bios = own_bios(options.get('msx_bios'))
         except (OSError, ValueError):
-            bios = None
+            bios = (b'', 'refused')                    # its conversion says why; an export made without it does not hide that
         settings['msx_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         self.fm_identity(item, options, settings)
 
@@ -115,11 +115,11 @@ class MsxProfile(SystemProfile):
         """The player's own MSX-MUSIC ROM is part of the request of a cartridge that looks for MSX-MUSIC (its SHA-256)."""
         if not options.get('msx2plus_fmbios'):
             return
-        import hashlib
         from ..msx_rom import names_fm
+        from ..request_rows import file_identity
         try:
             if names_fm(self.read_rom(Path(item.path)).data):
-                settings['msx2plus_fmbios'] = hashlib.sha256(Path(options['msx2plus_fmbios']).read_bytes()).hexdigest()
+                settings['msx2plus_fmbios'] = file_identity(options['msx2plus_fmbios'])
         except (OSError, ValueError):
             pass
 
@@ -204,7 +204,7 @@ class Msx2Profile(MsxProfile):
         try:
             bios = own_bios2(options.get('msx2_bios'), options.get('msx2_subrom'))
         except (OSError, ValueError):
-            bios = None
+            bios = (b'', 'refused')                    # its conversion says why; an export made without it does not hide that
         settings['msx2_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         settings['msx2_ram'] = int(options.get('msx2_ram') or 256)
         self.fm_identity(item, options, settings)
@@ -349,18 +349,15 @@ class Msx2PlusProfile(Msx2Profile):
         try:
             bios = own_bios2(options.get('msx2plus_bios'), options.get('msx2plus_subrom'), 2)
         except (OSError, ValueError):
-            bios = None
+            bios = (b'', 'refused')                    # its conversion says why; an export made without it does not hide that
         settings['msx2plus_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         settings['msx2plus_ram'] = int(options.get('msx2plus_ram') or 256)
         if options.get('msx2plus_soundcart') not in (None, '', 'auto'):      # 'auto' is the table's answer, fixed by the disks
             settings['msx2plus_soundcart'] = options['msx2plus_soundcart']
+        from ..request_rows import file_identity
         for key in ('msx2plus_diskrom', 'msx2plus_fmbios', 'msx2plus_kanji'):
             if options.get(key):
-                import hashlib
-                try:
-                    settings[key] = hashlib.sha256(Path(options[key]).read_bytes()).hexdigest()
-                except OSError:
-                    pass
+                settings[key] = file_identity(options[key])
 
     def convert(self, path: Path, **options) -> Path:
         from ..msx_conversion import convert

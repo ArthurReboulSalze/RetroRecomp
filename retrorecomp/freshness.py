@@ -40,6 +40,9 @@ GAME_KEYS_ADDED = {
     # What the per-game tables say of the game (request_rows.py: its gun, its board, its profile...), first written after
     # 1.12.1: the tables were in the machines' game stamps before. Only a game a table names has the key.
     'rows': ('1.12.1', None),
+    # PAL or NTSC as the file's name proposes it (request_rows.hold_standard: NES, Master System, SG-1000, ColecoVision), first
+    # written after 1.12.1.
+    'proposed_standard': ('1.12.1', None),
 }
 
 # Request settings that only shape the player shell or the published file.

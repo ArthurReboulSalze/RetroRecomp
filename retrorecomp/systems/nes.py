@@ -63,8 +63,12 @@ class NesProfile(SystemProfile):
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..nes_catalog import game_rows
-        from ..request_rows import hold_read
-        hold_read(settings, lambda: self.read_rom(item.path), lambda rom: game_rows(rom.data, rom.path.name))
+        from ..request_rows import hold_read, hold_standard
+
+        def rows_of(rom):
+            hold_standard(settings, options, rom.video_standard)        # the file's name says it when the header does not
+            return game_rows(rom.data, rom.path.name)
+        hold_read(settings, lambda: self.read_rom(item.path), rows_of)
 
     def convert(self, path: Path, **options) -> Path:
         from ..nes import convert_nes

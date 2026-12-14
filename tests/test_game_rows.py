@@ -122,7 +122,7 @@ class RequestTests(unittest.TestCase):
         data = bytearray(0x400)
         data[0x180:0x180 + len(product)] = product.encode('ascii')
         data[:16] = NES_HEADER if system == 'nes' else data[:16]
-        self.games[path] = SimpleNamespace(path=path, crc32=1, sha256=sha, data=bytes(data), serial=serial)
+        self.games[path] = SimpleNamespace(path=path, crc32=1, sha256=sha, data=bytes(data), serial=serial, video_standard='ntsc')
         return BatchItem(path=path, title=path.stem, system=system, sha256=sha)
 
     def parts(self, item, **options):
@@ -285,6 +285,63 @@ class RequestTests(unittest.TestCase):
         with patch.dict(cover_titles.TITLE_ALIASES, {'castleofillusion': 'Another Box'}):
             self.assertEqual(self.parts(item)['request'], before)
             self.assertIn('Another Box', cover_titles.search_queries('Castle of Illusion', 'Castle of Illusion'))
+
+
+class FileChoiceTests(unittest.TestCase):
+    """What the file's name or the player's firmware decides is in the request: an export is « up to date » only for the same."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def request(self, system, name, data=bytes(0x2000), **options):
+        path = self.root / name
+        path.write_bytes(data)
+        settings = {}
+        get_profile(system).request_identity(SimpleNamespace(path=path, sha256='e' * 64, title='Game', cover=None), options, settings)
+        return settings
+
+    def test_the_standard_a_name_proposes(self):
+        nes = NES_HEADER[:4] + bytes([2, 1]) + bytes(10) + bytes(0x8000 + 0x2000)
+        for system, suffix, data in (('coleco', '.col', bytes(0x2000)), ('sg1000', '.sg', bytes(0x2000)), ('sms', '.sms', bytes(0x8000)),
+                                     ('nes', '.nes', nes)):
+            with self.subTest(system):
+                usa, europe = (self.request(system, f'Game ({market}){suffix}', data) for market in ('USA', 'Europe'))
+                self.assertEqual((usa['proposed_standard'], europe['proposed_standard']), ('ntsc', 'pal'))
+                forced = self.request(system, f'Game (Europe){suffix}', data, standard_override='ntsc')
+                self.assertNotIn('proposed_standard', forced)
+
+    def test_a_firmware_the_conversion_refuses_is_not_the_one_it_falls_back_to(self):
+        wrong = self.root / 'wrong.rom'
+        wrong.write_bytes(b'not a system ROM')
+        for system, option, key in (('msx', 'msx_bios', 'msx_bios'), ('msx2', 'msx2_bios', 'msx2_bios'), ('msx2plus', 'msx2plus_bios', 'msx2plus_bios'),
+                                    ('zxs', 'zxs_rom48', 'zx_rom'), ('msx2plus', 'msx2plus_diskrom', 'msx2plus_diskrom'),
+                                    ('cpc', 'cpc_system', 'cpc_system')):
+            with self.subTest(option):
+                none, gone = (self.request(system, 'game.rom', **chosen) for chosen in ({}, {option: str(self.root / 'gone.rom')}))
+                refused = self.request(system, 'game.rom', **{option: str(wrong)})
+                self.assertNotEqual(none.get(key), gone[key])
+                self.assertNotEqual(none.get(key), refused[key])
+
+    def test_the_basic_half_beside_a_cpc_system_rom_counts(self):
+        from retrorecomp import cpc_firmware
+        halves = bytes([1]) * cpc_firmware.HALF_BYTES, bytes([2]) * cpc_firmware.HALF_BYTES
+        (self.root / 'os.rom').write_bytes(halves[0])
+        (self.root / 'basic.rom').write_bytes(halves[1])
+        known = {hashlib.sha1(b''.join(halves)).hexdigest(): ('cpc_system', 'authored', 'cpc6128')}
+        with patch.object(cpc_firmware, 'DIGESTS', known):
+            whole = self.request('cpc', 'game.dsk', cpc_system=str(self.root / 'os.rom'))
+            (self.root / 'basic.rom').unlink()
+            other = self.request('cpc', 'game.dsk', cpc_system=str(self.root / 'os.rom'))
+        self.assertEqual(whole['cpc_system'], hashlib.sha256(b''.join(halves)).hexdigest())
+        self.assertNotEqual(whole['cpc_system'], other['cpc_system'])
+
+    def test_the_mega_drive_analysis_is_found_again_as_it_was_saved(self):
+        rows = {**megadrive_hardware.EEPROM_PRODUCTS, 'pal': ('pal',)}
+        self.assertNotEqual(plain(rows), rows)          # why console16 compares the saved form
+        source = Path(megadrive.__file__).with_name('console16.py').read_text(encoding='utf-8')
+        self.assertIn("json.loads(cache.read_text(encoding='utf-8')) == json.loads(json.dumps(identity))", source)
 
 
 class LookupSafetyTests(unittest.TestCase):

@@ -356,7 +356,9 @@ class LegacyReceiptTests(unittest.TestCase):
                 # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part. The machines
                 # that read a catalogue have one key more since 1.12.1 (`catalogue`, the set's record), hence one shape more.
                 keys = {'judge': freshness.JUDGE_REVISION,
-                        **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {})}
+                        **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {}),
+                        # The standard the file's name proposes, where nothing else says it.
+                        **({'proposed_standard': 'ntsc'} if system in ('sms', 'coleco', 'sg1000') else {})}
                 self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes(keys)))
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.

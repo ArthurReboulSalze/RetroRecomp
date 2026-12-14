@@ -117,7 +117,7 @@ def rom_identity(value, model: str) -> str:
     try:
         own = own_rom(value, model)
     except (OSError, ValueError):
-        own = None
+        return 'refused'                # the conversion says why; an export made without it does not hide that
     if own is not None:
         return own.sha256
     names = MODEL_FILES[model]

@@ -113,8 +113,9 @@ class MasterSystemProfile(SystemProfile):
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..peripherals import light_phaser_rows
-        from ..request_rows import hold_read
+        from ..request_rows import hold_read, hold_standard
         hold_read(settings, lambda: self.read_rom(item.path), light_phaser_rows)
+        hold_standard(settings, options, self.default_video_mode(Path(item.path)))
 
     def convert(self, path: Path, **options) -> Path:
         return convert_checked(self, path, **options)

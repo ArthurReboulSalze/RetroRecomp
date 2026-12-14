@@ -199,6 +199,10 @@ for a game whose conversion reads the places recorded during play, and the games
 (`records_play` of the profile), and get their receipt like the others. The first conversion with 1.15.0 writes it. When only the menus changed, their games still convert in
 full: the quick rebuild stays with the machines that had it.
 
+« Up to date » also takes into account what it left out: PAL or NTSC when only the file's name says it (NES, Master System, SG-1000,
+ColecoVision: the same game renamed « (Europe) » is converted again), and a firmware file that is gone or refused (MSX, MSX2, MSX2+, ZX Spectrum, Amstrad CPC:
+the conversion runs and says why, where the earlier export hid it).
+
 **Moves:** every game stamp, with the release.
 
 ## Mega Drive and 32X: a word sent under a read command is dropped (next release)

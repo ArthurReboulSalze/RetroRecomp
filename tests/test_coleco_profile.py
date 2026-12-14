@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from retrorecomp import coleco_bios, coleco_rom, firmware_search
@@ -231,11 +232,11 @@ class BiosTests(unittest.TestCase):
     def test_the_request_carries_the_bios_digest_or_missing_and_never_its_path(self):
         path = self.file('coleco.rom', self.IMAGE)
         settings = {}
-        COLECO.request_identity(None, {'coleco_bios': str(path)}, settings)
-        self.assertEqual(settings, {'coleco_bios': hashlib.sha256(self.IMAGE).hexdigest()})
+        COLECO.request_identity(SimpleNamespace(path=Path('game.col')), {'coleco_bios': str(path)}, settings)
+        self.assertEqual(settings, {'coleco_bios': hashlib.sha256(self.IMAGE).hexdigest(), 'proposed_standard': 'ntsc'})
         settings = {}
-        COLECO.request_identity(None, {}, settings)
-        self.assertEqual(settings, {'coleco_bios': 'missing'})
+        COLECO.request_identity(SimpleNamespace(path=Path('game.col')), {}, settings)
+        self.assertEqual(settings, {'coleco_bios': 'missing', 'proposed_standard': 'ntsc'})
 
     def test_the_firmware_search_finds_it_by_content_in_any_folder(self):
         self.file('anything.bin', self.IMAGE)

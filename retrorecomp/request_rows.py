@@ -7,7 +7,9 @@ of a table reaches it. It only records: the code that looks a row up and acts on
 """
 from __future__ import annotations
 
+import hashlib
 import lzma
+from pathlib import Path
 from zipfile import BadZipFile
 import zlib
 
@@ -21,6 +23,22 @@ def hold(settings: dict, rows: dict) -> None:
     held = {name: row for name, row in rows.items() if row}
     if held:
         settings.setdefault('rows', {}).update(held)
+
+
+def file_identity(path) -> str:
+    """The SHA-256 of a file the player chose, or 'refused' when it cannot be read: its conversion says why, and an export made
+    without that file does not hide it."""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except (OSError, ValueError):
+        return 'refused'
+
+
+def hold_standard(settings: dict, options: dict, proposed: str) -> None:
+    """PAL or NTSC as the conversion takes it from the file's name, for a machine whose games do not say it themselves: the
+    same game renamed may convert otherwise. The player's own choice is in the request already."""
+    if options.get('standard_override') not in ('pal', 'ntsc'):
+        settings['proposed_standard'] = proposed
 
 
 def hold_read(settings: dict, read, rows_of) -> None:

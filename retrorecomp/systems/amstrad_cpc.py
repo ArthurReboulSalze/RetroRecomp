@@ -126,8 +126,9 @@ class AmstradCpcProfile(SystemProfile):
     def request_identity(self, item, options: dict, settings: dict) -> None:
         """The firmware the machine boots (the SHA-256 of each file the player gave) and the start command of the file beside
         the disk, when there is one."""
-        import hashlib
         from ..cpc_disk import player_start
+        from ..cpc_firmware import identify
+        from ..request_rows import file_identity
         try:
             command = player_start(item.path)
         except ValueError:
@@ -136,10 +137,8 @@ class AmstradCpcProfile(SystemProfile):
             settings['cpc_start'] = command
         for key in ('cpc_system', 'cpc_amsdos'):
             if options.get(key):
-                try:
-                    settings[key] = hashlib.sha256(Path(options[key]).read_bytes()).hexdigest()
-                except OSError:
-                    pass
+                found = identify(options[key])          # a system ROM in two files counts whole, its BASIC half beside it
+                settings[key] = found.sha256 if found else file_identity(options[key])
 
     def default_video_mode(self, path: Path) -> str:
         return 'pal'

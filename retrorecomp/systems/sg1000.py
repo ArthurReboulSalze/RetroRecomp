@@ -113,6 +113,11 @@ class Sg1000Profile(SystemProfile):
     def default_video_mode(self, path: Path) -> str:
         return 'ntsc'
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..request_rows import hold_standard
+        from ..sg1000_conversion import proposed_standard
+        hold_standard(settings, options, proposed_standard(Path(item.path).name))
+
     def convert(self, path: Path, **options) -> Path:
         from ..sg1000_conversion import convert
         return convert(path, **options)

@@ -115,6 +115,22 @@ class TheDigestOfTheTables(unittest.TestCase):
         with patch.object(freshness, 'JUDGE_REVISION', freshness.JUDGE_REVISION + 1):
             self.assertEqual(self.changed(before), set(self.MACHINES))
 
+    def test_a_budget_a_unit_and_the_identity_rules_change_it_too(self):
+        from retrorecomp import scan_levels, simulation_identity, stamp_units
+        before = {system: compatibility.rows_digest.__wrapped__(system) for system in ('md', 'konami', 'gb')}
+
+        def now():
+            return {system for system in before if compatibility.rows_digest.__wrapped__(system) != before[system]}
+        real = scan_levels.budget
+        with patch.object(scan_levels, 'budget', lambda system, level, frames=None: {**real(system, level, frames), 'x': system == 'md'} if system == 'md'
+                          else real(system, level, frames)):
+            self.assertEqual(now(), {'md'})
+        field, units = stamp_units.UNITS['konami']
+        with patch.dict(stamp_units.UNITS, {'konami': (field, {**units, 'mia': 'xmen'})}):
+            self.assertEqual(now(), {'konami'})
+        with patch.object(simulation_identity, 'SCHEMA', simulation_identity.SCHEMA + 1):
+            self.assertEqual(now(), set(before))
+
     def test_the_release_records_it_beside_the_stamps(self):
         from tools import release_stamps
         with patch.object(release_stamps, 'system_ids', lambda: ('md',)):

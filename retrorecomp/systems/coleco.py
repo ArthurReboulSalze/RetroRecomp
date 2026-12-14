@@ -117,6 +117,9 @@ class ColecoProfile(SystemProfile):
         """The BIOS the machine boots is part of the request: the player's own image (its SHA-256), 'missing' when there is none."""
         from ..coleco_bios import bios_identity
         settings['coleco_bios'] = bios_identity(options.get('coleco_bios'))
+        from ..coleco_conversion import proposed_standard
+        from ..request_rows import hold_standard
+        hold_standard(settings, options, proposed_standard(Path(item.path).name))
 
     def read_rom(self, path: Path):
         from ..coleco_rom import read_cartridge

@@ -499,7 +499,8 @@ def prepare16(path: Path, system_id: str, *, emit=print, title=None, resources=N
         megadrive.write_spec(project, rom, title, megadrive.video_standard(rom, standard_override))
         identity = megadrive.analysis_identity(project, REPOSITORIES[system_id][1], rom)
     try:
-        reuse = json.loads(cache.read_text(encoding='utf-8')) == identity and any((project / 'generated').glob('*.c'))
+        # As it is saved: a tuple of the tables comes back as a list.
+        reuse = json.loads(cache.read_text(encoding='utf-8')) == json.loads(json.dumps(identity)) and any((project / 'generated').glob('*.c'))
     except (OSError, ValueError):
         reuse = False
     if reuse:
