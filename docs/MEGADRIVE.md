@@ -139,6 +139,7 @@ buttons, Mode and Start.
   applies from the next frame where nothing is deferred. On Sonic 2, Streets of Rage 2 and Gunstar Heroes (3,600 frames),
   the pictures and sound are the same with it On, with it Off, and on the interpreted reference. In a match the host's value
   is used. See [UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release).
+- **Rewind** (F2 › Options, off by default, next release): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
 - **Sound**: the engine opens its own audio device; volume, mute, audio filter and output device are host-kit options
   ([HOST_KIT.md](HOST_KIT.md), [AUDIO.md](AUDIO.md)).
 - **Scan level** (the machine's page of Options, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`

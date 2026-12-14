@@ -345,6 +345,8 @@ On every NES game, **F5** toggles the optional extra sprites described in
 [controls](CONTROLS.md); it no longer opens the Zapper page. The
 choice is saved in `[NES.Video] reduce_sprite_flicker`; off by default.
 
+**Rewind** (F2 › Options, off by default, next release): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
+
 ### Zapper
 
 Known single-Zapper games automatically use mouse aim and left-click fire on

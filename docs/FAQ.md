@@ -116,19 +116,19 @@ machine's games in a folder named after it, or choose the machine yourself in th
 
 No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
 the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
-[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), and Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards. Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?
 
 A recent MAME ZIP, or an FBNeo one on most boards; a `.neo` file works for the [Neo Geo](NEOGEO.md#at-a-glance) too. The converter looks at what is
 inside, not at the name. A clone that doesn't hold all its files needs its parent's ZIP [in the same folder](CPS1.md#at-a-glance).
-A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Sega's encrypted sets. Most bootlegs are refused.
+A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Sega's encrypted sets; six Konami games need their EEPROM file. Most bootlegs are refused.
 
 ### Do I need a BIOS?
 
-Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the CD-i, the X68000, and a sound ROM for the
-CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
+Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the Mega-CD, the CD-i, the X68000, the MSX2+'s disks, a
+Kickstart for some Amiga games, and a sound ROM for the CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
 can do without. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
@@ -150,7 +150,7 @@ skip the long search. You can also choose a lighter [scan level](CONSOLES_16BIT.
 
 When the app converts a game, it finds the code paths that game uses. If you share them, the next person who converts it [starts
 with them](COMPILATION_LIBRARY.md#the-shared-base), so it can be faster and more of the game can be native. The leaderboard shows
-who found the most. It's all optional, and you can ignore it.
+who found the most. It's all optional, and you can ignore it. A dash in its Games column is a player who keeps that number private.
 
 ### What does sharing send?
 

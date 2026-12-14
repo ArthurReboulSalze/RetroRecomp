@@ -55,7 +55,7 @@ Decided on 5 November 2026.
 kept or written by the reader.
 
 - **Header.** A file whose size is whole 8 KiB banks plus 512 bytes carries a copier header (`copier512`); the 512 bytes
-  are skipped. Any other size that is not whole banks is refused.
+  are skipped. Any other size that is not whole banks is refused. A patch made for the dump without its header applies to the headered file too.
 - **Bit order.** The reset vector of bank 0 (bytes `$1FFE` and `$1FFF`) must point into `$E000-$FFFF`, where the processor
   starts. A dump that passes only once each byte's bits are reversed is `bit-reversed`. A card that is plausible in neither
   order is refused. When both orders are plausible (a high byte of `$E7`, `$EF`, `$F7` or `$FF`: 4 of the 91 US cards of the
@@ -93,7 +93,7 @@ is built from the engine's runtime plus the machine bridge and the host kit's ad
 **Nine engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches, since 28 November 2026 the
 removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed), and since 1 December 2026
 five more cheaper-frame patches (patches 9 to 13: the CD drive's and the timer's clocks, the instruction-start sync, the CD audio cursor, the bus-trace
-observer), each byte-equal in its results. Modules are emitted in
+observer), each byte-equal in its results, and patch 14, a repair of the CD drive's answers. Modules are emitted in
 the engine's `shared` layout: identical guarded ranges of different bank contexts share one function (the Street Fighter II board's module: 48 s to build instead
 of 688 s, 17.6 MB instead of 88.3 MB unpacked, the same instructions and the same results on its routes).
 

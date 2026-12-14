@@ -181,8 +181,8 @@ Licences and notices: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Controls and options
 
-The Neo Geo shares the common menus, the F3 filters (CRT flat and CRT curved included) and the F2 pages
-([CONTROLS.md](CONTROLS.md)).
+The Neo Geo shares the common menus, the F3 looks and the F2 pages
+([CONTROLS.md](CONTROLS.md)). Two players can play over a network, in the advanced mode ([MULTIPLAYER.md](MULTIPLAYER.md#machines)).
 
 - **Player 1**: arrows, **S/D/F/E** for A/B/C/D (the same place on every keyboard
   layout), **Enter** for Start, either **Shift** for Coin. **Player 2**: keypad

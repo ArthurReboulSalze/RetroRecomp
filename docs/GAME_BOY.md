@@ -134,8 +134,8 @@ Adaptations we carry on the generated project:
   several frames (15 more in Tetris, 39 more in Super Mario Land over the first 3,600), so the probes of N frames cover fewer cycles
   at the start and their counts and observed entries differ a little from those of 1.6.4.
 - **Input refresh.** A JOYP read with no scripted pad asks the host for fresh input (`adapt_input_refresh_hook`).
-- **Build reductions** (`gameboy_build.py`; the generated instruction bodies and `/O2` are kept): regular dispatch pages use immutable
-  native-function tables, trivial entry wrappers call their shared body directly, custom/native replacement hooks stay, function
+- **Build reductions** (`gameboy_build.py`; the generated instruction bodies and `/O2` are kept): a dispatch page lists the
+  functions its entries call once, and holds the number of each entry's one in the narrowest cell that fits (`dense_tables.py`), trivial entry wrappers call their shared body directly, custom/native replacement hooks stay, function
   declarations are local to the C files that use them (a new entry does not invalidate every file through the common header), and
   generated entry selectors avoid an MSVC 19.44 switch/goto failure. Large entry sets use a balanced tree and must never become a
   linear chain of thousands of tests. An exact SHA-256/content check restores modification times only for unchanged final sources, so

@@ -13,6 +13,7 @@ without a window. The owner also opened the converter's window by hand in WSL on
 a Linux graphics driver (WSL draws through the Windows graphics card, so the CRT and LCD looks on a Linux graphics card are not
 measured yet), sound, gamepads, physical latency, the installers, and Python 3.14 on Linux. Details:
 [QUALIFICATION.md](QUALIFICATION.md#linux-in-wsl-29-november-2026).
+This record is about the window of then, written with Tk. The one of 1.15.0 is another program, in Rust ([BUILDING.md](BUILDING.md#the-window)).
 
 On Debian and Ubuntu, double-click the `.deb` package of the release (see
 [installation](INSTALLING.md)). Elsewhere, use the per-user `.run` installer to
@@ -44,7 +45,7 @@ Slug 3; with 5.3.0 (1.6.2) it is published packed, 45 MB.
 
 Conversion still requires the native build tools: `build-essential`, `cmake`,
 `ninja-build`, `git`, `pkg-config`, `curl` and the SDL2 development dependencies
-(X11, Wayland, ALSA, PulseAudio, udev, OpenGL/EGL/GLES, DRM/GBM, D-Bus) and, for the converter's own window, `fontconfig` and Xft. On
+(X11, Wayland, ALSA, PulseAudio, udev, OpenGL/EGL/GLES, DRM/GBM, D-Bus), and `fontconfig` and Xft, which the window of before 1.15.0 used and the converter still asks for. On
 Debian and Ubuntu the converter checks them (`dpkg-query`) before the first
 conversion and, with your consent, installs only the missing ones through
 `pkexec apt-get install --no-install-recommends`, with a progress window. On
@@ -55,8 +56,7 @@ No console needs Rust/Cargo since 1.4.1. See [BUILDING.md](BUILDING.md).
 
 On Fedora, to install them yourself in one command (the 29 packages the
 converter checks; they are the apt list name for name, `build-essential` being
-`gcc`, `gcc-c++` and `make`; `fontconfig` and `libXft` are what the converter's
-own window needs at run time, and a minimal container does not have them):
+`gcc`, `gcc-c++` and `make`):
 
 ```sh
 sudo dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build   pkgconf-pkg-config git curl libX11-devel libXext-devel libXrandr-devel libXcursor-devel   libXi-devel libXinerama-devel libXScrnSaver-devel libXfixes-devel libxkbcommon-devel   wayland-devel alsa-lib-devel pulseaudio-libs-devel systemd-devel mesa-libGL-devel   mesa-libEGL-devel libglvnd-devel libdrm-devel mesa-libgbm-devel dbus-devel   fontconfig libXft

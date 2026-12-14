@@ -190,7 +190,7 @@ The sections below say what is special to each board.
 ### Sega System 16 and System 18
 
 Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
-Quartet). **Laser Ghost** takes up to three guns: the mouse or a pad's pointer ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
+Quartet). **Laser Ghost** takes up to three guns: the mouse or pad 1 for the first, pads 2 and 3 for the others ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
 ### Sega System 24
 
@@ -651,7 +651,7 @@ pages.
 - **What the game gets:** until a combination acts, every button of it, with no delay: Select + R1 does press Select, then R1, in the game, and a game that
   reads Start + Select itself keeps it until the hold is over. From the moment it acts, a combination of two buttons or more is kept from the game until
   all its buttons are up. A single button given to the host and to the game does both. A gun's own buttons and the sticks are never kept back.
-- **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot, Autofire, the rows of the
+- **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot, Autofire, Rewind, the rows of the
   line above): the page names that row and asks to move it here. Enter or A moves it and frees the other row; Esc, B or anything else changes nothing. Until 1.12.1 it was refused.
 - **Hold the key, button or combination for one second** to quit through the normal shutdown
   path, preserving ordinary saves and shutdown-only fallback hints. Configured

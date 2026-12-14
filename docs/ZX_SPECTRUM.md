@@ -287,6 +287,8 @@ This is agreement with a second emulator (G11 `P`), not hardware proof.
   with a virtual pad): the left stick, the d-pad and both together set the Kempston's left bit (02h) alone or its right bit (01h)
   alone, and press no key.
 
+A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+
 ## 7. Multiplayer
 
 Rollback (smooth) on the game's own snapshots, two seats, offered like any listed machine with a session

@@ -98,7 +98,7 @@ memory, video and digital sound before learning. Passing the internal reference
 checks does not establish independent hardware accuracy, complete gameplay or
 physical latency.
 
-The supported 8-bit profiles build Windows x64 games from Master System,
+The first 8-bit profiles build Windows and Linux games from Master System,
 Game Gear, original Game Boy and Nintendo NES ROMs. The two
 SMS/GG profiles use the Sega mapper and offer
 extended native coverage and quick states. Selectable PAL/NTSC timing, two players and

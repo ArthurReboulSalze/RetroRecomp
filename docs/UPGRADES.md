@@ -158,10 +158,9 @@ machine's game move). A machine the last release did not
 have is free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
 `tools/release_stamps.py --write` empties it when it records the release. After 1.15.0, which may move every stamp once,
 adding a machine or a set moves nobody else, and a board added to a family moves no other board **once that family has
-stamp units** (P1: the machinery is in, see « Arcade families: stamp units inside a machine »; Konami and System 16/18 take
-units by their specialists, and until they do a new board of theirs moves every game of its machine).
-`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp; its Konami board test stays an
-expected failure until Konami has units.
+stamp units** (P1, see « Arcade families: stamp units inside a machine »). Konami's 68000 boards have four; the System 16 and 18 have none yet, so a new
+board of theirs would move every game of its machine.
+`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp.
 
 Twelve game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
 `path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before),
@@ -287,6 +286,7 @@ except on the new boards, which had none.
 
 - Windows adds a missing root certificate only when Windows itself checks a site, and Python reads the store as it is: on a PC that had never met Let's Encrypt's two roots, the converter said
   « cannot be reached » while a browser opened the site. The converter now trusts them by itself (`retrorecomp/tls_roots.py`), besides the system's store.
+- A request that reads something is tried up to three times on a line that loses packets (`retrorecomp/service_link.py`); one that sends something is tried again only when no connection was made.
 - **No stamp moves.**
 
 ## PlayStation: the light guns shoot with the graphics card (next release)
