@@ -57,6 +57,30 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(clean_leftovers(self.exe), 1)
         self.assertEqual([folder.exists() for folder in (old, new, other)], [False, True, True])
 
+    def test_the_folder_of_the_update_that_has_just_ended_goes_once_its_helper_has_closed(self):
+        # 14 December 2026: the helper of 1.12.1 closes a second after the new converter has started, and kept its folder a day
+        from unittest import mock
+        from retrorecomp import updater
+        ended, busy = (self.root / (updater.UPDATE_PREFIX + name) for name in ('ended', 'busy'))
+        for folder in (ended, busy):
+            folder.mkdir()
+            (folder / 'updater-helper.exe').write_bytes(b'MZ')
+        (busy / 'job.json').write_text('{}', encoding='utf-8')
+        real, calls = updater._remove_job_dir, []
+
+        def closing(folder, target):
+            calls.append(folder)
+            if len(calls) < 3:
+                raise PermissionError('still running')
+            real(folder, target)
+        with mock.patch.object(updater, '_remove_job_dir', closing), mock.patch.object(updater.time, 'sleep'):
+            self.assertEqual(updater.clean_leftovers(self.exe), 1)
+        self.assertEqual((ended.exists(), busy.exists(), len(calls)), (False, True, 3))
+        with mock.patch.object(updater, '_remove_job_dir', side_effect=PermissionError):
+            ended.mkdir()
+            (ended / 'updater-helper.exe').write_bytes(b'MZ')
+            self.assertEqual(updater.clean_leftovers(self.exe, patience=0), 0)
+
     def test_a_download_stopped_by_the_closing_window_leaves_nothing(self):
         with self.assertRaises(InterruptedError):
             self._prepare(stopped=lambda: True)

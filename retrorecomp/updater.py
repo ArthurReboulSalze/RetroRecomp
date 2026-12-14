@@ -280,15 +280,31 @@ def _remove_job_dir(job_dir: Path, target: Path) -> None:
         shutil.rmtree(root, onerror=_make_writable)
 
 
-def clean_leftovers(executable: Path, older: float = 86400.0, now: float | None = None) -> int:
-    """Remove the update folders a converter closed during a download left beside `executable`, once a day old (a running
-    update takes minutes). How many were removed; a folder that cannot be removed is left."""
-    now, removed = time.time() if now is None else now, 0
+def _only_the_helper(folder: Path) -> bool:
+    """An update that ended: finish_update removed all but the helper, whose program was still closing (an update under way
+    has its download or its job beside it)."""
+    return {item.name for item in folder.iterdir()} <= {'updater-helper.exe', 'updater-helper'}
+
+
+def clean_leftovers(executable: Path, older: float = 86400.0, now: float | None = None, patience: float = 10.0) -> int:
+    """Remove the update folders left beside `executable`: the one of the update that has just ended, for which this waits up to
+    `patience` seconds until its helper has closed, and those a converter closed during a download left, once a day old (a
+    running update takes minutes). How many were removed; a folder that cannot be removed is left."""
+    now, removed, ends = time.time() if now is None else now, 0, time.monotonic() + patience
     for folder in executable.resolve().parent.glob(UPDATE_PREFIX + '*'):
         try:
-            if folder.is_dir() and now - folder.stat().st_mtime > older:
-                _remove_job_dir(folder, executable)
-                removed += 1
+            ended = folder.is_dir() and any(folder.iterdir()) and _only_the_helper(folder)
+            if not ended and not (folder.is_dir() and now - folder.stat().st_mtime > older):
+                continue
+            while True:
+                try:
+                    _remove_job_dir(folder, executable)
+                    break
+                except OSError:
+                    if not ended or time.monotonic() >= ends:
+                        raise
+                    time.sleep(0.5)
+            removed += 1
         except (OSError, ValueError):
             pass
     return removed
