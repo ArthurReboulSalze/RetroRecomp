@@ -4,6 +4,18 @@
 by which route and what was measured; what "supported" covers and what it does not is in [section 9](#9-what-supported-means-here).
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP; six games need their EEPROM file too, which recent romsets hold ([below](#1-what-is-converted-and-what-is-not)). No firmware |
+| Controls | a joystick and two or three buttons ([CONTROLS.md](CONTROLS.md#konami-68000): cabinets without a Start button, Run and Gun's number of players) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the EEPROM of the six boards that have one; the others keep nothing |
+| Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Qualification | the `konami` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
+
 ## 1. What is converted and what is not
 
 The boards of four MAME drivers, `tmnt.cpp`, `tmnt2.cpp`, `xmen.cpp` and `rungun.cpp`: a 68000 and a sound Z80 around Konami's tile, sprite, priority and sample chips.
@@ -41,8 +53,8 @@ games on Konami's own 6809-type processor (Vendetta, The Simpsons, Aliens). The 
 `punkshot2a` is in scope with its mark: MAME calls it « Punk Shot (Asia 2 Players, hacked?) », possibly a hack of an original version that was never
 dumped (the copyright year is replaced by « SRS »). The catalogue keeps MAME's name for it.
 
-No firmware is needed. The boards with an EEPROM (`thndrx2`, `blswhstl`, `ssriders`, `tmnt2`, `xmen`) start from the contents file of the romset, which recent MAME and FBNeo
-romsets carry: it is the player's own file, never supplied. With a blank chip, one set of each of the five stops at its memory test and shows the EEPROM as bad (seen on the model on
+No firmware is needed. The six boards with an EEPROM (`thndrx2`, `blswhstl`, `ssriders`, `tmnt2`, `xmen`, `rng`) start from the contents file of the romset, which recent MAME and FBNeo
+romsets carry: it is the player's own file, never supplied. With a blank chip, one set of each of the first five stops at its memory test and shows the EEPROM as bad (seen on the model on
 2 December 2026, 2,400 frames, 3,000 for `xmen`). So the conversion of an archive without that file is refused with the file's name, where it was accepted before. On `xmen`, holding the Test
 switch at power-on writes the contents and the game then starts, as the cabinet's operator would do; the converter does not do it by itself.
 
@@ -293,9 +305,9 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 | Measure | Today |
 |---|---|
 | Native code | no interpreted instruction on the three routes of each of the ten converted sets (section 5), each processor counted apart; not a statement about a whole game |
-| CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
+| CPU fidelity | the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes; the shared 68000 passes its independent vectors and the Z80 agrees with them on 51,272 of 51,340 states ([QUALIFICATION.md](QUALIFICATION.md), G10) |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards. One difference is chosen: Run and Gun is four times louder than in MAME (section 6) |
-| Gameplay validation | the owner's play of three games on 7 December 2026, an impression and not a measure |
+| Gameplay validation | the owner's play of Run and Gun, X-Men and Turtles in Time (7 and 13 December 2026), an impression and not a measure |
 | Physical latency | not measured |
 
 ## 8. In the project

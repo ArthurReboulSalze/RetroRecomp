@@ -3,6 +3,18 @@
 **Supported from 13 December 2026**, on the owner's play test (`gx400`, in development from 2 December 2026). The ten board types in scope convert through the shared arcade player
 ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what is converted and what was measured; what "supported" covers and what it does not is in [section 8](#8-what-supported-means-here). Sources and licences: [konami-gx400.md](../licenses/konami-gx400.md).
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP. No firmware |
+| Controls | a joystick and buttons, or a wheel and pedals on the driving games ([CONTROLS.md](CONTROLS.md#konami-gx400)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | nothing: these boards have no battery and no EEPROM. A quick state is the only way to go on later |
+| Players | two, one on the driving games, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Qualification | the `gx400` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
+
 ## 1. What is converted and what is not
 
 The boards of MAME's `nemesis.cpp`: the GX400 itself, whose games load their code in RAM, and the boards that came before and after it. All have a 68000, a sound Z80, two

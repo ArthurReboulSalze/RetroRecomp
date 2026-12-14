@@ -75,7 +75,7 @@ first start. A trace line is
   (words 2 and 3 of the seat's four). The host kit makes them ([HOST_KIT.md](HOST_KIT.md#d40)): a wheel's pedals or a
   gamepad's triggers once set up on F2's « Wheel and pedals » page, else the right stick pushed up and pulled down, or a button the game
   itself does not read (the first free one: Button 3 on a game of two buttons); nothing on the screen says which. A
-  mouse does not turn a dial or a trackball yet, and nobody has tried a real wheel.
+  mouse does not turn a dial or a trackball yet. The owner drove and flew five games with a pad; nobody has tried a real wheel.
 - A gun set has two pages of its own in F2, the gun's and the DIP switches' ([HOST_KIT D46](HOST_KIT.md#d46)).
 - The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
   cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.

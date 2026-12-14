@@ -4,6 +4,18 @@
 converts them through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what "supported" covers, what was measured and what
 is left out.
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME romset ZIP. No firmware, no key; a missing EEPROM file is not asked for |
+| Controls | a joystick and up to six buttons, a wheel, pedals, guns or trackballs by game ([CONTROLS.md](CONTROLS.md#sega-system-32)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the 93C46 EEPROM: settings and scores |
+| Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU vectors (G10: none exists for the V60), the hardware proof (G11) and the panel (G12) |
+| Sources | section 4, and [UPSTREAMS.md](UPSTREAMS.md#the-pins): this machine has a MAME pin of its own, for the V60 core |
+
 ## What "supported" means here
 
 * **What is offered.** The single-board System 32 games of the catalogue, from the player's own MAME romset ZIPs: the NEC V60 and the sound Z80 run as native
@@ -21,7 +33,7 @@ is left out.
 
 ## 1. Scope
 
-| Planned first | Left out of this profile |
+| In scope | Left out of this profile |
 |---|---|
 | The single-board System 32 games: 39 sets (15 parents) of the 63 the driver lists (24 parents), read from the player's own MAME romset ZIPs | the games on two linked boards (`f1en`, `arescue`), the quiz boards with a CD-ROM drive and a printer, the sets MAME marks as not working, the Multi 32 |
 
@@ -283,7 +295,7 @@ No two PCs, no person, no Internet.
 Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
 CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
 menu and choose in it, the accelerator and the brake as one analogue word each, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
-keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no match was made between two PCs.
+keeps it, as a cabinet switched off and on. The owner played three games with them (13 December 2026, a mouse for the guns), without checking each one; no match was made between two PCs.
 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor

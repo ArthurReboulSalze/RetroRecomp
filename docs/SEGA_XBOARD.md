@@ -8,6 +8,23 @@ below, and equal to MAME means equal to an emulator.
 Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is a board model of our own after MAME's BSD-3-Clause files,
 the shared 68000 translation for both 68000, and a counted interpreter for the rest.
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP; the key file of an encrypted set is in it. No firmware |
+| Controls | flight stick and throttle, wheel and pedals, or guns, on a pad ([section 4](#4-controls)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the two 16 KiB work RAMs with a battery |
+| Players | one or two, one-player games in turns, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Native code | 0 interpreted instructions of the two 68000 and of the Z80 on the routes tried ([section 3](#3-where-the-work-stands)) |
+| CPU fidelity | the native run equals a fresh interpreted one at every frame, also with a state saved and loaded at each; the shared 68000 passes its vectors |
+| Hardware fidelity | none claimed: compared with MAME 0.289, which does not keep the two 68000 in the same order |
+| Gameplay validation | the owner played After Burner II and Super Monaco GP, an impression and not a measure |
+| Physical latency | not measured |
+| Qualification | the `xboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), the hardware proof (G11) and Linux (G13) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
+
 ## 1. What is converted and what is not
 
 « In the scope » means that the catalogue describes the set, not that a game was played: 23 of the 43 sets MAME lists. 22 of them convert; Last Survivor is

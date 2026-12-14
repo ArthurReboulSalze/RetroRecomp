@@ -172,10 +172,24 @@ A game that has never been started begins with the number of players its EEPROM 
 Armored Warriors, but two in Dungeons & Dragons: Shadow over Mystara and Battle Circuit, whose players 3 and 4 do nothing until the test
 menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more players.
 
+### The arcade boards of 1.15.0
+
+Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards share one player:
+
+- **Keys and pad**: the [CPS-1's](#capcom-cps-1) (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
+- **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
+  at power-on wants the key held while you restart (Shift+F1).
+- **DIP switches** are a page of F2, with MAME's names: Up/Down choose one, Enter or A the next setting. Most boards read them at power-on: restart with Shift+F1. The choice is kept per game;
+  in a match the host's switches are everyone's.
+- **Quick states**: F8, F9 and F2 › Saves, as on every machine. A state belongs to one romset and one build of its game.
+- **What the cabinet keeps without power** (a battery's memory, an EEPROM, a disk's tracks) is one file a set, in `datas/saves` beside the game, written while you play and when you quit. Whether a
+  game keeps its scores there is its own business.
+
+The sections below say what is special to each board.
+
 ### Sega System 16 and System 18
 
-The keys and the pad are the CPS-1's above (S/D/F are buttons 1 to 3, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and
-**Service** (key 9). Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
+Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
 Quartet). **Laser Ghost** takes up to three guns: the mouse or a pad's pointer ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
 ### Sega System 24
