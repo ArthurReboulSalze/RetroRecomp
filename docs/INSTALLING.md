@@ -45,7 +45,7 @@ alert.
    on your computer. Accept, and wait a few minutes once. See
    [BUILDING.md](BUILDING.md).
 4. Open the finished games in their console folders under **Games**, beside the
-   application. The **Compiled Games** window lists them too
+   application. The **Compiled Games** page lists them too
    ([COMPILED_GAMES.md](COMPILED_GAMES.md)); the keys are in
    [CONTROLS.md](CONTROLS.md).
 

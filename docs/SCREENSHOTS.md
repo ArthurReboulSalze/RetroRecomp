@@ -43,7 +43,8 @@ conversion checked, the interpreter's share included.
 ![Compiled Games in English, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
 
 Compiled Games, in English, filtered to one console: each game's scan level, the version that built it,
-its saved hints and its fallback status, and the chosen game's cover and card, narrowed with the gold handle beside them.
+its saved hints and its fallback status, and the chosen game's cover and card. The gold handle beside them makes them narrower; the one
+under the list opens the multiplayer pane ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)).
 
 ## The front-end
 
@@ -93,12 +94,12 @@ it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 ![Compiled Games in English with the multiplayer pane under the list: an Internet room with its four players on NBA Jam, the invitation key, the public address, the chat and the Launch button, sample data](../MEDIAS/RetroRecomp_Multiplayer_en.png)
 
 An Internet room for four players, in English, in the pane under the list ([MULTIPLAYER.md](MULTIPLAYER.md)): the seats and their checks,
-the controls mode, the chat, the invitation key with the public address the box opened (UPnP), and the choice to publish the room in the
-online list. **Launch** waits until everyone is ready. The players are samples and the address is a documentation address.
+the controls mode, the chat, the invitation key, the public address with the port the router opened (UPnP), and the choice to publish the room
+in the online list. **Launch** waits until everyone is ready. The players are samples and the address is a documentation address.
 
-![The list of online games in Japanese: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
+![The list of online games in Japanese, in the pane under the list: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
 
-The list of online games, in Japanese: the rooms their hosts published, with the machine, the game, the seats taken, the mode and the ping. You ask to play, or
+The list of online games, in Japanese: the rooms their hosts published, with the machine, the game, the seats taken, the mode and the ping (these five are « Public »). You ask to play, or
 you watch. The rooms are samples.
 
 ## Options
