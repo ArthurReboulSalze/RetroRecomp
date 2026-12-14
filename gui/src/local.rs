@@ -69,6 +69,8 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "rounded_corners", (!matches!(saved.get("rounded_corners"), Json::Bool(false))).into());
     let split = saved.get("log_split").opt_num().filter(|split| (0.05..=0.95).contains(split)).unwrap_or(0.5);
     set(&mut answer, "log_split", Json::Num(split));
+    set(&mut answer, "card_width", Json::Num(saved.get("card_width").opt_num().unwrap_or(0.0)));
+    set(&mut answer, "card_closed", matches!(saved.get("card_closed"), Json::Bool(true)).into());
     let mode = saved.get("system_mode").opt_str().unwrap_or("auto");
     let known = mode == "auto" || answer.get("systems").arr().iter().any(|system| system.get("id").str() == mode);
     set(&mut answer, "system_mode", if known { mode } else { "auto" }.into());
@@ -372,11 +374,12 @@ mod tests {
         assert_eq!(answer.get("strings").get("ready").str(), "Prêt");
         assert!(!answer.get("start_front_end").bool());
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"fr","theme":"dark","rounded_corners":false,"log_split":2,
-            "system_mode":"nes","start_front_end":true}"#).unwrap();
+            "card_width":250,"card_closed":true,"system_mode":"nes","start_front_end":true}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!(answer.get("theme").str(), "dark");
         assert!(!answer.get("rounded_corners").bool());
         assert_eq!(answer.get("log_split").num(), 0.5, "out of range: the default");
+        assert_eq!((answer.get("card_width").num(), answer.get("card_closed").bool()), (250.0, true));
         assert_eq!(answer.get("system_mode").str(), "nes");
         assert!(answer.get("start_front_end").bool());
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"system_mode":"gone"}"#).unwrap();

@@ -375,8 +375,6 @@ static void x_settings_loaded(RrhkUi *ui) {
 
 /* Ctrl+Alt+K and the F2 row: the keyboard goes to the computer (the keys bound to the pad stop, a real gamepad still plays)
  * or back to the game controls. The choice is written at once, so a game closed any way keeps it. */
-/* Its texts are English and French through rrhk_tr, like the other computer notices: the five-language catalogue
- * (native/runtime_catalog.inc) is left untouched in 1.6.9 because the Mega Drive and Super Nintendo quick-state keys hash it. */
 static void x_toggle_keyboard(void) {
    if (rrc_session()) {
       /* The host types for everyone (its keys travel); a guest stays on its pad. Never written to player.cfg. */
@@ -394,8 +392,8 @@ static void x_toggle_keyboard(void) {
 }
 static void x_option_rows(int slot, RrhkOptionRows *rows) {
    if (slot == 1)
-      rrhk_option_row(rows, RRC_ROW_KEYBOARD, rrhk_tr("Keyboard (Ctrl+Alt+K): %s", "Clavier (Ctrl+Alt+K) : %s"),
-                      (rrc_session() ? session_typing : guest_keyboard) ? rrhk_tr("computer only", "ordinateur seul") : rrhk_tr("game controls", "commandes du jeu"));
+      rrhk_option_row(rows, RRC_ROW_KEYBOARD, "Keyboard (Ctrl+Alt+K): %s",
+                      (rrc_session() ? session_typing : guest_keyboard) ? rr_tr("computer only") : rr_tr("game controls"));
 }
 static bool x_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
    (void)ui; (void)running;

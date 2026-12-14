@@ -76,8 +76,8 @@ static bool load_pressed;
 /* SESSION_FAKE_CHAT_AT=n: during frame n - 1 the player opens the chat (Y: its own text event is not typed) and types "Hello
  * there"; Enter sends it twenty iterations later, while the frames go on (the chat asks no pause). */
 static unsigned chat_at, chat_countdown;
-/* SESSION_FAKE_PASS_TILE=1: the pass goes through F2's tile with the keys (F2, Left, Left, Enter: a guest holder's row ends
- * with Chat, Pass, Quit), one key per iteration, instead of the call. */
+/* SESSION_FAKE_PASS_TILE=1: the pass goes through F2's tile with the keys (F2, Left three times, Enter: a guest holder's row ends
+ * with Chat, Pass, Help, Quit), one key per iteration, instead of the call. */
 static bool pass_tile;
 static unsigned tile_step;
 static void text(const char *t) {
@@ -99,10 +99,10 @@ static void frame_start(void *window, void *renderer) {
     if (menu_countdown && !--menu_countdown) key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE);
     if (chat_countdown && !--chat_countdown) key(SDL_SCANCODE_RETURN, SDLK_RETURN);
     if (tile_step) {
-        static const SDL_Scancode steps[4] = {SDL_SCANCODE_F2, SDL_SCANCODE_LEFT, SDL_SCANCODE_LEFT, SDL_SCANCODE_RETURN};
-        static const SDL_Keycode syms[4] = {SDLK_F2, SDLK_LEFT, SDLK_LEFT, SDLK_RETURN};
+        static const SDL_Scancode steps[5] = {SDL_SCANCODE_F2, SDL_SCANCODE_LEFT, SDL_SCANCODE_LEFT, SDL_SCANCODE_LEFT, SDL_SCANCODE_RETURN};
+        static const SDL_Keycode syms[5] = {SDLK_F2, SDLK_LEFT, SDLK_LEFT, SDLK_LEFT, SDLK_RETURN};
         key(steps[tile_step - 1], syms[tile_step - 1]);
-        tile_step = tile_step < 4 ? tile_step + 1 : 0;
+        tile_step = tile_step < 5 ? tile_step + 1 : 0;
     }
 }
 

@@ -580,7 +580,7 @@ class MegaDrivePrecisionModeTests(unittest.TestCase):
 
     def test_the_32x_row_says_it_covers_the_mega_drive_side_only(self):
         from retrorecomp import s32x_patch
-        note = 'Exact paths on the Mega Drive side; the SH-2 unchanged.'
+        note = 'Exact on the Mega Drive side only.'
         patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
         self.assertIn(f'.precision_note = "{note}",', patched)
         self.assertNotIn('precision_note', self.read('native/hostkit/adapters/rrhk_md.c'))   # the Mega Drive keeps the shell's

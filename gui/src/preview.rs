@@ -138,6 +138,7 @@ fn preview() {
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
+             ("games-narrow", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
@@ -245,6 +246,8 @@ fn preview() {
         }
         ui.options_open = name.starts_with("options");
         ui.games.open = name.starts_with("games") || name == "signed-play";
+        ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
+        ui.games.card_closed = name.starts_with("games-closed");
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
                 {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
@@ -401,7 +404,9 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
     ui.games.card.metadata = Json::parse(r#"{"release":"1986","developer":"Sega","publisher":"Sega","genre":"Platform","players":"1",
         "description":"Alex sets off to rescue the kingdom of Radaxian, punching rocks and playing rock-paper-scissors with its bosses.",
         "provider":"Wikipedia","language":"en","license":"CC BY-SA 4.0"}"#).unwrap();
-    ui.games.card.cover = std::fs::read(root.join("assets/Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
+    // RETRO_RECOMP_PREVIEW_COVER: a cover (PNG) in place of the logo
+    let cover = std::env::var("RETRO_RECOMP_PREVIEW_COVER").map_or_else(|_| root.join("assets/Retro-Recomp-icon-128.png"), PathBuf::from);
+    ui.games.card.cover = std::fs::read(cover).ok().and_then(|file| crate::png::decode(&file));
     ui.games.log_line("[sms] Wonder Boy : Converted (98 % native)");
     ui.games.log_line("[nes] Metroid : ROM not found");
     let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);

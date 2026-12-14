@@ -718,7 +718,7 @@ void rrhk_poll_events(RrhkRun *run) {
         else if (key == SDL_SCANCODE_F1) rrhk_toggle_menu(RRHK_MENU_HELP);
         else if (key == SDL_SCANCODE_F2) rrhk_toggle_settings();
         else if (key == SDL_SCANCODE_F12 && !from_row && event.type == SDL_KEYDOWN && !(event.key.keysym.mod & KMOD_CTRL) && rrhk_fkeys_guest()) rrhk_toggle_settings();    /* R26: F12 also opens the menu */
-        else if (key == SDL_SCANCODE_F12) {
+        else if (key == SDL_SCANCODE_F12 && rrhk_hints_kept()) {
             char named[96];
             rr_feedback_toggle(); rrhk_notice(rrhk_ctrl_keys(rr_feedback_label(), named, sizeof named), 1800);
         }

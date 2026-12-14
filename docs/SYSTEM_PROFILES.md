@@ -110,7 +110,7 @@ firmware options are `cpc_system` (your own 32 KiB system ROM, or its 16 KiB OS 
 without them the converter fetches the 6128's two ROMs once from a pinned source, checked by their digests. Its path section is `z80/cpc`
 (sources `disk`, `system` and `amsdos`), path order 25; it uses the shared banked Z80 chain with its own machine description
 (`CPC_MACHINE`: the Gate Array's microsecond costs and 16-bit ports), and its gameplay feedback kind is 31, reserved: the chain records
-nothing from play (the F12 row stays OFF), and what a conversion learns comes from its own routes, as on the MSX. Its paths are not shared. See
+nothing from play (F2 has no F12 row), and what a conversion learns comes from its own routes, as on the MSX. Its paths are not shared. See
 [Amstrad CPC](AMSTRAD_CPC.md).
 
 The **Mega-CD** profile (`megacd`, supported from 13 December 2026) identifies a disc (CHD, CUE, ISO) by the

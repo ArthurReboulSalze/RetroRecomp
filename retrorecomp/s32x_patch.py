@@ -165,7 +165,7 @@ def adapter(text: str) -> str:
     text = replace_once(text, '            .image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,\n', '')
     # Precision (HOST_KIT G10) switches the Mega Drive's exact paths only: the row says so, never « everything exact ».
     text = replace_once(text, '.precision = precision,',
-                        '.precision = precision, .precision_note = "Exact paths on the Mega Drive side; the SH-2 unchanged.",')
+                        '.precision = precision, .precision_note = "Exact on the Mega Drive side only.",')
     return '#include "s32x_md.h"\n' + replace_once(
         text, '.snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,\n            .snap_load = rr16_md_snap_load,',
         '.snap_bound = rr_s32x_snap_bound, .snap_save = rr_s32x_snap_save,\n            .snap_load = rr_s32x_snap_load,')

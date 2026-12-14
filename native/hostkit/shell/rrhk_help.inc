@@ -129,7 +129,7 @@ static const char *help_look(void) {       /* the look's family, short */
 }
 /* Does this game record fallback hints? Several machines never start the recorder (docs/RUNTIME_FEEDBACK.md), and F12 changes nothing there:
  * asked of the recorder itself, whose switch moves only when it runs. */
-static bool help_hints_kept(void) {
+bool rrhk_hints_kept(void) {
     static bool kept;
     if (!kept) { const int once = rr_feedback_toggle(); kept = rr_feedback_toggle() != once; }
     return kept;
@@ -172,7 +172,7 @@ static void help_kit_keys(RrhkHelp *h) {
     const bool shot_set = rrhk_combo_set(RRHK_COMBO_SHOT, false), shot_f10 = shot_set && !strcmp(shot, "F10");
     if (shot_f10) rrhk_help_fkey(h, 10, 0, "Screenshot", NULL);
     const bool menu_f12 = rrhk_fkeys_guest();       /* F12 opens the menu there, Ctrl+F12 is the fallback hints' */
-    if (menu_f12 || help_hints_kept()) rrhk_help_fkey(h, 12, 0, menu_f12 ? "Menu" : "Fallback hints", NULL);
+    if (menu_f12 || rrhk_hints_kept()) rrhk_help_fkey(h, 12, 0, menu_f12 ? "Menu" : "Fallback hints", NULL);
     /* the four most used of the others, each while it answers; the pace is not a player's in a match, nor the restart a guest's */
     const SDL_Scancode fast = m->kit_keys_alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB, sound = m->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M,
                        back = m->kit_keys_alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE;
@@ -183,7 +183,7 @@ static void help_kit_keys(RrhkHelp *h) {
     if (rrhk_restart_offered()) help_other(h, SDL_SCANCODE_F1, RRHK_HELP_SHIFT | help_fkey_how(1), "Restart");
 
     /* the machine's section: the kit's keys that depend on it first */
-    if (menu_f12 && help_hints_kept()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F12, RRHK_HELP_CTRL, "Fallback hints");
+    if (menu_f12 && rrhk_hints_kept()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F12, RRHK_HELP_CTRL, "Fallback hints");
     if (shot_set && !shot_f10) rrhk_help_input(h, RRHK_HELP_MACHINE, shot, "Screenshot");
     if (rrhk_rewind_on() && help_kit_key(back)) rrhk_help_key(h, RRHK_HELP_MACHINE, back, ctrl | RRHK_HELP_HELD, "Rewind");
     for (int i = 0; i <= 1; ++i) {       /* Quit and Restart, the keyboard combinations the player set in F2: none at first */

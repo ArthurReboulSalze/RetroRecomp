@@ -190,6 +190,9 @@ pub struct Games {
     pub explored_at: Option<Instant>,
     pub explored_asking: bool,
     pub card: Card,
+    /// The cover's pane: its width in units of 1x (0: the usual one) and whether it is closed, its tab alone at the right edge.
+    pub card_width: f32,
+    pub card_closed: bool,
     pub info: Option<InfoRun>,
     /// A `games` request is on its way (and another one is wanted after it).
     pub reloading: bool,
@@ -392,6 +395,12 @@ pub struct GamesLayout {
     pub columns: Vec<(GCol, i32, i32)>,
     pub row: i32,
     pub rows_shown: usize,
+    /// Between the list and the cover; the cover closed, the tab that brings it back.
+    pub card_handle: Rect,
+    /// The right edge the cover's width is counted from, and the widest it gets.
+    pub card_edge: i32,
+    pub card_most: i32,
+    /// Empty when the cover is closed.
     pub card: Rect,
     pub card_title: Vec<String>,
     pub cover: Rect,
@@ -404,6 +413,23 @@ pub struct GamesLayout {
     pub detail: Vec<String>,
     pub detail_y: i32,
     pub log_y: i32,
+}
+
+/// The cover's pane: its usual and its least width, what the list keeps, and the width under which the handle let go closes it.
+const CARD: f32 = 320.0;
+const CARD_LEAST: f32 = 180.0;
+const LIST_LEAST: f32 = 460.0;
+const CARD_CLOSE: f32 = 100.0;
+const CARD_GAP: f32 = 14.0;
+
+impl Games {
+    /// The handle pulled so that the cover is `width` units wide: under a least width it closes, past it it opens.
+    pub fn pull_card(&mut self, width: f32, most: f32) {
+        self.card_closed = width < CARD_CLOSE;
+        if !self.card_closed {
+            self.card_width = width.clamp(CARD_LEAST, most.max(CARD_LEAST)).round();
+        }
+    }
 }
 
 fn field_style(s: Scale) -> Style {
@@ -508,10 +534,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     // --- the list and the card side by side
     let top = area.y + field_h + s.px(8.0);
     let height = (body_bottom - top).max(s.px(80.0));
-    let card_w = s.px(320.0).min(area.w - s.px(460.0)).max(s.px(220.0));
-    let gap = s.px(14.0);
-    l.table = Rect::new(area.x, top, area.w - card_w - gap, height);
-    l.card = Rect::new(l.table.right() + gap, top, card_w, height);
+    let gap = s.px(CARD_GAP);
+    l.card_edge = area.right();
+    l.card_most = (area.w - gap - s.px(LIST_LEAST)).max(s.px(CARD_LEAST));
+    let wanted = if games.card_width > 0.0 { games.card_width } else { CARD };
+    let card_w = if games.card_closed { 0 } else { s.px(wanted).clamp(s.px(CARD_LEAST), l.card_most) };
+    l.table = Rect::new(area.x, top, area.w - card_w - gap - if games.card_closed { s.px(4.0) } else { 0 }, height);
+    l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
+    l.card = Rect::new(l.card_handle.right(), top, card_w, height);
     let bar = s.px(12.0);
     let inner = l.table.inset(1, 1);
     l.heading = Rect::new(inner.x, inner.y, inner.w - bar, s.px(26.0));
@@ -521,7 +551,10 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
     let design: Vec<(f32, bool, f32)> = GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect();
     l.columns = GCOLUMNS.iter().zip(column_widths(&design, l.heading.w, s)).map(|(&(column, ..), (at, w))| (column, at, w)).collect();
-    // --- the card: its title, its cover, its details, the notice and the buttons
+    // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
+    if games.card_closed {
+        return l;
+    }
     let c = l.card;
     let title = Style::bold(s.pt(12.0));
     let title_text = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
@@ -533,32 +566,42 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     }
     let title_h = title_lines.len() as i32 * text.line_height(title);
     l.card_title = title_lines;
-    let button_h = s.px(26.0);
-    let buttons_h = 2 * button_h + s.px(4.0);
+    // two buttons a line where their words hold, else one
+    let (button_h, between) = (s.px(26.0), s.px(4.0));
+    let half = (c.w - s.px(6.0)) / 2;
+    let widest = ["card_choose_cover", "card_find_cover"].iter().map(|key| text.width(&ui.strings.t(key), small)).max().unwrap_or(0);
+    let lines = if widest + s.px(12.0) <= half { 2 } else { 3 };
+    let buttons_top = c.bottom() - lines * button_h - (lines - 1) * between;
+    let at = |line: i32| buttons_top + line * (button_h + between);
+    l.card_buttons = if lines == 2 {
+        vec![(CardBtn::Choose, Rect::new(c.x, at(0), half, button_h)),
+             (CardBtn::Find, Rect::new(c.x + half + s.px(6.0), at(0), c.w - half - s.px(6.0), button_h)), (CardBtn::Fetch, Rect::new(c.x, at(1), c.w, button_h))]
+    } else {
+        [CardBtn::Choose, CardBtn::Find, CardBtn::Fetch].into_iter().zip(0..).map(|(btn, line)| (btn, Rect::new(c.x, at(line), c.w, button_h))).collect()
+    };
     let mut notice = if games.card.message.is_empty() { Vec::new() } else { text.wrap(&games.card.message, c.w, small) };
     notice.truncate(3);
     let notice_h = if notice.is_empty() { 0 } else { notice.len() as i32 * text.line_height(small) + s.px(4.0) };
-    let info_h = 5 * text.line_height(small);
-    let bottom = c.bottom();
-    let buttons_top = bottom - buttons_h;
-    let half = (c.w - s.px(6.0)) / 2;
-    l.card_buttons = vec![
-        (CardBtn::Choose, Rect::new(c.x, buttons_top, half, button_h)),
-        (CardBtn::Find, Rect::new(c.x + half + s.px(6.0), buttons_top, c.w - half - s.px(6.0), button_h)),
-        (CardBtn::Fetch, Rect::new(c.x, buttons_top + button_h + s.px(4.0), c.w, button_h)),
-    ];
     l.notice_y = buttons_top - notice_h;
     l.notice = notice;
-    let info_top = l.notice_y - s.px(6.0) - info_h;
-    let cover_top = c.y + title_h + s.px(8.0);
-    let cover_h = (info_top - s.px(6.0) - cover_top).max(s.px(70.0));
-    l.cover = Rect::new(c.x, cover_top, c.w, cover_h);
-    // a short window gives the details fewer lines, never the buttons' room
-    let info_y = (cover_top + cover_h + s.px(6.0)).max(info_top);
+    // the cover as wide as the pane, never larger than it is nor than what five lines of details leave (two in a low window); the
+    // details take the rest
     let small_line = text.line_height(small).max(1);
-    let lines = ((l.notice_y - s.px(4.0) - info_y) / small_line).clamp(0, 5);
+    let cover_top = c.y + title_h + s.px(8.0);
+    let room = |lines: i32| l.notice_y - s.px(16.0) - lines * small_line - cover_top;
+    let room = if room(5) >= s.px(160.0) { room(5) } else { room(2).max(s.px(60.0)) };
+    let (w, h) = games.card.cover.as_ref().map_or((c.w, room.min(c.w * 3 / 5)), |cover| cover_size(cover, c.w, room));
+    l.cover = Rect::new(c.x + (c.w - w) / 2, cover_top, w, h);
+    let info_y = cover_top + h + s.px(10.0);
+    let lines = ((l.notice_y - s.px(6.0) - info_y) / small_line).max(0);
     l.info = Rect::new(c.x, info_y, c.w, lines * small_line);
     l
+}
+
+/// The size a cover is drawn at in `room`: whole, its own shape, never larger than it is.
+fn cover_size(cover: &Image, w: i32, h: i32) -> (i32, i32) {
+    let fit = (w as f64 / cover.width as f64).min(h as f64 / cover.height as f64).min(1.0);
+    (((cover.width as f64 * fit).round() as i32).max(1), ((cover.height as f64 * fit).round() as i32).max(1))
 }
 
 // --- hits -----------------------------------------------------------------------------------------------------------------
@@ -586,6 +629,9 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
     if l.body.contains(x, y) {
         let index = ui.games.first + ((y - l.body.y) / l.row.max(1)) as usize;
         return Some(if index < ui.games.shown.len() { Target::GRow(index) } else { Target::GEmpty });
+    }
+    if l.card_handle.contains(x, y) {
+        return Some(Target::CardHandle);
     }
     if let Some((btn, _)) = l.card_buttons.iter().find(|(_, rect)| rect.contains(x, y)) {
         return Some(Target::Card(*btn));
@@ -746,7 +792,31 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     }
 }
 
+/// The handle between the list and the cover, as the log's; the cover closed, a tab at the window's edge that opens it again.
+fn paint_card_handle(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
+    let pal = p.pal;
+    let lit = ui.hover == Some(Target::CardHandle) || ui.dragging_card();
+    let (cx, cy) = l.card_handle.centre();
+    let half = p.px(18.0);
+    let thick = p.px(3.0).max(2) as f32;
+    if !ui.games.card_closed {
+        p.c.line((cx as f32, (cy - half) as f32), (cx as f32, (cy + half) as f32), thick, if lit { pal.text } else { pal.muted });
+        return;
+    }
+    let tab = Rect::new(l.card_handle.x + p.px(4.0), cy - p.px(30.0), l.card_handle.w - p.px(4.0), p.px(60.0));
+    p.button_face(tab, Look::Plain, State { hover: lit, ..State::default() });
+    let (x, y) = (tab.centre().0 as f32, tab.centre().1 as f32);
+    let (dx, dy) = (p.px(2.0) as f32, p.px(5.0) as f32);
+    for end in [-dy, dy] {
+        p.c.line((x + dx, y + end), (x - dx, y), p.px(1.5).max(1) as f32, pal.gold);
+    }
+}
+
 fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
+    paint_card_handle(ui, l, p);
+    if ui.games.card_closed {
+        return;
+    }
     let pal = p.pal;
     let small = small_style(p.s);
     let title = Style::bold(p.s.pt(12.0));
@@ -756,18 +826,15 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         p.text.draw(p.c, text, l.card.x, y, title, pal.text);
         y += title_line;
     }
-    // the cover, fitted in its area and centred; « No cover » otherwise
-    p.c.fill(l.cover, pal.field);
-    let room = l.cover.inset(2, 2);
+    // the cover on the window's own colour; « No cover » otherwise
     let card = &mut ui.games.card;
     if let Some(cover) = &card.cover {
-        let fit = (room.w as f64 / cover.width as f64).min(room.h as f64 / cover.height as f64).min(1.0);
-        let (w, h) = (((cover.width as f64 * fit).round() as i32).max(1), ((cover.height as f64 * fit).round() as i32).max(1));
+        let (w, h) = cover_size(cover, l.cover.w, l.cover.h);
         if card.scaled.as_ref().is_none_or(|(sw, sh, _)| (*sw, *sh) != (w, h)) {
             card.scaled = Some((w, h, crate::png::resize(cover, w as usize, h as usize)));
         }
         if let Some((w, h, image)) = &card.scaled {
-            p.c.image(image, room.x + (room.w - w) / 2, room.y + (room.h - h) / 2);
+            p.c.image(image, l.cover.x + (l.cover.w - w) / 2, l.cover.y + (l.cover.h - h) / 2);
         }
     } else if card.key.is_some() && card.message.is_empty() {
         p.text_centred(l.cover, &ui.strings.t("card_no_cover"), p.ui(9.0), pal.disabled);
@@ -838,6 +905,83 @@ mod tests {
         let chip = game("B", "snes", "chip", false);
         assert_eq!(chip.status_key(), "game_chip");
         assert!(!chip.attention());
+    }
+
+    /// The Play view at `size`, the cover `width` units wide (0: the usual), a cover of `cover` pixels, in `language`.
+    fn play(text: &mut Text, size: (i32, i32), scale: f32, width: f32, closed: bool, cover: Option<(usize, usize)>, words: Strings) -> (Ui, GamesLayout, i32) {
+        let mut ui = Ui::new();
+        ui.ready = true;
+        ui.strings = words;
+        ui.games.open = true;
+        ui.games.list = vec![game("Alex Kidd in Miracle World", "sms", "no_hints", false)];
+        ui.games.card.key = Some(ui.games.list[0].key.clone());
+        ui.games.card.cover = cover.map(|(w, h)| Image { width: w, height: h, pixels: vec![0; w * h] });
+        ui.games.card_width = width;
+        ui.games.card_closed = closed;
+        let l = crate::view::layout(&ui, text, Scale(scale), size).games.unwrap();
+        let widest = l.card_buttons.iter().map(|(btn, rect)| {
+            let key = match btn { CardBtn::Choose => "card_choose_cover", CardBtn::Find => "card_find_cover", CardBtn::Fetch => "card_fetch_info" };
+            let style = if *btn == CardBtn::Fetch { Style::bold(Scale(scale).pt(8.0)) } else { small_style(Scale(scale)) };
+            text.width(&ui.strings.t(key), style) - rect.w
+        }).max().unwrap_or(0);
+        (ui, l, widest)
+    }
+
+    #[test]
+    fn the_cover_and_its_buttons_hold_at_every_width_scale_and_language() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut text = Text::load(&root.join("assets"), false).unwrap();
+        for language in ["en", "fr", "it", "es", "de", "ja", "ru", "zh"] {
+            for scale in [1.0, 1.25, 1.5, 2.0] {
+                for (w, h) in [(1060, 530), (1120, 940), (1920, 1080)] {
+                    let size = ((w as f32 * scale) as i32, (h as f32 * scale) as i32);
+                    for width in [100.0, 0.0, 240.0, 4000.0] {
+                        // the words at the narrowest in every language, the shapes in one
+                        let covers: &[Option<(usize, usize)>] = if language == "fr" { &[None, Some((512, 362)), Some((300, 900))] } else { &[None] };
+                        if language != "fr" && (width != 100.0 || w != 1060) {
+                            continue;
+                        }
+                        for &cover in covers {
+                            let (_, l, over) = play(&mut text, size, scale, width, false, cover, Strings::of_repository(language));
+                            let at = format!("{language} {size:?} {width}");
+                            assert!(over < 0, "a button's words are {over} past it: {at}");
+                            assert!(l.table.w >= Scale(scale).px(LIST_LEAST) - 1 || l.card.w <= Scale(scale).px(CARD_LEAST) , "the list: {at}");
+                            assert!(l.card.w >= Scale(scale).px(CARD_LEAST) && l.card.right() == l.card_edge, "{at}");
+                            assert!(l.table.right() <= l.card_handle.x && l.card_handle.right() <= l.card.x, "{at}");
+                            assert!(l.cover.x >= l.card.x && l.cover.right() <= l.card.right(), "{at}");
+                            let top = l.card_buttons[0].1.y;
+                            assert!(l.cover.bottom() <= top && l.info.bottom() <= top, "the cover and its details end above the buttons: {at}");
+                            assert!(l.card_buttons.iter().all(|(_, rect)| rect.bottom() <= l.card.bottom()), "{at}");
+                            if let Some((w, h)) = cover {
+                                assert!((l.cover.w as f32 / l.cover.h as f32 - w as f32 / h as f32).abs() < 0.1, "its own shape: {at}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_handle_closes_the_cover_at_the_edge_and_a_tab_brings_it_back() {
+        let mut games = Games::default();
+        games.pull_card(250.4, 600.0);
+        assert_eq!((games.card_width, games.card_closed), (250.0, false));
+        games.pull_card(130.0, 600.0);
+        assert_eq!((games.card_width, games.card_closed), (CARD_LEAST, false), "never narrower than its buttons");
+        games.pull_card(9000.0, 600.0);
+        assert_eq!(games.card_width, 600.0);
+        games.pull_card(250.0, 600.0);
+        games.pull_card(40.0, 600.0);
+        assert_eq!((games.card_width, games.card_closed), (250.0, true), "closed, it keeps the width it opens at");
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        for (w, h) in [(1060, 530), (1120, 940)] {
+            let (ui, l, _) = play(&mut text, (w, h), 1.0, 250.0, true, Some((512, 362)), Strings::default());
+            assert!(l.card.w == 0 && l.card_buttons.is_empty() && l.table.w > w - 60, "the list takes the room");
+            let (x, y) = l.card_handle.centre();
+            assert!(l.card_handle.w >= 14 && l.card_handle.right() <= w);
+            assert_eq!(hit(&ui, &l, x, y), Some(Target::CardHandle));
+        }
     }
 
     #[test]

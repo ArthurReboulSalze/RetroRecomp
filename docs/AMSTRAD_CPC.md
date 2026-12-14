@@ -321,7 +321,7 @@ What a player of the supported CPC should know, each one measured or read from t
   extended level) runs on the counted interpreter, shown per route; on the 18,000-frame routes, the panel's standard exports ran
   0 to 2,565,973 interpreted steps after frame 3,600.
 * **Runtime feedback**: its runtime-feedback kind is 31 (reserved); the Z80 chain records nothing from play, so its games record
-  nothing and the fallback hints' row stays OFF. What a conversion learns comes from its own routes, as on the MSX; its paths are not shared
+  nothing, so F2 has no row of the fallback hints. What a conversion learns comes from its own routes, as on the MSX; its paths are not shared
   (G16).
 * **Measured against an emulator, not a CPC**: the comparison with MAME's `cpc6128` lists five differences (section 4 and
   [QUALIFICATION.md](QUALIFICATION.md), G11), among them the interrupts' phase from reset and 1 µs in the IM 1 acceptance.

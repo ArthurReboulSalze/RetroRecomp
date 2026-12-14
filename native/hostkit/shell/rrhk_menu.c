@@ -133,13 +133,13 @@ static bool restart_asked;
 bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_asked = false; return asked; }
 /* The tiles after the pages, in their order: Graphics, Chat, then (multiplayer in turns, session ABI 9) Pass the controller for
  * the player who holds it, Give the controller (the host, to any seat) and Everyone at once / Take turns (the host, in a match
- * with shared controls), then Restart and Quit, last everywhere (Arthur, 20 Nov 2026). The calls are the kit's
+ * with shared controls), then Restart, Help (the F1 page; Arthur, 14 December 2026) and Quit, last everywhere (Arthur, 20 Nov 2026). The calls are the kit's
  * (rrhk_session_pass, rrhk_session_set_sharing); what they change comes back from the worker on every seat. */
 /* 1.9.0: the Display mode tile, after the pages (Arthur, 20 Nov 2026: a shortcut, he changes it often): each press is F4,
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_SAVES = -15, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_SAVES = -15, HUB_HELP = -16, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
@@ -149,6 +149,7 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     if (host && holder >= 0 && rrhk_session_seats() > 1) kinds[n++] = HUB_GIVE;
     if (host && (sharing == RRHK_SHARING_EVERYONE || sharing == RRHK_SHARING_TURNS)) kinds[n++] = HUB_SHARING;
     if (rrhk_restart_offered()) kinds[n++] = HUB_RESTART;
+    kinds[n++] = HUB_HELP;          /* the F1 page (Arthur, 14 December 2026), just before Quit */
     kinds[n++] = HUB_QUIT;
     return n;
 }
@@ -165,7 +166,7 @@ static int hub_aim_page(void) {
 }
 /* The main page's tiles in their order (Arthur, 7 December 2026, for every machine: Controls, Display, Options, Saves, Restart,
  * Quit): Controls, Display, Options, the machine's own pages but the gun or pointer page (its DIP switches, a second page), Saves
- * where the states can be kept in slots (D60), a match's tiles (Chat, Pass, Give, Sharing), Restart, Quit. Each: its kind (a
+ * where the states can be kept in slots (D60), a match's tiles (Chat, Pass, Give, Sharing), Restart, Help, Quit. Each: its kind (a
  * HUB_* tile, -2 the options, -1 or HUB_PAGE2 the machine's pages) and the page it opens, as rrhk_pages_goto numbers them. The
  * Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then the gun or pointer
  * page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
@@ -211,7 +212,8 @@ static int hub_kind(int tile) {
  * "restart", "quit"), -1 for none; and how the tiles stand in lines (the count of each, the first line first). */
 int rrhk_hub_tile_of(const char *name) {
     static const struct { const char *name; int kind; } names[] = {{"controls", HUB_CONTROLS}, {"display", HUB_DISPLAY},
-        {"options", -2}, {"machine", -1}, {"saves", HUB_SAVES}, {"chat", HUB_CHAT}, {"restart", HUB_RESTART}, {"quit", HUB_QUIT}};
+        {"options", -2}, {"machine", -1}, {"saves", HUB_SAVES}, {"chat", HUB_CHAT}, {"restart", HUB_RESTART}, {"help", HUB_HELP},
+        {"quit", HUB_QUIT}};
     HubTile tiles[HUB_MOST];
     const int n = hub_main(tiles);
     for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
@@ -239,6 +241,7 @@ static void hub_open(int tile) {
     if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
+    if (kind == HUB_HELP) { rrhk_help_top(); rrhk.menu = RRHK_MENU_HELP; rrhk.parent_menu = 0; from_hub = true; return; }      /* Esc / B come back here */
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
     /* Multiplayer: the Chat tile closes the menu (the pause it asked for ends) and opens the chat's entry, with the on-screen
      * keyboard when player 1 has a gamepad. */
@@ -328,7 +331,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
         const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : NULL;
-        const int icon = kind == HUB_SAVES ? RR_ICON_SAVES : kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
+        const int icon = kind == HUB_HELP ? RR_ICON_HELP : kind == HUB_SAVES ? RR_ICON_SAVES : kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
             kind == HUB_GUN ? (aim == &rrhk_motion_page ? RR_ICON_MOUSE : RR_ICON_PISTOL) :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
@@ -350,6 +353,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     else if (kind == HUB_DISPLAY) snprintf(title, sizeof title, rr_tr("F4 Display: %s"), rrhk_display_name(display));
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
     else if (kind == HUB_SAVES) snprintf(title, sizeof title, "%s", rr_tr("Saves"));
+    else if (kind == HUB_HELP) snprintf(title, sizeof title, "%s", rr_tr("Help: the keys and the controls"));
     else if (kind == HUB_WHEEL) snprintf(title, sizeof title, "%s", rr_tr("Wheel and pedals"));
     else {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */

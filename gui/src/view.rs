@@ -190,6 +190,8 @@ pub enum Target {
     GBar,
     Card(crate::games::CardBtn),
     CardInfo,
+    /// The handle between the list and the cover, or the tab that brings the cover back.
+    CardHandle,
     /// The wordmark and its motto: the site's home page.
     Wordmark,
     // the header's account corner: the portrait, the name, the lines under it

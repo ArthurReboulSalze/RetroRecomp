@@ -163,6 +163,15 @@ class BridgeTest(unittest.TestCase):
         self.window.ask('preferences', values={'log_split': 0.3})
         self.assertEqual(self.window.ask('hello')['log_split'], 0.3)
 
+    def test_the_covers_width_and_whether_it_is_closed_are_kept(self):
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['card_width'], hello['card_closed']), (0, False))
+        self.window.ask('preferences', values={'card_width': 250, 'card_closed': True})
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['card_width'], hello['card_closed']), (250, True))
+        self.window.ask('preferences', values={'card_width': 3})
+        self.assertEqual(self.window.ask('hello')['card_width'], 0)
+
     # --- Options (ui_bridge_options.py) -------------------------------------------------------------------------------
     def test_options_give_the_values_and_every_machine_page(self):
         from retrorecomp.gui_common import PROFILES
