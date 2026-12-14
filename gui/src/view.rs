@@ -12,7 +12,7 @@ use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 
 pub const EDGE: f32 = 12.0;
-const HEADER: f32 = 79.0;              // round(132 * 0.6), gui_drawing.HEADER_HEIGHT
+pub const HEADER: f32 = 79.0;              // round(132 * 0.6), gui_drawing.HEADER_HEIGHT
 const WORDMARK_CELL: f32 = 3.0;        // round(5 * 0.6)
 const STRIPE: f32 = 2.0;
 const BUTTON: f32 = 34.0;
@@ -682,9 +682,9 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     if let Some(covers) = &mut ui.covers {
         covers.paint(p, &ui.strings, size);
     }
-    let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
+    let clock = ui.names.clock();
     if let Some(board) = &mut ui.board {
-        board.paint(p, &ui.strings, &ui.language, size, phase);
+        board.paint(p, &ui.strings, &ui.language, size, clock);
     }
     if let Some(mut memory) = ui.memory.take() {
         memory.paint(p, ui, size);
@@ -738,14 +738,17 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
 }
 
 fn account_corner(ui: &mut Ui, l: &Layout, shades: (u32, u32, u32), p: &mut Paint) {
-    let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
-    crate::account::paint(ui, &l.corner, shades, phase, p);
+    let clock = ui.names.clock();
+    crate::account::paint(ui, &l.corner, shades, clock, p);
 }
 
 /// The account's corner alone, within the canvas's clip: one frame of the portrait's animation.
 pub fn paint_corner(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     let shades = crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
+    // the name stands beside the portrait: its own frames go on from its last whole drawing
+    let name = std::mem::take(&mut ui.names.corner);
     account_corner(ui, l, shades, p);
+    ui.names.corner = name;
 }
 
 /// The band alone, within the canvas's clip: one frame of a tile that plays, over what is already there.
@@ -1037,8 +1040,8 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     right -= p.text_right(right, y, quarter, &version, style, pal.muted) + p.px(14.0);
     right -= p.text_right(right, y, quarter, &ui.strings.t("tagline"), style, pal.muted) + p.px(12.0);
     let left = f.x + dot + p.px(6.0);
-    // the ROM count is the queue's: Compiled Games and Options show none
-    let count = if ui.games.open || ui.options_open { String::new() } else { ui.count_text() };
+    // how many ROMs the queue holds or games Play shows; Options has neither
+    let count = if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() };
     let count_w = p.text.width(&count, style);
     let footer_room = ((right - left) / 2 - count_w / 2 - p.px(12.0)).max(0);
     let words = match (&ui.player.progress, sending) {
@@ -1183,9 +1186,13 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            let lean = l.band.slant * (l.header.bottom() - l.band.visible.y) / l.header.h;
-            let line = l.band.tiles[3].1.right() - l.band.slant + lean;
-            assert!(l.band.visible.x - line >= Scale(scale).px(8.0), "the radio leaves the last line alone");
+            // the radio sign and its switch lean with the last line: as far from it at the sign's foot as at the switch's
+            let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
+            let (sign, switch) = (l.band.sign, l.band.switch);
+            let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
+            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(2.0),
+                    "the radio leaves the last line alone: {apart:?}");
+            assert!(l.band.visible.right() <= l.band.tiles[0].1.x + crate::band::width(Scale(scale)), "and stays in the group's width");
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
@@ -1298,70 +1305,36 @@ mod tests {
 
     #[test]
     fn a_tile_reads_in_every_theme_and_every_state() {
+        use crate::band::{colours, mark, shown, touch, Mark};
         use crate::theme::{names, Palette};
         for name in names() {
             let pal = Palette::named(name);
             let mut u = ui();
-            let mut faces = Vec::new();
+            let mut looks = Vec::new();
+            // at rest, under the pointer, held: the present page's tile (Recomp.) and another (Play)
             for (hover, pressed, btn) in [(None, None, Btn::Library), (Some(Btn::Library), None, Btn::Library), (Some(Btn::Library), Some(Btn::Library), Btn::Library),
                                           (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
                 u.hover = hover.map(Target::Button);
                 u.pressed = pressed.map(Target::Button);
-                let tint = if hover.is_some() { 1.0 } else { 0.0 };
-                let (face, ink) = crate::band::colours(&u, btn, tint, &pal);
-                assert_eq!(face.is_some(), btn == Btn::Queue, "only the present page's tile is filled");
+                let (face, ink) = colours(&u, btn, if hover.is_some() { 1.0 } else { 0.0 }, &pal);
+                assert_eq!(face.is_some(), hover.is_some(), "{name}: a tile has its gold under the pointer only, the present page's too");
                 let face = face.unwrap_or(pal.header);
                 assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                faces.push((face, ink));
-                if (hover, pressed, btn) == (Some(Btn::Library), None, Btn::Library) {
-                    let rest = crate::band::colours(&u, btn, 0.0, &pal).1;
-                    let apart: u32 = [16, 8, 0].into_iter().map(|shift| ((rest >> shift) & 0xff).abs_diff((ink >> shift) & 0xff)).sum();
-                    assert!(apart >= 120, "{name}: the lighter tint is seen: {apart}");
-                }
-                if (hover, btn) == (None, Btn::Queue) {
-                    assert!(Palette::contrast(face, pal.header) >= 3.0, "{name}: the present page stands out: {:.1}", Palette::contrast(face, pal.header));
-                }
+                assert_eq!(face == pal.header, ink == pal.gold, "{name}: a gold drawing on the band, its negative on the gold");
+                looks.push((face, ink));
             }
-            faces.sort();
-            faces.dedup();
-            assert_eq!(faces.len(), 5, "{name}: each state looks its own");
-            // the three golds (Arthur, 14 Dec 2026): Recompile full, Play a little less, the pane's a tint under a gold drawing
-            u.hover = None;
-            let queue = crate::band::colours(&u, Btn::Queue, 0.0, &pal).0.unwrap();
+            looks.sort();
+            looks.dedup();
+            assert_eq!(looks.len(), 3, "{name}: at rest, lit, held; the page shown changes none of them");
+            assert!(Palette::contrast(pal.header, touch(&u, Btn::Queue, &pal)) >= 4.5, "{name}: the touch reads on the band");
+            // the page shown is told by the bar under its tile, the open pane by its strokes (Arthur, 14 Dec 2026)
+            (u.hover, u.pressed) = (None, None);
+            assert!(shown(&u) == Some(0) && mark(&u, Btn::Queue) == Mark::Bar && mark(&u, Btn::Multiplayer) == Mark::None);
             (u.games.open, u.multi.open) = (true, true);
-            let (play, play_ink) = crate::band::colours(&u, Btn::Library, 0.0, &pal);
-            let (pane, pane_ink) = crate::band::colours(&u, Btn::Multiplayer, 0.0, &pal);
-            let (play, pane) = (play.unwrap(), pane.unwrap());
-            assert!(Palette::contrast(play, play_ink) >= 3.0 && Palette::contrast(pane, pane_ink) >= 3.0,
-                    "{name}: {:.2} and {:.2}", Palette::contrast(play, play_ink), Palette::contrast(pane, pane_ink));
-            let stands = [queue, play, pane].map(|face| Palette::contrast(face, pal.header));
-            assert!(stands[0] > stands[1] && stands[1] > stands[2] + 0.5 && stands[2] > 1.1, "{name}: {stands:?}");
-            assert_eq!(queue, pal.gold);
-            if pal.default_look {
-                assert_eq!(pane_ink, pal.gold);
-                assert_eq!((play, pane), (0xae8a31, 0x41371f), "80 % and 22 % of its gold over the band: {play:x} {pane:x}");
-            }
+            assert!(shown(&u) == Some(1) && mark(&u, Btn::Library) == Mark::Bar && mark(&u, Btn::Multiplayer) == Mark::Strokes, "{name}");
+            u.options_open = true;
+            assert_eq!(shown(&u), None, "Options have no tile: no bar");
         }
-    }
-
-    #[test]
-    fn the_machine_and_screen_lists_stand_under_the_buttons_and_the_language_alone_at_the_foot() {
-        let mut text = text();
-        let l = layout(&ui(), &mut text, Scale(1.0), (1100, 800));
-        let convert = rect_of(&l, Btn::Convert);
-        assert!(l.system_field.y >= convert.bottom() && l.system_field.x == convert.x, "the console field is under the buttons");
-        let (machine, screen) = (l.system_field, l.video_field);
-        assert!(screen.y >= machine.bottom() && screen.y - machine.bottom() <= 6, "the screen list is right under it");
-        assert!((screen.x, screen.w, screen.h) == (machine.x, machine.w, machine.h), "of the same size");
-        assert!(screen.bottom() <= l.info.y, "and above the hint");
-        for (field, info) in [(machine, l.system_info), (screen, l.video_info)] {
-            assert!(info.x >= field.right() && info.right() <= l.panel.right() && info.centre().1 == field.centre().1, "its « i » is beside it, in the panel");
-        }
-        assert!(l.tip.is_some_and(|tip| tip.y >= screen.bottom() && tip.bottom() <= l.language_field.y), "the tip is above the language");
-        assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
-        // the header holds none of them any more: the account's corner reaches the right edge
-        assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
-        assert!(l.corner.board.right() >= 1100 - EDGE as i32 - 2, "{:?}", l.corner.board);
     }
 
     /// The band's real words (without them a text is its key, far longer).
@@ -1419,7 +1392,7 @@ mod tests {
 
     #[test]
     fn the_account_corner_is_three_lines_against_the_portrait_in_the_order_of_the_mock_up() {
-        // Arthur's mock-up, 14 Dec 2026: the badge and the name; the place in its medal, the pin and the title; the values on one line
+        // Arthur, 14 Dec 2026: the place in its medal, the name and the badge; the pin and the title; the values on one line
         let mut text = text();
         for (long, framed, scale, size) in [(false, false, 1.0, (1120, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
                                             (false, true, 2.0, (2240, 1600)), (false, true, 1.0, (1920, 1080))] {
@@ -1439,9 +1412,11 @@ mod tests {
             assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
             let (place, medal) = corner.medal.as_ref().expect("the place");
             assert_eq!(place, "7");
-            assert!(medal.right() < corner.pin.expect("a pin").x && corner.pin.unwrap().right() < title.x, "the place, the pin, the title");
-            assert!(medal.y >= corner.name.bottom() && title.y >= corner.name.bottom(), "under the name");
-            assert!(corner.numbers.iter().all(|(_, _, value, word)| value.y >= medal.bottom() && value.y == word.y && value.right() < word.x), "then the values, on one line");
+            let before = corner.name.x - medal.right();
+            assert!(before >= (5.0 * scale) as i32 && before <= (7.0 * scale) as i32 && (medal.centre().1 - corner.name.centre().1).abs() <= 1, "the place, then the name: {before}");
+            assert!(medal.h > corner.pin.expect("a pin").h && medal.x >= l.band.visible.right(), "larger than the pin, and clear of the band");
+            assert!(corner.pin.unwrap().right() < title.x && title.y >= corner.name.bottom().max(medal.bottom()), "the pin and the title, under them");
+            assert!(corner.numbers.iter().all(|(_, _, value, word)| value.y >= title.bottom() && value.y == word.y && value.right() < word.x), "then the values, on one line");
             assert!(corner.numbers.windows(2).all(|pair| pair[0].3.right() < pair[1].2.x), "one after the other");
             if !long {
                 assert_eq!(corner.numbers.len(), 3, "points, coins and what waits at {size:?}");

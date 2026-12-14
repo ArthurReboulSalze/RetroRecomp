@@ -40,8 +40,8 @@ fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row 
     row
 }
 
-/// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other, as
-/// « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+/// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other and
+/// then the marks at their foot, as « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
 #[test]
 #[ignore]
 fn motion() {
@@ -60,15 +60,19 @@ fn motion() {
     let start = Instant::now();
     let tiles = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer];
     ui.visible = false;
-    for frame in 0..480u64 {
+    for frame in 0..680u64 {
         let at = start + Duration::from_millis(frame * 10);
-        // each tile lit 0.9 s, 0.2 s between two; then the radio turned on
+        // each tile lit 0.9 s, 0.2 s between two; then the radio turned on; then the Play page shown (the bar slides there), the
+        // multiplayer pane opened (its strokes come out of the bar) and folded again
         let (turn, since) = ((frame / 110) as usize, frame % 110);
         ui.hover = tiles.get(turn).filter(|_| (10..100).contains(&since)).map(|btn| Target::Button(*btn));
         ui.visible = frame >= 440;
+        ui.games.open = frame >= 490;
+        ui.multi.open = (550..620).contains(&frame);
         let lit = crate::band::lit(&ui);
         ui.band_motion.frozen = Some(at);
         ui.band_motion.follow(lit, at);
+        ui.band_motion.aim(crate::band::shown(&ui), crate::band::mark(&ui, Btn::Multiplayer) == crate::band::Mark::Strokes, at);
         let layout = view::layout(&ui, &mut text, s, (width, (940.0 * scale) as i32));
         let mut pixels = vec![0u32; (width * height) as usize];
         let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
@@ -128,9 +132,11 @@ fn preview() {
     }
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
+    // RETRO_RECOMP_PREVIEW_SECONDS: the moment the moving names are stopped at
+    ui.names.frozen = Some(std::env::var("RETRO_RECOMP_PREVIEW_SECONDS").ok().and_then(|seconds| seconds.parse().ok()).unwrap_or(0.9));
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
     // RETRO_RECOMP_PREVIEW_LOGO: a logo (PNG) to show instead of the one in assets/
-    let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-icon-256.png"), PathBuf::from);
+    let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-mark.png"), PathBuf::from);
     ui.logo = std::fs::read(logo).ok().and_then(|file| crate::png::decode(&file));
     ui.trophy = std::fs::read(root.join("assets/board-trophy.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
@@ -160,7 +166,9 @@ fn preview() {
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
-             ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false)];
+             ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
+             ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
+             ("board-looks-hidpi", 2240, 1880, 2.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
@@ -200,8 +208,18 @@ fn preview() {
                     r##"{{"name_style":{{"style":"{style}"}},"hover":{{"effect":"{effect}"}},"badges":[{{"id":"x68","label":"X68K","color":"#5b7aa8"}}]}}"##)).unwrap());
             }
         }
+        if name.starts_with("signed-scanline") {
+            ui.player.looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style("scanline")).unwrap());
+        }
         if name.starts_with("board") {
             ui.board = Some(board(&ui, &root, &["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan"]));
+        }
+        if let Some(board) = ui.board.as_mut().filter(|_| name.starts_with("board-looks")) {
+            // the shop's name styles, the dearest first; the last two, below the rows on view, are « board »'s
+            for (entry, look) in board.entries.iter_mut().zip(crate::name_looks::SHOP.into_iter().rev()) {
+                entry.name = format!("{look} Player");
+                entry.looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style(look)).unwrap());
+            }
         }
         if name == "memory" {
             let mut memory = crate::memory::Memory::default();
@@ -357,6 +375,12 @@ fn preview() {
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        // the moving names' own frames
+        let started = Instant::now();
+        let moving = (0..100).map(|_| crate::names_app::frame(&mut ui, paint.c).len()).max().unwrap_or(0);
+        if moving > 0 {
+            eprintln!("{name}: {:.3} ms a frame for {moving} moving names", started.elapsed().as_secs_f64() * 10.0);
+        }
         // the credits' own frames: their card over the kept window
         if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
             let started = Instant::now();
@@ -552,6 +576,11 @@ fn signed_in(ui: &mut Ui) {
     let picture = |name: &str| std::env::var(name).ok().and_then(|path| std::fs::read(path).ok()).and_then(|file| crate::png::decode(&file));
     ui.player.picture = picture("RETRO_RECOMP_PREVIEW_PORTRAIT");
     ui.player.frame = picture("RETRO_RECOMP_PREVIEW_FRAME").map(|image| (image, crate::looks::Hold { hole: 0.65, fit: Some([0.66, 0.0, 0.0]) }));
+}
+
+/// The shop's data of a name style, as its catalog gives it without its colours.
+fn name_style(look: &str) -> String {
+    format!(r#"{{"style":"{}","look":"{look}"}}"#, if matches!(look, "gradient" | "sparkle") { look } else { "gold" })
 }
 
 /// A leaderboard of 30 players, the one signed in among them, out of view: `names` the first ones, « Player 5 » after them.
@@ -936,8 +965,8 @@ fn a_room_goes_on_while_the_pane_is_folded() {
     state(&mut ui, "lobby");
     let open = drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0).games.unwrap();
     assert!(ui.mp_shown() && !ui.mp.modal() && crate::band::present(&ui, Btn::Multiplayer) && crate::band::present(&ui, Btn::Library));
-    let (present, _) = crate::band::colours(&ui, Btn::Multiplayer, 0.0, &ui.pal.clone());
-    assert!(present.is_some() && present != crate::band::colours(&ui, Btn::Library, 0.0, &ui.pal.clone()).0, "muted beside the Play tile's gold");
+    assert!(crate::band::mark(&ui, Btn::Multiplayer) == crate::band::Mark::Strokes && crate::band::mark(&ui, Btn::Library) == crate::band::Mark::Bar,
+            "its three strokes beside the bar of the Play page");
     ui.multi.open = false;
     let folded = drawn(&mut ui, &mut text, &mut icons, (1120, 940), 1.0).games.unwrap();
     assert!(folded.multi.is_empty() && folded.table.h > open.table.h + 200 && !folded.multi_handle.is_empty());

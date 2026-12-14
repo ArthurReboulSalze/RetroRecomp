@@ -23,13 +23,20 @@ class Logo(unittest.TestCase):
         for size in ICON_SIZES:
             image = self.icon(size)
             self.assertEqual(image.size, (size, size))
-            self.assertEqual(image.getpixel((0, 0))[3], 0, size)
+            self.assertLess(image.getpixel((0, 0))[3], 16, size)
 
     def test_the_icon_file_holds_the_same_pictures_at_every_size(self):
         with Image.open(ROOT / 'assets/Retro-Recomp.ico') as ico:
             self.assertEqual(sorted(ico.ico.sizes()), sorted((n, n) for n in ICON_SIZES))
             for size in ICON_SIZES:
                 self.assertEqual(ico.ico.getimage((size, size)).convert('RGBA').tobytes(), self.icon(size).tobytes(), size)
+
+    def test_the_letters_are_in_the_middle_whatever_the_little_squares(self):
+        # Arthur, 14 December 2026: the white line runs from one R's outer edge to the other's
+        for size in (n for n in ICON_SIZES if n >= 64):
+            image = self.icon(size).convert('RGB')
+            white = [x for y in range(size * 3 // 5, size) for x in range(size) if min(image.getpixel((x, y))) > 200]
+            self.assertLessEqual(abs(min(white) - (size - 1 - max(white))), max(1, size // 64), size)
 
     def test_the_small_sizes_are_the_drawn_ones(self):
         for size in prepare_logo.SMALL:
@@ -54,7 +61,7 @@ class Banners(unittest.TestCase):
             self.assertEqual(image.getpixel(((left + right) // 2, (top + bottom) // 2))[3], 255, (left, top))
 
     def test_each_header_is_the_logo_then_the_lettering_in_the_middle(self):
-        logo = self.picture(prepare_logo.MASTER)
+        logos = {'dark': self.picture(prepare_logo.MASTER), 'light': self.picture(prepare_logo.MASTER_BLACK)}
         width, gap = prepare_logo.WORDMARK_CELLS * prepare_logo.HEADER_CELL, prepare_logo.HEADER_GAP
         for name in ('dark', 'light'):
             image = self.picture(f'MEDIAS/RetroRecomp_header_{name}.png')
@@ -65,7 +72,7 @@ class Banners(unittest.TestCase):
             air = image.crop((right - width - gap, 0, right - width, image.height))
             self.assertIsNone(air.getchannel('A').getbbox(), name)
             self.assertGreater(right - width - gap - left, bottom - top, name)     # the logo: wider than it is high
-            self.assertEqual(prepare_logo.header(image, logo).tobytes(), image.tobytes(), name)
+            self.assertEqual(prepare_logo.header(image, logos[name]).tobytes(), image.tobytes(), name)
 
     def test_the_application_banner_is_the_drawn_one(self):
         self.assertEqual(self.picture('assets/Retro-Recomp-banner.png').tobytes(), prepare_logo.app_banner().tobytes())

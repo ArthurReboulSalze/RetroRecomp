@@ -156,7 +156,7 @@ pub struct Ui {
     pub tooltip: Option<(String, (i32, i32))>,
     pub spin: f32,
     pub discord: Option<Image>,
-    /// The converter's logo, in Help and the credits.
+    /// The converter's logo, in Help and the credits: white and gold, drawn in the theme's colours (looks::logo).
     pub logo: Option<Image>,
     pub options: Options,
     pub options_open: bool,
@@ -180,7 +180,7 @@ pub struct Ui {
     pub board: Option<crate::board::Board>,
     /// Knowledge › Game memory's window, over the main window while open.
     pub memory: Option<crate::memory::Memory>,
-    /// When the window opened: the clock of its animations (a sparkling name).
+    /// When the window opened: the clock of its animations.
     pub clock: Instant,
     /// What the Knowledge menu's steps keep between them.
     pub knowledge: crate::account_app::Knowledge,
@@ -194,6 +194,10 @@ pub struct Ui {
     /// The band's tile (or its switch) the Tab key is on.
     pub band_focus: Option<Btn>,
     pub band_motion: crate::band_motion::Motion,
+    /// Since when the pointer is over the portrait: its animation starts there.
+    pub portrait_since: Option<Instant>,
+    /// The names in a shop style that moves.
+    pub names: crate::name_looks::Names,
     pub nearby_count: usize,
     /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
     pub extras: crate::extras_app::Extras,
@@ -216,7 +220,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(),
+            band_focus: None, band_motion: Default::default(), portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -392,14 +396,12 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
-    /// The portrait animation bought in the shop, and where it is: its progress, or the wait for its next play.
-    pub fn portrait_effect(&self) -> Option<(crate::looks::Effect, Result<f32, f32>)> {
-        let effect = self.player.looks.effect.filter(|_| self.player.signed)?;
-        Some((effect, crate::account::effect_at(self.clock.elapsed().as_secs_f32(), effect.seconds(), self.hover == Some(Target::Portrait))))
-    }
-
+    /// The portrait animation bought in the shop, while the pointer is over the portrait: how far it is.
     pub fn portrait_play(&self) -> Option<(crate::looks::Effect, f32)> {
-        self.portrait_effect().and_then(|(effect, at)| at.ok().map(|progress| (effect, progress)))
+        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.hover == Some(Target::Portrait))?;
+        // since the pointer came over it; a picture drawn without that moment (the previews) takes the window's clock
+        let over = self.portrait_since.map_or(self.clock.elapsed(), |since| since.elapsed());
+        Some((effect, crate::account::effect_at(over.as_secs_f32(), effect.seconds())))
     }
 
     /// What « Screen » is, whatever the state of its list: the list greyed says nothing by itself.
@@ -490,6 +492,11 @@ pub struct App {
     /// The frame asked for is the band's alone (paint_band_frame), and when the next one is due.
     band_frame: std::cell::Cell<bool>,
     band_next: Option<Instant>,
+    /// The same for the names that move (names_app.rs).
+    pub(crate) names_frame: std::cell::Cell<bool>,
+    pub(crate) names_next: Option<Instant>,
+    /// The last picture could not be drawn over (a system that swaps two): whole frames, fewer of them.
+    pub(crate) names_whole: bool,
     pub(crate) dropped: Vec<String>,
     pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
     pub(crate) scan_quiet: bool,
@@ -542,7 +549,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -553,7 +560,7 @@ impl App {
             Err(error) => app.ui.failure = Some(error),
         }
         app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-mark.png")).ok().and_then(|file| crate::png::decode(&file));
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
@@ -1059,6 +1066,10 @@ impl App {
             Action::Btn(btn) => {
                 if !self.ui.enabled(btn) {
                     return;
+                }
+                // another button pressed while the bar is on its way to the front-end's tile: the front-end is given up
+                if btn != Btn::FrontEnd {
+                    self.ui.band_motion.lead(None, Instant::now());
                 }
                 match btn {
                     Btn::AddRoms => self.open_picker(false),
@@ -2063,7 +2074,8 @@ impl App {
         let spinning = self.option_spinning();
         let alone = self.credits_alone();
         let stale = self.stale.replace(false);
-        if self.band_frame.replace(false) && !stale && self.paint_band_frame() {
+        let (band, names) = (self.band_frame.replace(false), self.names_frame.replace(false));
+        if (band || names) && !stale && (!band || self.paint_band_frame()) && (!names || self.paint_names()) {
             return;
         }
         let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
@@ -2173,22 +2185,35 @@ impl App {
         let now = Instant::now();
         let lit = crate::band::lit(&self.ui);
         self.ui.band_motion.follow(lit, now);
-        // the portrait's animation is a part of the band like a tile's play; between two of its plays the window sleeps
-        let seen = self.ui.wall.focused_window && !self.ui.wall.open;
-        let portrait = self.ui.portrait_effect().filter(|_| seen);
-        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !matches!(portrait, Some((_, Ok(_)))) {
+        // the bar was led to the front-end's tile: there, the front-end opens
+        if self.ui.band_motion.led().is_some_and(|(_, due)| now >= due) {
+            self.ui.band_motion.lead(None, now);
+            self.enter_front_end(false);
+        }
+        let led = self.ui.band_motion.led();
+        let strokes = crate::band::mark(&self.ui, crate::view::Btn::Multiplayer) == crate::band::Mark::Strokes;
+        self.ui.band_motion.aim(led.map(|(tile, _)| tile).or(crate::band::shown(&self.ui)), strokes, now);
+        let sooner = |at: Option<Instant>| match (at, led) {
+            (Some(at), Some((_, due))) => Some(at.min(due)),
+            (at, led) => at.or(led.map(|(_, due)| due)),
+        };
+        // the portrait's animation is a part of the band like a tile's play: under the pointer only, from its start
+        match (self.ui.hover == Some(Target::Portrait), self.ui.portrait_since) {
+            (true, None) => self.ui.portrait_since = Some(now),
+            (false, Some(_)) => self.ui.portrait_since = None,
+            _ => {}
+        }
+        let portrait = self.ui.portrait_play().is_some() && self.ui.wall.focused_window;
+        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !portrait {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
-            return match portrait {
-                Some((_, Err(wait))) => Some(now + Duration::from_secs_f32(wait.max(0.001))),
-                _ => None,
-            };
+            return sooner(None);
         }
         let window = self.window.as_ref()?;
         let due = self.band_next.unwrap_or(now);
         if due > now {
-            return Some(due);
+            return sooner(Some(due));
         }
         let rate = window.current_monitor().and_then(|monitor| monitor.refresh_rate_millihertz()).unwrap_or(60_000).clamp(30_000, 240_000);
         let step = Duration::from_nanos(1_000_000_000_000 / rate as u64);
@@ -2197,7 +2222,7 @@ impl App {
         // on the beat of the last frame, unless it is long gone
         let next = if now - due < step { due + step } else { now + step };
         self.band_next = Some(next);
-        Some(next)
+        sooner(Some(next))
     }
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
@@ -2208,6 +2233,9 @@ impl App {
         let mut every: Option<u64> = None;
         let mut moving = |period: u64| every = Some(every.map_or(period, |other: u64| other.min(period)));
         if let Some(at) = self.band_tick() {
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
+        if let Some(at) = self.names_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
         if let Some(at) = self.mp_tick() {
@@ -2231,11 +2259,10 @@ impl App {
         if let Some(period) = self.wall_period() {
             moving(period);
         }
-        // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
+        // the account's animations: a card's rolling count, the podium rising, the footer's spinner
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
-        let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
-        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
+        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else { board };
         if let Some(period) = account {
             moving(period);
         }

@@ -512,10 +512,12 @@ impl Credits {
             let height = p.px(68.0);
             if self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != height) {
                 let width = (logo.width as f32 * height as f32 / logo.height as f32).round().max(1.0);
-                self.logo = Some((height, crate::png::resize(logo, width as usize, height as usize)));
+                self.logo = Some((height, crate::looks::logo(&crate::png::resize(logo, width as usize, height as usize), &p.pal)));
             }
             if let Some((_, picture)) = &self.logo {
-                p.c.image(picture, band.x + (band.w - picture.width as i32) / 2, band.y + (header_h - p.px(2.0) - height) / 2);
+                // its letters in the middle: the little squares past them do not count
+                let letters = (picture.width as f32 * crate::looks::LOGO_LETTERS).round() as i32;
+                p.c.image(picture, band.x + (band.w - letters) / 2, band.y + (header_h - p.px(2.0) - height) / 2);
             }
         }
         let small = p.ui(8.0);

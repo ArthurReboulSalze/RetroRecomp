@@ -38,7 +38,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | A | Enter | Play the game |
 | Y (when let go) | Space or the Menu key | Actions: play or host the game, multiplayer, sort, favourite, open the folder, reconvert, choose, search or remove the box art, delete the game |
 | X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
-| X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
+| X and Y together | A right click on any console of the strip | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | Back (View) | Ctrl+F or F3 | Search a title |
@@ -94,11 +94,12 @@ and after each reconversion from the collection; see
 
 ## Toolbar
 
-The band at the top holds four tiles, each a picture without words that leads to its page, the present one filled in gold: the conversion queue, Compiled Games,
-the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**.
-Multiplayer opens beside Compiled Games: while its pane is open, both tiles are filled, its own in a darker gold. The hover hint names a tile:
+The band at the top holds four tiles, each a picture without words that leads to its page: the conversion queue, Compiled Games,
+the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
+which page is shown; it slides to the next one when the page changes.
+Multiplayer opens beside Compiled Games: while its pane is open, three short strokes stand under its tile. The hover hint names a tile:
 **Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
-or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
+or with Tab, a tile's picture plays once and the tile takes the theme's gold, its picture in negative. The portrait's animation and the name's style move while the pointer is over them. A click on the Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the motto.
 
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 

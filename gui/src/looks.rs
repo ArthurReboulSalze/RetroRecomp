@@ -4,15 +4,11 @@
 
 use crate::gfx::{Canvas, Image, Rect};
 use crate::json::Json;
+use crate::name_looks::{darkened, light, NameStyle, NAME_GOLD};
 use crate::paint::Paint;
 use crate::text::{Style, Text};
 use crate::theme::{mix, Palette, Rgb};
 
-pub const NAME_GOLD: Rgb = 0xffd24a;
-pub const NAME_AMBER: Rgb = 0xff9a1f;
-pub const NAME_LIGHT: Rgb = 0xfff4c2;
-/// The sparkling name: a light band sweeps across the gold once per period, then rests.
-pub const SPARKLE_PERIOD: f32 = 3.2;
 /// The pin's box (design px): the shop's pixel art fits it at a whole number of pixels per cell, never resampled.
 pub const PIN_SIZE: f32 = 16.0;
 const PIN_GRID_LIMIT: usize = 32;
@@ -29,20 +25,6 @@ pub fn colour(value: &Json) -> Option<Rgb> {
         return None;
     }
     u32::from_str_radix(&text[1..], 16).ok()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum NameKind {
-    Gold,
-    Gradient,
-    Sparkle,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct NameStyle {
-    pub kind: NameKind,
-    pub first: Rgb,
-    pub second: Rgb,
 }
 
 #[derive(Clone, Debug)]
@@ -104,21 +86,8 @@ pub struct Looks {
 
 impl Looks {
     pub fn from_json(value: &Json) -> Looks {
-        let style = value.get("name_style");
-        let name_style = (!style.is_null()).then(|| {
-            let kind = match style.get("style").str() {
-                "gold" => NameKind::Gold,
-                "gradient" => NameKind::Gradient,
-                "sparkle" => NameKind::Sparkle,
-                _ => return None,
-            };
-            let colours = style.get("colors").arr();
-            let first = colours.first().and_then(colour).unwrap_or(NAME_GOLD);
-            let second = colours.get(1).and_then(colour).unwrap_or(if kind == NameKind::Gradient { NAME_AMBER } else { NAME_LIGHT });
-            Some(NameStyle { kind, first, second })
-        }).flatten();
         Looks {
-            name_style,
+            name_style: NameStyle::from_json(value.get("name_style")),
             pin: pin_of(value.get("pin")),
             header: header_of(value.get("header_theme")),
             effect: match value.get("hover").get("effect").str() {
@@ -133,71 +102,10 @@ impl Looks {
         }
     }
 
-    /// The colours of each character of a name in its style (the sparkle at `phase` in 0..1); None: the plain colour.
-    pub fn name_colours(&self, count: usize, phase: f32) -> Option<Vec<Rgb>> {
-        let style = self.name_style?;
-        if count == 0 {
-            return None;
-        }
-        Some(match style.kind {
-            NameKind::Gold => vec![style.first; count],
-            NameKind::Gradient => (0..count).map(|index| {
-                mix(style.first, style.second, if count > 1 { index as f32 / (count - 1) as f32 } else { 0.0 })
-            }).collect(),
-            NameKind::Sparkle => {
-                let centre = -0.3 + 2.2 * phase.rem_euclid(1.0);
-                (0..count).map(|index| {
-                    let at = (index as f32 + 0.5) / count as f32;
-                    mix(style.first, style.second, 0.85 * (1.0 - (at - centre).abs() / 0.3).max(0.0))
-                }).collect()
-            }
-        })
-    }
-
-    /// The same looks over `background`: on a light theme the name's colours keep their hue and are darkened until they read there (a
-    /// pale gold on the Daylight band hardly did, 14 Dec 2026); the sparkle's light stays brighter than the name it sweeps.
+    /// The same looks over `background` (NameStyle::over): the name's colours read there.
     pub fn over(&self, background: Rgb) -> Looks {
-        let mut looks = self.clone();
-        if let Some(style) = &mut looks.name_style {
-            let sparkle = style.kind == NameKind::Sparkle;
-            // a second colour near white has no hue to keep: the first one's, lighter
-            let second = if light(background) && pale(style.second) { style.first } else { style.second };
-            style.first = darkened(style.first, background, if sparkle { 5.0 } else { 4.5 });
-            style.second = darkened(second, background, if sparkle || pale(style.second) { 3.0 } else { 4.5 });
-        }
-        looks
+        Looks { name_style: self.name_style.map(|style| style.over(background)), ..self.clone() }
     }
-
-    pub fn sparkles(&self) -> bool {
-        self.name_style.is_some_and(|style| style.kind == NameKind::Sparkle)
-    }
-}
-
-fn light(background: Rgb) -> bool {
-    Palette::contrast(background, 0x000000) > Palette::contrast(background, 0xffffff)
-}
-
-/// Nearly white or grey: no hue to speak of.
-fn pale(colour: Rgb) -> bool {
-    let channels = [16, 8, 0].map(|shift| (colour >> shift) & 0xff);
-    let (low, high) = (channels.iter().min().copied().unwrap_or(0), channels.iter().max().copied().unwrap_or(0));
-    (high - low) * 10 < high * 3
-}
-
-/// `colour` on a light background: richer first (a pale gold becomes an amber, not an olive), then darkened as little as its
-/// contrast needs; as it is on a dark one.
-fn darkened(colour: Rgb, background: Rgb, contrast: f32) -> Rgb {
-    if !light(background) {
-        return colour;
-    }
-    let rich = [16, 8, 0].into_iter().fold(0, |all, shift| {
-        let channel = ((colour >> shift) & 0xff) as f32 / 255.0;
-        all | ((channel.powf(1.9) * 255.0).round() as u32) << shift
-    });
-    if Palette::contrast(colour, background) >= contrast {
-        return colour;
-    }
-    (0..=50).map(|step| mix(rich, 0x000000, step as f32 / 50.0)).find(|shade| Palette::contrast(*shade, background) >= contrast).unwrap_or(0x000000)
 }
 
 fn pin_of(data: &Json) -> Option<Pin> {
@@ -280,43 +188,6 @@ pub fn compact_number(value: i64, language: &str, threshold: i64) -> String {
     if tenth > 0 { format!("{sign}{whole}{mark}{tenth}{unit}") } else { format!("{sign}{whole}{unit}") }
 }
 
-/// Characters as drawn: a combining mark, a joiner or a variation selector stays with its letter.
-fn glyph_count(text: &str) -> Vec<usize> {
-    let mut owner = Vec::new();
-    let mut index = 0usize;
-    for (position, character) in text.chars().enumerate() {
-        let joins = matches!(character as u32, 0x300..=0x36f | 0x200d | 0xfe0e | 0xfe0f);
-        if position > 0 && joins {
-            owner.push(index.saturating_sub(1));
-        } else {
-            owner.push(index);
-            index += 1;
-        }
-    }
-    owner
-}
-
-/// A name in its shop style from (x, y) (y = top of the line); `plain` without one. Returns the width drawn.
-#[allow(clippy::too_many_arguments)]
-pub fn draw_name(c: &mut Canvas, text: &mut Text, name: &str, x: i32, y: i32, style: Style, plain: Rgb, looks: &Looks,
-                 phase: f32) -> i32 {
-    let owners = glyph_count(name);
-    let count = owners.last().map_or(0, |last| last + 1);
-    let Some(colours) = looks.name_colours(count, phase) else {
-        return text.draw(c, name, x, y, style, plain);
-    };
-    // each letter where the plain name has it, so that a styled name is as wide as it was measured
-    let mut start = 0usize;
-    for (index, colour) in colours.iter().enumerate().take(count) {
-        let piece: String = name[start..].chars().zip(&owners[name[..start].chars().count()..]).take_while(|(_, owner)| **owner == index)
-            .map(|(character, _)| character).collect();
-        let pen = x + if start == 0 { 0 } else { text.width(&name[..start], style) };
-        text.draw(c, &piece, pen, y, style, *colour);
-        start += piece.len();
-    }
-    text.width(name, style)
-}
-
 fn badge_metrics(text: &mut Text, style: Style, scale: f32) -> (i32, i32) {
     let least = if style.px < 8.5 * scale { SMALL_BADGE_HEIGHT } else { BADGE_HEIGHT };
     let height = ((least * scale).round() as i32).max(text.line_height(style) + 2);
@@ -354,6 +225,26 @@ pub fn draw_badges(p: &mut Paint, x: i32, middle: i32, badges: &[Badge], top: &[
         left += width + gap;
     }
     (left - gap - x).max(0)
+}
+
+/// The share of the logo's width its two letters and their line take, from its left: the little squares stand past them.
+pub const LOGO_LETTERS: f32 = 0.95;
+
+/// The logo (assets/Retro-Recomp-mark.png, white and gold) in the theme's colours: its white is the text's colour, dark on a
+/// light theme, and its gold is the theme's (Arthur, 14 December 2026).
+pub fn logo(picture: &Image, pal: &Palette) -> Image {
+    // how far a pixel is from white to the drawing's gold, whose blue is 36 of 255: an edge between the two keeps its share
+    const GOLD_BLUE: u32 = 36;
+    let pixels = picture.pixels.iter().map(|&pixel| {
+        let (alpha, blue) = (pixel >> 24, pixel & 0xff);
+        if alpha == 0 {
+            return 0;
+        }
+        let gold = (alpha.saturating_sub(blue) * 255) as f32 / (alpha * (255 - GOLD_BLUE)) as f32;
+        let colour = mix(pal.text, pal.gold, gold.min(1.0));
+        [16, 8, 0].into_iter().fold(alpha << 24, |all, shift| all | (((colour >> shift) & 0xff) * alpha + 127) / 255 << shift)
+    }).collect();
+    Image { width: picture.width, height: picture.height, pixels }
 }
 
 /// A rank's mark: a disc of `colour`, `height` px across (a capsule when the digits need more room), centred on `centre`, with
@@ -757,40 +648,7 @@ pub fn effect_picture(effect: Effect, diameter: i32, progress: f32, scale: f32) 
 mod tests {
     use super::*;
     use crate::json::Json as J;
-
-    #[test]
-    fn a_styled_name_takes_the_width_it_was_measured_at() {
-        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
-        let looks = Looks::from_json(&J::parse(r##"{"name_style":{"style":"gradient","colors":["#ff0000","#00ff00"]}}"##).unwrap());
-        let (name, style) = ("Commandant Pixel", Style::bold(20.0));
-        let width = text.width(name, style);
-        let mut pixels = vec![0u32; 400 * 40];
-        assert_eq!(draw_name(&mut Canvas::new(&mut pixels, 400, 40), &mut text, name, 0, 4, style, 0xffffff, &looks, 0.0), width);
-        let last = (0..400).rev().find(|x| (0..40).any(|y| pixels[y * 400 + x] != 0)).unwrap() as i32;
-        assert!((width - last).abs() <= 4, "its last letter ends where the name was said to: {last} of {width}");
-    }
-
-    #[test]
-    fn a_bought_name_reads_on_every_theme_and_stays_itself_on_the_dark_ones() {
-        for theme in crate::theme::names() {
-            let pal = Palette::named(theme);
-            for (kind, first, second) in [("gold", "#ffd24a", "#fff6d5"), ("gradient", "#ffe08a", "#7affc0"), ("sparkle", "#f2c94c", "#fff6d5")] {
-                let looks = Looks::from_json(&J::parse(&format!(r#"{{"name_style":{{"style":"{kind}","colors":["{first}","{second}"]}}}}"#)).unwrap());
-                for behind in [pal.header, pal.card] {
-                    let over = looks.over(behind);
-                    let least = (0..20).flat_map(|step| over.name_colours(8, step as f32 / 20.0).unwrap())
-                        .map(|colour| Palette::contrast(colour, behind)).fold(f32::INFINITY, f32::min);
-                    assert!(least >= 2.95, "{kind} on {theme}: {least:.1}");
-                    if !light(behind) {
-                        assert_eq!(over.name_colours(8, 0.2), looks.name_colours(8, 0.2), "{kind} on {theme} is as it was bought");
-                    } else if kind != "gold" {
-                        let shown = over.name_colours(8, 0.4).unwrap();
-                        assert!(shown.iter().any(|colour| *colour != shown[0]), "{kind} on {theme} keeps its effect");
-                    }
-                }
-            }
-        }
-    }
+    use crate::name_looks::NameKind;
 
     #[test]
     fn a_fitted_frame_is_drawn_over_its_circle_and_a_shifted_picture_leaves_no_gap() {
@@ -814,6 +672,24 @@ mod tests {
         assert_eq!(at(16, side / 2), 0xffff_0000);
         assert_eq!(at(side / 2 + 4, side / 2), 0xff00_ff00, "the frame lies over the portrait");
         assert_eq!(at(1, 1), 0);
+    }
+
+    #[test]
+    fn the_logo_takes_the_colours_of_the_theme() {
+        let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets/Retro-Recomp-mark.png")).unwrap();
+        let mark = crate::png::decode(&file).unwrap();
+        let near = |a: u32, b: u32| [16, 8, 0].into_iter().all(|shift| ((a >> shift) & 0xff).abs_diff((b >> shift) & 0xff) <= 6);
+        for name in crate::theme::names() {
+            let pal = Palette::named(name);
+            let drawn = logo(&mark, &pal);
+            let solid = drawn.pixels.iter().filter(|&&pixel| pixel >> 24 == 255).collect::<Vec<_>>();
+            let of = |colour: Rgb| solid.iter().filter(|&&&pixel| near(pixel, colour)).count() * 100 / solid.len();
+            assert!(of(pal.text) >= 35 && of(pal.gold) >= 35 && of(pal.text) + of(pal.gold) >= 95, "{name}: {} and {}", of(pal.text), of(pal.gold));
+        }
+        // the letters' line ends where LOGO_LETTERS says
+        let row = (mark.height * 17 / 20..mark.height).flat_map(|y| (0..mark.width).filter(move |x| *x > 0).map(move |x| (x, y)))
+            .filter(|&(x, y)| mark.pixels[y * mark.width + x] >> 24 > 128).map(|(x, _)| x).max().unwrap();
+        assert!((row as f32 / mark.width as f32 - LOGO_LETTERS).abs() < 0.01, "{row} of {}", mark.width);
     }
 
     #[test]
@@ -849,26 +725,15 @@ mod tests {
         let looks = Looks::from_json(&J::parse(r##"{"name_style":{"style":"gradient","colors":["#000000","#ffffff"]},
             "pin":{"pixels":["ab","ba"],"palette":{"a":"#ff0000","b":"#00ff00"}},"header_theme":{"theme":"night"},
             "hover":{"effect":"spin"},"badges":[{"id":"b-nes","label":"NES","color":"#e5484d"}],"top":["b-nes"]}"##).unwrap());
-        let colours = looks.name_colours(3, 0.0).unwrap();
-        assert_eq!(colours[0], 0x000000);
-        assert_eq!(colours[2], 0xffffff);
+        assert_eq!(looks.name_style.map(|style| (style.kind, style.colours[0], style.colours[1])), Some((NameKind::Gradient, 0x000000, 0xffffff)));
         assert!(matches!(looks.pin, Some(Pin::Art(_, 8))), "a 2 x 2 pin draws 8 px cells in its 16 px box");
         assert_eq!(looks.header.map(|theme| theme.band), Some(Band::Night));
         assert_eq!(looks.effect, Some(Effect::Spin));
         assert_eq!(looks.badges[0].colour, Some(0xe5484d));
         let plain = Looks::from_json(&J::parse(r#"{"pin":{"tier":"silver"},"header_theme":{"theme":"classic"}}"#).unwrap());
-        assert!(plain.name_colours(4, 0.0).is_none());
+        assert!(plain.name_style.is_none());
         assert!(matches!(plain.pin, Some(Pin::Medal(0xc0c7d1))));
         assert!(plain.header.is_none(), "the classic band is the interface's own");
-    }
-
-    #[test]
-    fn a_sparkle_sweeps_then_rests() {
-        let looks = Looks::from_json(&J::parse(r#"{"name_style":{"style":"sparkle"}}"#).unwrap());
-        let resting = looks.name_colours(5, 0.95).unwrap();
-        assert!(resting.iter().all(|&colour| colour == NAME_GOLD));
-        let sweeping = looks.name_colours(5, 0.2).unwrap();
-        assert!(sweeping.iter().any(|&colour| colour != NAME_GOLD));
     }
 
     #[test]

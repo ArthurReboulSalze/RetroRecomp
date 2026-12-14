@@ -149,6 +149,7 @@ fn pictures() {
             continue;
         }
         let mut ui = Ui::new();
+        ui.names.frozen = Some(0.9);
         ui.strings = strings(&root, language);
         ui.language = language.into();
         ui.ready = true;
@@ -168,7 +169,7 @@ fn pictures() {
             ui.systems.insert(system.id.clone(), system);
         }
         let asset = |name: &str| std::fs::read(root.join("assets").join(name)).ok().and_then(|file| crate::png::decode(&file));
-        (ui.discord, ui.logo, ui.trophy) = (asset("discord-symbol-white.png"), asset("Retro-Recomp-icon-256.png"), asset("board-trophy.png"));
+        (ui.discord, ui.logo, ui.trophy) = (asset("discord-symbol-white.png"), asset("Retro-Recomp-mark.png"), asset("board-trophy.png"));
         signed_in(&mut ui);
         ui.player.name = "Pixelwitch".into();
         (ui.player.total, ui.player.rank, ui.player.pending, ui.player.coins) = (48_210, Some(25), 320, Some(1_250));

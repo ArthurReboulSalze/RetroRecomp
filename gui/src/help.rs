@@ -80,7 +80,7 @@ impl Help {
         let side = p.px(LOGO);
         if let Some(logo) = logo.filter(|_| self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != side)) {
             let width = (logo.width as f32 * side as f32 / logo.height as f32).round().max(1.0);
-            self.logo = Some((side, crate::png::resize(logo, width as usize, side as usize)));
+            self.logo = Some((side, crate::looks::logo(&crate::png::resize(logo, width as usize, side as usize), &p.pal)));
         }
         let scene = Scene::of(&p.pal);
         p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);

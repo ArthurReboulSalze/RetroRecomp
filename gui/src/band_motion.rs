@@ -1,7 +1,9 @@
 //! What the header band's tiles do under the pointer or the keyboard's focus (Arthur, 14 December 2026). No fill: the picture and
 //! its word pass to a lighter tint, and the picture plays once, each its own way, all on one clock and one curve: RECOMP.'s
 //! arrows run, PLAY's triangle is pushed, FRONT-END's boxes light up one after the other, MULTI's waves go out. At rest
-//! nothing is drawn again: a moving frame redraws its own tile only (App::paint).
+//! nothing is drawn again: a moving frame redraws its own tile only (App::paint). And the marks at the tiles' foot: the present
+//! page's bar slides to the next page, the multiplayer pane's three strokes come out of it, each with a little run-up and a
+//! little bounce.
 
 use std::time::{Duration, Instant};
 
@@ -12,8 +14,13 @@ pub const PARTS: usize = 5;
 pub const RADIO: usize = 4;
 /// One play, the same for all.
 pub const PLAY: Duration = Duration::from_millis(440);
-/// The passage to the lighter tint, and back.
-const TINT: Duration = Duration::from_millis(160);
+/// A lit tile's gold opens from the middle of the band to its top and its foot, and closes again.
+const TINT: Duration = Duration::from_millis(200);
+/// The marks at the tiles' foot, which are drawn again as one part: the present page's bar and the pane's three strokes.
+pub const MARKS: usize = PARTS;
+/// A mark's way from a place to the next, and how long after a stroke the next one leaves.
+const SLIDE: Duration = Duration::from_millis(320);
+const AFTER: Duration = Duration::from_millis(60);
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Part {
@@ -24,10 +31,25 @@ struct Part {
     started: Option<Instant>,
 }
 
+/// What was last aimed at: the tile the bar is under and whether the strokes are out; where the bar was when its tile
+/// changed, and when each last changed.
+#[derive(Clone, Copy, Debug, Default)]
+struct Marks {
+    aimed: bool,
+    bar: Option<usize>,
+    from: f32,
+    slid: Option<Instant>,
+    strokes: bool,
+    turned: Option<Instant>,
+    /// A tile the bar is led to before its page opens, and when it is there.
+    led: Option<(usize, Instant)>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Motion {
     parts: [Part; PARTS],
     known: bool,
+    marks: Marks,
     /// The previews' clock: one frame of a play.
     pub frozen: Option<Instant>,
 }
@@ -72,10 +94,75 @@ impl Motion {
     /// The parts that must be drawn again for the next frame.
     pub fn moving(&self) -> impl Iterator<Item = usize> + '_ {
         let now = self.now();
+        let within = move |since: Option<Instant>, time: Duration| since.is_some_and(|at| now.saturating_duration_since(at) < time);
+        let marks = within(self.marks.slid, SLIDE) || within(self.marks.turned, SLIDE + 2 * AFTER);
         (0..PARTS).filter(move |&index| {
             let part = &self.parts[index];
-            self.play(index).is_some() || index != RADIO && part.since.is_some_and(|at| now.saturating_duration_since(at) < TINT)
+            self.play(index).is_some() || index != RADIO && within(part.since, TINT)
+        }).chain(marks.then_some(MARKS))
+    }
+
+    /// Where the marks are to be at `now`: the bar under tile `bar` (none on a page without a tile), the strokes out or not. A
+    /// bar that changes tile slides there from where it is; one that appears or goes does so at once. Nothing moves at the
+    /// first call: the window opens with its marks in place.
+    pub fn aim(&mut self, bar: Option<usize>, strokes: bool, now: Instant) {
+        let marks = self.marks;
+        if marks.aimed && bar != marks.bar {
+            let at = self.bar_at(marks.bar, now);
+            self.marks.slid = at.zip(bar).map(|_| now);
+            self.marks.from = at.map_or(0.0, |(at, _)| at);
+        }
+        if marks.aimed && strokes != marks.strokes {
+            self.marks.turned = Some(now);
+        }
+        (self.marks.bar, self.marks.strokes, self.marks.aimed) = (bar, strokes, true);
+    }
+
+    /// The bar goes to `tile` before the page of that tile opens: the front-end takes the whole window, so its bar would
+    /// never be seen to go there (Arthur, 14 December 2026). None: nothing is led any more.
+    pub fn lead(&mut self, tile: Option<usize>, now: Instant) {
+        self.marks.led = tile.map(|tile| (tile, now + SLIDE));
+        if tile.is_some() {
+            self.aim(tile, self.marks.strokes, now);
+        }
+    }
+
+    /// The tile the bar is led to, and when it is there.
+    pub fn led(&self) -> Option<(usize, Instant)> {
+        self.marks.led
+    }
+
+    /// The bar of the page under tile `present`, or of the tile it is led to: where it is, in tiles from the first, and its
+    /// length beside the one it has at rest (it stretches a little on its way).
+    pub fn bar(&self, present: Option<usize>) -> Option<(f32, f32)> {
+        self.bar_at(self.marks.led.map(|(tile, _)| tile).or(present), self.now())
+    }
+
+    fn bar_at(&self, present: Option<usize>, now: Instant) -> Option<(f32, f32)> {
+        let to = present?;
+        let way = self.marks.slid.filter(|_| self.marks.bar == Some(to))
+            .map(|since| now.saturating_duration_since(since).as_secs_f64() / SLIDE.as_secs_f64()).filter(|way| *way < 1.0);
+        Some(match way {
+            Some(way) => (self.marks.from + (to as f32 - self.marks.from) * spring(way) as f32, 1.0 + 0.35 * swell(way) as f32),
+            None => (to as f32, 1.0),
         })
+    }
+
+    /// The pane's three strokes, left to right: how far each is from the bar it came out of (0) to its own place (1), a little
+    /// before or past them on its way; None for one still in the bar, and for the three when none is out. Opened, the one that
+    /// goes the farthest leaves first; folded, the nearest goes back first.
+    pub fn strokes(&self, out: bool) -> Option<[Option<f32>; 3]> {
+        let passed = self.marks.turned.filter(|_| self.marks.strokes == out).map(|since| self.now().saturating_duration_since(since));
+        let ways = [0u32, 1, 2].map(|index| {
+            let Some(passed) = passed else { return out.then_some(1.0) };
+            let wait = AFTER * if out { 2 - index } else { index };
+            let way = (passed.saturating_sub(wait).as_secs_f64() / SLIDE.as_secs_f64()).min(1.0);
+            match out {
+                true => (passed > wait).then(|| spring(way) as f32),
+                false => (way < 1.0).then(|| 1.0 - spring(way) as f32),
+            }
+        });
+        ways.iter().any(Option::is_some).then_some(ways)
     }
 }
 
@@ -89,6 +176,20 @@ fn tint(part: &Part, now: Instant) -> f32 {
 /// The one curve: still at both ends, no bounce.
 pub fn smooth(t: f64) -> f64 {
     t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+/// The marks' curve (Arthur, 14 December 2026): a little back to take a run, fast, a little past the end and back to it. Very
+/// light: a twentieth of the way each side.
+pub fn spring(t: f64) -> f64 {
+    const BACK: f64 = 1.1 * 1.525;
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        let u = 2.0 * t;
+        u * u * ((BACK + 1.0) * u - BACK) / 2.0
+    } else {
+        let u = 2.0 * t - 2.0;
+        (u * u * ((BACK + 1.0) * u + BACK) + 2.0) / 2.0
+    }
 }
 
 /// Out and back, still at both ends.
@@ -110,6 +211,8 @@ pub struct Pose {
     pub after: Rgb,
     pub light: Rgb,
     pub behind: Rgb,
+    /// The touch of another colour some shapes have: the light does not pass over it.
+    pub touch: Rgb,
 }
 
 impl Pose {
@@ -121,8 +224,13 @@ impl Pose {
 
     /// A wave that goes out at `from`: dimmed when the play begins, then there again, with the light.
     pub fn wave(&self, from: f64) -> Rgb {
+        self.dimmed(from, self.lit(from, (from + 0.45).min(1.0)))
+    }
+
+    /// A wave of `colour` that goes out at `from`: dimmed when the play begins, then there again.
+    pub fn dimmed(&self, from: f64, colour: Rgb) -> Rgb {
         let dim = smooth(share(self.time, 0.0, 0.14)) * (1.0 - smooth(share(self.time, from, from + 0.2)));
-        mix(self.lit(from, (from + 0.45).min(1.0)), self.behind, 0.8 * dim as f32)
+        mix(colour, self.behind, 0.8 * dim as f32)
     }
 }
 
@@ -186,12 +294,92 @@ mod tests {
 
     #[test]
     fn a_play_ends_as_it_began() {
-        let pose = |time| Pose { time, before: 0x102030, after: 0x405060, light: 0xffffff, behind: 0 };
+        let pose = |time| Pose { time, before: 0x102030, after: 0x405060, light: 0xffffff, behind: 0, touch: 0x778899 };
         for from in [0.0, 0.2, 0.5] {
             assert_eq!(pose(0.0).lit(from, from + 0.5), 0x102030);
             assert_eq!(pose(1.0).lit(from, from + 0.5), 0x405060);
             assert_eq!((pose(0.0).wave(from), pose(1.0).wave(from)), (0x102030, 0x405060));
+            assert_eq!((pose(0.0).dimmed(from, 0x778899), pose(1.0).dimmed(from, 0x778899)), (0x778899, 0x778899));
         }
         assert!(swell(0.0) == 0.0 && swell(1.0) < 1e-12 && smooth(0.0) == 0.0 && smooth(1.0) == 1.0);
+    }
+
+    #[test]
+    fn the_bar_takes_a_run_slides_and_bounces_a_little() {
+        let (start, mut motion) = (Instant::now(), Motion::default());
+        assert_eq!(motion.bar(Some(2)), Some((2.0, 1.0)), "never aimed: under the present page");
+        motion.aim(Some(0), false, start);
+        motion.frozen = Some(start);
+        assert!(motion.bar(Some(0)) == Some((0.0, 1.0)) && motion.moving().count() == 0, "the window opens with its bar in place");
+        motion.aim(Some(1), false, start);
+        let (mut low, mut high, mut longest) = (0f32, 0f32, 1f32);
+        for ms in 0..SLIDE.as_millis() as u64 {
+            after(&mut motion, start, ms);
+            let (at, stretch) = motion.bar(Some(1)).unwrap();
+            (low, high, longest) = (low.min(at), high.max(at), longest.max(stretch));
+            assert!(motion.moving().eq([MARKS]), "at {ms} ms");
+        }
+        assert!((-0.08..-0.02).contains(&low), "a little back first: {low}");
+        assert!((1.02..1.08).contains(&high), "a little past its place: {high}");
+        assert!((1.2..1.4).contains(&longest), "it stretches on its way: {longest}");
+        after(&mut motion, start, SLIDE.as_millis() as u64);
+        assert!(motion.bar(Some(1)) == Some((1.0, 1.0)) && motion.moving().count() == 0, "then it rests");
+        // a page without a tile: the bar goes at once, and comes back at once
+        let at = after(&mut motion, start, 1000);
+        motion.aim(None, false, at);
+        assert!(motion.bar(None).is_none() && motion.moving().count() == 0);
+        motion.aim(Some(1), false, at);
+        assert!(motion.bar(Some(1)) == Some((1.0, 1.0)) && motion.moving().count() == 0);
+        // turned again in the middle of a slide, it leaves from where it is
+        motion.aim(Some(3), false, at);
+        let at = after(&mut motion, start, 1000 + SLIDE.as_millis() as u64 / 2);
+        let (middle, _) = motion.bar(Some(3)).unwrap();
+        motion.aim(Some(0), false, at);
+        assert!((1.5..2.5).contains(&middle) && (motion.bar(Some(0)).unwrap().0 - middle).abs() < 1e-3, "no jump: {middle}");
+    }
+
+    #[test]
+    fn the_bar_is_led_to_a_tile_before_its_page_opens() {
+        let (start, mut motion) = (Instant::now(), Motion::default());
+        motion.aim(Some(1), false, start);
+        motion.lead(Some(2), start);
+        assert_eq!(motion.led(), Some((2, start + SLIDE)));
+        after(&mut motion, start, SLIDE.as_millis() as u64 / 2);
+        let (at, _) = motion.bar(Some(1)).unwrap();
+        assert!((1.2..1.8).contains(&at) && motion.moving().eq([MARKS]), "on its way while the page is still the old one: {at}");
+        // there: the page opens, and the bar does not move again
+        let at = after(&mut motion, start, SLIDE.as_millis() as u64);
+        motion.lead(None, at);
+        motion.aim(Some(2), false, at);
+        assert!(motion.bar(Some(2)) == Some((2.0, 1.0)) && motion.moving().count() == 0);
+        // given up on the way: it goes back
+        motion.lead(Some(0), at);
+        let at = after(&mut motion, start, SLIDE.as_millis() as u64 + 200);
+        motion.lead(None, at);
+        motion.aim(Some(2), false, at);
+        assert!(motion.moving().eq([MARKS]) && motion.bar(Some(2)).unwrap().0 < 1.5);
+    }
+
+    #[test]
+    fn the_strokes_come_out_of_the_bar_one_by_one_and_go_back() {
+        let (start, mut motion) = (Instant::now(), Motion::default());
+        assert!(motion.strokes(false).is_none() && motion.strokes(true) == Some([Some(1.0); 3]), "never aimed: where they belong");
+        motion.aim(Some(1), false, start);
+        motion.aim(Some(1), true, start);
+        motion.frozen = Some(start);
+        assert!(motion.strokes(true).is_none(), "all three still in the bar");
+        after(&mut motion, start, AFTER.as_millis() as u64 + 20);
+        let ways = motion.strokes(true).unwrap();
+        assert!(ways[0].is_none() && ways[1].is_some() && ways[2].is_some() && motion.moving().eq([MARKS]), "the farthest first: {ways:?}");
+        after(&mut motion, start, (SLIDE + 2 * AFTER).as_millis() as u64);
+        assert!(motion.strokes(true) == Some([Some(1.0); 3]) && motion.moving().count() == 0);
+        let at = after(&mut motion, start, 2000);
+        motion.aim(Some(1), false, at);
+        assert_eq!(motion.strokes(false), Some([Some(1.0); 3]), "folded: they leave from their places");
+        after(&mut motion, start, 2000 + SLIDE.as_millis() as u64);
+        let ways = motion.strokes(false).unwrap();
+        assert!(ways[0].is_none() && ways[1].is_some() && ways[2].is_some(), "the nearest is back first: {ways:?}");
+        after(&mut motion, start, 2000 + (SLIDE + 2 * AFTER).as_millis() as u64);
+        assert!(motion.strokes(false).is_none() && motion.moving().count() == 0);
     }
 }
