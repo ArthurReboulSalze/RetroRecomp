@@ -397,6 +397,16 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
+    /// The portrait animation bought in the shop, and where it is: its progress, or the wait for its next play.
+    pub fn portrait_effect(&self) -> Option<(crate::looks::Effect, Result<f32, f32>)> {
+        let effect = self.player.looks.effect.filter(|_| self.player.signed)?;
+        Some((effect, crate::account::effect_at(self.clock.elapsed().as_secs_f32(), effect.seconds(), self.hover == Some(Target::Portrait))))
+    }
+
+    pub fn portrait_play(&self) -> Option<(crate::looks::Effect, f32)> {
+        self.portrait_effect().and_then(|(effect, at)| at.ok().map(|progress| (effect, progress)))
+    }
+
     /// What « Screen » is, whatever the state of its list: the list greyed says nothing by itself.
     pub fn video_info_text(&self) -> String {
         format!("{}\n{}\n\n{}", self.tr("screen_title"), self.tr("screen_explain"), self.tr("tip_video_one_row"))
@@ -2152,6 +2162,15 @@ impl App {
                 damage.push(softbuffer::Rect { x: place.x.max(0) as u32, y: place.y.max(0) as u32, width, height });
             }
         }
+        if self.ui.portrait_play().is_some() {
+            let place = self.layout.corner.effect_place(&self.ui, s).intersect(self.layout.header);
+            let mut paint = Paint { c: &mut canvas, text: &mut *text, icons: &mut self.icons, pal: self.ui.pal, s };
+            paint.c.clip = whole.intersect(place);
+            view::paint_corner(&mut self.ui, &self.layout, &mut paint);
+            if let (Some(width), Some(height)) = (NonZeroU32::new(place.w.max(0) as u32), NonZeroU32::new(place.h.max(0) as u32)) {
+                damage.push(softbuffer::Rect { x: place.x.max(0) as u32, y: place.y.max(0) as u32, width, height });
+            }
+        }
         damage.is_empty() || buffer.present_with_damage(&damage).is_ok()
     }
 
@@ -2161,11 +2180,17 @@ impl App {
         let now = Instant::now();
         let lit = crate::band::lit(&self.ui);
         self.ui.band_motion.follow(lit, now);
-        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() {
+        // the portrait's animation is a part of the band like a tile's play; between two of its plays the window sleeps
+        let seen = self.ui.wall.focused_window && !self.ui.wall.open;
+        let portrait = self.ui.portrait_effect().filter(|_| seen);
+        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !matches!(portrait, Some((_, Ok(_)))) {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
-            return None;
+            return match portrait {
+                Some((_, Err(wait))) => Some(now + Duration::from_secs_f32(wait.max(0.001))),
+                _ => None,
+            };
         }
         let window = self.window.as_ref()?;
         let due = self.band_next.unwrap_or(now);
@@ -2285,6 +2310,14 @@ impl App {
         (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)
     }
 
+    /// The program's icon drawn for `side` pixels: the small ones have their own drawing (the large one shrunk by the system into
+    /// the title bar was a smudge, Arthur, 14 Dec 2026).
+    fn window_icon(&self, side: f64) -> Option<winit::window::Icon> {
+        let file = std::fs::read(self.assets.join(format!("Retro-Recomp-icon-{}.png", icon_size(side)))).ok()?;
+        let (width, height, rgba) = crate::png::decode_rgba(&file)?;
+        winit::window::Icon::from_rgba(rgba, width as u32, height as u32).ok()
+    }
+
     fn create_window(&mut self, event_loop: &ActiveEventLoop) {
         // the design size (1120 x 940 at 96 dpi), never beyond the screen; the least size likewise (gui_window.LEAST_HEIGHT)
         let (mut room_w, mut room_h) = (1120.0, 940.0);
@@ -2297,8 +2330,12 @@ impl App {
             .with_title("Retro-Recomp")
             .with_inner_size(LogicalSize::new(1120f64.min(room_w), 940f64.min(room_h)))
             .with_min_inner_size(LogicalSize::new(1060f64.min(room_w), 530f64.min(room_h)));
-        if let Some((width, height, rgba)) = std::fs::read(self.assets.join("Retro-Recomp-icon-64.png")).ok().and_then(|file| crate::png::decode_rgba(&file)) {
-            attributes = attributes.with_window_icon(winit::window::Icon::from_rgba(rgba, width as u32, height as u32).ok());
+        let scale = event_loop.primary_monitor().map_or(1.0, |monitor| monitor.scale_factor());
+        attributes = attributes.with_window_icon(self.window_icon(if cfg!(windows) { 16.0 * scale } else { 64.0 }));
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes = attributes.with_taskbar_icon(self.window_icon(32.0 * scale));
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         {
@@ -2375,6 +2412,9 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.scale = scale_factor as f32;
+                if let Some(window) = self.window.as_ref().filter(|_| cfg!(windows)) {
+                    window.set_window_icon(self.window_icon(16.0 * scale_factor));
+                }
                 self.redraw();
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
@@ -2593,6 +2633,12 @@ mod protocol_tests {
 
 /// What decides the shape of the main layout besides the data: the window's size and scale, the front-end (and its full screen),
 /// Options and Compiled Games.
+/// The drawing of the icon for `side` pixels: the nearest of those made, never smaller when there is one at least as large.
+fn icon_size(side: f64) -> u32 {
+    const DRAWN: [u32; 9] = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+    DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
+}
+
 fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 5]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed])
 }

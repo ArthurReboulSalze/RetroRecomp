@@ -737,8 +737,18 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         p.text.draw(p.c, &tagline, l.tagline.0, l.tagline.1, tag, ink);
     }
     crate::band::paint(ui, &l.band, p);
+    account_corner(ui, l, shades, p);
+}
+
+fn account_corner(ui: &mut Ui, l: &Layout, shades: (u32, u32, u32), p: &mut Paint) {
     let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
     crate::account::paint(ui, &l.corner, shades, phase, p);
+}
+
+/// The account's corner alone, within the canvas's clip: one frame of the portrait's animation.
+pub fn paint_corner(ui: &mut Ui, l: &Layout, p: &mut Paint) {
+    let shades = crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
+    account_corner(ui, l, shades, p);
 }
 
 /// The band alone, within the canvas's clip: one frame of a tile that plays, over what is already there.
@@ -1421,7 +1431,7 @@ mod tests {
             let side = if framed { crate::looks::frame_side(0.65, corner.portrait.w).unwrap() } else { corner.portrait.w };
             assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
             let badge = corner.badge.expect("a badge");
-            let gap = corner.name.x - badge.right();
+            let gap = badge.x - corner.name.right();
             assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
             let (place, medal) = corner.medal.as_ref().expect("the place");
             assert_eq!(place, "7");
@@ -1436,7 +1446,7 @@ mod tests {
             let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).chain(corner.numbers.iter().map(|(_, _, _, word)| *word)).collect::<Vec<_>>();
             let ring = (side - corner.portrait.w) / 2;
             assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y), "{lines:?}");
-            assert!(corner.name.right() == title.right() && corner.numbers.last().is_none_or(|(_, _, _, word)| word.right() == title.right()), "the lines end together");
+            assert!(badge.right() <= title.right() && badge.right() >= title.right() - (5.0 * scale) as i32 && corner.numbers.last().is_none_or(|(_, _, _, word)| word.right() == title.right()), "the lines end together");
             assert!(corner.portrait.right() + ring <= corner.board.x, "the frame stays off the buttons");
             let mut bare = signed_corner(long);
             words(&mut bare);
@@ -1444,7 +1454,7 @@ mod tests {
             bare.player.frame = u.player.frame.take();
             let without = layout(&bare, &mut text, Scale(scale), size).corner;
             u.player.frame = bare.player.frame.take();
-            assert!(without.badge.is_none() && without.name.right() == corner.name.right(), "without a badge the name keeps its place");
+            assert!(without.badge.is_none() && without.name.right() == title.right(), "without a badge the name takes its place");
             assert_eq!(hit(&u, &l, medal.centre().0, medal.centre().1), Some(Target::PlayerLines));
         }
     }

@@ -690,6 +690,16 @@ fn over(below: u32, top: u32) -> u32 {
     channel(24) | channel(16) | channel(8) | channel(0)
 }
 
+/// Where a portrait animation goes over a drawn portrait `side` px wide whose picture is `size` px: its diameter, and how far its
+/// centre is from the drawing's (a fitted frame may hold the circle off its own centre).
+pub fn effect_spot(side: i32, size: i32, frame: Option<Hold>) -> (i32, i32, i32) {
+    let Some(hold) = frame else { return (size, 0, 0) };
+    match hold.circle(side) {
+        Some((d, left, top)) => (d, left + d / 2 - side / 2, top + d / 2 - side / 2),
+        None => ((hold.hole * side as f64 * 1.04).round() as i32, 0, 0),
+    }
+}
+
 /// One picture of a portrait animation over a round portrait `diameter` px wide, at `progress` 0..1 of its sweep or turn:
 /// « shine » the size of the portrait, « spin » 8 px wider (its ring stands just outside, 3 px thick).
 pub fn effect_picture(effect: Effect, diameter: i32, progress: f32, scale: f32) -> Image {
