@@ -569,25 +569,25 @@ class LinuxPackageCheckTests(unittest.TestCase):
 
 
 class FedoraContainerTests(unittest.TestCase):
-    """What a Bazzite player met in a Fedora 45 Distrobox (1.10.0): fontconfig missing from the lists, the OpenGL ES package
+    """What a Bazzite player met in a Fedora 45 Distrobox (1.10.0): a library of the window missing from the lists, the OpenGL ES package
     renamed, no pkexec in a container, and the shared pieces prepared again and again because SDL went to lib64."""
     FEDORA45 = 'NAME="Fedora Linux"\nVERSION_ID=45\nID=fedora\n'
     FEDORA43 = 'NAME="Fedora Linux"\nVERSION_ID=43\nID=fedora\n'
     BAZZITE = 'NAME="Bazzite"\nID=bazzite\nID_LIKE="fedora"\nVERSION_ID=45\n'
     ROCKY = 'ID="rocky"\nID_LIKE="rhel centos fedora"\nVERSION_ID="9.4"\n'
 
-    def test_every_list_has_fontconfig_and_xft(self):
+    def test_every_list_has_what_the_window_loads(self):
         from retrorecomp import updater
-        self.assertIn('fontconfig', updater.LINUX_PACKAGES)
-        self.assertIn('libxft2', updater.LINUX_PACKAGES)
-        self.assertIn('fontconfig', updater.DNF_PACKAGES)
-        self.assertIn('libXft', updater.DNF_PACKAGES)
+        self.assertIn('libxkbcommon-x11-0', updater.LINUX_PACKAGES)
+        self.assertIn('libxkbcommon-x11', updater.DNF_PACKAGES)
+        for gone in ('fontconfig', 'libxft2', 'libXft'):        # the window of before 1.15.0 (Tk) used them
+            self.assertNotIn(gone, (*updater.LINUX_PACKAGES, *updater.DNF_PACKAGES))
         text = (Path(__file__).resolve().parents[1] / 'docs' / 'LINUX.md').read_text(encoding='utf-8')
         command = [line for line in text.splitlines() if line.startswith('sudo dnf install')][0].split()
         for name in updater.DNF_PACKAGES:           # the guide's line is the converter's list, name for name
             self.assertIn(name, command)
         self.assertEqual(len(command) - command.index('install') - 3, len(updater.DNF_PACKAGES))
-        self.assertIn('fontconfig libxft2', text)
+        self.assertIn('--no-install-recommends libxkbcommon-x11-0', text)
 
     def test_the_opengl_es_package_follows_the_release(self):
         from retrorecomp import updater

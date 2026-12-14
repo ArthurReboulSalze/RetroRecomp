@@ -67,6 +67,25 @@ fn main() {
             std::process::exit(1);
         }
     }
+    #[cfg(target_os = "linux")]
+    std::panic::set_hook(Box::new(|info| {
+        // the keyboard's library is loaded by name inside winit, which can only panic without it: say what to install
+        let text = info.to_string();
+        if !text.contains("could not be loaded") {
+            eprintln!("{text}");
+            return;
+        }
+        let name = text.split_whitespace().find(|word| word.starts_with("lib") && word.contains(".so")).unwrap_or("A system library");
+        let help = format!("Retro-Recomp: {name} is missing.\nDebian, Ubuntu: sudo apt install libxkbcommon-x11-0\nFedora: sudo dnf install libxkbcommon-x11");
+        eprintln!("{help}");
+        // started from a desktop, nobody reads the terminal: the first of these the system has shows it
+        for (program, arguments) in [("zenity", &["--error", "--text"][..]), ("kdialog", &["--error"][..]), ("notify-send", &["Retro-Recomp"][..])] {
+            if std::process::Command::new(program).args(arguments).arg(&help).status().is_ok_and(|status| status.success()) {
+                break;
+            }
+        }
+        std::process::exit(1);
+    }));
     let event_loop = match winit::event_loop::EventLoop::<app::UserEvent>::with_user_event().build() {
         Ok(event_loop) => event_loop,
         Err(error) => {

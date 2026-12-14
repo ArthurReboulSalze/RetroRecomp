@@ -45,7 +45,8 @@ Slug 3; with 5.3.0 (1.6.2) it is published packed, 45 MB.
 
 Conversion still requires the native build tools: `build-essential`, `cmake`,
 `ninja-build`, `git`, `pkg-config`, `curl` and the SDL2 development dependencies
-(X11, Wayland, ALSA, PulseAudio, udev, OpenGL/EGL/GLES, DRM/GBM, D-Bus), and `fontconfig` and Xft, which the window of before 1.15.0 used and the converter still asks for. On
+(X11, Wayland, ALSA, PulseAudio, udev, OpenGL/EGL/GLES, DRM/GBM, D-Bus), and
+`libxkbcommon-x11`, which the window itself loads on X11 (see below). On
 Debian and Ubuntu the converter checks them (`dpkg-query`) before the first
 conversion and, with your consent, installs only the missing ones through
 `pkexec apt-get install --no-install-recommends`, with a progress window. On
@@ -54,12 +55,12 @@ Fedora and its relatives (RHEL, Rocky, Alma; detected from `ID` and `ID_LIKE` in
 `pkexec dnf install`. On another distribution it names the missing commands.
 No console needs Rust/Cargo since 1.4.1. See [BUILDING.md](BUILDING.md).
 
-On Fedora, to install them yourself in one command (the 29 packages the
+On Fedora, to install them yourself in one command (the 28 packages the
 converter checks; they are the apt list name for name, `build-essential` being
 `gcc`, `gcc-c++` and `make`):
 
 ```sh
-sudo dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build   pkgconf-pkg-config git curl libX11-devel libXext-devel libXrandr-devel libXcursor-devel   libXi-devel libXinerama-devel libXScrnSaver-devel libXfixes-devel libxkbcommon-devel   wayland-devel alsa-lib-devel pulseaudio-libs-devel systemd-devel mesa-libGL-devel   mesa-libEGL-devel libglvnd-devel libdrm-devel mesa-libgbm-devel dbus-devel   fontconfig libXft
+sudo dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build   pkgconf-pkg-config git curl libX11-devel libXext-devel libXrandr-devel libXcursor-devel   libXi-devel libXinerama-devel libXScrnSaver-devel libXfixes-devel libxkbcommon-devel   wayland-devel alsa-lib-devel pulseaudio-libs-devel systemd-devel mesa-libGL-devel   mesa-libEGL-devel libglvnd-devel libdrm-devel mesa-libgbm-devel dbus-devel   libxkbcommon-x11
 ```
 
 From Fedora 45 the OpenGL ES headers come from `libglvnd-devel` (the package
@@ -68,10 +69,13 @@ on Rocky or Alma, replace `libglvnd-devel` by `mesa-libGLES-devel` (the converte
 does it by itself). The converter checks what it needs, the header files, not a
 package name: a system that already has them is never asked for the package.
 
-On Debian and Ubuntu the same two additions are `fontconfig` and `libxft2`:
+**The window does not open and names `libxkbcommon-x11`**: on X11 it reads the
+keyboard's layout through that library, which most desktops already have and a
+minimal system does not. The `.deb` brings it; with the `.run` installer or the
+archive, install it once (`libxkbcommon-x11` on Fedora, `sudo dnf install`):
 
 ```sh
-sudo apt install --no-install-recommends fontconfig libxft2
+sudo apt install --no-install-recommends libxkbcommon-x11-0
 ```
 
 **In a container** (Distrobox, Toolbox) there is no `pkexec`: the converter says so

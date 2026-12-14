@@ -71,7 +71,7 @@ def megadrive_firmware(data: bytes) -> str | None:
     """What a Mega Drive image is when it is firmware, not a cartridge: the Mega-CD's 128 KiB boot ROM carries a Mega Drive header
     whose titles say "BOOT ROM" ("CD2 BOOT ROM", "MEGA-CD BOOT ROM"). None for a game. The reason is the sentence the player reads."""
     if len(data) == 0x20000 and is_megadrive(data) and b'BOOT ROM' in data[0x120:0x180]:
-        return 'the Mega-CD boot ROM (its BIOS): firmware, not a game, and the Mega-CD is not supported.'
+        return 'the Mega-CD boot ROM (its BIOS): firmware, not a game. The Mega-CD asks for it as its BIOS (Options).'
     return None
 
 

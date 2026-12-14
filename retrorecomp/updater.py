@@ -543,9 +543,9 @@ LINUX_PACKAGES = ('build-essential', 'cmake', 'ninja-build', 'pkg-config', 'git'
                   'libxinerama-dev', 'libxss-dev', 'libxfixes-dev', 'libxkbcommon-dev', 'libwayland-dev',
                   'libasound2-dev', 'libpulse-dev', 'libudev-dev', 'libgl-dev', 'libegl-dev', 'libgles-dev',
                   'libdrm-dev', 'libgbm-dev', 'libdbus-1-dev',
-                  # What the converter's own window needs at run time, absent from a minimal container: the interface
-                  # fonts are registered through fontconfig, and Tk draws its text with Xft.
-                  'fontconfig', 'libxft2')
+                  # What the converter's own window loads by name when it starts on X11, absent from a minimal system and
+                  # brought by none of the above: it reads the keyboard's layout through it (gui/, winit).
+                  'libxkbcommon-x11-0')
 
 
 # The same set for Fedora (and RHEL-like systems), one name for one name: build-essential becomes gcc, gcc-c++ and make.
@@ -556,7 +556,7 @@ DNF_PACKAGES = ('gcc', 'gcc-c++', 'make', 'cmake', 'ninja-build', 'pkgconf-pkg-c
                 'libXinerama-devel', 'libXScrnSaver-devel', 'libXfixes-devel', 'libxkbcommon-devel',
                 'wayland-devel', 'alsa-lib-devel', 'pulseaudio-libs-devel', 'systemd-devel',
                 'mesa-libGL-devel', 'mesa-libEGL-devel', 'libglvnd-devel', 'libdrm-devel',
-                'mesa-libgbm-devel', 'dbus-devel', 'fontconfig', 'libXft')
+                'mesa-libgbm-devel', 'dbus-devel', 'libxkbcommon-x11')
 FEDORA_GLES_REPLACED_IN = 45        # first Fedora release without mesa-libGLES-devel
 LEGACY_GLES_PACKAGE = 'mesa-libGLES-devel'
 GLES_PACKAGE = 'libglvnd-devel'

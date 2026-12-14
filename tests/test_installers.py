@@ -71,7 +71,8 @@ class InstallerPayloadTests(unittest.TestCase):
                 f'usr/share/icons/hicolor/256x256/apps/{APP_ID}.png']))
             control = (root / 'DEBIAN/control').read_text()
             self.assertIn('Package: retro-recomp\nVersion: 1.4.1\nArchitecture: amd64', control)
-            self.assertIn('Depends: libc6 (>= 2.41)', control)
+            self.assertIn('Depends: libc6 (>= 2.41), ', control)
+            self.assertIn('libxkbcommon-x11-0', control)     # without it the window cannot read the keyboard, and stops
             entry = (root / f'usr/share/applications/{APP_ID}.desktop').read_text()
             self.assertIn('Exec=retro-recomp', entry)
             # The desktop shows its starting cursor until the window, of
