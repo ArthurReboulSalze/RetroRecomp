@@ -808,7 +808,7 @@ impl App {
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
         if !ui.ready {      // an early start's window may have been pulled and folded since
             ui.log_hidden = answer.get("log_closed").bool();
-            ui.log_share = if split >= 0.999 { 0.5 } else { split.clamp(0.05, 0.95) as f32 };
+            ui.log_share = if split >= 0.999 { 0.5 } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();

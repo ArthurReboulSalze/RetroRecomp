@@ -13,6 +13,8 @@ use crate::view::{Layout, Target};
 const LONG: f32 = 52.0;
 const THICK: f32 = 4.0;
 pub const ROW: f32 = 12.0;
+/// The most of the split the list takes: the log keeps its least height in the tallest window (1 was a folded log).
+pub const LOG_MOST: f32 = 0.99;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Grip {
@@ -21,12 +23,13 @@ pub enum Grip {
     Multi,
 }
 
-/// What is held: where its edge is from the pointer, and whether it has moved.
+/// What is held: where its edge is from the pointer, whether it has moved, and the size the part had.
 #[derive(Clone, Copy)]
 pub struct Held {
     pub grip: Grip,
     pub grab: i32,
     pub moved: bool,
+    pub had: f32,
 }
 
 /// A handle as the layout placed it: its room, the far edge of the part it sizes, and the most that part gets (pixels).
@@ -59,11 +62,10 @@ impl Grip {
     pub fn pull(self, open: &mut bool, size: &mut f32, to: f32, most: f32) {
         let (fold, least, usual) = self.sizes();
         *open = to >= fold;
-        let most = most.max(least);
         let kept = if *size > 0.0 { *size } else { usual };
         // held at the most there is room for now, a larger size is not forgotten
         if *open && !(to >= most && kept > most) {
-            *size = to.clamp(least, most).round();
+            *size = to.clamp(least, most.max(least)).round();
         }
     }
 }
@@ -77,16 +79,53 @@ pub fn paint(ui: &Ui, grip: Grip, rect: Rect, p: &mut Paint) {
     p.c.round_rect(Rect::new(x - w / 2, y - h / 2, w, h), thick / 2, colour);
 }
 
+impl Ui {
+    fn folded(&self, grip: Grip) -> bool {
+        match grip {
+            Grip::Log => self.log_hidden,
+            Grip::Card => self.games.card_closed,
+            Grip::Multi => !self.multi.open,
+        }
+    }
+
+    /// What is remembered of a part's size: its units, the log's share.
+    fn gripped_size(&mut self, grip: Grip) -> &mut f32 {
+        match grip {
+            Grip::Log => &mut self.log_share,
+            Grip::Card => &mut self.games.card_width,
+            Grip::Multi => &mut self.multi.height,
+        }
+    }
+
+    /// Let go: pulled, its place is to be kept (true); pressed alone, a folded part opens. Folded, it keeps the size it had before
+    /// the pull.
+    fn let_go(&mut self, held: Held) -> bool {
+        let folded = self.folded(held.grip);
+        if held.moved && folded {
+            *self.gripped_size(held.grip) = held.had;
+        }
+        if !held.moved && folded {
+            match held.grip {
+                Grip::Log => self.log_hidden = false,
+                Grip::Card => self.games.card_closed = false,
+                Grip::Multi => self.multi.open = true,
+            }
+        }
+        held.moved || folded
+    }
+}
+
 impl App {
     pub(crate) fn grip_press(&mut self, grip: Grip) {
         let Some(placed) = self.layout.grip(grip) else { return };
         let pointer = if grip.upright() { self.mouse.0 } else { self.mouse.1 };
-        self.drag = Some(crate::app::Drag::Grip(Held { grip, grab: pointer - grip.edge(placed.rect), moved: false }));
+        let had = *self.ui.gripped_size(grip);
+        self.drag = Some(crate::app::Drag::Grip(Held { grip, grab: pointer - grip.edge(placed.rect), moved: false, had }));
         self.ui.gripped = Some(grip);
     }
 
     pub(crate) fn grip_moved(&mut self, held: Held, x: i32, y: i32) -> Held {
-        let Held { grip, grab, moved } = held;
+        let Held { grip, grab, moved, .. } = held;
         let Some(Placed { rect, end, most }) = self.layout.grip(grip) else { return held };
         let at = if grip.upright() { x } else { y } - grab;
         if !moved && (at - grip.edge(rect)).abs() <= 2 {
@@ -109,30 +148,21 @@ impl App {
                 let mut height = room - reference * ui.log_share;
                 grip.pull(&mut open, &mut height, to, most);
                 ui.log_hidden = !open;
-                ui.log_share = ((room - height) / reference).clamp(0.05, 0.95);
+                ui.log_share = ((room - height) / reference).clamp(0.05, LOG_MOST);
             }
         }
-        Held { grip, grab, moved: true }
+        Held { moved: true, ..held }
     }
 
-    /// Let go: pulled, its place is kept; pressed alone, a folded part opens.
     pub(crate) fn grip_released(&mut self, held: Held) {
-        let folded = match held.grip {
-            Grip::Log => &mut self.ui.log_hidden,
-            Grip::Card => &mut self.ui.games.card_closed,
-            Grip::Multi => {
-                if !held.moved && self.ui.multi.open {
-                    return;
-                }
-                self.ui.multi.open |= !held.moved;
-                self.grip_kept(Grip::Multi);
-                return self.multi_released();
-            }
-        };
-        if !held.moved && !std::mem::take(folded) {
+        // its view may have been left meanwhile
+        if !held.moved && self.layout.grip(held.grip).is_none() || !self.ui.let_go(held) {
             return;
         }
         self.grip_kept(held.grip);
+        if held.grip == Grip::Multi {
+            self.multi_released();
+        }
     }
 
     /// Where the player left a part: its size and whether it is folded.
@@ -150,6 +180,9 @@ impl App {
 impl Layout {
     pub fn grip(&self, grip: Grip) -> Option<Placed> {
         if grip == Grip::Log {
+            if self.split_reference == 0 {
+                return None;        // the queue is not on screen
+            }
             return Some(Placed { rect: self.handle, end: self.log.bottom(), most: self.log_most });
         }
         let games = self.games.as_ref()?;
@@ -183,9 +216,33 @@ mod tests {
             assert_eq!((open, size), (true, 500.0), "{grip:?}");
             grip.pull(&mut open, &mut size, least + 80.0, least + 90.0);
             assert_eq!(size, least + 80.0, "{grip:?}");
+            size = 500.0;
+            grip.pull(&mut open, &mut size, least - 5.0, least - 10.0);
+            assert_eq!(size, 500.0, "{grip:?}: nor in a window with less than its least");
             size = 0.0;
             grip.pull(&mut open, &mut size, usual, usual - 20.0);
             assert_eq!(size, 0.0, "{grip:?}: the usual one too");
         }
+    }
+
+    #[test]
+    fn a_part_folded_by_a_pull_opens_at_the_size_it_had() {
+        let mut ui = Ui::new();
+        (ui.log_share, ui.games.card_width, ui.multi.height, ui.multi.open) = (0.4, 250.0, 260.0, true);
+        for (grip, had) in [(Grip::Log, 0.4), (Grip::Card, 250.0), (Grip::Multi, 260.0)] {
+            let held = Held { grip, grab: 0, moved: true, had };
+            // on its way to the edge the pull went by the least size
+            *ui.gripped_size(grip) = 1.0;
+            assert!(ui.let_go(held) && *ui.gripped_size(grip) == 1.0, "{grip:?}: let go open, it stays there");
+            match grip {
+                Grip::Log => ui.log_hidden = true,
+                Grip::Card => ui.games.card_closed = true,
+                Grip::Multi => ui.multi.open = false,
+            }
+            assert!(ui.let_go(held) && *ui.gripped_size(grip) == had && ui.folded(grip), "{grip:?}");
+            assert!(ui.let_go(Held { moved: false, ..held }) && !ui.folded(grip), "{grip:?}: a press opens it");
+            assert!(!ui.let_go(Held { moved: false, ..held }) && !ui.folded(grip), "{grip:?}: and a press on an open one does nothing");
+        }
+        assert!(Layout::default().grip(Grip::Log).is_none(), "the log's handle only while the queue is on screen");
     }
 }

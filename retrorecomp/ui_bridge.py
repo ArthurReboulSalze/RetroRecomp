@@ -303,7 +303,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,
-                # a share of 1 is how 1.12.1 kept a folded log
+                # a share of 1 is how the first Rust windows kept a folded log
                 'log_closed': self.saved.get('log_closed') is True or split == 1,
                 'card_width': card if isinstance(card, (int, float)) and 100 <= card <= 4000 else 0,        # 0: the usual width
                 'card_closed': self.saved.get('card_closed') is True,
