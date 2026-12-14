@@ -47,7 +47,7 @@ yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE
    The definition of the stamps (`compilation_inputs`, `stamp_inputs`) is never
    an input itself, so editing a console's file list or the interface list moves
    no stamp. A stamp computed from a release tag must equal the stamp of the
-   released executable (`RetroRecomp.py _compilation-stamps`, seventeen profiles);
+   released executable (`RetroRecomp.py _compilation-stamps`, every profile);
    module fingerprints are bytecode, so the Python version must match too.
    `tests/test_stamp_inputs.py` pins all of this.
 6. **Formats are versioned.** Paths, shared-base archives, quick states,
@@ -102,7 +102,7 @@ In code (`retrorecomp/systems/__init__.py`) the data attributes are `status`,
 `option_keys` (`OptionKey`: the console-specific converter options and whether
 each one enters the request signature). Defaults sit on the base class; the
 `request_identity` hook adds a console's firmware or machine to the request.
-`ALL_PROFILES` and `system_ids()` list the seventeen profiles whether or not this
+`ALL_PROFILES` and `system_ids()` list every profile whether or not this
 installation can convert them.
 
 ### Paths (discovery)
@@ -124,7 +124,7 @@ One `conversion-report.json` schema, versioned, with a section per CPU and per
 device (native counts, interpreted counts in one unit, per scenario), separate
 sections for each kind of measurement, the scan level, routes, states and
 saves. Readers (interface, freshness, uploads) read it through one module.
-*Today: the seven writers write schema 2 beside their own keys through one
+*Today: every writer writes schema 2 beside its own keys through one
 builder (`report_schema.write_report`), the batch result, the window and the
 collection's scan level read it through `report_schema`, and the old keys stay
 for one version (see [ARCHITECTURE.md](ARCHITECTURE.md)). Freshness, the

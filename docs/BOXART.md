@@ -38,8 +38,7 @@ blocked. Images stay in the local cache; existing EXEs need regeneration to
 receive a changed icon. This local converter update does not restart the paused
 game campaign.
 
-RetroRecomp uses the same icon pipeline for Master System, Game Gear, Game Boy,
-NES, Mega Drive, Super Nintendo, Neo Geo, Capcom CPS-1 and Sharp X68000.
+RetroRecomp uses the same icon pipeline for every machine.
 Select **Options → Box art** to configure online sources.
 Front covers are the default; real three-quarter boxes are an optional preference.
 Icons are embedded during conversion;
@@ -63,7 +62,7 @@ replace an older icon. Explicitly selected images retain priority.
 5. The public Libretro `Named_Boxarts` library on GitHub. (The
    [Libretro thumbnail server](https://docs.libretro.com/guides/roms-playlists-thumbnails/#thumbnails)
    is no longer asked: since November 2026 it answers « not found » to every request.)
-6. For the arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo), ArcadeItalia's public
+6. For the arcade boards (Capcom's, the Neo Geo, Sega's and Konami's), ArcadeItalia's public
    MAME database: the set's flyer, then its parent's. It comes after the Libretro
    boxes, so a home box (the Neo Geo's AES boxes) is never replaced by a flyer.
 7. Matching local artwork in the console's BoxArt directory, if online boxes
@@ -185,7 +184,7 @@ sources and does not prevent conversion. This mechanism is shared by all console
 | [ScreenScraper](https://www.screenscraper.fr/webapi2.php) | Developer ID and developer password; optional user name/password | Front covers by default; optional real 3D boxes with a front fallback; region preference follows the ROM name |
 | [TheGamesDB](https://api.thegamesdb.net/key.php) | TheGamesDB API key, shown on that page once signed in on thegamesdb.net; the site's login is never entered in the converter | Front box art for the matching console and an unambiguous title |
 | [IGDB](https://api-docs.igdb.com/#account-creation) | Client ID and Client Secret of an application registered on the [Twitch developer console](https://dev.twitch.tv/console); no login or password | Platform-filtered front covers |
-| [ArcadeItalia](https://adb.arcadeitalia.net/service_scraper.php) | Nothing: its MAME API is public | The flyer of an arcade board's MAME set (CPS-1, CPS-1.5, CPS-2, Neo Geo), asked by the set's own name, then its parent's; its placeholder (MAME's logo, sent for a set without a flyer) is refused |
+| [ArcadeItalia](https://adb.arcadeitalia.net/service_scraper.php) | Nothing: its MAME API is public | The flyer of an arcade board's MAME set (Capcom's, the Neo Geo, Sega's and Konami's), asked by the set's own name, then its parent's; its placeholder (MAME's logo, sent for a set without a flyer) is refused |
 | [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub (raw files, and its API for the catalogues: 60 requests an hour without an account) |
 
 Ordinary website accounts alone do not supply the developer access needed by

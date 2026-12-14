@@ -2036,9 +2036,10 @@ the paths*): a file is written as version 2 unless the receiver is known to read
 The title is there for people only. The file holds no ROM byte, path,
 artwork, code or account data. The export uses the shared builder
 `retrorecomp/knowledge_build.py`, which also builds the bundled snapshot.
-Master System, Game Gear, Game Boy, NES, Mega Drive and Super Nintendo are
-included. Neo Geo, X68000 and CPS-1 keep their own, separately scoped
-knowledge and are not exchanged.
+The machines that share paths are included (`path_profiles.SHARED_SYSTEMS`). Seven are in the stable tier: Master System, Game Gear, Game Boy, NES, Mega Drive, Super
+Nintendo and Neo Geo. Twelve are in the experimental tier, whose paths count for one engine revision: CPS-1, [CPS-2](CPS2.md), X68000, PC Engine, Game Boy Advance, Amiga, Amiga 1200,
+Atari ST, PlayStation, [MSX2+](MSX.md#9-the-msx2-msx2plus), [Game Boy Color](GAME_BOY_COLOR.md#shared-paths-g16) and [Mega-CD](MEGACD.md#4-a-conversion). The others share nothing: it would
+not help them, or the maintainer judged the gain too small.
 
 **Import shared discoveries** first checks the chosen file. It validates the
 whole file: unknown keys, paths, non-numeric values, unknown consoles,
@@ -2071,10 +2072,9 @@ add a game to a future bundled snapshot. `RETRO_RECOMP_BUNDLED_KNOWLEDGE=0`
 disables both the bundled and imported knowledge.
 
 **Sending to the shared base** (https://retro-recomp.com, open since 1.4.0)
-uses the same file. Like exports, it covers Master System, Game Gear, Game Boy,
-NES, Mega Drive, Super Nintendo and, since 1.5.4, Neo Geo (see *The shared
-base*): the CPS-1 and, since 1.6.9, the X68000 send only their numeric paths
-as the experimental tier of the base (the converter says so when sending). The Knowledge menu and the closing card's *Send and close*
+uses the same file. Like exports, it covers the machines that share paths (above; see *The shared
+base*): those of the experimental tier send only their numeric paths
+(the converter says so when sending). The Knowledge menu and the closing card's *Send and close*
 collect the discoveries as above, keep the games not yet sent with this
 account (channel `account` of `shared.json`) and upload them after an e-mailed
 sign-in code. They are marked as sent only once the server accepted them. A
@@ -2106,8 +2106,7 @@ queue and a reconversion from the collection behave the same way.
 
 *Use the shared base.* Before the batch, the converter asks the shared base,
 in one request per 128 ROMs, for the paths other players sent for the batch's
-exact ROMs (Master System, Game Gear, Game Boy, NES, Mega Drive and Super
-Nintendo). The player's own uploads are not served back. Each ROM keeps the
+exact ROMs, on the machines that share paths. The player's own uploads are not served back. Each ROM keeps the
 cursor of what it already received, with the best scan level received, in
 `datas/knowledge/imported/shared-cursors.json`, in the imported banks' store
 (removing that folder starts the sync over). Only newer contributions come back; a ROM

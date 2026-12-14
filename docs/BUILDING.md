@@ -158,6 +158,7 @@ fixed input, else the plain build is exported with the reason (`retrorecomp/nes_
 
 - Python 3.11 or newer for source usage (release built with 3.14.5).
 - Git on PATH.
+- Rust (Cargo) for source usage only: it builds the converter's window once ([the window](#the-window)).
 - The portable build tools above (installed by the converter on first use). A developer
   may ask for Visual Studio Build Tools 2022 instead (`RETRO_RECOMP_TOOLCHAIN=msvc`,
   x64 C++ tools, CMake and Windows SDK); the converter never picks it by itself.
@@ -363,10 +364,9 @@ uses the local base as it is, without the network.
 `ROMS` is a local folder for your own ROMs; it is not committed. Source usage
 exports to `Export`; build files and dependencies stay in `.build` and `.deps`.
 The packaged converter creates `Games` beside its executable. Automatic
-identification routes supported ROMs into `Master System`, `Game Gear`,
-`Game Boy`, `Nintendo NES`, `Mega Drive`, `Super Nintendo`, `Neo Geo`, `CPS-1`
-or `Sharp X68000` subfolders; unknown formats are reported and skipped. `--output`
-selects another Games root, and `--system sms|gg|gb|nes|md|snes` resolves ambiguous
+identification routes supported ROMs into one subfolder per machine
+(`Master System`, `CPS-1`, `Philips CD-i`...); unknown formats are reported and skipped. `--output`
+selects another Games root, and `--system ID` (`convert --help` lists the ids) resolves ambiguous
 `.bin`/`.rom` dumps when their console is known to the user. The GUI offers
 the same Automatic/manual console selector and an opt-in custom export folder.
 The supported Neo Geo `ng` profile also detects multi-region cartridge ZIPs and `.neo`
@@ -501,6 +501,7 @@ long a build takes, never what it builds: like `core_budget`, `object_store` is 
 | nesrecomp (NES; noncommercial license) | `1b0c621a927db17afa9723bf456a89ad15809907` |
 | Independent SingleStepTests/Z80 corpus | `ebe1875d48f374bcfd4b505d8eb8ee751568b5f7` |
 
+Every other machine's pins are in [UPSTREAMS.md](UPSTREAMS.md#the-pins).
 The converter checks revisions and applies adaptations to generated copies.
 It does not edit the pinned checkouts. Dependencies are downloaded at setup,
 not vendored in the release. Read [the licensing notices](../THIRD_PARTY_NOTICES.md)

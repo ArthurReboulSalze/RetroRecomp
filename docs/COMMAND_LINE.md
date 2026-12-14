@@ -71,7 +71,7 @@ retro-recomp games [--system ID]... [--status STATUS]... [--scan]
 ```
 
 `--system` takes the machine ids (`sms`, `gg`, `gb`, `md`, ...); `--status` one of `covered`, `fallback`, `no_hints`, `new_hints`,
-`changed`, `missing`, `unreadable`, `unverified`. `--scan` first runs the window's Scan games over the default folders and the
+`changed`, `missing`, `unreadable`, `unverified`, `chip` (only the cartridge's own chip ran interpreted). `--scan` first runs the window's Scan games over the default folders and the
 folders you added; an empty list is scanned once on its own. Each row: title, machine, version, status, scan level, executable,
 report path, and whether custom settings are on.
 
