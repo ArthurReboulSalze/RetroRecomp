@@ -69,17 +69,24 @@ F3 looks, captured from the real window of converted games (the CRT looks drawn 
 
 ## In a game: the F2 menu
 
-![A converted game's F2 menu: its tiles, Controls selected](../MEDIAS/RetroRecomp_F2_Menu_en.png)
+![The F2 menu over Streets of Rage 2, converted from the Mega Drive: its six tiles, Controls selected, and the version, 1.15.0](../MEDIAS/RetroRecomp_F2_Menu_en.png)
 
 F2 opens the same menu in every converted game: the controls, the display, the options (the graphics are in them), the saves, restarting
 the game and quitting it, with one more tile for a board's DIP switches ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## In a game: Resume last session
 
-![A converted game's F2 options list, with Resume last session turned on](../MEDIAS/RetroRecomp_Resume_en.png)
+![The F2 options over the same game, scrolled to the Misc part, with Resume last session turned on](../MEDIAS/RetroRecomp_Resume_en.png)
 
 The options are one list in three parts, Graphics, Misc and Optimisations. **Resume last session** brings the game back where it was
 left at the next start ([GAME_STATES.md](GAME_STATES.md)).
+
+## In a game: the saves
+
+![F2, Saves, over the same game: five slots with the picture of their moment, the fifth chosen, its date and its picture larger](../MEDIAS/RetroRecomp_Saves_en.png)
+
+On every machine but the Master System and the Game Gear, **Saves** keeps the quick save and ten slots, each with the picture of the moment
+it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## Multiplayer
 
