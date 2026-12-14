@@ -10,15 +10,17 @@ The engine's build is a Python script: the converter runs it itself (`saturn_scr
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import struct
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import psx_disc, saturn_disc, saturn_engine, saturn_script, saturn_title
+from . import psx_disc, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -206,6 +208,9 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         missed = captures_not_reached(project)
         if missed:
             raise CaptureNotReached(missed) from None
+        reason = preparation_stop(project)
+        if reason:
+            raise ConversionError(f'This Sega Saturn game cannot be converted yet: {reason}. Your disc and your BIOS are not at fault.') from None
         raise
     exe = project / 'build' / 'saturnllr' / ('game.exe' if sys.platform == 'win32' else 'game')
     if not exe.is_file():
@@ -222,6 +227,16 @@ class CaptureNotReached(ConversionError):
 
 
 NOT_REACHED = re.compile(r'^Declared code entry ([0-9a-f]+) was not reached', re.M)
+
+
+def preparation_stop(project: Path) -> str | None:
+    """Why the engine's preparation run stopped, in words; None when it went well or never started (the build's own message then counts)."""
+    for name in ('prepare.log', 'prepare-images.log'):
+        path = project / 'build' / 'native-inputs' / name
+        reason = saturn_limits.stop_reason(path.read_text(encoding='utf-8', errors='replace')) if path.is_file() else None
+        if reason:
+            return reason
+    return None
 
 
 def captures_not_reached(project: Path) -> set[int]:
@@ -246,13 +261,19 @@ SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+
 def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
-    against the interpreter on many stretches of the run: one that differs refuses the conversion."""
+    against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
+    to know the ones the engine cannot draw."""
     import subprocess
-    with open(log, 'w', encoding='utf-8', errors='replace') as out:
-        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
-                               *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
-                              stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
-    return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
+    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as drawn:
+        with open(log, 'w', encoding='utf-8', errors='replace') as out:
+            code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
+                                   '--capture-every', str(PICTURE_PERIOD), drawn,
+                                   *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
+                                  stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
+        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.ppm')})
+    found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
+    found['pictures']['different'] = different
+    return found
 
 
 RESULT = re.compile(r'^result=ok .* interrupts=(\d+)', re.M)
@@ -262,12 +283,20 @@ CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instruction
 DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
-def read_run(text: str, code: int, log: Path) -> dict:
-    """The check run's log read: refused when the run failed, or when the master SH-2 took no interrupt in the whole run (a game stopped
-    at boot on a black screen, as PowerSlave on this engine: no vertical blank ever served, no pad read, no sound)."""
+# One picture in so many fields is drawn in the check run; a game that loses this share of them cannot be followed on the screen.
+PICTURE_PERIOD = 16
+TOO_MANY_LOST = 0.5
+
+
+def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
+    """The check run's log read: refused when the run failed, when the master SH-2 took no interrupt in the whole run (a game stopped
+    at boot on a black screen, as PowerSlave on this engine: no vertical blank ever served, no pad read, no sound), or when the engine
+    could not draw half of the `drawn` pictures (the runner ends with an error as soon as it misses one: fewer are reported, not refused)."""
     result = RESULT.search(text)
-    if code != 0 or result is None:
-        raise ConversionError(f'The Sega Saturn game stopped in its check run (exit {code}): {log}')
+    pictures = saturn_limits.pictures(text, drawn)
+    if result is None or code != 0 and not pictures['not_drawn']:
+        reason = saturn_limits.stop_reason(text)
+        raise ConversionError(f'The Sega Saturn game stopped in its check run ({f"{reason}; " if reason else ""}exit {code}): {log}')
     if not int(result.group(1)):
         raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
     checked = {name: {'stretches': int(stretches), 'instructions': int(instructions), 'different': int(different), 'left_out': int(left), 'places': int(places)}
@@ -277,11 +306,14 @@ def read_run(text: str, code: int, log: Path) -> dict:
         raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')
     if not sum(row['stretches'] for row in checked.values()):
         raise ConversionError(f'The native code of this Sega Saturn game was not compared with the interpreter in its check run: {log}')
+    if pictures['not_drawn'] > TOO_MANY_LOST * max(1, drawn):
+        raise ConversionError('This Sega Saturn game cannot be converted yet: the engine cannot draw its picture '
+                              f'({saturn_limits.pictures_in_words(pictures)}). Your disc and your BIOS are not at fault.')
     rows = [{'processor': processor, 'target': int(target, 16), 'reason': reason, 'first_field': int(field), 'hits': int(hits)}
             for processor, target, reason, field, hits in MISS.findall(text)]
     return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
                        for name, native, interpreted, active in SHARE.findall(text)},
-            'checked': checked, 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
+            'checked': checked, 'pictures': pictures, 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
 
 
 def executed_ranges(project: Path) -> list[tuple[int, int]]:

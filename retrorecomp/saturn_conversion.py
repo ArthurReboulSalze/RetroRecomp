@@ -28,7 +28,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_title
+from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -211,6 +211,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         emit(f'Sega Saturn: pass {attempt + 1}: master {_percent(*_share(result["shares"], MASTER))}, slave '
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
+        if result['pictures']['not_drawn']:
+            emit(f'Sega Saturn: the engine cannot draw everything in this game: {saturn_limits.pictures_in_words(result["pictures"])}. '
+                 'The last picture stays on the screen meanwhile.')
         more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
         start = header.first_read_address
         after = saturn_build.replaced_first_file(project, start, held['first'], more)
@@ -249,7 +252,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                                           for c in span['captures']]} for span in overlays],
                           'program_files': [{'name': found.name, 'base': f'{found.base:08x}', 'size': len(found.data), 'found': found.kind}
                                             for found in files],
-                          'sound_programs': saturn_build.learned_counts(project), 'window': window},
+                          'sound_programs': saturn_build.learned_counts(project), 'window': window, 'pictures': result['pictures']},
         'final_checks': [final],
         # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
         'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM and device accesses',
