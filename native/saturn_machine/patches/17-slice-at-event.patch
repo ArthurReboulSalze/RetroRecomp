@@ -1,0 +1,64 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 3570cc1..246fdaf 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -1799,6 +1799,21 @@ static void unbound_function_miss(SaturnCpu *cpu)
+     cpu->miss_reason = indirect ? SATURN_MISS_UNBOUND_INDIRECT : SATURN_MISS_UNBOUND_BRANCH;
+ }
+ 
++/* A slice of native code runs to the event known when it began. A command given to a device in the middle may make a nearer one: the slice
++   then ends there, at the next safepoint, as the instruction-by-instruction machine would see it. Power Slave asks the CD block thousands of
++   small questions and waits for each answer: told only at the end of the slice, its loading took several times as long. */
++static void end_slice_at_new_event(SaturnCpu *cpu, uint32_t physical)
++{
++    const uint32_t page = physical >> 16;
++    if (page != 0x0589 && page != 0x05d0 && page != 0x05fe && (physical < 0x00100000 || physical >= 0x00180000))
++        return;
++    SaturnMachine *machine = cpu->machine;
++    const uint64_t now = cpu->stats.elapsed_clocks, deadline = board_deadline(machine, machine->event_clock);
++    const uint64_t left = deadline > now ? deadline - now : 0;
++    if (left < cpu->function.fuel)
++        cpu->function.fuel = left;
++}
++
+ static bool function_memory(void *user, uint32_t address, unsigned size, bool write, uint32_t *value)
+ {
+     SaturnCpu *cpu = user;
+@@ -1858,6 +1873,7 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+     }
+     if (write_data(cpu, address, size, *value) != SH2_BUS_OK)
+         return false;
++    end_slice_at_new_event(cpu, physical);
+     if (physical >= 0x05fe0000 && physical < 0x05fe0060 && (machine->scu.dma_start_factors & 0x80)) {
+         /* A manual-start write publishes this descriptor. A following guest
+            write can reuse the same channel before the next CPU safepoint. */
+diff --git a/engine/smpc.c b/engine/smpc.c
+index 470d614..92ad746 100644
+--- a/engine/smpc.c
++++ b/engine/smpc.c
+@@ -171,12 +171,8 @@ static void begin_command(SaturnSmpc *smpc, uint8_t command, const uint8_t input
+     }
+     smpc->busy = true;
+     smpc->command = command;
+-#ifdef SATURNLLR_FUNCTION_CPU
+-    (void)latency;
+-    smpc->completion_clock = clocks + 1;
+-#else
++    /* Native code too: an answer that comes at once reaches a program before it waits for it, and the program drops the pads' part. */
+     smpc->completion_clock = clocks + latency;
+-#endif
+ }
+ 
+ static void begin_pending(SaturnSmpc *smpc, uint64_t clocks)
+@@ -203,11 +199,7 @@ static void continue_intback(SaturnSmpc *smpc, uint8_t value, uint64_t clocks)
+     } else if ((smpc->input[0] ^ value) & SMPC_CONTINUE) {
+         smpc->awaiting_continue = false;
+         smpc->peripheral_packet = true;
+-#ifdef SATURNLLR_FUNCTION_CPU
+-        smpc->completion_clock = clocks + 1;
+-#else
+         smpc->completion_clock = clocks + smpc->clock_hz / 1000;
+-#endif
+     }
+ }
+ 

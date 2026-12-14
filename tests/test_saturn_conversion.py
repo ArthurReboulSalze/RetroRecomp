@@ -2,6 +2,7 @@
 or the engine."""
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 import unittest
@@ -111,6 +112,27 @@ class LearningTests(unittest.TestCase):
         modules = [m for m in saturn_title.modules(self.identity, (), spans) if m['source'] in ('first_read', 'capture')]
         self.assertEqual(modules[0], {'symbol': f'span_{first["base"]:08x}', 'source': 'first_read', 'offset': 0,
                                       'size': spans[0]['size'], 'base': first['base'], 'cut': True})
+
+    def test_a_program_loaded_over_the_first_file_becomes_a_module_of_its_own(self):
+        base, first = 0x06004000, bytes(0x4000)
+        ram = bytearray(0x100000)
+        for at in range(0, 0x1000, 2):                                  # 4 KiB of other code over the file's
+            ram[0x4000 + at:0x4002 + at] = (0xE000 | at >> 1).to_bytes(2, 'big')
+        evidence = {'ram_words': [[f'{base + at:08x}', f'{0xE000 | at >> 1:04x}'] for at in range(0, 0x1000, 2)] + [['06004000', '0009']]}
+        with tempfile.TemporaryDirectory() as folder:
+            inputs = Path(folder) / 'build' / 'native-inputs'
+            inputs.mkdir(parents=True)
+            (inputs / 'execution.json').write_text(json.dumps(evidence), encoding='utf-8')
+            (inputs / 'high.ram').write_bytes(ram)
+            found = saturn_build.replaced_first_file(Path(folder), base, first, [0x06004010, 0x06006000])
+            self.assertEqual(found, [0x06004010])                       # only where the run executed the end image's word
+            self.assertIsNone(saturn_build.replaced_first_file(Path(folder), base, bytes(ram[0x4000:0x8000]), [0x06004010]))
+        modules = saturn_title.modules(self.identity, [0x06004010], replaced=found)
+        self.assertEqual([m for m in modules if m['symbol'] == 'game_first_read_end'],
+                         [{'symbol': 'game_first_read_end', 'source': 'high_ram', 'base': self.identity.header.first_read_address,
+                           'offset': self.identity.header.first_read_address - 0x06000000,
+                           'size': self.identity.header.first_read_bytes or self.identity.first_file.size, 'cut': True, 'roots': [0x06004010]}])
+        self.assertNotIn('game_first_read_end', [m['symbol'] for m in saturn_title.modules(self.identity)])
 
     def test_a_processor_that_is_native_but_for_a_few_places_asks_for_no_capture(self):
         rows = [{'processor': name, 'target': 0x06044CEA, 'reason': 'module-mismatch', 'first_field': 8, 'hits': 2}

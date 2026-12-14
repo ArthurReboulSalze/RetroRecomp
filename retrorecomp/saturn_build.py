@@ -93,10 +93,11 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots=(), overlays=(), files=(), entries=(), sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = ()) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
-    manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, sound_ranges=sound_ranges)
+    manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, replaced=replaced,
+                                     sound_ranges=sound_ranges)
     for placement in files:
         write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
     write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
@@ -157,7 +158,7 @@ def _configure_values() -> list[str]:
 
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
-          profile: str = 'release', roots=(), overlays=(), files=(), entries=(), sound_ranges: list = (), name: str = 'saturn',
+          profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
           emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     if getattr(sys, 'frozen', False):
@@ -171,7 +172,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         raise ConversionError(str(error)) from None
     host = stage_host(project, digest, engine, name)
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
-                        sound_ranges=sound_ranges)
+                        replaced=replaced, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -277,6 +278,30 @@ def execution_evidence(project: Path) -> dict | None:
     except (OSError, ValueError):
         return None
     return evidence if isinstance(evidence, dict) and 'ram_words' in evidence else None
+
+
+# Less than this much of the executed code changed: variables between functions, or a few patched words, which the learned spans handle.
+REPLACED_BYTES = 2048
+
+
+def replaced_first_file(project: Path, base: int, first: bytes, roots=()) -> list[int] | None:
+    """The entries of the code a game put over its first file while the preparation played (Power Slave loads its levels' program over its
+    menus'), read in the work RAM at the end of the run; None when the file's code is still there. `roots`: the places earlier passes
+    found without an entry; the ones the run executed with the words of the end image belong to that code."""
+    from . import saturn_files
+    evidence = execution_evidence(project)
+    ram = project / 'build' / 'native-inputs' / 'high.ram'
+    if evidence is None or not ram.is_file():
+        return None
+    words = saturn_files.executed_words(evidence)
+    at = base - saturn_title.HIGH_RAM
+    end = ram.read_bytes()[at:at + len(first)]
+    changed = sum(2 for address in words
+                  if base <= address < base + len(end) and end[address - base:address - base + 2] != first[address - base:address - base + 2])
+    if changed < REPLACED_BYTES:
+        return None
+    return sorted(address for address in roots if base <= address < base + len(end)
+                  and int.from_bytes(end[address - base:address - base + 2], 'big') in words.get(address, ()))
 
 
 def learned_counts(project: Path) -> dict[str, int]:

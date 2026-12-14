@@ -160,6 +160,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     overlays: list[dict] = []
     held: dict = {}
     files, entries = program_files(item, project, held)
+    replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
     for attempt in range(max(1, min(int(passes or 1), 5))):
@@ -169,7 +170,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, name=name, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -189,11 +190,16 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
         more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
-        spans = saturn_title.learn_overlays(item.identity, worth_a_capture(result), overlays, saturn_build.executed_ranges(project))
+        start = header.first_read_address
+        after = saturn_build.replaced_first_file(project, start, held['first'], more)
+        rows = worth_a_capture(result)
+        if after is not None and replaced is None:      # the next pass compiles the code that took the first file's place: no capture there yet
+            rows = [row for row in rows if not start <= row['target'] & ~saturn_title.CACHE_THROUGH < start + len(held['first'])]
+        spans = saturn_title.learn_overlays(item.identity, rows, overlays, saturn_build.executed_ranges(project))
         pieces, named = program_files(item, project, held, more)
-        if more == roots and spans == overlays and pieces == files and named == entries:
+        if more == roots and spans == overlays and pieces == files and named == entries and after == replaced:
             break
-        roots, overlays, files, entries = more, spans, pieces, named
+        roots, overlays, files, entries, replaced = more, spans, pieces, named, after
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)
@@ -214,7 +220,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
         'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {module['symbol']: len(module['roots'])
-                                                                                   for module in saturn_title.modules(item.identity, roots, overlays, files, entries)
+                                                                                   for module in saturn_title.modules(item.identity, roots, overlays, files, entries, replaced)
                                                                                    if module.get('roots')},
                           'learned_spans': [{'base': f'{span["base"]:08x}', 'size': span['size'],
                                              'captures': [{'entry': f'{c["entry"]:08x}', 'after_field': c['after_field']}

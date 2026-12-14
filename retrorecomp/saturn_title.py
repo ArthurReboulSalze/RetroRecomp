@@ -71,7 +71,7 @@ def file_symbol(placement) -> str:
     return f'file_{placement.base:08x}_{name}_{zlib.crc32(placement.name.encode("utf-8")):08x}'
 
 
-def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=()) -> list[dict]:
+def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=(), replaced=None) -> list[dict]:
     """The function modules. `roots`: the entries a release run of the game found missing (addresses, `discovered_roots`), each given to
     every module that holds it. `overlays`: the spans where the game runs code other than the preparation's end image (`learn_overlays`).
 
@@ -83,7 +83,10 @@ def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=())
 
     `files`: the disc's other program files, each with the address it runs at (`saturn_files.find`), tried before the RAM images: a
     piece of the game is compiled from the disc whether the preparation run loaded it or not. `entries`: the function entries the
-    program's own calls and tables name (`saturn_files.entries`), one list for the first file, then one per item of `files`."""
+    program's own calls and tables name (`saturn_files.entries`), one list for the first file, then one per item of `files`.
+
+    `replaced`: the game put other code over its first file during the preparation (`saturn_build.replaced_first_file`): the entries found in
+    the code there at the end. That code becomes one more module at the same place."""
     header = identity.header
     spans_in = sorted((item['base'], item['base'] + item['size'], item) for item in overlays)
     out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in SERVICES],
@@ -109,6 +112,10 @@ def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=())
             at = end
         if at < stop:
             out.append(_piece(region, at, stop, f'{region["symbol"]}_{at:08x}'))
+    if replaced is not None:
+        first = regions(identity)[0]
+        out.append({'symbol': 'game_first_read_end', 'source': 'high_ram', 'base': first['base'], 'size': min(first['size'], HIGH_RAM_END - first['base']),
+                    'offset': first['base'] - HIGH_RAM, 'cut': True})
     wanted = sorted(set(roots))
     for module in out:
         if module['source'] == 'bios' and 'size' not in module:
@@ -122,6 +129,8 @@ def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=())
         found = {address for address in wanted if first <= address < end and module['symbol'] != 'game_ip'}
         if module['source'] == 'file':          # what the run met at that address may be another piece's: only the file's own entries
             found = named.get(module['symbol'], set())
+        elif module['symbol'] == 'game_first_read_end':
+            found = set(replaced)
         elif module['source'] == 'first_read' and entries:
             found |= {address for address in entries[0] if first <= address < end}
         if module['source'] == 'capture':
@@ -257,7 +266,7 @@ def play_route() -> list[str]:
     return [f'{field}:{fields}:{mask:#06x}' for field, fields, mask in starts + held]
 
 
-def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(),
+def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
              sound_ranges: list[dict] = ()) -> dict:
     header, first = identity.header, identity.first_file
     product = header.product or 'saturn'
@@ -277,6 +286,6 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
                  'track_count': len(identity.geometry['tracks'])},
         'sources': ['src/empty.c'],
         'widescreen': False,
-        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries), 'sound_ranges': list(sound_ranges)},
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges)},
         'bios_name': 'NTSC-U MPR-17933',
     }
