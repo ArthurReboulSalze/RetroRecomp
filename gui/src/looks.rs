@@ -158,8 +158,10 @@ impl Looks {
         let mut looks = self.clone();
         if let Some(style) = &mut looks.name_style {
             let sparkle = style.kind == NameKind::Sparkle;
-            style.first = darkened(style.first, background, if sparkle { 6.0 } else { 4.5 });
-            style.second = darkened(style.second, background, if sparkle { 3.0 } else { 4.5 });
+            // a second colour near white has no hue to keep: the first one's, lighter
+            let second = if light(background) && pale(style.second) { style.first } else { style.second };
+            style.first = darkened(style.first, background, if sparkle { 5.0 } else { 4.5 });
+            style.second = darkened(second, background, if sparkle || pale(style.second) { 3.0 } else { 4.5 });
         }
         looks
     }
@@ -173,12 +175,27 @@ fn light(background: Rgb) -> bool {
     Palette::contrast(background, 0x000000) > Palette::contrast(background, 0xffffff)
 }
 
-/// `colour` on a light background, darkened as little as its contrast with it needs; as it is on a dark one.
+/// Nearly white or grey: no hue to speak of.
+fn pale(colour: Rgb) -> bool {
+    let channels = [16, 8, 0].map(|shift| (colour >> shift) & 0xff);
+    let (low, high) = (channels.iter().min().copied().unwrap_or(0), channels.iter().max().copied().unwrap_or(0));
+    (high - low) * 10 < high * 3
+}
+
+/// `colour` on a light background: richer first (a pale gold becomes an amber, not an olive), then darkened as little as its
+/// contrast needs; as it is on a dark one.
 fn darkened(colour: Rgb, background: Rgb, contrast: f32) -> Rgb {
     if !light(background) {
         return colour;
     }
-    (0..=50).map(|step| mix(colour, 0x000000, step as f32 / 50.0)).find(|shade| Palette::contrast(*shade, background) >= contrast).unwrap_or(0x000000)
+    let rich = [16, 8, 0].into_iter().fold(0, |all, shift| {
+        let channel = ((colour >> shift) & 0xff) as f32 / 255.0;
+        all | ((channel.powf(1.9) * 255.0).round() as u32) << shift
+    });
+    if Palette::contrast(colour, background) >= contrast {
+        return colour;
+    }
+    (0..=50).map(|step| mix(rich, 0x000000, step as f32 / 50.0)).find(|shade| Palette::contrast(*shade, background) >= contrast).unwrap_or(0x000000)
 }
 
 fn pin_of(data: &Json) -> Option<Pin> {

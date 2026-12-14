@@ -313,7 +313,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
         let group = crate::band::width(s, words);
         l.motto = motto;
-        l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + least + group);
+        l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + apart.min(least), l.corner.left() - least - group);
         let at = ((width - group) / 2).min(l.corner.left() - apart - group).max(brand + apart).min(to).max(from);
         l.band = crate::band::layout(s, l.header, at, words);
