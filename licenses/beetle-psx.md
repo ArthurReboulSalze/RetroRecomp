@@ -9,8 +9,8 @@ compiles and applies the anchored changes listed in `retrorecomp/psx_beetle.py`;
 **Licence of a PlayStation game.** Beetle's own files are under the GNU General Public License, version 2 or (at your option)
 any later version where their header says so; the files without a header fall under the repository's `COPYING`, the GPL
 version 2 below. A PlayStation game made by Retro-Recomp is therefore distributed under the GPL version 2 as a whole: it ships
-this text, and its source is offered (the pinned Beetle revision, the changes of `psx_beetle.py`, Retro-Recomp's own files and
-the generated files of the game). It holds no code under noncommercial terms. Retro-Recomp's own files in it (the session, the
+this text, and its source is offered (the pinned Beetle revision, the changes of `psx_beetle.py` and Retro-Recomp's own files, at the
+version named in the game, <https://github.com/ArthurReboulSalze/RetroRecomp>; and the generated files of the game). It holds no code under noncommercial terms. Retro-Recomp's own files in it (the session, the
 host kit, the generated native steps) are MIT and stay MIT on their own.
 
 **Left out on purpose**: Beetle's EBOOT reader (`mednafen/cdrom/CDAccess_PBP.c`, which embeds GPL-3.0 code and PlayStation
