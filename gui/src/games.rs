@@ -289,8 +289,18 @@ impl Games {
         self.shown = shown;
     }
 
-    /// The status line (compiled_games_view.render): the passing note, else the count, what the last scan found without
-    /// its report, and « Games to explore »'s sentence.
+    /// How many games the list shows, in the middle of the window's last line as the queue's ROMs (Arthur, 14 Dec 2026); « Games to
+    /// explore » counts them in its own sentence.
+    pub fn count_text(&self, strings: &Strings) -> String {
+        let count = self.shown.len();
+        if self.state == EXPLORE || count == 0 {
+            return String::new();
+        }
+        strings.f(if count == 1 { "games_count_one" } else { "games_count" }, &[("count", count.into())])
+    }
+
+    /// The status line (compiled_games_view.render): the passing note, else « Games to explore »'s sentence, that no game is
+    /// there, or what the last scan found without its report; often empty, and then without a line of its own.
     pub fn status_text(&self, strings: &Strings) -> String {
         if let Some(note) = &self.note {
             return note.clone();
@@ -302,12 +312,12 @@ impl Games {
                 None => strings.t("explore_loading"),
             };
         }
-        let mut text = if self.shown.is_empty() { strings.t("compiled_empty") } else { strings.f("games_count", &[("count", self.shown.len().into())]) };
         let note = self.reportless_note(strings);
-        if !note.is_empty() {
-            text = format!("{text}  ·  {note}");
+        if !self.shown.is_empty() {
+            return note;
         }
-        text
+        let empty = strings.t("compiled_empty");
+        if note.is_empty() { empty } else { format!("{empty}  ·  {note}") }
     }
 
     /// The sentence about games found without their report (compiled_games_view.reportless_note).
@@ -476,6 +486,11 @@ pub fn card_info(ui: &Ui) -> String {
     lines.join("\n")
 }
 
+/// The status line's circle turns: a job of this page, or a line that converts.
+fn status_turns(ui: &Ui) -> bool {
+    ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
+}
+
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let games = &ui.games;
     let mut l = GamesLayout::default();
@@ -513,7 +528,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
         status_lines.push(text.elide(&format!("{last} …"), status_room, field));
     }
     let line = text.line_height(field);
-    let status_h = status_lines.len().max(1) as i32 * line;
+    status_lines.retain(|line| !line.is_empty());
+    let status_h = (status_lines.len() as i32).max(status_turns(ui) as i32) * line;
     l.status = Rect::new(area.x, area.bottom() - status_h, area.w, status_h);
     l.status_lines = status_lines;
     let mut y = l.status.y;
@@ -704,7 +720,7 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     }
     let radius = p.px(7.0) as f32;
     let centre = (l.status.x + p.px(7.0), l.status.y + line / 2);
-    if ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting() {
+    if status_turns(ui) {
         p.spinner(centre, radius - p.s.0, ui.spin, pal.gold);
     }
     let mut y = l.status.y;
@@ -939,6 +955,23 @@ mod tests {
             text.width(&ui.strings.t(key), style) - rect.w
         }).max().unwrap_or(0);
         (ui, l, widest)
+    }
+
+    #[test]
+    fn the_count_is_the_footer_s_and_an_empty_status_takes_no_line() {
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let (mut ui, nothing, _) = play(&mut text, (1120, 940), 1.0, 0.0, false, None, Strings::default());
+        assert_eq!(nothing.status_lines, ["compiled_empty"]);
+        assert_eq!(ui.games.count_text(&ui.strings), "", "no game: the sentence says so, no « 0 games » beside it");
+        ui.games.shown = vec![0];
+        assert_eq!((ui.games.status_text(&ui.strings), ui.games.count_text(&ui.strings)), (String::new(), "games_count_one".into()));
+        let l = crate::view::layout(&ui, &mut text, Scale(1.0), (1120, 940)).games.unwrap();
+        assert!(l.status.h == 0 && l.status_lines.is_empty() && l.table.bottom() > nothing.table.bottom(), "the list takes the line");
+        ui.games.note = Some("a passing note".into());
+        assert_eq!(ui.games.count_text(&ui.strings), "games_count_one", "a note never hides the count");
+        assert_eq!(crate::view::layout(&ui, &mut text, Scale(1.0), (1120, 940)).games.unwrap().status_lines, ["a passing note"]);
+        (ui.games.note, ui.games.state) = (None, EXPLORE);
+        assert_eq!(ui.games.count_text(&ui.strings), "", "« Games to explore » counts in its own sentence");
     }
 
     #[test]

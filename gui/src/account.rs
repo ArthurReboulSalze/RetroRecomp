@@ -7,7 +7,8 @@ use crate::app::Ui;
 use crate::gfx::{Image, Rect};
 use crate::i18n::Arg;
 use crate::json::Json;
-use crate::looks::{compact_number, draw_badges, draw_name, draw_pin, effect_picture, effect_spot, ink_on, paint_band, portrait, shift_of, title_in, Face, Hold, Looks, PIN_SIZE};
+use crate::looks::{compact_number, draw_badges, draw_pin, effect_picture, effect_spot, ink_on, paint_band, portrait, shift_of, title_in, Face, Hold, Looks, PIN_SIZE};
+use crate::name_looks::{draw_name, Clock};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use crate::view::Target;
@@ -415,7 +416,7 @@ pub fn paint_band_and_ink(ui: &Ui, header: Rect, corner: &Corner, p: &mut Paint)
 }
 
 /// The corner: buttons, portrait, the name in its style with its badge, the title with its pin, the score.
-pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: &mut Paint) {
+pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p: &mut Paint) {
     let (text_ink, muted, gold) = ink;
     let shown_name = ui.player.shown_name(ui);
     for (btn, rect, label) in [(crate::view::Btn::Board, corner.board, ui.tr("leaderboard")),
@@ -470,7 +471,9 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     let style = Style::bold(p.s.pt(corner.name_size));
     let name = p.text.elide(&shown_name, corner.name.w.max(1), style);
     let looks = if player.signed { player.looks.over(p.pal.header) } else { Looks::default() };
-    draw_name(p.c, p.text, &name, corner.name.x, corner.name.y, style, text_ink, &looks, phase);
+    let mut live = Vec::new();
+    draw_name(p.c, p.text, &name, (corner.name.x, corner.name.y), style, text_ink, looks.name_style, p.s.0, clock, &mut live);
+    ui.names.corner = live;
     if let Some(rect) = corner.badge {
         draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, badge_style(p.s));
     }

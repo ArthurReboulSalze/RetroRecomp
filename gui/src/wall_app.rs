@@ -556,7 +556,7 @@ impl App {
         self.ui.wall.menu = Some(WallMenu::new(heading, rows, index, true));
     }
 
-    /// X and Y together on the pad, or a click on the console shown: every entry of the strip, the chosen one on its row.
+    /// X and Y together on the pad, a click on the console shown or a right click on any: every entry of the strip, the chosen one on its row.
     fn open_consoles_menu(&mut self) {
         let heading = self.ui.tr("front_end_consoles");
         let wall = &self.ui.wall;
@@ -1247,7 +1247,8 @@ impl App {
                 Tool::Count | Tool::Badge => {}
             },
             WHit::Tab(index) => {
-                if index == self.ui.wall.shelf {
+                // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
+                if right || index == self.ui.wall.shelf {
                     self.open_consoles_menu();
                 } else {
                     self.select_shelf(index, false, true);

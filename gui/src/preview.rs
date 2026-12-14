@@ -132,6 +132,8 @@ fn preview() {
     }
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
+    // RETRO_RECOMP_PREVIEW_SECONDS: the moment the moving names are stopped at
+    ui.names.frozen = Some(std::env::var("RETRO_RECOMP_PREVIEW_SECONDS").ok().and_then(|seconds| seconds.parse().ok()).unwrap_or(0.9));
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
     // RETRO_RECOMP_PREVIEW_LOGO: a logo (PNG) to show instead of the one in assets/
     let logo = std::env::var("RETRO_RECOMP_PREVIEW_LOGO").map_or_else(|_| root.join("assets/Retro-Recomp-icon-256.png"), PathBuf::from);
@@ -164,7 +166,9 @@ fn preview() {
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
-             ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false)];
+             ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
+             ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
+             ("board-looks-hidpi", 2240, 1880, 2.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
@@ -204,8 +208,18 @@ fn preview() {
                     r##"{{"name_style":{{"style":"{style}"}},"hover":{{"effect":"{effect}"}},"badges":[{{"id":"x68","label":"X68K","color":"#5b7aa8"}}]}}"##)).unwrap());
             }
         }
+        if name.starts_with("signed-scanline") {
+            ui.player.looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style("scanline")).unwrap());
+        }
         if name.starts_with("board") {
             ui.board = Some(board(&ui, &root, &["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan"]));
+        }
+        if let Some(board) = ui.board.as_mut().filter(|_| name.starts_with("board-looks")) {
+            // the shop's name styles, the dearest first; the last two, below the rows on view, are « board »'s
+            for (entry, look) in board.entries.iter_mut().zip(crate::name_looks::SHOP.into_iter().rev()) {
+                entry.name = format!("{look} Player");
+                entry.looks.name_style = crate::name_looks::NameStyle::from_json(&Json::parse(&name_style(look)).unwrap());
+            }
         }
         if name == "memory" {
             let mut memory = crate::memory::Memory::default();
@@ -361,6 +375,12 @@ fn preview() {
             view::paint(&mut ui, &layout, &mut paint);
         }
         eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        // the moving names' own frames
+        let started = Instant::now();
+        let moving = (0..100).map(|_| crate::names_app::frame(&mut ui, paint.c).len()).max().unwrap_or(0);
+        if moving > 0 {
+            eprintln!("{name}: {:.3} ms a frame for {moving} moving names", started.elapsed().as_secs_f64() * 10.0);
+        }
         // the credits' own frames: their card over the kept window
         if let Some(crate::extras_app::Panel::Credits(credits)) = ui.extras.panels.last_mut() {
             let started = Instant::now();
@@ -556,6 +576,11 @@ fn signed_in(ui: &mut Ui) {
     let picture = |name: &str| std::env::var(name).ok().and_then(|path| std::fs::read(path).ok()).and_then(|file| crate::png::decode(&file));
     ui.player.picture = picture("RETRO_RECOMP_PREVIEW_PORTRAIT");
     ui.player.frame = picture("RETRO_RECOMP_PREVIEW_FRAME").map(|image| (image, crate::looks::Hold { hole: 0.65, fit: Some([0.66, 0.0, 0.0]) }));
+}
+
+/// The shop's data of a name style, as its catalog gives it without its colours.
+fn name_style(look: &str) -> String {
+    format!(r#"{{"style":"{}","look":"{look}"}}"#, if matches!(look, "gradient" | "sparkle") { look } else { "gold" })
 }
 
 /// A leaderboard of 30 players, the one signed in among them, out of view: `names` the first ones, « Player 5 » after them.

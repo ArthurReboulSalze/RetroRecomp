@@ -149,6 +149,7 @@ fn pictures() {
             continue;
         }
         let mut ui = Ui::new();
+        ui.names.frozen = Some(0.9);
         ui.strings = strings(&root, language);
         ui.language = language.into();
         ui.ready = true;

@@ -180,7 +180,7 @@ pub struct Ui {
     pub board: Option<crate::board::Board>,
     /// Knowledge › Game memory's window, over the main window while open.
     pub memory: Option<crate::memory::Memory>,
-    /// When the window opened: the clock of its animations (a sparkling name).
+    /// When the window opened: the clock of its animations.
     pub clock: Instant,
     /// What the Knowledge menu's steps keep between them.
     pub knowledge: crate::account_app::Knowledge,
@@ -196,6 +196,8 @@ pub struct Ui {
     pub band_motion: crate::band_motion::Motion,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
+    /// The names in a shop style that moves.
+    pub names: crate::name_looks::Names,
     pub nearby_count: usize,
     /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
     pub extras: crate::extras_app::Extras,
@@ -218,7 +220,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), portrait_since: None,
+            band_focus: None, band_motion: Default::default(), portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -490,6 +492,11 @@ pub struct App {
     /// The frame asked for is the band's alone (paint_band_frame), and when the next one is due.
     band_frame: std::cell::Cell<bool>,
     band_next: Option<Instant>,
+    /// The same for the names that move (names_app.rs).
+    pub(crate) names_frame: std::cell::Cell<bool>,
+    pub(crate) names_next: Option<Instant>,
+    /// The last picture could not be drawn over (a system that swaps two): whole frames, fewer of them.
+    pub(crate) names_whole: bool,
     pub(crate) dropped: Vec<String>,
     pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
     pub(crate) scan_quiet: bool,
@@ -542,7 +549,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -2067,7 +2074,8 @@ impl App {
         let spinning = self.option_spinning();
         let alone = self.credits_alone();
         let stale = self.stale.replace(false);
-        if self.band_frame.replace(false) && !stale && self.paint_band_frame() {
+        let (band, names) = (self.band_frame.replace(false), self.names_frame.replace(false));
+        if (band || names) && !stale && (!band || self.paint_band_frame()) && (!names || self.paint_names()) {
             return;
         }
         let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
@@ -2227,6 +2235,9 @@ impl App {
         if let Some(at) = self.band_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
+        if let Some(at) = self.names_tick() {
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
@@ -2248,11 +2259,10 @@ impl App {
         if let Some(period) = self.wall_period() {
             moving(period);
         }
-        // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
+        // the account's animations: a card's rolling count, the podium rising, the footer's spinner
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
-        let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
-        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
+        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else { board };
         if let Some(period) = account {
             moving(period);
         }

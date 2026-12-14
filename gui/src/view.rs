@@ -682,9 +682,9 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     if let Some(covers) = &mut ui.covers {
         covers.paint(p, &ui.strings, size);
     }
-    let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
+    let clock = ui.names.clock();
     if let Some(board) = &mut ui.board {
-        board.paint(p, &ui.strings, &ui.language, size, phase);
+        board.paint(p, &ui.strings, &ui.language, size, clock);
     }
     if let Some(mut memory) = ui.memory.take() {
         memory.paint(p, ui, size);
@@ -738,14 +738,17 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
 }
 
 fn account_corner(ui: &mut Ui, l: &Layout, shades: (u32, u32, u32), p: &mut Paint) {
-    let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
-    crate::account::paint(ui, &l.corner, shades, phase, p);
+    let clock = ui.names.clock();
+    crate::account::paint(ui, &l.corner, shades, clock, p);
 }
 
 /// The account's corner alone, within the canvas's clip: one frame of the portrait's animation.
 pub fn paint_corner(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     let shades = crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
+    // the name stands beside the portrait: its own frames go on from its last whole drawing
+    let name = std::mem::take(&mut ui.names.corner);
     account_corner(ui, l, shades, p);
+    ui.names.corner = name;
 }
 
 /// The band alone, within the canvas's clip: one frame of a tile that plays, over what is already there.
@@ -1037,8 +1040,8 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     right -= p.text_right(right, y, quarter, &version, style, pal.muted) + p.px(14.0);
     right -= p.text_right(right, y, quarter, &ui.strings.t("tagline"), style, pal.muted) + p.px(12.0);
     let left = f.x + dot + p.px(6.0);
-    // the ROM count is the queue's: Compiled Games and Options show none
-    let count = if ui.games.open || ui.options_open { String::new() } else { ui.count_text() };
+    // how many ROMs the queue holds or games Play shows; Options has neither
+    let count = if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() };
     let count_w = p.text.width(&count, style);
     let footer_room = ((right - left) / 2 - count_w / 2 - p.px(12.0)).max(0);
     let words = match (&ui.player.progress, sending) {
