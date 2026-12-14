@@ -105,8 +105,8 @@ you watch. The rooms are samples.
 
 ![Options in Japanese, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options, in Japanese, with the list of colour themes open. Everything is on one page in three columns: General, Conversion and Appearance; Box art, BIOS and
-firmware, the account and Disk space; then the machines.
+Options, in Japanese, with the list of colour themes open. Everything is on one page in three columns: General, BIOS and firmware, Conversion and Appearance; Box art,
+the account and Disk space; then the machines.
 
 ![Options in Russian, the Mega Drive chosen in the third column: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
 

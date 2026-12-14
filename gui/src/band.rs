@@ -60,8 +60,7 @@ pub struct Band {
 }
 
 fn shape(words: bool) -> Shape {
-    let step = || std::env::var("RETRO_RECOMP_PREVIEW_STEP").ok()?.parse().ok();
-    if !words { BARE } else if cfg!(test) { Shape { step: step().unwrap_or(WORDED.step), ..WORDED } } else { WORDED }
+    if words { WORDED } else { BARE }
 }
 
 /// The width of the whole group: the tiles, the radio sign and its switch.

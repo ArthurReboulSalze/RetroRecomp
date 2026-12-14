@@ -89,7 +89,8 @@ and after each reconversion from the collection; see
 
 The band at the top holds four tiles, each leading to its page, the present one filled: **Recomp.** (the conversion queue), **Play**
 (Compiled Games), **Front-end** and **Multi** (Multiplayer), then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. Tab goes
-over them and Enter presses the one lit. A click on the Retro-Recomp lettering opens the site. A narrow window drops the tiles' words, then the motto.
+over them and Enter presses the one lit. Under the pointer or with Tab, a tile's picture plays once, then keeps a lighter tint. A click on the
+Retro-Recomp lettering opens the site. A narrow window shortens the account's lines first, then drops the tiles' words, then the motto.
 
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 
