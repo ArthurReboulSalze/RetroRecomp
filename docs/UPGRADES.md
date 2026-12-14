@@ -463,7 +463,7 @@ F1 shows F1 to F12 at once, then scrolls: this machine's keys, the gamepad's com
 
 - **What moves:** the host stamps of every machine (`native/hostkit/hostkit.h`, the shell's new `rrhk_help.inc`, `rrhk_menu.c`, `rrhk_events.c`,
   `rrhk_options.c`, `native/retro_menu.c`, every adapter, the runtime catalogue): every export is outdated once. One game stamp moves, the
-  Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter each conversion runs, follows the new hook): its games are converted again.
+  Neo Geo's (`native/neogeo_controls_checks.c`, the check of its adapter, which its game stamp holds, follows the new hook): its games are converted again.
 
 ## Every machine with the host kit: « Fit the picture » (next release)
 
