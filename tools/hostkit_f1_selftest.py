@@ -93,9 +93,19 @@ static const ArcadeBoard board = {.name = "Konami 68000", .ini_section = L"Konam
 const ArcadeBoard *arcade_machine(void) { return &board; }
 '''
 BANKED = '#include <stdbool.h>\n#include <stdint.h>\n#include <string.h>\n#include <SDL.h>\n'
+
+
+def sega_32x() -> str:
+    """The Mega Drive's adapter as a 32X game's project holds it."""
+    from retrorecomp.s32x_patch import adapter
+    return adapter((ADAPTERS / 'rrhk_md.c').read_text(encoding='utf-8'))
+
+
 MACHINES = {
     'md': console('md', defines=('RR16_MD=1',), headers=MD, deps=('segagenesisrecomp/runner', 'segagenesisrecomp/runner/include')),
     'md-menacer': console('md', defines=('RR16_MD=1',), headers={**MD, 'retro_gun_game.h': GUNS.format(gun=1)}, deps=('segagenesisrecomp/runner',), words=('Right click', 'Middle click')),
+    's32x': Machine(sega_32x(), defines=('RR16_MD=1',), headers={**STATE, **MD}, deps=('segagenesisrecomp/runner', 'segagenesisrecomp/runner/include'),
+                    folders=('s32x_machine', 'hostkit/adapters'), dim=(12,)),       # its program never starts the recorder (s32x_patch.probe)
     'snes': console('snes', headers={'retro_snes_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}),
     'snes-scope': console('snes', headers={'retro_snes_game.h': '', 'retro_gun_game.h': GUNS.format(gun=3)}, words=('Right click', 'Middle click')),
     'ng': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, own={5: 'Enhanced', 11: 'AES: no BIOS'}),

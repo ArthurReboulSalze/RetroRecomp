@@ -1736,7 +1736,7 @@ X68000 too, without asking again**.
     added. The texts are English, in `assets/locales` under `runtime` (the five game languages), short: half a line for F1 to F12.
     `help_lines`, `help_controls` and `help_page` are gone.
   * **F12** is named only where the game records fallback hints, asked of the recorder itself: MSX, Amstrad CPC, ZX Spectrum, SG-1000,
-    ColecoVision, Game Boy Advance, PC Engine CD and Sega Saturn record nothing ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). On a computer with its own F1 to F10, F12 opens the
+    ColecoVision, Game Boy Advance, PC Engine CD, Sega 32X and Sega Saturn record nothing ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). On a computer with its own F1 to F10, F12 opens the
     menu and the hints are Ctrl+F12.
   * **A key has one name** in the player's language, on this page and on F2's (`rrhk_key_label`: « Maj gauche », « Pavé 8 »).
   * **Proof:** `tools/hostkit_f1_selftest.py` builds the page of every real adapter (29 pages: the arcade player, the Neo Geo as an MVS and

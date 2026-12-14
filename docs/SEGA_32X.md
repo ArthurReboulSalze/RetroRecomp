@@ -141,7 +141,8 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
 - **What the player is told**: the window's title says « Interpreter fallback » as soon as the 68000, one of the two SH-2 or the sound Z80 interpreted an instruction;
   the F1 page says it for the sound Z80 only.
-- **Player feedback** is off: its rows would be the Mega Drive's, and a record of SH-2 code needs a format of its own.
+- **Player feedback** is off: its rows would be the Mega Drive's, and a record of SH-2 code needs a format of its own. The recorder is not started (`s32x_patch.probe`): F12 is dim on F1,
+  and its row of F2 stays off.
 - **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
   scale. Nothing is measured on a real 32X; the balance against MAME's is below.
 
