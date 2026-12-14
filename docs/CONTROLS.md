@@ -345,7 +345,7 @@ Autofire counts guest frames, quick states are taken at the same safe boundary, 
 A key you have bound to a control of the game keeps that control: Tab, ` and M then do nothing as shortcuts. They are meant for the
 keys' default roles; no default control uses them. On the **X68000** they work in game-shortcut mode (the default); in full guest
 typing (Ctrl+Alt+K) the keyboard belongs to the computer, and the options page still has the rows. The X68000's own **F5** (fast
-loading, held; unthrottled and silent) is unchanged. On a computer in the Tab help page, Tab still switches between its two help pages.
+loading, held; unthrottled and silent) is unchanged. On the F1 page Tab turns the menu's pages.
 The preferences are `audio_volume`, `audio_muted` and `audio_device` under `[<Console>.Options]` of `datas/Retro-Recomp.ini`.
 
 ## Sticks, vibration, graphics and discs

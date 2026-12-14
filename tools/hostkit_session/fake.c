@@ -322,6 +322,21 @@ static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2) {
     return rest | (uint64_t)held[4] << 40 | (uint64_t)held[5] << 41 | (uint64_t)held[224] << 42;
 }
 
+/* With SESSION_FAKE_MENU_AT, a key that sets an option of the run (F5, as the Neo Geo's and the NES's): the F1 page names it for who may
+ * press it. The page's first-screen keys that have a text are in the RESULT (f1=F1,F2,...). */
+static void help_rows(RrhkHelp *help) { rrhk_help_fkey(help, 5, 0, "Enhanced", "OFF"); }
+static void run_rows(int slot, RrhkOptionRows *rows) { if (slot == 0) rrhk_option_row_run(rows, SDL_SCANCODE_F5, RR_ICON_ROW_SPRITE, "F5 Enhanced: %s", "OFF"); }
+static const char *f1_keys(void) {
+    static char out[400];
+    static RrhkHelpRow rows[160];
+    const int count = menu_at ? rrhk_help_list(rows, 160) : 0;
+    out[0] = '-'; out[1] = 0;
+    for (int i = 0, used = 0; i < count; ++i)
+        if (rows[i].section != RRHK_HELP_GAME && rows[i].text[0] && used < (int)sizeof out)
+            used += snprintf(out + used, sizeof out - used, "%s%s", used ? "," : "", rows[i].cap);
+    for (char *c = out; *c; ++c) if (*c == ' ') *c = '_';
+    return out;
+}
 static RrhkMachine machine = {
     .ini_section = L"SessionFake", .console_name = "Session fake", .table_players = 4, .players = players,
     .actions = actions, .action_count = ACTIONS, .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
@@ -345,6 +360,7 @@ int main(int argc, char **argv) {
     SDL_SetMainReady();
     const char *menu = getenv("SESSION_FAKE_MENU_AT");
     menu_at = menu ? (unsigned)atoi(menu) : 0;
+    if (menu_at) { machine.help_rows = help_rows; machine.option_rows = run_rows; }
     const char *slow = getenv("SESSION_FAKE_SLOW_MS");
     slow_ms = slow ? (unsigned)atoi(slow) : 0;
     if (slow_ms > 40) slow_ms = 40;
@@ -443,10 +459,10 @@ int main(int argc, char **argv) {
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
     printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
-           " precision=%d saved=%d saves=%d refused=%d\n",
+           " precision=%d saved=%d saves=%d refused=%d f1=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused);
+           precision_refused, f1_keys());
     fflush(stdout);
     SDL_Quit();
     return status;

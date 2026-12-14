@@ -2444,6 +2444,32 @@ static void help_page_script(void) {
             CHECK(help_row(RRHK_HELP_GAME, "Pave 8", NULL) && help_row(0, "Maj+F1", "Redemarrer"));
             rr_language_set(0);
             ui->keys[0][A_SELECT] = was; }
+        /* a kit's key a control of the game took is the control's; a keyboard combination the player set is named; R2 that the game has is not the pace's */
+        {   const SDL_Scancode was = ui->keys[0][A_SELECT];
+            CHECK(help_row(0, "M", "Sound") && help_row(0, "Tab", "Fast forward"));
+            ui->keys[0][A_SELECT] = SDL_SCANCODE_M;
+            rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
+            CHECK(!help_row(0, "M", NULL) && help_row(RRHK_HELP_GAME, "M", "Coin") && help_row(0, "Tab", "Fast forward"));
+            ui->keys[0][A_SELECT] = was; }
+        /* a computer: its keys of the kit under Ctrl while the game's controls are on the keyboard, not with the whole keyboard its own; Ctrl
+         * and Alt held, when its adapter answers no, change nothing */
+        {   int height, first, room;
+            ring_machine.keyboard_pad = always;
+            rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
+            CHECK(help_row(0, "Ctrl+M", "Sound") && help_row(0, "Ctrl+Tab", "Fast forward") && help_row(RRHK_HELP_PAD, "R2", NULL));
+            rrhk_help_scroll(4);
+            rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
+            help_at(&height, &first, &room);
+            CHECK(first > 0);
+            ring_machine.keyboard_pad = never; SDL_SetModState(KMOD_LCTRL | KMOD_LALT);
+            rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
+            help_at(&height, &first, &room);
+            CHECK(first > 0 && help_row(0, "Ctrl+M", "Sound"));
+            SDL_SetModState(KMOD_NONE);
+            rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
+            CHECK(!help_row(0, "Ctrl+M", NULL) && !help_row(0, "Ctrl+Tab", NULL) && !help_row(0, "Ctrl+`", NULL) && !help_row(RRHK_HELP_PAD, "R2", NULL));
+            CHECK(help_row(0, "Ctrl+Shift+F1", "Restart") || help_row(0, "Shift+F1", "Restart"));
+            ring_machine.keyboard_pad = NULL; }
         /* a machine without a row of its own, and no hook at all: the kit's page */
         ring_machine.help_rows = NULL;
         rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
@@ -4752,6 +4778,12 @@ int main(int argc, char **argv) {
         computer.machine_fkeys = 10;
         fit_machine = "computer"; begin(short_texts_script);
         CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+        CHECK(step >= 22); }
+    {   /* 10g. A machine that adds nothing to the page: the kit's own, whole (14 December 2026: the Saturn's F1 crashed) */
+        RrhkMachine silent = full;
+        silent.help_rows = NULL;
+        fit_machine = "without lines"; begin(short_texts_script);
+        CHECK(rrhk_main(&silent, "Capabilities", 2) == 0);
         CHECK(step >= 22); }
 
     /* last: D60's and review B1's pictures, on request only (the window grows: nothing after them) */

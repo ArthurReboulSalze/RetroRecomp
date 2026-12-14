@@ -1,81 +1,64 @@
 //! The middle of the header band (Arthur's mock-up of 14 December 2026): four slanted tiles, Recomp., Play, Front-end and
-//! Multi, each a drawing over its word in a thin outline, then the radio sign with its ON / OFF switch. One colour, the
-//! theme's: a tile is its outline and its drawing in the accent, the present page the same tile filled. The drawings are our
-//! own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
+//! Multi, each a drawing (its name is in its hint), then the radio sign with its ON / OFF switch. One colour, the theme's. The tiles run the
+//! band's whole height, as if it had cut them: neither top nor bottom, one slanted line between two neighbours and one at each
+//! end; the present page is its tile filled from line to line (Arthur, the same day, on trying it). The drawings are our own, in design pixels on whole pixels at 100 %, drawn at the size they are shown (raster.rs).
 
 use crate::app::Ui;
+use crate::band_motion::{self as motion, share, smooth, swell, Pose};
 use crate::gfx::{Image, Rect};
 use crate::icons::Icon;
 use crate::paint::{Paint, Scale};
 use crate::raster::{Fill, Pic};
-use crate::text::Style;
 use crate::theme::{mix, Rgb};
 use crate::view::{Btn, Target};
 
-/// The tiles, left to right, each with its drawing and its word.
-pub const TILES: [(Btn, Icon, &str); 4] = [
-    (Btn::Queue, Icon::TileRecomp, "tile_recomp"),
-    (Btn::Library, Icon::TilePlay, "tile_play"),
-    (Btn::FrontEnd, Icon::TileFrontEnd, "tile_front_end"),
-    (Btn::Multiplayer, Icon::TileMulti, "tile_multi"),
+/// The tiles, left to right, each with its drawing. No word under it (Arthur, 14 Dec 2026, on trying them): the hint names it.
+pub const TILES: [(Btn, Icon); 4] = [
+    (Btn::Queue, Icon::TileRecomp),
+    (Btn::Library, Icon::TilePlay),
+    (Btn::FrontEnd, Icon::TileFrontEnd),
+    (Btn::Multiplayer, Icon::TileMulti),
 ];
 
-/// A tile's shape: its straight side, its height, how far its top leans to the right, the gap between two, and the share its
-/// drawing takes of its design size.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Shape {
-    side: f32,
-    height: f32,
-    slant: f32,
-    gap: f32,
-    picture: f32,
-    words: bool,
-}
-
-const WORDED: Shape = Shape { side: 72.0, height: 65.0, slant: 34.0, gap: 5.0, picture: 1.0, words: true };
-/// Where the window is too narrow for the words: lower tiles, the drawings alone.
-const BARE: Shape = Shape { side: 58.0, height: 48.0, slant: 28.0, gap: 8.0, picture: 0.8, words: false };
-const RADIUS: f32 = 6.0;
-const SIGN: f32 = 28.0;
-const SWITCH: (f32, f32) = (36.0, 16.0);
-/// Between the last tile and the radio sign.
-const APART: f32 = 8.0;
+/// How far a tile is from the next, and how far its top leans to the right.
+const STEP: f32 = 71.0;
+const SLANT: f32 = 41.0;
+/// How far the lighter tint goes from the accent to the text's colour.
+const LIT: f32 = 0.65;
+/// The slanted lines.
+const LINE: f32 = 1.25;
+const SIGN: f32 = 23.0;
+const SWITCH: (f32, f32) = (30.0, 13.0);
+/// Between the last slanted line and the radio, where they are the nearest: at the radio's top, where the line has leant REACH.
+const APART: f32 = 10.0;
+const REACH: f32 = 31.0;
 
 #[derive(Clone, Default, Debug)]
 pub struct Band {
     /// Each tile's button and box; the box leans: `slant` of its width is the lean of its top.
     pub tiles: Vec<(Btn, Rect)>,
     pub slant: i32,
-    pub words: bool,
-    picture: f32,
     /// The radio sign and, under it, its switch: one button.
     pub visible: Rect,
     pub sign: Rect,
     pub switch: Rect,
 }
 
-fn shape(words: bool) -> Shape {
-    if words { WORDED } else { BARE }
-}
-
 /// The width of the whole group: the tiles, the radio sign and its switch.
-pub fn width(s: Scale, words: bool) -> i32 {
-    let z = shape(words);
-    4 * s.px(z.side) + 3 * s.px(z.gap) + s.px(z.slant) + s.px(APART) + s.px(SWITCH.0)
+pub fn width(s: Scale) -> i32 {
+    4 * s.px(STEP) + s.px(REACH) + s.px(APART) + s.px(SWITCH.0)
 }
 
-pub fn layout(s: Scale, header: Rect, left: i32, words: bool) -> Band {
-    let z = shape(words);
-    let (side, height, slant, gap) = (s.px(z.side), s.px(z.height), s.px(z.slant), s.px(z.gap));
-    let top = header.y + (header.h - height) / 2;
-    let mut band = Band { slant, words, picture: z.picture, ..Band::default() };
+pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
+    let (step, slant) = (s.px(STEP), s.px(SLANT));
+    let mut band = Band { slant, ..Band::default() };
     let mut x = left;
-    for (btn, _, _) in TILES {
-        band.tiles.push((btn, Rect::new(x, top, side + slant, height)));
-        x += side + gap;
+    for (btn, _) in TILES {
+        band.tiles.push((btn, Rect::new(x, header.y, step + slant, header.h)));
+        x += step;
     }
     let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
-    let x = x - gap + slant + s.px(APART);
+    let x = x + s.px(REACH) + s.px(APART);
     let (sign, between) = (s.px(SIGN), s.px(4.0));
     let top = header.y + (header.h - sign - between - h) / 2;
     band.sign = Rect::new(x + (w - sign) / 2, top, sign, sign);
@@ -124,53 +107,72 @@ pub fn present(ui: &Ui, btn: Btn) -> bool {
     }
 }
 
-/// The colours of a tile: its face, its edge, its ink.
-pub fn colours(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> (Rgb, Rgb, Rgb) {
+/// What is lit in the band: a tile under the pointer or with the keyboard's focus, the radio when it is on.
+pub fn lit(ui: &Ui) -> [bool; motion::PARTS] {
+    let on = |btn: Btn| ui.enabled(btn) && (ui.hover == Some(Target::Button(btn)) || ui.band_focus == Some(btn));
+    [on(Btn::Queue), on(Btn::Library), on(Btn::FrontEnd), on(Btn::Multiplayer), ui.visible]
+}
+
+/// The colours of a tile: its face and its ink, `tint` (0 to 1) on the way to the lighter ones. Only the present page has a face
+/// of its own; every other tile is the band itself, under the pointer too (Arthur, 14 Dec 2026).
+pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Option<Rgb>, Rgb) {
     let target = Some(Target::Button(btn));
-    let (hover, held) = (ui.hover == target, ui.hover == target && ui.pressed == target);
+    let held = ui.hover == target && ui.pressed == target;
     if !ui.enabled(btn) {
-        (pal.header, pal.subtle_border, pal.disabled)
+        (None, pal.disabled)
     } else if present(ui, btn) {
-        let face = if hover { pal.gold_hover } else { pal.gold };
-        (face, face, pal.gold_text)
-    } else if held {
-        (pal.selected, pal.gold, pal.gold)
-    } else if hover {
-        (pal.button, pal.gold_hover, pal.gold_hover)
+        (Some(mix(pal.gold, pal.gold_hover, tint)), pal.gold_text)
     } else {
-        (mix(pal.header, pal.button, 0.3), pal.gold, pal.gold)
+        (None, mix(pal.gold, pal.text, if held { 0.9 } else { LIT * tint }))
     }
 }
 
-fn word_style(s: Scale) -> Style {
-    Style::bold(s.pt(7.5))
+/// The frame of a play: the picture in `room` px of its own around it, since a part may go a little past its box.
+fn posed(icon: Icon, size: i32, room: i32, ink: Rgb, pose: &Pose) -> Image {
+    let (width, height) = icon.design();
+    let scale = size as f64 / width;
+    let tall = (height * scale).round().max(1.0) as i32;
+    let mut p = Pic::new((size + 2 * room) as usize, (tall + 2 * room) as usize, ink, scale);
+    p.shift = (room as f64, room as f64);
+    draw(icon, &mut p, Some(pose));
+    p.image()
+}
+
+/// The picture of a tile or the radio sign, as it rests or as it plays.
+fn picture(ui: &Ui, part: usize, icon: Icon, ink: Rgb, before: Rgb, behind: Rgb, light: Rgb, size: i32, centre: (i32, i32), p: &mut Paint) {
+    let Some(time) = ui.band_motion.play(part) else { return p.icon(icon, ink, size, false, centre) };
+    let room = p.px(8.0);
+    let image = posed(icon, size, room, ink, &Pose { time, before, after: ink, light, behind });
+    p.c.image(&image, centre.0 - image.width as i32 / 2, centre.1 - image.height as i32 / 2);
 }
 
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
-    for ((btn, rect), (_, icon, word)) in band.tiles.iter().zip(TILES) {
-        let (face, edge, ink) = colours(ui, *btn, &pal);
-        let focused = ui.band_focus == Some(*btn);
-        let (edge, width) = if focused { (pal.text, 2.0) } else { (edge, 1.25) };
-        let image = tile(rect.w, rect.h, band.slant, RADIUS * p.s.0, width * p.s.0, face, edge);
-        p.c.image(&image, rect.x, rect.y);
-        let size = p.px(icon.design().0 as f32 * band.picture);
-        let tall = p.px(icon.design().1 as f32 * band.picture);
-        if band.words {
-            let style = word_style(p.s);
-            let line = p.text.line_height(style);
-            let y = rect.bottom() - p.px(5.0) - line;
-            let cy = rect.y + p.px(4.0) + (y - rect.y - p.px(4.0)) / 2;
-            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy.max(rect.y + p.px(3.0) + tall / 2)));
-            let cx = band.middle(*rect, y + line / 2);
-            let room = rect.w - band.slant - p.px(4.0);
-            p.text_centred(Rect::new(cx - room / 2, y, room, line), &ui.strings.t(word), style, ink);
-        } else {
-            let cy = rect.centre().1;
-            p.icon(icon, ink, size, false, (band.middle(*rect, cy), cy));
+    for (part, (btn, rect)) in band.tiles.iter().enumerate() {
+        if let Some(face) = colours(ui, *btn, ui.band_motion.tint(part), &pal).0 {
+            p.c.image(&slanted(rect.w, rect.h, band.slant, face), rect.x, rect.y);
         }
+    }
+    // one line between two neighbours, one at each end
+    let thick = LINE * p.s.0;
+    let room = thick.ceil() as i32 + 1;
+    if let (Some((_, first)), Some((_, last))) = (band.tiles.first(), band.tiles.last()) {
+        let line = separator(band.slant, first.h, room, thick, pal.gold);
+        for x in band.tiles.iter().map(|(_, rect)| rect.x).chain([last.right() - band.slant]) {
+            p.c.image(&line, x - room, first.y);
+        }
+    }
+    for (part, ((btn, rect), (_, icon))) in band.tiles.iter().zip(TILES).enumerate() {
+        let (face, ink) = colours(ui, *btn, ui.band_motion.tint(part), &pal);
+        let behind = face.unwrap_or(pal.header);
+        let before = colours(ui, *btn, 0.0, &pal).1;
+        // the light: toward the text on the band; on the present page's full tile, toward the tile
+        let light = if face.is_some() { mix(ink, behind, 0.45) } else { pal.text };
+        let size = p.px(icon.design().0 as f32);
+        let cy = rect.centre().1;
+        picture(ui, part, icon, ink, before, behind, light, size, (band.middle(*rect, cy), cy), p);
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
-            count(p, (rect.right() - p.px(9.0), rect.y + p.px(9.0)), ui.nearby_count.min(99), face);
+            count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
         }
     }
     // the radio sign over its switch
@@ -178,7 +180,7 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let (on, hover, focused) = (ui.visible, ui.hover == target, ui.band_focus == Some(Btn::Visible));
     let enabled = ui.enabled(Btn::Visible);
     let ink = if !enabled { pal.disabled } else if on { if hover { pal.gold_hover } else { pal.gold } } else if hover { pal.text } else { pal.muted };
-    p.icon(Icon::Antenna, ink, band.sign.w, false, band.sign.centre());
+    picture(ui, motion::RADIO, Icon::Antenna, ink, pal.gold, pal.header, pal.text, band.sign.w, band.sign.centre(), p);
     switch(p, band.switch, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, hover && enabled, focused);
 }
 
@@ -196,8 +198,18 @@ fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused:
     p.c.disc(cx as f32, rect.y as f32 + rect.h as f32 / 2.0, knob as f32, if on { pal.gold } else { pal.muted });
     let room = rect.w - rect.h - p.px(1.0);
     let free = Rect::new(if on { rect.x + p.px(3.0) } else { rect.right() - room - p.px(3.0) }, rect.y, room, rect.h);
-    let style = p.bold(6.5);
+    let style = p.bold(5.75);
     p.text_centred(free, word, style, if on { pal.text } else { pal.muted });
+}
+
+impl Band {
+    /// The place a moving part is drawn in again: a tile with its two lines, or the radio sign.
+    pub fn place(&self, part: usize, s: Scale) -> Rect {
+        match self.tiles.get(part) {
+            Some((_, rect)) => Rect::new(rect.x - s.px(3.0), rect.y, rect.w + 2 * s.px(3.0), rect.h),
+            None => self.sign.inset(-s.px(8.0), -s.px(8.0)),
+        }
+    }
 }
 
 /// How many PCs are near, at the tile's top right corner.
@@ -213,16 +225,21 @@ fn count(p: &mut Paint, centre: (i32, i32), count: usize, around: Rgb) {
     p.text_centred(badge, &text, style, pal.background);
 }
 
-/// A leaning tile, its corners rounded, `slant` px of its width being its lean.
-fn tile(w: i32, h: i32, slant: i32, radius: f32, edge: f32, face: Rgb, ink: Rgb) -> Image {
-    let mut p = Pic::new(w.max(1) as usize, h.max(1) as usize, ink, 1.0);
+/// A leaning tile filled from its top to its foot, `slant` px of its width being its lean.
+fn slanted(w: i32, h: i32, slant: i32, face: Rgb) -> Image {
+    let mut p = Pic::new(w.max(1) as usize, h.max(1) as usize, face, 1.0);
     let (w, h, slant) = (w as f64, h as f64, slant as f64);
-    let points = [(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)];
-    p.polygon(&points, &[radius as f64], Fill::Colour(face));
-    if face != ink {
-        // a width never whole, so that it is not rounded to whole pixels: the leaning sides would look heavier than the flat ones
-        p.outline(&points, edge as f64 + 0.001, &[radius as f64], Fill::Ink);
-    }
+    p.polygon(&[(slant, 0.0), (w, 0.0), (w - slant, h), (0.0, h)], &[], Fill::Ink);
+    p.image()
+}
+
+/// A slanted line `thick` px wide, its foot `room` px from the picture's left.
+fn separator(slant: i32, h: i32, room: i32, thick: f32, ink: Rgb) -> Image {
+    let mut p = Pic::new((slant + 2 * room).max(1) as usize, h.max(1) as usize, ink, 1.0);
+    let (h, slant, foot) = (h as f64, slant as f64, room as f64);
+    // the same width across the line at every lean; real pixels, so nothing is rounded to whole ones
+    let half = thick as f64 / 2.0 * (h * h + slant * slant).sqrt() / h;
+    p.fill(&[vec![(foot + slant - half, 0.0), (foot + slant + half, 0.0), (foot + half, h), (foot - half, h)]], &Fill::Ink);
     p.image()
 }
 
@@ -239,19 +256,26 @@ pub fn design(icon: Icon) -> (f64, f64) {
     }
 }
 
-pub fn draw(icon: Icon, p: &mut Pic) {
+/// A drawing as it rests, or at one moment of its play (band_motion.rs).
+pub fn draw(icon: Icon, p: &mut Pic, pose: Option<&Pose>) {
     match icon {
-        Icon::TileRecomp => recomp(p),
-        Icon::TilePlay => play(p),
-        Icon::TileFrontEnd => front_end(p),
-        Icon::TileMulti => multi(p),
-        _ => antenna(p),
+        Icon::TileRecomp => recomp(p, pose),
+        Icon::TilePlay => play(p, pose),
+        Icon::TileFrontEnd => front_end(p, pose),
+        Icon::TileMulti => multi(p, pose),
+        _ => antenna(p, pose),
     }
 }
 
-fn gear(p: &mut Pic, cx: f64, cy: f64, radius: f64) {
+/// The ink, or the light's passage between two moments of the play.
+fn ink(pose: Option<&Pose>, from: f64, to: f64) -> Fill {
+    pose.map_or(Fill::Ink, |pose| Fill::Colour(pose.lit(from, to)))
+}
+
+/// A wheel of eight teeth, turned by `turn` of the way to its next tooth.
+fn gear(p: &mut Pic, cx: f64, cy: f64, radius: f64, turn: f64) {
     for index in 0..8 {
-        let angle = index as f64 * std::f64::consts::FRAC_PI_4;
+        let angle = (index as f64 + turn) * std::f64::consts::FRAC_PI_4;
         let (along, across) = ((angle.cos(), angle.sin()), (-angle.sin(), angle.cos()));
         let corner = |reach: f64, side: f64| (cx + along.0 * reach + across.0 * side, cy + along.1 * reach + across.1 * side);
         let (inner, outer, half) = (radius - 1.3, radius + 1.1, 0.85);
@@ -260,8 +284,9 @@ fn gear(p: &mut Pic, cx: f64, cy: f64, radius: f64) {
     p.ring(cx, cy, radius, radius * 0.52, None, Fill::Ink);
 }
 
-/// An arc that grows from its tail to its head, and the head: angles in degrees, clockwise as y goes down.
-fn swoosh(p: &mut Pic, centre: (f64, f64), radius: f64, from: f64, to: f64) {
+/// An arc that grows from its tail to its head, and the head: angles in degrees, clockwise as y goes down. `head`:
+/// its size, 1 at rest.
+fn swoosh(p: &mut Pic, centre: (f64, f64), radius: f64, (from, to): (f64, f64), head: f64, fill: Fill) {
     let steps = 24;
     let at = |angle: f64, reach: f64| (centre.0 + reach * angle.to_radians().cos(), centre.1 + reach * angle.to_radians().sin());
     let (mut outer, mut inner) = (Vec::new(), Vec::new());
@@ -276,18 +301,26 @@ fn swoosh(p: &mut Pic, centre: (f64, f64), radius: f64, from: f64, to: f64) {
     }
     inner.reverse();
     outer.extend(inner);
-    p.fill(&[outer], &Fill::Ink);
+    p.fill(&[outer], &fill);
     let turn = (to - from).signum();
-    let tip = at(to + turn * 21.0, radius + 0.6);
-    let (a, b) = (at(to - turn * 2.0, radius + 4.2), at(to - turn * 2.0, radius - 4.2));
-    p.polygon(&[a, tip, b], &[], Fill::Ink);
+    let tip = at(to + turn * 21.0 * head, radius + 0.6 * head);
+    let (a, b) = (at(to - turn * 2.0 * head, radius + 4.2 * head), at(to - turn * 2.0 * head, radius - 4.2 * head));
+    p.polygon(&[a, tip, b], &[], fill);
 }
 
-/// A cartridge turned into a chip: the two with an arrow each way, and two gears.
-fn recomp(p: &mut Pic) {
+/// The two arrows: from the cartridge to the chip, and back. Each one's centre, and the angles of its tail and its head.
+const ARROWS: [((f64, f64), (f64, f64)); 2] = [((22.0, 17.0), (222.0, 305.0)), ((25.0, 22.0), (42.0, 125.0))];
+/// Between an arrow that leaves and the one that follows, as a share of its length.
+const GAP: f64 = 0.3;
+
+/// A cartridge turned into a chip: the two with an arrow each way, and two gears. Played, the arrows run, the light goes from the
+/// cartridge to the chip and the gears turn by one tooth.
+fn recomp(p: &mut Pic, pose: Option<&Pose>) {
+    // the light goes round with the arrows: the cartridge, the chip
+    let light = || ink(pose, 0.0, 0.45);
     // the cartridge: its ridged side, its label, its connector
-    p.rect(0.0, 10.0, 20.0, 27.0, 1.0, Fill::Ink);
-    p.rect(3.0, 27.0, 17.0, 30.0, 0.0, Fill::Ink);
+    p.rect(0.0, 10.0, 20.0, 27.0, 1.0, light());
+    p.rect(3.0, 27.0, 17.0, 30.0, 0.0, light());
     for y in [12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0] {
         p.rect(2.0, y, 5.0, y + 1.0, 0.0, Fill::Erase);
     }
@@ -297,20 +330,31 @@ fn recomp(p: &mut Pic) {
     for x in [5.0, 8.0, 11.0, 14.0] {
         p.rect(x, 28.0, x + 1.0, 30.0, 0.0, Fill::Erase);
     }
+    let light = || ink(pose, 0.36, 0.86);
     // the chip: its pins, its frame, its die
     for at in [0.0, 3.0, 6.0, 9.0] {
         for (x1, y1, x2, y2) in [(32.0 + at, 11.0, 33.0 + at, 14.0), (32.0 + at, 28.0, 33.0 + at, 31.0)] {
-            p.rect(x1, y1, x2 + 0.5, y2, 0.0, Fill::Ink);
+            p.rect(x1, y1, x2 + 0.5, y2, 0.0, light());
         }
-        p.rect(27.0, 16.0 + at, 30.0, 17.5 + at, 0.0, Fill::Ink);
-        p.rect(44.0, 16.0 + at, 47.0, 17.5 + at, 0.0, Fill::Ink);
+        p.rect(27.0, 16.0 + at, 30.0, 17.5 + at, 0.0, light());
+        p.rect(44.0, 16.0 + at, 47.0, 17.5 + at, 0.0, light());
     }
-    p.frame(30.0, 14.0, 44.0, 28.0, 1.0, 1.5, Fill::Ink);
-    p.rect(33.0, 17.0, 41.0, 25.0, 0.5, Fill::Ink);
-    swoosh(p, (22.0, 17.0), 13.5, 222.0, 305.0);
-    swoosh(p, (25.0, 22.0), 13.5, 42.0, 125.0);
-    gear(p, 42.0, 5.0, 3.6);
-    gear(p, 4.5, 35.0, 2.6);
+    p.frame(30.0, 14.0, 44.0, 28.0, 1.0, 1.5, light());
+    p.rect(33.0, 17.0, 41.0, 25.0, 0.5, light());
+    // each arrow runs along its own way: it leaves by its head, a gap behind it, and the next one follows from its tail
+    let time = pose.map_or(0.0, |pose| pose.time);
+    for ((centre, (from, to)), start) in ARROWS.into_iter().zip([0.0, 0.34]) {
+        let run = (1.0 + GAP) * smooth(share(time, start, start + 0.66));
+        let along = |way: f64| from + (to - from) * way;
+        if run < 1.0 {
+            swoosh(p, centre, 13.5, (along(run), to), 1.0 - smooth(share(run, 0.6, 1.0)), ink(pose, start, start + 0.6));
+        }
+        if run > GAP {
+            swoosh(p, centre, 13.5, (from, along(run - GAP)), smooth(share(run, GAP, GAP + 0.4)), ink(pose, start, start + 0.6));
+        }
+    }
+    gear(p, 42.0, 5.0, 3.6, smooth(time));
+    gear(p, 4.5, 35.0, 2.6, -smooth(time));
 }
 
 /// A gamepad 40 wide and 25 high in its own units, its top left corner at (x, y), `k` design pixels a unit.
@@ -348,23 +392,30 @@ fn cable(p: &mut Pic, x: f64, y: f64, k: f64, width: f64) {
     p.path(&points, width + 0.001, 1, true);
 }
 
-/// A pad and the play triangle over its right hand.
-fn play(p: &mut Pic) {
+/// A pad and the play triangle over its right hand. Played, the pad gives a push, by whole pixels so that its buttons stay
+/// sharp, and the triangle slides to the right and comes back.
+fn play(p: &mut Pic, pose: Option<&Pose>) {
+    let time = pose.map_or(0.0, |pose| pose.time);
+    let push = (2.0 * p.scale * swell(share(time, 0.0, 0.6))).round();
+    p.shift.0 += push;
     cable(p, 19.0, 7.0, 0.95, 1.7);
     pad(p, 0.0, 7.0, 0.95, 0.0);
+    p.shift.0 -= push;
+    p.shift.0 += 4.5 * p.scale * swell(share(time, 0.08, 1.0).powf(0.8));
     p.polygon(&[(26.5, 3.5), (48.5, 17.0), (26.5, 30.5)], &[1.0], Fill::Erase);
-    p.polygon(&[(28.5, 7.5), (46.0, 17.0), (28.5, 26.5)], &[1.2], Fill::Ink);
+    p.polygon(&[(28.5, 7.5), (46.0, 17.0), (28.5, 26.5)], &[1.2], ink(pose, 0.0, 1.0));
 }
 
-/// Two pads and the wireless sign.
-fn multi(p: &mut Pic) {
+/// Two pads and the wireless sign. Played, its waves go out one by one.
+fn multi(p: &mut Pic, pose: Option<&Pose>) {
+    let wave = |index: usize| pose.map_or(Fill::Ink, |pose| Fill::Colour(pose.wave(0.08 + 0.17 * index as f64)));
     cable(p, 40.5, 11.5, 0.62, 1.4);
     pad(p, 28.0, 10.5, 0.62, 0.0);
     cable(p, 11.5, 22.5, 0.66, 1.4);
     pad(p, 0.0, 21.0, 0.66, 1.4);
-    p.disc(23.0, 14.2, 1.7, Fill::Ink);
-    for radius in [5.6, 9.4, 13.2] {
-        p.arc(23.0, 14.2, radius, 1.75, 228.0, 312.0);
+    p.disc(23.0, 14.2, 1.7, ink(pose, 0.0, 0.5));
+    for (index, radius) in [5.6, 9.4, 13.2].into_iter().enumerate() {
+        p.arc_in(23.0, 14.2, radius, 1.75, (228.0, 312.0), wave(index));
     }
 }
 
@@ -383,24 +434,27 @@ const GLYPHS: [[&str; 8]; 11] = [
     ["#######", "##...##", "#.....#", "#..#..#", "##.#.##", "#######", "...#...", "......."], // a helm
 ];
 
-fn front_end(p: &mut Pic) {
+/// Played, the light goes over the boxes in a diagonal, from the bottom left to the top right, one after the other.
+fn front_end(p: &mut Pic, pose: Option<&Pose>) {
+    let light = |step: f64| ink(pose, 0.09 * step, 0.09 * step + 0.42);
     for x in [15.0, 19.0, 23.0] {
-        p.rect(x, 0.0, x + 2.0, 2.0, 0.0, Fill::Ink);
+        p.rect(x, 0.0, x + 2.0, 2.0, 0.0, light(4.0));
     }
     // (row, its first column, its glyphs; the two « ? » and the blocks are full boxes)
     let rows: [(f64, f64, &[usize]); 3] = [(4.0, 12.0, &[0, 1, 2, 3]), (16.0, 0.0, &[4, 5, 5, 6, 7]), (28.0, 0.0, &[8, 9, 10, 6])];
-    for (y, start, glyphs) in rows {
+    for (row, (y, start, glyphs)) in rows.into_iter().enumerate() {
         for (index, &glyph) in glyphs.iter().enumerate() {
             let x = start + index as f64 * 12.0;
             let full = matches!(glyph, 5 | 8);
+            let step = x / 12.0 + (2 - row) as f64;
             if full {
-                p.rect(x, y, x + 11.0, y + 11.0, 0.0, Fill::Ink);
+                p.rect(x, y, x + 11.0, y + 11.0, 0.0, light(step));
             } else {
-                p.frame(x, y, x + 11.0, y + 11.0, 1.0, 0.0, Fill::Ink);
+                p.frame(x, y, x + 11.0, y + 11.0, 1.0, 0.0, light(step));
             }
             if glyph == 6 {
-                p.polygon(&[(x + 2.0, y + 6.0), (x + 6.0, y + 2.0), (x + 9.0, y + 2.0), (x + 2.0, y + 9.0)], &[], Fill::Ink);
-                p.polygon(&[(x + 9.0, y + 4.5), (x + 9.0, y + 7.0), (x + 7.0, y + 9.0), (x + 4.5, y + 9.0)], &[], Fill::Ink);
+                p.polygon(&[(x + 2.0, y + 6.0), (x + 6.0, y + 2.0), (x + 9.0, y + 2.0), (x + 2.0, y + 9.0)], &[], light(step));
+                p.polygon(&[(x + 9.0, y + 4.5), (x + 9.0, y + 7.0), (x + 7.0, y + 9.0), (x + 4.5, y + 9.0)], &[], light(step));
             }
             for (row, line) in GLYPHS[glyph].iter().enumerate() {
                 let mut column = 0;
@@ -409,7 +463,7 @@ fn front_end(p: &mut Pic) {
                     let run = cells[column..].iter().take_while(|&&cell| cell == b'#').count();
                     if run > 0 {
                         let (x1, y1) = (x + 2.0 + column as f64, y + 2.0 + row as f64);
-                        p.rect(x1, y1, x1 + run as f64, y1 + 1.0, 0.0, if full { Fill::Erase } else { Fill::Ink });
+                        p.rect(x1, y1, x1 + run as f64, y1 + 1.0, 0.0, if full { Fill::Erase } else { light(step) });
                     }
                     column += run.max(1);
                 }
@@ -418,23 +472,13 @@ fn front_end(p: &mut Pic) {
     }
 }
 
-/// A mast and its waves on both sides.
-fn antenna(p: &mut Pic) {
+/// A mast and its waves on both sides. Turned on, they go out one after the other.
+fn antenna(p: &mut Pic, pose: Option<&Pose>) {
+    let wave = |index: usize| pose.map_or(Fill::Ink, |pose| Fill::Colour(pose.wave(0.1 + 0.3 * index as f64)));
     p.disc(14.0, 11.0, 2.6, Fill::Ink);
     p.rect(13.0, 12.0, 15.0, 25.0, 0.0, Fill::Ink);
-    for radius in [7.0, 11.5] {
-        p.arc(14.0, 11.0, radius, 2.0, -48.0, 48.0);
-        p.arc(14.0, 11.0, radius, 2.0, 132.0, 228.0);
+    for (index, radius) in [7.0, 11.5].into_iter().enumerate() {
+        p.arc_in(14.0, 11.0, radius, 2.0, (-48.0, 48.0), wave(index));
+        p.arc_in(14.0, 11.0, radius, 2.0, (132.0, 228.0), wave(index));
     }
-}
-
-/// The word of a tile fits beside its leaning sides in every language (view's test asks it).
-#[cfg(test)]
-pub fn word_room(s: Scale) -> i32 {
-    s.px(WORDED.side) - s.px(10.0)        // the word leaves air on both its sides
-}
-
-#[cfg(test)]
-pub fn word_width(text: &mut crate::text::Text, s: Scale, word: &str) -> i32 {
-    text.width(word, word_style(s))
 }

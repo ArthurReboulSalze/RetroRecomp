@@ -12,7 +12,7 @@ covers stay where they are.
   discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
 - **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone. A
   Japanese disc needs a Mega-CD 2 BIOS (2.00 or later). Not converted: games that change discs, 32X discs, the RAM cartridge, CD+G and the mouse.
-- **Sega 32X** ([SEGA_32X.md](SEGA_32X.md)): cartridges (`.32x`, or a ZIP holding one), with no BIOS to find. Sixteen were converted so far. Not converted: 32X discs
+- **Sega 32X** ([SEGA_32X.md](SEGA_32X.md)): cartridges (`.32x`, or a ZIP holding one), with no BIOS to find. Twenty-five were converted so far. Not converted: 32X discs
   and After Burner's analogue stick.
 - **Sega System 16 and System 18** ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)): 119 romsets of the System 16A, 16B and 18, encrypted ones included. Laser Ghost takes
   up to three guns.
@@ -46,7 +46,7 @@ What to know about them:
 popcar2 rewrote the converter's window in Rust. It opens faster and stays responsive while games convert. Your settings, your games and your account are
 read where they were, and the download is still one file.
 
-- **Four tiles at the top** lead to the pages: Recomp., Play, Front-end and Multi.
+- **Four tiles at the top** lead to the pages: Recomp., Play, Front-end and Multi. Each picture moves once under the mouse.
 - **ROM folders,** in Options: choose one main folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
   converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
 - **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.

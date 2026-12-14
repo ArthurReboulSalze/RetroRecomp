@@ -1726,11 +1726,13 @@ X68000 too, without asking again**.
     Up/Down a screen, Home/End; the D-pad the same. A bar at the right, and « Below: … » while something lies under. Another content
     (the language, a gun plugged) opens at its top.
   * **One source.** The kit writes its own keys from what is bound (`rrhk_combo_value`, `rrhk.keys`, `rrhk.buttons`, the keyboard's layout),
-    never from a list of defaults. A machine adds its rows in one hook, `help_rows` (NULL: the kit's page alone, whole and correct), called
+    never from a list of defaults, and names only
+    those that answer now: a key a control of the game took, the pace and a guest's restart in a match, the options the host sets, the
+    kit's keys on a computer that has the whole keyboard (Ctrl+Alt+K). A machine adds its rows in one hook, `help_rows` (NULL: the kit's page alone, whole and correct), called
     each time the page is drawn: `rrhk_help_fkey(help, 5, how, "Less flicker", "ON")` names one of the twelve (text NULL: dim),
     `rrhk_help_key(help, section, key, how, text)` a key, `rrhk_help_input` something else than a key (« Middle click »),
     `rrhk_help_note` a line of text, `rrhk_help_sound_note` the sound processor's. `how` is RRHK_HELP_SHIFT, _CTRL, _ALT, _HELD (« (hold) »)
-    and _LETTER (a key read by its letter, whatever the layout). A row that does not answer now (a match, an AES without its BIOS) is not
+    and _LETTER (a key read by its letter, whatever the layout). A row that does not answer now is not
     added. The texts are English, in `assets/locales` under `runtime` (the five game languages), short: half a line for F1 to F12.
     `help_lines`, `help_controls` and `help_page` are gone.
   * **F12** is named only where the game records fallback hints, asked of the recorder itself: MSX, Amstrad CPC, ZX Spectrum, SG-1000,

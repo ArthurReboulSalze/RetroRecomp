@@ -187,12 +187,12 @@ class ProjectTests(unittest.TestCase):
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
             block = re.search(rf'#ifdef RR_CDI_HELP_{name}\n(.*?)#endif', adapter, re.S)
             self.assertIsNotNone(block, name)
-            self.assertEqual(block.group(1).count('rrhk_tr('), 2)
+            self.assertEqual(block.group(1).count('rrhk_help_note(help, RRHK_HELP_GAME, '), 2)
         # Every menu line, in each of the five languages of a game, fits the page.
         table = (ROOT / 'native/hostkit/words/cdi.inc').read_text(encoding='ascii')
         notices = ('Mouse captured', 'Mouse released')
         rows = [re.findall(r'"([^"]*)"', row) for row in table.splitlines() if row.startswith('    {"')]
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 4)
         for row in rows:
             self.assertEqual(len(row), 5)
             if not row[0].startswith(notices):

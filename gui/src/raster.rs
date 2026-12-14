@@ -120,6 +120,8 @@ pub struct Pic {
     pub scale: f64,
     pub stroke_scale: f64,
     pub origin: Point,
+    /// In real pixels, added to every shape: a picture with room around it, or a part moved by whole pixels.
+    pub shift: Point,
     big: Vec<u8>,            // per subsample: 0 empty, else 1 + index in `colours`
     colours: Vec<Rgb>,
     ink: u8,
@@ -133,7 +135,7 @@ pub enum Fill {
 
 impl Pic {
     pub fn new(width: usize, height: usize, colour: Rgb, scale: f64) -> Pic {
-        Pic { width, height, scale, stroke_scale: scale, origin: (0.0, 0.0),
+        Pic { width, height, scale, stroke_scale: scale, origin: (0.0, 0.0), shift: (0.0, 0.0),
               big: vec![0; width * height * SUPERSAMPLE * SUPERSAMPLE], colours: vec![colour], ink: 1 }
     }
 
@@ -175,8 +177,8 @@ impl Pic {
             let n = contour.len();
             for i in 0..n {
                 let (mut a, mut b) = (contour[i], contour[(i + 1) % n]);
-                a = (a.0 * scale, a.1 * scale);
-                b = (b.0 * scale, b.1 * scale);
+                a = ((a.0 + self.shift.0) * scale, (a.1 + self.shift.1) * scale);
+                b = ((b.0 + self.shift.0) * scale, (b.1 + self.shift.1) * scale);
                 if a.1 == b.1 {
                     continue;
                 }
@@ -281,11 +283,14 @@ impl Pic {
         self.fill(&[circle(x, y, rx, ry, 0.0, 360.0), circle(x, y, rx - thick, ry - thick, 0.0, 360.0)], &fill);
     }
     pub fn arc(&mut self, cx: f64, cy: f64, radius: f64, width: f64, start: f64, end: f64) {
+        self.arc_in(cx, cy, radius, width, (start, end), Fill::Ink);
+    }
+    pub fn arc_in(&mut self, cx: f64, cy: f64, radius: f64, width: f64, (start, end): (f64, f64), fill: Fill) {
         let (x, y, outer, _) = self.round_box(cx, cy, radius, radius);
         let inner = outer - self.thick(width);
         let mut shape = circle(x, y, outer, outer, start, end);
         shape.extend(circle(x, y, inner, inner, end, start));
-        self.fill(&[shape], &Fill::Ink);
+        self.fill(&[shape], &fill);
     }
     /// A stroke along `points`; `round_join` rounds each bend (else mitred), `cap` 0 butt, 1 round, 2 square.
     pub fn path(&mut self, points: &[Point], width: f64, cap: u8, round_join: bool) {

@@ -398,6 +398,9 @@ void rrhk_help_jump(int way);             /* Left, Right: the section before, af
 int rrhk_help_section(void);              /* the section lit on the tabs: 0 the keys, then RRHK_HELP_* */
 const char *rrhk_key_label(SDL_Scancode key);               /* a key's name in the player's language; the next call overwrites it */
 int rrhk_help_list(RrhkHelpRow *out, int max);      /* every key and control the page holds now, for the self-tests */
+bool rrhk_kit_key_free(SDL_Scancode key);  /* events.c: no control and no combination has this key of the kit */
+bool rrhk_restart_offered(void);          /* menu.c: this player may restart the game now */
+bool rrhk_chat_opens(bool gamepad);       /* chat.inc: the key, or R3 + Select, opens the chat now */
 bool rrhk_speed_free(int index);          /* events.c: no control of the game uses this pace combination's triggers */
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);

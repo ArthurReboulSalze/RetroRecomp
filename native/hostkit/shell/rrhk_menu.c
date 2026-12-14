@@ -126,7 +126,7 @@ static void relaunch_back(bool yes);
 /* Restart: what Shift+F1 and the pad's Restart combination do, through the same path (rrhk_hub_take_restart, read by the loop).
  * In multiplayer only the host has the tile (it restarts every seat at the same frame); a guest, and a machine that cannot
  * restart inside a session (the N64), have none. */
-static bool hub_restart_offered(void) {
+bool rrhk_restart_offered(void) {
     return !rrhk_session_active() || (!rrhk_session_guest() && !rrhk.machine->session_no_restart);
 }
 static bool restart_asked;
@@ -148,7 +148,7 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     if (holder >= 0 && holder == rrhk_session_seat()) kinds[n++] = HUB_PASS;
     if (host && holder >= 0 && rrhk_session_seats() > 1) kinds[n++] = HUB_GIVE;
     if (host && (sharing == RRHK_SHARING_EVERYONE || sharing == RRHK_SHARING_TURNS)) kinds[n++] = HUB_SHARING;
-    if (hub_restart_offered()) kinds[n++] = HUB_RESTART;
+    if (rrhk_restart_offered()) kinds[n++] = HUB_RESTART;
     kinds[n++] = HUB_QUIT;
     return n;
 }

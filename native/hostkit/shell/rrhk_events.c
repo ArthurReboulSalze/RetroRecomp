@@ -404,6 +404,9 @@ static bool key_bound(SDL_Scancode key) {
     return false;
 }
 
+/* A kit key no control has and no Quit or Restart combination uses: what the F1 page names (D66). A computer's chord is its own. */
+bool rrhk_kit_key_free(SDL_Scancode key) { return (rrhk.machine->keyboard_pad || !key_bound(key)) && !rrhk_options_component(key, -1); }
+
 static bool sound_keys_open(void) {
     const RrhkMachine *m = rrhk.machine;
     if (rrhk.capturing || (m->keyboard_pad && !m->keyboard_pad())) return false;

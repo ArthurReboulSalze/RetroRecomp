@@ -15,7 +15,7 @@ fn python() -> &'static str {
 
 fn strings(root: &std::path::Path, language: &str) -> Strings {
     let script = "import json,sys; from retrorecomp.ui_bridge import interface_strings; print(json.dumps(interface_strings(sys.argv[1])))";
-    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
+    let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
     let json = Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("strings");
     let mut strings = Strings::default();
     strings.set(json.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
@@ -28,7 +28,7 @@ fn options_answer(root: &std::path::Path, language: &str) -> Json {
 class C:\n    def event(self,*a,**k): pass\n\
 b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
     let data = std::env::temp_dir().join("retro-recomp-preview-data");
-    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root)
+    let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root)
         .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
     Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("options")
 }
@@ -38,6 +38,49 @@ fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row 
         r#"{{"key":"{key}","path":"/roms/{title}.bin","title":"{title}","system":"{system}","size":524288,"video_hint":"ntsc","status":"{status}"}}"#)).unwrap());
     row.result = Json::parse(result).unwrap_or(Json::Null);
     row
+}
+
+/// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other, as
+/// « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+#[test]
+#[ignore]
+fn motion() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_MOTION") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scale = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(1.0);
+    let mut ui = Ui::new();
+    ui.strings = strings(&root, "fr");
+    ui.ready = true;
+    if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+        ui.pal = crate::theme::Palette::named(&theme);
+    }
+    let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
+    let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
+    let start = Instant::now();
+    let tiles = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer];
+    ui.visible = false;
+    for frame in 0..480u64 {
+        let at = start + Duration::from_millis(frame * 10);
+        // each tile lit 0.9 s, 0.2 s between two; then the radio turned on
+        let (turn, since) = ((frame / 110) as usize, frame % 110);
+        ui.hover = tiles.get(turn).filter(|_| (10..100).contains(&since)).map(|btn| Target::Button(*btn));
+        ui.visible = frame >= 440;
+        let lit = crate::band::lit(&ui);
+        ui.band_motion.frozen = Some(at);
+        ui.band_motion.follow(lit, at);
+        let layout = view::layout(&ui, &mut text, s, (width, (940.0 * scale) as i32));
+        let mut pixels = vec![0u32; (width * height) as usize];
+        let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+        view::paint(&mut ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+        // the left part, where the band's group is
+        let shown = (700.0 * scale) as usize;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{frame:04}.ppm"))).unwrap());
+        write!(file, "P6\n{shown} {height}\n255\n").unwrap();
+        for row in pixels.chunks_exact(width as usize) {
+            file.write_all(&row[..shown].iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -169,6 +212,14 @@ fn preview() {
                 welcome.shown(false, now);
             }
             ui.log.welcome = Some(welcome);
+        }
+        // RETRO_RECOMP_PREVIEW_BAND: a tile under the pointer and one with the keyboard's focus, beside the present page
+        if std::env::var("RETRO_RECOMP_PREVIEW_BAND").is_ok() {
+            ui.hover = Some(Target::Button(Btn::Library));
+            ui.band_focus = Some(Btn::FrontEnd);
+            let (lit, now) = (crate::band::lit(&ui), Instant::now());
+            ui.band_motion.follow(lit, now);
+            ui.band_motion.frozen = Some(now + Duration::from_secs(1));     // their plays are over, the lighter tint stays
         }
         extras(&mut ui, &root, name);
         ui.mp = Default::default();
@@ -422,13 +473,17 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     if name == "wall-menu" || name == "wall-menu-list" {
         let count = [("count", 4usize.into())];
         let words = |key: &str| ui.strings.t(key);
-        let rows = [words("play"), words("card_choose_cover"), words("front_end_refresh_cover"), words("front_end_find_cover"), words("front_end_find_by_title"),
-                    ui.strings.f("front_end_find_missing", &count), words("front_end_apply_cover"), words("cover_remove"), words("favorite_add"),
-                    words("mp_host_game"), words("front_end_search_open"), words("front_end_tv"), words("open_folder"),
-                    format!("[ ] {}", words("custom_settings")), words("reconvert"), words("delete_game"), words("front_end_leave"), words("front_end_quit")];
-        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.clone(), enabled: index != 9,
-            act: WAct::Nothing, note: (index == 7).then(|| words("cover_remove_note")) }).collect();
-        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 7, name == "wall-menu-list");
+        let line = |label: String| MenuRow { label, enabled: true, act: WAct::Nothing, note: None };
+        let remove = MenuRow { note: Some(words("cover_remove_note")), ..line(words("cover_remove")) };
+        let next = ui.strings.f("front_end_next_order", &[("order", words("front_end_order_last_played").into())]);
+        let groups = vec![vec![line(words("play")), line(words("mp_host_this")), line(words("favorite_add"))],
+                          vec![line(words("front_end_search_open")), line(words("mp_title")), line(next), line(words("front_end_tv"))],
+                          vec![line(format!("[ ] {}", words("custom_settings"))), line(words("reconvert")), line(words("open_folder"))],
+                          vec![line(words("card_choose_cover")), line(words("front_end_find_cover")), line(words("front_end_find_by_title")),
+                               line(words("front_end_apply_cover")), line(words("front_end_apply_shelf")), line(ui.strings.f("front_end_find_missing", &count)),
+                               line(words("front_end_refresh_cover")), remove],
+                          vec![line(words("delete_game"))], vec![line(words("front_end_leave")), line(words("front_end_quit"))]];
+        let mut menu = WallMenu::grouped("Alex Kidd in Miracle World".into(), groups, if name == "wall-menu-list" { 0 } else { 7 }, name == "wall-menu-list");
         menu.visible = 18;
         wall.menu = Some(menu);
     } else if name == "wall-delete" {

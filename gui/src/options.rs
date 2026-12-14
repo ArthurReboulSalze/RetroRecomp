@@ -70,6 +70,8 @@ pub enum Pick {
     Value(String, Vec<String>),
     Machine,
     Provider,
+    /// The interface's language, changed at once as from the main window.
+    Language,
 }
 
 /// What a button of the page does.
@@ -643,7 +645,18 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.y -= f.px(4.0);
     let (lights, chosen) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
     f.line(vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, chosen, free, tip(&ui.strings, "tip_pad_light"))]);
+    // the same list as at the foot of the main window (Arthur, 14 Dec 2026)
+    f.paragraph(&t("language"), false);
+    f.y -= f.px(4.0);
+    let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
+    f.line(vec![Piece::Choice(Pick::Language, ui.languages.iter().map(|(_, name)| name.clone()).collect(), chosen, free, tip(&ui.strings, "tip_language"))]);
     f.check("internet_warning", t("internet_warning"), free, tip(&ui.strings, "tip_internet_warning"), None, 0.0);
+    f.end();
+    // right under General, the ROM folders' neighbour (Arthur, 14 Dec 2026)
+    f.section(t("options_firmware"));
+    f.line(vec![Piece::Button(Act::FirmwareSearch, t("firmware_search"), free, tip(&ui.strings, "tip_firmware_search")),
+                Piece::Note(t("firmware_search_explain"))]);
+    f.check(FIRMWARE_COPY, t("firmware_copy"), free, tip(&ui.strings, "firmware_copy_tip"), None, 0.0);
     f.end();
     f.section(t("options_conversion"));
     for (key, label, hint, note) in [("overwrite", "overwrite", "tip_overwrite", None), ("force", "force", "tip_force", None),
@@ -676,7 +689,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.end();
 }
 
-/// Column 2: box art, BIOS and firmware, the account, disk space.
+/// Column 2: box art, the account, disk space.
 fn second(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
@@ -724,12 +737,6 @@ fn second(ui: &Ui, f: &mut Flow) {
     if o.credential_error {
         f.paragraph(&t("cover_unlock_failed"), false);
     }
-    f.end();
-    // BIOS and firmware: the search of a folder comes with a later step of the Rust window
-    f.section(t("options_firmware"));
-    f.line(vec![Piece::Button(Act::FirmwareSearch, t("firmware_search"), free, tip(&ui.strings, "tip_firmware_search")),
-                Piece::Note(t("firmware_search_explain"))]);
-    f.check(FIRMWARE_COPY, t("firmware_copy"), free, tip(&ui.strings, "firmware_copy_tip"), None, 0.0);
     f.end();
     // the account: who is signed in, signing in or out, the account's pages on the site
     f.section(t("options_account"));

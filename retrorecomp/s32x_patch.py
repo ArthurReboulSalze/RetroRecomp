@@ -5,7 +5,6 @@ anchor must be found the expected number of times, else the conversion stops.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from .conversion_common import replace_counted
@@ -187,9 +186,6 @@ def cmake(text: str, runs: list[str]) -> str:
     """The 32X's sources, before the block that gives the sources listed so far their cross-file optimization and their profile (console16_optimization): the translated SH-2 code
     is called from the runtime and calls it at every memory access, so it takes both; the 68000's and the Z80's translations do not."""
     sources = ['s32x_board.c', 's32x_md.c', 'sh2_runtime.c', 'sh2_onchip.c', *runs]
-    turns = os.environ.get('RETRO_RECOMP_S32X_TURNS', '')              # a developer's way back to the order by turns (s32x_board.h)
-    if turns.isdigit():
-        text += f'\ntarget_compile_definitions(game PRIVATE RR_S32X_TURNS={int(turns)})\n'
     mark = '# Keep large cartridge translations in ordinary objects.'
     return replace_once(text, mark, 'file(GLOB SH2_CORE CONFIGURE_DEPENDS "sh2core/src/*.c")\ntarget_sources(game PRIVATE ' + ' '.join(sources) + ' ${SH2_CORE})\n'
                                     'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n' + mark)

@@ -55,24 +55,19 @@ fn command(root: &Path) -> Command {
     } else if root.join("RetroRecomp.py").is_file() && std::env::var_os("RETRO_RECOMP_CONVERTER").is_none() {
         let python = std::env::var_os("RETRO_RECOMP_PYTHON")
             .unwrap_or_else(|| if cfg!(windows) { "python".into() } else { "python3".into() });
-        let mut command = Command::new(python);
+        let mut command = crate::process::command(python);
         command.args(["-B", "RetroRecomp.py", "_bridge"]);
         command
     } else if let Some(exe) = frozen(root) {
-        let mut command = Command::new(exe);
+        let mut command = crate::process::command(exe);
         command.arg("_bridge");
         command
     } else {
         // nothing to start: the spawn fails and the window says so
-        Command::new(root.join("RetroRecomp.py"))
+        crate::process::command(root.join("RetroRecomp.py"))
     };
     command.current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
     command.env("PYTHONIOENCODING", "utf-8");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console behind the window
-    }
     command
 }
 

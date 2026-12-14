@@ -134,9 +134,21 @@ static bool help_hints_kept(void) {
     if (!kept) { const int once = rr_feedback_toggle(); kept = rr_feedback_toggle() != once; }
     return kept;
 }
+/* The keyboard plays the game's controls: always on a console; on a computer not while it has the whole keyboard (Ctrl+Alt+K), when the
+ * kit's own keys and the pad's speed controls rest too (sound_keys_open, rrhk_events.c). Its adapter also answers no while Ctrl and Alt
+ * are held: the last answer before them, so that the page does not change under a player who tries a chord. */
+static bool help_controls_on_keys(void) {
+    static bool controls = true;
+    const SDL_Keymod mod = SDL_GetModState();
+    if (!rrhk.machine->keyboard_pad) return true;
+    if (!((mod & KMOD_CTRL) && (mod & KMOD_ALT))) controls = rrhk.machine->keyboard_pad();
+    return controls;
+}
+/* One of the kit's own keys, when it answers now. */
+static bool help_kit_key(SDL_Scancode key) { return help_controls_on_keys() && rrhk_kit_key_free(key); }
 static void help_kit_keys(RrhkHelp *h) {
     const RrhkMachine *m = rrhk.machine;
-    const bool computer = m->keyboard_pad != NULL, guest = rrhk_session_guest(), states = !rrhk_session_on || rrhk_session_states();
+    const bool computer = m->keyboard_pad != NULL, states = !rrhk_session_on || rrhk_session_states();
     const int ctrl = !computer ? 0 : m->kit_keys_alt ? RRHK_HELP_CTRL | RRHK_HELP_ALT : RRHK_HELP_CTRL;
     for (int n = 1; n <= 12; ++n) rrhk_help_fkey(h, n, 0, NULL, NULL);
     rrhk_help_fkey(h, 1, 0, "Help", NULL);
@@ -153,21 +165,29 @@ static void help_kit_keys(RrhkHelp *h) {
     if (shot_f10) rrhk_help_fkey(h, 10, 0, "Screenshot", NULL);
     const bool menu_f12 = rrhk_fkeys_guest();       /* F12 opens the menu there, Ctrl+F12 is the fallback hints' */
     if (menu_f12 || help_hints_kept()) rrhk_help_fkey(h, 12, 0, menu_f12 ? "Menu" : "Fallback hints", NULL);
-    /* the four most used of the others; the pace is not a player's in a match, nor the restart a guest's */
-    if (!rrhk_session_on) help_other(h, m->kit_keys_alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB, ctrl | RRHK_HELP_HELD, "Fast forward");
-    help_other(h, m->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M, ctrl, "Sound");
-    if (!rrhk_session_on) help_other(h, SDL_SCANCODE_GRAVE, ctrl, "Max speed");
-    else help_other(h, SDLK_y, (computer ? RRHK_HELP_CTRL | RRHK_HELP_ALT : 0) | RRHK_HELP_LETTER, "Chat");
-    if (!guest) help_other(h, SDL_SCANCODE_F1, RRHK_HELP_SHIFT | help_fkey_how(1), "Restart");
+    /* the four most used of the others, each while it answers; the pace is not a player's in a match, nor the restart a guest's */
+    const SDL_Scancode fast = m->kit_keys_alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB, sound = m->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M,
+                       back = m->kit_keys_alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE;
+    if (!rrhk_session_on && help_kit_key(fast)) help_other(h, fast, ctrl | RRHK_HELP_HELD, "Fast forward");
+    if (help_kit_key(sound)) help_other(h, sound, ctrl, "Sound");
+    if (!rrhk_session_on && help_kit_key(SDL_SCANCODE_GRAVE)) help_other(h, SDL_SCANCODE_GRAVE, ctrl, "Max speed");
+    if (rrhk_chat_opens(false)) help_other(h, SDLK_y, (computer ? RRHK_HELP_CTRL | RRHK_HELP_ALT : 0) | RRHK_HELP_LETTER, "Chat");
+    if (rrhk_restart_offered()) help_other(h, SDL_SCANCODE_F1, RRHK_HELP_SHIFT | help_fkey_how(1), "Restart");
 
     /* the machine's section: the kit's keys that depend on it first */
     if (menu_f12 && help_hints_kept()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F12, RRHK_HELP_CTRL, "Fallback hints");
     if (shot_set && !shot_f10) rrhk_help_input(h, RRHK_HELP_MACHINE, shot, "Screenshot");
-    if (rrhk_rewind_on()) rrhk_help_key(h, RRHK_HELP_MACHINE, m->kit_keys_alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE, ctrl | RRHK_HELP_HELD, "Rewind");
-    if (m->host_pause && !computer) rrhk_help_key(h, RRHK_HELP_MACHINE, rrhk.keys[0][m->host_pause - 1], 0, "Pause");
-    if (m->host_media && !rrhk_session_on && m->media_count && m->media_count() > 1)
-        rrhk_help_key(h, RRHK_HELP_MACHINE, rrhk.keys[0][m->host_media - 1], 0, "Change disc");
-    if (!computer || m->keyboard_pad()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, RRHK_HELP_ALT, "Fullscreen");
+    if (rrhk_rewind_on() && help_kit_key(back)) rrhk_help_key(h, RRHK_HELP_MACHINE, back, ctrl | RRHK_HELP_HELD, "Rewind");
+    for (int i = 0; i <= 1; ++i) {       /* Quit and Restart, the keyboard combinations the player set in F2: none at first */
+        char keys[64];
+        if (!rrhk_combo_set(i, false) || (i == 1 && !rrhk_restart_offered())) continue;
+        rrhk_combo_value(keys, sizeof keys, i, false);
+        RrhkHelpRow *row = help_own_row(h, RRHK_HELP_MACHINE, rrhk_combo_label(i));
+        if (!row) break;
+        rr_menu_ascii_text(rr_tr(keys), row->cap, sizeof row->cap);
+        help_held(row, RRHK_HELP_HELD);
+    }
+    if (help_controls_on_keys()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, RRHK_HELP_ALT, "Fullscreen");
     rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_ESCAPE, 0, "Close / Quit");
 }
 /* Player 1's combinations as they are bound now; one that does nothing now (a trigger the game has, a pace in a match) is left out. */
@@ -177,8 +197,10 @@ static void help_kit_pad(RrhkHelp *h) {
         if (!rrhk_combo_set(i, true)) continue;
         const bool pace = i == RRHK_COMBO_FAST || i == RRHK_COMBO_MAX || i == RRHK_COMBO_REWIND;
         if (pace && (rrhk_session_on || !rrhk_speed_free(i))) continue;
+        if ((i == RRHK_COMBO_FAST || i == RRHK_COMBO_MAX) && !help_controls_on_keys()) continue;
         if (i == RRHK_COMBO_REWIND && !rrhk_rewind_on()) continue;
-        if (rrhk_session_guest() && (i == RESTART || i == SAVE || i == LOAD)) continue;        /* the host's, for everyone */
+        if (i == RESTART && !rrhk_restart_offered()) continue;
+        if ((i == SAVE || i == LOAD) && rrhk_session_on && !rrhk_session_states()) continue;        /* the host's, for everyone, where the machine keeps the match's */
         char value[64];
         rrhk_combo_value(value, sizeof value, i, true);
         RrhkHelpRow *row = help_own_row(h, RRHK_HELP_PAD, i == OPTIONS ? "Menu" : rrhk_combo_label(i));
@@ -186,7 +208,7 @@ static void help_kit_pad(RrhkHelp *h) {
         rr_menu_ascii_text(value, row->cap, sizeof row->cap);
         help_held(row, i <= LOAD || i == RRHK_COMBO_FAST || i == RRHK_COMBO_REWIND ? RRHK_HELP_HELD : 0);
     }
-    if (rrhk_session_on) rrhk_help_input(h, RRHK_HELP_PAD, "R3 + Select", "Chat");
+    if (rrhk_chat_opens(true)) rrhk_help_input(h, RRHK_HELP_PAD, "R3 + Select", "Chat");
 }
 
 /* ---- this game: the bindings in force ---- */
@@ -246,7 +268,7 @@ static void help_controls_of(RrhkHelp *h, int player) {
     const RrhkMachine *m = rrhk.machine;
     static const SDL_Scancode arrows[4] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
     const int way[4] = {m->up, m->down, m->left, m->right};
-    const bool keys_read = !m->keyboard_pad || m->keyboard_pad();
+    const bool keys_read = help_controls_on_keys();
     bool one = true, any = false, directions = false;
     for (int i = 0; i < 4 && one; ++i)
         one = way[i] >= 0 && way[i] < m->action_count && rrhk.keys[player][way[i]] == arrows[i] &&
@@ -261,7 +283,7 @@ static void help_controls_of(RrhkHelp *h, int player) {
     rr_menu_ascii_text(rr_tr("Gamepad"), head->right.cap, sizeof head->right.cap);
     for (int a = 0; a < m->action_count; ++a) {
         const bool way_row = a == way[0] || a == way[1] || a == way[2] || a == way[3];
-        if (a == m->host_pause - 1 || a == m->host_media - 1) continue;             /* the machine's section has them */
+        if (a == m->host_media - 1 && (rrhk_session_on || !m->media_count || m->media_count() < 2)) continue;        /* Change disc */
         if (one && way_row && directions) continue;
         if (m->coin_slot && !m->coin_slot() && help_is_coin(&m->actions[a])) continue;      /* a Neo Geo as an AES takes no coin */
         char presses[40];
@@ -334,6 +356,8 @@ static void help_gather(RrhkHelp *h) {
     memset(h, 0, sizeof *h);
     help_kit_keys(h);
     if (m->help_rows) m->help_rows(h);
+    if (rrhk_session_guest())           /* a key of an option the host sets for everyone is refused on this PC (rrhk_events.c) */
+        for (int n = 1; n <= 12; ++n) if (h->fkey[n - 1].text[0] && rrhk_option_key_run(SDL_SCANCODE_F1 + n - 1)) rrhk_help_fkey(h, n, 0, NULL, NULL);
     help_kit_pad(h);
     const int declared = h->owns;
     help_special(h);
@@ -342,10 +366,13 @@ static void help_gather(RrhkHelp *h) {
         HelpLine *line = help_line(h, HELP_ROW_FKEYS, HELP_KEYS);
         line->left = h->fkey[i]; line->right = h->fkey[i + 6];
     }
-    for (int i = 0; i < h->others;) {      /* the others, two a line; one wider than its column has the line to itself */
+    HelpLine *half = NULL;                 /* the others, two a line; one wider than its column has the line to itself */
+    for (int i = 0; i < h->others; ++i) {
+        const bool narrow = help_item_width(&h->other[i]) <= HELP_COLUMN;
+        if (narrow && half) { half->right = h->other[i]; half = NULL; continue; }
         HelpLine *line = help_line(h, HELP_ROW_OTHERS, HELP_KEYS);
-        line->left = h->other[i++];
-        if (help_item_width(&line->left) <= HELP_COLUMN && i < h->others && help_item_width(&h->other[i]) <= HELP_COLUMN) line->right = h->other[i++];
+        line->left = h->other[i];
+        if (narrow) half = line;
     }
     for (int section = RRHK_HELP_MACHINE; section <= RRHK_HELP_PAD; ++section) {
         help_line(h, HELP_ROW_TITLE, section);
@@ -387,6 +414,7 @@ static void help_place(RrhkHelp *h) {
     for (int i = 0; i < h->count; ++i) {
         HelpLine *l = &h->line[i];
         const int cap = rr_menu_keycap_width(l->left.cap), name = rr_menu_text_width(l->left.text), pad = rr_menu_keycap_width(l->right.cap);
+        if (l->kind == HELP_ROW_TITLE && l->section == RRHK_HELP_MACHINE) help_measure("The first screen's height", y, HELP_BODY_END - HELP_BODY);
         if (l->kind == HELP_ROW_TITLE && l->section == RRHK_HELP_MACHINE && y < HELP_BODY_END - HELP_BODY) y = HELP_BODY_END - HELP_BODY;   /* the first screen is the keys' alone */
         else if (l->kind == HELP_ROW_TITLE && i) y += 3;
         else if (l->kind == HELP_ROW_OTHERS && h->line[i - 1].kind == HELP_ROW_FKEYS) y += 3;
