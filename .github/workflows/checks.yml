@@ -21,4 +21,7 @@ jobs:
         env:
           # The runner has Visual Studio, not the converter's portable tools: the native tests ask for it by name (1.7.8).
           RETRO_RECOMP_TOOLCHAIN: ${{ matrix.os == 'windows-latest' && 'msvc' || '' }}
+      # The window (gui/, Rust): its logic, without opening one. The runner's images carry cargo.
+      - run: cargo test --locked
+        working-directory: gui
       - run: python tools/prepare_publication.py --tracked
