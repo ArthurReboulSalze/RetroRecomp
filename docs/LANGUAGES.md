@@ -1,7 +1,7 @@
 # Interface and generated-game languages
 
 The converter contains English, French, Italian, Spanish, German,
-Simplified Chinese, Japanese and Russian, selected at the foot of its left panel. Generated
+Simplified Chinese, Japanese and Russian, selected at the foot of its left panel or in Options › General. Generated
 games carry the five Latin-script languages (English, French, Italian, Spanish,
 German) and cycle through them with **F7**, without opening a selection menu.
 A converter set to Chinese, Japanese or Russian generates games that start in
