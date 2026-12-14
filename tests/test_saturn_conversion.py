@@ -29,6 +29,22 @@ native_miss processor=slave-sh2 target=0600f250 source=0600f250 reason=code-writ
 """
 
 
+class PassesTests(unittest.TestCase):
+    @staticmethod
+    def _row(native, interpreted, sub_native=0, sub_interpreted=0):
+        return {'native_entries': native, 'interpreted_opcodes': interpreted, 'sub_native_entries': sub_native, 'sub_interpreted_opcodes': sub_interpreted}
+
+    def test_a_game_still_found_layer_by_layer_gets_more_passes_and_no_other(self):
+        more, good, poor = saturn_conversion.another_pass, self._row(995, 5), self._row(80, 20)
+        self.assertTrue(more([poor], 3))
+        self.assertTrue(more([good], 3))                                    # the usual passes are always made
+        self.assertFalse(more([poor, poor, good], 3))
+        self.assertTrue(more([poor, poor, poor], 3))
+        self.assertTrue(more([good, good, self._row(995, 5, 30, 70)], 3))   # the slave SH-2 counts as well
+        self.assertFalse(more([poor] * saturn_conversion.MORE_PASSES, 3))
+        self.assertFalse(more([poor], 1))                                   # a caller that asks for one pass gets one
+
+
 class LearningTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='saturn-conversion-'))

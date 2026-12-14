@@ -35,6 +35,8 @@ from .platforms import target_id
 from .report_schema import write_report
 
 PASSES = 3
+MORE_PASSES = 7                  # a game whose code is still found layer by layer (Sonic R: 59, 72, then 80 % native) goes on up to this
+ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 WINDOW_TIMEOUT = 1800
@@ -135,6 +137,17 @@ def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = W
             'measured_fps': host.get('measured_fps'), 'target_fps': host.get('target_fps')}
 
 
+def another_pass(history: list[dict], passes: int) -> bool:
+    """Whether the passes already made, `passes` at first, are to be followed by one more; a caller that asks for fewer than the usual gets those."""
+    if len(history) < passes:
+        return True
+    if passes < PASSES or len(history) >= MORE_PASSES:
+        return False
+    last = history[-1]
+    return any(native < ENOUGH * (native + interpreted) for native, interpreted in
+               ((last['native_entries'], last['interpreted_opcodes']), (last['sub_native_entries'], last['sub_interpreted_opcodes'])))
+
+
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=PASSES, frames=CHECK_FRAMES,
             saturn_bios=None, work=None, emit=print, **unused) -> Path:
     """Convert one disc; `work` is the build project's folder (default `.build/saturn/<disc>`, a developer check may give another)."""
@@ -171,7 +184,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
-    for attempt in range(max(1, min(int(passes or 1), 5))):
+    passes = max(1, min(int(passes or 1), MORE_PASSES))
+    for attempt in range(MORE_PASSES):
         phase = time.perf_counter()
         emit(f'Sega Saturn: {len(files)} other program files of the disc placed in memory.')
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
@@ -205,7 +219,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             rows = [row for row in rows if not start <= row['target'] & ~saturn_title.CACHE_THROUGH < start + len(held['first'])]
         spans = saturn_title.learn_overlays(item.identity, rows, overlays, saturn_build.executed_ranges(project))
         pieces, named = program_files(item, project, held, more)
-        if more == roots and spans == overlays and pieces == files and named == entries and after == replaced:
+        if (more == roots and spans == overlays and pieces == files and named == entries and after == replaced) or not another_pass(history, passes):
             break
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
     phase = time.perf_counter()
