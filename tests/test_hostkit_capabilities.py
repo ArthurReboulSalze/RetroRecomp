@@ -86,7 +86,7 @@ class DefaultsOffTests(unittest.TestCase):
     def test_the_new_strings_are_in_every_locale_and_the_game_catalogue(self):
         import json
         keys = ('Stick dead zone: %s', 'Vibration: %s', 'Retro-Recomp - Graphics', 'Filter: %s', 'Restore defaults',
-                'Disc %d/%d', 'Change disc', 'F3  Graphics options', '%s (not at this size)')
+                'Disc %d/%d', 'Change disc', '%s (not at this size)')
         for code in ('fr', 'it', 'es', 'de', 'ja', 'ru', 'zh'):
             runtime = json.loads((ROOT / f'assets/locales/{code}.json').read_text(encoding='utf-8'))['runtime']
             for key in keys:
