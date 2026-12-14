@@ -225,7 +225,6 @@ pub struct Layout {
     pub tip: Option<Rect>,
     pub tip_lines: Vec<String>,
     pub tip_arrow: Rect,
-    pub video_icon: Rect,
     pub video_field: Rect,
     pub table: Rect,
     pub heading: Rect,
@@ -269,8 +268,20 @@ pub fn system_entries(ui: &Ui) -> Vec<String> {
     entries
 }
 
-pub fn system_display(ui: &Ui) -> String {
-    ui.systems.get(&ui.system_mode).map(|system| system.label.clone()).unwrap_or_else(|| ui.strings.t("automatic"))
+/// What the machine list shows, the fullest first: « Machine: Mega Drive », then the machine alone (Arthur, 14 Dec 2026).
+pub fn system_display(ui: &Ui) -> [String; 2] {
+    let said = |value: &str| ui.strings.f("machine_shown", &[("value", value.into())]);
+    match ui.systems.get(&ui.system_mode) {
+        Some(system) => [said(&system.label), system.label.clone()],
+        None => [said(&ui.strings.t("auto_short")), ui.strings.t("automatic")],
+    }
+}
+
+/// What the screen list shows: « Screen: auto », or the standard chosen for the selected game.
+pub fn video_display(ui: &Ui) -> [String; 2] {
+    let chosen = ui.video_choice().filter(|(_, chosen)| *chosen > 0).map(|(entries, chosen)| entries[chosen].clone());
+    let value = chosen.unwrap_or_else(|| ui.strings.t("auto_short"));
+    [ui.strings.f("screen_shown", &[("value", value.as_str().into())]), value]
 }
 
 pub fn language_display(ui: &Ui) -> String {
@@ -308,14 +319,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the tiles' words go
     // first, then the motto, and only then something of the corner.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
-    let (apart, least) = (s.px(18.0), s.px(10.0));
+    // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
+    let (apart, least) = (s.px(40.0), s.px(10.0));
     for (words, motto) in [(true, true), (false, true), (false, false)] {
         let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
         let group = crate::band::width(s, words);
         l.motto = motto;
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
-        let (from, to) = (brand + apart.min(least), l.corner.left() - least - group);
-        let at = ((width - group) / 2).min(l.corner.left() - apart - group).max(brand + apart).min(to).max(from);
+        let (from, to) = (brand + least, l.corner.left() - least - group);
+        let at = (brand + apart).min(to).max(from);
         l.band = crate::band::layout(s, l.header, at, words);
         if l.corner.whole && from <= to {
             break;
@@ -396,12 +408,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let big_w = words.into_iter().max().unwrap_or(0).max(s.px(PANEL) - s.px(PANEL_GAP) - small).min(width / 4);
     let panel_w = big_w + s.px(PANEL_GAP) + small;
     l.panel = Rect::new(edge, area_top, panel_w, area_h);
-    // the console field (Automatic, or one console) with its « i »: under the buttons, above the hint (Arthur, 9 Dec 2026)
+    // the machine list with its « i », and the screen list under it: under the buttons, above the hint (Arthur, 9 and 14 Dec 2026)
     let field_style = small_style(s);
     let field_h = text.line_height(field_style) + s.px(8.0);
     let info_w = s.px(18.0);
     let top = area_top;
-    let block = s.px(PANEL_BUTTONS).min((area_h - field_h - s.px(8.0)) / 2);
+    let block = s.px(PANEL_BUTTONS).min((area_h - 2 * field_h - s.px(12.0)) / 2);
     let big_gap = s.px(6.0);
     let all_h = (block - big_gap) * 3 / 5;
     l.buttons.push((Btn::ConvertAll, Rect::new(edge, top, big_w, all_h)));
@@ -418,21 +430,16 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let line = text.line_height(style);
     l.system_field = Rect::new(edge, y + s.px(8.0), panel_w - info_w - s.px(4.0), field_h);
     l.system_info = Rect::new(edge + panel_w - info_w, y + s.px(8.0), info_w, field_h);
-    y += s.px(8.0) + field_h;
+    l.video_field = Rect::new(edge, l.system_field.bottom() + s.px(4.0), l.system_field.w, field_h);
+    y = l.video_field.bottom();
     if ui.pill_text().is_some() {
         let pill_h = line.max(s.px(14.0)) + s.px(8.0) + 2;
         l.pill = Some(Rect::new(edge, y + s.px(12.0), panel_w, pill_h));
         y += s.px(12.0) + pill_h;
     }
-    // the video timing at the foot, then the tip above it when there is room, the text in what is left
-    // and the language field under it, at the very foot of the panel (Arthur, 9 Dec 2026)
-    let video_h = text.line_height(style) + s.px(8.0);
-    let language_y = l.panel.bottom() - field_h;
-    let video_y = language_y - s.px(4.0) - video_h;
-    l.video_icon = Rect::new(edge, video_y, s.px(18.0), video_h);
-    let video_x = edge + s.px(18.0) + s.px(6.0);
-    l.video_field = Rect::new(video_x, video_y, (panel_w - (video_x - edge)).min(s.px(110.0)), video_h);
-    l.language_field = Rect::new(edge, language_y, (video_x - edge) + l.video_field.w, field_h);
+    // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
+    l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
+    let foot_y = l.language_field.y;
     let info = info_text(ui);
     let info_top = y + s.px(8.0);
     let mut lines = text.wrap(&info, panel_w - 2, style);
@@ -442,14 +449,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
     let tip_h = tip_lines.len() as i32 * line + 2 * pad.1 + 2;
     let text_h = lines.len() as i32 * line;
-    let tip_top = video_y - s.px(8.0) - tip_h;
+    let tip_top = foot_y - s.px(8.0) - tip_h;
     if area_h >= s.px(TIP_AREA) && info_top + text_h + s.px(8.0) <= tip_top {
         l.tip = Some(Rect::new(edge, tip_top, panel_w, tip_h));
         let cell = l.tip.unwrap();
         l.tip_arrow = Rect::new(cell.right() - 1 - pad.0 - arrow, cell.bottom() - 1 - pad.1 - arrow, arrow, arrow);
         l.tip_lines = tip_lines;
     }
-    let room = (l.tip.map_or(video_y, |tip| tip.y) - s.px(8.0) - info_top).max(line);
+    let room = (l.tip.map_or(foot_y, |tip| tip.y) - s.px(8.0) - info_top).max(line);
     let fits = (room / line.max(1)).max(1) as usize;
     if lines.len() > fits {
         lines.truncate(fits);
@@ -588,7 +595,7 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if l.language_field.contains(x, y) {
         return Some(Target::LanguageField);
     }
-    if l.video_field.contains(x, y) || l.video_icon.contains(x, y) {
+    if l.video_field.contains(x, y) {
         return Some(Target::VideoField);
     }
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
@@ -812,20 +819,20 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     // the console field and its « i », above Convert all
     let locked = ui.converting || ui.scanning.is_some();
     let state = State { hover: ui.hover == Some(Target::SystemField), disabled: locked, ..State::default() };
-    p.dropdown_field(l.system_field, &system_display(ui), small_style(p.s), state, pal.field);
+    let field = small_style(p.s);
+    let shown = p.fullest(&system_display(ui), field, l.system_field);
+    p.dropdown_field(l.system_field, &shown, field, state, pal.field);
     let lit = ui.hover == Some(Target::SystemInfo);
     let (mx, my) = l.system_info.centre();
     let mark = p.px(16.0);
     p.note_mark(Rect::new(mx - mark / 2, my - mark / 2, mark, mark), lit);
-    // the video timing
-    let video = ui.video_choice();
-    p.icon(Icon::Screen, pal.muted, p.px(18.0), false, l.video_icon.centre());
-    let state = State { hover: ui.hover == Some(Target::VideoField), disabled: video.is_none(), ..State::default() };
-    let shown = video.map(|(entries, chosen)| entries[chosen].clone()).unwrap_or_else(|| ui.strings.t("auto"));
-    p.dropdown_field(l.video_field, &shown, style, state, pal.field);
-    // the language, under it
+    // the screen list: the standard of the selected game
+    let state = State { hover: ui.hover == Some(Target::VideoField), disabled: ui.video_choice().is_none(), ..State::default() };
+    let shown = p.fullest(&video_display(ui), field, l.video_field);
+    p.dropdown_field(l.video_field, &shown, field, state, pal.field);
+    // the language, at the foot
     let state = State { hover: ui.hover == Some(Target::LanguageField), ..State::default() };
-    p.dropdown_field(l.language_field, &language_display(ui), small_style(p.s), state, pal.field);
+    p.dropdown_field(l.language_field, &language_display(ui), field, state, pal.field);
 }
 
 fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
@@ -1129,6 +1136,25 @@ mod tests {
     }
 
     #[test]
+    fn the_tiles_stay_beside_the_lettering_at_every_width() {
+        // Arthur, 14 Dec 2026: centred in a wide window, they stood far from the logo
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let wide = |width: f32| ((width * scale) as i32, (940.0 * scale) as i32);
+            let mut places = Vec::new();
+            for width in [1280.0, 1600.0, 1920.0, 2560.0, 3840.0] {
+                let mut u = signed_corner(false);
+                words(&mut u);
+                let l = layout(&u, &mut text, Scale(scale), wide(width));
+                assert!(l.band.words && l.motto);
+                places.push(l.band.tiles[0].1.x - l.wordmark_right);
+            }
+            let first = places[0];
+            assert!(first <= Scale(scale).px(40.0) && places.iter().all(|&place| place == first), "{places:?} at {scale}");
+        }
+    }
+
+    #[test]
     fn a_narrow_band_drops_the_tiles_words_before_the_motto() {
         let mut text = text();
         let mut seen = Vec::new();
@@ -1225,14 +1251,17 @@ mod tests {
     }
 
     #[test]
-    fn the_console_field_stands_under_the_buttons_above_the_hint_and_the_language_under_the_video_timing() {
+    fn the_machine_and_screen_lists_stand_under_the_buttons_and_the_language_alone_at_the_foot() {
         let mut text = text();
         let l = layout(&ui(), &mut text, Scale(1.0), (1100, 800));
         let convert = rect_of(&l, Btn::Convert);
         assert!(l.system_field.y >= convert.bottom() && l.system_field.x == convert.x, "the console field is under the buttons");
-        assert!(l.system_field.bottom() <= l.info.y, "and above the hint");
+        let (machine, screen) = (l.system_field, l.video_field);
+        assert!(screen.y >= machine.bottom() && screen.y - machine.bottom() <= 6, "the screen list is right under it");
+        assert!((screen.x, screen.w, screen.h) == (machine.x, machine.w, machine.h), "of the same size");
+        assert!(screen.bottom() <= l.info.y, "and above the hint");
         assert!(l.system_info.x >= l.system_field.right() && l.system_info.right() <= l.panel.right(), "its « i » is beside it, in the panel");
-        assert!(l.video_field.bottom() <= l.language_field.y, "the language is under the video timing");
+        assert!(l.tip.is_some_and(|tip| tip.y >= screen.bottom() && tip.bottom() <= l.language_field.y), "the tip is above the language");
         assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
         // the header holds none of them any more: the account's corner reaches the right edge
         assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
@@ -1353,7 +1382,24 @@ mod tests {
         }
         let last_button = l.buttons.iter().filter(|(btn, _)| matches!(btn, Btn::ConvertAll | Btn::Convert | Btn::Pause | Btn::Stop | Btn::Retry))
             .map(|(_, rect)| rect.bottom()).max().unwrap_or(0);
-        assert!(last_button <= l.video_field.y, "the buttons end above the video timing: {last_button} / {:?}", l.video_field);
+        assert!(last_button <= l.system_field.y, "the buttons end above the machine list: {last_button} / {:?}", l.system_field);
+        assert!(l.info.bottom() <= l.language_field.y, "the words end above the language");
+    }
+
+    #[test]
+    fn the_two_lists_say_what_they_are_when_it_fits() {
+        // Arthur, 14 Dec 2026: « Automatique » alone did not say of what
+        let mut u = ui();
+        u.strings.set([("machine_shown", "Machine : {value}"), ("screen_shown", "Écran : {value}"), ("auto_short", "auto"), ("automatic", "Automatique")]
+            .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        assert_eq!(system_display(&u)[0], "Machine : auto");
+        assert_eq!(video_display(&u)[0], "Écran : auto");
+        u.systems.insert("md".into(), crate::model::System {
+            id: "md".into(), label: "Mega Drive".into(), name: "Sega Mega Drive / Genesis".into(), ..Default::default()
+        });
+        u.system_mode = "md".into();
+        // the short name the lists show, not the machine's whole one
+        assert_eq!(system_display(&u), ["Machine : Mega Drive".to_string(), "Mega Drive".into()]);
     }
 
     #[test]

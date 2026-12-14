@@ -48,7 +48,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
-line, in the window as in full screen, and the large cross at its left closes it.
+line, in the window as in full screen, and the yellow cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
@@ -99,9 +99,9 @@ The toolbar under it has two groups of pictures. A picture's hover hint names it
   updates, Help, the credits and **Report a problem**.
 
 In the conversion queue, a narrow panel stands at the left of the list: Convert all and Convert, with **Pause**, Stop and Retry beside them. Under them
-come the console field (Automatic, or the machine you choose; the small « i » explains it), then a small spinning circle and
-« 3 running · 7/11 », which count the conversions, and the window's one information text. At the foot of the panel stand a tip (picked at random
-at each start; the small arrow shows the next), the selected game's **video timing** (Auto / PAL / NTSC) and the language.
+come two lists: **Machine: auto** (or the machine you choose; the small « i » explains it) and **Screen: auto**, the selected game's video
+timing (Auto / PAL / NTSC). Then a small spinning circle and « 3 running · 7/11 », which count the conversions, and the window's one
+information text. At the foot of the panel stand a tip (picked at random at each start; the small arrow shows the next) and the language.
 
 While a line runs, **Convert all** and **Retry** add only the games it does not hold yet, and Compiled Games can be scanned. Changing the
 video timing of a converted game puts it back to waiting, so that the next conversion applies it.

@@ -405,12 +405,12 @@ impl Ui {
                     None => tip,
                 }
             }
-            Target::SystemField => format!("{}\n{}", self.tr("console_format"), self.tr("tip_console_format")),
+            Target::SystemField => format!("{}\n{}", crate::view::system_display(self)[0], self.tr("tip_console_format")),
             Target::SystemInfo => self.system_info_text(),
             Target::LanguageField => format!("{}\n{}", self.tr("language"), self.tr("tip_language")),
             Target::VideoField => {
                 let key = if self.converting { "tip_video_busy" } else if self.queue.selected.len() != 1 { "tip_video_one_row" } else { "tip_video_timing" };
-                format!("{}\n{}", self.tr("video_timing"), self.tr(key))
+                format!("{}\n{}", crate::view::video_display(self)[0], self.tr(key))
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
             Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),

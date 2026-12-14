@@ -29,7 +29,7 @@ alert.
 
 1. Start Retro-Recomp.
 2. Add your ROMs or folders (you can drop them on the window), leave console
-   detection on **Automatic**, and press Convert. Some machines need one extra
+   detection on **Machine: auto**, and press Convert. Some machines need one extra
    file of your own: see
    [Files some machines need from you](#files-some-machines-need-from-you).
    A split CPS-1 clone also needs the ZIP of its parent beside it. If your BIOS files are in one
@@ -130,8 +130,8 @@ MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and 
   <img src="../MEDIAS/RetroRecomp_RomFolders_en.png" alt="The ROM folders sheet: the main folder, the Batocera / Recalbox model chosen, and each machine's folder with its state, found or missing" width="640">
 </p>
 
-For a library sorted by a front-end, open the **ROM folders** sheet: in the conversion queue, open the list of consoles
-at the left (**Automatic**), and choose **ROM folders…**, its last line. It takes
+For a library sorted by a front-end, open **Options** and press **ROM folders**, under the games folder. The same
+sheet is the last line of the machine list (**Machine: auto**) at the left of the conversion queue. It takes
 one **main folder**. A **folder model** is optional: **Batocera / Recalbox**,
 **RetroPie / ES-DE / EmuDeck** or **RetroBat** fills in the folder of each
 machine; with none, only the names you type are used. In both cases you may type

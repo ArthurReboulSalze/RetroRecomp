@@ -41,7 +41,6 @@ pub enum Icon {
     Loupe,
     // pictures at their own size
     Gamepad,
-    Screen,
     // the header band's four tiles and its radio sign (band.rs)
     TileRecomp,
     TilePlay,
@@ -56,7 +55,6 @@ impl Icon {
         match self {
             Icon::ConvertAll | Icon::ConvertOne => (32.0, 32.0),
             Icon::Gamepad => (50.0, 32.0),
-            Icon::Screen => (18.0, 18.0),
             Icon::Star | Icon::StarOutline | Icon::Loupe => (16.0, 16.0),
             Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::design(self),
             _ => (24.0, 24.0),
@@ -198,11 +196,6 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             p.disc(35.0, 8.0, 3.0, Fill::Ink);
             p.disc(42.0, 13.0, 3.0, Fill::Ink);
         }
-        Icon::Screen => {
-            p.frame(1.0, 2.0, 17.0, 13.0, 2.0, 2.0, Fill::Ink);
-            p.rect(8.0, 13.0, 10.0, 15.0, 0.0, Fill::Ink);
-            p.rect(5.0, 15.0, 13.0, 16.0, 0.0, Fill::Ink);
-        }
     }
     if badge {
         p.disc(19.0, 5.0, 4.0, Fill::Erase);
@@ -320,7 +313,7 @@ mod tests {
         for icon in [Icon::AddRoms, Icon::ConvertAll, Icon::ConvertOne, Icon::Folder, Icon::AddRomFolder, Icon::Clear,
                      Icon::NewPaths, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
                      Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed,
-                     Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Screen, Icon::Play, Icon::Refresh,
+                     Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Play, Icon::Refresh,
                      Icon::AddExeFolder, Icon::Star, Icon::StarOutline, Icon::Loupe] {
             for size in [18, 24, 37] {
                 let image = icons.get(icon, 0xd4a737, size, true, None);

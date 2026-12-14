@@ -120,7 +120,7 @@ More to watch: [under the hood](https://retro-recomp.com/#video-architecture) an
    64-bit Linux.
    Windows may say *unknown publisher*, because the installer has no paid certificate:
    **More info → Run anyway** ([why](docs/INSTALLING.md#windows-security-warnings)).
-2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the console on **Automatic**.
+2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the list on **Machine: auto**.
    No ROM and no box art comes with RetroRecomp.
 3. **Press Convert.** The first time, it offers to install the build tools it needs. Say yes. Your games land in
    **Games**, one folder per console.

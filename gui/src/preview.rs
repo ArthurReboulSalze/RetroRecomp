@@ -71,6 +71,11 @@ fn preview() {
     ui.player.available = true;
     ui.converting = true;
     ui.counts = (1, 2, 4);
+    // RETRO_RECOMP_PREVIEW_MACHINE=auto, or sms: no conversion running, this choice in the machine list
+    if let Ok(machine) = std::env::var("RETRO_RECOMP_PREVIEW_MACHINE") {
+        (ui.converting, ui.system_mode) = (false, machine);
+        ui.systems.insert("md".into(), crate::model::System { id: "md".into(), label: "Mega Drive".into(), ..Default::default() });
+    }
     for index in 0..40 {
         ui.log.push(&format!("[{index:02}] Converting a game: a line of the log long enough to wrap at the width of the panel, as long ones do."));
     }
