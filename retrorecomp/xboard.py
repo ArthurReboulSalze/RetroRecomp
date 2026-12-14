@@ -30,7 +30,7 @@ FAMILY = capcom_sets.Family('Sega X Board', xboard_catalogue, _missing_hint)
 class XBoardSet(capcom_sets.CapcomSet):
     """An X Board set. `mapper`: fd1094 when the main 68000 is encrypted."""
     system_id: str = 'xboard'
-    tier: str = 'experimental'
+    tier: str = 'supported'
 
     def metadata(self):
         """The key file never appears in a report, not even by name or hash (the rule of the CPS-2 sets)."""

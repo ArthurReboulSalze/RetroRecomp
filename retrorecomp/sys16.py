@@ -36,7 +36,7 @@ FAMILIES = {'sys16': SYS16, 'sys18': SYS18}
 class SegaSet(capcom_sets.CapcomSet):
     """A System 16 or System 18 set. `board` is its ROM board and `mapper` what encrypts or protects its processors."""
     system_id: str = 'sys16'
-    tier: str = 'experimental'
+    tier: str = 'supported'
 
     def metadata(self):
         """The key files never appear in a report, not even by name or hash (the rule of the CPS-2 sets)."""

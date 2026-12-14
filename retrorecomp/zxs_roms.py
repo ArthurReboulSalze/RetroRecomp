@@ -22,11 +22,12 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
+from . import pinned_files
+
 # fuse-emulator/fuse (GitHub mirror of the Fuse project), master on 19 November 2026.
 SOURCE_REPOSITORY = 'fuse-emulator/fuse'
 SOURCE_COMMIT = '089eadf7c175c54a37ff66843479235a845890fd'
 SOURCE_URL = f'https://raw.githubusercontent.com/{SOURCE_REPOSITORY}/{SOURCE_COMMIT}/roms/'
-RETRY_SECONDS = 3
 ROM_BYTES = 0x4000
 # file name in the pinned folder -> (bytes, SHA-256)
 FILES = {
@@ -60,37 +61,15 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _checked(path: Path, size: int, digest: str) -> bool:
-    try:
-        return path.stat().st_size == size and _sha256(path.read_bytes()) == digest
-    except OSError:
-        return False
-
-
 def fetch(emit=print) -> Path:
-    """The folder holding the pinned ROMs, fetched and checked on first use (up to eight conversions wait on one lock)."""
-    from .library import entry_lock
-    folder = directory()
-    with entry_lock(folder, timeout=900):
-        missing = [name for name, (size, digest) in FILES.items() if not _checked(folder / name, size, digest)]
-        if missing:
-            from .updater import download_pinned
-            folder.mkdir(parents=True, exist_ok=True)
-            emit('ZX Spectrum: fetching the Amstrad ROMs (48K and 128K, 48 KiB) from the Fuse project, '
-                 'under Amstrad\'s permission for emulators.')
-            for name in missing:
-                size, digest = FILES[name]
-                target = folder / name
-                partial = target.with_name(name + '.part')
-                try:
-                    download_pinned(SOURCE_URL + name, partial, size, digest, size, f'{name}: not the pinned ROM image.',
-                                    wait=RETRY_SECONDS)
-                    partial.replace(target)
-                except Exception as exc:  # noqa: BLE001 - every failure is the same sentence for the player
-                    partial.unlink(missing_ok=True)
-                    raise ValueError(f'The ZX Spectrum ROMs could not be fetched ({exc.__class__.__name__}): choose your '
-                                     'own Spectrum ROM in Options, or try again once online.') from None
-    return folder
+    """The folder holding the pinned ROMs, fetched and checked on first use."""
+    return pinned_files.fetch(
+        directory(), SOURCE_URL, FILES, emit=emit,
+        announce='ZX Spectrum: fetching the Amstrad ROMs (48K and 128K, 48 KiB) from the Fuse project, '
+                 'under Amstrad\'s permission for emulators.',
+        offline='The ZX Spectrum ROMs could not be fetched ({cause}): choose your own Spectrum ROM in Options, '
+                'or try again once online.',
+        mismatch='{name}: not the pinned ROM image.')
 
 
 def pinned(model: str, emit=print) -> RomSet:

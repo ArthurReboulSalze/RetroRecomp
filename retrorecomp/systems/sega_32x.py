@@ -95,6 +95,11 @@ class Sega32XProfile(SystemProfile):
         standard = self.read_rom(path).standard
         return 'pal' if standard == 'pal' else 'ntsc'
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # A 32X cartridge takes the Mega Drive's gun rows, as its build does (s32x_build.stage).
+        from ..guns16 import request_gun
+        request_gun(settings, self.read_rom, item.path, 'md')
+
     def convert(self, path: Path, **options) -> Path:
         from ..s32x_conversion import convert
         return convert(path, **options)

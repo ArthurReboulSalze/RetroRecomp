@@ -111,6 +111,10 @@ class MasterSystemProfile(SystemProfile):
         return "pal" if "europe" in markets and not markets.intersection(
             {"usa", "world", "japan"}) else "ntsc"
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..peripherals import request_light_phaser
+        request_light_phaser(settings, self.read_rom, item.path)
+
     def convert(self, path: Path, **options) -> Path:
         return convert_checked(self, path, **options)
 

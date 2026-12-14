@@ -15,9 +15,9 @@ An edit whose text moved refuses the source.
 """
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
+from . import pinned_files
 from .conversion_common import replace_counted, write_if_changed
 
 REVISION = '2b2c7f9e3fe54989bad02cefe4d2115bb7b59df9'
@@ -241,35 +241,17 @@ def directory() -> Path:
     return ROOT / '.deps' / f'sh2-recomp-core-{REVISION[:12]}'
 
 
-def _good(path: Path, size: int, digest: str) -> bool:
-    try:
-        return path.stat().st_size == size and hashlib.sha256(path.read_bytes()).hexdigest() == digest
-    except OSError:
-        return False
-
-
 def present() -> bool:
-    return all(_good(directory() / name, size, digest) for name, (size, digest) in FILES.items())
+    return all(pinned_files.good(directory() / name, size, digest) for name, (size, digest) in FILES.items())
 
 
 def fetch(emit=print) -> Path:
-    """The folder holding the pinned files under their upstream paths, fetched and checked on first use (conversions wait on one lock)."""
-    from .library import entry_lock
-    folder = directory()
-    with entry_lock(folder, timeout=900):
-        missing = [name for name, (size, digest) in FILES.items() if not _good(folder / name, size, digest)]
-        if missing:
-            from .updater import download_pinned
-            emit('Sega 32X: fetching the SH-2 core (mstan/sh2-recomp-core, MIT) at its pinned revision.')
-            for name in missing:
-                size, digest = FILES[name]
-                target = folder / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                partial = target.with_name(target.name + '.partial')
-                partial.unlink(missing_ok=True)
-                download_pinned(SOURCE_URL + name, partial, size, digest, size, f'{name}: not the pinned SH-2 core.')
-                partial.replace(target)
-    return folder
+    """The folder holding the pinned files under their upstream paths, fetched and checked on first use."""
+    return pinned_files.fetch(
+        directory(), SOURCE_URL, FILES, emit=emit,
+        announce='Sega 32X: fetching the SH-2 core (mstan/sh2-recomp-core, MIT) at its pinned revision.',
+        offline='The SH-2 core of the 32X could not be fetched ({cause}): try again once online.',
+        mismatch='{name}: not the pinned SH-2 core.')
 
 
 def adapted(name: str, text: str) -> str:

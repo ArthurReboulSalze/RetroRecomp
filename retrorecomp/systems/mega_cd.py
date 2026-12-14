@@ -124,8 +124,18 @@ class MegaCdProfile(SystemProfile):
         return convert(disc_path(path), **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
-        from ..megacd import machine_identity
-        settings['machine_identity'] = machine_identity(item, options.get('megacd_bios'))
+        from ..core import ConversionError
+        from ..disc_zip import disc_path
+        from ..guns16 import disc_gun
+        from ..megacd import machine_identity, read_input
+        from ..peripherals import request_row
+        try:
+            disc = read_input(disc_path(item.path))
+        except (ConversionError, OSError, ValueError):
+            disc = None
+        settings['machine_identity'] = machine_identity(disc or item, options.get('megacd_bios'))
+        if disc:
+            request_row(settings, disc_gun(disc.identity.serial))
         settings.pop('megacd_bios', None)
 
 

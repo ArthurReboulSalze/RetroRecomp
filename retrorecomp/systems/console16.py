@@ -77,6 +77,10 @@ class MegaDriveProfile(SystemProfile):
                 return 'ntsc' if mask & 5 else 'pal'
         return 'ntsc' if standard == 'multi' else standard
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..guns16 import request_gun
+        request_gun(settings, self.read_rom, item.path, 'md')
+
     def convert(self, path: Path, **options) -> Path:
         from ..console16 import convert16
         return convert16(path, system_id=self.id, **options)
@@ -133,6 +137,10 @@ class SnesProfile(SystemProfile):
     # megadrive_codegen: snes_codegen and snes_spc call its helpers; conversion_gates: snes_evidence calls delivery_evidence.
     stamp_groups = ('guns16', 'megadrive_codegen', 'conversion_gates')
     identify = Identify(content_order=4)
+
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..guns16 import request_gun
+        request_gun(settings, self.read_rom, item.path, 'snes')
 
     def identify_content(self, data: bytes):
         from ..snes_rom import snes_header

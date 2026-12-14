@@ -18,7 +18,7 @@ FORMER_NAMES = {'spidey': 'spidman'}
 class Sys32Set(capcom_sets.CapcomSet):
     """A System 32 set; `board` is the board's kind (plain, 4p, v25-ga2, v25-arf, analog, trackball)."""
     system_id: str = 'sys32'
-    tier: str = 'experimental'
+    tier: str = 'supported'
 
 
 def display_title(title: str) -> str:
