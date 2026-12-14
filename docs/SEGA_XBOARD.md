@@ -5,12 +5,30 @@ Line of Fire and others (1987 to 1991). Arthur played After Burner II and Super 
 what it does not is in [section 6](#6-what-supported-means-here). Hardware fidelity, full-game coverage and physical latency are not claimed; what was measured is
 below, and equal to MAME means equal to an emulator.
 
-Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
+Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is a board model of our own after MAME's BSD-3-Clause files,
 the shared 68000 translation for both 68000, and a counted interpreter for the rest.
+
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP; the key file of an encrypted set is in it. No firmware |
+| Controls | flight stick and throttle, wheel and pedals, or guns, on a pad ([section 4](#4-controls)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the two 16 KiB work RAMs with a battery |
+| Players | one or two, one-player games in turns, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Native code | 0 interpreted instructions of the two 68000 and of the Z80 on the routes tried ([section 3](#3-where-the-work-stands)) |
+| CPU fidelity | the native run equals a fresh interpreted one at every frame, also with a state saved and loaded at each; the shared 68000 passes its vectors |
+| Hardware fidelity | none claimed: compared with MAME 0.289, which does not keep the two 68000 in the same order |
+| Gameplay validation | the owner played After Burner II and Super Monaco GP, an impression and not a measure |
+| Physical latency | not measured |
+| Qualification | the `xboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), the hardware proof (G11) and Linux (G13) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
 ## 1. What is converted and what is not
 
-« In the scope » means that the catalogue describes the set, not that a game was converted: 23 of the 43 sets MAME lists.
+« In the scope » means that the catalogue describes the set, not that a game was played: 23 of the 43 sets MAME lists. 22 of them convert; Last Survivor is
+refused, for its eight-position knob ([section 6](#6-what-supported-means-here)).
 
 | In the scope | Out of it, with the reason the converter gives |
 |---|---|
@@ -52,10 +70,10 @@ and with the vectors, not evidence about a board.
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
-| 2. The board model, compared with MAME | begun: ten games or versions run without a window (`tools/sega_cabinet_probe.py`), see below |
-| 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
-| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, all six converted |
+| 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done |
+| 2. The board model, compared with MAME | done on ten games or versions (`tools/sega_cabinet_probe.py`), see below |
+| 3. Conversions through the shared arcade player and loop | done; Arthur played After Burner II and Super Monaco GP with a pad |
+| 4. Encrypted processors | done: six games with an FD1094 compared with MAME, all six converted |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
 
@@ -138,7 +156,7 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 
 ## 4. Controls
 
-In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
+The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
 height moves the throttle, and so do the first two buttons of the pad that the game does not read (the second one pushes it up); let go, it comes back to the middle.
 Last Survivor's eight-position knob is not there yet, so that set is refused.
@@ -172,10 +190,10 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | Quick states, resume, fresh process | shared; checked in every conversion |
 | What the cabinet keeps | the battery RAM (X and Y Board), the disk's two kept tracks (System 24), in one file; read back by the games named in each page |
 | Pads, keyboard, autofire pages, looks, fast forward, display sync, per-game settings | shared, not tried on these boards one by one |
-| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel. GP Rider's pedals are reversed, at rest at their high end: until 3 December the game received full gas and full brake with nothing touched |
-| Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has the reticle's page in the place of the switch page |
+| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. The pad's triggers are the pedals; no real wheel was tried. GP Rider's pedals are reversed, at rest at their high end: until 3 December the game received full gas and full brake with nothing touched |
+| Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has two pages in F2, the gun's and the switches' |
 | Hints of a play (F12) | on the three boards. Shown on System 24 games ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)); on the X and Y Board no set left anything to the interpreter, so only the rows and their reading are tested |
-| DIP switches, test menu, service | shared (not in the window for a gun set) |
+| DIP switches, test menu, service | shared |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
 | Box art, front-end, command line | shared; offered since 13 December 2026 |
 | Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. No Linux game was run in a window |

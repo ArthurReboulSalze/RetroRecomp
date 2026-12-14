@@ -12,24 +12,24 @@ Phaser edition, since the two editions have different controls.
 
 Move the mouse to aim. Left click pulls the trigger. Right click pulls the
 trigger while aiming off-screen. Clicking a letterbox border also counts as
-off-screen; losing keyboard focus releases input.
+off-screen; losing keyboard focus releases input. A turn of the mouse wheel, or the mouse's side button, is a shot off the screen too. A pad can aim, with its stick, its gyro or its
+touchpad, and a real light gun that acts as a mouse works ([CONTROLS.md](CONTROLS.md#real-light-guns)).
 The original gun has no D-pad or second face button. Player 2 remains a pad.
 Laser Ghost also receives the original P2 trigger alias to select its gun mode.
 
-The default reticle is a **small red cross**. The Light Phaser options are a
-page of F2, after the four control pages; F10 and G no longer open them. Choose
-cross or dot, size 1 to 5, and red, white or pure green. Up/Down selects a row;
+The default reticle is a **red cross**. The Light Phaser options are a
+page of F2 › Controls; F10 and G no longer open them. Choose
+cross, dot or hidden, size 1 to 5, and red, white or pure green. Up/Down selects a row;
 Enter/A or + changes it and - goes back, since Left/Right turn the pages. A
 click on the left part of a row steps back. A preview shows the result.
 
-The dot is a square `size` console pixels wide. The cross has one-pixel strokes
-and arms `size` pixels long, so the smallest cross is 3 by 3 pixels. Both follow
-the game's integer scale, with clipping at the visible image edges. Pure RGB
+The size is a share of the picture's height on the screen, the same on every machine (next release): at size 3, the default, an arm of the cross is 2.2 % of it, 24 pixels on a
+1080-line picture ([HOST_KIT D62](HOST_KIT.md#d62)). The dot is two thirds of an arm across. Both are clipped at the visible image edges. Pure RGB
 colors are red `(255,0,0)`, white `(255,255,255)`, and green `(0,255,0)`.
 
-Settings are shared in `datas/Retro-Recomp.ini`, under `[LightPhaser]`:
-`shape=cross|dot`, `color=red|white|green`, and the existing `dot_size=1..5`
-entry. Old size preferences remain valid for either shape. Missing or invalid
+Settings are shared in `datas/Retro-Recomp.ini`, under `[MasterSystem.Pointer]`:
+`shape` (0 cross, 1 dot, 2 hidden), `size` (1 to 5) and `color` (0 red, 1 white, 2 green). What an older game
+wrote under `[LightPhaser]` is still read while the new section is absent. Missing or invalid
 shape/color entries select cross/red. Reticle options do not change shot
 coordinates or the sensor area. The overlay never changes the console framebuffer.
 
@@ -38,8 +38,8 @@ fullscreen scaling, HiDPI renderer units, filters and automatic left masking.
 The system cursor is hidden over the active game image and restored in menus.
 
 Original gun software produces bright flashes for its sensor measurement.
-Those game-generated flashes are preserved; reticle options affect only the
-aiming overlay.
+The game still draws them and the gun still reads them; you no longer see them (next release): the picture before the flash stays on the screen.
+The row **Shot flash: Shown** of the gun page gives them back ([HOST_KIT D64](HOST_KIT.md#d64)).
 
 ## Automatic icon tag
 

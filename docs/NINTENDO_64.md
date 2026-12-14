@@ -96,8 +96,8 @@ filter), dither smoothing, and overscan crop. The overscan crop is **Picture are
 renderer's other settings are fixed at those defaults: no super-sampled read-back, native texture LOD off, Bob deinterlacing (an N64 has no progressive mode
 for an interlaced picture; Bob never combs, and ParaLLEl keeps Weave for 1x with CRT shaders), the gamma dither and native texture
 rectangles on, as the console. A value saved for a removed row is no longer read. The Vibration row
-of the options page turns rumble off. Since 1.11.1 the graphics rows' Filter row offers sharp pixels, scanlines, CRT flat and
-CRT curved (no Scale2x or xBR, pixel-art filters; a saved one reads as sharp pixels), scanlines draw no dark lines on a 480-line
+of the options page turns rumble off. Since 1.11.1 the graphics rows' Filter row offers sharp pixels, light and strong scanlines and
+the CRT looks (no Scale2x or xBR, pixel-art filters; a saved one reads as sharp pixels), scanlines draw no dark lines on a 480-line
 picture, the CRT looks keep the internal resolution, and a **CRT picture** row chooses Internal resolution (the default) or
 Console resolution ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)).
 

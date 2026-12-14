@@ -48,7 +48,7 @@ python -B tools/check_doc_links.py --public
 python -B tools/qualification_gauges.py --check
 ```
 
-The first two are the public CI job. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
+The public CI job runs the first two and the fourth, on Windows and Linux. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
 (several at once): minutes instead of tens of minutes, the failed tests run once more alone at the end (wall-clock bounds a busy PC
 misses); `run_tests.py netplay` runs only the matching modules. It runs below normal priority, every process it starts is a test
 run with its own scratch data folder; it takes half the logical cores (`-j` or `RETRO_RECOMP_TEST_JOBS`), a full run
@@ -79,6 +79,9 @@ that converts a real game needs the player's own ROM, outside the repository.
   A module that only decides, schedules, locates or records (freshness, batch, scan levels, paths) is a **judge**:
   in no stamp (`JUDGE_MODULES`); to overturn its earlier verdicts, raise `freshness.JUDGE_REVISION`. Owners follow
   the builds and imports: `tests/test_stamp_isolation.py` fails when one machine's change would move another's stamp.
+  Three rules keep a new machine or board from moving the others (since 1.15.0): a file every machine owns never names one (`tests/test_shared_names_no_machine.py`); an arcade
+  catalogue (`assets/*-catalogue.json`) is in no stamp, each game hashes the record of its own set (`catalogue_record.py`, `SLICED_FILES`); and a family of boards can be cut into
+  units (`stamp_units.py`), so that a new board moves its own sets only.
 - **The public file list is explicit.** A file ships only if it is in
   `PUBLIC_FILES` in `tools/prepare_publication.py` and, for `docs/`, is
   un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.

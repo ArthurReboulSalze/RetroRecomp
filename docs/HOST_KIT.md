@@ -282,7 +282,8 @@ of `RrhkMachine` that carry them:
 | Field or call | What the machine gives |
 |---|---|
 | `digest` | its deterministic state as named fields in a fixed byte order, the same on Windows and Linux. Without it the machine is not offered. |
-| `snap_bound`, `snap_save`, `snap_load` | the whole state that decides future frames, in memory, no allocation per call, valid after any frame and complete at once on load (the kit may ask a digest or a save right after a load). With them the match plays on the rollback tier and the host's F8 / F9 work for everyone; without them, the delay tier. |
+| `snap_bound`, `snap_save`, `snap_load` | the whole state that decides future frames, in memory, no allocation per call, valid after any frame and complete at once on load (the kit may ask a digest or a save right after a load). With them the match can play on the rollback tier and the host's F8 / F9 work for everyone; a machine whose frames are too heavy to run again
+says `netplay_rollback = False` in its profile and plays the delay tier with its snapshot (the Mega-CD, the 32X). Without them, the delay tier and no F8 / F9. |
 | `run_frame` | every input of the frame, players 3 and 4 included (`rrhk_pad_word(2/3)`), is read here: a silent frame calls `run_frame` only, never `before_frame`. |
 | `driven` | a machine whose guest owns its loop takes silent frames too: `rrhk_frame_done` returns as for a live frame, the guest runs one frame, and its next `rrhk_frame_done` ends it without a picture. It must call `rrhk_frame_done` on a complete state. |
 | `side_effects` | cartridge-save writes, recordings and rumble only when allowed: never in a silent frame, never on a guest. |
@@ -611,7 +612,7 @@ X68000 too, without asking again**.
   and the Nintendo 64's L2/R2) does nothing: the game wins. On a machine with a graphics page (D14, `gfx_option_count`), F2 ends
   with a Graphics tile (a 3D shape on a screen) that opens the page and comes back to the tiles, and the options page's F3 row,
   which already opened it there, says so ("F3 Graphics"; the filter is one of the graphics page's rows). No row is added: every
-  options page still fits, Quit the game stays last.
+  options page still fits, Quit the game stays last. Replaced by D57: no Graphics tile and no graphics page any more, its rows are the Graphics part of the options.
 
 * <a id="d26"></a>**D26 — Stick directions as inputs; player 1's keyboard defaults on S D F / E R T** (owner's requests of 15
   November 2026, 1.7.6). F2's capture takes a stick pushed on the selected player's pad (left or right, four directions:
@@ -714,7 +715,7 @@ X68000 too, without asking again**.
   last tile, **Quit the game** (a door and an arrow, `RR_ICON_EXIT`), asks the same "Quit? No / Yes" as Esc in play (D16), No
   selected; No and Esc come back to the tiles. It replaces the options page's last row (D23, 1.7.6 to 1.8.0): one way in. Past
   two lines of tiles (four players, a machine page, a graphics page and Quit make three) the tiles scroll, two lines around the
-  selected one, ^ and v at the right edge. The menu canvas (256 x 192) fits every machine's window at the kit's default scale
+  selected one, ^ and v at the right edge (a small arrow since D59; the tiles' order is now D15's). The menu canvas (256 x 192) fits every machine's window at the kit's default scale
   (a Game Boy or Game Gear opens at 480 x 432); a window made smaller than the canvas cuts every menu, as before.
 
 * <a id="d32"></a>**D32 — A Restart the game tile in F2** (owner's request of 19 November 2026, after the first multiplayer test), on
@@ -816,7 +817,7 @@ X68000 too, without asking again**.
       mask whose cells grow by one pixel per 1,000 rows on tall screens, CRTS' own saturation option (ratio exponent 1.15),
       a gain of 1.3 after the mask (ours, before the tone map) and in stage 1 a larger boost and glow, and a slighter curve
       (0.018, 0.024). A machine names the style a player starts from (`RrhkMachine.crt_style`): arcade on the CPS-1, CPS-1.5
-      and CPS-2 adapter and on the Neo Geo, soft elsewhere. An unknown value is the machine's default.
+      and CPS-2 adapter, on the Neo Geo and on the shared arcade player's boards, soft elsewhere. An unknown value is the machine's default.
       **Light** (3 December 2026, a player's request on Reddit, the lightest of three strengths shown to Arthur): CRTS' thin 0.58
       (between two lines, 0.75 of a beam's light, where soft keeps 0.29), a mask level of 0.88, a gain of 1.08, blur -3.5; stage 1: beams
       0.30 wide and 0.30 deep, unlit stripes at 236 of 255, a vignette of 0.12, flat and curved alike (the flat frame takes the style's
@@ -959,7 +960,7 @@ X68000 too, without asking again**.
     `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
     `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
     nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
-    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) , `[Mice]` (the two-gun games' mice, D37), `[Wheel.<device>]` (D40) and `[LightGun]` (a gun's border, D41). They are read through `rrhk_base_read_file` (the
+    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) , `[Mice]` (the two-gun games' mice, D37), `[Wheel.<device>]` (D40), `[LightGun]` (a gun's border, D41, and the shot's flash, D64), `[Interface] screen_rate` and `screen_rate_seen` (Real full screen, D54) and `[Manettes] pad_light` (D61). They are read through `rrhk_base_read_file` (the
     base file, or the machine's former file while there is no base file) and written to `rrhk_base_file` after
     `rrhk_base_write_ready`. Only these keys: `[Interface] start_help` and `turn_badge` follow the profile. The base file's
     bytes never move in a profile session except for these keys.
@@ -983,8 +984,8 @@ X68000 too, without asking again**.
     keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game but
     for `enabled`. An
     export whose host predates this decision ignores the variable: the converter greys the menu for it.
-    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying) with the
-    menus of `front_end_view.py` and `compiled_games_view.py`. The tick of `compiled-games.json` (UPGRADES.md, « Every machine
+    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying); its menus are
+    the window's (`gui/src/wall_app.rs`, `gui/src/games_app.rs`). The tick of `compiled-games.json` (UPGRADES.md, « Every machine
     on the host kit ») is now a copy for converter 1.12.1, read only for a profile of 1.12.1 without `enabled`, whose first
     launch from the front-end writes the key. `tests/test_game_profiles.py` runs the vectors of
     `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
@@ -1773,7 +1774,7 @@ X68000 too, without asking again**.
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
   F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
   Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
-  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › General for its front-end and its converted-games list, and
   copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge

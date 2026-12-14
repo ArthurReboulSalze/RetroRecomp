@@ -116,20 +116,20 @@ machine's games in a folder named after it, or choose the machine yourself in th
 
 No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
 the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
-[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), and Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards. Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?
 
 A recent MAME ZIP, or an FBNeo one on most boards; a `.neo` file works for the [Neo Geo](NEOGEO.md#at-a-glance) too. The converter looks at what is
 inside, not at the name. A clone that doesn't hold all its files needs its parent's ZIP [in the same folder](CPS1.md#at-a-glance).
-A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Sega's encrypted sets. Most bootlegs are refused.
+A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Sega's encrypted sets; six Konami games need their EEPROM file. Most bootlegs are refused.
 
 ### Do I need a BIOS?
 
-Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the CD-i, the X68000, and a sound ROM for the
-CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
-can do without. **Options > Consoles > Find firmware in a folder…** [finds yours for
+Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the Mega-CD, the CD-i, the X68000, the MSX2+'s disks, a
+Kickstart for some Amiga games, and a sound ROM for the CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
+can do without. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
 ### Do ROM hacks and translations work?
@@ -150,7 +150,7 @@ skip the long search. You can also choose a lighter [scan level](CONSOLES_16BIT.
 
 When the app converts a game, it finds the code paths that game uses. If you share them, the next person who converts it [starts
 with them](COMPILATION_LIBRARY.md#the-shared-base), so it can be faster and more of the game can be native. The leaderboard shows
-who found the most. It's all optional, and you can ignore it.
+who found the most. It's all optional, and you can ignore it. A dash in its Games column is a player who keeps that number private.
 
 ### What does sharing send?
 
@@ -179,7 +179,8 @@ keeps its whole log in `datas/logs/conversions` beside the converter (the newest
 Then right-click the game and choose **Report this problem** (you see everything before it leaves), or write on
 [Discord](https://discord.gg/VZeJYfNZgz) or [GitHub](https://github.com/ArthurReboulSalze/RetroRecomp/issues). Give the exact
 version of the game, your system, what you see and the [conversion report](../CONTRIBUTING.md#reports-and-roms), plus your
-processor and graphics card if it's slow. Please, no ROM, no BIOS and no converted game.
+processor and graphics card if it's slow. Please, no ROM, no BIOS and no converted game. If the service can't be reached, a report
+waits on your PC (20 at most, for 30 days) and goes at a later start.
 
 ### Do I have to convert again after an update?
 
@@ -218,7 +219,8 @@ F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md)
 ### Is there a rewind?
 
 Yes, since 1.15.0, on the NES, the Super Nintendo, the Mega Drive, the PC Engine, the CPS-1 and the CPS-2. Turn it on in F2, then Options, and hold
-Backspace. It goes back up to a minute, never further than the game's own last save. Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
+Backspace. It goes back up to a minute, never further than the game's own last save. A game that writes its save memory all the time
+(Super Mario RPG, Yoshi's Island) turns it off, and the row says « Not with this game ». Everywhere, F8 saves a [quick state](GAME_STATES.md) and F9 loads it.
 
 ### Shaders, bezels, texture packs?
 

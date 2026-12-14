@@ -97,6 +97,7 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
 - **More PlayStation gun games:** 87 editions known instead of 41, among them Die Hard Trilogy 2 with its gun in port 2. Most of the new ones were not tried on a disc.
 - **Arcade guns:** Alien3, Laser Ghost and Line of Fire start with their guns already set.
 - A turn of the mouse wheel reloads a gun, on every machine.
+- **The light of a PlayStation pad** is a dim orange in the games and the front-end. F2 › Options turns it off, or leaves it as it is.
 - **No more flash at each shot:** the white or black flash is hidden. One option brings it back, for a real gun on a tube television.
 - **PlayStation light guns** now hit their target with the graphics card too. Before, no shot counted.
 
@@ -144,6 +145,9 @@ Thank you for the reports: more than 130 of them were about faults this version 
   game disk ([how to mend it](UPGRADES.md#msx2-a-disk-the-game-took-is-no-longer-changed-under-it-next-release)).
 - **Super Nintendo:** the European Yoshi's Island was refused on its language screen. It should convert now; we could not check that very version.
 - **NES:** the two WWF cartridges convert.
+- **Game Boy Advance:** a conversion that hung on a late pass goes back to the last good one, and a game that saves no longer fails the last check.
+- **« Cannot be reached »:** on some Windows PCs the converter could not reach our service while a browser could. The certificates it needs now come with it.
+- **Options:** « Find firmware › Use », and the Check and Browse buttons of the Neo Geo BIOS, the QSound ROM and the Kickstarts, had done nothing since 1.11.0.
 - **Clearer refusals:** a SuperGrafx game, a data disk or a wrong dump is said so at once.
 
 What still fails is in [the list](KNOWN_FAILURES.md#the-list).

@@ -22,7 +22,7 @@ The Neo Geo profile uses the shared atomic F8/F9 file
 envelope, with its own system id and exact cartridge/selected-BIOS/runtime
 identity. Its frame-boundary snapshot includes both CPUs, LSPC, YM2610/SSG,
 RTC/timers, banks, work/save/card memory and the last displayed image. The file
-is about 498 KiB in `datas/states`; reading or missing F9 creates nothing.
+is about 498 KiB, smaller once packed (below), in `datas/states`; reading or missing F9 creates nothing.
 Fresh-process CPU/image/raw-PCM replays and invalid-state rejection are tested.
 The recorded replays qualify their tested paths rather than every game. See
 [Neo Geo state details and evidence](NEOGEO.md#persistent-f8f9-state).
@@ -103,9 +103,23 @@ States remain local beside the game executables, in:
 
 `datas/games/<game-slug>-<rom-sha12>/<game-slug>-quicksave.state`
 
-There is one slot per game/ROM, separate from the common control settings.
+There is one quick save per game/ROM, separate from the common control settings.
 Keep the `datas` directory when moving the games. The state is about 440 KiB
 with the current fixed-size format, and contains no embedded ROM or artwork.
+
+**The save menu (next release).** On every machine but the Master System and the Game Gear, F2 › **Saves** ([how it works](CONTROLS.md#f2-settings-pages)) adds ten numbered slots to the
+quick save. Beside the quick state's file, `<state>`:
+
+| File | What it is |
+| --- | --- |
+| `<state>.slot1` to `.slot10` | a slot: what F8 writes and F9 reads |
+| `<state>.shot`, `<state>.slot<N>.shot` | the picture of that save |
+| `<state>.undo<K>` | what Undo and Redo need; removed when the game closes |
+| `<state>.kept<N>` | a save found after a run that stopped in the middle of writing; rename it to `.slot<N>` to load it |
+
+Every state is now stored **packed** (the file starts with `RRZS`): a NES state goes from 264 KB to about 5 KB, a Super Nintendo one from 1.3 MB to about 170 KB. A state saved unpacked
+is still read as it is. A save is written beside the slot, then renamed over it: after a crash the slot holds the former save or the new one. Details: [HOST_KIT D60](HOST_KIT.md#d60).
+
 The converter does not include states in public sources or converter releases.
 From 0.10.13, reading or trying to load a state never creates its directories.
 Only F8's write prepares the game directory; normal startup creates nothing.
@@ -166,7 +180,7 @@ machine state and model identifiers before supporting these shortcuts.
 
 ## Mega Drive and Super Nintendo
 
-Qualified instruction-based 16-bit exports support F8/F9, with one slot in
+Qualified instruction-based 16-bit exports support F8/F9, with the quick state in
 `datas/states/<game-slug>-<rom-sha12>.rrstate`. Reading quick states or trying F9
 without a slot creates nothing. Ordinary cartridge RAM changes can trigger
 their separate battery file. F8 flushes a temporary file before atomically

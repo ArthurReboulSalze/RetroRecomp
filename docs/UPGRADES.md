@@ -158,10 +158,9 @@ machine's game move). A machine the last release did not
 have is free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
 `tools/release_stamps.py --write` empties it when it records the release. After 1.15.0, which may move every stamp once,
 adding a machine or a set moves nobody else, and a board added to a family moves no other board **once that family has
-stamp units** (P1: the machinery is in, see « Arcade families: stamp units inside a machine »; Konami and System 16/18 take
-units by their specialists, and until they do a new board of theirs moves every game of its machine).
-`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp; its Konami board test stays an
-expected failure until Konami has units.
+stamp units** (P1, see « Arcade families: stamp units inside a machine »). Konami's 68000 boards have four; the System 16 and 18 have none yet, so a new
+board of theirs would move every game of its machine.
+`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp.
 
 Twelve game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
 `path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before),
@@ -274,6 +273,21 @@ except on the new boards, which had none.
 - **The five SuperGrafx-only games** (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are refused when
   added, with the reason, instead of failing after a conversion with « no picture was produced ».
 - **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
+
+## Game Boy Advance: a late pass that hangs, and the last check (next release)
+
+- **A probe that reaches its time limit on a later pass no longer ends the conversion** (a player's report of 13 December 2026: the third pass, fifteen minutes on 600 frames). The
+  conversion builds again from the last pass that ran, learns nothing from the one that hung, and reports the fallback that is left. Checked by putting a time-out in the second pass of a real
+  conversion.
+- **The check of the delivered file starts each run from a copy in an empty folder.** Before, two runs could share one cartridge save, and a game that writes its save could fail once with
+  « the delivered (compressed) player differs », then pass.
+
+## The converter reaches its service on a fresh Windows (next release)
+
+- Windows adds a missing root certificate only when Windows itself checks a site, and Python reads the store as it is: on a PC that had never met Let's Encrypt's two roots, the converter said
+  « cannot be reached » while a browser opened the site. The converter now trusts them by itself (`retrorecomp/tls_roots.py`), besides the system's store.
+- A request that reads something is tried up to three times on a line that loses packets (`retrorecomp/service_link.py`); one that sends something is tried again only when no connection was made.
+- **No stamp moves.**
 
 ## PlayStation: the light guns shoot with the graphics card (next release)
 
@@ -551,6 +565,13 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
   never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
 
+## Multiplayer: the PCs nearby, and the room's network help (next release)
+
+- **Visible** and **Nearby**: the PCs of a home network or a VPN that choose to be visible find each other and can call one another, with no invitation to copy
+  ([MULTIPLAYER.md](MULTIPLAYER.md#finding-the-pcs-nearby)). Off at every start. The search uses UDP port 24612, beside the rooms' 24611.
+- The room names each network of this PC (its adapter, a hotspot, a VPN) and says why Windows' firewall would keep the guests out.
+- **No stamp moves:** all of it is the converter's. A converter of 1.12.1 neither appears in the search nor answers a call.
+
 ## Multiplayer: the online games list (next release)
 
 - **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
@@ -576,7 +597,7 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   player on Linux, 7 December 2026: Contra (USA) was refused as « another version (options) »). Forced PAL on an NTSC dump
   is still another game.
 - **Every export's identity changes**, on every machine (identity schema 3). An export from before is converted again by
-  a plain Convert (it is no longer « up to date »), and the room says « reconvert it with this version » until it is.
+  a plain Convert (it is no longer « up to date »). Until it is, the host's list shows it « (to reconvert) » and the room offers to do it.
   No game, build or host stamp moves (the identity is computed by the converter, which no stamp hashes).
 - **Reconvert keeps the player's choice, not Auto's.** Reconverting from the converted games used to write the standard
   Auto had picked as a forced one (Arthur's Contra: « forced NTSC » though he never chose it). The record now keeps
@@ -4822,7 +4843,7 @@ converted by the batch into a scratch library: an identity of 39 generated sourc
 
 ## Amstrad CPC (developer only): the Gate Array draws from tables, memory is read through a pointer per window (1.10.0)
 
-Two changes of the optimisation plan ([AMSTRAD_CPC.md](AMSTRAD_CPC.md#8-optimisation-plan-step-4-22-november-2026-nothing-timed-yet)),
+Two changes of the optimisation plan ([AMSTRAD_CPC.md](AMSTRAD_CPC.md#8-optimisation-plan-step-4-22-november-2026)),
 each its own commit and each proved to give the same output on the eight panel games (every route's hashes, every frame row of
 the native, reference and delivered runs, the snapshot digests, every release_check gate): the pens of a screen byte and the
 hardware colours come from tables built once from the same functions (`cpc_gate_array.c`), and a read goes through the window's

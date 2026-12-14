@@ -30,7 +30,8 @@ Processors: [CPU_68000.md](CPU_68000.md) (main CPU) and [CPU_Z80.md](CPU_Z80.md)
 | Status | Supported since 1.6.6, on the owner's decision of 1 November 2026 and the evidence in [QUALIFICATION.md](QUALIFICATION.md); the owner's play trials of 3 November (the standard boards) and 5 November 2026 (the QSound boards) are recorded there. The report says `completed` when no 68000 or Z80 instruction was interpreted on the final routes, `experimental` when some was (as for the Neo Geo) |
 | Accepted | MAME or FBNeo romset `.zip` files, chosen with **Automatic** detection or **Capcom CPS-1** |
 | Scope | 129 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since the next release, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, special start-up, incomplete dump, not working) |
-| Firmware | None: no BIOS is needed |
+| Firmware | None for the standard boards. The QSound boards (18 sets) and the CPS Changer cartridge `wofch` need your own QSound DSP ROM, `dl-1425.bin` or the `qsound.zip` that holds it ([below](#cps-15-qsound-boards)) |
+| Multiplayer | Up to four players, in the advanced mode ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Output | `Games/CPS-1` |
 | Linux | The profile is marked `witnessed` since 1.6.6 on three conversions (Final Fight, Street Fighter II' Champion Edition, 1941) that gave the same route hashes on Debian 13 as on Windows; interactive play, sound and pads on Linux were not witnessed |
 

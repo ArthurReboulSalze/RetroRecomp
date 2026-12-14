@@ -608,7 +608,7 @@ GSU and equally for the CX4 and DSP-1:
 Device interpretation is never hidden, only shown on its own line: the game
 details in the interface add "Cartridge chip SUPERFX: N interpreted device
 instructions (M per frame)" in the eight interface languages, the compiled-games
-view still flags the game as having fallback, the running game's window title
+view shows the game as « Native · cartridge chip interpreted », not as a fallback, the running game's window title
 reads "Cartridge chip interpreted" when only the device is interpreted, and
 problem reports carry `cartridge_device`. Reports written earlier fold the
 device into the combined counter; readers use `main_interpreted_opcodes` when

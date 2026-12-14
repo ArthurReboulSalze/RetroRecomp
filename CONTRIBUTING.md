@@ -70,7 +70,7 @@ never ROM bytes.
 
 ## Checks
 
-These need no ROM and are what the public CI job runs (Python 3.14):
+These need no ROM (Python 3.14). The public CI job runs the first two, on Windows and Linux, and the window's own tests (`cargo test` in `gui/`); the third checks the links of the pages:
 
 ```
 python -B -m unittest discover -s tests -q

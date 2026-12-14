@@ -50,10 +50,10 @@ code), **CPU fidelity** (the native and the reference path agree, and independen
 | Cartridge ROM | Linear up to 4 MiB; Sega 512 KiB bank mapper up to 8 MiB (`SEGA SSF` header or product `MK-12056`) | The whole declared ROM is decoded; native bodies are indexed by physical offset and relocated to the current logical address. Banked Z80 reads and DMA use the same mapping. | [MEGADRIVE_MAPPERS.md](MEGADRIVE_MAPPERS.md) |
 | Cartridge RAM | Ordinary battery or volatile RAM (word, even-byte or odd-byte layouts, up to 64 KiB, overlay register, write protection) | Initialised in our host adapter after the ROM is loaded; saved in an exact-ROM container. Invalid declarations get a preflight message. | [States and saves](#states-and-saves) |
 | Serial EEPROM | X24C01, X24C02 and 24C04 on Sega, Acclaim 16 Mbit and Acclaim 32 Mbit wiring | A wire model of our own, written from the datasheets (`native/md_eeprom.h`) with a deterministic 5 ms write time in guest clocks, selected by product and header. Other boards keep a stated limitation. | [MEGADRIVE_EEPROM.md](MEGADRIVE_EEPROM.md) |
-| Controllers | Two ports; three-button and six-button pads | The six-button pad is a property of the game (the `6` in the header's device field, or a catalogue entry). After its fourth TH pulse it answers like an ordinary pad until it rests, as in ares; MAME 0.289 starts the six-button sequence again at the seventh pulse (open: no console or test ROM here settles it). No multitap, mouse or other port device exists in the converter. | [Controls](#controls-and-options) |
+| Controllers | Two ports; three-button and six-button pads | The six-button pad is a property of the game (the `6` in the header's device field, or a catalogue entry). After its fourth TH pulse it answers like an ordinary pad until it rests, as in ares; MAME 0.289 starts the six-button sequence again at the seventh pulse (open: no console or test ROM here settles it). It rests after about 1.5 ms without a pulse (next release). Four players: the Team Player, the EA 4 Way Play and the J-Cart, plugged for the games that read them; a game known only by its 4 Way Play probe gets it when a third or fourth pad is connected at its start, or in a match of three or four. No mouse or other port device. | [Controls](#controls-and-options) |
 | Light guns | Menacer (qualified), Konami Justifier | Mouse on port 2 as a gun; sensor, TH line, counters and the level-2 interrupt modelled. The catalogue knows Menacer 6-Game Cartridge, T2 - The Arcade Game, Body Count and the two Lethal Enforcers games; only the first two are gameplay-tested. Justifier has pins and tests, no validated cartridge. | [GUNS_16BIT.md](GUNS_16BIT.md) |
 | Region and timing | NTSC: 262 lines, 53,693,175 Hz, about 59.92274 frames/s. PAL: 313 lines, 53,203,424 Hz, about 49.70146 frames/s. 3,420 master clocks per line | Video, audio-chip clocks, status bits and the host deadline use the selected standard. A Japan-only cartridge selects the domestic NTSC version register; a multi-region one prefers overseas NTSC. | [video](MEGADRIVE_VIDEO.md) |
-| Not supported | SVP, 32X, Pico, lock-on cartridges, other special mappers, Mega-CD | Refused with an actionable message (see [Known limits](#known-limits)). | |
+| Not supported | SVP, Pico, lock-on cartridges, other special mappers. The [32X](SEGA_32X.md) and the [Mega-CD](MEGACD.md) are machines of their own | Refused with an actionable message (see [Known limits](#known-limits)). | |
 
 Where a row says "reference", it means the path that interprets every instruction from live bytes. It shares the
 hardware model with the native path, so agreement between them checks the translation, not the hardware.
@@ -139,9 +139,10 @@ buttons, Mode and Start.
   applies from the next frame where nothing is deferred. On Sonic 2, Streets of Rage 2 and Gunstar Heroes (3,600 frames),
   the pictures and sound are the same with it On, with it Off, and on the interpreted reference. In a match the host's value
   is used. See [UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release).
+- **Rewind** (F2 › Options, off by default, next release): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
 - **Sound**: the engine opens its own audio device; volume, mute, audio filter and output device are host-kit options
   ([HOST_KIT.md](HOST_KIT.md), [AUDIO.md](AUDIO.md)).
-- **Scan level** (Options tab of the console, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`
+- **Scan level** (the machine's page of Options, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`
   means thorough): how many routes and frames the conversion explores, up to 24,000 attract frames and two
   pseudo-random routes at the thorough level. The shared description is in
   [CONSOLES_16BIT.md](CONSOLES_16BIT.md#scan-levels); the Mega Drive routes (six-button actions, the T2 menu
@@ -150,7 +151,7 @@ buttons, Mode and Start.
 
 ## States and saves
 
-**Quick states** (F8 save, F9 load): one slot per game in `datas/states/<game-slug>-<rom-sha12>.rrstate`, a Windows
+**Quick states** (F8 save, F9 load): one quick save per game, and ten slots in F2 › Saves ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)), in `datas/states/<game-slug>-<rom-sha12>.rrstate`, a Windows
 x64 runtime snapshot, not a format shared with other tools. The header checks the full ROM SHA-256, console, NTSC/PAL,
 the build's state key, a bounded size and an integrity hash. The key hashes the native files this console owns
 ([`stamp_inputs.py`](../retrorecomp/stamp_inputs.py)), the layout version (`MD_PORTABLE_STATE_ABI`, currently 11) and the
@@ -167,7 +168,7 @@ to retire. Details and every release's key: [GAME_STATES.md](GAME_STATES.md#mega
 container that checks the full ROM SHA-256, geometry, payload length and an integrity hash. It holds only cartridge
 memory (an 8 KiB save is 8,304 bytes), is independent of the state layout, and survives a rebuilt game. Reading creates
 nothing; writes are atomic, after the memory settled or on exit; volatile RAM creates no folder; an unsupported or
-damaged file is preserved. F1 keeps the RAM and restores the boot latches; a successful rewind with F9 also updates the
+damaged file is preserved. Shift+F1 keeps the RAM and restores the boot latches; a quick state loaded with F9 also updates the
 battery file. Conversion probes use blank cartridge memory and never read or write the player's saves.
 
 **Compatibility across releases**: only the previous release is supported (N-1). Layouts of ABI 2 to 11 were migrated
@@ -213,10 +214,9 @@ observations, not a compatibility score of the catalogue.
   Supervisor `RESET` only takes its clocks (the cartridge-port reset pulse is not modelled); unknown decoder patterns remain explicit limitations. Words the 68000 does not define (`MOVEC`, `BKPT`, undefined addressing modes of `JMP`/`JSR`/`LEA`/`PEA`) are the illegal instruction since 1.6.6.
 - **Sound**: no complete YM2612 fidelity is claimed (BUSY and timer-driven CSM are missing); the checks inspect digital
   samples, not loudspeakers or listening quality.
-- **Cartridges**: SVP, 32X, Pico, lock-on and unrelated licensed or unlicensed mappers are refused; serial EEPROM boards
-  beyond the three families convert with a save limitation; Mega-CD is a separate machine decision
-  ([NEW_MACHINE.md](NEW_MACHINE.md)), with per-disc recipes and strict native execution that would break our counted
-  fallback rule. Special cases and region headers: the [log](MEGADRIVE_LOG.md#earlier-regression-examples).
+- **Cartridges**: SVP, Pico, lock-on and unrelated licensed or unlicensed mappers are refused; serial EEPROM boards
+  beyond the three families convert with a save limitation. A `.32x` cartridge is the [Sega 32X](SEGA_32X.md)'s and a disc the [Mega-CD](MEGACD.md)'s, two
+  machines of their own. Special cases and region headers: the [log](MEGADRIVE_LOG.md#earlier-regression-examples).
 - **Fallback**: interpreter fallback is a counted limit, never hidden: work-RAM code not yet observed, changed Z80
   opcodes and prefix chains beyond the four-byte guard window can still use it. At most 4 uploaded 8 KiB Z80 driver
   images and 32,768 Z80 variants are stored per ROM in the converter's library, and 2,048 work-RAM instruction variants

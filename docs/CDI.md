@@ -10,7 +10,10 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 - **Reach play on scripted routes, not played by a person**: CD-i Pinball, Link: The Faces of Evil, Rise of the Robots, Tetris, Zelda's Adventure, Burn:Cycle. They may still have faults only a player sees.
 - **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops. CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
 - **Known limits**: one player's pointer (a two-player game that needs the second controller cannot be played by two); no keyboard; NTSC runs about 0.7 % slow; code not seen on the conversion's routes
-  runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured.
+  runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured. On Linux, three discs were converted on
+  Debian 13 (WSL) with the traces of Windows; no game was played there.
+- **Qualification**: the `cdi` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list): every gate is met but the hardware proof (G11, partial: MAME only); no path is
+  shared (G16).
 
 ## 1. The machine
 
@@ -42,7 +45,7 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 
 ## 2. Discs
 
-Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN files, in raw 2,352-byte sectors. A disc is recognised by what it holds, never
+Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN files (also kept together in one ZIP, unpacked into `datas/unzipped-discs`), in raw 2,352-byte sectors. A disc is recognised by what it holds, never
 by its extension: the label in sector 16 (`CD-I `, system `CD-RTOS`), which names the application the player starts. `retrorecomp/cdi_disc.py` reads the
 label and the directories of the Green Book on top of the converter's common disc readers (`psx_disc`, `cd_chd`).
 
@@ -64,13 +67,14 @@ Refused, with the reason:
 
 | | |
 |---|---|
-| Controls | one player: the pointer and its two buttons. The mouse (captured while the game plays, a middle click releases it), the arrows or a pad's directions (the stick pushed to the end: 14 units of 768 a field from the first one, so that a game reading the pointer's travel, as Hotel Mario's menu does at one step per 50 units, answers them as it answers the stick) and the left stick (nothing inside the threshold every machine uses, half its travel: a stick at rest never moves the pointer; then up to 14 as far as it is pushed) all move the same pointer; S and D, or A and B of a pad, are buttons 1 and 2. A disc whose controls cannot be guessed has two lines of its own on the F1 page (`cdi_build.HELP`, keyed by the disc's digest: Hotel Mario, button 1 jumps, button 2 shuts a door, up takes a lift) |
+| Controls | one player: the pointer and its two buttons. The mouse (captured while the game plays, a middle click releases it), the arrows or a pad's directions (the stick pushed to the end: 14 units of 768 a field from the first one, so that a game reading the pointer's travel, as Hotel Mario's menu does at one step per 50 units, answers them as it answers the stick) and the left stick (nothing inside the threshold every machine uses, half its travel: a stick at rest never moves the pointer; then up to 14 as far as it is pushed) all move the same pointer; S and D, or A and B of a pad, are buttons 1 and 2, as the mouse's left and right buttons. A pad's gyro or touchpad can move it too, once turned on in F2. A disc whose controls cannot be guessed has two lines of its own on the F1 page (`cdi_build.HELP`, keyed by the disc's digest: Hotel Mario, button 1 jumps, button 2 shuts a door, up takes a lift) |
 | Where the pointer is | the machine keeps it: some games put it back in the middle, so a hand's movement is added to where it is |
 | Saves | the player's 8 KiB of battery memory, beside the game (`datas/saves`), without the clock's eight registers: the clock starts from the PC's local date. It holds the player's own settings too, so each game has its own player |
 | Quick states | F8 and F9, the 16-bit family's file (machine number 13): the same disc, player ROM, engine and machine sources |
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
+| Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. PAL or NTSC is the video timing of the conversion list. Nothing else |
 | The disc | held by the game after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
@@ -89,6 +93,9 @@ has the Amiga's number 22 in this machine's own files, which no other machine re
 instruction is left out. They make no translated region: a region needs more code than a record holds. Proved on 3 December 2026 with Lemmings on a route of 9,000 fields the game was not made from:
 143 instructions interpreted (35 different) before, none after the next conversion, the trace equal to the interpreted run both times; a damaged file, a cut one, another machine's and another
 disc's are refused. Nothing is recorded in frames a match runs again.
+
+**When a pad does not move the pointer as it should**, start the game with the environment variable `RETRORECOMP_INPUT_LOG=<file>`: for its first 90 seconds it writes there what the pad gives, what
+reaches the pointer and where the pointer went. Nothing is written without it, nor in a match.
 
 **Left out today**: path sharing (what a disc's players would exchange is code of the disc, and no measure says what it would save); light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).
@@ -216,6 +223,9 @@ Mode 2 given to a read that asks for Mode 2; the table of contents type of a CD-
 answer; and the ranges of addresses that raise a bus error, the riskiest.
 
 ## 8. Where the code is
+
+The engine's pin and those of the other sources are in [UPSTREAMS.md](UPSTREAMS.md#the-pins). Licences: [cdiPC](../licenses/cdipc.md) (MIT), the disc's
+[zstd and FLAC decoders](../licenses/disc-decoders.md), and the [SCC68070 profile](../licenses/m68k-recomp-core-scc68070.md) whose rules the search for code follows. Nothing of MAME is in a game.
 
 | File | Role |
 |---|---|

@@ -39,6 +39,12 @@ SHA-256 and survives a new engine revision. See [SYSTEM_PROFILES.md](SYSTEM_PROF
 18,000 frames, Thorough two (same rule as the other consoles, `retrorecomp/scan_levels.py`). Routes press host pad input only
 and are compared with the reference CPU before anything is learned.
 
+**Start state.** A game starts with the stack pointer at `$DFF0`, where the console's boot ROM leaves it, and AF at `$FFFF`. Until 1.12.1 the stack started at `$FFFF`: a game that calls a
+routine before it sets its own stack wrote over the mapper's registers.
+
+**Build.** With the portable compiler, the five runtime files every Master System and Game Gear game shares are built with a profile recorded once (`native/sms_runtime.profdata`,
+[UPGRADES.md](UPGRADES.md#master-system-and-game-gear-the-runtime-is-built-with-a-profile-next-release)); the game's own code is not. Same results, less processor time.
+
 ## Structure of the machine
 
 | Part | Handled by | How Retro-Recomp handles it |
@@ -150,7 +156,7 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
   reticle (cross or dot, size 1 to 5, red, white or green) is an F2 page and an overlay only: it never changes shot
   coordinates or the framebuffer. A red target tag is added to the icon of games that support the gun. See
   [LIGHT_PHASER.md](LIGHT_PHASER.md).
-- **Display.** Whole-pixel scaling, centred; F3 cycles Sharp pixels, Scale2x, Scanlines, xBR smooth, CRT flat and CRT curved ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); F4 the display mode.
+- **Display.** Whole-pixel scaling, centred; F3 cycles sharp pixels, Scale2x, xBR smooth, light and strong scanlines, then the CRT styles ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); F4 the display mode.
   When a game blanks the left 8 columns the view crops them but keeps the scale of the full picture so the image does not
   jump (`game_rect` in the adapter). The picture is 256 × 192.
 - **Audio.** Stereo ring with 256-tap sinc conversion to the device rate; volume, mute and device choice are the host kit's.

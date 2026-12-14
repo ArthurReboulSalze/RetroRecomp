@@ -4,8 +4,25 @@
 as an experimental machine. System 16A, 16B and System 18 sets convert through the shared arcade player. The owner played three sets of each machine
 (section 6); nobody else has, and physical latency and hardware fidelity are not established.
 
-Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
+Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
+
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME or FBNeo romset ZIP; the key file of an encrypted set is in it. No firmware |
+| Controls | a joystick and up to three buttons; Laser Ghost's guns with the mouse or a pad ([section 4](#4-controls)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the 16 KiB of work RAM, as MAME keeps them; no game was shown to keep its scores there |
+| Players | the set's own number, up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Native code | 0 interpreted instructions of the 68000 and the Z80 on the final routes ([section 3](#3-where-the-work-stands)); the i8751 and the uPD7751 are emulated and counted apart |
+| CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 and Z80 pass their vectors |
+| Hardware fidelity | none claimed: compared with MAME 0.289, an emulator, whose own timing of the 16A is « to be verified » |
+| Gameplay validation | the owner played three sets of each machine on 13 December 2026, an impression and not a measure |
+| Physical latency | not measured |
+| Qualification | the `sys16` and `sys18` columns of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11), and the saves of the System 16 (G7) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
 ## 1. What is converted and what is not
 
@@ -15,7 +32,7 @@ The first version aims at the boards and sets below. « In the scope » means th
 |---|---|---|
 | System 16A (`sys16`) | 25 sets: plain, FD1094, FD1089 and dumped-MCU sets with a joystick and buttons | trackballs and other special controls; the 315-5177 sound processor; bootlegs; undumped MCU programs |
 | System 16B (`sys16`) | 68 sets, on the ROM boards 171-5358, 5358 small, 5521, 5704 and 5797 | the same, the System 16C, the Korean boards |
-| System 18 (`sys18`) | 26 sets, on the ROM boards 171-5873, 5874, 5987 and 837-7525; Laser Ghost with its light guns | Wally wo Sagase! (trackballs), sets that do not work in the reference |
+| System 18 (`sys18`) | 26 sets, on the ROM boards 171-5873, 5874, 5987 and 837-7525; Laser Ghost with its light guns | 21 bootlegs and decrypted sets, Wally wo Sagase! (trackballs, 3), Pontoon (does not work in the reference, 2) |
 
 **Keys and microcontroller programs.** Many sets use an encrypted 68000 (FD1094 or FD1089) or an encrypted Z80 (MC-8123), and some a
 microcontroller (i8751). Their key and program are files of **the player's own romset** (`317-0130.key`, `317-0078.c2`): the converter
@@ -43,7 +60,7 @@ called unverified or guessed there.
 
 | Stage | State |
 |---|---|
-| 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
+| 1. Profiles, catalogues, romset reader, registries | done |
 | 2. The System 16B board model, compared with MAME | done for its five ROM boards |
 | 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)) |
 | 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089A and FD1089B too since the evening of 3 December: the decrypted programs of four sets are MAME's, and 6,000 played pictures of each |
@@ -351,12 +368,13 @@ than the 21 clocks of its request (a rate under 6) ends with the request.
 
 ## 4. Controls
 
-In development: the keys are the arcade player's ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). The boards have a joystick, up to three buttons, coins and Start for each player, Laser Ghost a light gun (the mouse or the pad's pointer) and no Start. Two
+The keys are the arcade player's, those of the CPS-1 ([CONTROLS.md](CONTROLS.md#sega-system-16-and-system-18)). The boards have a joystick, up to three buttons, coins and Start for each player, Laser Ghost a light gun (the mouse or the pad's pointer) and no Start. Two
 players play most sets, three or four some of them (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot, Quartet).
 
 ## 5. What only a person can check
 
-Nothing below was done. Each line needs a person, the window, or hardware.
+Each line needs a person, the window, or hardware. The owner did part of the first two on 12 and 13 December 2026 (Aurail, Wonder Boy III and Golden Axe; Shadow Dancer, Moonwalker and
+D. D. Crew); no 16A set, Alien Storm nor Clutch Hitter. The others were not done.
 
 1. Play each kind of game for a few minutes in a real window, with a real pad: a plain 16B set, an FD1094 one, an i8751 one (Golden Axe, where the 2 ms rule matters most), a 16A one.
 2. Play the System 18: Shadow Dancer, Alien Storm (its first-person stages use the VDP), Moonwalker with three, Clutch Hitter, and look at what passes in front of what.

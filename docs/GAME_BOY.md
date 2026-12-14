@@ -23,7 +23,7 @@ Contents
 | Status | Supported (profile `retrorecomp/systems/game_boy.py`, id `gb`); gate status in [QUALIFICATION.md](QUALIFICATION.md) |
 | Converted | The SM83 code of the cartridge, across ROM banks, into C compiled with the DMG runtime; what the translation cannot reach runs on a counted fallback |
 | Accepted files | `.gb` cartridge or a ZIP with exactly one cartridge (the reader also accepts the names `.bin` and `.rom`); 32 KiB to 8 MiB in 16 KiB banks. A headerless dump is recognised when its header checksum, declared size and title agree |
-| Refused | Game Boy Color-only cartridges (header flag `0xC0`): they go to the [Game Boy Color](GAME_BOY_COLOR.md) profile (experimental, not in a release yet). Color-compatible `.gb` cartridges are accepted and run as a DMG: the generated main forces the runtime's model to `dmg` |
+| Refused | Game Boy Color-only cartridges (header flag `0xC0`): they go to the [Game Boy Color](GAME_BOY_COLOR.md) profile (supported since 1.10.0). Color-compatible `.gb` cartridges are accepted and run as a DMG: the generated main forces the runtime's model to `dmg` |
 | Output | One standalone executable per game under `Export/Games/Game Boy` (a Windows x64 EXE, or a Linux ELF on Linux). The source ROM is read without modification and embedded in the executable |
 | Display | The 160 × 144 window of the original Game Boy, no PAL/NTSC choice (`video_modes = ("dmg",)`) |
 | Players | One on the console. In a multiplayer match, two consoles on a link cable ([below](#link-cable-in-multiplayer-190)), or one console in input sharing. No Light Phaser |
@@ -134,8 +134,8 @@ Adaptations we carry on the generated project:
   several frames (15 more in Tetris, 39 more in Super Mario Land over the first 3,600), so the probes of N frames cover fewer cycles
   at the start and their counts and observed entries differ a little from those of 1.6.4.
 - **Input refresh.** A JOYP read with no scripted pad asks the host for fresh input (`adapt_input_refresh_hook`).
-- **Build reductions** (`gameboy_build.py`; the generated instruction bodies and `/O2` are kept): regular dispatch pages use immutable
-  native-function tables, trivial entry wrappers call their shared body directly, custom/native replacement hooks stay, function
+- **Build reductions** (`gameboy_build.py`; the generated instruction bodies and `/O2` are kept): a dispatch page lists the
+  functions its entries call once, and holds the number of each entry's one in the narrowest cell that fits (`dense_tables.py`), trivial entry wrappers call their shared body directly, custom/native replacement hooks stay, function
   declarations are local to the C files that use them (a new entry does not invalidate every file through the common header), and
   generated entry selectors avoid an MSVC 19.44 switch/goto failure. Large entry sets use a balanced tree and must never become a
   linear chain of thousands of tests. An exact SHA-256/content check restores modification times only for unchanged final sources, so
@@ -215,8 +215,8 @@ Shared Game Boy settings written with the old default keys by a release before 1
 mappings remain available.
 
 - **F1** help, **Shift+F1** reset, **P** pause, **F2** the keyboard and gamepad mapping layout and options.
-- **F3** cycles sharp pixels, Scale2x, scanlines, xBR smooth, CRT flat, CRT curved and LCD screen ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options page sets the CRT style (Soft, Sharp, Arcade, Light) and the LCD style (Real screen, Grid). **F4** cycles window, integer pixel-perfect fullscreen and aspect-fit
-  fullscreen.
+- **F3** cycles the looks: sharp pixels, Scale2x, xBR smooth, light and strong scanlines, the CRT styles and the LCD screens ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options also set the CRT style (Light, Soft, Sharp, Arcade) and the LCD style (Soft screen, Real screen, Grid). **F4** cycles window, integer pixel-perfect fullscreen, aspect-fit
+  fullscreen and stretched fullscreen.
 - **F5** switches immediately between pseudo black-and-white monochrome (the default) and classic green, without a menu or a pause.
   The choice is persistent; holding F5 does not repeatedly toggle it. The palette choice applies to DMG games.
 - **F6** toggles fast autofire for held gamepad A/B; **F7** switches the menu language; **F8 / F9** save and load one quick state

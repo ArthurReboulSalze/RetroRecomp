@@ -1,7 +1,7 @@
 # Interface and generated-game languages
 
 The converter contains English, French, Italian, Spanish, German,
-Simplified Chinese, Japanese and Russian, selected from its header. Generated
+Simplified Chinese, Japanese and Russian, selected at the foot of its left panel. Generated
 games carry the five Latin-script languages (English, French, Italian, Spanish,
 German) and cycle through them with **F7**, without opening a selection menu.
 A converter set to Chinese, Japanese or Russian generates games that start in
@@ -12,12 +12,8 @@ become ae/oe/ue), so games carry no glyph table.
 So there are two counts, both intended: **eight languages in the converter's
 interface, five in the exported games.** The three other scripts would need
 glyph tables (and character conversion) in every exported executable, adding
-weight to each game for menus that read poorly at that size. Conversion reports
-still list the converter's eight in their `ui_languages` field next to `F7`:
-that field names the interface the report came from, not what F7 cycles in the
-game (the game's own list is `GAME_LANGUAGES`, the first five). Correcting the
-field would change game-side inputs (`batch.py`, `core.py`) of every console, so
-it waits for a release that changes them anyway.
+weight to each game for menus that read poorly at that size. A conversion report's
+`ui_languages` lists the five languages of the game (`GAME_LANGUAGES`).
 
 The choice is saved in each console folder's `datas/Retro-Recomp.ini`, under
 `[Interface] language`, using the stable IDs `en/fr/it/es/de` (`zh/ja/ru`
@@ -36,10 +32,8 @@ letter and other characters to `?`. Existing language IDs 0/1 remain EN/FR; new 
 without changing controller settings. Format placeholders are checked before
 the generated catalogue is accepted.
 
-The converter privately loads two renamed Noto font subsets for its own process.
-Windows retains its original Segoe UI face for Latin languages and Russian;
-only Chinese/Japanese select the matching subset. Linux retains the Noto-based
-interface. Tooltips follow the active interface font. No system fonts are
+The converter's window draws with its own fonts on every system: two renamed Noto subsets (the Chinese one first when Chinese is
+chosen) and a fixed-width face for the log. A character they lack is taken from the system's fonts. No system font is
 installed or replaced. Exported games contain no Noto glyphs: their menus use
 the public-domain X.Org Misc Fixed 10x20 bitmap (printable ASCII, 3,840 bytes),
 drawn for the window's scale by area coverage on Windows and Linux alike.

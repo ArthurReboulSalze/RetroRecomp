@@ -171,7 +171,7 @@ seconds; recurring scheduler hitches or a borderline machine keep the reserve
 they need instead of re-priming in a loop. The cost is a few integer
 operations per callback and one counter read per block.
 
-- Master System/Game Gear, NES and Game Boy: callback rings (re-prime delay,
+- Master System/Game Gear, NES, Game Boy, Game Boy Advance, PC Engine and its CD, Mega-CD, Nintendo 64, PlayStation and CD-i: callback rings (re-prime delay,
   trim thresholds); Super Nintendo and Neo Geo: the SDL queue is paused and
   re-primed when empty before a frame is queued; Mega Drive: the target of its
   rate-controlled bridge (25 ms) moves with the reserve; X68000: the queue now

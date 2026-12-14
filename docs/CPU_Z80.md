@@ -1,7 +1,7 @@
 # Zilog Z80
 
-The main processor of the Master System and the Game Gear, and the sound processor of the Mega Drive, the Neo Geo and the
-Capcom CPS-1. Three families of translators turn its instructions into guarded native C, count what they cannot translate,
+The main processor of the Master System, the Game Gear, the MSX family, the SG-1000, the ColecoVision, the Amstrad CPC and the ZX Spectrum, and the sound
+processor of the Mega Drive, the Neo Geo and most arcade boards (the [table](#used-by)). Three families of translators turn its instructions into guarded native C, count what they cannot translate,
 and each is checked against a reference interpreter; the Master System and Game Gear one is also checked against an
 independent vector corpus. This page covers the processor; the board, video and sound chips of each machine are on its own
 page.
@@ -30,13 +30,26 @@ beyond those routes, or about latency.
 | Game Gear | main | about 3.58 MHz, NTSC timing only | supported | [GAME_GEAR.md](GAME_GEAR.md) |
 | Mega Drive | sound | master clock divided by 15: 3.58 MHz NTSC, 3.55 MHz PAL (`native/md_timing.h`, `md_z80_bus.inc`) | supported | [MEGADRIVE.md](MEGADRIVE.md) |
 | Neo Geo | sound | 4 MHz (Geolith divides its 24 MHz clock by 6) | supported | [NEOGEO.md](NEOGEO.md) |
-| Capcom CPS-1 | sound | 3,579,545 Hz, the YM2151 clock (one YM2151 sample per 64 Z80 clocks) | experimental | [CPS1.md](CPS1.md) |
+| Capcom CPS-1 | sound | 3,579,545 Hz, the YM2151 clock (one YM2151 sample per 64 Z80 clocks); 8 MHz on the QSound boards | supported | [CPS1.md](CPS1.md) |
+| Capcom CPS-2 | sound | 8 MHz | supported | [CPS2.md](CPS2.md) |
+| MSX, MSX2, MSX2+ | main | 3.58 MHz, one wait state per M1 cycle | supported | [MSX.md](MSX.md) |
+| SG-1000, ColecoVision | main | 3.58 MHz; one wait state per M1 cycle on the ColecoVision | supported | [SG1000.md](SG1000.md), [COLECOVISION.md](COLECOVISION.md) |
+| Amstrad CPC | main | 4 MHz, every bus access on the Gate Array's 1 MHz phase | supported | [AMSTRAD_CPC.md](AMSTRAD_CPC.md) |
+| ZX Spectrum | main | 3.5 MHz, with the ULA's contention | supported | [ZX_SPECTRUM.md](ZX_SPECTRUM.md) |
+| Mega-CD, Sega 32X | sound, the Mega Drive's | the Mega Drive's | supported | [MEGACD.md](MEGACD.md), [SEGA_32X.md](SEGA_32X.md) |
+| Sega System 16, System 18 | sound | 4 MHz (16A), 5 MHz (16B), 8 MHz (18) | supported | [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
+| Sega System 32 | sound | 8.05 MHz | supported | [SYSTEM32.md](SYSTEM32.md) |
+| Sega X Board, Y Board | sound (two on Super Monaco GP) | 4 MHz | supported | [SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md) |
+| Konami 68000 | sound | 3.58 MHz or 8 MHz, by board | supported | [KONAMI.md](KONAMI.md) |
+| Konami GX400 | sound | 1.79 MHz or 3.58 MHz, by board | supported | [KONAMI_GX400.md](KONAMI_GX400.md) |
+
+The computers and the older consoles of this table use the Master System's banked chain, each with its own machine description; the arcade boards added in 1.15.0 use
+the Neo Geo and CPS-1 chain through one shared module (`retrorecomp/z80_boards.py`).
 
 The profiles declare the processor as `Cpu('z80', 'main' | 'sound', unit)`. The interpreted share is counted in the unit
 of the profile and never added across CPUs: **cycles** on the Master System, the Game Gear and the Mega Drive,
-**instructions** on the Neo Geo and the CPS-1 ([CPU_68000.md](CPU_68000.md) covers the main processors of the last three).
-The Master System and the Game Gear have no other processor, so their Z80 is the "main" one and the whole machine's
-native share. Machines that would reuse the chain are listed under "Reuse by CPU" in
+**instructions** on the arcade boards and the Mega-CD ([CPU_68000.md](CPU_68000.md) covers their main processors).
+Where the Z80 is "main" the machine has no other processor, and its share is the whole machine's. Machines that would reuse the chain are listed under "Reuse by CPU" in
 [NEW_MACHINE.md](NEW_MACHINE.md#reuse-by-cpu).
 
 ## Recompiler and upstream

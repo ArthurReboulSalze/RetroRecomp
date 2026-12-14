@@ -1,6 +1,6 @@
 # Capcom CPS-2
 
-**Supported** machine (supported since 1.7.0, once the owner's decision is recorded in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)); it opened to players as an experimental one in 1.6.9 (« OK pour CPS2 en expérimental sur la 1.6.9 », 5 November 2026):
+**Supported** machine (since 1.7.0, on the owner's decision recorded in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)); it opened to players as an experimental one in 1.6.9 (« OK pour CPS2 en expérimental sur la 1.6.9 », 5 November 2026):
 the Capcom CPS-2 arcade board (1993 to 2004), a 16 MHz 68000 with an encrypted program, the CPS graphics chips with an object chip of its own,
 and the QSound sound board of the [CPS-1.5](CPS1.md#cps-15-qsound-boards). This page says what exists and what has been measured. The profile
 `cps2` reuses the CPS-1 pipeline and shares its paths like the CPS-1 does: in the experimental tier of the shared base, with no path qualified
@@ -13,7 +13,7 @@ and decryption, BSD-3-Clause; the keys are files of your own romset, never suppl
 
 | | |
 |---|---|
-| Status | Supported (supported since 1.7.0, once the owner's decision is recorded in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)): the panel of 17 sets converts at the extended level on Windows and on Debian with the same hashes; the evidence is below, and what is not measured is named in the limits |
+| Status | Supported since 1.7.0, on the owner's decision ([QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)): the panel of 17 sets converts at the extended level on Windows and on Debian with the same hashes; the evidence is below, and what is not measured is named in the limits |
 | Scope of the first release | The standard A-board with the player's own key: 258 sets of MAME's CPS-2 driver (Capcom and licensed games); 236 of them are complete in the owner's FBNeo romsets by file names. Out: bootlegs (47), dead boards (2), network adapter (7), `gigaman2`. The [spinner and paddle games and the single board](#spinner-and-paddle-games) (10 sets) joined after 1.10.0: 268 sets |
 | Keys | A set's 20-byte decryption key is a file of the player's own romset (`ssf2.key`). The converter reads it from the archive; it never supplies, embeds or downloads one, and refuses a romset that has none |
 | Sound | The QSound chip, with the player's own `dl-1425.bin` (the same option as the CPS-1.5); the DSP16 is not executed: a high-level model, as MAME's by default |

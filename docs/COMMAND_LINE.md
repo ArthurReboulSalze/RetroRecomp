@@ -71,7 +71,7 @@ retro-recomp games [--system ID]... [--status STATUS]... [--scan]
 ```
 
 `--system` takes the machine ids (`sms`, `gg`, `gb`, `md`, ...); `--status` one of `covered`, `fallback`, `no_hints`, `new_hints`,
-`changed`, `missing`, `unreadable`, `unverified`. `--scan` first runs the window's Scan games over the default folders and the
+`changed`, `missing`, `unreadable`, `unverified`, `chip` (only the cartridge's own chip ran interpreted). `--scan` first runs the window's Scan games over the default folders and the
 folders you added; an empty list is scanned once on its own. Each row: title, machine, version, status, scan level, executable,
 report path, and whether custom settings are on.
 
@@ -156,7 +156,7 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 |---|---|---|
 | 0 | `ok` | Done. |
 | 1 | `failed` | Anything unexpected (a file that cannot be written). |
-| 2 | `usage` | A wrong or missing option. |
+| 2 | `usage` | A wrong or missing option, or an empty path (a quoting mistake never scans the current folder). |
 | 3 | `missing_dependency` | A compiler, a build tool or a pinned source is missing: run `setup`, or install what is named. |
 | 4 | `conversion_failed` | A conversion failed, or a batch had at least one error. |
 | 5 | `refused` | The input is refused: not a recognised ROM, no such file or game, an ambiguous title, a choice that is not offered. |
@@ -201,6 +201,7 @@ results (one game: its result, as before).
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
 | Conversion logs | `datas/logs/conversions/` |
+| What the window's helper printed | `datas/logs/bridge.log` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |

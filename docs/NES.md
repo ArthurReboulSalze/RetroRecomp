@@ -336,14 +336,16 @@ A/B and Start/Back. Since 1.7.6 player 1's buttons sit on keys at the same place
 (L3+R3 held) and restart (Start+Select) are the host kit's, described in
 [CONTROLS.md](CONTROLS.md).
 
-F1 opens help, Shift+F1 restarts, Enter (Start) pauses the game itself, F3 cycles sharp/Scale2x/scanlines/xBR/CRT flat/CRT curved,
-F4 cycles window/integer fullscreen/fit fullscreen, F6 toggles gamepad
+F1 opens help, Shift+F1 restarts, Enter (Start) pauses the game itself, F3 cycles sharp pixels, Scale2x, xBR smooth, scanlines, CRT,
+F4 cycles window/integer fullscreen/fit fullscreen/stretched fullscreen, F6 toggles gamepad
 autofire, and F7 changes language. Autofire is sampled once per guest frame;
 the game's own input sampling determines its effective rate.
 
 On every NES game, **F5** toggles the optional extra sprites described in
 [controls](CONTROLS.md); it no longer opens the Zapper page. The
 choice is saved in `[NES.Video] reduce_sprite_flicker`; off by default.
+
+**Rewind** (F2 › Options, off by default, next release): hold Backspace to go back, up to a minute and never further than the game's own last save; not in a match.
 
 ### Zapper
 
@@ -392,8 +394,9 @@ evidence; it does not certify every gameplay path or host display timing.
 ## 6. States and saves
 
 **F8 saves and F9 loads**, including after closing and reopening the game.
-One slot lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`, around
-266–270 KiB for the checked configurations (the header says `RRNESST2`). It captures CPU, RAM, PPU,
+The quick state lives in `datas/states/<game-slug>-<rom-sha12>.rrstate`; F2 › **Saves** adds ten numbered slots beside it (next release,
+[GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)). The state is around
+266–270 KiB for the checked configurations (the header says `RRNESST2`), about 5 KB once packed on disk. It captures CPU, RAM, PPU,
 mapper, CHR RAM, APU and mapper audio, including VRC7, and Zapper sensor state.
 The format binds the exact ROM, video mode and runtime ABI, with CRC32
 corruption checks. It excludes ROM, native addresses and host pointers.
@@ -702,7 +705,7 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 - Open bus, unobserved RAM opcodes and unsupported memory windows retain counted interpreter
   fallback.
 - Mapper 40 has no retail qualification; the X1-017 IRQ circuitry is not modelled.
-- A quick state holds one slot per game and is tied to the ABI key of the build that wrote it:
+- A quick state is tied to the ABI key of the build that wrote it (one quick save per game, and ten slots in F2 › Saves):
   a game rebuilt with changed machine code or layout refuses the old slot (cleanly, nothing is
   misread). States of releases before 1.6.5 (`RRNESST1`) are always refused.
 - The quick state does not carry the queued host audio or any host pointer; the audio output

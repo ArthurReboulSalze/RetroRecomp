@@ -24,28 +24,32 @@ ScummVM adventures stay a category of their own). Release 1.15.0 adds eleven: th
 | Mega Drive | supported | report and Linux witness; MAME sound comparison |
 | Super Nintendo | supported | Linux witness; DSP-2 and DSP-4 |
 | Neo Geo | supported | Linux witness on more games |
-| Capcom CPS-1 | supported | rotary-dial boards; the Z80 interrupt-mode-0 opcode has been counted since 1.6.5 |
+| Capcom CPS-1 | supported | Forgotten Worlds, Pang! 3 and the CPS Changer cartridges (they convert since 1.15.0, as experimental games) played by a person; the Z80 interrupt-mode-0 opcode has been counted since 1.6.5 |
 | Capcom CPS-1.5 (QSound) | supported, with the CPS-1 (since 5 November 2026) | Linux witness of the QSound games; a run of the DSP16 |
 | Sharp X68000 | supported | MAME sound and colours on more games; deeper disk-change and save evidence |
 | Capcom CPS-2 | supported (since 1.7.0) | more of the 236 sets converted and played; the cause of the three one-picture differences with MAME; a run of the DSP16 |
-| PC Engine / TurboGrafx-16 | supported (since 1.7.2) | the window and Linux proof of the player's own record (in 1.7.3), more HuCards |
+| PC Engine / TurboGrafx-16 | supported (since 1.7.2) | the window and Linux proof of the player's own record, more HuCards |
 | PC Engine CD / TurboGrafx-CD | supported (since 1.10.0) | routes that go further on some discs, the two-PC match, the frame cost past the routes |
 | Game Boy Advance | supported (since 1.7.6; experimental from 1.7.0) | a level won on a panel game, the LDM/STM vectors, an independent emulator comparison (G10, G11), the quiet-PC cost of a frame, the cartridge sensors |
-| Commodore Amiga 500 | supported (since 1.7.5) | Kickstart 1.2 and 3.x installs, then ADF images; more installs converted and played; route depth past an adventure's opening (Monkey Island 2) |
+| Commodore Amiga 500 | supported (since 1.7.5) | ADF images; more installs converted and played; route depth past an adventure's opening (Monkey Island 2) |
 | Commodore Amiga 1200 | supported (since 1.7.8; experimental from 1.7.6) | AGA super-hires at full detail, the 76 68EC020 vector cases to referee (G10), the frame cost of the display's shortcuts on a quiet PC, a game played on Linux |
 | Atari ST | supported (since 1.7.5; shares its paths since 1.7.5) | the Linux half of the sharing, more games played, the Linux play, the STE |
-| Nintendo 64 | supported (since 1.7.6; experimental from 1.7.1) | frame pacing on Ocarina of Time timed on a quiet PC, the stick directions on the pad page, the krom families the core fails (G10), a game played on Linux |
-| Sony PlayStation | supported (since 1.7.6; experimental from 1.7.1) | Metal Gear Solid's and Gran Turismo 2's route depth, the GTE vectors through native steps, mouse, multitap and light guns |
+| Nintendo 64 | supported (since 1.7.6; experimental from 1.7.1) | frame pacing on Ocarina of Time timed on a quiet PC, the krom families the core fails (G10), a game played on Linux |
+| Sony PlayStation | supported (since 1.7.6; experimental from 1.7.1) | Metal Gear Solid's and Gran Turismo 2's route depth, the GTE vectors through native steps, the mouse, the multitap and a second Justifier |
 | MSX | supported (since 1.7.5) | route depth on menu-driven games, independent hardware evidence, more cartridges, FM-PAC |
 | MSX2 | supported (since 1.7.5) | battery saves shown on an MSX2 game, route depth on menu-driven games, the command engine's timing, independent hardware evidence, FM-PAC |
 | MSX2+ | supported (since 1.7.6; experimental from 1.7.4) | route depth (Golvellius II's intro, Pachipro Densetsu's date entry), the Linux half of shared paths, MSX-MUSIC's level on games, independent hardware evidence, FM-PAC |
 | SG-1000 | supported (since 1.10.0) | an optimisation pass, independent hardware evidence, a cartridge with its own RAM (The Castle) |
 | ColecoVision | supported (since 1.10.0) | an optimisation pass, independent hardware evidence, the unexplained parting from MAME after a key press |
-| ZX Spectrum | supported (since 1.10.0) | tapes, the +2A and +3; a two-player game on two PCs; an optimisation pass |
+| ZX Spectrum | supported (since 1.10.0) | the +2A and +3, and their disks; a two-player game on two PCs; an optimisation pass |
 | Amstrad CPC | supported (since 1.10.0) | disk timing for the protections that measure it, a game on several disks, the optimisations left out of 1.10.0 |
 | Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
 | Konami 68000 and Konami GX400 | supported (13 December 2026) | known limits in [KONAMI.md](KONAMI.md#9-what-supported-means-here) and [KONAMI_GX400.md](KONAMI_GX400.md#8-what-supported-means-here) |
+| Sega System 24, X Board and Y Board | supported (13 December 2026) | known limits in [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#5-what-supported-means-here), [SEGA_XBOARD.md](SEGA_XBOARD.md#6-what-supported-means-here) and [SEGA_YBOARD.md](SEGA_YBOARD.md#what-supported-means-here) |
+| Sega System 32 | supported (13 December 2026) | known limits in [SYSTEM32.md](SYSTEM32.md#what-supported-means-here) |
+| Sega 32X | supported (1.15.0) | known limits in [SEGA_32X.md](SEGA_32X.md#what-supported-means-here) |
 | Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
+| Philips CD-i | supported (13 December 2026) | known limits in [CDI.md](CDI.md#what-supported-means-here) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#console-support) and in
@@ -80,7 +84,7 @@ flicker reduction, offered as on the Master System.
 
 ### Game Boy
 
-The **Game Boy Color** has its own experimental profile on the same engine since November 2026
+The **Game Boy Color** has its own profile on the same engine, supported since 1.10.0
 ([GAME_BOY_COLOR.md](GAME_BOY_COLOR.md)). Next for the Game Boy: the remaining test ROMs (the wave channel read while it plays, the `oam_bug` timing effect) are listed in
 [KNOWN_FAILURES.md](KNOWN_FAILURES.md) and have a low priority: no game of the campaigns shows them.
 
@@ -95,8 +99,8 @@ Next: the report contract and the Linux witness on more games, a first MAME comp
 (the colour level table, a WAV recording option). The 22 decimal-arithmetic vectors left (`ABCD`, `SBCD`,
 `NBCD` on operands that are not digits) are undefined in the manual; Moira (MIT), the 68000 core of the Amiga's reference
 machine, agrees with all 22, so its results are a candidate rule for a later release, once for the four 68000 machines
-(Mega Drive, Neo Geo, CPS, X68000) in the shared state rules. Later: the SVP coprocessor (Virtua Racing) as its own stage. The Mega-CD and the 32X will be machines of their own
-([next machines](#next-machines-order-of-1-december-2026)); the Pico and lock-on cartridges stay out of scope.
+(Mega Drive, Neo Geo, CPS, X68000) in the shared state rules. Later: the SVP coprocessor (Virtua Racing) as its own stage. The Mega-CD and the 32X are machines of their own
+([MEGACD.md](MEGACD.md), [SEGA_32X.md](SEGA_32X.md)); the Pico and lock-on cartridges stay out of scope.
 
 ### Super Nintendo
 
@@ -111,7 +115,7 @@ revisions, boards and peripherals keep their own scope.
 
 ### Capcom CPS-2
 
-Supported since 1.7.0 (experimental in 1.6.9), once the owner's decision is recorded: its own profile built on the CPS-1 and CPS-1.5 modules, with the
+Supported since 1.7.0 (experimental in 1.6.9), on the owner's decision: its own profile built on the CPS-1 and CPS-1.5 modules, with the
 68000's encrypted program decrypted by the key file of the player's own romset (keys are never shipped), the CPS-2 object chip and raster effects, and
 QSound sound. First scope: the 236 standard boards; the ten spinner, paddle and single-board sets joined after 1.10.0, the three games with inputs of their own later. Next: more of the
 236 sets converted and played, the cause of the three one-picture differences with MAME, and a low-level model of the QSound chip's DSP16, done once for the
@@ -119,9 +123,9 @@ CPS-1.5 and the CPS-2.
 
 ### Capcom CPS-1 and CPS-1.5
 
-Next: the Linux witness of the QSound games. Then the rotary-dial boards (Forgotten Worlds, Lost Worlds), on the input
-the CPS-2's spinner now uses (mouse, or buttons). Later: a low-level model of the QSound sound chip, done once for the CPS-1.5
-and the CPS-2. Pang! 3, the CPS Changer cartridges and bootlegs stay out of scope.
+Next: the Linux witness of the QSound games, and a person's play of the sets that joined in 1.15.0 as experimental ones (Forgotten Worlds, Pang! 3 and four
+CPS Changer cartridges, [CPS1.md](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer)). Later: a low-level model of the QSound sound chip, done once for the CPS-1.5
+and the CPS-2. Bootlegs stay out of scope.
 
 ### Sharp X68000
 
@@ -135,8 +139,8 @@ planned. Hard-disk images stay out of scope. The screen contrast of the system p
 ### PC Engine
 
 Supported since 1.7.2, on the owner's decision of 10 November 2026; open since 1.6.9 ([PC_ENGINE.md](PC_ENGINE.md)): HuCards of the standard boards and the
-Street Fighter II board, NTSC, two players. Next: the player's own record, so the code a player reaches past the routes becomes native at the
-next conversion; a play route past a screen confirmed with I (Boxyboy); more HuCards through the same loop. Street Fighter II' CE is native on its routes with the engine's larger capture format, at the cost of a large game and a long
+Street Fighter II board, NTSC, two players (four on Bomberman '93). The code a player reaches past the routes is recorded and becomes native at the
+next conversion since 1.7.3. Next: a play route past a screen confirmed with I (Boxyboy); more HuCards through the same loop. Street Fighter II' CE is native on its routes with the engine's larger capture format, at the cost of a large game and a long
 conversion. SuperGrafx is a separate later study; CD-ROM² is [PC Engine CD](PC_ENGINE_CD.md).
 
 ### Game Boy Advance
@@ -150,8 +154,9 @@ interpreter) and the cost of a frame on a quiet PC.
 
 Supported since 1.7.5, on the owner's decision of 14 November 2026 (open as experimental in 1.7.0; [AMIGA.md](AMIGA.md)): a pinned machine core (vAmiga, with its 68000 Moira) driven frame by frame, native 68000
 steps structured by the shared decoder; games installed for WHDLoad, with no WHDLoad run (its services are answered by our own code). Installs
-that ask for a Kickstart 1.3 convert with the player's own image since 1.7.0, and the Kickstart's code runs as guarded native steps since 1.7.1.
-Next: Kickstart 1.2 and 3.x installs, then ADF images.
+that ask for a Kickstart 1.3 convert with the player's own image since 1.7.0, and the Kickstart's code runs as guarded native steps since 1.7.1. Since 1.15.0 those that ask
+for a Kickstart 1.2, or for the 3.1 of the A500, A600 and A2000, convert too ([AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-for-the-a500-a600-and-a2000-next-release)).
+Next: ADF images.
 
 ### Atari ST
 
@@ -162,14 +167,14 @@ native steps for the 68000 code the reference run saw, the player's record and a
 
 Supported since 1.7.6, on the owner's decision of 15 November 2026 (open as experimental in 1.7.1; [NINTENDO_64.md](NINTENDO_64.md)): cartridge
 images on Mupen64Plus-Next with the ParaLLEl renderer on Vulkan, guarded native blocks for the VR4300 code the reference run saw, KSEG0 and
-TLB-mapped. Next: frame pacing on Ocarina of Time timed on a quiet PC, the right stick as rebindable C buttons, and a game played on Linux. The 64DD is out of scope today.
+TLB-mapped. Next: frame pacing on Ocarina of Time timed on a quiet PC, and a game played on Linux. The 64DD is out of scope today.
 
 ### Sony PlayStation
 
 Supported since 1.7.6, on the owner's decision of 15 November 2026 after his play test (open as experimental in 1.7.1;
 [PLAYSTATION.md](PLAYSTATION.md)): discs on Beetle PSX with native R3000A steps for the code the conversion saw run, the CPU state compared
 on every frame, shared paths; since 1.7.7 the graphics card draws the picture (Vulkan), with the CPU renderer as an option and a fallback. Next: the route depth of Metal Gear Solid and Gran Turismo 2,
-the GTE vectors through native steps, and the mouse, multitap and light guns, which are out of scope today.
+the GTE vectors through native steps, the mouse, the multitap and a second Justifier. The light guns (GunCon and Justifier) have worked since 1.11.0.
 
 ### MSX
 
@@ -208,7 +213,7 @@ list, multiplayer and an optimisation pass. All six have left that path and are 
 | Game Boy Color | the Game Boy's CPU and engine, which already runs the colour mode | done, supported since 1.10.0 ([GAME_BOY_COLOR.md](GAME_BOY_COLOR.md)): Color-only fixes of the runtime, no boot ROM, the link cable |
 | ColecoVision | the same three chips as the SG-1000 | the player's BIOS, the keypad controller; done, supported ([COLECOVISION.md](COLECOVISION.md)) |
 | Amstrad CPC | the Z80, the AY sound chip of the MSX | the video, the floppy drive, code loaded from disk; done, supported since 1.10.0 ([AMSTRAD_CPC.md](AMSTRAD_CPC.md)) |
-| ZX Spectrum | the Z80, the AY sound chip (128K) | the video, snapshots first (tapes later); done, supported since 1.10.0 ([ZX_SPECTRUM.md](ZX_SPECTRUM.md)) |
+| ZX Spectrum | the Z80, the AY sound chip (128K) | the video, snapshots first (tapes since 1.11.0); done, supported since 1.10.0 ([ZX_SPECTRUM.md](ZX_SPECTRUM.md)) |
 | PC Engine CD | the PC Engine's CPU and video, the disc reading of the PlayStation | done, supported since 1.10.0 ([PC_ENGINE_CD.md](PC_ENGINE_CD.md)): the drive, ADPCM and CD audio are the engine's, the player's System Card, code loaded from disc observed on the routes |
 
 This list states intentions, not dates or compatibility promises. Earlier delivery notes are in

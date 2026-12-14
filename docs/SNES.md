@@ -18,7 +18,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 |---|---|
 | Status | Supported (standard profile, DSP-1, CX4, Super FX since 1.5.4). Compatibility is per cartridge and per tested route, not a catalogue guarantee |
 | Files accepted | `.sfc`, `.smc`, `.swc` (the Super Wild Card: the same 512-byte header as `.smc`; loose files only), `.fig` (the Pro Fighter copier: always a 512-byte header before whole 32 KiB blocks, any other size is refused), identifiable `.bin`/`.rom`, and a ZIP holding one cartridge. A 512-byte copier header is removed from the in-memory build input only; the ROM on disk is never changed. An image stored in a copier's interleaved order (its HiROM header at the LoROM position) is refused with its own message; the four `.fig` dumps of the maintainer's library are plain (checked at both header positions) and convert |
-| Board scope | LoROM or HiROM, up to 4 MiB (8 MiB for the S-DD1 boards and for ExHiROM, map `$25`/`$35` with no chip; FastROM, RAM and battery variants included). A LoROM header whose mode byte is `$32` (the ExLoROM value of the S-DD1 boards) but whose chip type says no circuit (0, 1 or 2) is an ordinary LoROM cartridge and is accepted (Duel: Test Drive II, 1 MiB, converted on 29 October 2026 with zero interpreted 65816 and SPC700 opcodes after one learning pass). Other larger images (a 6 MiB LoROM such as Wizardry VI) and unlisted circuits are refused before any build |
+| Board scope | LoROM or HiROM, up to 4 MiB (8 MiB for the S-DD1 boards and for ExHiROM, map `$25`/`$35` with no chip; FastROM, RAM and battery variants included). A LoROM header whose mode byte is `$32` (the ExLoROM value of the S-DD1 boards) but whose chip type says no circuit (0, 1 or 2) is an ordinary LoROM cartridge and is accepted (Duel: Test Drive II, 1 MiB, converted on 29 October 2026 with zero interpreted 65816 and SPC700 opcodes after one learning pass). A LoROM image with no chip whose title block sits at the HiROM place (`$FFC0`), and a title padded with `$FF`, are read too (next release). Other larger images (a 6 MiB LoROM such as Wizardry VI) and unlisted circuits are refused before any build |
 | Region | PAL or NTSC from the header's region byte (0, 1, 13, 15 and 16 mean NTSC, anything else PAL), never from the file name; a stated standard that disagrees with the cartridge is refused |
 | Where games are written | `Games/Super Nintendo`, beside the converter (the profile's export folder) |
 | Firmware needed | None. The DSP-1 and CX4 models are firmware-free; no firmware file is read or shipped |
@@ -135,7 +135,7 @@ game stamp and can move the quick-state key ([GAME_STATES.md](GAME_STATES.md)).
 A conversion builds the cartridge, runs the exports headless under host-input scenarios and compares the native path with
 the fully interpreted reference path (CPU registers, memory, visible frames, PCM, clocks, device state) before it teaches
 the library anything; a mismatch keeps the previous export. The Super Nintendo uses the shared four scan levels of the
-Options tab (`--scan-level quick|standard|extended|thorough`; `--md-advanced-scan` still means thorough):
+machine's page of Options (`--scan-level quick|standard|extended|thorough`; `--md-advanced-scan` still means thorough):
 
 | Level | Passes and scenarios (defaults: 3 passes, 1,200 frames per test) |
 |---|---|
@@ -181,11 +181,14 @@ Display: ordinary output is 256 pixels wide, hires modes 5/6 and pseudo-hires 51
 fullscreen fitting, filters and mouse coordinates use the logical image. Audio and pacing: [AUDIO.md](AUDIO.md#super-nintendo).
 Linux builds optimise the SNES hardware helpers: [LINUX.md](LINUX.md#runtime-performance-work).
 
-Conversion options: the console tab of **Options** sets the scan level, passes and frames per test (see above).
+**Precision mode** (F2 › Options, Optimisations, next release; off by default) runs the picture chip dot by dot and the sound processor's clock step by step instead of our shortcuts. The picture
+and the sound were the same in our checks, and a frame costs more. **Rewind** (Backspace held, off by default) is offered too ([CONTROLS.md](CONTROLS.md#speed-and-sound)).
+
+Conversion options: the machine's page of **Options** sets the scan level, passes and frames per test (see above).
 
 ## States and saves
 
-- **Quick states (F8/F9):** one slot in `datas/states/<game-slug>-<rom-sha12>.rrstate`, family `rr16` shared with the Mega
+- **Quick states (F8/F9):** one quick save, and ten slots in F2 › Saves ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)), in `datas/states/<game-slug>-<rom-sha12>.rrstate`, family `rr16` shared with the Mega
   Drive. The header binds the full ROM SHA-256, console, PAL/NTSC, build signature and an integrity hash; other
   cartridges, standards or builds are rejected. The state holds the CPU residue and beam-driver resume point, APU and PAL
   clock fractions, memory, PPU (including the OBJ cursor, VRAM/CGRAM/OAM latches and field parity), DSP, cartridge and device

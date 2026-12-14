@@ -7,6 +7,23 @@ below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 
+## At a glance
+
+| | |
+|---|---|
+| What you give | a MAME romset ZIP with, for a disk game, its disk image, and for an encrypted set its key file. No firmware |
+| Controls | a joystick and buttons; a wheel and pedals on Hot Rod and Rough Racer ([section 4](#4-controls)) |
+| Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
+| What the cabinet keeps | the disk's first two tracks |
+| Players | the set's own number, up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Native code | 0 interpreted instructions of the two 68000 on the routes of the sets converted ([section 3](#3-where-the-work-stands)); an encrypted word that changed is counted |
+| CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 passes its vectors |
+| Hardware fidelity | none claimed: 16 sets compared with MAME 0.289, the sound on three |
+| Gameplay validation | the owner played Hot Rod and Bonanza Bros., an impression and not a measure |
+| Physical latency | not measured |
+| Qualification | the `sys24` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), saves (G7), the hardware proof (G11) and Linux (G13: the same traces on three games under WSL, no window opened there) |
+| Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
+
 ## 1. Scope
 
 The romsets of MAME's `segas24.cpp`: 26 sets of 27 (`sspirtfc` does not work in MAME), of which 24 convert: the two mahjong games are refused, their panel is not done. Their media:
@@ -46,9 +63,9 @@ The other accesses of the second one to the main one's bus surely cost the same,
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries | done; 16 romsets read |
-| 2. The board model, compared with MAME | begun: 16 sets compared, see below |
-| 3. Conversions through the shared arcade player and loop | begun, see below |
+| 1. Profile, catalogue, romset reader, registries | done: 26 sets of 27, the 16 of the library read |
+| 2. The board model, compared with MAME | done on 16 sets, see below |
+| 3. Conversions through the shared arcade player and loop | done: 24 sets convert |
 
 ### What was measured (3 December 2026, Windows)
 
@@ -122,6 +139,9 @@ started five times with the window's loop on SDL's offscreen driver (1,500 frame
 each, with its two checksums renewed. In longer scripted runs Bonanza Bros., Crack Down and Hot Rod write the same tracks (coins, times).
 
 **Not done**: the two mahjong games (their panel), a high score followed from one start to the next, a Linux window, the time a picture costs.
+
+In the project: the profile `retrorecomp/systems/sega_system24.py`; the catalogue `assets/sys24-catalogue.json` (`tools/build_sys24_catalogue.py`, `retrorecomp/sys24_catalogue.py`); the romsets
+`retrorecomp/sys24.py`; the machine `retrorecomp/sys24_board.py` and `native/sys24_board.c`, `sys24_machine.c`, `sys24_loader.c`; the tests `tests/test_sys24.py`.
 
 ## 4. Controls
 

@@ -14,6 +14,9 @@ study.
 - **The disc inside the executable** (the PlayStation's way: the game holds the whole image and reads it in place) and **no DLL beside it**:
   the CHD decoder (libchdr, BSD-3-Clause) is linked into the game. The executable also holds your System Card: it contains your disc and your firmware, so it is for you only.
 - **The drive's own timing**: loading takes the time the engine's drive model gives it (seek and read delays), never shortened; it was not compared with a real drive. A speed-up is not part of this version.
+- **What the drive answers**: a request past the disc's last track, or for a track number that makes no sense, is answered as Mednafen's drive does (next release). Before, nine discs of players' reports
+  stopped there; two were checked again.
+- **Converting again without the disc**: a game made from a CHD or an ISO gives its disc back to the converter. One made from a CUE sheet does so once it was converted by 1.15.0; before that, the disc is asked for.
 - **Backup memory** (the 2 KiB of the CD system), kept beside the game like the PC Engine's. Without a save file it starts **formatted** (the file system header, nothing stored), as on a HuCard, in Beetle and in MAME: a real unit starts as it was left, and a game may refuse an unformatted one and send you to the System Card's own memory screen (Dungeon Explorer II does).
 - **Not in this version:** the Arcade Card (the engine has its Duo profile; no disc of it in the maintainer's library), SuperGrafx, System
   Cards that are not in the table, multi-disc games (there is none), a disc image that needs a protection circumvented.
