@@ -14,7 +14,7 @@ for the MSX most of them are not known yet.
 | MSX1 cartridges, read from a `.rom`, a `.mx1` or a ZIP holding one (a `.rom` or `.bin` is the MSX's when its bytes hold an MSX cartridge header; a `.mx1` always is) | The turbo R; disk games (a `.dsk` is the MSX2+'s, section 9; the MSX2 is the `msx2` profile, section 8) |
 | Plain cartridges of 8 KiB to 64 KiB, and the Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, with the battery SRAM of an ASCII cartridge (since 1.7.4, section 4); R-Type's own board (1.11.0: 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, where its header sits, 8000h-BFFFh switched by writes to 7000h-7FFFh) | The other mappers (the rare ones), FM-PAC and its SRAM, the MSX2 clock's memory between runs |
 | C-BIOS 0.29a (BSD-2-Clause), fetched by the converter from its official release on first use and pinned by SHA-256; or the player's own MSX1 BIOS (a 32 KiB main ROM; an MSX2 or later BIOS is refused), chosen in Options > MSX | Disks, cassettes, MSX-BASIC under C-BIOS |
-| The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click, the Konami SCC sound and MSX-MUSIC for a cartridge that looks for it (section 2); quick states (F8/F9) | The FM-PAC cartridge's own ROM and its SRAM |
+| The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click, the Konami SCC sound and MSX-MUSIC for a cartridge that looks for it (section 2); quick states (Ctrl+F8 and Ctrl+F9) | The FM-PAC cartridge's own ROM and its SRAM |
 | Windows; Linux: one MSX1 and one MSX2 game converted headless on a Debian 13 PC, with the same results as on Windows | Windowed play on Linux |
 
 C-BIOS runs cartridges only: it has no MSX-BASIC, so a BASIC cartridge is refused under C-BIOS, and it has no disk and no cassette. A game that needs
@@ -92,7 +92,7 @@ The keys of a converted game, also in [CONTROLS.md](CONTROLS.md#msx-and-msx2):
 | Start (Enter, pad Start) | The MSX SPACE key |
 | Select (right Shift, pad Back) | The MSX F1 key |
 | Ctrl+Alt+K | Hands the whole keyboard to the MSX; F1 to F5 are the MSX's own keys in any case (since 6 December 2026, R26), and the help is at Ctrl+F1 |
-| F2, options page | **Sprite flicker reduction** (off by default): the sprites past the line limit (4 on the TMS9918A and in the V9938's sprite mode 1, 8 in its sprite mode 2) are also drawn, behind the others; the picture only, nothing the game reads changes. F5 held stays fast loading |
+| Ctrl+F2 (or F12), options | **Sprite flicker reduction** (off by default): the sprites past the line limit (4 on the TMS9918A and in the V9938's sprite mode 1, 8 in its sprite mode 2) are also drawn, behind the others; the picture only, nothing the game reads changes. Ctrl+F5 held is fast loading |
 
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 

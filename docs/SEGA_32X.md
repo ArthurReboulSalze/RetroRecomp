@@ -1,11 +1,11 @@
 # Sega 32X
 
-**Status: supported** (from 1.15.0, on the owner's play test). This page says what "supported" will cover, what was measured and what is left out.
+**Status: supported** (from 1.15.0, on the owner's play test). This page says what "supported" covers, what was measured and what is left out.
 
 ### What "supported" means here
 
 - **What is offered.** Cartridges (`.32x`, or a ZIP holding one) from the player's own dumps, NTSC or PAL. The 68000, both SH-2 and the sound Z80 run as native code made from what the conversion's routes ran; the rest is
-  interpreted and counted for each processor. Battery and serial EEPROM saves, quick states, up to four pads, the shared menus and looks, multiplayer in the delay mode. **No BIOS is needed**: the boot is ours.
+  interpreted and counted for each processor. Battery and serial EEPROM saves, quick states, up to four pads, the shared menus and looks, multiplayer in the standard (synchronised) mode. **No BIOS is needed**: the boot is ours.
 - **What backs it.** On every conversion, the native game equals a fresh run of our own interpreters, frame by frame, for the delivered file too; on two games, MAME 0.289's pictures and sound (section 5). It is not hardware fidelity: nothing was
   compared with a real 32X.
 - **Known limits.**
@@ -128,7 +128,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
 - **Quick states** hold the Mega Drive's state, the whole board and the four-player adapters; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
-- **Multiplayer**: in the delay mode, two to four pads: [below](#multiplayer).
+- **Multiplayer**: in the standard (synchronised) mode, two to four pads: [below](#multiplayer).
 - **Saves**: battery RAM and the serial EEPROM are the Mega Drive's own code and file format, beside the game in `datas/saves`, without F8 or F9.
 - **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
 - **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.

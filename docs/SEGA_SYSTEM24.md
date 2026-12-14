@@ -46,9 +46,9 @@ The other accesses of the second one to the main one's bus surely cost the same,
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries | done; 16 romsets read |
-| 2. The board model, compared with MAME | begun: 16 sets compared, see below |
-| 3. Conversions through the shared arcade player and loop | begun, see below |
+| 1. Profile, catalogue, romset reader, registries | done: 26 sets of 27, the 16 of the library read |
+| 2. The board model, compared with MAME | done on 16 sets, see below |
+| 3. Conversions through the shared arcade player and loop | done: 24 sets convert |
 
 ### What was measured (3 December 2026, Windows)
 

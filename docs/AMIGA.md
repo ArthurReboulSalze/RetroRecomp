@@ -18,8 +18,8 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 | --- | --- |
 | Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
 | Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
-| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (next release: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
-| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (F8/F9) and the files an install saves | ADF disk images, IPF, hard-disk images, Amiga 1200 (68020, AGA), CD32, CDTV |
+| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (next release: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
+| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | ADF and IPF disk images, hard-disk images, CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
 
@@ -106,7 +106,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
-8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of F2's options page sets Normal (the model's own clock: the
+8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of the options (Ctrl+F2) sets Normal (the model's own clock: the
    68000's 7 MHz, the A1200's 68EC020 at 14 MHz), x2 or x4, as an accelerator card gave; it is kept per game (`cpu.cfg` beside its quick
    state). vAmiga runs the CPU's own cycles faster, while chip-bus and CIA accesses keep the chipset's pace. The conversion never uses
    it: its routes, checks and state proofs run at Normal, and nothing it generates depends on the speed (each native form calls the same
@@ -129,7 +129,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
   Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
   take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
-  players' start buttons, F5 the configuration, F10 quits. In an exported game those keys are Retro-Recomp's, until **Ctrl+Alt+K** gives the whole keyboard to the game.
+  players' start buttons, F5 the configuration, F10 quits. They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
 - **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
@@ -167,7 +167,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   for each file's information) and 1,040 of those also ask for a Kickstart. Until 1.7.1 they stopped at boot with a
   memory error (see UPGRADES); the fix is checked headless on eight of them, and through the converter on the ones listed
   in section 3. The other Examine installs are not checked.
-- Kickstart 3.x installs, ADF, Amiga 1200, CD32 and CDTV are out of scope; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
+- ADF images, CD32 discs and CDTV are out of scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
   resload layer at no emulated cost: loading is faster than on the real machine (a hardware-fidelity limit, not claimed
   otherwise).
 - The first conversion needs the pinned vAmiga sources (fetched into the workspace) and the C++ toolchain of the converter.
@@ -355,6 +355,8 @@ not changed by it.
 - **Packed files.** `resload_Decrunch` unpacks Crunch-Mania (standard and LZH modes, delta-coded or not) on both Amigas since 1.7.6:
   Gloom and Super Stardust convert with it on the Amiga 1200, and Five A Side Soccer on the Amiga 500 (46 files unpacked on its main
   route, every check passed).
+- **RNC and TPWM (next release).** `resload_Decrunch` also unpacks Rob Northen's RNC (both methods, and the older header without checksums) and TPWM, our own C again; players' reports
+  of 13 December 2026 asked for them.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The
   clock is off; Pinball Illusions, Slam Tilt, Banshee, Fears, Gloom and Civilization give the same traces as before (none reads it).

@@ -306,8 +306,8 @@ conversion ran the same session with none, with the trace of before and of the r
 RAM was not met by a game.
 
 **The gear lever** of Slip Stream and Rad Rally keeps its place since 3 December 2026 (MAME's `PORT_TOGGLE`; before, the car stayed in one gear unless button 1 was
-held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. The
-conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
+held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. At each change the window
+says « Gear: High » or « Gear: Low ». The conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
 
 **The special controls, set by set** (6 December 2026, conversions from lead/wave3 ef31416e plus spec/sys32-13, Extended, 0 V60 and 0 Z80 instructions
 interpreted). The wheel is on the left stick (full lock at full tilt) or left and right; the accelerator on the right stick up, the brake down, or on the
@@ -330,8 +330,7 @@ person was tried.
 closes, a second process leaves it as it is, a byte changed in both of its copies is noticed by the game, and on `spidman` one such byte survived. A
 damaged file is set aside under another name and the game starts with a blank EEPROM. No setting or score was made and found again by a person.
 
-What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
-for the pedals, and the switch page of a gun set.
+What a player's window lacks is what the shared player lacks ([its limits](ARCADE_PLAYER.md#limits)): seats beyond four, and a mouse for the trackballs.
 
 ## 3. The five measures
 

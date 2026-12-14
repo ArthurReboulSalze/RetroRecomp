@@ -6,7 +6,7 @@ The Neo Geo, the CPS-1 and the CPS-2 keep their own files. The contract is in tw
 - `native/arcade_player/arcade_board.h`: what a board gives to the player (`ArcadeBoard`) and what it receives (`ArcadeInputs`);
 - `retrorecomp/arcade_machine.py`: what a machine declares to the loop (`ArcadeMachine`).
 
-In development since 2 December 2026. The System 16B is the first machine on it ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)).
+Eight machines run on it, all supported from 1.15.0: the Sega System 16 (the first one) and System 18, System 24, System 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
 ## What is where
 
@@ -50,7 +50,7 @@ file, and a match teaches nothing. The next conversion takes the file in and giv
 - **The format is one for every board** (`arcade_hints.h`), in the numbers 14 to 16, which the CPS-1 uses in its own files with another meaning.
 - **A board gives its rows in `each_observed`**, with `rr_observed_each` for a 68000 and `each_seen` for a Z80. It leaves out the ROM regions the conversion translates whole: they
   would teach nothing and put program bytes in a file, decrypted ones on an encrypted board. An offset in a banked sound ROM carries no byte of it. Code in RAM is kept as its instruction's bytes.
-- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards, the GX400, the X Board, the Y Board and the System 24 have both. The System 24 keeps the places of its encrypted program as numbers only
+- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards, the GX400, the X Board, the Y Board, the System 24 and the System 32 (its sound Z80 only) have both. The System 24 keeps the places of its encrypted program as numbers only
   ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md), section 3).
 - **The rows have no provenance.** They serve the conversion that reads them. The library's observations do not receive them, and they are never shared.
 - **Shown on one set (3 December 2026).** No set of the library leaves anything to the interpreter, so the sound program of Aurail was translated on its first 1 KiB only, and the conversions
@@ -68,15 +68,15 @@ set's own gun adjustment (`ArcadeGame.gun_setting`, [HOST_KIT D49](HOST_KIT.md#d
 first start. A trace line is
 `frame,cpu,ram,image,pcm,values`.
 
-## Limits today
+## Limits
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
 - Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The accelerator and the brake are one analogue word each, and a session carries both
   (words 2 and 3 of the seat's four). The host kit makes them ([HOST_KIT.md](HOST_KIT.md#d40)): a wheel's pedals or a
   gamepad's triggers once set up on F2's « Wheel and pedals » page, else the right stick pushed up and pulled down, or a button the game
   itself does not read (the first free one: Button 3 on a game of two buttons); nothing on the screen says which. A
-  mouse does not turn a dial or a trackball yet, and no person has driven a game.
-- A gun set shows the reticle's page of F2 in the place of the switch page: its DIP switches cannot be changed in the window yet. Its test menu can be opened.
+  mouse does not turn a dial or a trackball yet, and nobody has tried a real wheel.
+- A gun set has two pages of its own in F2, the gun's and the DIP switches' ([HOST_KIT D46](HOST_KIT.md#d46)).
 - The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
   cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.
 - Screen 0 only.
@@ -87,7 +87,8 @@ first start. A trace line is
 - **A gun in the window is a share of the picture** (`ArcadeGun.share`, `arcade_gun_x` and `arcade_gun_y` in a board), because the kit's units are a 4:3 picture's (299 across for 224 lines), not the
   board's pixels: until 3 December 2026 the shots fell short of the reticle, by 21 pixels at the right edge of a 320-pixel picture. Scripts give pixels (`g0=X,Y`).
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
-  Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
+  Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. Most games do not show where it is, so the window says it at each change when the
+  machine gives the control MAME's name (`toggle_notices` in `arcade_game.py`): « Gear: High », « Gear: Low ».
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's
   conditions on controls: a machine whose driver has some names them there.
 - **A route the game does not answer** is in the report's `route_warnings` and in the log. It is not refused. Two cases have words of their own: the whole trace is attract's, or only its pictures

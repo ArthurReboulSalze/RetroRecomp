@@ -7,7 +7,6 @@ Keyboard labels use the active Windows layout: pressing W on an AZERTY
 keyboard displays W in F2. Unsaved letter defaults also follow that layout.
 Saved mappings keep their physical key positions; changing the UI language
 does not change the keyboard layout or overwrite custom controls.
-The NES profile shares the menu canvas, F8/F9 quick states and display modes.
 On every console, F2 gathers all settings on pages, including the gun page of
 recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 [F2 settings pages](#f2-settings-pages), [NES controls](NES.md) and
@@ -19,11 +18,11 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Key | Action |
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
-| F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65): its width and height, and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
-| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
+| F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart** and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65): its width and height, and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
+| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
-| F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers (MSX included) F5 held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
+| F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers **Ctrl+F5** held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
 | F6 | Keyboard/gamepad autofire on/off for mapped fire buttons |
 | F7 | Next menu language: EN → FR → IT → ES → DE |
 | F8 | Save/replace the game's quick state |
@@ -40,6 +39,10 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | M | Mute or unmute the sound |
 | Esc | Close a menu. In play: asks **Quit? No / Yes** (1.7.4) before the game closes. The last tile of F2, **Quit the game**, asks the same question (the last row of the options page from 1.7.6 to 1.8.0) |
 | Guide (gamepad) | Opens and closes the F2 tiles, as F2 does: the **Options** row of player 1's gamepad page, movable or clearable (before: the options page directly) |
+
+**On a computer** (Amiga, Atari ST, Amstrad CPC, MSX, Sharp X68000) F1 to F10 belong to the computer, and every function key of this table is that key **with Ctrl**:
+Ctrl+F2 opens the menu (so does F12), Ctrl+F8 saves. The ZX Spectrum, which has no function key, keeps the table as it is
+([the details](#computer-function-keys-the-computers)).
 
 On every console whose controller has a **Start** button (Game Gear, Game Boy,
 NES, Mega Drive, SNES, Neo Geo, CPS-1), the default keyboard layout is the
@@ -104,7 +107,8 @@ F1 in a game lists the keys of that game, as you set them.
 | ColecoVision | [here](#colecovision) |  |
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
-| Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer) |  |
+| Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
+| Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | PlayStation, Nintendo 64 | [sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) | [Nintendo 64](NINTENDO_64.md#4-in-the-game), [PlayStation](PLAYSTATION.md#1-what-is-converted) |
 
@@ -149,6 +153,9 @@ of players…); Up/Down choose one, Enter/A or + the next setting, - the
 previous. Switches that only apply under another setting appear when it is
 chosen. Most boards read their switches at power-on: restart with Shift+F1.
 The choice is kept per game; conversions always check the default settings.
+
+**Forgotten Worlds** (and Lost Worlds) turns its two dials with the mouse for player 1, or with buttons 2 and 3 (D and F) for both players. On the **CPS Changer** cartridges
+(the home console), Select does what the coin does on an arcade board. Nobody has played these games yet ([CPS1.md](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer)).
 **Captain Commando starts as a two-player board.** For four players: F2, the DIP switches page, **Play Mode: 4 Players**, then Shift+F1
 to restart (the switch is read at power-on). The boards with three players (The King of Dragons, Knights of the Round, Mercs) start with
 three players already on, and Warriors of Fate, Cadillacs and Dinosaurs and Slam Masters have no switch for it.
@@ -182,9 +189,9 @@ The keys and the pad are the shared arcade player's, those of the CPS-1 above (S
 buttons 1 to 3, E/R/T buttons 4 to 6, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and **Service** (key 9) buttons: Test
 opens a game's test menu, where the settings are kept in its EEPROM.
 
-- **Wheel games** (Slip Stream, Rad Mobile, Rad Rally, F1 Super Lap): the left stick or the arrows steer. The right stick pushed up accelerates and pulled down
-  brakes; by button it is the first two buttons the game does not read: 2 and 3 on Slip Stream and Rad Rally, 3 and 4 on Rad Mobile, 4 and 5 on F1 Super Lap. Button 1 of Slip Stream and
-  Rad Rally is the two-position gear lever: each press changes the gear, and Slip Stream's own dial shows LOW or HIGH.
+- **Wheel games** (Slip Stream, Rad Mobile, F1 Super Lap): the left stick or the arrows steer. The right stick pushed up accelerates and pulled down
+  brakes, as R2 and L2 do; by button it is the first two buttons the game does not read: 2 and 3 on Slip Stream, 3 and 4 on Rad Mobile, 4 and 5 on F1 Super Lap. Button 1 of Slip Stream
+  is the two-position gear lever: each press changes the gear, and the window says « Gear: High » or « Gear: Low ».
 - **SegaSonic The Hedgehog**: the left stick or the arrows roll the trackball, for up to three players. The mouse does not roll it yet.
 - **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. A gun game starts calibrated; its own adjustment stays in the test menu ([SYSTEM32.md](SYSTEM32.md)).
 
@@ -301,7 +308,8 @@ the Game Boy's own):
 - **` (the backquote key, left of 1 on a US keyboard, below Esc on many others)**, or the **left trigger** of player 1's controller: toggles the maximum
   speed, 500%, until pressed again (shown in the options page and by a short notice). If both are active the maximum speed wins.
 - **M**: mutes and unmutes the sound (a short notice); the choice is kept for this console.
-- **Backspace, held**: rewinds, on a console where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). A pad combination can do it too
+- **Backspace, held**: rewinds, where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). The row is there on the NES, the Super Nintendo, the Mega Drive, the
+  PC Engine, the CPS-1 and the CPS-2, and reads « Not with this game » for a game that writes its save memory all the time. A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
   multiplayer match.
 - **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC) these keys are under Ctrl in play, as the function keys are:
@@ -325,19 +333,18 @@ The preferences are `audio_volume`, `audio_muted` and `audio_device` under `[<Co
 
 ## Sticks, vibration, graphics and discs
 
-Since 1.7.0 the player shell can serve a machine with analog sticks, rumble, a 3D renderer or several discs (the PlayStation
-first). No console of this release declares any of them, so nothing below appears on them; on a machine that does:
+Since 1.7.0 the games can have analog sticks, rumble, a 3D renderer or several discs. Each row below shows on the machines that use it, the PlayStation and the Nintendo 64
+first:
 
 - **Analog sticks**: the sticks go to the game as sticks, so the left stick no longer moves the four directions (the d-pad
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
-  sets it back to 0% (the default: the raw stick). Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
+  gives the default back: 0% (the raw stick) on the consoles, 15% on an arcade board with a wheel, a flight stick or another analogue control. Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
 - **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fourteen rows at
   a time and scrolls with Up/Down (small arrows at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
   an unbound trigger keeps it, and Tab and the backquote key always do.
-- **More options**: F2's options are one list in three parts, Graphics, Misc and Optimisations (HOST_KIT D57); it shows thirteen
-  lines at a time and scrolls the same way.
+- **More options**: F2's options are one list in three parts ([below](#f2-settings-pages)); it shows thirteen lines at a time and scrolls the same way.
 - **Filter in the Graphics part**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
   filters and are not offered on a 3D machine (since 1.11.1; a saved one reads as sharp pixels). Scanlines need a window at
   least twice as tall as the picture's rows and a picture of 300 lines or fewer (since 1.11.1, every machine: a 480-line
@@ -379,41 +386,39 @@ other speeds are never locked. None of this is a latency figure: physical latenc
 
 ## F2 settings pages
 
-F2 gathers every setting in one place, on every console. Since 1.7.4 it opens a **menu of tiles**, one per page, each
-with its icon: the arrows (or the D-pad) choose a tile, **Enter** (or A) opens its page, **Esc** (or B) comes back to the
-tiles and then to the game, and F2 closes everything at once. Under the tiles the menu names the selected page and, for a
-gamepad, the controller that player has. Inside a page Left/Right, Tab and the shoulder buttons still go to the next page.
-The pages:
+F2 gathers every setting in one place, on every console. It opens a **menu of tiles**, on the first one: the arrows (or the D-pad) choose a tile, **Enter**
+(or A) opens it, **Esc** (or B) comes back to the tiles and then to the game, and F2 closes everything at once. The tiles, in this order (next release):
 
-1. the control pages: keyboard then gamepad for each player (Game Gear and
-   Game Boy: keyboard, gamepad). Player 1's pages end with the **Quit** and
-   **Restart** combinations: keyboard ones on the keyboard page, controller
-   ones on the gamepad page; the X68000 has the same pages since 1.6.3 (it
-   used one page per player, keys and buttons side by side);
-2. on recognised gun games, the gun page (Light Phaser, Zapper, Menacer,
-   Justifier, GunCon or Super Scope): cross, dot or hidden, size, colour, Super Scope turbo, the pad's aim and buttons, the
-   border of a real gun with a camera ([Real light guns](#real-light-guns)), and a pad's gyro and touchpad where it has them
-   ([A pad's gyro and touchpad](#a-pads-gyro-and-touchpad)); ten rows at once, then it scrolls. A game with a mouse has a page **Pointer** with the
-   same gyro and touchpad rows, when player 1's pad has one of them. Both pages also have a tile of their own on the **Controls**
-   tiles, after the players' (and the wheel's), and there only: a pistol for the gun, the mouse for the Pointer page;
-3. **Options**: the function-key settings with their current value (F3
-   filter, F4 display mode, F5 sprite reduction, Game Boy palette or Neo Geo
-   enhanced mode where they exist, F6 autofire, F7 language, F11 Neo Geo
-   MVS/AES, F12 fallback recording), then the **audio filter**, the **volume**,
-   the **mute**, the **output device**, the **maximum speed** and, on
-   computers, the function-key row below. Enter/A on a function-key row does
-   exactly what its shortcut does; the shortcuts keep working outside the menu.
+- **Controls**, a second set of tiles: each player's **keyboard** then **gamepad** page; the **Wheel and pedals** page where a wheel makes sense
+  ([below](#wheels-and-pedals)); in a gun game, the **gun page** (Light Phaser, Zapper, Menacer, Justifier, GunCon, Super Scope or an arcade gun): cross, dot or hidden, size,
+  colour, the shot's flash, Super Scope turbo, the pad's aim and buttons, the border of a real gun with a camera ([Real light guns](#real-light-guns)), a pad's gyro and
+  touchpad ([below](#a-pads-gyro-and-touchpad)). A game with a mouse has a page **Pointer** instead, with the gyro and touchpad rows, when player 1's pad has one of them. Player 1's
+  pages end with the combinations: Quit, Restart and the others.
+- **Display**: each press goes to the next window or full-screen mode, as F4 does.
+- **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the screen format, Sync to display,
+  a machine's own picture rows. **Misc**: « Settings » (below), the language, autofire, a machine's own rows, vibration, the sound (on or off, volume, filter, output device), a
+  computer's function keys, the pad's light, the start-up reminders, Resume last session, Rewind. **Optimisations**: Precision mode, the processor's speed or the
+  Neo Geo's enhanced mode where they exist, Max speed and the fallback recording. Enter or A on a row that names a function key does exactly what that key does; the keys keep
+  working outside the menu.
+- The **machine's own page**: the DIP switches of an arcade board.
+- **Saves**: the quick save and ten slots, each with the picture of the moment it was saved. Left/Right choose one; Enter or A loads it, or saves in an empty slot; S or X saves;
+  Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not on the Master System and the Game Gear, nor in a match
+  ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
+- In a multiplayer match: **Chat**, and the tiles that pass or share the controller.
+- **Restart the game**, then **Quit the game**, always the last two.
 
-Left/Right, Tab/Shift+Tab, LB/RB or the D-pad turn pages and wrap around:
-Left from the first page reaches the options. Small squares at the top right
-show how many pages there are: those up to the current page are filled, the
+Inside a page, Left/Right, Tab/Shift+Tab and LB/RB go to the next page and wrap around: the players' pages, the wheel, the machine's pages (the gun's first, then the DIP
+switches), the options, then F1's help page. Small squares at the top right show how many pages there are: those up to the current page are filled, the
 current one brightest. Up/Down choose a row; Enter/A binds a control or changes
-a value (+ next, - previous on gun and option rows); Esc or B closes F2, and F2
-closes it from any page. F2 opens on the first page; moving between control
+a value (+ next, - previous on gun and option rows). A held arrow, D-pad direction or left stick repeats, in every menu. Moving between control
 pages keeps the selected row. A control page shows fourteen rows at once; a
 longer one (a PlayStation's or a Nintendo 64's gamepad page) scrolls with the
-selected row, ^ and v at the right edge saying more lies above or below.
+selected row, a small arrow saying that more lies above or below.
 The game stays paused while F2 is open.
+
+**Settings: Shared / This game** (the first row of Misc, next release; not in a match). **Shared**: the game uses the settings of all the games of its console. **This game**: it has
+settings of its own, a copy of the shared ones the first time, and what you change in the game's menus then changes this game only. It is the same choice as « Custom settings »
+in the converter's list ([HOST_KIT D36](HOST_KIT.md#d36)).
 
 **Clearing and restoring (1.7.6).** On any control page of any machine, Delete
 or Backspace (the pad's X) clears the selected binding or combination without
@@ -430,8 +435,7 @@ bound there is a second way to push it ("X / Left stick"), and clearing it
 leaves the stick alone.
 
 The former gun shortcuts are gone: F10 and G on
-the Master System, F5 on Mega Drive and SNES gun games. The controller Guide
-button opens F2 on its options page.
+the Master System, F5 on Mega Drive and SNES gun games.
 
 ### Screenshots
 
@@ -441,10 +445,8 @@ player 1's keyboard and gamepad pages (F2) move it, clear it (Delete) or give it
 button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them. A player whose Quit or Restart
 combination already has F10 keeps it: Screenshot then starts without a key.
 
-- The file holds the machine's own picture: no menu, notice, reticle, filter, CRT or LCD look, or border. An internal resolution chosen on a graphics
-  page is kept. Where the machine's pixels are half as wide as tall (or half as tall as wide), rows (or columns) are repeated a whole number of
-  times, so that the picture is not squashed; nothing is smoothed. A file that would pass 3840 x 2160 pixels this way (a high internal resolution) keeps
-  the machine's own rows and columns, and looks squashed.
+- The file holds the game's picture as it is on the screen, at that size, with the F3 look. What is drawn over it is left out: menu, notice, crosshair, a gun's border; and so
+  are the black bands beside it. If the screen cannot be read, the machine's own picture is saved instead, without the look ([HOST_KIT D43](HOST_KIT.md#d43)).
 - It does nothing under a menu. The game does not wait: the file is written by a thread of its own.
 - On a computer (F1-F10 are the computer's), F10 is the computer's and **Ctrl+F10** is the
   screenshot; any other key chosen for it is the computer's while the full guest typing is on.
@@ -471,6 +473,7 @@ turn stays small; **Threshold**: all or nothing), the buttons the pedals press, 
 **Forget this set-up**. The set-up is kept for that device beside the games of the same machine.
 
 - The wheel steers in proportion on the Nintendo 64, on a PlayStation pad in analogue mode and on the arcade cabinets with a wheel.
+- In an arcade game with pedals, a pad needs no set-up: R2 accelerates and L2 brakes, in proportion; the right stick, up and down, works too.
 - A trigger used as a pedal no longer speeds the game up (Fast forward, Max speed).
 - Two pedals that the driver puts on one axis cancel out when both are pressed: choose « separate pedals » in the wheel's software if it offers it.
 - The wheel's rotation and its force belong to its driver. Games do not drive its force feedback.
@@ -584,11 +587,16 @@ player 2's pad does it: as soon as it is used, port 1 holds the joystick, and a 
 mouse; a plate says which device the port holds. **Mouse port**, on player 2's pad page, keeps the port on one device for a game that
 needs it (Auto, Mouse or Pad 2, kept per game). Player 2's keys and buttons are set on player 2's own pages, as on the other machines.
 
+### The CD32's pad (Amiga 1200)
+
+A CD32 install is played with the console's seven-button pad ([AMIGA.md](AMIGA.md#7-the-amiga-1200-a1200)). On a gamepad, A is the red button, B the blue one, X the yellow one and Y the
+green one; L1 and R1 are Reverse and Forward, and **Start** is Play. On the keyboard: S red, D blue, A yellow,
+W green, Q reverse, E forward, Enter play. F2 names them and moves them like any other control.
+
 ## Game options (1.1.8)
 
-The audio filter is on the options page, the last page of F2; the controller
-**Guide** button opens F2 directly on it. The quit and restart combinations
-close player 1's control pages. F10, O and Y no longer open anything. The game
+The audio filter is in the Misc part of F2's options. The quit and restart combinations
+close player 1's control pages. The game
 pauses while F2 is open. Use Up/Down, Enter/A (or +) for the next value, - for
 the previous one, Esc/B to close, or click a row with the mouse; Left/Right turn
 pages.
@@ -645,24 +653,19 @@ use remains visible. Interpreter disabling is deferred; no such
 shortcut is added. See [fallback recovery and moved games](RUNTIME_FEEDBACK.md).
 
 The xBR implementation is shared by Master System, Game Gear, Game Boy, NES,
-Mega Drive, Super Nintendo, the local Neo Geo profile, CPS-1 and the X68000.
-New exports cache
-unchanged image regions while producing the same filtered pixels. It stays
-after Scanlines in the F3 cycle, before the CRT and LCD looks, and requires no new setting. Existing EXEs need regeneration
-to receive this improvement; updating the converter alone does not alter them.
+Mega Drive, Super Nintendo, Neo Geo, the arcade boards and the computers; it comes
+after Scale2x in the F3 cycle, before the scanlines.
 
 In F2, Enter selects a binding instead of pausing. Left/Right (or Tab) turns
 the pages: player 1 keyboard, player 1 gamepad, player 2 keyboard, player 2
 gamepad, and so on for every player of the game (up to eight pages on a
-four-player CPS-1 board), then the machine's own page (gun, DIP switches)
-and the options. Up/Down selects a row, and Enter begins capture. Press the
+four-player CPS-1 board), then the wheel, the machine's own pages (gun, DIP switches),
+the options and the help. Up/Down selects a row, and Enter begins capture. Press the
 desired key or the selected player's controller button. Esc cancels capture.
 Since 1.6.9 a key that another action already uses, of any player (they
 share the keyboard), is not given twice: the two actions swap their keys.
 A controller button another action of the same player uses swaps the same
-way. The shell has no key that restores the defaults (this page promised D
-until 1.6.9): rebind the rows,
-or delete the player's `[<Console>.Keyboard.PlayerN]` or
+way. **Restore defaults**, at the end of each page, gives that page's defaults back; you can also delete the player's `[<Console>.Keyboard.PlayerN]` or
 `[<Console>.Gamepad.PlayerN]` section of `datas/Retro-Recomp.ini` while the
 game is closed. On each gamepad page the last row,
 Gamepad, chooses the controller of that player ([pad slots](HOST_KIT.md): Automatic

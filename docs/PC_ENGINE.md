@@ -38,13 +38,13 @@ Decided on 5 November 2026.
 - **Video:** NTSC.
 - **Pads:** the two-button pad, and the six-button pad of the Street Fighter II board. The multitap seats four players at
   most (the console takes five; Bomberman is the named case): the fifth player is not offered. A converted game is built
-  for two players today; the build recipe supports the four-seat variant, which no option of the converter selects yet.
+  for two players, and for four when a reviewed table names its dump (`pce_build.MULTITAP_PLAYERS`: Bomberman '93 so far).
 - **Boards:** the standard boards from 8 KiB to 1 MiB, including the 384 KiB and 768 KiB mirror maps, and the Street
   Fighter II board (2.5 MiB).
 - **Not recognised:** the Populous RAM board, SuperGrafx images and CD images. A ZIP holds exactly one `.pce` (several or
   none are refused, and a `.sgx` is refused). The size limit of a ZIP member is declared by the profile.
-- **A SuperGrafx game** (a `.pce` that needs the second video chip) cannot be told from its bytes: it starts on one chip,
-  shows no picture, and the conversion refuses it ("no picture was produced"). Dai Makaimura is the example tried.
+- **SuperGrafx games.** The five that need its second video chip (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are recognised
+  by their checksums and refused when they are added, with the reason (next release). Another one would start on one chip, show no picture, and be refused at the end (« no picture was produced »).
 - **Saves:** a HuCard has no save memory of its own, but a game can keep 2 KiB on the console's backup unit, and some do: the
   export gives it that memory, in a file beside the game ([Saves](#6-saves)).
 

@@ -4,7 +4,7 @@
 as an experimental machine. System 16A, 16B and System 18 sets convert through the shared arcade player. The owner played three sets of each machine
 (section 6); nobody else has, and physical latency and hardware fidelity are not established.
 
-Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
+Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
 
 ## 1. What is converted and what is not
@@ -43,7 +43,7 @@ called unverified or guessed there.
 
 | Stage | State |
 |---|---|
-| 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
+| 1. Profiles, catalogues, romset reader, registries | done |
 | 2. The System 16B board model, compared with MAME | done for its five ROM boards |
 | 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)) |
 | 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089A and FD1089B too since the evening of 3 December: the decrypted programs of four sets are MAME's, and 6,000 played pictures of each |
@@ -351,7 +351,7 @@ than the 21 clocks of its request (a rate under 6) ends with the request.
 
 ## 4. Controls
 
-In development: the keys are the arcade player's ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). The boards have a joystick, up to three buttons, coins and Start for each player, Laser Ghost a light gun (the mouse or the pad's pointer) and no Start. Two
+The keys are the arcade player's, those of the CPS-1 ([CONTROLS.md](CONTROLS.md#sega-system-16-and-system-18)). The boards have a joystick, up to three buttons, coins and Start for each player, Laser Ghost a light gun (the mouse or the pad's pointer) and no Start. Two
 players play most sets, three or four some of them (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot, Quartet).
 
 ## 5. What only a person can check

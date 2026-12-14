@@ -79,7 +79,8 @@ reported, not fatal; the report records `scan_level`.
 
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
-watchdog time stay on the master clocks. It is the fresh-install default since
+watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (next release,
+`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
 unless `--enhanced` is given. It is a deliberate extension of the console's
@@ -258,7 +259,7 @@ observations enter the shared bank ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY
 
 - **Library (24 October 2026)**: of 135 archives of the maintainer's test library,
   **134 exact identities are qualified** with zero observed main and sound fallback on
-  the tested routes. `fightfev` has incomplete input (clone without its parent) and
+  the tested routes. `fightfev` stops on a bad dump of one file ([KNOWN_FAILURES.md](KNOWN_FAILURES.md#the-list)) and
   `pnyaa` has the same contents as the qualified `pnyaaa`. Irritating Maze's
   trackball stays unqualified. Every identity needs a reconversion for 1.6.4.
 - **Independent checks**: 136 authored ROM-free specification checks (video timer,

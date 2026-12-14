@@ -17,7 +17,7 @@ with the figures of a machine whose game code is translated, and it says nothing
 | --- | --- |
 | Atari ST, STF and Mega ST (68000 at 8 MHz) floppy games: one disk image of IPF, STX, MSA or ST format, or a ZIP holding only such images (up to 8, in the order their names mean: a boot or unlabelled disk first, then `x (Disk 1).ipf`, `x (Disk 2).ipf`, `Disk A`, `Side B`, `Reel 2`, `Volume II`; section 2) | STE, TT and Falcon games; hard-disk images and GEMDOS folders |
 | EmuTOS 1.4 (free, GPL), the default: fetched once from the EmuTOS project with its source (`retrorecomp/atarist_emutos.py`); or the player's own TOS 1.00, 1.02 or 1.04 (192 KiB), chosen in Options > Atari ST as a file or a folder of images and recognised by content (`retrorecomp/atarist_tos.py`) | TOS 1.6 and later (STE and beyond); EmuTOS in another language than English (UK) |
-| The joystick (the keyboard's arrows and keys, or a gamepad), the mouse and the keyboard; quick states (F8/F9) | A played-through game |
+| The joystick (the keyboard's arrows and keys, or a gamepad), the mouse and the keyboard; quick states (Ctrl+F8 and Ctrl+F9) | A played-through game |
 | A disk whose boot stops at the GEM desktop: the desktop starts its only program, or the one program a clear rule picks among several (section 2) | A disk with several programs and no clear rule, or none at its root: the player opens one at the desktop; TOS 1.00 and 1.02 (no autostart line) |
 | Windows; Linux (converted and validated headless on a Debian 13 PC, see below) | A game played on Linux |
 

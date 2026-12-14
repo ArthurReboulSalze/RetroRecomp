@@ -550,6 +550,13 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
   never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
 
+## Multiplayer: the PCs nearby, and the room's network help (next release)
+
+- **Visible** and **Nearby**: the PCs of a home network or a VPN that choose to be visible find each other and can call one another, with no invitation to copy
+  ([MULTIPLAYER.md](MULTIPLAYER.md#finding-the-pcs-nearby)). Off at every start. The search uses UDP port 24612, beside the rooms' 24611.
+- The room names each network of this PC (its adapter, a hotspot, a VPN) and says why Windows' firewall would keep the guests out.
+- **No stamp moves:** all of it is the converter's. A converter of 1.12.1 neither appears in the search nor answers a call.
+
 ## Multiplayer: the online games list (next release)
 
 - **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
@@ -575,7 +582,7 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   player on Linux, 7 December 2026: Contra (USA) was refused as « another version (options) »). Forced PAL on an NTSC dump
   is still another game.
 - **Every export's identity changes**, on every machine (identity schema 3). An export from before is converted again by
-  a plain Convert (it is no longer « up to date »), and the room says « reconvert it with this version » until it is.
+  a plain Convert (it is no longer « up to date »). Until it is, the host's list shows it « (to reconvert) » and the room offers to do it.
   No game, build or host stamp moves (the identity is computed by the converter, which no stamp hashes).
 - **Reconvert keeps the player's choice, not Auto's.** Reconverting from the converted games used to write the standard
   Auto had picked as a forced one (Arthur's Contra: « forced NTSC » though he never chose it). The record now keeps

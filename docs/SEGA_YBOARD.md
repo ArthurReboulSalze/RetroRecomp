@@ -35,9 +35,9 @@ MAME. Neither was measured on a board.
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries | done: the five parent sets of FBNeo are read |
-| 2. The board model, compared with MAME | begun: five games run, see below |
-| 3. Conversions through the shared arcade player and loop | begun, see below |
+| 1. Profile, catalogue, romset reader, registries | done: 20 sets of 21 |
+| 2. The board model, compared with MAME | done on the five games of the board, see below |
+| 3. Conversions through the shared arcade player and loop | done: the five games convert; Arthur played two |
 
 ### What was measured (2 December 2026, Windows)
 

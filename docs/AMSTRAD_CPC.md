@@ -224,7 +224,7 @@ their bytes.
 **Found on the way**: the native side acknowledged the Gate Array's interrupt after running the acceptance's microseconds, the
 reference before; an HSYNC inside them moved the next interrupt, and Bomb Jack lost one while AMSDOS loaded (now acknowledged at
 the start of the acceptance, as the machine does). Most CPC games were written for the built-in mono speaker: the sound is mono by
-default, the headphone jack's stereo an option (F2).
+default, the headphone jack's stereo an option (Ctrl+F2).
 
 ## 6. Multiplayer
 
