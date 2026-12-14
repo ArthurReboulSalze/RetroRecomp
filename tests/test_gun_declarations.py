@@ -12,7 +12,7 @@ ADAPTERS = ROOT / 'native/hostkit/adapters'
 # machine -> (the converter file that decides it per game, a name in it), or None: no gun
 GUNS = {
     'sms': ('retrorecomp/gun_rows.py', 'LIGHT_PHASER'), 'nes': ('retrorecomp/nes_catalog.py', 'ZAPPER'),
-    'md': ('retrorecomp/gun_rows.py', 'CARTRIDGES'), 'snes': ('retrorecomp/gun_rows.py', 'CARTRIDGES'), 'psx': ('retrorecomp/psx_guns.py', 'GAMES'),
+    'md': ('retrorecomp/gun_rows.py', 'CARTRIDGES'), 'snes': ('retrorecomp/gun_rows.py', 'CARTRIDGES'), 'psx': ('retrorecomp/gun_rows.py', 'PSX_GUNS'),
     'xboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'), 'yboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'),
     'sys32': ('retrorecomp/sys32_machine.py', 'ad_stick'), 'sys18': ('retrorecomp/sys18_board.py', 'guns'),       # Laser Ghost
     'megacd': ('retrorecomp/gun_rows.py', 'MEGACD'),      # the serial of the disc's header

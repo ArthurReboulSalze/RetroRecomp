@@ -13,82 +13,30 @@ import shutil
 
 from .core import ConversionError, run, module_fingerprint
 from .megadrive_rom import megadrive_regions
+from . import md_rows
 from .megadrive_cartridges import HEADERLESS
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import record_for, ram_variants as shared_ram_variants
-from .megadrive_hardware import eeprom_device, bank_mapper
+from .megadrive_hardware import eeprom_device, bank_mapper, listed_board
 
+# The exact-ROM settings (md_rows.PROFILES) and the listed headerless dumps, whose title and region come with their entry
+# (megadrive_cartridges).
 PROFILES = {
-    '46160baa06362c711c9f1a5017cb7371026444936c8af5e93a78996cf32ff2a6':
-        {'id': 'sonic', 'title': 'Sonic the Hedgehog', 'prefix': 'sonic', 'sonic': True},
-    '85c1cbf2eb0a40d1c33dbe05576676381995c4fdab70726e7ea0aa50016eafa7':
-        {'id': 'columns', 'title': 'Columns', 'prefix': 'game', 'sonic': False,
-         'legacy_region_mask': 1},
-    'e9f5340ecf8151253eb6fcda136c4d4d8940e373340ce2eeb2bf24f9f6c1004d':
-        {'id': 'golden-axe', 'title': 'Golden Axe', 'prefix': 'game', 'sonic': False,
-         'legacy_region_mask': 1},
-    '2d535ff7eda650a64a9093ba6fabf8d5ac87801b898a76b591db41a1c8e47c4f':
-        {'id': 'castle-of-illusion', 'title': 'Castle of Illusion', 'prefix': 'game', 'sonic': False,
-         'legacy_region_mask': 4},
-    # Empty region field; exact image matched to the Libretro/No-Intro Japan
-    # record (CRC 8A5ED856, SHA1 0BD83099EDD3938A0F127ED399CB01046E36AC32).
-    # https://github.com/libretro/libretro-database/blob/master/metadat/no-intro/Sega%20-%20Mega%20Drive%20-%20Genesis.dat
-    'bd412e0c8861db976e3ed7ded7389080e54fc29895e4325295297786fdac519e':
-        {'id': 'alex-kidd-japan', 'title': 'Alex Kidd - Tenkuu Majou', 'prefix': 'game', 'sonic': False,
-         'legacy_region_mask': 1},
-    '7f6f00dbe774cee92cb91d0f1d26e898a199e5a5a8b77bf199a1b7f8a0d44b7b':
-        {'id': 'menacer', 'title': 'Menacer 6-Game Cartridge', 'prefix': 'game', 'sonic': False},
-    'cd2fbb02b42cb0f4e26b4aa5fa1c79ba798c48233ae4e02e19012b08c6848071':
-        {'id': 't2-arcade', 'title': 'T2 - The Arcade Game', 'prefix': 'game', 'sonic': False},
-    '121b5e2a0fc03816dc5d42e3069ef41120efc9a7d3728363c91449e762e7b7cc':
-        {'id': 'aladdin-japan', 'title': 'Aladdin', 'prefix': 'game', 'sonic': False},
-    '4a314edbfee92282850fe95c4c764921916efd9d3c2277fdec2581279b1369b1':
-        {'id': 'streets-of-rage-2', 'title': 'Streets of Rage 2', 'prefix': 'game', 'sonic': False},
-    'd2163f1cc7a200075e1129f038a245c421688e2d62afca9934fedeffdf833cf5':
-        {'id': 'revenge-of-shinobi', 'title': 'The Revenge of Shinobi', 'prefix': 'game', 'sonic': False},
-    '549b1731062c24195ae7fa8ca84ad34ae5bfa2972c9eb2535df880d06880ea86':
-        {'id': 'gunstar-heroes-japan', 'title': 'Gunstar Heroes', 'prefix': 'game', 'sonic': False},
-    '48b280520c4f1b36d43a252d4a137443a714f78832e17b729811ac0d28eefef7':
-        {'id': 'ecco', 'title': 'Ecco the Dolphin', 'prefix': 'game', 'sonic': False},
-    'deae2e33345244707c62dbc8ed1b087899463e67e217843a4b6c8b4d9c8b47c4':
-        {'id': 'desert-strike', 'title': 'Desert Strike - Return to the Gulf', 'prefix': 'game', 'sonic': False},
-    'eb19bda4982366a2fd43d65ab8a7f9709d83a8cc902c14a682c088c16359c263':
-        {'id': 'beyond-oasis', 'title': 'Beyond Oasis', 'prefix': 'game', 'sonic': False},
-    'ec6cee3af3cc7cc6113d1443d5b5c27f18c2506d5ef61a453a42d6655c5e07c4':
-        {'id': 'comix-zone-japan', 'title': 'Comix Zone', 'prefix': 'game', 'sonic': False},
-    'f8feee8e3f2768bec97419c3b278a87827e248fa4d5ae35a1af46a14366c6856':
-        {'id': 'contra-hard-corps', 'title': 'Contra - Hard Corps', 'prefix': 'game', 'sonic': False},
-    '697af64f489935f9d2ca5f1b89b2467c042a0113edfbe913e354f4765ce221e0':
-        {'id': 'dynamite-headdy', 'title': 'Dynamite Headdy', 'prefix': 'game', 'sonic': False},
-    '040b833996c84e1ac30711287f38c0264c4370cd45fa4d30138e6e972c4d50bc':
-        {'id': 'rocket-knight-japan', 'title': 'Rocket Knight Adventures', 'prefix': 'game', 'sonic': False},
-    'ae07a6fd26590571d4bfc73b678e1aa38cb1a1466cf93f3af3714a45cad4bf60':
-        {'id': 'street-fighter-2-japan', 'title': "Street Fighter II' Plus - Champion Edition", 'prefix': 'game', 'sonic': False},
-    '1950560594416d2bba700c05c6ce21591647c59863fa4afe2d10f871f290679d':
-        {'id': 'thunder-force-4-japan', 'title': 'Thunder Force IV', 'prefix': 'game', 'sonic': False},
-    '65ea2386f5f4eda45335d8298ab30bc19d38b9bd5483ffa592818b645c14c163':
-        {'id': 'toejam-and-earl', 'title': 'ToeJam & Earl', 'prefix': 'game', 'sonic': False},
-    '8d167aa613cbc17377314c920642a9d7bc8d4204eead3cfbc84dbc23c86a6e09':
-        {'id': 'vectorman', 'title': 'Vectorman', 'prefix': 'game', 'sonic': False},
-    '6b2ac36f624f914ad26e32baa87d1253aea9dcfc13d2a5842ecdd2bd4a7a43b9':
-        {'id': 'wonder-boy-monster-world', 'title': 'Wonder Boy in Monster World', 'prefix': 'game', 'sonic': False},
-    '193bc4064ce0daf27ea9e908ed246d87ec576cc294833badebb590b6ad8e8f6b':
-        {'id': 'sonic-2', 'title': 'Sonic the Hedgehog 2', 'prefix': 'game', 'sonic': False},
-    'c452d3306a1f2f040f6b04ce876c6cd14cb1c5d072ff41ba791bbd3797fe9113':
-        {'id': 'earthworm-jim-pal', 'title': 'Earthworm Jim', 'prefix': 'game', 'sonic': False,
-         'standards': ('pal',)},
-    'e8d4514ebcb91e09ffa636268660e7b3e24317e95179c3a9572f58c40866b747':
-        {'id': 'mortal-kombat-2', 'title': 'Mortal Kombat II', 'prefix': 'game', 'sonic': False,
-         'six_buttons': True},
-    'c7a609019b1f052bcee6204a3a09ea77a5150a748de90b51382fedf4df207848':
-        {'id': 'road-rash-2', 'title': 'Road Rash II', 'prefix': 'game', 'sonic': False},
-    '3802900c87d0c62cfd0f75f9922f16713f30c7616843af6c946995451040234c':
-        {'id': 'shining-force-2-pal', 'title': 'Shining Force II', 'prefix': 'game', 'sonic': False,
-         'standards': ('pal',)},
-    # Listed headerless dumps: their title and region come with their entry (megadrive_cartridges).
+    **md_rows.PROFILES,
     **{sha: {'id': entry['id'], 'title': entry['title'], 'prefix': 'game', 'sonic': False,
              'legacy_region_mask': entry['regions']} for sha, entry in HEADERLESS.items()},
 }
+
+
+def board_rows(rom) -> dict:
+    """The reviewed tables the 32X reads too, for a request (request_rows.py): the adapter and the EEPROM board."""
+    from .megadrive_multitap import listed_adapter
+    return {'multitap': listed_adapter(rom), 'eeprom': listed_board(rom)}
+
+
+def cartridge_rows(rom) -> dict:
+    """What the tables say of this dump (md_rows.py, megadrive_cartridges.py), for its request."""
+    return {'cartridge': PROFILES.get(rom.sha256), 'headerless': HEADERLESS.get(rom.sha256), **board_rows(rom)}
 
 
 def profile_for(rom):
@@ -438,4 +386,6 @@ def analysis_identity(project: Path, engine_revision: str, rom) -> dict:
             'adapter': module_fingerprint(__name__),
             'codegen': module_fingerprint(megadrive_codegen.__name__),
             'cpu_core': module_fingerprint(m68000.__name__),
-            'entries': sorted(read_entries(rom)), 'ram_variants': read_ram_variants(rom), 'schema': 4}
+            'entries': sorted(read_entries(rom)), 'ram_variants': read_ram_variants(rom), 'schema': 4,
+            # The tables are in no stamp nor fingerprint: what they say of this dump is (request_rows.py).
+            **{name: row for name, row in cartridge_rows(rom).items() if row}}

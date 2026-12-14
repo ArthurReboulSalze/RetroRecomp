@@ -354,7 +354,7 @@ port 2, with right-click for an off-screen shot. Identification uses NES 2.0
 device metadata (default expansion device 8) and exact title aliases: the games that need the
 Zapper, those that support it as an option, and two unlicensed ones, named as the compatible-games
 list of the Wikipedia article on the NES Zapper names them (facts only), plus the aliases the converter
-already carried (`retrorecomp/nes_catalog.py`). No database is imported: before 1.6.7 the catalogue also
+already carried (`retrorecomp/nes_catalog.py`; the titles are data in `nes_rows.py`). No database is imported: before 1.6.7 the catalogue also
 held 122 payload CRCs from MesenNesDB, a file of the GPL-3 Mesen2 repository, and they were removed. On
 the 1,063 files of the maintainer's NES library the same 19 games are recognised before and after
 (Adventures of Bayou Billy, Baby Boomer, Barker Bill's Trick Shooting, Chiller, Day Dreamin' Davey,

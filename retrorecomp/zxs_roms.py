@@ -69,7 +69,7 @@ def fetch(emit=print) -> Path:
                  'under Amstrad\'s permission for emulators.',
         offline='The ZX Spectrum ROMs could not be fetched ({cause}): choose your own Spectrum ROM in Options, '
                 'or try again once online.',
-        mismatch='{name}: not the pinned ROM image.')
+        mismatch='{name}: not the pinned ROM image.', instead=' Or choose your own Spectrum ROM in Options.')
 
 
 def pinned(model: str, emit=print) -> RomSet:

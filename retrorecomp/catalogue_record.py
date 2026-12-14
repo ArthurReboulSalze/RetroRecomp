@@ -22,6 +22,7 @@ import hashlib
 import json
 from pathlib import Path
 from zipfile import BadZipFile
+import zlib
 
 # The keys of a catalogue that are not tables a set's row names, or that no game reads.
 NOT_TABLES = frozenset(('games', 'source', 'notice'))
@@ -107,5 +108,5 @@ def request_record(settings: dict, module, identify, path) -> None:
     try:
         found = identify(Path(path))
         settings['catalogue'] = {'set': found['set'], 'record': record_stamp(module, found['set'])} if found else None
-    except (OSError, ValueError, KeyError, BadZipFile):
+    except (OSError, ValueError, KeyError, EOFError, BadZipFile, zlib.error):
         settings['catalogue'] = None

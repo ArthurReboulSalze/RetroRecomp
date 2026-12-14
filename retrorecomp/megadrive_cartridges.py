@@ -2,6 +2,8 @@
 
 Each entry is a number or a name about one exact dump, by the SHA-256 of its plain image; never ROM bytes. The header
 stays the rule (megadrive_rom.is_megadrive): a dump enters here only when no rule of the header can recognise it.
+
+No stamp hashes this module (stamp_inputs.INTERFACE_MODULES): a game's request holds its own row (request_rows.py).
 """
 
 # Commercial dumps without a header at $100: converted with this title and these regions (the mask of

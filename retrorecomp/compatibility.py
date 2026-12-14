@@ -5,6 +5,11 @@ host and build, `compilation_inputs.role_stamps`, the inputs the upgrade logic c
 host parts) are those of the running converter, so nothing would be rebuilt. The library then shows that export as
 compatible with the running version (« Converti avec 1.9.0 · compatible 1.9.1 »).
 
+Stamps are not all that converts a game again: the per-game tables (request_rows.py) and the arcade catalogues are in no
+stamp, and the judge can overturn its verdicts (freshness.JUDGE_REVISION). So each release also records, per console, one
+digest of what that machine reads there (`rows`, `rows_digest`): another digest, or none recorded (releases up to 1.12.1),
+no label for that machine. It only removes a label: which game is converted again is its request's affair.
+
 The stamps an export was made with are not in its report (the receipt keeps only hashes of whole request parts), so
 each release records its own role stamps, per console, in `assets/release-stamps.json` (tools/release_stamps.py, at
 release time). An export whose release is recorded there with the running converter's stamps for its console is
@@ -17,6 +22,8 @@ the game keeps showing that version (RR_RECOMP_VERSION): no file of the export i
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
+import importlib
 import json
 from pathlib import Path
 
@@ -34,6 +41,21 @@ READ_SCHEMAS = (1, 2)
 # hashes a module's syntax tree, the same on Windows and Linux.
 RECORDED_BEFORE_SCHEMA_2 = {'platform': 'win32', 'python': '3.14', 'label': 'v3'}
 ROLES = ('game', 'host', 'build')
+# The tables no stamp hashes: (the machines that read them, the data module, the tables). A table left out of this list
+# would leave a label that claims too much: tests/test_compatibility.py refuses it.
+ROWS_READ = (
+    (('sms',), 'gun_rows', ('LIGHT_PHASER', 'LIGHT_PHASER_NOT', 'LIGHT_PHASER_NAMES')),
+    (('md', 's32x', 'snes'), 'gun_rows', ('CARTRIDGES', 'CARTRIDGE_NAMES')),
+    (('snes',), 'gun_rows', ('SNES_JUSTIFIER', 'SNES_SCOPE')),
+    (('megacd',), 'gun_rows', ('MEGACD', 'MEGACD_HELD', 'MEGACD_READ')),
+    (('psx',), 'gun_rows', ('PSX_GUNS', 'PSX_GUN_CHOICE')),
+    (('md', 's32x'), 'md_rows', ('PROFILES', 'JCART_DUMPS', 'TEAM_PLAYER_DUMPS', 'EEPROM_PRODUCTS')),
+    (('md', 's32x'), 'megadrive_cartridges', ('HEADERLESS', 'PROTOTYPES_WITHOUT_HEADER')),
+    (('snes',), 'snes_rows', ('PROFILES', 'MULTITAP_GAMES', 'ROUTES')),
+    (('amiga', 'a1200'), 'amiga_rows', ('SLAVES_FOR_A_68020', 'ROUTE_ANSWERS', 'ROUTE_STOPS', 'ROUTE_PLAYER2',
+                                       'CPU_STOCK_ONLY')),
+    (('nes',), 'nes_rows', ('ZAPPER_OPTIONAL', 'ZAPPER_TITLES', 'FOUR_SCORE_TITLES')),
+)
 KEEP_RELEASES = 12              # the oldest entries are dropped when a release adds its own
 # Rows whose export cannot be vouched for: gone, not a file the converter can read, or changed since its receipt.
 UNVOUCHED = frozenset(('missing', 'unverified', 'changed'))
@@ -79,6 +101,39 @@ def running_stamps(key: str) -> tuple:
     return tuple(stamps.get(role, '') for role in ROLES)
 
 
+def _canonical(value):
+    """A table's value as JSON that two runs write alike: sets and keys in a fixed order."""
+    if isinstance(value, dict):
+        return {'keys': sorted(([_canonical(key), _canonical(item)] for key, item in value.items()), key=json.dumps)}
+    if isinstance(value, (set, frozenset)):
+        return {'set': sorted((_canonical(item) for item in value), key=json.dumps)}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(item) for item in value]
+    return {'bytes': value.hex()} if isinstance(value, bytes) else value
+
+
+@lru_cache(maxsize=None)
+def rows_digest(system: str) -> str:
+    """One digest of what converts a game of `system` again without moving a stamp: its per-game tables, its arcade
+    catalogue (and those it shares) and the judge revision."""
+    from .freshness import JUDGE_REVISION
+    from .systems import get_profile
+    read = {'judge': JUDGE_REVISION}
+    for machines, module, names in ROWS_READ:
+        if system in machines:
+            tables = importlib.import_module('.' + module, __package__)
+            read.update({f'{module}.{name}': getattr(tables, name) for name in names})
+    catalogues = get_profile(system).catalogues
+    if catalogues and catalogues.local_catalogue:
+        from . import catalogue_record
+        module = catalogue_record.module_for(catalogues.local_catalogue)
+        for index, source in enumerate((module, *getattr(module, 'shared_catalogues', tuple)())):
+            read[f'catalogue{index}'] = {key: value for key, value in catalogue_record._data(source).items()
+                                         if key not in ('source', 'notice')}       # no game reads them
+    text = json.dumps(_canonical(read), sort_keys=True, ensure_ascii=True, separators=(',', ':'))
+    return hashlib.sha256(text.encode('ascii')).hexdigest()
+
+
 def stamp_keys(system: str) -> list:
     """The keys of one machine in the table: its id, or one 'machine/unit' per stamp unit."""
     from .compilation_inputs import stamp_units
@@ -86,10 +141,10 @@ def stamp_keys(system: str) -> list:
 
 
 def compatible_version(version: str, system: str, table: dict | None = None, stamps=running_stamps,
-                       running: str = __version__) -> str:
+                       running: str = __version__, rows=rows_digest) -> str:
     """`running` when an export made by release `version` for `system` would be left as it is by the running converter
-    (every role stamp recorded for that release equals the running one); '' otherwise, and for an export of the running
-    version itself."""
+    (every role stamp recorded for that release, and its digest of the tables, equal the running ones); '' otherwise, and
+    for an export of the running version itself."""
     if not version or version == running:
         return ''
     entries = (table if table is not None else _table()).get(version, {})
@@ -101,19 +156,22 @@ def compatible_version(version: str, system: str, table: dict | None = None, sta
             return ''
         try:
             now = stamps(key)
+            digest = rows(system)
         except (OSError, ValueError, KeyError):
             return ''
-        if not all(recorded.get(role) == value and value for role, value in zip(ROLES, now)):
+        if recorded.get('rows') != digest or not all(recorded.get(role) == value and value for role, value in zip(ROLES, now)):
             return ''
     return running
 
 
-def update(inventory, table: dict | None = None, stamps=running_stamps, running: str = __version__) -> int:
+def update(inventory, table: dict | None = None, stamps=running_stamps, running: str = __version__,
+           rows=rows_digest) -> int:
     """Stamp every row of the library with its compatible version (or clear it); the number of rows changed. The caller
     saves the library."""
     changed = 0
     for game in inventory.snapshot():
-        value = '' if game.status in UNVOUCHED else compatible_version(game.version, game.system, table, stamps, running)
+        value = '' if game.status in UNVOUCHED else compatible_version(game.version, game.system, table, stamps, running,
+                                                                       rows)
         if game.compatible != value:
             game.compatible = value
             changed += 1
@@ -121,7 +179,7 @@ def update(inventory, table: dict | None = None, stamps=running_stamps, running:
 
 
 def record(path: Path, version: str, consoles: dict, where: dict | None = None) -> dict:
-    """The table with `version`'s stamps ({console: {role: stamp}}) added or replaced, the oldest releases dropped, and
+    """The table with `version`'s stamps ({console: {role: stamp, 'rows': digest}}) added or replaced, the oldest releases dropped, and
     where each kept release's stamps were computed (`where`: {'platform', 'python'}, this release's)."""
     releases = load(path)
     releases.pop(version, None)

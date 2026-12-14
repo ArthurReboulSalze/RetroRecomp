@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import json
 import re
+from . import snes_rows
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import ram_variants as shared_ram_variants,record_for
 
@@ -38,37 +39,16 @@ def row_counts(rom) -> dict:
     `library_merge` (what a conversion writes back into the library). `dropped` is the rows left out by the limit."""
     return {kind: {'limit': RAM_VARIANT_LIMIT, 'rows': rows, 'dropped': max(0, rows - RAM_VARIANT_LIMIT)}
             for (sha, kind), rows in sorted(_ROWS.items()) if sha == rom.sha256}
-PROFILES = {
-    # Super Mario World has no entry since 1.4.1: like any cartridge without one,
-    # it gets the generic analysis (no Rust, no foreign function list).
-    '7a8ffaf8bb549b400ec2f0bda9f3c0dbf5852c38618cdb21cd783c368383e2c7':
-        {'id': 'super-scope-6', 'title': 'Super Scope 6', 'legacy_functions': False},
-    '66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb':
-        {'id': 'zelda-alttp', 'title': 'The Legend of Zelda - A Link to the Past',
-         'legacy_functions': False},
-    '12b77c4bc9c1832cee8881244659065ee1d84c70c3d29e6eaf92e6798cc2ca72':
-        {'id': 'super-metroid', 'title': 'Super Metroid', 'legacy_functions': False},
-    '628147468c3539283197f58f03b94df49758a332831857481ea9cc31645f0527':
-        {'id': 'donkey-kong-country', 'title': 'Donkey Kong Country',
-         'legacy_functions': False, 'mapping': 'hirom'},
-    '0ef6f4cce5a2273fa49fe1ce724e0048a8e39c91da6b00dbb693fe1ba909177d':
-        {'id': 'super-castlevania-iv', 'title': 'Super Castlevania IV', 'legacy_functions': False},
-    'bf16c3c867c58e2ab061c70de9295b6930d63f29f81cc986f5ecae03e0ad18d2':
-        {'id': 'f-zero', 'title': 'F-Zero', 'legacy_functions': False},
-    'b8f70a6e7fb93819f79693578887e2c11e196bdf1ac6ddc7cb924b1ad0be2d32':
-        {'id': 'mega-man-x', 'title': 'Mega Man X', 'legacy_functions': False},
-    '06d1c2b06b716052c5596aaa0c2e5632a027fee1a9a28439e509f813c30829a9':
-        {'id': 'chrono-trigger', 'title': 'Chrono Trigger', 'legacy_functions': False,
-         'mapping': 'hirom'},
-    '4efab3f49cbe91ec77b6cba747ddfedfdc0b080c755a8b6ba51234f0676c000f':
-        {'id': 'super-bomberman', 'title': 'Super Bomberman', 'legacy_functions': False,
-         'mapping': 'hirom'},
-    'a9e3e57d591e995e8e0dd228b619b6aed42205eaf55316fa8ff33f236b3a32b3':
-        {'id': 'super-mario-all-stars', 'title': 'Super Mario All-Stars', 'legacy_functions': False},
-    '979572fe92501a409207399817911d04438f4078bc6832cbc851e98eb2f1c2d2':
-        {'id': 'popn-twinbee-pal', 'title': "Pop'n TwinBee", 'legacy_functions': False,
-         'standard': 'pal', 'video_scope': 'standard_ppu'},
-}
+PROFILES = snes_rows.PROFILES
+
+
+def cartridge_rows(rom, authored: bool) -> dict:
+    """What the tables say of this dump (snes_rows.py), for its request (request_rows.py). `authored`: the conversion plays
+    the dump's authored routes (the Extended level and above, a game without a gun)."""
+    from .snes_multitap import multitap_pads
+    from .snes_routes import route_entries
+    return {'cartridge': PROFILES.get(rom.sha256), 'multitap_pads': multitap_pads(rom.sha256),
+            'authored_routes': route_entries(rom.sha256) if authored else None}
 
 
 def profile_for(rom):

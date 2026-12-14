@@ -102,7 +102,8 @@ class CheckTests(unittest.TestCase):
             partial.write_bytes(b'\0' * 0x8000 if url.endswith('cpc6128.rom') else self.amsdos)
         with mock.patch.object(cpc_roms, 'directory', return_value=folder), \
                 mock.patch('retrorecomp.updater.download_pinned', side_effect=wrong_download):
-            with self.assertRaisesRegex(ValueError, 'could not be fetched.*own system ROM and AMSDOS ROM in Options'):
+            with self.assertRaisesRegex(ValueError, r'^cpc6128\.rom: not the pinned ROM image\. \(not the file of the pinned commit\)'
+                                                    r'.*own system ROM and AMSDOS ROM in Options'):
                 cpc_roms.fetch(emit=lambda text: None)
         self.assertFalse((folder / 'cpc6128.rom').exists())
         self.assertFalse(list(folder.glob('*.part')))

@@ -14,25 +14,11 @@ then runs with the two controllers). No ROM bytes or program code are included.
 from pathlib import Path
 import re
 
-# Licensed games that support the Zapper as an option, and the pad-game multicarts with a Zapper game on them: the pad plays the
-# game (the host kit starts them with pad aiming Off, RR_NES_ZAPPER_OPTIONAL; the mouse still aims the Zapper).
-ZAPPER_OPTIONAL = (
-    "Operation Wolf", "Mechanized Attack", "The Adventures of Bayou Billy", "Adventures of Bayou Billy, The",
-    "Track & Field II", "Laser Invasion", "The Lone Ranger", "Lone Ranger, The", "Day Dreamin' Davey",
-    "Mad City", "Super Mario Bros. + Duck Hunt", "Super Mario Bros. + Duck Hunt + World Class Track Meet",
-)
+from . import nes_rows
 
-ZAPPER_TITLES = (
-    # Licensed games that need the Zapper
-    "Duck Hunt", "Hogan's Alley", "Wild Gunman", "Gumshoe", "Gotcha! The Sport!", "Shooting Range", "Freedom Force",
-    "To the Earth", "Barker Bill's Trick Shooting",
-    # Licensed games that support it as an option, and the multicarts (above)
-    *ZAPPER_OPTIONAL,
-    # Unlicensed games that support it
-    "Baby Boomer", "Chiller",
-    # Aliases the converter already carried
-    "LaserScope",
-)
+ZAPPER_OPTIONAL = nes_rows.ZAPPER_OPTIONAL
+
+ZAPPER_TITLES = nes_rows.ZAPPER_TITLES
 
 def _title(value: str) -> str:
     name = Path(value).name
@@ -54,17 +40,7 @@ def zapper_game(data: bytes, filename: str) -> bool:
     return any(name == _title(title) for title in ZAPPER_TITLES)
 
 
-FOUR_SCORE_TITLES = (
-    # Games written for the NES Four Score / NES Satellite (two extra controllers on the two ports), by their own titles.
-    # Facts only, as for the Zapper above; a revision, hack or translation whose file name is not one of these titles and whose
-    # header does not name the adapter runs with two controllers, as before. The list is the one the adapter's games are known
-    # by; a title is only a request for the Four Score (the game reads the signature or it does not, and then plays as ever):
-    # docs/UPGRADES.md says which titles were run on a dump.
-    "Bomberman II", "Danny Sullivan's Indy Heat", "Gauntlet II", "Greg Norman's Golf Power", "Harlem Globetrotters",
-    "Kings of the Beach", "M.U.L.E.", "Monster Truck Rally", "NES Play Action Football", "Nintendo World Cup",
-    "R.C. Pro-Am II", "Rampart", "Roundball: 2-on-2 Challenge", "Smash T.V.", "Super Off Road", "Ivan 'Ironman' Stewart's Super Off Road",
-    "A Nightmare on Elm Street", "Nightmare on Elm Street, A", "Top Players' Tennis", "Championship Bowling", "Arch Rivals",
-)
+FOUR_SCORE_TITLES = nes_rows.FOUR_SCORE_TITLES
 
 def four_score_game(data: bytes, filename: str) -> bool:
     """The game reads the Four Score: its NES 2.0 header names the adapter (default expansion device 2), or its file name is
@@ -75,3 +51,9 @@ def four_score_game(data: bytes, filename: str) -> bool:
         return True
     name = _title(filename)
     return any(name == _title(title) for title in FOUR_SCORE_TITLES)
+
+
+def game_rows(data: bytes, filename: str) -> dict:
+    """What the conversion takes from the lists for this cartridge, for its request (request_rows.py)."""
+    gun = zapper_game(data, filename)
+    return {'zapper': gun, 'zapper_optional': gun and zapper_optional(filename), 'four_score': four_score_game(data, filename)}

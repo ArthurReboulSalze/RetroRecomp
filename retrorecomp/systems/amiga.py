@@ -136,6 +136,13 @@ class AmigaProfile(SystemProfile):
 
     def default_video_mode(self, path): return 'native'
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # Keyed by the install's identity, which the item carries. Which machine an install is (amiga_rows.SLAVES_FOR_A_68020)
+        # is the request's `system`.
+        from ..amiga_conversion import listed_rows
+        from ..request_rows import hold
+        hold(settings, listed_rows(item.sha256))
+
     def convert(self, path, **options):
         from ..amiga_conversion import convert
         return convert(path, **options)

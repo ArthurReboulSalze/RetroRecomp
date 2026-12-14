@@ -6,15 +6,9 @@ Supported devices use RetroRecomp's manufacturer-derived wire model.
 """
 import re
 
-# Chip and wiring family are different capabilities. In particular, the
-# original X24C01 uses a seven-bit address command, not the 24Cxx device byte.
-EEPROM_PRODUCTS = {
-    'T-12046': ('X24C01', 'sega'),
-    'T-12053': ('X24C01', 'sega'),
-    'T-81033': ('X24C02', 'acclaim_16m'),
-    'T-081326': ('X24C02', 'acclaim_16m'),
-    'T-81406': ('24C04', 'acclaim_32m'),
-}
+from . import md_rows
+
+EEPROM_PRODUCTS = md_rows.EEPROM_PRODUCTS
 
 
 def bank_mapper(rom):
@@ -32,14 +26,19 @@ def bank_mapper(rom):
     return None
 
 
+def listed_board(rom):
+    """The EEPROM board the table gives this cartridge's product (chip, wiring), or None."""
+    product = rom.data[0x180:0x18e].decode('ascii', errors='replace').strip('\0 ')
+    match = re.fullmatch(r'(?:GM\s+)?(T-\d+)(?:[\s-].*)?', product)
+    return EEPROM_PRODUCTS.get(match[1]) if match else None
+
+
 def eeprom_device(rom):
     data = rom.data
     if len(data) < 0x1bc:
         return None
     declared = data[0x1b0:0x1b2] == b'RA' and data[0x1b3] == 0x40
-    product = data[0x180:0x18e].decode('ascii', errors='replace').strip('\0 ')
-    match = re.fullmatch(r'(?:GM\s+)?(T-\d+)(?:[\s-].*)?', product)
-    board = EEPROM_PRODUCTS.get(match[1]) if match else None
+    board = listed_board(rom)
     if board is not None:
         # Known Sega conversions can replace EEPROM with parallel SRAM. The
         # real header geometry outranks the original product identity there.

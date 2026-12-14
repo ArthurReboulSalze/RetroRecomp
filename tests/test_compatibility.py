@@ -1,6 +1,7 @@
 """The newest converter version an export is compatible with (retrorecomp/compatibility.py, Arthur, 20 Nov 2026): from the
 role stamps only, stored in the library's row, shown in Compiled games with « Converted with … · compatible … ». No ROM,
 no export; the library is a temporary file."""
+import importlib
 import json
 import os
 import tempfile
@@ -12,7 +13,12 @@ from retrorecomp import compatibility
 from retrorecomp.compiled_games import Game, Inventory
 
 STAMPS = {'md': ('g' * 64, 'h' * 64, 'b' * 64), 'gb': ('G' * 64, 'H' * 64, 'B' * 64)}
-TABLE = {'1.9.0': {'md': dict(zip(compatibility.ROLES, STAMPS['md'])), 'gb': dict(zip(compatibility.ROLES, STAMPS['gb']))}}
+DIGEST = 'r' * 64
+TABLE = {'1.9.0': {system: {**dict(zip(compatibility.ROLES, STAMPS[system])), 'rows': DIGEST} for system in STAMPS}}
+
+
+def digest(system):
+    return DIGEST
 
 
 def running(system):
@@ -24,8 +30,8 @@ def game(title, system='md', version='1.9.0', status='no_hints', index=1):
     return Game(f'{base}/{system}/{title}.exe', system, f'{index:02x}' * 32, title, version=version, status=status)
 
 
-def check(version='1.9.0', system='md', table=TABLE, now=running):
-    return compatibility.compatible_version(version, system, table, now, running='1.9.1')
+def check(version='1.9.0', system='md', table=TABLE, now=running, rows=digest):
+    return compatibility.compatible_version(version, system, table, now, running='1.9.1', rows=rows)
 
 
 class FromTheStampsOnly(unittest.TestCase):
@@ -43,6 +49,11 @@ class FromTheStampsOnly(unittest.TestCase):
     def test_a_different_build_stamp_stamps_nothing(self):
         moved = lambda system: STAMPS[system][:2] + ('x' * 64,)
         self.assertEqual(check(now=moved), '')
+
+    def test_other_tables_or_a_release_without_their_digest_stamp_nothing(self):
+        self.assertEqual(check(rows=lambda system: 'x' * 64), '')
+        older = {'1.9.0': {'md': dict(zip(compatibility.ROLES, STAMPS['md']))}}       # as 1.12.1 and earlier were recorded
+        self.assertEqual(check(table=older), '')
 
     def test_an_unrecorded_release_or_console_and_the_running_version_stamp_nothing(self):
         self.assertEqual(check(version='1.8.0'), '')
@@ -68,6 +79,50 @@ class FromTheStampsOnly(unittest.TestCase):
         self.assertNotIn('1.0.0', releases)
 
 
+class TheDigestOfTheTables(unittest.TestCase):
+    """What converts a game again without moving a stamp removes the label of its machine, and of no other."""
+    MACHINES = ('sms', 'gg', 'md', 's32x', 'snes', 'megacd', 'psx', 'amiga', 'a1200', 'nes', 'cps1', 'cps2', 'ng')
+
+    def digests(self):
+        compatibility.rows_digest.cache_clear()
+        self.addCleanup(compatibility.rows_digest.cache_clear)
+        return {system: compatibility.rows_digest(system) for system in self.MACHINES}
+
+    def changed(self, before):
+        return {system for system, value in self.digests().items() if value != before[system]}
+
+    def test_every_table_of_the_data_modules_is_in_the_list(self):
+        for module in {module for _, module, _ in compatibility.ROWS_READ}:
+            tables = {name for name, value in vars(importlib.import_module('retrorecomp.' + module)).items()
+                      if name.isupper() and not name.startswith('_') and isinstance(value, (dict, set, frozenset, tuple, list))}
+            listed = [name for _, other, names in compatibility.ROWS_READ if other == module for name in names]
+            self.assertEqual(sorted(listed), sorted(tables), module)
+
+    def test_a_changed_table_changes_the_digest_of_the_machines_that_read_it_only(self):
+        before = self.digests()
+        for machines, module, names in compatibility.ROWS_READ:
+            for name in names:
+                tables = importlib.import_module('retrorecomp.' + module)
+                with self.subTest(f'{module}.{name}'), patch.object(tables, name, {'another': 'row'}):
+                    self.assertEqual(self.changed(before), set(machines))
+
+    def test_a_catalogue_and_the_judge_revision_change_it_too(self):
+        from retrorecomp import cps1_catalogue, freshness
+        before = self.digests()
+        data = cps1_catalogue.catalogue()
+        with patch.object(cps1_catalogue, 'catalogue', lambda: {**data, 'games': data['games'][1:]}):
+            self.assertEqual(self.changed(before), {'cps1', 'cps2'})      # the CPS-2's boards are in the CPS-1's
+        with patch.object(freshness, 'JUDGE_REVISION', freshness.JUDGE_REVISION + 1):
+            self.assertEqual(self.changed(before), set(self.MACHINES))
+
+    def test_the_release_records_it_beside_the_stamps(self):
+        from tools import release_stamps
+        with patch.object(release_stamps, 'system_ids', lambda: ('md',)):
+            entry = release_stamps.tree_stamps()['md']
+        self.assertEqual(set(entry), {*compatibility.ROLES, 'rows'})
+        self.assertEqual(entry['rows'], compatibility.rows_digest('md'))
+
+
 class InTheLibrary(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
@@ -78,7 +133,7 @@ class InTheLibrary(unittest.TestCase):
             self.inventory.remember(row)
 
     def update(self, now=running):
-        return compatibility.update(self.inventory, TABLE, now, running='1.9.1')
+        return compatibility.update(self.inventory, TABLE, now, running='1.9.1', rows=digest)
 
     def test_rows_are_stamped_kept_apart_from_their_version_and_saved(self):
         self.assertEqual(self.update(), 2)

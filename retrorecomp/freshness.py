@@ -37,6 +37,9 @@ GAME_KEYS_ADDED = {
     # The record of an arcade set in its catalogue (catalogue_record, written by the profiles of the eleven machines that read
     # a catalogue), first written after 1.12.1: the catalogue file itself was in those machines' game stamps before.
     'catalogue': ('1.12.1', None),
+    # What the per-game tables say of the game (request_rows.py: its gun, its board, its profile...), first written after
+    # 1.12.1: the tables were in the machines' game stamps before. Only a game a table names has the key.
+    'rows': ('1.12.1', None),
 }
 
 # Request settings that only shape the player shell or the published file.

@@ -10,13 +10,10 @@ from functools import lru_cache
 import re
 import unicodedata
 
+from . import cover_aliases
 
-# Verified spelling/long-title aliases; no images or local collection paths.
-TITLE_ALIASES = {
-    'castleofillusion': 'Castle of Illusion Starring Mickey Mouse',
-    'aresshadegyoukoumd': 'A Ressha de Ikou MD',
-    'sonicthehedgehogspinball': 'Sonic Spinball',
-}
+
+TITLE_ALIASES = cover_aliases.TITLE_ALIASES
 _ROMAN = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5',
           'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'xi': '11',
           'xii': '12', 'xiii': '13', 'xiv': '14', 'xv': '15', 'xvi': '16'}

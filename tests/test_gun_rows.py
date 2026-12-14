@@ -77,7 +77,7 @@ class RequestTests(unittest.TestCase):
         path = self.folder / system / name
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(b'stand-in')
-        self.cartridges[path] = SimpleNamespace(path=path, crc32=crc, sha256=sha)
+        self.cartridges[path] = SimpleNamespace(path=path, crc32=crc, sha256=sha, data=bytes(0x400))
         return BatchItem(path=path, title=path.stem, system=system, sha256=sha)
 
     def parts(self, item):
@@ -86,7 +86,7 @@ class RequestTests(unittest.TestCase):
     def held(self, item):
         settings = {}
         get_profile(item.system).request_identity(item, {}, settings)
-        return settings.get('gun')
+        return settings.get('rows', {}).get('gun')
 
     def test_a_game_without_a_gun_holds_no_row(self):
         for system in ('sms', 'gg', 'md', 'snes', 's32x'):
@@ -158,12 +158,12 @@ class RequestTests(unittest.TestCase):
                 settings = {}
                 get_profile('megacd').request_identity(SimpleNamespace(path=self.folder / 'disc.cue'), {}, settings)
             return settings
-        self.assertEqual(disc('GM T-111065 -00')['gun']['x_scale'], 301)
-        self.assertNotIn('gun', disc('GM T-162055-00'))                 # held back: two pads
-        self.assertNotIn('gun', disc('GM T-99999 -00'))
+        self.assertEqual(disc('GM T-111065 -00')['rows']['gun']['x_scale'], 301)
+        self.assertNotIn('rows', disc('GM T-162055-00'))                # held back: two pads
+        self.assertNotIn('rows', disc('GM T-99999 -00'))
         with patch.dict(guns16.MEGACD, {'T-99999': guns16.GunGame('megacd', 'New', 'menacer')}):
-            self.assertEqual(disc('GM T-99999 -00')['gun']['title'], 'New')
-            self.assertEqual(disc('GM T-111065 -00')['gun']['x_scale'], 301)
+            self.assertEqual(disc('GM T-99999 -00')['rows']['gun']['title'], 'New')
+            self.assertEqual(disc('GM T-111065 -00')['rows']['gun']['x_scale'], 301)
 
     def test_every_machine_with_a_gun_table_answers_for_it(self):
         # A machine that reads one of the two tables must put its row in the request.

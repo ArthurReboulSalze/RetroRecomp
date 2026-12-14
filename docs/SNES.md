@@ -22,7 +22,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 | Region | PAL or NTSC from the header's region byte (0, 1, 13, 15 and 16 mean NTSC, anything else PAL), never from the file name; a stated standard that disagrees with the cartridge is refused |
 | Where games are written | `Games/Super Nintendo`, beside the converter (the profile's export folder) |
 | Firmware needed | None. The DSP-1 and CX4 models are firmware-free; no firmware file is read or shipped |
-| How a new cartridge is handled | Analysed from its own ROM. There is no allowlist: a catalogue entry (eleven exact ROMs in `supernintendo.PROFILES`) only supplies optional settings, and compilation knowledge is bound to the full SHA-256 and the engine revision |
+| How a new cartridge is handled | Analysed from its own ROM. There is no allowlist: a catalogue entry (eleven exact ROMs, `PROFILES` in `retrorecomp/snes_rows.py`) only supplies optional settings, and compilation knowledge is bound to the full SHA-256 and the engine revision |
 | Interpreter fallback | Always counted and shown: the window title reports it, H explains it, the report keeps it per CPU and per device |
 
 Refused with an explicit message: SPC7110, DSP-2/3/4 and other custom circuitry (`snes_chips.identify`), SA-1 headers other
@@ -117,7 +117,7 @@ the SA-1 numbers of [SNES_LOG.md](SNES_LOG.md) and [UPGRADES.md](UPGRADES.md) st
 | `retrorecomp/snes_spc.py`, `snes_knowledge.py` | SPC700 PC-directed code and its compressed, bounded exact-ROM opcode map (`spc-native.json`) |
 | `retrorecomp/snes_cart.py`, `snes_chips.py`, `snes_gsu.py` | Cartridge RAM layout and decoder; DSP-1, CX4 and Super FX integration and device reporting; GSU decoder and traversal (groundwork only, not used by a conversion) |
 | `retrorecomp/snes_timing.py`, `snes_bus.py`, `snes_dma.py`, `snes_ppu_bus.py`, `snes_video.py` | PAL/NTSC timing, timed CPU byte phases and refresh, DMA/HDMA ownership, PPU port collisions, display geometry |
-| `retrorecomp/snes_routes.py` | Authored host-input routes (seven routes for six exact Super FX cartridges), replayed from the Extended level |
+| `retrorecomp/snes_routes.py` | Authored host-input routes (seven routes for six exact Super FX cartridges, data in `snes_rows.py`), replayed from the Extended level |
 | `retrorecomp/systems/console16.py` | `SnesProfile`: id `snes`, stamp group `guns16`, devices `superfx`, `dsp1`, `cx4`, quick-state family `rr16`, `.sfc`/`.smc`, path sections `w65c816` and `spc700` |
 | `native/snes_backend.c`, `snes_bus.*`, `snes_cart.h`, `snes_dma.h`, `snes_hdma.inc`, `snes_ppu_bus.inc`, `snes_ppu_cache.inc`, `snes_timing.h` | Runtime: bus, cartridge, DMA/HDMA, PPU port and tile-row cache, timing |
 | `native/snes_native_steps.h`, `snes_spc_native.h`, `snes_spc_runtime.c`, `snes_battery.*` and the shared `cart_save.*`, `snes_dsp1_*` | Native step dispatch, SPC700 native and runtime, battery file, DSP-1 projection and vectors |

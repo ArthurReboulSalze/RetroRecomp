@@ -101,7 +101,7 @@ Paths only; the reasons are in [ARCHITECTURE.md](ARCHITECTURE.md) and [STANDARDS
 | Area | Files |
 |---|---|
 | Profile | `retrorecomp/systems/console16.py` (`MegaDriveProfile`: extensions, CPUs, path shapes, stamp groups `megadrive_codegen`, `megadrive_z80`, `md_prefetch`, `guns16`) |
-| Identification and header | `retrorecomp/cartridge16.py` (SEGA header, region, linear reader), `retrorecomp/megadrive_cartridges.py` (the listed headerless dumps and prototypes, as data), `retrorecomp/megadrive.py` (profile per ROM, preflight, vectors, learned entries), `retrorecomp/megadrive_hardware.py` (Sega bank mapper and EEPROM board tables) |
+| Identification and header | `retrorecomp/cartridge16.py` (SEGA header, region, linear reader), `retrorecomp/megadrive_cartridges.py` (the listed headerless dumps and prototypes, as data), `retrorecomp/megadrive.py` (profile per ROM, preflight, vectors, learned entries), `retrorecomp/megadrive_hardware.py` (Sega bank mapper and EEPROM boards); the per-dump tables are data in `retrorecomp/md_rows.py` |
 | Code generation | `retrorecomp/megadrive_codegen.py` (68000 instruction translation), `retrorecomp/megadrive_z80.py` (Z80 translation), `retrorecomp/megadrive_z80_timing.py` |
 | Engine adaptations | `megadrive_runtime.py`, `megadrive_bus.py`, `megadrive_dma.py`, `megadrive_fifo.py`, `megadrive_read.py`, `megadrive_video.py`, `megadrive_audio.py`, `megadrive_memory.py`, `megadrive_cart.py`, `megadrive_sram.py` (all under `retrorecomp/`) |
 | 16-bit family (shared with Super Nintendo) | `retrorecomp/console16.py`, `console16_optimization.py`, `console16_state.py`, `guns16.py`, `gun16_runtime.py`; `retrorecomp/m68000.py` is shared with Neo Geo, CPS-1 and X68000 |
