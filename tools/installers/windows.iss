@@ -354,6 +354,20 @@ begin
     RemoveDir(App + '\datas');
 end;
 
+// The converter's unpacked copy (gui/src/runtime.rs): made again at the next start of any other installation. Put aside
+// first: Windows refuses that while a converter runs from it, and then nothing of it is touched.
+procedure RemoveRuntime;
+var
+  Cache: String;
+begin
+  Cache := ExpandConstant('{localappdata}') + '\Retro-Recomp';
+  if not IsRealFolder(Cache) or not IsRealFolder(Cache + '\runtime') then
+    Exit;
+  if RenameFile(Cache + '\runtime', Cache + '\runtime.removed') then
+    RemoveTree(Cache + '\runtime.removed');
+  RemoveDir(Cache);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Folders: array of String;
@@ -364,6 +378,7 @@ var
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
+  RemoveRuntime;
   SetArrayLength(Folders, 3);
   Found := 0;
   for Index := 0 to 2 do

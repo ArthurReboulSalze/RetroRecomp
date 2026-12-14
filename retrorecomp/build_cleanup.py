@@ -366,10 +366,12 @@ def _owner(path: Path, system: str) -> str | None:
 
 
 def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '') -> bool:
-    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'gx400', 'pce', 'pcecd', 'psx', 'msx', 'scummvm', 'cdi', 'megacd', 'saturn',
-                  'sys24', 'xboard', 'yboard'):
+    if system == 'x68':
+        return bool(machine) and key == machine[:16]
+    # what the layouts above say of each machine, so that a machine with a layout is never forgotten here
+    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes') or system in dict(_FLAT):
         return key == sha256[:12]
-    if system in ('amiga', 'n64', 'atarist'):
+    if system in _BASED:
         return key == sha256[:16]
     if system == 'md':
         return key == sha256
@@ -378,8 +380,6 @@ def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '')
                                  _owner(path, 'snes') in (sha256, None))
     if system == 'ng':
         return _owner(path, 'ng') == sha256
-    if system == 'x68':
-        return bool(machine) and key == machine[:16]
     return False
 
 

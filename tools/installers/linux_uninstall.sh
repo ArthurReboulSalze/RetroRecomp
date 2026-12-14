@@ -62,6 +62,14 @@ done
 for file in Retro-Recomp Retro-Recomp-base.zip Retro-Recomp.png LICENSE.txt THIRD_PARTY_NOTICES.md INSTALL.txt uninstall.sh; do
     rm -f -- "$prefix/$file"
 done
+# The converter's unpacked copy (gui/src/runtime.rs): made again at the next start of any other installation.
+cache=${XDG_CACHE_HOME:-}
+[[ $cache == /* ]] || cache=${HOME:+$HOME/.cache}
+runtime=$cache/Retro-Recomp/runtime
+if [[ $cache == /* && -d $runtime && ! -L $runtime && ! -L $cache/Retro-Recomp && -O $runtime ]]; then
+    rm -rf --one-file-system -- "$runtime" || true
+    rmdir -- "$cache/Retro-Recomp" 2>/dev/null || true
+fi
 removed_tools=0
 if ((purge && ${#tools[@]})); then
     failed=0

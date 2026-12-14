@@ -279,6 +279,23 @@ class RemovalTests(unittest.TestCase):
         stray = files(self.build / f'gb_Tetris_{OTHER[:12]}_9150f87d')
         self.assertEqual(game_projects('gb', SHA, {'build_directory': str(stray)}, self.root), [])
 
+    def test_every_machine_releases_the_project_its_conversion_leaves(self):
+        # The System 16, 18, 32 and the 32X (and four machines of 1.12.1) had a layout and no identity rule: each of their games
+        # left its project on the player's disk, 100 MB for a System 32 one, without a line.
+        from retrorecomp import build_cleanup
+        for folder, pattern in build_cleanup._FLAT:
+            name = {'_CPS1': 'set-' + SHA[:12], '_PCE': SHA[:12], '_MSX': SHA[:12] + '-0a1b2c3d'}[
+                next(key for key in ('_CPS1', '_PCE', '_MSX') if getattr(build_cleanup, key) is pattern)]
+            with self.subTest(machine=folder):
+                path = files(self.build / folder / name)
+                self.assertEqual(game_projects(folder, SHA, {'build_directory': str(path)}, self.root), [path])
+                self.assertEqual(game_projects(folder, OTHER, {'build_directory': str(path)}, self.root), [])
+        for folder, depth in build_cleanup._BASED.items():
+            with self.subTest(machine=folder):
+                path = files(self.build.joinpath(folder, 'win-llvm', '10032de82080', SHA[:16], *[OTHER[:16]] * (depth - 1)))
+                report = {'build_directory': str(path), 'source_identity': SHA}
+                self.assertEqual(game_projects(folder, SHA, report, self.root), [path])
+
     def test_paths_outside_the_build_folder_and_shared_caches_are_refused(self):
         outside = files(self.root / 'elsewhere' / f'gb_Tetris_{SHA[:12]}_9150f87d')
         for report in ({'build_directory': str(outside)},

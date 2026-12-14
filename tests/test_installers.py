@@ -120,7 +120,7 @@ class InstallerPayloadTests(unittest.TestCase):
         for folder in ("'\\datas\\tools'", "'\\.deps'", "'\\.build'"):
             self.assertIn(folder, code)
         self.assertIn('AttrReparsePoint', code)
-        self.assertEqual(code.count('RemoveTree('), 3)       # declaration, recursion, one call
+        self.assertEqual(code.count('RemoveTree('), 4)       # declaration, recursion, the tools, the unpacked converter
         self.assertNotIn('DelTree', code)
         # Every language the script declares has the three messages.
         languages = {line.split('"')[1] for line in text.splitlines() if line.startswith('Name: "') and 'MessagesFile' in line}
@@ -189,11 +189,23 @@ class UninstallScriptTests(unittest.TestCase):
         if tools:
             (self.prefix / '.deps/SDL/checkout/objects/aa').chmod(0o444)
 
+    def test_the_unpacked_converter_goes_with_the_program_and_nothing_else_of_the_cache(self):
+        self.populate(tools=False)
+        runtime = self.root / 'cache/Retro-Recomp/runtime/0123456789abcdef'
+        runtime.mkdir(parents=True)
+        (runtime / 'Retro-Recomp').write_bytes(b'unpacked')
+        (self.root / 'cache/other').mkdir()
+        self.uninstall()
+        self.assertEqual([path.name for path in (self.root / 'cache').iterdir()], ['other'])
+
     def remove(self, path: Path):
         shutil.rmtree(path, onexc=lambda function, name, error: (os.chmod(name, 0o666), function(name)))
 
     def uninstall(self, *arguments, success=True):
+        # the unpacked converter is in the user's cache: a test's own, never this PC's
+        cache = self.root.as_posix() if os.name != 'nt' else '/' + self.root.as_posix().replace(':', '', 1)
         result = subprocess.run([find_bash(), (self.prefix / 'uninstall.sh').as_posix(), *arguments],
+                                env=dict(os.environ, XDG_CACHE_HOME=cache + '/cache'),
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         return result

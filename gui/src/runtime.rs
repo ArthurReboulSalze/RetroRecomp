@@ -26,6 +26,8 @@ pub const LAUNCHER_VARIABLE: &str = "RETRO_RECOMP_LAUNCHER";
 /// A build's folder no start has used for this long goes, once another build is unpacked.
 const UNUSED: Duration = Duration::from_secs(7 * 24 * 3600);
 const USED_MARK: &str = ".used";
+/// The files a build was unpacked with, one « size name » a line: what a start compares the folder with.
+const LIST: &str = ".files";
 
 pub struct Runtime {
     /// The unpacked converter's folder.
@@ -123,7 +125,13 @@ pub fn prepare() -> Result<Option<&'static Runtime>, String> {
     let Some(found) = trailer(&mut file)? else { return Ok(None) };
     let base = cache(&program);
     let folder = base.join(&found.build);
-    if !folder.is_dir() {
+    if !whole(&folder) {
+        // Never unpacked, or a file has gone since (an antivirus, a cleaner): the folder is put aside first, which Windows
+        // refuses while another window of this build uses it, and then it is started as it is.
+        let aside = base.join(format!(".old.{}.{}", found.build, std::process::id()));
+        if fs::rename(&folder, &aside).is_ok() {
+            let _ = fs::remove_dir_all(&aside);
+        }
         unpack(&mut file, &found, &base)?;
         tidy(&base, &found.build);
     }
@@ -144,6 +152,32 @@ fn relative(name: &str) -> Option<PathBuf> {
     (!name.is_empty() && path.components().all(|part| matches!(part, Component::Normal(_)))).then_some(path)
 }
 
+/// The files below `folder` as (size, name), in order; links are followed, they are files of the build too.
+fn listing(folder: &Path) -> std::io::Result<String> {
+    let (mut lines, mut folders) = (Vec::new(), vec![PathBuf::new()]);
+    while let Some(inside) = folders.pop() {
+        for entry in fs::read_dir(folder.join(&inside))? {
+            let name = inside.join(entry?.file_name());
+            let meta = fs::metadata(folder.join(&name))?;
+            if meta.is_dir() {
+                folders.push(name);
+            } else {
+                lines.push(format!("{} {}", meta.len(), name.to_str().ok_or(std::io::ErrorKind::InvalidData)?));
+            }
+        }
+    }
+    lines.sort();
+    Ok(lines.join("\n"))
+}
+
+/// Every file the build was unpacked with is there, with its size.
+fn whole(folder: &Path) -> bool {
+    let Ok(list) = fs::read_to_string(folder.join(LIST)) else { return false };
+    !list.is_empty() && list.lines().all(|line| line.split_once(' ').is_some_and(|(size, name)| {
+        fs::metadata(folder.join(name)).is_ok_and(|meta| meta.len().to_string() == size)
+    }))
+}
+
 /// Unpack into a folder of this process, then rename it to the build's name: a folder of that name is always complete.
 fn unpack(file: &mut File, found: &Trailer, base: &Path) -> Result<(), String> {
     let mut body = vec![0u8; usize::try_from(found.length).map_err(|_| "too large")?];
@@ -154,7 +188,9 @@ fn unpack(file: &mut File, found: &Trailer, base: &Path) -> Result<(), String> {
     }
     let partial = base.join(format!(".{}.{}", found.build, std::process::id()));
     let _ = fs::remove_dir_all(&partial);
-    let written = write_records(&body, &partial);
+    let written = write_records(&body, &partial).and_then(|_| {
+        listing(&partial).and_then(|list| fs::write(partial.join(LIST), list)).map_err(|error| format!("{}: {error}", partial.display()))
+    });
     if let Err(error) = written {
         let _ = fs::remove_dir_all(&partial);
         return Err(error);
@@ -376,6 +412,18 @@ mod tests {
         assert_eq!(fs::read(folder.join("plain.txt")).unwrap(), b"hello");
         assert_eq!(fs::read(folder.join("bin/tool")).unwrap(), b"abc");
         assert_eq!(fs::read(folder.join("bin/again")).unwrap(), b"abc");
+        // a build is whole with its list, and no longer once one of its files has gone or changed size
+        assert!(!whole(&folder));
+        let list = listing(&folder).unwrap();
+        assert_eq!(list.lines().count(), 3);
+        fs::write(folder.join(LIST), &list).unwrap();
+        assert!(whole(&folder));
+        fs::write(folder.join("plain.txt"), b"hell").unwrap();
+        assert!(!whole(&folder));
+        fs::write(folder.join("plain.txt"), b"hello").unwrap();
+        assert!(whole(&folder));
+        fs::remove_file(folder.join("bin/tool")).unwrap();
+        assert!(!whole(&folder));
         let _ = fs::remove_dir_all(&folder);
         assert!(write_records(&record(0, 0, "../out", 1, b"x"), &folder).is_err());
         assert!(write_records(&record(0, 0, "/abs", 1, b"x"), &folder).is_err());
