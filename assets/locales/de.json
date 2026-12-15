@@ -801,7 +801,7 @@
     "options_cdi_note": "Philips CD-i: Discs als CHD oder CUE/BIN in Rohsektoren. Deine eigene Player-ROM (CD-i 220 F2 oder 200), per Hash geprüft, wird benötigt und nie mitgeliefert. Die Disc liegt im Spiel.",
     "cdi_player_rom": "Philips-CD-i-Player-ROM (Datei, ZIP oder Ordner)",
     "options_megacd": "Mega-CD",
-    "options_megacd_note": "Mega-CD / Sega CD: Discs als CHD, CUE/BIN oder ISO, aller Zonen. Dein eigenes BIOS der Zone der Disc, am Hash geprüft, wird benötigt und nie mitgeliefert (eine japanische Disc braucht ein Mega-CD-2-BIOS, 2.00 oder neuer). Die Disc steckt im Spiel.",
+    "options_megacd_note": "Mega-CD / Sega CD: Discs als CHD, CUE/BIN oder ISO, aller Zonen. Dein eigenes BIOS der Zone der Disc, am Hash geprüft, wird benötigt und nie mitgeliefert. Die Disc steckt im Spiel.",
     "megacd_bios": "Mega-CD-BIOS der Zone der Disc (Datei oder Ordner)",
     "scan_note_megacd": "Empfohlen: Standard: die Disc ohne Eingaben gestartet, dann Start in den Titeln und ein Rundgang, jeweils mit einem frischen interpretierten Lauf verglichen. Höhere Stufen ergänzen lange Routen.",
     "options_pcecd": "PC Engine CD",

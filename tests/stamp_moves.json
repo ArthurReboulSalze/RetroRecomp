@@ -89,6 +89,17 @@
    ],
    "why": "The in-game menus of every game: shorter pad holds and none on the keyboard, the looks and the screen mode on pad combinations, F1 scrolling, the Display tile's note, the picture's scale with the right stick and the triggers; keyboard Quit and Restart need Ctrl or Alt. No game role moves: an export is upgraded, never converted again.",
    "change": "docs/UPGRADES.md, In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale"
+  },
+  {
+   "release": "1.15.1",
+   "machines": [
+    "megacd"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The VDP's VRAM fill takes its documented time and its busy flag holds until it ends; the first Mega-CD's Japanese BIOS (1.00P, 1.11, 1.00c) waits for one when its control panel opens, and now starts Japanese discs.",
+   "change": "docs/UPGRADES.md, Mega-CD: a VRAM fill takes its time; Japanese discs on the first model's BIOS"
   }
  ]
 }

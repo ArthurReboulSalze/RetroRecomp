@@ -203,6 +203,19 @@ Players' reports on 1.15.0 and 1.12.1 ([AMIGA.md](AMIGA.md#4-known-limits)):
 `retrorecomp/amiga_conversion.py`); no host stamp and no other machine. A game converted before keeps its export until it is converted
 again.
 
+## Mega-CD: a VRAM fill takes its time; Japanese discs on the first model's BIOS (next release)
+
+Hardware fidelity gained: the VDP's VRAM fill no longer ends at once. It writes 17 bytes in a displayed line and 204 in the blanking or
+with the display off (H40; 15 and 166 in H32: the per-frame totals of the MegaDrive wiki's VDP page), and the status says busy until it
+ends, as on the console; the 68000 is not halted. A game that waits for a fill now waits as long as on a console, so its frames can come a
+little later than before; the five US discs of the Mega-CD panel (Sonic CD, Final Fight CD, Silpheed, Lunar: Eternal Blue, Mad Dog
+McCree II) gave the same picture and sound at every one of 3,600 frames with and without it. The fill that ends at once stays the reference build (`RR_MEGACD_INSTANT_FILL=1`). The first Mega-CD's Japanese BIOS (1.00P, 1.11, 1.00c) waits for such a
+fill when its control panel opens: its panel now takes the pad, and Japanese discs start from it (press A on CD-ROM). The converter takes
+these files for a Japanese disc; a Mega-CD 2 BIOS stays preferred when both are given ([MEGACD.md](MEGACD.md)).
+
+**Moves:** the Mega-CD game stamp (`retrorecomp/megacd_patches.py`, the engine's VDP); no host stamp and no other machine. A game
+converted before keeps its export until it is converted again.
+
 ## Exports of 1.12.1 in 1.15.0
 
 **Every game is converted again, once, in full.** 1.15.0 is a structural release, as 1.6.4 was: the game stamp and the host stamp of every machine

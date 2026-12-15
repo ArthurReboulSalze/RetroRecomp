@@ -82,7 +82,8 @@ RECORD_RULES = {
 # patches the engine and writes the steps' project. Python sources cannot be hashed as text in a packaged executable, so GENERATOR_SOURCES
 # are pinned by tests/test_megacd_knowledge.py (tests/megacd_generator_pins.json): editing one without raising the revision fails the test.
 # 1: the Mega-CD joins the base (13 December 2026). 2: the VDP drops a word sent under a read command (same day). 3: the six-button pad after its fourth pulse.
-GENERATOR_REVISION = 3
+# 4: a VRAM fill takes its time (15 December 2026).
+GENERATOR_REVISION = 4
 NATIVE_INPUTS = ('native/megacd_machine/megacd_machine.c', 'native/megacd_machine/megacd_machine.h', 'native/megacd_machine/megacd_steps.c')
 GENERATOR_SOURCES = ('retrorecomp/megacd_build.py', 'retrorecomp/megacd_patches.py')
 

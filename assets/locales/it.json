@@ -801,7 +801,7 @@
     "options_cdi_note": "Philips CD-i: dischi in CHD o CUE/BIN, in settori grezzi. Serve la tua ROM del lettore (CD-i 220 F2 o 200), verificata dal suo hash, che non viene mai fornita. Il disco è dentro il gioco.",
     "cdi_player_rom": "ROM del lettore Philips CD-i (file, ZIP o cartella)",
     "options_megacd": "Mega-CD",
-    "options_megacd_note": "Mega-CD / Sega CD: dischi in CHD, CUE/BIN o ISO, di tutte le zone. Serve il tuo BIOS della zona del disco, verificato dal suo hash, e non viene mai fornito (un disco giapponese richiede un BIOS del Mega-CD 2, 2.00 o successivo). Il disco è contenuto nel gioco.",
+    "options_megacd_note": "Mega-CD / Sega CD: dischi in CHD, CUE/BIN o ISO, di tutte le zone. Serve il tuo BIOS della zona del disco, verificato dal suo hash, e non viene mai fornito. Il disco è contenuto nel gioco.",
     "megacd_bios": "BIOS Mega-CD della zona del disco (file o cartella)",
     "scan_note_megacd": "Consigliato: Standard: il disco avviato senza toccare nulla, poi Start sui titoli e un percorso, ciascuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
     "options_pcecd": "PC Engine CD",
