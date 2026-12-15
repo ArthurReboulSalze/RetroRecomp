@@ -8,7 +8,7 @@ git commands only (no network): `--deps` names a `.deps` whose checkouts are at 
 
 Run after a pin moves; tests/test_anvil_git.py fails while a pin has no entry.
 
-    python -B tools/retro_anvil_sources.py --deps C:/Projects/SMS_Recomp/.deps [--check]
+    python -B tools/retro_anvil_sources.py --deps <a .deps whose checkouts are at their pins> [--also <another .deps>] [--check]
 """
 from __future__ import annotations
 
