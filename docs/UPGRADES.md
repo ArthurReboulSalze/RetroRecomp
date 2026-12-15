@@ -210,6 +210,11 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
   again, once.
 
+**The window's custom theme (1.15.2)** moves no stamp: Options › Appearance › « Custom » takes two colours, the background and the
+accent, and derives the rest (`gui/src/theme.rs`, `Palette::custom`; an accent that would not read is moved just enough, and the page
+says so). They are saved as `theme_custom`, a window preference no converter reads; a saved value that is not two colours shows the
+default theme, and a random start never picks the custom one.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

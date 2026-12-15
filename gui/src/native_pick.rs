@@ -70,7 +70,7 @@ impl App {
     }
 
     /// The window's handle, for the system's dialog to open over it (Windows; 0 elsewhere: the dialog has no owner).
-    fn owner_handle(&self) -> f64 {
+    pub(crate) fn owner_handle(&self) -> f64 {
         #[cfg(windows)]
         {
             use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};

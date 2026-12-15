@@ -21,7 +21,7 @@ from . import core_budget, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
-from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, random_theme, run_options
+from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, custom_theme, random_theme, run_options
 from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
@@ -333,6 +333,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
+                'theme_custom': custom_theme(self.saved) or [],
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,
                 # a share of 1 is how the first Rust windows kept a folded log

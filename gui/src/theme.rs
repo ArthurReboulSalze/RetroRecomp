@@ -88,12 +88,114 @@ pub fn mix(base: Rgb, foreground: Rgb, visibility: f32) -> Rgb {
     blend(16) | blend(8) | blend(0)
 }
 
-/// The presets' names, in the order of the list in Options.
+/// The presets' names, in the order of the list in Options (« custom » comes after them there, and a random start never takes it).
 pub fn names() -> impl Iterator<Item = &'static str> {
     PRESETS.iter().map(|(name, _)| *name)
 }
 
+/// The player's own theme (1.15.2): two colours, the background and the accent, the rest derived from them (`Palette::custom`).
+pub const CUSTOM: &str = "custom";
+
+/// The least contrast a derived palette keeps: what every preset keeps too (`every_preset_keeps_the_floors`).
+const TEXT_FLOOR: f32 = 4.5; // text on the background, the fields, the panels, the buttons and a selected row
+const ACCENT_FLOOR: f32 = 3.5; // the accent (titles, marks) on the background and the fields
+const MUTED_FLOOR: f32 = 3.0; // muted words and the status colours on the background and the fields
+
+/// `#1A2B3C` (or `1a2b3c`) as a colour; None when it is not six hex digits.
+pub fn parse_hex(text: &str) -> Option<Rgb> {
+    let digits = text.trim().trim_start_matches('#');
+    (digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| u32::from_str_radix(digits, 16).ok()).flatten()
+}
+
+/// The custom theme's two colours as the converter sends them (`theme_custom`: [background, accent]); None unless both are
+/// colours.
+pub fn custom_pair(value: &crate::json::Json) -> Option<(Rgb, Rgb)> {
+    match value.arr() {
+        [background, accent] => parse_hex(background.str()).zip(parse_hex(accent.str())),
+        _ => None,
+    }
+}
+
+/// A colour as the hex field shows it: `#1A2B3C`.
+pub fn hex(colour: Rgb) -> String {
+    format!("#{:06X}", colour & 0xffffff)
+}
+
+/// `colour` moved toward `toward` by the least step (1/64) that reads at `floor` on every one of `behind`; `toward` itself when
+/// no step does.
+fn readable(colour: Rgb, behind: &[Rgb], floor: f32, toward: Rgb) -> Rgb {
+    (0..=64).map(|step| mix(colour, toward, step as f32 / 64.0))
+        .find(|candidate| behind.iter().all(|under| Palette::contrast(*candidate, *under) >= floor))
+        .unwrap_or(toward)
+}
+
+/// The accent the custom theme shows for `accent` on `background`: itself when it reads there, else moved just enough. The
+/// Options page says so when it differs.
+pub fn readable_accent(background: Rgb, accent: Rgb) -> Rgb {
+    Palette::custom(background, accent).gold
+}
+
 impl Palette {
+    /// The player's two colours made a whole palette: the surfaces are steps of the background, the text near-white or near-black
+    /// by its luminance, the accent's shades from the accent; each pair that must read is guarded by `contrast`.
+    pub fn custom(background: Rgb, accent: Rgb) -> Palette {
+        let (white, black) = (0xf5f5f4, 0x1c1c1c);
+        let dark = Palette::contrast(0xffffff, background) >= Palette::contrast(0x000000, background);
+        // the text: near-white or near-black, pure when a mid-grey background asks for it
+        let near = if dark { white } else { black };
+        let text = if Palette::contrast(near, background) >= TEXT_FLOOR + 0.5 { near } else if dark { 0xffffff } else { 0x000000 };
+        // the surfaces: darker header and fields on a dark background, a darker header and lighter fields on a light one
+        let header = (0..=6).rev().map(|share| mix(background, 0x000000, share as f32 / if dark { 20.0 } else { 100.0 }))
+            .find(|header| Palette::contrast(if dark { 0xffffff } else { 0x000000 }, *header) >= TEXT_FLOOR).unwrap_or(background);
+        let field = if dark { header } else { mix(background, 0xffffff, 0.75) };
+        // a step toward the text, or away from it on a mid tone where the text would no longer read on it
+        let (pure, opposite) = if dark { (0xffffff, 0x000000) } else { (0x000000, 0xffffff) };
+        let step = |share: f32| {
+            let toward = mix(background, text, share);
+            if Palette::contrast(pure, toward) >= TEXT_FLOOR { toward } else { mix(background, opposite, share) }
+        };
+        let (panel, button, hover, subtle_border, border) = (step(0.035), step(0.09), step(0.16), step(0.13), step(0.38));
+        let surfaces = [background, header, field, panel, button];
+        // everything that reads on the surfaces, moved toward the text when the background is a mid tone
+        let text = readable(text, &surfaces, TEXT_FLOOR, if dark { 0xffffff } else { 0x000000 });
+        let muted = readable(mix(text, background, 0.3), &[background, field], MUTED_FLOOR, text);
+        let disabled = mix(text, background, 0.55);
+        let gold = readable(accent, &[background, field], ACCENT_FLOOR, text);
+        let gold_hover = mix(gold, text, 0.2);
+        let on_dark_gold = Palette::contrast(0xffffff, gold) >= Palette::contrast(0x000000, gold);
+        let gold_text = match (on_dark_gold, Palette::contrast(0x191919, gold) >= TEXT_FLOOR) {
+            (true, _) => 0xffffff,
+            (false, true) => 0x191919,
+            (false, false) => 0x000000,
+        };
+        // a selected row: the accent faintly over the background, as faint as it must be for the text to read on it
+        let selected = (0..=25).rev().map(|share| mix(background, gold, share as f32 / 100.0))
+            .find(|row| Palette::contrast(text, *row) >= TEXT_FLOOR).unwrap_or(background);
+        let status = |light: Rgb, deep: Rgb| readable(if dark { light } else { deep }, &[background, field], MUTED_FLOOR, text);
+        let (success, error, green) = (status(0x9bc7a6, 0x1f6f3a), status(0xefa2a0, 0xb3261e), status(0x45c565, 0x1f8a3c));
+        Palette {
+            background, header, field, panel, button, hover, border, subtle_border, text, muted, disabled, gold, gold_hover,
+            gold_text, selected, success, error, green,
+            card: mix(panel, button, 0.2),
+            card2: mix(panel, button, 0.8),
+            odd_row: mix(field, background, 0.5),
+            tint_new: mix(field, gold_hover, 0.15),
+            tint_bad: mix(field, error, 0.15),
+            tint_covered: mix(field, success, 0.15),
+            default_look: false,
+        }
+    }
+
+    /// The palette of a theme name: a preset, or « custom » with the player's two colours (`custom`: background, accent). A
+    /// custom theme without its two colours is the default one.
+    pub fn of(name: &str, custom: Option<(Rgb, Rgb)>) -> Palette {
+        match (name, custom) {
+            (CUSTOM, Some((background, accent))) => Palette::custom(background, accent),
+            (CUSTOM, None) => Palette::named(DEFAULT),
+            _ => Palette::named(name),
+        }
+    }
+
     pub fn named(name: &str) -> Palette {
         let name = today(name);
         let (name, colours) = *PRESETS.iter().find(|(preset, _)| *preset == name).unwrap_or(&PRESETS[0]);
@@ -190,6 +292,65 @@ mod tests {
         for colour in [palette.background, palette.field, palette.header, palette.text, palette.gold] {
             assert!(colour != 0 && colour != 0xffffff, "never pure: {colour:06x}");
         }
+    }
+
+    /// The pairs that must read, with their floor: (what, on what, floor).
+    fn floors(p: &Palette) -> Vec<(String, Rgb, Rgb, f32)> {
+        let mut pairs = Vec::new();
+        for (under, colour) in [("background", p.background), ("field", p.field)] {
+            pairs.push(("text on ".to_string() + under, p.text, colour, TEXT_FLOOR));
+            pairs.push(("gold on ".to_string() + under, p.gold, colour, ACCENT_FLOOR));
+            pairs.push(("muted on ".to_string() + under, p.muted, colour, MUTED_FLOOR));
+            pairs.push(("success on ".to_string() + under, p.success, colour, MUTED_FLOOR));
+            pairs.push(("error on ".to_string() + under, p.error, colour, MUTED_FLOOR));
+        }
+        for (under, colour) in [("panel", p.panel), ("button", p.button), ("header", p.header), ("selected", p.selected)] {
+            pairs.push(("text on ".to_string() + under, p.text, colour, TEXT_FLOOR));
+        }
+        pairs.push(("gold_text on gold".to_string(), p.gold_text, p.gold, TEXT_FLOOR));
+        pairs
+    }
+
+    #[test]
+    fn every_preset_keeps_the_floors() {
+        // the floors of a custom theme are no stricter than what the presets keep (the default look's literals aside)
+        for name in names() {
+            let palette = Palette::named(name);
+            for (pair, a, b, floor) in floors(&palette) {
+                assert!(Palette::contrast(a, b) >= floor, "{name}: {pair} {:.2}", Palette::contrast(a, b));
+            }
+        }
+    }
+
+    #[test]
+    fn a_custom_theme_reads_on_light_and_dark_backgrounds() {
+        let pairs = [(0x101820, 0xf2aa4c), (0x000000, 0xffd700), (0x1e1e2e, 0x1e1e2e), (0x2d0a31, 0x3a0d3f), (0x777777, 0x808080),
+                     (0x5a6b7c, 0xff0000), (0xffffff, 0xffff00), (0xf5f0e1, 0xd4a737), (0xdfe6ee, 0x1d5fa8), (0xb0c4de, 0xb0c4de),
+                     (0x00ff00, 0x0000ff), (0xffe4e1, 0xffc0cb)];
+        for (background, accent) in pairs {
+            let palette = Palette::custom(background, accent);
+            assert_eq!(palette.background, background, "the background is the player's");
+            for (pair, a, b, floor) in floors(&palette) {
+                assert!(Palette::contrast(a, b) >= floor, "{:06x}/{:06x}: {pair} {:.2}", background, accent, Palette::contrast(a, b));
+            }
+        }
+        // an accent that reads is kept as it is; one that does not is moved
+        assert_eq!(readable_accent(0x101820, 0xf2aa4c), 0xf2aa4c);
+        assert_ne!(readable_accent(0x1e1e2e, 0x1e1e2e), 0x1e1e2e);
+        assert_ne!(readable_accent(0xffffff, 0xffff00), 0xffff00);
+        assert!(Palette::custom(0xf5f0e1, 0x9a6700).text < 0x404040, "dark text on a light background");
+        assert!(Palette::custom(0x101820, 0x9a6700).text > 0xc0c0c0, "light text on a dark background");
+    }
+
+    #[test]
+    fn custom_colours_read_and_fall_back() {
+        assert_eq!(parse_hex("#1A2B3C"), Some(0x1a2b3c));
+        assert_eq!(parse_hex(" 1a2b3c "), Some(0x1a2b3c));
+        assert_eq!((parse_hex("#12345"), parse_hex("#GG0000"), parse_hex("")), (None, None, None));
+        assert_eq!(hex(0x1a2b3c), "#1A2B3C");
+        assert_eq!(Palette::of(CUSTOM, None).gold, Palette::named(DEFAULT).gold);
+        assert_eq!(Palette::of(CUSTOM, Some((0x101820, 0xf2aa4c))).background, 0x101820);
+        assert!(!names().any(|name| name == CUSTOM), "a random start never takes the custom theme");
     }
 
     #[test]

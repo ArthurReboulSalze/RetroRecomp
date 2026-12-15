@@ -229,6 +229,20 @@ class BridgeTest(unittest.TestCase):
         save_preferences(saved)
         self.assertFalse(saved['compress_games'])
         self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
+        # the custom theme (1.15.2): its two colours are saved, sent with the hello, and a value that is not two colours is none
+        self.assertEqual((carried['theme_background'], carried['theme_accent']), ('#232323', '#D4A737'))
+        custom = self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
+        self.assertNotIn('error', custom)
+        kept = load_preferences()
+        self.assertEqual((kept['theme'], kept['theme_custom']), ('custom', ['#232323', '#D4A737']), 'a colour typed wrong keeps the last pair')
+        self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': '9a6700'})
+        self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'])
+        self.assertEqual(self.window.ask('hello')['theme_custom'], ['#F5F0E1', '#9A6700'])
+        self.assertEqual(self.window.ask('options')['values']['theme_accent'], '#9A6700')
+        from retrorecomp.gui_common import custom_theme
+        for wrong in (['#F5F0E1'], ['#F5F0E1', 'gold'], '#F5F0E1', None):
+            self.assertIsNone(custom_theme({'theme_custom': wrong}), wrong)
+        save_preferences(saved)
         again = self.window.ask('options')['values']
         self.assertEqual((again['passes'], again['scan_passes/nes'], Path(again['rom_paths/nes'])), ('5', '2', Path('/somewhere/roms').absolute()))
         invalid = STRINGS['invalid_limits'][0]

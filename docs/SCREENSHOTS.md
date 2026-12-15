@@ -1,7 +1,7 @@
 # Screenshots
 
 A few windows of the converter, in several of its eight interface languages, all in its base Anthracite and gold theme
-(the window offers ten colour themes; December 2026,
+(the window offers ten colour themes and a custom one, from your own background and accent; December 2026,
 1.15.0). The accounts and players shown are samples. Covers appear here only as they appear in the app, inside its
 windows, taken from Arthur's own library: no cover image file is in the repository (Arthur, 20 November 2026). For what
 each window does, see [INSTALLING.md](INSTALLING.md) (first start), [COMPILED_GAMES.md](COMPILED_GAMES.md) (the
