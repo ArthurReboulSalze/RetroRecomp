@@ -212,7 +212,7 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 
 ## Held fixes folded into 1.15.2
 
-Two clean-ups had waited for a release whose game stamps or requests move anyway, as 1.15.2's do (Arthur, 15 December 2026).
+Two clean-ups and one fix had waited for a release whose game stamps or requests move anyway, as 1.15.2's do (Arthur, 15 December 2026).
 The others once listed beside them were already made in earlier releases (the decimal instructions of the 68000 follow Moira since
 1.7.4; the battery files of the Mega Drive, the Super Nintendo and the PC Engine share `native/cart_save.c`).
 
@@ -226,6 +226,18 @@ The others once listed beside them were already made in earlier releases (the de
   conversions each carried a copy of the list the Amstrad CPC and the ZX Spectrum take from `retrorecomp/state_envelope.py`
   (STANDARDS rule 1); they take it from there too, with the same labels, order and bytes, so their reports do not change. Moves the
   **game stamps of the MSX, MSX2, MSX2+, SG-1000 and ColecoVision** (`tests/stamp_moves.json`, release 1.15.2).
+- **A native STOP waits for its interrupt (CPS-1, CPS-1.5, CPS-2, Neo Geo).** After a STOP run as native code, the runner charged the
+  instruction and returned, and the interpreter's loop, which only counts clocks, ran the code after the STOP until the end of the slice.
+  If that code raised the interrupt mask, nothing could wake the CPU. Found on Final Fight (12 sets): with « Game Mode: Test » and « Lives »
+  other than 2 in the DIP switches the game stayed on a black screen; ordinary play never reaches that STOP. The STOP now spends the rest
+  of the slice, as Musashi's own STOP and the X68000's runner already did (`native/cps1_native.c`, and the chained run of
+  `native/neogeo_native.c`). Proof: Final Fight headless, 1,800 frames, native against the reference in six switch settings: Test with
+  1 or 4 lives differed from frame 116 and is now identical, the four others were and stay identical; Metal Slug (3,600 frames, fixed
+  RTC seed) and 19XX (3,600 frames) are identical before, after and on the reference; the CPS-1 vector self-test stays 2,895 of 2,895 on
+  m68k-groups. Moves the **game stamps of the CPS-1 (with CPS-1.5), the CPS-2, the Neo Geo and the X68000**: the X68000 owns
+  `neogeo_native.c` but builds only its single step, which is byte for byte unchanged, so its games convert again with the same code.
+  The CPS-1 and CPS-2 path cores move (`cps1_knowledge.NATIVE_INPUTS`), and so do their quick-state keys: a state made before is
+  refused cleanly. Interpreter fallback is unchanged (0 interpreted 68000 instruction on the routes above).
 
 ## Exports of 1.15.0 in 1.15.1
 

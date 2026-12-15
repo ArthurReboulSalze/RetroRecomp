@@ -29,6 +29,20 @@
    ],
    "why": "Held fixes: the MSX, SG-1000 and ColecoVision conversions take the damaged quick-state list from retrorecomp/state_envelope.py (now owned by them too) instead of carrying a copy each (STANDARDS rule 1); same labels, order and bytes.",
    "change": "docs/UPGRADES.md, « Held fixes folded into 1.15.2 »"
+  },
+  {
+   "release": "1.15.2",
+   "machines": [
+    "cps1",
+    "cps2",
+    "ng",
+    "x68"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Held fixes: a native STOP spends the rest of the slice, as the reference does (native/cps1_native.c and the chained run of native/neogeo_native.c), so no instruction after it runs before the interrupt that wakes the CPU (Final Fight with Game Mode = Test and Lives other than 2 stayed black). The X68000 owns neogeo_native.c but builds only the part before rr_ng_native_bind, byte for byte unchanged: its stamp moves, its games do not.",
+   "change": "docs/UPGRADES.md, « Held fixes folded into 1.15.2 »"
   }
  ]
 }

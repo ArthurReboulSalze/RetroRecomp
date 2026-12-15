@@ -171,6 +171,12 @@ int rr_ng_native_run(void) {
                 m68ki_check_interrupts();break;
             default:break;
             }
+            /* As the reference (Musashi's STOP, and tools/x68000_native.py): a STOP spends the rest of the slice, so no
+             * instruction after it runs before the interrupt that wakes the CPU (Final Fight's test mode stayed black). */
+            if(rr_ng_cpu_stopped) {
+                if(GET_CYCLES()>=(int)CYC_INSTRUCTION[REG_IR])SET_CYCLES(CYC_INSTRUCTION[REG_IR]);
+                else USE_ALL_CYCLES();
+            }
             USE_CYCLES(clocks);
             break;
         }
