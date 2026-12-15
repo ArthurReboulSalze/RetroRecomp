@@ -99,13 +99,6 @@ impl App {
                     self.ui.options.editing = Some(edit);
                 }
             }
-            Pending::Counts => {
-                if let Some(error) = error {
-                    self.message(error);
-                } else {
-                    self.ui.options.set_flag("conversion_counts", answer.get("on").bool());
-                }
-            }
             Pending::Discoveries => {
                 let text = match error {
                     Some(error) => error,
@@ -138,7 +131,6 @@ impl App {
             }
             "cleaning_done" => o.cleaning = false,
             // signed in while the page was open, or withdrawn on the site: the box as the converter keeps it
-            "conversion_counts" => o.set_flag("conversion_counts", event.get("on").bool()),
             "feedback_done" => {
                 let system = event.get("system").str().to_string();
                 o.importing.remove(&system);
@@ -222,7 +214,6 @@ impl App {
                 let scroll = self.option_scroll(number);
                 let rect = crate::gfx::Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
                 match widget.kind {
-                    Kind::Check { key, .. } if key == "conversion_counts" => self.toggle_counts(),
                     Kind::Check { key, .. } => {
                         let on = !self.ui.options.flag(&key);
                         self.ui.options.set_flag(&key, on);
@@ -277,6 +268,39 @@ impl App {
         }
     }
 
+    /// The window's colours, kept as the last shown so that a random start takes another.
+    pub(crate) fn show_theme(&mut self, name: &str) {
+        self.ui.pal = Palette::named(name);
+        self.ui.theme = name.to_string();
+        self.request("preferences", obj([("values", obj([("theme_last", name.into())]))]), Pending::Ignore);
+    }
+
+    /// Another theme than the one shown, by chance.
+    fn random_theme(&mut self) {
+        let name = crate::theme::random(&self.ui.theme, crate::theme::seed());
+        self.show_theme(name);
+    }
+
+    /// The theme of a hello: the one chosen, or in random mode another than the last start's, once for the whole run (the bridge's
+    /// hello comes after an early start's, and again after an update).
+    pub(crate) fn start_theme(&mut self, answer: &Json, early: bool) {
+        if !answer.get("theme_random").bool() {
+            let name = answer.get("theme").str().to_string();
+            self.ui.pal = Palette::named(&name);
+            self.ui.theme = name;
+        } else {
+            if self.ui.theme.is_empty() {
+                let last = answer.get("theme_last").str();
+                self.ui.theme = crate::theme::random(if last.is_empty() { crate::theme::DEFAULT } else { last }, crate::theme::seed()).to_string();
+                self.ui.pal = Palette::named(&self.ui.theme);
+            }
+            if !early {
+                let name = self.ui.theme.clone();
+                self.request("preferences", obj([("values", obj([("theme_last", name.into())]))]), Pending::Ignore);
+            }
+        }
+    }
+
     /// A check box changed: what follows from it at once.
     fn option_toggled(&mut self, key: &str) {
         let o = &mut self.ui.options;
@@ -292,6 +316,11 @@ impl App {
                 }
             }
             "rounded_corners" => self.ui.rounded = o.flag("rounded_corners"),
+            "theme_random" if o.flag("theme_random") => self.random_theme(),
+            "theme_random" => {
+                let chosen = o.text("theme").to_string();
+                self.show_theme(&chosen);
+            }
             _ => {}
         }
     }
@@ -303,7 +332,8 @@ impl App {
                 let Some(value) = values.get(index).cloned() else { return };
                 self.ui.options.set_text(&key, value.clone());
                 if key == "theme" {
-                    self.ui.pal = Palette::named(&value);       // the window takes it at once: no restart
+                    self.ui.options.set_flag("theme_random", false);        // a theme chosen is a theme kept
+                    self.show_theme(&value);                                // the window takes it at once: no restart
                 } else if key == "pad_light" {
                     let output = self.ui.options.text("output").to_string();
                     self.request("pad_light", obj([("choice", value.into()), ("output", output.into())]), Pending::Ignore);
@@ -367,7 +397,6 @@ impl App {
             Act::AccountSite => self.account_act(crate::account_app::AAct::Site("/account")),
             Act::AccountShop => self.account_act(crate::account_app::AAct::Site("/account#shop")),
             Act::AccountItems => self.account_act(crate::account_app::AAct::Site("/account#items")),
-            Act::CountsOff => {}        // the dialog's yes: option_confirmed
             // the search of a folder comes with a later step of the Rust window
             Act::FirmwareSearch => self.firmware_pick(),
         }
@@ -392,31 +421,7 @@ impl App {
         self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
     }
 
-    /// The conversion counts are not a preference of the page: the converter is told at once, and unticking asks first.
-    fn toggle_counts(&mut self) {
-        if !self.ui.options.flag("conversion_counts") {
-            self.send_counts_choice(true);
-            return;
-        }
-        let ui = &self.ui;
-        let choices = vec![
-            Choice { label: ui.strings.t("dialog_no"), note: String::new(), primary: true, action: Action::None },
-            Choice { label: ui.strings.t("dialog_yes"), note: String::new(), primary: false, action: Action::OptionConfirmed(Act::CountsOff) },
-        ];
-        let message = ui.strings.t("counts_withdraw_confirm");
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
-    }
-
-    fn send_counts_choice(&mut self, on: bool) {
-        self.ui.options.set_flag("conversion_counts", on);
-        self.request("conversion_counts", obj([("on", on.into())]), Pending::Counts);
-    }
-
     pub(crate) fn option_confirmed(&mut self, act: Act) {
-        if matches!(act, Act::CountsOff) {
-            self.send_counts_choice(false);     // allowed during a batch: it removes nothing on this PC
-            return;
-        }
         if self.ui.busy() {
             return;
         }

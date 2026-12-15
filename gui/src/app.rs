@@ -92,8 +92,6 @@ pub(crate) enum Pending {
     Estimate(String),
     Paste,
     Discoveries,
-    /// The conversion counts' box: what the converter kept.
-    Counts,
     SpaceFree(String),
     Games(crate::games_app::GPending),
     Account(crate::account_app::APending),
@@ -124,6 +122,8 @@ type Remembered = HashMap<(String, String), (Option<String>, String, bool)>;
 pub struct Ui {
     pub strings: Strings,
     pub pal: Palette,
+    /// The theme shown (theme.rs), its name; empty until the first hello.
+    pub theme: String,
     pub systems: HashMap<String, System>,
     pub system_order: Vec<String>,
     pub languages: Vec<(String, String)>,
@@ -221,7 +221,7 @@ impl Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             band_focus: None, band_motion: Default::default(), portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
+            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
@@ -567,6 +567,7 @@ impl App {
                 // drawn at once from what the converter left last time; its hello, below, comes a moment later
                 if let Some(answer) = crate::local::start_answer(&crate::local::data_folder(&root), PROTOCOL) {
                     app.hello(&answer);
+                    app.start_theme(&answer, true);
                     app.early = true;
                     app.front_end_at_start = answer.get("start_front_end").bool().then(|| answer.get("start_front_end_fullscreen").bool());
                 }
@@ -666,6 +667,7 @@ impl App {
                 }
                 let early = std::mem::take(&mut self.early);
                 self.hello(&answer);
+                self.start_theme(&answer, false);
                 self.request("restore", Json::Obj(Vec::new()), Pending::Restore);
                 // Options › « Start in Front-end mode », and « …in full screen » (an early start entered it already)
                 if !early && answer.get("start_front_end").bool() {
@@ -778,7 +780,7 @@ impl App {
                     }
                 }
             }
-            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::Counts | Pending::SpaceFree(_) => {
+            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::SpaceFree(_) => {
                 self.options_answer(pending, &answer, error);
             }
             Pending::Games(pending) => self.games_answer(pending, &answer, error),
@@ -810,7 +812,6 @@ impl App {
             ui.systems.insert(system.id.clone(), system);
         }
         ui.system_mode = answer.get("system_mode").str().to_string();
-        ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
         if !ui.ready {      // an early start's window may have been pulled and folded since

@@ -40,14 +40,31 @@ pub struct Palette {
 
 pub const DEFAULT: &str = "retro";
 
+/// A theme an earlier version saved under a name that is gone: « High contrast » is the black and white one since 1.15.1.
+fn today(name: &str) -> &str {
+    if name == "contrast" { "mono" } else { name }
+}
+
+/// A number that changes each time: the clock's fine figures.
+pub fn seed() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |now| now.as_nanos() as u64 / 100)
+}
+
+/// The theme of a start in random mode: any of them but the one the last start showed. `seed`: whatever changes each time.
+pub fn random(last: &str, seed: u64) -> &'static str {
+    let others: Vec<&'static str> = names().filter(|name| *name != today(last)).collect();
+    others[(seed % others.len() as u64) as usize]
+}
+
 /// The presets in the order of the list in Options: name, then the 18 colours in the order of the fields above.
 const PRESETS: &[(&str, [Rgb; 18])] = &[
     ("retro", [0x232323, 0x181818, 0x181818, 0x292929, 0x343434, 0x444444, 0x626262, 0x3b3b3b, 0xf5f5f4, 0xb7b7b7, 0x777777,
                0xd4a737, 0xefc64f, 0x191919, 0x51442a, 0x9bc7a6, 0xefa2a0, 0x45c565]),
     ("daylight", [0xf3f1ec, 0xe4e0d6, 0xffffff, 0xebe8e1, 0xdcd8cd, 0xcfcabd, 0x8a867a, 0xc9c5b9, 0x1c1c1c, 0x55524a, 0x8c8a82,
                   0x9a6700, 0x7a5200, 0xffffff, 0xf1deaa, 0x1f6f3a, 0xb3261e, 0x1f8a3c]),
-    ("contrast", [0x000000, 0x000000, 0x000000, 0x0a0a0a, 0x1a1a1a, 0x333333, 0xffffff, 0x8c8c8c, 0xffffff, 0xe0e0e0, 0x9a9a9a,
-                  0xffdd00, 0xfff04d, 0x000000, 0x1f3f8f, 0x5dff8a, 0xff8a85, 0x3dff6b]),
+    // black and white, softly (Arthur, 15 December 2026): dark grey and very light grey, never pure black nor pure white
+    ("mono", [0x2a2a2b, 0x202021, 0x222223, 0x303031, 0x3a3a3c, 0x4a4a4c, 0x6e6e70, 0x414143, 0xe8e8e6, 0xb4b4b3, 0x7c7c7d,
+              0xd8d8d5, 0xeeeeeb, 0x242425, 0x515154, 0xb5c9ba, 0xdfaeab, 0x8fb89a]),
     ("ocean", [0x0f1b2b, 0x0a1420, 0x0a1420, 0x14233a, 0x1d3050, 0x2a4268, 0x4f6d96, 0x25395a, 0xeef3fa, 0xa9b9d0, 0x6a7c96,
                0x4fa8ff, 0x7bc0ff, 0x08121f, 0x1f4570, 0x8fd6a6, 0xf2a29f, 0x45c58a]),
     ("forest", [0x17211b, 0x0f1712, 0x0f1712, 0x1c2a22, 0x263a2e, 0x33503f, 0x5e7d68, 0x2d4234, 0xf1f6f2, 0xaec4b5, 0x6f8577,
@@ -78,6 +95,7 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 
 impl Palette {
     pub fn named(name: &str) -> Palette {
+        let name = today(name);
         let (name, colours) = *PRESETS.iter().find(|(preset, _)| *preset == name).unwrap_or(&PRESETS[0]);
         let [background, header, field, panel, button, hover, border, subtle_border, text, muted, disabled, gold, gold_hover,
              gold_text, selected, success, error, green] = colours;
@@ -152,6 +170,26 @@ mod tests {
         assert_eq!(palette.card2, 0x323232);
         assert_eq!(palette.odd_row, 0x1e1e1e);
         assert_eq!(Palette::named("unknown").gold, 0xd4a737);
+    }
+
+    #[test]
+    fn a_random_theme_is_never_the_last_one() {
+        let all = names().count() as u64;
+        let mut seen: Vec<&str> = (0..all - 1).map(|seed| random("ocean", seed)).collect();
+        assert!(!seen.contains(&"ocean"));
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len() as u64, all - 1, "every other one can come");
+        assert!((0..all).all(|seed| random("contrast", seed) != "mono"), "the old name is today's theme");
+    }
+
+    #[test]
+    fn the_old_high_contrast_is_the_soft_black_and_white() {
+        assert_eq!(Palette::named("contrast").gold, Palette::named("mono").gold);
+        let palette = Palette::named("mono");
+        for colour in [palette.background, palette.field, palette.header, palette.text, palette.gold] {
+            assert!(colour != 0 && colour != 0xffffff, "never pure: {colour:06x}");
+        }
     }
 
     #[test]

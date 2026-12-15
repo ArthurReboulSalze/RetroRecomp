@@ -451,29 +451,76 @@ class GuardTests(unittest.TestCase):
 
 
 class BridgeTests(Base):
-    """The window's requests (ui_bridge_online): the tick answers at once and the site is told in a worker."""
-    def stub(self):
+    """The window's side (ui_bridge_online): one option sends the discoveries and the numbers, and the player is told first."""
+    def stub(self, **saved):
         from retrorecomp.ui_bridge_online import OnlineServices
 
         class Stub(OnlineServices):
             compiled_inventory = type('Inventory', (), {'snapshot': staticmethod(lambda: list(LIBRARY))})()
             online_timer_lock, deferred_counts = threading.Lock(), None
-        return Stub()
+
+            def set_preferences(self, values):
+                self.saved.update(values)
+
+            def tr(self, key, **values):
+                return key
+
+            def log(self, line):
+                self.lines.append(line)
+        stub = Stub()
+        stub.saved, stub.lines = dict(saved), []
+        return stub
+
+    def send(self, bridge):
+        with patch('retrorecomp.ui_bridge_online.SENDING_AVAILABLE', True):
+            bridge.send_counts()
+        self.finish()
+        return [call[:2] for call in self.sent()]
 
     def finish(self):
         for thread in threading.enumerate():
             if thread.name == 'retro-recomp-counts':
                 thread.join(20)
 
-    def test_tick_then_untick(self):
+    def test_told_first_then_sent_with_the_discoveries(self):
+        bridge = self.stub()
+        self.assertEqual(self.send(bridge), [], 'nothing leaves before the player was told')
+        self.assertEqual(bridge.lines, ['counts_told'])
+        self.assertEqual(self.send(bridge), [('POST', '/consent'), ('POST', '')])
+        self.assertEqual(bridge.lines, ['counts_told'], 'said once')
+
+    def test_nothing_leaves_with_the_sends_off(self):
+        bridge = self.stub(send_after_batch=False)
+        self.assertEqual(self.send(bridge), [])
+        self.assertEqual(self.send(bridge), [])
+        self.assertEqual(bridge.lines, [])
+
+    def test_a_no_of_before_is_kept_until_the_player_turns_the_sends_on(self):
+        counts.set_consent(True)
+        counts.set_consent(False)
+        bridge = self.stub(counts_told=True)
+        self.assertEqual(self.send(bridge), [])
         with patch('retrorecomp.ui_bridge_online.SENDING_AVAILABLE', True):
-            bridge = self.stub()
-            self.assertEqual(bridge.op_conversion_counts(True), {'on': True})
+            bridge.sending_chosen(True, True)               # saved without touching it
             self.finish()
-            self.assertEqual([call[:2] for call in self.sent()], [('POST', '/consent'), ('POST', '')])
-            self.assertEqual(bridge.op_conversion_counts(False), {'on': False})
+            self.assertEqual(self.sent(), [])
+            bridge.sending_chosen(False, True)
             self.finish()
-            self.assertEqual([call[:2] for call in self.sent()], [('DELETE', '')])
+        self.assertEqual([call[:2] for call in self.sent()], [('POST', '/consent'), ('POST', '')])
+
+    def test_turned_off_what_was_sent_stays_on_the_site(self):
+        bridge = self.stub(counts_told=True)
+        self.send(bridge)
+        bridge.saved['send_after_batch'] = False
+        self.assertEqual(self.send(bridge), [])
+        self.assertTrue(counts.ticked())
+
+    def test_an_erasure_asked_in_1_15_0_goes_even_with_the_sends_off(self):
+        bridge = self.stub(counts_told=True)
+        self.send(bridge)
+        counts.set_consent(False)
+        bridge.saved['send_after_batch'] = False
+        self.assertEqual(self.send(bridge), [('DELETE', '')])
 
 
 if __name__ == '__main__':

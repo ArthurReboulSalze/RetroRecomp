@@ -21,7 +21,7 @@ from . import core_budget, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
-from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, run_options
+from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, random_theme, run_options
 from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
@@ -301,6 +301,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
                 'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
+                'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,
                 # a share of 1 is how the first Rust windows kept a folded log
@@ -685,7 +686,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if line.batch_side is not None and line.rows:
             self.refresh_first_use()         # tools and engines built by this line are ready now
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
-            self.send_counts()               # and its conversion counts, once the player ticked that box
+            self.send_counts()               # and the number of games recompiled with them
         self.apply_dropped_covers()          # the images given during the run reach their games now
         if self.deferred_reconversions and not self.looking_up:
             waiting, self.deferred_reconversions = self.deferred_reconversions, []

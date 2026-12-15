@@ -733,7 +733,7 @@ impl Board {
                 self.rules_open = false;
                 Ask::Redraw
             }
-            _ if !self.frame.contains(x, y) => Ask::Nothing,
+            _ if !self.frame.is_empty() && !self.frame.contains(x, y) => Ask::Close,      // as Help, the credits and Game memory
             _ => Ask::Nothing,
         }
     }

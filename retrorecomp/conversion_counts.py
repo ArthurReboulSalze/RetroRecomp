@@ -1,12 +1,12 @@
-"""The conversion counts: how many different games the player has recompiled, per machine, declared to the site once the
-box of Options > Account is ticked. A number per machine leaves this PC, never which game: the list of games
+"""The conversion counts: how many different games the player has recompiled, per machine, declared to the site with the
+discoveries: one option sends both since 1.15.1 (Options > Account; 1.15.0 had a box of its own). A number per machine leaves this PC, never which game: the list of games
 ('system:identity') stays in datas, only its length per machine is sent. Every machine a player can use is counted, the
 sharing ones too: the site keeps the greater of its own count (the uploads) and the declared one, and pays the sharing
 machines by their uploads only. It keeps the highest total it has seen, so a lost or repeated send changes nothing.
 
 The list is this PC's: every successful conversion joins it (`converted`, from batch.convert_batch: the window and the
-command line), signed in or not, whatever « extended », a set's tier or « Send my new discoveries » say; a patched copy
-is a game like another. The box, and what the site holds, are the account's. Interface module: no game reads it.
+command line), signed in or not, whatever « extended », a set's tier or the sending option say; a patched copy
+is a game like another. The yes, and what the site holds, are the account's. Interface module: no game reads it.
 
 Nothing is sent by a test, a campaign, a source checkout or a scratch data folder (`may_send`): only an installed
 converter with its own datas folder speaks to the site. A service other than the site's own, named on purpose in
@@ -270,6 +270,12 @@ def ticked() -> bool:
     return bool(record and record['consent'])
 
 
+def known() -> bool:
+    """Whether the signed-in account already answered here, yes or no (a record of its own)."""
+    current = account()
+    return bool(current) and any(_same_account(record, current) for record in _load()[0]['accounts'])
+
+
 def owes_withdrawal() -> bool:
     record = read()
     return bool(record and record['withdraw'])
@@ -401,6 +407,9 @@ def after_run() -> None:
     and without retries; the rest goes at the window's next start. Never fails nor holds a command."""
     def send():
         try:
+            from .paths import load_preferences
+            if load_preferences().get('send_after_batch', True) is False and not owes_withdrawal():
+                return
             deliver(line={'timeout': COMMAND_BUDGET, 'retry': False})
         except Exception:       # a network or a disk fault here must not change the command's result
             pass
