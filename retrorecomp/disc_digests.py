@@ -32,10 +32,14 @@ NAME = 'disc-digests.json'
 MOST = 20_000                   # discs remembered; past it the oldest go
 CHUNK = 4 << 20
 BUILD_TIMEOUT = 900
-_SLOW = psx_disc.Disc.digest    # the first reader's: the reference, and what is left to it
+# the first reader's: the reference, and what is left to it (kept across a reload of this module, which would find itself there)
+_SLOW = getattr(psx_disc.Disc.digest, '_first', psx_disc.Disc.digest)
+# Raised when this module changes what a digest is; the readers' own code is in `revision` too.
+REVISION = 1
 _LOCK = threading.Lock()
 _SCANNING = contextvars.ContextVar('scanning', default=False)
 _unavailable = False            # the tool could not be built in this process: not tried again for each disc
+_cache: tuple | None = None    # the store as last read: (its size and date, its contents)
 
 
 # --- the reader ------------------------------------------------------------------------------------------------------
@@ -47,12 +51,15 @@ def tool_folder() -> Path:
     return ROOT / '.deps' / f'disc-stream-{key}{suffix()}'
 
 
-def ensure_tool(emit=lambda text: None) -> Path:
-    """The reader, built when absent (a few seconds, once)."""
+def ensure_tool(emit=lambda text: None, build: bool = True) -> Path | None:
+    """The reader, built when absent (a few seconds, once), or None when `build` is False: a conversion never waits here for the
+    shared setup another conversion holds (the old reader's fourth review, N1); a scan builds it."""
     from .core import serialized_setup
     from .platforms import build_executable
     exe = build_executable(tool_folder() / 'build', 'disc_stream')
-    return exe if exe.is_file() else serialized_setup(_build)(exe, emit)
+    if exe.is_file():
+        return exe
+    return serialized_setup(_build)(exe, emit) if build else None
 
 
 def _build(exe: Path, emit) -> Path:
@@ -112,12 +119,18 @@ def fast_digest(disc) -> str | None:
     runs = _runs(disc)
     if not runs or _unavailable:
         return None
-    from .core import ConversionError, core_process
+    from .core import ConversionError, StopRequested, core_process, stop_requested
     from .core_budget import parked
     try:
-        exe = ensure_tool()
-    except (ConversionError, OSError, subprocess.SubprocessError):
-        _unavailable = True
+        exe = ensure_tool(build=_SCANNING.get())
+    except StopRequested:
+        raise
+    except ConversionError:
+        _unavailable = True             # the build failed: the first reader for the rest of this process
+        return None
+    except (OSError, subprocess.SubprocessError, TimeoutError):
+        return None                     # a passing fault: tried again at the next disc
+    if exe is None:
         return None
     digest = hashlib.sha256(b'rr-psx-disc\0' + json.dumps(disc.geometry(), sort_keys=True).encode() + b'\0')
     flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
@@ -133,9 +146,10 @@ def fast_digest(disc) -> str | None:
             while data := process.stdout.read(CHUNK):
                 digest.update(data)
                 left -= len(data)
-            return digest.hexdigest() if process.wait() == 0 and left == 0 else None
+            if process.wait() == 0 and left == 0:
+                return digest.hexdigest()
     except OSError:
-        return None
+        pass
     finally:
         if process is not None:
             if process.poll() is None:
@@ -145,6 +159,9 @@ def fast_digest(disc) -> str | None:
                 with contextlib.suppress(OSError):
                     stream.close()
             core_process(process, False)
+    if stop_requested():
+        raise StopRequested()           # Stop ended the reader: no whole disc read again by the first reader
+    return None
 
 
 # --- what a scan remembers -------------------------------------------------------------------------------------------
@@ -167,12 +184,35 @@ def _store() -> Path:
     return data_directory() / NAME
 
 
-def _load() -> dict:
+def revision() -> str | None:
+    """What a remembered digest was computed with: this module and the readers it stands for (their code as the stamps read it).
+    None: unknown, nothing is remembered."""
+    from .compilation_inputs import _code_digest
     try:
-        data = json.loads(_store().read_text(encoding='utf-8'))
+        forms = [_code_digest(f'retrorecomp.{name}', 0, 0) for name in ('psx_disc', 'cd_chd', 'chd_native')]
     except (OSError, ValueError):
+        return None
+    return hashlib.sha256('\0'.join([str(REVISION), *forms]).encode()).hexdigest()[:16]
+
+
+def _load() -> dict:
+    """The discs remembered with this revision (read again only when the file changed)."""
+    global _cache
+    store = _store()
+    try:
+        stat = store.stat()
+        seen = (stat.st_size, stat.st_mtime_ns)
+    except OSError:
         return {}
-    return data if isinstance(data, dict) else {}
+    if _cache is not None and _cache[0] == seen:
+        return _cache[1]
+    try:
+        data = json.loads(store.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        data = None
+    discs = data.get('discs') if isinstance(data, dict) and data.get('revision') == revision() and revision() else None
+    _cache = (seen, discs if isinstance(discs, dict) else {})
+    return _cache[1]
 
 
 def _known(key: str, files: list) -> str | None:
@@ -183,16 +223,19 @@ def _known(key: str, files: list) -> str | None:
 
 
 def _remember(key: str, files: list, digest: str) -> None:
-    from .library import atomic_json
+    from .library import _atomic_text_write
+    rev = revision()
+    if rev is None:
+        return
     with _LOCK:
-        data = _load()
+        data = dict(_load())
         data.pop(key, None)
         data[key] = {'files': files, 'digest': digest}
         for old in list(data)[:max(0, len(data) - MOST)]:
             del data[old]
         with contextlib.suppress(OSError):
             _store().parent.mkdir(parents=True, exist_ok=True)
-            atomic_json(_store(), data)
+            _atomic_text_write(_store(), lambda file: json.dump({'revision': rev, 'discs': data}, file, separators=(',', ':')))
 
 
 @contextlib.contextmanager
@@ -225,4 +268,5 @@ def digest(disc) -> str:
 
 def bind() -> None:
     """Every disc machine's digest goes through here in this process (batch does it)."""
+    digest._first = _SLOW
     psx_disc.Disc.digest = digest

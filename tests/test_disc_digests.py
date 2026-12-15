@@ -60,6 +60,28 @@ class Digests(unittest.TestCase):
             self.assertEqual(self.of(self.dir / 'g.cue'), 'c' * 64, 'a conversion reads what it converts')
             self.assertEqual(computed.call_count, 3)
 
+    def test_a_new_reader_forgets_what_the_old_one_remembered(self):
+        with patch.object(disc_digests, 'fast_digest', return_value=None), \
+                patch.object(disc_digests, '_SLOW', side_effect=['a' * 64, 'b' * 64]), disc_digests.remembered():
+            self.assertEqual(self.of(self.chd), 'a' * 64)
+            with patch.object(disc_digests, 'REVISION', disc_digests.REVISION + 1):
+                self.assertEqual(self.of(self.chd), 'b' * 64)
+
+    def test_stop_never_reads_the_disc_again_the_slow_way(self):
+        from retrorecomp.core import StopRequested
+        with patch.object(disc_digests, '_runs', return_value=[(0, 1, 0)]), \
+                patch.object(disc_digests, 'ensure_tool', side_effect=StopRequested()), patch.object(disc_digests, '_SLOW') as slow:
+            with self.assertRaises(StopRequested):
+                self.of(self.chd)
+        slow.assert_not_called()
+
+    def test_a_conversion_never_builds_the_reader(self):
+        with patch.object(disc_digests, '_runs', return_value=[(0, 1, 0)]), \
+                patch('retrorecomp.platforms.build_executable', return_value=self.dir / 'absent.exe'), \
+                patch.object(disc_digests, '_build') as build:
+            self.assertIsNone(self.of(self.chd, disc_digests.fast_digest))
+            build.assert_not_called()
+
     def test_a_damaged_store_costs_only_the_reading(self):
         store = disc_digests._store()
         store.parent.mkdir()
