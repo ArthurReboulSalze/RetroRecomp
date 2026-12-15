@@ -34,7 +34,7 @@ from .nes_runtime import prepare_host
 from .nes_catalog import four_score_game, zapper_game, zapper_optional
 from .nes_ram import read_sites as ram_sites, shared_sites, trace_text
 from .nes_checks import check_states, route_liveness
-from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture
+from .delivery_evidence import deliver_packed, frozen_route, replay_packed, replay_routes
 from .paths import ROOT, ASSETS, data_directory, games_root, boxart_cache_directory
 from .systems import archive_rom
 
@@ -643,12 +643,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
             break
         emit(f'NES: {len(new)} new ROM entries and {len(new_ram)} guarded RAM variants for the next pass.')
     timings.end_passes()
-    # The main route (the right-hand play run) must show a moving picture: a game stuck on one picture is not delivered.
+    # The main route (the right-hand play run) must show a moving picture: a game stuck on one picture is not delivered,
+    # unless the reference interpreter, over the whole route, stays on that same picture (the next check, after the
+    # reference runs: a game that waits for a keyboard or a key the route never presses is not a conversion fault).
     # The boot and the other routes may rest on a title or a menu, which is the game's own business.
-    for check in final_checks:
-        if check['scenario'] == 'play_right':
-            require_moving_picture(check['liveness'], lambda: ConversionError(
-                'NES play_right: the picture never changed during the route; the game is stuck.'))
     # Validate the final generated code against the reference interpreter in
     # the same runtime. This is a CPU/runtime differential, not independent
     # hardware or full-game validation.
@@ -678,6 +676,16 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         compared = next((row for row in cpu_checks if row['scenario'] == check['scenario']), None)
         # How many frames of this route were compared with the fresh reference (the whole route from the extended level on).
         check['reference_frames'] = compared['frames'] if compared else None
+        if check['scenario'] == 'play_right':
+            # The comparison above is of every frame's CPU, memory, hardware, picture and sound hashes: a native run that
+            # matches the reference interpreter over the whole route has the reference's picture, still or not.
+            check['still_picture'] = frozen_route(check['liveness'])
+            if check['still_picture']:
+                if check['reference_frames'] != check['frames']:
+                    raise ConversionError('NES play_right: the picture never changed during the route; the game is stuck.')
+                emit('NES play_right: the picture stays still for the whole route, the same on the reference interpreter '
+                     '(the game may wait for an input the route does not give, a keyboard for instance); '
+                     'delivered, gameplay unverified.')
     # The delivered file is a compressed copy of the build. It is replayed on every route and must give the same
     # per-frame trace (CPU, memory, hardware, picture and sound hashes) and the same samples as the fresh reference.
     packed = project / ('packed-game.exe' if os.name == 'nt' else 'packed-game')
