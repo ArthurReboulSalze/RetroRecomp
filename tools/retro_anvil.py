@@ -114,6 +114,9 @@ done
 # An instrumented build writes its function names uncompressed: the kit's llvm-profdata is built without zlib, and Zig's clang
 # would compress them otherwise (« profile uses zlib compression but the profile reader was built without zlib support »).
 [ $profile = 1 ] && set -- -mllvm -enable-name-compression=false "$@"
+# The recipe's SDL2 build only: the system's headers after Zig's own (X11, ALSA, Wayland... for SDL's checks; the C library's
+# headers stay Zig's, glibc 2.28).
+[ -n "$RETRO_ANVIL_SYSTEM_HEADERS" ] && set -- "$@" -idirafter /usr/include
 if [ $link = 1 ]; then
   # As clang's own driver does: -u pulls the runtime that writes the counters at exit (Zig's driver adds neither).
   [ $profile = 1 ] && set -- "$@" -Wl,-u,__llvm_profile_runtime "$here/../lib/{PROFILE}"
@@ -154,7 +157,16 @@ exit 0
 '''
 
 PKG_CONFIG = '''#!/bin/sh
-# {name} {kit}: no system package is used by the kit; the converter only checks that pkg-config exists.
+# {name} {kit}: pkg-config. The system's when there is one (a build that looks for system libraries, SDL2's own build above
+# all, finds them as before); else no package: the kit carries what a conversion needs.
+here=$(dirname "$(readlink -f "$0")")
+IFS=:
+for folder in $PATH; do
+  [ -n "$folder" ] || continue
+  [ "$(readlink -f "$folder")" = "$here" ] && continue
+  if [ -x "$folder/pkg-config" ]; then unset IFS; exec "$folder/pkg-config" "$@"; fi
+done
+unset IFS
 case "$1" in
   --version) echo "0.29.2" ; exit 0 ;;
 esac
@@ -311,6 +323,7 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     toolchain.active = lambda: kind
     if kind == toolchain.ANVIL:
         anvil.prepare_path()
+        os.environ['RETRO_ANVIL_SYSTEM_HEADERS'] = '1'
         toolchain.select = lambda: toolchain.Selection(toolchain.ANVIL, anvil.cmake(), 'Ninja')
         cmake = anvil.cmake()
     else:
@@ -324,7 +337,19 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     key = platforms.sdl_install_key()
     prefix = work / 'install'
     core.ensure_sdl(cmake, 'Ninja', source, prefix, work / 'sdl.log', emit=print)
+    os.environ.pop('RETRO_ANVIL_SYSTEM_HEADERS', None)
     (prefix / platforms.SDL_INSTALL_MARKER).unlink()
+    if kind == toolchain.ANVIL:
+        # The prebuilt SDL2 loads every display and sound back end the build system has headers for: a missing one would be a
+        # game that cannot open a Wayland window or play through PulseAudio (found 15 December 2026: kit 1's SDL had neither,
+        # its pkg-config hiding the system's from SDL's CMake).
+        config = (prefix / 'include' / 'SDL2' / 'SDL_config.h').read_text(encoding='utf-8')
+        wanted = ('SDL_VIDEO_DRIVER_X11', 'SDL_VIDEO_DRIVER_X11_XINPUT2', 'SDL_VIDEO_DRIVER_WAYLAND', 'SDL_VIDEO_DRIVER_KMSDRM',
+                  'SDL_AUDIO_DRIVER_ALSA', 'SDL_AUDIO_DRIVER_PULSEAUDIO', 'SDL_VIDEO_OPENGL', 'SDL_VIDEO_OPENGL_ES2',
+                  'SDL_VIDEO_VULKAN', 'SDL_USE_IME', 'HAVE_LIBUDEV_H', 'HAVE_DBUS_DBUS_H')
+        missing = [name for name in wanted if f'#define {name} 1' not in config]
+        if missing:
+            raise SystemExit('SDL2 was configured without: ' + ', '.join(missing))
     (prefix / anvil.SDL_MANIFEST).write_text(json.dumps({'sdl_install_key': key, 'sdl_revision': core.SDL_REV}, indent=1),
                                              encoding='utf-8')
     shutil.copyfile(source / 'LICENSE.txt', prefix / 'LICENSE-SDL2.txt')
