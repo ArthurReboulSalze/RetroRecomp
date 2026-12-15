@@ -1,3 +1,88 @@
+# RetroRecomp v1.15.1 — Japanese Mega-CD discs on the first model's BIOS, systems by family, quicker in-game menus
+
+**Converted again, once:** the games of six machines, the Mega Drive, the 32X, the Mega-CD, the NES, the Amiga and the Amiga 1200. Each keeps what it had
+already learned.
+
+**Every other game is only rebuilt,** quickly, from the paths it already knows: its in-game menus changed, not the game
+([UPGRADES.md](UPGRADES.md#exports-of-1150-in-1151)).
+
+Saves, settings and covers stay. Quick states (F8) of 1.15.0 may be refused: save inside the game first. For multiplayer, every PC needs 1.15.1.
+
+### Mega-CD
+
+- **Japanese discs start on the first Mega-CD's BIOS** too, the 1.00p, the 1.11 or the 1.00c: press A on CD-ROM in its control panel. A Mega-CD 2 BIOS
+  stays preferred when you have both ([MEGACD.md](MEGACD.md)).
+- **A VRAM fill takes its time,** the documented one, instead of ending at once: that is what the first Japanese BIOS waited for. Five US discs gave
+  the same picture and sound at every one of 3,600 frames with and without it.
+- **Options** say which BIOS each zone holds, and the Japanese line accepts a 1.00p.
+- **Faster disc scans:** a CHD's digest is computed on several threads (about ten times sooner, the same value) and remembered between scans, on the
+  Mega-CD, the PlayStation and the CD-i. Discs are read four at a time: a Mega-CD folder on a NAS takes about 1.3 s a disc instead of 3 to 6.
+
+### The window
+
+- **Systems, not consoles:** the list holds arcade boards and computers too, so the window says « system » in all eight languages.
+- **By family:** every list of systems (the system menu, Compiled Games' filter, Options, Game memory) shows the home consoles, handhelds, arcade,
+  computers and adventure under their headings. The front-end has a shelf per family.
+- **Each BIOS field in Options** says what it holds, zone by zone for the PlayStation and the Mega-CD. « Find firmware in a folder » gathers the
+  files it finds one zone per folder into one folder.
+- **Columns** resize by their edges again.
+- **Games already compiled** that you add are asked about once: convert them again, or leave them out.
+- **A press outside closes** the report form (it keeps what you typed), the release notes, every question, the file picker, ROM folders, Game memory
+  and the leaderboard.
+- **The batch as a card** on the left: done, a bar, one line per outcome and the time left. The status sentences go to the log and to the foot of
+  Compiled Games.
+- **Convert and Convert all** wear the band's own picture, which plays under the pointer.
+- **A ROM folders button** in both views.
+- **The podium** follows the site's order. The covers and the front-end's strip can be held and dragged.
+- **Themes:** a random one at each start until you pick one, and a soft black and white theme instead of High contrast.
+- **Failed games' reports** go several at once, without a message, and a thin R marks the games already reported. The converter asks the site less
+  often.
+- **One option** (Options › Retro-Recomp account) sends your discoveries and the number of games you recompiled per machine, never which ones; 1.15.0
+  had a box of its own for the counts. The log says so once before the first number leaves ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)).
+
+### In the game
+
+- **Shorter holds on the pad:** Quit, Restart and Quick load half a second, Quick save a quarter ([HOST_KIT D67](HOST_KIT.md#d67)).
+- **F3 and F4 on the pad:** two new combinations, Picture (the next look, at a press) and Display (the next screen mode). F3 walks the looks on the
+  PlayStation and the Nintendo 64 too.
+- **Keyboard Quit and Restart** act at their press and hold Ctrl or Alt with a key. A 1.15.0 setting that does not is left unassigned, and said once.
+- **F1:** the pad's part lists its combinations only, and Left and Right turn the pages.
+- **Fit the picture** gains a Scale row that keeps the ratio, and the pad's right stick and triggers. The Display tile opens it (Space or X).
+- **Frame on this screen in one press:** Ctrl+F4 (Ctrl+Shift+F4 on a computer whose F keys are its own, Ctrl+Alt+C on the ZX Spectrum), a Frame row on
+  the pad, or Y on the Display tile. The frame is kept for that game only ([HOST_KIT D68](HOST_KIT.md#d68)).
+
+### NES
+
+- **MMC6 cartridges** (StarTropics II) and boards with wired mirroring (mapper 4, submappers 1 and 2) convert.
+- **A game whose main route shows one still picture** is delivered, and said, when the reference interpreter shows the same picture over the whole
+  route. It was refused as stuck.
+- **A board the engine refuses** is told in a sentence, with the header's numbers.
+
+### Mega Drive and 32X
+
+- **A cartridge header that names nothing usable** for its RAM or its region is a note in the report, no longer a refusal. A region nobody recognises
+  runs as NTSC 60 Hz, or at the standard you pick. Of 1,014 games of a large library, 12 that were refused convert, and the others convert the same.
+
+### Amiga
+
+From your reports ([AMIGA.md](AMIGA.md#4-known-limits)):
+
+- **Ambermoon (DE):** the debugging aids of a patch list no longer stop the install.
+- **Armageddon Man** is no longer refused: the observation bound counts instructions.
+- **Treasure Trap** makes its save disk: every WHDLoad call sets the DOS error.
+- **Roadwar Europa** no longer stops on « Unsupported Kickstart address »; that code stays interpreted and counted.
+- **ExpMem** starts filled as WHDLoad fills it.
+- **An Amiga 1200 conversion without a picture** names the Amiga 500 when the game asks for neither a 68020 nor AGA (Alpha-1).
+
+### Documents
+
+- « Machine » for the whole list, « console » only for a real console, and the README's table cut by family.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.0 — Eleven new machines, a new window, saves with pictures, and games that convert again without their ROM
 
 **Convert your games again, once.** Every game, whatever the machine, is converted again in full, one time. On most machines the converter takes the

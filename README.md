@@ -8,7 +8,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.15.0-d4a737" alt="Release version 1.15.0">
+  <img src="https://img.shields.io/badge/release-1.15.1-d4a737" alt="Release version 1.15.1">
   <img src="https://img.shields.io/badge/recompiled_machines-32-626262" alt="32 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -142,7 +142,9 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 32 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
-New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards ([what each version brought](docs/RELEASE_NOTES.md)).
+New in 1.15.1: Japanese Mega-CD discs start on the first model's BIOS too, every list groups the systems by family, and the in-game
+menus put F3 and F4 on the pad. The Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
+68000 and GX400 boards came with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
 The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
