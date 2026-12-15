@@ -14,7 +14,7 @@ left out, and the five measures stay apart ([section 5](#5-the-five-measures)). 
 
 The machine is [VirtualC64](https://github.com/dirkwhoffmann/virtualc64)'s core, cycle by cycle, with the whole 1541 drive emulated
 beside it (its own 6502 and its ROM), so a game's own fast loader and protection run as they are. PAL and NTSC are both played: the
-player chooses, else a file whose name says USA, Japan or NTSC runs as NTSC and every other one as PAL. The core is pinned and staged at each build ([UPSTREAMS.md](UPSTREAMS.md)); no file of it is in this repository.
+player chooses, else a file whose name says USA, Japan or NTSC runs as NTSC and every other one as PAL. PAL is 312 lines of 63 cycles at 50.125 Hz and a 384 x 284 picture, NTSC 263 lines of 65 cycles at 59.826 Hz and 384 x 234; a small program of ours that follows the raster saw 311 and 262 as its last line, and an NTSC conversion plays and compares as a PAL one does. The core is pinned and staged at each build ([UPSTREAMS.md](UPSTREAMS.md)); no file of it is in this repository.
 
 An exported game is a program linked with the core and with reSID, so it is distributed under the GNU GPL, version 2 or later; the
 converter's own code stays MIT ([licenses/virtualc64.md](../licenses/virtualc64.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).

@@ -728,5 +728,15 @@ class Programs(Workspace):
         self.assertEqual(c64_disk.read_input(rebuilt).start.command, read.start.command)
 
 
+class Standard(Workspace):
+    def test_a_name_that_says_american_or_japanese_is_ntsc_and_every_other_is_pal(self):
+        for name in ('Game (USA).d64', 'Game (U).prg', 'Game NTSC.t64', 'Game (Japan).d64', 'game (usa).g64'):
+            with self.subTest(name):
+                self.assertEqual(c64_disk.video_standard(name)[0], 'ntsc')
+        for name in ('Game.d64', 'Game (Europe).d64', 'Game (PAL).prg', 'Bruce Lee (1984)(Datasoft).d64'):
+            with self.subTest(name):
+                self.assertEqual(c64_disk.video_standard(name), ('pal', 'the default for a Commodore 64 disk'))
+
+
 if __name__ == '__main__':
     unittest.main()
