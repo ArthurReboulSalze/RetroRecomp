@@ -199,8 +199,8 @@ def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
                  f'-DCMAKE_CXX_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
                  f'-DCMAKE_ASM_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
                  f'-DCMAKE_AR={(tools / "ar").as_posix()}', f'-DCMAKE_RANLIB={(tools / "ranlib").as_posix()}',
-                 '-DCMAKE_C_COMPILER_TARGET=x86_64-unknown-linux-gnu', '-DCMAKE_CXX_COMPILER_TARGET=x86_64-unknown-linux-gnu',
-                 '-DCMAKE_ASM_COMPILER_TARGET=x86_64-unknown-linux-gnu',
+                 '-DCMAKE_C_COMPILER_TARGET=x86_64-linux-gnu', '-DCMAKE_CXX_COMPILER_TARGET=x86_64-linux-gnu',
+                 '-DCMAKE_ASM_COMPILER_TARGET=x86_64-linux-gnu',
                  '-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON', '-DCOMPILER_RT_BUILD_BUILTINS=ON', '-DCOMPILER_RT_BUILD_PROFILE=ON',
                  '-DCOMPILER_RT_BUILD_SANITIZERS=OFF', '-DCOMPILER_RT_BUILD_XRAY=OFF', '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
                  '-DCOMPILER_RT_BUILD_MEMPROF=OFF', '-DCOMPILER_RT_BUILD_ORC=OFF', '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
@@ -228,7 +228,7 @@ def check_no_libc_override(kit: Path, work: Path) -> None:
     source.write_text('#include <charconv>\n#include <cstring>\n#include <cmath>\n#include <cstdio>\n'
                       'int main(int c, char **v) { char b[64]; __int128 x = (__int128)c << 70;'
                       ' auto r = std::to_chars(b, b + 64, x); *r.ptr = 0;'
-                      ' std::printf("%s %d %.17g\\n", b, std::memcmp(b, v[0], 2), std::sin(c * 0.5)); return 0; }\n',
+                      ' std::printf("%s %d %.17g\\n", b, std::memcmp(b, v[0], (unsigned)c + 1), std::sin(c * 0.5)); return 0; }\n',
                       encoding='ascii')
     program = work / 'override'
     env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache')}
