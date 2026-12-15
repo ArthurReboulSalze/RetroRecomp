@@ -360,6 +360,52 @@ static const wchar_t *const fit_keys[4] = {L"fit_width", L"fit_height", L"fit_wi
 static unsigned fit_changed;        /* one bit per key: set on the bar, not written yet */
 static int *fit_value(int i) { return i & 1 ? &rrhk.fit_h[i < 2] : &rrhk.fit_w[i < 2]; }
 static void fit_reset(void) { for (int i = 0; i < 4; ++i) *fit_value(i) = 100; fit_changed = 0; }
+/* D68 (Arthur, 15 December 2026: « ça serait dommage que ça soit appliqué sur toutes les consoles et qu'on doive le refaire à chaque
+ * fois »): a Frame is this game's. [<Console>.Frame] <game> = "full width, full height, window width, window height" in the base file, read
+ * after the settings in use (shared or this game's, D36) and over them; empty: none. While a game has one, the bar edits it; « Normal
+ * size » clears it. */
+static bool fit_game_on;
+static void fit_game_section(wchar_t *out, size_t cap) { swprintf(out, cap, L"%ls.Frame", rrhk.machine->ini_section); }
+static void fit_scope_load(void) {
+    for (int i = 0; i < 4; ++i) {                                                             /* D65 */
+        const int size = rrhk.read_file[0] ? rr_ini_int(rrhk.video_section, fit_keys[i], 100, rrhk.read_file) : 100;
+        *fit_value(i) = size >= RRHK_FIT_MIN && size <= RRHK_FIT_MAX ? size : 100;
+    }
+}
+static void fit_game_load(void) {
+    wchar_t section[96], name[1024], value[96];
+    int sizes[4];
+    fit_game_on = false;
+    if (!rrhk_game_key(name, 1024)) return;
+    fit_game_section(section, 96);
+    rr_ini_get(section, name, L"", value, 96, rrhk_base_read_file());
+    if (swscanf(value, L"%d %d %d %d", &sizes[0], &sizes[1], &sizes[2], &sizes[3]) != 4) return;
+    for (int i = 0; i < 4; ++i) if (sizes[i] < RRHK_FIT_MIN || sizes[i] > RRHK_FIT_MAX) return;
+    for (int i = 0; i < 4; ++i) *fit_value(i) = sizes[i];
+    fit_game_on = true;
+}
+static bool fit_game_write(bool on) {
+    wchar_t section[96], name[1024], value[96];
+    if (!rrhk_game_key(name, 1024) || !rrhk_base_write_ready()) return false;
+    fit_game_section(section, 96);
+    if (on) swprintf(value, 96, L"%d %d %d %d", *fit_value(0), *fit_value(1), *fit_value(2), *fit_value(3));
+    else value[0] = 0;
+    return rr_ini_set(section, name, value, rrhk_base_file()) != 0;
+}
+bool rrhk_fit_game(void) { return fit_game_on; }
+/* The size the player is in is this game's from now on (a Frame); false: no name or the base file refused it (the size stays, as before). */
+bool rrhk_fit_game_keep(void) {
+    if (!fit_game_write(true)) return false;
+    fit_game_on = true; fit_changed = 0;
+    return true;
+}
+/* « Normal size » on a framed game: the framing goes, the shared (or this game's D36) sizes come back. */
+bool rrhk_fit_game_clear(void) {
+    if (!fit_game_write(false)) return false;
+    fit_game_on = false; fit_changed = 0;
+    fit_scope_load();
+    return true;
+}
 
 void rrhk_load_bindings(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -371,7 +417,7 @@ void rrhk_load_bindings(void) {
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
-    fit_reset();
+    fit_reset(); fit_game_on = false;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
@@ -382,10 +428,8 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
-        for (int i = 0; i < 4; ++i) {                                                             /* D65 */
-            const int size = rr_ini_int(rrhk.video_section, fit_keys[i], 100, rrhk.read_file);
-            *fit_value(i) = size >= RRHK_FIT_MIN && size <= RRHK_FIT_MAX ? size : 100;
-        }
+        fit_scope_load();                                                                          /* D65 */
+        fit_game_load();                                                                           /* D68: over them */
     }
     if (m->settings_loaded) m->settings_loaded(&rrhk);
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
@@ -1217,6 +1261,7 @@ bool rrhk_fit_save(void) {
     const unsigned changed = fit_changed;
     fit_changed = 0;                  /* a folder that refuses is not tried again at every frame */
     if (!changed) return true;
+    if (fit_game_on) return fit_game_write(true);         /* D68: a framed game's sizes are its own */
     bool kept = rrhk_write_ready();
     for (int i = 0; kept && i < 4; ++i)
         if (changed & 1u << i) kept = rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, fit_keys[i], *fit_value(i));

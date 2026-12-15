@@ -1718,6 +1718,28 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d68"></a>**D68 — « Frame on this screen » in one press, kept for this game** (Arthur, 15 December 2026: « pouvoir mettre une autre
+  touche, peut-être contrôle et une autre touche et un des autres boutons sur la manette [...] cropper automatiquement les bandes noires [...]
+  ça serait dommage que ça soit appliqué sur toutes les consoles et qu'on doive le refaire à chaque fois »).
+  * **In one press, without the bar.** The keyboard's **Ctrl+F4** (never a bare key: the computers use the keyboard; never with Alt: Alt+F4
+    closes the window; **Ctrl+Shift+F4** on a computer whose F1 to F10 are its own, where Ctrl+F4 is already its F4, R26). On the pad, a
+    **Frame** row among player 1's combinations, after Picture and Display ([D67](#d67)): unassigned at first (`frame_pad`), held 0.25 s,
+    in play; the keyboard page shows « Ctrl+F4 », fixed. On F2's **Display tile**, the pad's **Y** (X still opens the bar), and a second
+    line under the tile names both. It measures the black borders of the picture shown now, as the bar's button does (D65, `fit_frame`), and
+    a notice says what it did (« Framed: 112 % ») or that there was nothing to remove; on the tiles the same line says it for 2.2 s.
+  * **Kept for this game.** A Frame, by the key, the pad or the bar's button, is the game's: `[<Console>.Frame] <game> = full width, full
+    height, window width, window height` in the base file (`<game>`: the executable's name without .exe, as its profile's, `= ; # [ ]` as
+    `_`; `rrhk_game_key`). It is read after the settings in use, shared or this game's (D36), and over them, so framing one game leaves the
+    others as they are and the game opens framed next time; the whole of D36's switch is not needed for it. While a game has its framing
+    the bar's sliders and Scale edit it (otherwise a change would be lost at the next start); without one they keep their scope as before.
+    **Normal size** on a framed game clears its framing (an empty value) and the sizes of the settings in use come back. An entry out of
+    range or damaged is ignored. A game without a usable name keeps the frame in the settings in use, as before D68.
+  * **Nothing is measured again by itself** (D65's reason stands: games change their borders); the per-game memory is what makes it
+    automatic for the player.
+  * **Unchanged where nothing is framed:** no entry, no change to the picture, the reports or a headless run's hashes.
+  * **Proof:** `tools/game_options_selftest.py` (the Frame row, its hold, its keyboard value); capabilities `fit_script` 55-60 (Ctrl+F4 in
+    play, the entry written and read back at the next start, a damaged one ignored, the shared sizes untouched, the key on a computer, the
+    Display tile's line and Y, the bar editing the framing, Normal size clearing it) and 8, 20 (the bar's button is per game too).
 * <a id="d67"></a>**D67 — The in-game menus of 15 December 2026: shorter holds, the pad's F3 and F4, F1 and the picture's size** (Arthur's
   remarks and answers of 15 December 2026, `.build/feedback/UI-REMARKS-20261215.md`, points 1 to 6, and F3 on the 3D machines).
   * **Holds: the pad's only.** Quit, Restart and Quick load are held **0.5 s** on the pad, Quick save **0.25 s** (`RR_COMBO_HOLD_MS`,

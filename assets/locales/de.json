@@ -2473,7 +2473,13 @@
     "Width and height together, same shape": "Breite und Höhe zusammen, gleiche Form",
     "R stick: width/height | L2/R2: scale": "R-Stick: Breite/Höhe | L2/R2: Skalierung",
     "Ctrl or Alt with a key": "Strg oder Alt mit einer Taste",
-    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Beenden und Neustart per Tastatur: Strg oder Alt nötig, nicht belegt"
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Beenden und Neustart per Tastatur: Strg oder Alt nötig, nicht belegt",
+    "Frame": "Einpassen",
+    "Hold 0.25 s: frame the picture": "0,25 s halten: Bild einpassen",
+    "Frame the picture": "Bild einpassen",
+    "%s: frame the picture": "%s: Bild einpassen",
+    "Back to the shared size": "Wieder die gemeinsame Größe",
+    "Clears this game's framing": "Entfernt die Einpassung dieses Spiels"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",

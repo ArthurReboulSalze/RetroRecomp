@@ -17,7 +17,8 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_REWIND 9   /* D53: the tenth combination, after the nine every machine shows; only where rewind is offered */
 #define RRHK_COMBO_LOOK 10    /* 15 December 2026: what F3 (a press) and F4 (held 0.25 s) do, on the pad, after Rewind; every machine shows them */
 #define RRHK_COMBO_MODE 11
-#define RRHK_COMBO_ALL 12     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
+#define RRHK_COMBO_FRAME 12   /* D68: « Frame on this screen » on the pad (held 0.25 s), Ctrl+F4 on the keyboard */
+#define RRHK_COMBO_ALL 13     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
 int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
 int rrhk_combo_at(int shown);     /* the table's row of the shown-th combination of those pages, -1 past them */
 
@@ -102,7 +103,8 @@ void rrhk_shot_grab(const RrhkRun *run, SDL_Renderer *ren, const SDL_Rect *dst);
  * picture's texture fails. For F3, the 3D machines' Filter row, and any row that changes the look. */
 bool rrhk_step_look(RrhkRun *run, int step);
 bool rrhk_next_look(RrhkRun *run);
-void rrhk_hub_display_note(char *out, size_t size);   /* menu.c: the Display tile's « Space / X: fit the picture » */         /* events.c: F3 and its pad combination, the next look and its notice */
+void rrhk_hub_display_note(char *out, size_t size);
+void rrhk_hub_frame_note(char *out, size_t size);     /* menu.c: the Display tile's « Ctrl+F4 / Y: frame the picture » (D68) */   /* menu.c: the Display tile's « Space / X: fit the picture » */         /* events.c: F3 and its pad combination, the next look and its notice */
 
 /* 1.7.7 (HOST_KIT D30): Sync to display, the row of the options page kept per machine ([<Console>.Video] sync).
  * Auto: locked when the screen's measured refresh is within 1 % of the machine's rate, otherwise as before 1.7.7 (Windows
@@ -444,6 +446,13 @@ void rrhk_saves_draw(SDL_Renderer *renderer);
 void rrhk_fit_now(int *width, int *height); /* the window's pair or the full screen's, where the player is */
 void rrhk_fit_set(int width, int height);   /* that pair, clamped; rrhk_fit_save writes it */
 bool rrhk_fit_save(void);                   /* what changed since the last save; false: the settings could not be written */
+bool rrhk_fit_game(void);                   /* D68: this game has its own framing ([<Console>.Frame] of the base file) */
+bool rrhk_fit_game_keep(void);              /* the sizes now are this game's framing; false: no name or not written */
+bool rrhk_fit_game_clear(void);             /* the framing goes, the sizes of the settings in use come back */
+bool rrhk_fit_frame_press(void);            /* fit.inc: « Frame on this screen » at once (Ctrl+F4, the pad's row, the Display tile's Y) */
+const char *rrhk_fit_said(void);            /* what the last one-press frame said, for 2.2 s (the tiles show it), NULL: nothing */
+bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
+bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);   /* events.c: the key of « Frame on this screen » (D68) */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
 extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
@@ -516,6 +525,7 @@ bool rrhk_options_component(int key, int button);   /* a key or button that belo
 bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, pressed once */
 bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look (a press) and F4's display mode (held 0.25 s) on player 1's pad */
 bool rrhk_options_display(int menu);
+bool rrhk_options_frame(int menu);         /* D68: player 1's pad combination, held 0.25 s */
 /* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
  * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad
  * around `pad`, whole in `held` or (whole false) bound at all; a row of the table that has exactly this combination and acts first. */

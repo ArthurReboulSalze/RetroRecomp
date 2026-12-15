@@ -46,14 +46,15 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
  * L2 and R2 are free for the game. */
 /* 1.9.0: Options, last (the stored entries and the capture ids of the others do not move): a press of its buttons opens the F2
  * tiles, F2 itself on the keyboard. It replaces the Guide button's fixed opening of the options page. */
-#define RR_COMBO_ROWS 12
+#define RR_COMBO_ROWS 13
 enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS,
        RR_COMBO_SHOT,        /* Screenshot (issue 7), after Options: a press; F10 unless the player moved it, no pad button by default */
        RR_COMBO_FIRE,        /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
        RR_COMBO_REWIND,      /* Rewind (D53, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
                              * where the kit offers it (rrhk_rewind_offered) */
        RR_COMBO_LOOK,        /* Arthur, 15 December 2026: what F3 does (the next look), on the pad: a press (he walks several looks in a row) */
-       RR_COMBO_MODE };      /* and F4 (the next display mode), held a quarter of a second; no pad button by default, F3 and F4 fixed on the keyboard */
+       RR_COMBO_MODE,        /* and F4 (the next display mode), held a quarter of a second; no pad button by default, F3 and F4 fixed on the keyboard */
+       RR_COMBO_FRAME };     /* D68: « Frame on this screen » at once, held a quarter of a second; no pad button by default, Ctrl+F4 on the keyboard */
 /* D44: the host's own actions outside this table (Pause/Menu, Change disc, the keypad...), one set per player, take combinations too.
  * The host describes them; RR_COMBO_HOST + row names one where a row of this table is named (RR_COMBO_ROWS is the chat). */
 #define RR_COMBO_HOST (RR_COMBO_ROWS + 1)
@@ -104,7 +105,8 @@ static const struct {
     {{NULL, NULL, NULL}, L"autofire_pad", 0, SDL_SCANCODE_F6, 0, "Autofire", "Press: autofire on/off", "F6: fixed key"},
     {{NULL, NULL, NULL}, L"rewind_pad", 0, SDL_SCANCODE_BACKSPACE, 0, "Rewind", "Hold: rewind", "Backspace: fixed key"},
     {{NULL, NULL, NULL}, L"look_pad", 0, SDL_SCANCODE_F3, 0, "Picture", "Press: next look", "Fixed key"},
-    {{NULL, NULL, NULL}, L"display_pad", 0, SDL_SCANCODE_F4, RR_COMBO_VIEW_MS, "Display", "Hold 0.25 s: next display mode", "Fixed key"}};
+    {{NULL, NULL, NULL}, L"display_pad", 0, SDL_SCANCODE_F4, RR_COMBO_VIEW_MS, "Display", "Hold 0.25 s: next display mode", "Fixed key"},
+    {{NULL, NULL, NULL}, L"frame_pad", 0, SDL_SCANCODE_F4, RR_COMBO_VIEW_MS, "Frame", "Hold 0.25 s: frame the picture", "Fixed key"}};
 /* The hold a combination needs from who holds it (rr_combo_source: 1 the keyboard): never on the keyboard. */
 static Uint64 rr_combo_hold_ms(int index, int source) {return source == 1 ? 0 : rr_combo_info[index].hold_ms;}
 static struct {
@@ -644,7 +646,10 @@ static void rr_pad_names(char *out, size_t size, Uint32 pad) {
 static void rr_combo_value(char *out, size_t size, int index, bool gamepad) {
     out[0] = 0;
     if (rr_options.capture == rr_combo_id(index, gamepad)) {snprintf(out, size, "%s", rr_tr("Press combo, then release")); return;}
-    if (rr_combo_fixed(index, gamepad)) {snprintf(out, size, "%s", rr_tr(rr_keyboard_name(rr_combo_info[index].fixed_key))); return;}
+    if (rr_combo_fixed(index, gamepad)) {
+        snprintf(out, size, "%s%s", index == RR_COMBO_FRAME ? "Ctrl+" : "", rr_tr(rr_keyboard_name(rr_combo_info[index].fixed_key)));   /* D68: Ctrl+F4 */
+        return;
+    }
     if (!gamepad) {
         const int *keys = rr_options.combo[index].key;
         for (int i = 0; i < 3; ++i) if (keys[i]) {
@@ -983,6 +988,7 @@ static bool rr_options_screenshot(int menu) {(void)menu; return rr_options_fired
 static bool rr_options_autofire(int menu) {(void)menu; return rr_options_fired(RR_COMBO_FIRE);}
 static bool rr_options_look(int menu) {(void)menu; return rr_options_fired(RR_COMBO_LOOK);}
 static bool rr_options_display(int menu) {(void)menu; return rr_options_fired(RR_COMBO_MODE);}
+static bool rr_options_frame(int menu) {(void)menu; return rr_options_fired(RR_COMBO_FRAME);}
 /* 1.7.6: Max speed toggles on the press (no hold); Fast forward lasts while the whole combination is held. */
 static bool rr_options_max_speed(int menu) {(void)menu; return rr_options_fired(RR_COMBO_MAX);}
 static bool rr_options_fast_forward(int menu) {

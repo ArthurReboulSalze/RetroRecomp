@@ -232,6 +232,14 @@ Options says what it holds: the PlayStation's and the Mega-CD's zone by zone («
 image found. « Find firmware in a folder » gathers images it finds one per folder (a folder per zone) into one folder of the
 converter. All of it is interface: no stamp moves, no export is converted again.
 
+## Frame the picture in one press, kept per game (after 1.15.0)
+
+Ctrl+F4, a Frame row on the pad and Y on the Display tile frame the picture at once; the framing is that game's own, in
+`[<Console>.Frame]` of the base file ([HOST_KIT D68](HOST_KIT.md#d68)). No existing setting changes; a game nobody framed looks as before.
+
+**Moves:** the **host stamp of every machine of the kit** (the kit's shell, `native/game_options.h`, `native/runtime_catalog.inc`); no
+game stamp. An export is **upgraded**.
+
 ## In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale (after 1.15.0)
 
 The pad's combinations are held less (Quit, Restart and Quick load half a second, Quick save a quarter), a keyboard combination acts at its

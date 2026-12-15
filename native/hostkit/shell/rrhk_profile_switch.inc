@@ -60,6 +60,20 @@ static void own_profile_path(void) {
         own_profile[0] = 0;
 }
 
+/* D68: this game's own name in the [<Console>.Frame] section of the base file: the executable's name without a final ".exe", as the
+ * profile's, its '=', ';', '#', '[' and ']' as '_' (an entry's key cannot hold them). false: no name (refused, as for a profile). */
+bool rrhk_game_key(wchar_t *out, size_t cap) {
+    static wchar_t name[1024];
+    if (!cap || !executable_name(name, 1000)) return false;
+    size_t n = wcslen(name);
+    if (n >= 4 && name[n - 4] == L'.' && towlower(name[n - 3]) == L'e' && towlower(name[n - 2]) == L'x' && towlower(name[n - 1]) == L'e')
+        name[n -= 4] = 0;
+    if (!n || n >= cap || rr_wide_append(name, 1024, L".ini") || !rrhk_profile_name_ok(name)) return false;
+    name[n] = 0;
+    for (size_t i = 0; i < n; ++i) if (wcschr(L"=;#[]", name[i])) name[i] = L'_';
+    return !rr_wide_copy(out, cap, name);
+}
+
 /* ---- The first copy: retrorecomp/game_profiles.profile_text, unit for unit (tests/test_game_profiles.py compares them) ---- */
 
 static unsigned unit_lower(unsigned c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }

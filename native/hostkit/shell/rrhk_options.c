@@ -13,7 +13,7 @@
  * other files of the kit use these names. A mismatch is a negative array size. */
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
-     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 3 == RR_COMBO_ROWS && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
+     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 4 == RR_COMBO_ROWS && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
      RRHK_COMBO_LOOK == RR_COMBO_LOOK && RRHK_COMBO_MODE == RR_COMBO_MODE &&
      RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
@@ -245,6 +245,7 @@ bool rrhk_options_quick_load(int menu) { return acted(RR_COMBO_LOAD, player1_onl
 bool rrhk_options_autofire(int menu) { return acted(RR_COMBO_FIRE, player1_only(rr_options_autofire, menu)); }
 bool rrhk_options_look(int menu) { return acted(RR_COMBO_LOOK, player1_only(rr_options_look, menu)); }
 bool rrhk_options_display(int menu) { return acted(RR_COMBO_MODE, player1_only(rr_options_display, menu)); }
+bool rrhk_options_frame(int menu) { return acted(RR_COMBO_FRAME, player1_only(rr_options_frame, menu)); }
 /* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
  * (rr_options_host_fkey's rule), and no other key with the full typing. */
 bool rrhk_options_screenshot(int menu) {

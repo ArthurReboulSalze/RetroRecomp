@@ -364,6 +364,16 @@ static void views(void) {
     button(8,X,0);assert(!rr_options_look(0) && !rr_options_display(0));button(8,SEL,0);assert(!rr_options_look(0) && !rr_options_display(0));
     rr_combo_clear(RR_COMBO_LOOK,true);rr_combo_clear(RR_COMBO_MODE,true);
     rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_LOOK].pad && !rr_options.combo[RR_COMBO_MODE].pad);
+    /* D68: Frame, the third view row: unassigned, Ctrl+F4 on the keyboard page (fixed), held a quarter of a second on the pad */
+    assert(!rr_options.combo[RR_COMBO_FRAME].pad && rr_combo_fixed(RR_COMBO_FRAME,false) && !strcmp(rr_combo_label(RR_COMBO_FRAME),"Frame"));
+    rr_combo_value(value,sizeof value,RR_COMBO_FRAME,false);
+    {char want[40];snprintf(want,sizeof want,"Ctrl+%s",rr_keyboard_name(SDL_SCANCODE_F4));assert(!strcmp(value,want));}
+    assert(!strcmp(rr_combo_info[RR_COMBO_FRAME].hint,"Hold 0.25 s: frame the picture") && rr_combo_info[RR_COMBO_FRAME].hold_ms==250);
+    bind_pad(RR_COMBO_FRAME,SEL,Y);assert(rr_ini_int(L"Fixture.Options",L"frame_pad",-1,rr_options.file)==((1<<SEL)|(1<<Y)));
+    button(8,SEL,1);button(8,Y,1);assert(!rr_options_frame(0));now_ms+=249;assert(!rr_options_frame(0));
+    now_ms+=1;assert(rr_options_frame(0) && !rr_options_display(0));now_ms+=1000;assert(!rr_options_frame(0));
+    button(8,Y,0);button(8,SEL,0);assert(!rr_options_frame(0));
+    rr_combo_clear(RR_COMBO_FRAME,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_FRAME].pad);
     /* the keyboard's Quick save and Quick load stay F8 and F9 (fixed, the host's keys): no hold there either */
     assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_SAVE,2)==250 && rr_combo_hold_ms(RR_COMBO_QUIT,1)==0);
 }

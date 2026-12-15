@@ -57,9 +57,9 @@ class Scripts(unittest.TestCase):
         menu = (ROOT / 'native/hostkit/shell/rrhk_menu.c').read_text(encoding='utf-8')
         self.assertIn('bool rrhk_device_row(void) { return rrhk.gamepad_page && rrhk.row == rrhk_page_rows() - 2 - stick_row(); }', menu)
         self.assertIn('bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }', menu)
-        # the nine combinations, then Picture and Display (15 December 2026: F3 and F4 on the pad), then the Gamepad row and Restore defaults
-        self.assertIn('return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 2;', menu)
-        self.assertEqual((ab.DEVICE_ROW_UPS, ab.QUIT_PAD_UPS, ab.QUIT_KEY_UPS), (2, ab.COMBO_ROWS + 4, ab.COMBO_ROWS + 3))
+        # the nine combinations, then Picture, Display and Frame (15 December 2026: F3, F4 and Ctrl+F4 on the pad), then the Gamepad row and Restore defaults
+        self.assertIn('return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 3;', menu)
+        self.assertEqual((ab.DEVICE_ROW_UPS, ab.QUIT_PAD_UPS, ab.QUIT_KEY_UPS), (2, ab.COMBO_ROWS + 5, ab.COMBO_ROWS + 4))
 
 
 class EndedEarly(unittest.TestCase):

@@ -644,6 +644,7 @@ static bool begin_frame(RrhkRun *r) {
     const bool look = rrhk_options_look(rrhk.menu), display = rrhk_options_display(rrhk.menu);
     if (look && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_next_look(r)) r->running = false;     /* ended below, as F3 ends it */
     if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
+    if (rrhk_options_frame(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_fit_frame_press();     /* D68 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;

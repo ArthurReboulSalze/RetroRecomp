@@ -111,6 +111,39 @@ void rrhk_fit_tick(Uint64 now) {
     if (ds != 0) fit_scale(ds * seconds);
 }
 
+/* « Frame on this screen », from the bar's button or in one press (D68): the black borders of the picture shown now, measured once against
+ * the output `out_w` x `out_h`, both values alike; the size is this game's from then on (rrhk_fit_game_keep: [<Console>.Frame]; without a
+ * name for it, the settings in use keep it as before). What it did, in `said`. true: the size changed. */
+static bool fit_frame(int out_w, int out_h, char *said, size_t cap) {
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
+    const int size = rrhk_fit_measure(out_w, out_h);
+    /* nothing to gain, but a size that is not 100 % cuts or shrinks the picture: 100 % is then the frame */
+    if (!size || (size == 100 && wide == 100 && tall == 100)) {
+        snprintf(said, cap, "%s", rr_tr(size ? "Nothing to gain without cutting" : "Nothing to frame on this screen"));
+        return false;
+    }
+    rrhk_fit_set(size, size);
+    (void)rrhk_fit_game_keep();
+    snprintf(said, cap, rr_tr("Framed: %d %%"), size);
+    return true;
+}
+/* D68: in one press, without the bar (Ctrl+F4, the pad's Frame row, Y on the Display tile): the notice says what it did. */
+static char fit_said[96];
+static Uint64 fit_said_until;
+const char *rrhk_fit_said(void) { return fit_said[0] && SDL_GetTicks64() < fit_said_until ? fit_said : NULL; }
+bool rrhk_fit_frame_press(void) {
+    SDL_Window *win = rrhk_window();
+    SDL_Renderer *ren = win ? SDL_GetRenderer(win) : NULL;
+    int out_w = 0, out_h = 0;
+    if (!ren || SDL_GetRendererOutputSize(ren, &out_w, &out_h) != 0) return false;
+    const bool framed = fit_frame(out_w, out_h, fit_said, sizeof fit_said);
+    if (!rrhk_fit_save()) snprintf(fit_said, sizeof fit_said, "%s", rr_tr("Config unavailable"));
+    fit_said_until = SDL_GetTicks64() + 2200;
+    rrhk_notice(fit_said, 2200);
+    return framed;
+}
+
 bool rrhk_fit_key(SDL_Scancode key) {
     const int first = fit_first_row();
     const int step = key == SDL_SCANCODE_LEFT ? -1 : key == SDL_SCANCODE_RIGHT ? 1 : 0;
@@ -125,16 +158,11 @@ bool rrhk_fit_key(SDL_Scancode key) {
     else if (fit_row == FIT_ROW_SCALE) { if (step) fit_scale(step); }
     else if (fit_row == FIT_ROW_BUTTONS) {
         if (step) fit_button = step > 0;
-        else if (enter && fit_button) rrhk_fit_set(100, 100);
-        else if (enter) {
-            const int size = rrhk_fit_measure(fit_out_w, fit_out_h);
-            /* nothing to gain, but a size that is not 100 % cuts or shrinks the picture: 100 % is then the frame */
-            if (!size || (size == 100 && wide == 100 && tall == 100)) snprintf(fit_note, sizeof fit_note, "%s", rr_tr(size ? "Nothing to gain without cutting" : "Nothing to frame on this screen"));
-            else {
-                rrhk_fit_set(size, size);
-                snprintf(fit_note, sizeof fit_note, rr_tr("Framed: %d %%"), size);
-            }
-        }
+        /* « Normal size »: a framed game's framing goes (D68), the sizes of the settings in use come back; otherwise 100 % */
+        else if (enter && fit_button && rrhk_fit_game()) {
+            snprintf(fit_note, sizeof fit_note, "%s", rr_tr(rrhk_fit_game_clear() ? "Back to the shared size" : "Config unavailable"));
+        } else if (enter && fit_button) rrhk_fit_set(100, 100);
+        else if (enter) (void)fit_frame(fit_out_w, fit_out_h, fit_note, sizeof fit_note);
     } else if (step) rrhk_fit_set(wide + (fit_row == FIT_ROW_WIDTH ? step : 0), tall + (fit_row == FIT_ROW_HEIGHT ? step : 0));
     return false;
 }
@@ -212,7 +240,8 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
         rr_tr(fit_row == FIT_ROW_SCOPE ? "All settings: shared, or this game's" :
               fit_row == FIT_ROW_SCALE ? "Width and height together, same shape" :
               fit_row != FIT_ROW_BUTTONS ? "100 %: the picture as it was" :
-              fit_button ? "Width and height back to 100 %" : "Drops the black borders, no distortion");
+              fit_button ? (rrhk_fit_game() ? "Clears this game's framing" : "Width and height back to 100 %") :
+              "Drops the black borders, no distortion");
     fit_text(ren, ox, oy, unit, 16, 71, 228, line, told || fit_note[0] != 0, false);
     rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] ? "R stick: width/height | L2/R2: scale" :
                                                     "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
