@@ -418,14 +418,14 @@ A path is a number about a cartridge, never bytes of it. The machine's schema 3 
 `arm7tdmi` on `gba`. The function roots are `phys` entries, a cartridge offset whose lowest bit says Thumb (an ARM root is word
 aligned, so the bit is free); the routines copied into IWRAM (`0x03000000` to `0x03008000`) or EWRAM (`0x02000000` to
 `0x02040000`) are `span` rows (RAM address, cartridge offset, length). Both shapes already exist in the schema, so adding the
-machine moves no other console's stamp. The jump-table and dispatch-target shapes come with the conversion. Paths a conversion learns stay in the player's own library;
+machine moves no other machine's stamp. The jump-table and dispatch-target shapes come with the conversion. Paths a conversion learns stay in the player's own library;
 bytes derived from the cartridge never go there.
 
 ### Sharing the paths, stage A (12 November 2026, 1.7.3; experimental tier, not yet deployed)
 
 The machine can send and receive its paths in the experimental tier of the base (`retrorecomp/gba_knowledge.py`, `SharedKnowledge('experimental', withdrawable=True,
 quick_check_from_shared=False, module='gba_knowledge')`), on the pattern of the PC Engine: a schema 3 record with an **empty layout**, so `path_profiles.py`, which
-every console's game stamp hashes, is not edited and only the Game Boy Advance game stamp moves.
+every machine's game stamp hashes, is not edited and only the Game Boy Advance game stamp moves.
 
 * **What travels.** The ROM roots (`phys`, offset and Thumb bit) and the RAM copies (`span`: RAM address and Thumb bit, cartridge offset, length) of one exact cartridge
   (`gba:<SHA-256 of the cartridge>`), numbers only. An ARM root and an ARM copy are word aligned in the cartridge and in RAM; a received record holds at most

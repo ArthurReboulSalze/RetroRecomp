@@ -128,7 +128,7 @@ def collect_interface(pairs, patterns: dict[str, re.Pattern[str]]) -> dict[str, 
     return statements
 
 
-def readme_section(readme_text: str, heading: str = "## Console support") -> str:
+def readme_section(readme_text: str, heading: str = "## Machines") -> str:
     start = readme_text.find(heading)
     if start < 0:
         return ""

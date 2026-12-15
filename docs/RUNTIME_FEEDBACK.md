@@ -9,7 +9,7 @@ exact identity, version and report before the batch finishes. Scan games refresh
 the usual export folders; Add a games folder remembers another search root.
 Missing files stay visible. Neither the index nor its local paths are bundled.
 
-The table supports console/status filters, search and sorting. Right-click offers
+The table supports machine/status filters, search and sorting. Right-click offers
 Reconvert and Rescan. Routine scans read conversion metadata and bounded saved
 feedback. Row rescans also hash the selected binary. Scanning never launches games
 or reads ROM collections. Reconvert requires the original exact ROM, asks for it
@@ -23,9 +23,9 @@ may be disabled, older games may not record hints, and many paths may be unteste
 Recognized hints are retained in the converter's private bank; they never bypass
 fresh conversion checks or become qualified shared knowledge through a scan.
 
-Game Memory loads one console in a worker and caches display summaries by file
+Game Memory loads one machine in a worker and caches display summaries by file
 size and modification time. It does not hash Game Boy traces to build the list.
-Every row has an explicit console column, including older Master System records.
+Every row has an explicit machine column, including older Master System records.
 These summaries are for browsing only and never enter compilation decisions.
 
 Generated Windows games keep a small, deduplicated set of interpreter misses in
@@ -36,7 +36,7 @@ RAM dump, background write, upload, or interpreter log during gameplay.
 
 **F12** switches recording on/off without opening a menu; H displays its current
 state. Recording is enabled by default. The choice is saved on shutdown in
-`datas/Retro-Recomp.ini`, under the exact console/game identity. Switching it off
+`datas/Retro-Recomp.ini`, under the exact machine/game identity. Switching it off
 suppresses both further capture and this session's feedback write; the existing
 file is preserved. This never disables the interpreter or hides its counters.
 Interpreter-disable mode is deliberately deferred: stopping before an unknown
@@ -126,13 +126,13 @@ original path. Move the game's `datas` too to preserve earlier observations;
 an EXE moved alone starts a new file beside itself on its next fallback session.
 
 The converter retains imported files
-in its private `datas/library` namespace, isolated by console and full identity.
+in its private `datas/library` namespace, isolated by machine and full identity.
 The game file and private converter copy each have the size limit above (per machine).
 Renaming an executable does not change its embedded identity. Neo Geo includes
 the prepared cartridge and selected BIOS in its key.
 
 **Options → the machine's page → Import fallback hints** (French: **Rapatrier les fallbacks**)
-imports every saved feedback file found in that console's usual export folder
+imports every saved feedback file found in that machine's usual export folder
 and its configured additional folder, including subfolders. No ROM selection or
 recompilation is needed. The background import reports the number of games,
 retained observations and bytes, and ignores corrupt/mismatched files. It merges
@@ -187,7 +187,7 @@ not a qualification and must never bypass the reference gates.
 - `tools/gameplay_feedback_selftest.py`: authored ROMs; a first EXE falls back,
   the standalone EXE writes on exit, and a second generation with a fresh
   converter bank uses only that feedback and passes its reference comparisons.
-- `tests/test_feedback.py`: all nine console namespaces, identity/corruption
+- `tests/test_feedback.py`: all nine machine namespaces, identity/corruption
   rejection, each compiler's candidate reader, bulk import without ROMs,
   source deletion/path changes, newest-first bounded merging, the version 1 bytes
   pinned against release 1.7.2, the per-machine bound and the refused count.

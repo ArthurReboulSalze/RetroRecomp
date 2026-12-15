@@ -128,7 +128,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   every time the converter starts. While it is on, a number on the Multiplayer tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
-  whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
+  whether a room is open there, with its machine and free seats. A PC answers only PCs on a local network or a VPN. Its
   answer never holds its PC's name, an account, the game's title or the room's invitation.
 - **Call** asks first: **Host** (chosen) with one of your games, or **Join**. The other PC shows the name you gave, your
   PC's name and your address, and its player says yes or no; nothing opens on either side before that yes.
@@ -155,7 +155,7 @@ The online list is for finding a game with people you do not know. It opened wit
 - **Internet only.** In Local, **Online games** is greyed (players nearby use **Nearby**), and a Local room is never
   listed, whatever its card says.
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
-  - each row shows the console, the game, the players, the mode and the host's account name;
+  - each row shows the machine, the game, the players, the mode and the host's account name;
   - « Only my games » keeps the games you have converted, compared on your PC;
   - a **Public** room also shows its ping and its spectators.
 - **Asking to enter** needs a retro-recomp.com account. The host sees your account name and accepts, refuses, or refuses

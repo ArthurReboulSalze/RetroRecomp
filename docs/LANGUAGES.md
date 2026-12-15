@@ -15,7 +15,7 @@ glyph tables (and character conversion) in every exported executable, adding
 weight to each game for menus that read poorly at that size. A conversion report's
 `ui_languages` lists the five languages of the game (`GAME_LANGUAGES`).
 
-The choice is saved in each console folder's `datas/Retro-Recomp.ini`, under
+The choice is saved in each machine folder's `datas/Retro-Recomp.ini`, under
 `[Interface] language`, using the stable IDs `en/fr/it/es/de` (`zh/ja/ru`
 remain converter-only IDs; a game reading one falls back to English).
 Game Boy exports of 1.6.2 and before also retained their runtime preferences in
@@ -47,6 +47,6 @@ pass `--cjk <NotoSansCJK-Regular.ttc>`.
 Full source fonts stay outside the public snapshot. Python tests check complete
 UI catalogues, placeholders, stable settings and glyph coverage.
 `tools/language_selftest.py` compiles and renders an authored eight-language
-menu sheet without a commercial ROM. Console witnesses then validate the actual
+menu sheet without a commercial ROM. Witnesses on each machine then validate the actual
 generated hosts; CPU/reference agreement and physical hardware/latency remain
 separate measurements.

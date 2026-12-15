@@ -3,7 +3,7 @@
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Current scope
 
-Since release **1.0.3** the supported profiles have joined one after another; the current list is the table of the [README](../README.md#console-support).
+Since release **1.0.3** the supported profiles have joined one after another; the current list is the table of the [README](../README.md#machines).
 **Neo Geo** was among them, following renewed user gameplay validation, and Capcom CPS-1 joined in 1.6.6 (see the end of this section).
 The following CPU/reference results remain valid for
 their tested paths, but do not establish complete rendering or hardware fidelity.
@@ -412,7 +412,7 @@ hashes do not replace a hardware capture or gameplay validation. Version
 0.10.15 added PAL scanline/clock/V-counter timing and authored boundary checks,
 but these do not independently certify PAL hardware fidelity. Pixel-clock CRAM artifacts,
 VRAM bus contention and other video modes remain outside the verified scope.
-See [video evidence](VIDEO.md) and [console profiles](SYSTEM_PROFILES.md).
+See [video evidence](VIDEO.md) and [machine profiles](SYSTEM_PROFILES.md).
 
 | Area | What the evidence establishes |
 | --- | --- |

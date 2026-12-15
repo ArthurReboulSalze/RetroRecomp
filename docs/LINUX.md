@@ -2,7 +2,7 @@
 
 This first native package targets **Linux x86-64, built on Debian 13
 (glibc 2.41)**. Older distributions and ARM64 are not qualified yet. It uses the
-same console implementations and verified compilation knowledge as Windows.
+same machine implementations and verified compilation knowledge as Windows.
 
 **The window of 1.15.0** is a new program, written in Rust ([BUILDING.md](BUILDING.md#the-window)). What was seen of it on Linux so far (14 December 2026): the packaged
 converter opened its window on Debian 13 in WSL2, on a virtual X11 screen, and that same package converted a Game Boy game. Not tried yet: a real desktop, Wayland, Fedora or
@@ -39,7 +39,7 @@ launcher with its icon after moving the folder, run
 `./Retro-Recomp _install-launcher`. Dolphin may ask you to trust that launcher.
 Generated games have their own cover launchers beside their native executables.
 Since 1.5.0, a validated game ELF is packed with the bundled UPX 5.3.0 before it
-is published, as on Windows, for every console including the X68000. UPX
+is published, as on Windows, for every machine including the X68000. UPX
 restores the program in memory when it starts; `upx -d` gives the unpacked file
 back. Sizes and start-up times measured on Debian are in
 [BUILDING.md](BUILDING.md#linux-game-compression). If UPX cannot pack and test a
@@ -57,7 +57,7 @@ conversion and, with your consent, installs only the missing ones through
 Fedora and its relatives (RHEL, Rocky, Alma; detected from `ID` and `ID_LIKE` in
 `/etc/os-release`) it checks the same set with `rpm -q` and installs through
 `pkexec dnf install`. On another distribution it names the missing commands.
-No console needs Rust/Cargo since 1.4.1. See [BUILDING.md](BUILDING.md).
+No machine needs Rust/Cargo since 1.4.1. See [BUILDING.md](BUILDING.md).
 
 On Fedora, to install them yourself in one command (the 28 packages the
 converter checks; they are the apt list name for name, `build-essential` being
@@ -110,7 +110,7 @@ by earlier versions or by failed conversions are removed from **Options ›
 Disk space**; see [build folders](BUILDING.md#build-folders).
 
 Drag ROMs or folders into the main window, including filenames with spaces or
-accents. The converter identifies consoles automatically and ignores duplicate
+accents. The converter identifies machines automatically and ignores duplicate
 queue entries. Drops do not change a conversion already in progress.
 The main window can shrink to 1,060 x 530 pixels; the tip at the foot of the left panel, then the log, give way
 first, and the action buttons remain accessible. Files and folders are chosen in the desktop's own dialog when `zenity` or
@@ -167,7 +167,7 @@ allocated at initialization. Large searches use an exact integer convolution
 under two prime moduli, with signed reconstruction of the original dot products.
 The bridge inputs are normalized 16-bit samples, so their products and sums
 can be reconstructed exactly. Small searches and unavailable optional workspace
-retain the scalar path. Resampling, buffer targets, guest audio and console
+retain the scalar path. Resampling, buffer targets, guest audio and machine
 timing are unchanged. The ROM-free bridge check compares complete output PCM,
 loop choices and recovery behavior with the pinned implementation on both systems.
 This establishes audio equivalence for those cases, not desktop framerate or
@@ -187,7 +187,7 @@ isolated recovery-search measurement, not a Sonic speed or latency result.
 
 For an explicitly requested host-output comparison, launch a Mega Drive game
 with `RETRORECOMP_HOST_TEST_NO_AUDIO=1` to omit only its host sound device.
-Guest PSG/YM synthesis and console timing still run. `SDL_RENDER_VSYNC=0` is the
+Guest PSG/YM synthesis and machine timing still run. `SDL_RENDER_VSYNC=0` is the
 separate SDL override for an unsynchronized display comparison. These diagnostic
 overrides are process-local; normal launches keep their usual output settings.
 
@@ -201,7 +201,7 @@ one small JSON report when the game closes. Counters stay in memory during play.
 It separates event/queue waits, engine/audio delivery, drawing, presentation and
 pacing, and records the main thread's CPU time and the spread of the frames' work
 ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). This diagnostic is
-off by default and does not change console speed or output settings.
+off by default and does not change machine speed or output settings.
 
 Mega Drive also uses the existing tile-span renderer: shared tile addresses and
 attributes are resolved once per span instead of for every pixel. A ROM-free
@@ -218,7 +218,7 @@ checkpoint path. Pending-fetch mutation and save-state tests remain separate.
 Guest CPU fibers remain on the same simulation thread; their coroutine library
 therefore uses its single-thread configuration, matching the existing runtime
 contract. None of these changes disables guest audio, skips rendered frames or
-changes the console clock. Desktop speed and sound quality still require a new
+changes the machine clock. Desktop speed and sound quality still require a new
 user test of the regenerated executable.
 
 At a completed Z80 instruction retirement, a main CPU which has already paid
@@ -252,7 +252,7 @@ The native loop avoids recalculating invariant EA/control decisions while still
 performing all live fetches, branch/privilege checks and bus waits. The separate
 reference preparation and the 2,171-case synthetic prefetch corpus validate
 the same states and transactions. This is shared Windows/Linux code, not a
-change to console speed or a new audio thread. Preparation microbenchmarks
+change to machine speed or a new audio thread. Preparation microbenchmarks
 must not be presented as whole-game speed gains.
 Condition flags are evaluated during prefetch preparation only for instructions
 which use that result. An idle VDP advances its clock directly when no queued

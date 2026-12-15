@@ -1,7 +1,7 @@
 # Standards for adding to Retro-Recomp
 
 32 machines are statically recompiled, five more are supported on an emulator core (the
-[table of the machines](../README.md#console-support)), and adventure games run through ScummVM as a category
+[table of the machines](../README.md#machines)), and adventure games run through ScummVM as a category
 of its own; more are planned. This page states the rules every change follows and the shape the code is converging to, so
 that a new machine costs a profile, a CPU core and a host adapter, not a copy of everything. The inventory behind it
 (27 October 2026) measured where the code is today; the target sections say "target" where the code does not follow them
@@ -24,8 +24,8 @@ yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE
    `retrorecomp/systems/`) carries its identity, status, CPUs, devices, export
    folder, scan settings and capabilities. Code reads the profile instead of
    testing `if system == ...`. *The profile carries this data (v2) and the
-   lists of consoles, the batch's option filtering and the request identity
-   read it. Registries that still hold a console list of their own (knowledge
+   lists of machines, the batch's option filtering and the request identity
+   read it. Registries that still hold a machine list of their own (knowledge
    exchange, artwork, build layout, routes, command line, interface option
    tabs) are being moved onto it; `tests/test_system_profiles.py` fails when a
    list disagrees with the profiles.*
@@ -41,11 +41,11 @@ yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE
    [UPGRADES.md](UPGRADES.md#roles).
 5. **Stamps hash explicit lists, never what is on disk.** A fingerprint, ABI key
    or SDK stamp names its files: the manifest in `retrorecomp/stamp_inputs.py`
-   lists every module and file with the consoles that own it; a file that is
+   lists every module and file with the machines that own it; a file that is
    not listed is ignored, a listed one that is missing is an error. Text inputs
    are hashed with normalised line ends and pinned to LF in `.gitattributes`.
    The definition of the stamps (`compilation_inputs`, `stamp_inputs`) is never
-   an input itself, so editing a console's file list or the interface list moves
+   an input itself, so editing a machine's file list or the interface list moves
    no stamp. A stamp computed from a release tag must equal the stamp of the
    released executable (`RetroRecomp.py _compilation-stamps`, every profile);
    module fingerprints are bytecode, so the Python version must match too.
@@ -99,20 +99,20 @@ In code (`retrorecomp/systems/__init__.py`) the data attributes are `status`,
 `capabilities` (`Capabilities`: guns, mouse, keyboard, battery, disks),
 `linux`, `feedback_kinds`, `records_play`, `default_frames`, `quick_frames`,
 `fallback_display`, `title_from_romset`, `converter_publishes` and
-`option_keys` (`OptionKey`: the console-specific converter options and whether
+`option_keys` (`OptionKey`: the machine-specific converter options and whether
 each one enters the request signature). Defaults sit on the base class; the
-`request_identity` hook adds a console's firmware or machine to the request.
+`request_identity` hook adds a machine's firmware or model to the request.
 `ALL_PROFILES` and `system_ids()` list every profile whether or not this
 installation can convert them.
 
 ### Paths (discovery)
 
-Paths are keyed by **CPU**, not by console: a game record owns one section per
+Paths are keyed by **CPU**, not by machine: a game record owns one section per
 CPU (Z80, 68000, 6502, SM83, 65816, SPC700...) and per cartridge device, plus
 named sources (ROM, BIOS, IPL, disks). One validator applies per-CPU bounds;
 the same limits are generated for the website's checks. Machines that share a
 CPU share its path kinds. *Schema 3 is `retrorecomp/path_profiles.py`; the seven
-older consoles still keep schema 1 banks, CPS-1 (shared since
+older machines still keep schema 1 banks, CPS-1 (shared since
 1.6.0, still the experimental tier of the base) exists only as schema 3 documents with its own versioned record and
 engine identity, and so does the X68000 (shared since 1.6.9, the experimental tier too). A machine still in
 development is listed in `path_profiles.EXPERIMENTAL_SHARED`: emptying that list
@@ -168,7 +168,7 @@ Leaving `experimental` keeps the bar very high (every gate proved, none relaxed)
 and no agent fills the owner-acceptance gate or sets a profile to `supported` without his explicit yes
 ([QUALIFICATION.md](QUALIFICATION.md#leaving-the-experimental-status)).
 
-Per-console qualification record (gates G1-G16, status matrix, owner-acceptance
+Per-machine qualification record (gates G1-G16, status matrix, owner-acceptance
 log): [QUALIFICATION.md](QUALIFICATION.md).
 
 ## Adding a machine

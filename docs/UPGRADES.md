@@ -50,7 +50,7 @@ N it covers the exports, receipts, quick states and local files that release N-1
   release procedure replaces the entries, it never adds to those of an older release. The table was empty in the tree of
   1.6.0; the tree of 1.6.1 listed the stamps of 1.6.0 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-160-in-161)); the tree of 1.6.2 listed those of
   1.6.1 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-161-in-162)); the tree of 1.6.3 listed those of 1.6.2 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-162-in-163)); the
-  tree of 1.6.4 lists none, a full reconversion of every console ([below](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)), and so does
+  tree of 1.6.4 lists none, a full reconversion of every machine ([below](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)), and so does
   the tree of 1.15.0 ([below](#exports-of-1121-in-1150)).
 - Quick states are the exception: from 1.6.5 no compatibility key is written for any release or machine, and a quick state
   of another build is refused cleanly ([GAME_STATES.md](GAME_STATES.md#the-rule-the-previous-release-only), which also
@@ -65,15 +65,15 @@ not read.
 
 ## Exports a newer release leaves as they are: « compatible »
 
-A release that changes only the converter (its window, its tools) moves no stamp of a console: an export of the release
+A release that changes only the converter (its window, its tools) moves no stamp of a machine: an export of the release
 before is current for it, nothing is rebuilt. The Compiled games list then shows that export with the newest version it
 is compatible with, and its hint names both: « Converti avec 1.9.0 · compatible 1.9.1 ».
 
 - It comes from what the release recorded, never from a manual flag. Each release records its own role stamps (game, host
-  and build) per console in `assets/release-stamps.json` (`python -B tools/release_stamps.py --write` at release time,
+  and build) per machine in `assets/release-stamps.json` (`python -B tools/release_stamps.py --write` at release time,
   `--check` to verify the published tree), and beside them one digest of what converts a game of that machine again without
   moving a stamp: its per-game tables, its arcade catalogue and the judge revision (`rows`). An export is compatible when the
-  stamps of every role and the digest recorded for its release and console equal the running converter's
+  stamps of every role and the digest recorded for its release and machine equal the running converter's
   (`retrorecomp/compatibility.py`). One changed row or set removes the label for the whole machine: it says no more than
   what is proved, and converts nothing.
 - A release not recorded there, one without the digest (up to 1.12.1), or a stamp or digest that differs, stamps nothing: the export is upgraded or reconverted as before,
@@ -96,12 +96,12 @@ looking again (`publishing.py` is a stamped host file).
 
 ## What an upgrade does
 
-The console's normal conversion runs at the **quick** scan level: one pass on
-the shortest routes of that console (see [scan levels](CONSOLES_16BIT.md#scan-levels)).
+The machine's normal conversion runs at the **quick** scan level: one pass on
+the shortest routes of that machine (see [scan levels](CONSOLES_16BIT.md#scan-levels)).
 The compiler starts from the same learned paths (local library, bundled and
 imported knowledge), so the same code is generated. Native code is still
 compared with the reference CPU on those routes, quick states are still
-checked where the console checks them, and any interpreter fallback is still
+checked where the machine checks them, and any interpreter fallback is still
 reported. Nothing is skipped silently: the report carries an `upgrade` block
 with the reason, the check level and the original discovery (its version,
 date, scan level and final checks), kept across successive upgrades. The
@@ -565,7 +565,7 @@ of the Master System, Game Gear, SG-1000, ColecoVision, MSX family, Amstrad CPC 
 
 ## Every machine with the host kit: « Fit the picture » (1.15.0)
 
-A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this
+A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the machine or this
 game only. **Frame on this screen** takes off the black borders shown at that moment, without distortion; nothing moves by itself afterwards.
 **Normal size** undoes it. The window and full screen each keep their own size. The F2 tiles do not change. At 100 % the picture is the same as before. The **host** stamp
 of every machine on the kit moves ([HOST_KIT D65](HOST_KIT.md#d65)). Not in ScummVM games.
@@ -1245,7 +1245,7 @@ Two shared host files a new machine used to edit (Arthur, 7 December 2026; stamp
   profile's `capabilities.guns` (the Super Nintendo's gains the Justifier, which it already took). The same 3,276 cases of
   machine, gun and flags give the same result or the same refusal as before.
   `tests/test_shared_names_no_machine.py` fails when a file every machine owns names a machine that the reviewed list (the
-  first consoles' branches) does not hold, and pins the base hooks of `systems/hooks.py`.
+  first machines' branches) does not hold, and pins the base hooks of `systems/hooks.py`.
 
 **Moves:** every host stamp once (`retro_menu.c`, `runtime_i18n.h`, `runtime_catalog.inc`, `hostkit.h`, `rrhk_input.c`,
 `hostkit.py`, `metadata.py`)
@@ -1515,7 +1515,7 @@ The converter knows which special controls each converted game reads (gun, wheel
 lever) from its report and its machine's catalogue: `retrorecomp/special_controls.py`, an interface module in no stamp, so existing
 exports are recognised without a conversion. The F1 page can say which gun is aimed with what and whether a wheel or pedals are in use
 ([HOST_KIT D50](HOST_KIT.md#d50)): `rrhk_pointer.c`, `rrhk_wheel.inc` and `hostkit_internal.h`, **host stamps only** (one big release: allowed).
-An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAME's default ([HOST_KIT D51](HOST_KIT.md#d51)); the consoles
+An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAME's default ([HOST_KIT D51](HOST_KIT.md#d51)); the other machines
 keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone the player saved is kept.
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
@@ -1720,9 +1720,9 @@ The F2 Options page starts with « Settings: Shared / This game »: the same cho
   A profile made by converter 1.12.1 has no such key: its tick in `compiled-games.json` stands for it, and the first start from the front-end writes the key. The tick is still written for
   converter 1.12.1, and never read once the header has the key.
 - **What a player sees without touching it:** the same game. A game started by double-click or by its Linux launcher now follows its own switch: on, it reads
-  `datas/profiles/<executable>.ini`; off or absent, the console's `datas/Retro-Recomp.ini`, as before.
-- **Switched on:** a profile that does not exist yet is made in the game, as the converter makes it: the console's settings without the base-only keys, under the header. Unit for unit the same
-  body, checked on four base files (CRLF with comments and emptied sections, LF, empty, UTF-16). **Switched off:** `enabled=0`, the console's values back at once, the profile kept.
+  `datas/profiles/<executable>.ini`; off or absent, the machine's `datas/Retro-Recomp.ini`, as before.
+- **Switched on:** a profile that does not exist yet is made in the game, as the converter makes it: the machine's settings without the base-only keys, under the header. Unit for unit the same
+  body, checked on four base files (CRLF with comments and emptied sections, LF, empty, UTF-16). **Switched off:** `enabled=0`, the machine's values back at once, the profile kept.
   A value the game reads at power-on (DIP switches) follows at the next restart, as when it is changed by hand.
 - **Multiplayer:** no row in a match, and no profile read there, as before. No change of the session's ABI. Quick states are unchanged.
 - **A game of 1.12.1 beside it:** unchanged; it reads only the variable, which the front-end sets from the header.
@@ -1737,7 +1737,7 @@ patch `0005`): the same choice as the front-end's and Compiled Games' « Custom 
   Every adventure executable is rebuilt at the next conversion, as with any patch change.
 - **Same state as everywhere:** `enabled` of the profile's header `[Retro-Recomp.Profile]`. A game started by double-click or by its Linux launcher, without the variable, looks for
   `datas/profiles/<executable name without .exe>.ini` and uses it when it says `enabled=1`; the variable, when set, still wins; `RETRO_RECOMP_SETTINGS_SHARED` (a launch that asks for the
-  console's settings) keeps the base file. The name goes through the host kit's own test, the same function as before.
+  machine's settings) keeps the base file. The name goes through the host kit's own test, the same function as before.
 - **Switched on:** the values in use go to the base file's `[Adventure]` section, the profile is made from it when there is none (the host kit's own first copy, cut from its source
   at build time like the name test: the same bytes as the converter's copy, checked on the four base files of the kit's tests), `enabled=1` is written, the profile's values take the place of the shared
   ones and the game's own lines of those keys are noted as at a profile start. **Switched off:** `enabled=0`, the profile kept, the base file's values back. Both apply the values at once (full screen,
@@ -1789,7 +1789,7 @@ thirteen machines. So the patch is not in that file: `retrorecomp/neogeo_enhance
 `neogeo_build.prepare_project` from `neogeo_conversion`, as that module already names its steps without editing `neogeo_build`.
 The Neo Geo's game stamp is the only one that moves, with this change and the message below.
 
-**What moves:** the Neo Geo game stamp only; no host file, no other console. **Quick states:** a game stamp that moves refuses the
+**What moves:** the Neo Geo game stamp only; no host file, no other machine. **Quick states:** a game stamp that moves refuses the
 states of the earlier build cleanly (no compatibility key is written); the saved state itself gets no new field.
 
 ## Neo Geo: the message for a dump that differs from the catalogue's (1.15.0)
@@ -1801,7 +1801,7 @@ missing it says to put it in the same folder as the clone. The refusal itself is
 The sentences about a missing or different component are translated in the eight languages, and a variant saved under its parent
 set's name is told to rename it (a second file of that name cannot sit beside it).
 
-**What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other console. Quick states: not concerned.
+**What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other machine. Quick states: not concerned.
 
 ## Mega Drive: Rolling Thunder 2's status bar, and saves on a serial EEPROM (1.15.0)
 
@@ -1826,7 +1826,7 @@ A cartridge with battery RAM is not concerned.
 The other EEPROM games were not played. Eighteen other cartridges were watched in MAME for the window's bits: none uses the ignored ones. Four games keep the
 ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow Flash, Chase H.Q. II); whether their picture changes was not looked at.
 
-**What moves:** the Mega Drive game stamp only; no host file, no other published console (the Sega 32X, in development, takes the same text).
+**What moves:** the Mega Drive game stamp only; no host file, no other published machine (the Sega 32X, in development, takes the same text).
 **Quick states and saves:** the states of 1.12.1 stay valid: no file of the quick-state key differs from that release's. With NBA Jam a state of the old game taken
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
@@ -2123,7 +2123,7 @@ release before, on the same folder, reads the same copy; nothing it wrote is nee
 
 An install kept in a CD32 folder (`amigacd32`, `CD32`, `Amiga CD32`) is the Amiga 1200's, as one in an Amiga 1200 folder: the CD32 is
 an Amiga 1200 with a CD drive, and 87 of the 211 CD32 installs of the maintainer's library carry no AGA or 68020 flag, so they went
-to the Amiga 500. The console menu still decides when it names a machine. Their seven-button pad is in the next section. None of the 211
+to the Amiga 500. The machine list still decides when it names a machine. Their seven-button pad is in the next section. None of the 211
 asks for a Kickstart.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`systems/amiga.py`). No other machine.

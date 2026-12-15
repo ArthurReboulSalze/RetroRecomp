@@ -9,9 +9,9 @@ release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). 
 offer the same looks without Scale2x and xBR, in the Graphics part of F2's options, and F3 walks them there as everywhere (since 1.11.1: Scale2x and xBR are pixel-art filters; F3 opened the options there until 1.15, HOST_KIT D67).
 The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
 as the CRT looks' beams. On the 3D machines the CRT looks keep the internal resolution (since 1.11.1): the beams, the mask
-and the curve are laid over the picture as drawn at 2x, 4x or 8x, instead of a picture rebuilt at the console's size. Their
+and the curve are laid over the picture as drawn at 2x, 4x or 8x, instead of a picture rebuilt at the machine's size. Their
 **CRT picture** row, in the same place, chooses: **Internal resolution** (the default) or **Console resolution**, the picture first
-reduced to the console's lines by a true average (a television picture, the internal resolution as anti-aliasing). Stored IDs remain unchanged so existing settings keep their
+reduced to the machine's lines by a true average (a television picture, the internal resolution as anti-aliasing). Stored IDs remain unchanged so existing settings keep their
 chosen effect. Mode 1 retains its stored setting ID and replaces
 the earlier Scale2x + AA attempt with a CPU adaptation of Hyllian's xBR-lv2.
 It examines a 5-by-5 neighbourhood to reconstruct diagonal contours at four
@@ -41,7 +41,7 @@ Since 1.10.0, F3 continues with **CRT flat** and **CRT curved** (since 1.15.0, o
 handhelds (Game Boy, Game Boy Color, Game Boy Advance, Game Gear) with **LCD screen** (host kit decision
 [D35](HOST_KIT.md#d35)). They are drawn without a shader, with the same calls on every graphics driver:
 
-- **CRT flat**: one beam per line of the console with dark gaps between them, a phosphor mask (aperture grille), a
+- **CRT flat**: one beam per line of the machine with dark gaps between them, a phosphor mask (aperture grille), a
   little glow and a light vignette.
 - **CRT curved**: the same picture bent like a tube screen, with rounded corners and a slot mask.
 - **LCD screen**: each pixel of the handheld in its own cell, at three screen pixels a pixel or more (see its styles below).
@@ -51,7 +51,7 @@ Timothy Lottes' public-domain CRT shader: real beams that widen on bright parts,
 map that keeps the picture almost as bright as without the look. Without a card, or under Variable refresh (Direct3D 12),
 the same two looks are drawn the simpler way described here.
 
-Each look has a **style**, chosen on the options page (F2, then Options) and kept for each console:
+Each look has a **style**, chosen on the options page (F2, then Options) and kept for each machine:
 
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
   between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
@@ -67,7 +67,7 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
 
 F3 names the look with its style, for example « CRT curved - Arcade ».
 
-The CRT looks count the console's own lines, not the rows of a raised internal resolution. Above 300 lines a frame
+The CRT looks count the machine's own lines, not the rows of a raised internal resolution. Above 300 lines a frame
 (interlaced modes, 31 kHz monitors) they draw no gaps, as those screens showed none. Without a graphics card (SDL's
 software renderer) the CRT looks are drawn flat and lighter. A mask darkens the picture: the looks give some
 brightness back, but bright colours can clip. They are presentation only: nothing reaches the game, its saves, its
@@ -77,7 +77,7 @@ the whole frame at 1080p, 1440p and 4K (median), against a frame of 16.7 ms at 6
 each is drawn before the frame's one present. Physical latency is not measured.
 
 The help screen (**F1**) shows **v<version>** at the right of its title row.
-The converter injects its own version during compilation for each console;
+The converter injects its own version during compilation for each machine;
 updating the converter does not change the label in an already-generated game.
 The label is separate from the close-help hint and transient notifications.
 
@@ -118,7 +118,7 @@ The pinned dependency remains unchanged. There is no per-game graphics patch.
   default to NTSC. A compilation profile can specify `[video] standard` to
   choose either timing, or the converter can override it per ROM. The console
   standard is not encoded reliably in the cartridge header. The selection
-  belongs to the [Master System profile](SYSTEM_PROFILES.md); other consoles
+  belongs to the [Master System profile](SYSTEM_PROFILES.md); other machines
   define their own timing choices.
 - The H-INT counter advances on entering a scanline; V-INT starts at line 193.
   Both standards have their own V-counter wrap during blanking.
@@ -176,7 +176,7 @@ positions in those 34 pairs. These are finite scripted observations, not
 whole-game qualification or visual acceptance.
 
 New Master System exports offer **F5: sprite flicker reduction**, and Game Gear exports from 1.6.5 on (the Game Gear VDP has the same eight-sprite line limit). The initial
-default retains the original limit; the choice is saved in the console's shared
+default retains the original limit; the choice is saved in the machine's shared
 video settings. When enabled, the renderer draws sprites beyond slot eight and
 stabilizes confirmed rapidly reversing lists. At least 75% of the sprite
 identities must match unambiguously between frames, with 95% of their pairwise

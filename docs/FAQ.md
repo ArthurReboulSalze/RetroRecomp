@@ -75,7 +75,7 @@ executable of several gigabytes. Maybe one day for some of them, but please don'
 
 On most machines, no: the game's own code is [translated to C and compiled](ARCHITECTURE.md#offline-conversion) on your PC, and
 the machine's chips (picture, sound...) are modelled in software. The machines with an asterisk in the
-[table](../README.md#console-support) (PlayStation, Nintendo 64, Atari ST and the two Amigas) keep a [complete emulator
+[table](../README.md#machines) (PlayStation, Nintendo 64, Atari ST and the two Amigas) keep a [complete emulator
 core](ARCHITECTURE.md#machines-that-run-on-an-emulator-core) in the game, with native code for the main CPU only. The ScummVM
 adventures are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
 counts it.
@@ -102,7 +102,7 @@ contains the game, so keep it for yourself.
 ### Which machines work, and which come next?
 
 32 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
-[table](../README.md#console-support) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
+[table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
 The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 is at its first
 tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).

@@ -4,14 +4,14 @@ Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
 never hidden. 32 machines are statically recompiled, five more are supported on an emulator core:
-the [table of the machines](../README.md#console-support) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
+the [table of the machines](../README.md#machines) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
 
 | Question | Go to |
 | --- | --- |
 | What do players ask most? | [FAQ, short answers](FAQ.md#questions) |
-| Which machines are supported? | [Table of the machines](../README.md#console-support) |
+| Which machines are supported? | [Table of the machines](../README.md#machines) |
 | What does each machine take, and what are its limits? | [One page per machine](#machines) |
 | Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
 | Which file do I download? | [Table of the files](INSTALLING.md#which-file-do-i-download) · [Linux](INSTALLING.md#linux-x86-64) |
@@ -93,15 +93,15 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 
 - [FAQ.md](FAQ.md) — the questions players ask, in short answers.
 - [INSTALLING.md](INSTALLING.md) — which file to download, Windows installers and portable downloads, your first game.
-- [CONTROLS.md](CONTROLS.md) — shortcut table for every console profile.
+- [CONTROLS.md](CONTROLS.md) — shortcut table for every machine profile.
 - [GAME_STATES.md](GAME_STATES.md) — persistent F8/F9 game states.
 - [LANGUAGES.md](LANGUAGES.md) — interface and generated-game languages.
 - [BOXART.md](BOXART.md) — box art and game icons.
 - [COMPILED_GAMES.md](COMPILED_GAMES.md) — the compiled-games list and controller browsing.
 - [LINUX.md](LINUX.md) — Linux package, launchers, build tools and cover accounts.
-- [AUDIO.md](AUDIO.md) — audio output per console.
+- [AUDIO.md](AUDIO.md) — audio output per machine.
 - [VIDEO.md](VIDEO.md) — video presentation and timing: filters, scanlines, display modes.
-- [COMPATIBILITY.md](COMPATIBILITY.md) — compatibility and evidence per console profile.
+- [COMPATIBILITY.md](COMPATIBILITY.md) — compatibility and evidence per machine profile.
 - [KNOWN_FAILURES.md](KNOWN_FAILURES.md) — games known not to convert, or refused by design, with what was tried.
 - [CREDITS.md](CREDITS.md) — animated credits and module playback.
 - [SCREENSHOTS.md](SCREENSHOTS.md) — the converter's windows in pictures.
@@ -109,9 +109,9 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 ## How it is built
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — converter pipeline, native backends, the five measures kept separate.
-- [SYSTEM_PROFILES.md](SYSTEM_PROFILES.md) — console profiles and video standards.
+- [SYSTEM_PROFILES.md](SYSTEM_PROFILES.md) — machine profiles and video standards.
 - [HOST_KIT.md](HOST_KIT.md) — the common host kit contract for exported games: machine-core interface, one behaviour per host divergence, preferences migration and the migration order.
-- [COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md) — shared compilation knowledge: per-console and per-ROM observations, embedded snapshot.
+- [COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md) — shared compilation knowledge: per-machine and per-ROM observations, embedded snapshot.
 - [RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md) — gameplay fallback feedback written by the exported games.
 - [PERFORMANCE.md](PERFORMANCE.md) — CPU time per frame for each machine on one reference PC (the README's column; not a latency).
 - [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md) — runtime performance work that does not change the output.
@@ -183,7 +183,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 
 ## Running the project
 
-- [QUALIFICATION.md](QUALIFICATION.md) — per-console qualification record: the G1-G16 gates, the status matrix and the owner-acceptance log.
+- [QUALIFICATION.md](QUALIFICATION.md) — per-machine qualification record: the G1-G16 gates, the status matrix and the owner-acceptance log.
 - [UPGRADES.md](UPGRADES.md) — upgrading exports without rediscovery; host versus game inputs; the current and the previous release.
 - [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md) and [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) — the same detail for releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6, and for 1.6.5 and before.
 - [UPSTREAMS.md](UPSTREAMS.md) — every pinned upstream repository (revision, where it is pinned, licence, what we compile, last review), how to check them with `tools/check_upstreams.py`, the rules for moving a pin or carrying a fix, and the deferred list.

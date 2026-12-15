@@ -1,6 +1,6 @@
-# Console profiles and video standards
+# Machine profiles and video standards
 
-Every machine of the [README's table](../README.md#console-support) has a profile. The first ones were **Master System**, **Game Gear**, **Game Boy**,
+Every machine of the [README's table](../README.md#machines) has a profile. The first ones were **Master System**, **Game Gear**, **Game Boy**,
 **Nintendo NES**, **Mega Drive** (`md`) and **Super Nintendo** (`snes`); see
 [16-bit scope](CONSOLES_16BIT.md). All profiles are registered through
 `retrorecomp/systems/__init__.py`. A profile owns its cartridge extensions, ROM
@@ -171,16 +171,16 @@ them convert: the two mahjong games are refused, for their panel. Its CPUs are t
 `retrorecomp/systems/sega_system24.py`; see [Sega System 24](SEGA_SYSTEM24.md).
 
 The batch queue scans mixed folders recursively and routes recognized games to
-the correct console folder below `Games`, even when a custom output root is
+the correct machine folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,
 without preventing other games in the batch from converting. Automatic mode
 uses the known extension or a recognizable header for `.bin`/`.rom` dumps.
 For Master System and Game Gear, a recognized Sega cartridge header also
 corrects a misleading `.sms`/`.gg` extension, including ZIP members;
-manual mode can resolve headerless `.bin`/`.rom` files. A selected console does
-not override a conflicting detected console. Headerless `.sms`/`.gg` files keep
+manual mode can resolve headerless `.bin`/`.rom` files. A selected machine does
+not override a conflicting detected machine. Headerless `.sms`/`.gg` files keep
 their extension-based profile. These checks
-identify a plausible console, not hardware fidelity or successful gameplay.
+identify a plausible machine, not hardware fidelity or successful gameplay.
 
 The Master System profile uses `sms` as its stable system ID, `.sms` inputs,
 `Export/Games/Master System` output and an existing converter library below
@@ -200,7 +200,7 @@ runtimes. NES 2.0 timing is identified; legacy filename hints can be overridden
 per game. Dendy remains unsupported; see
 [NES](NES.md). Game Boy's DMG profile has no PAL/NTSC selection.
 Future profiles require their own hardware/timing and validation decisions.
-There is no shared assumption that every console has exactly PAL and NTSC modes.
+There is no shared assumption that every machine has exactly PAL and NTSC modes.
 
 ## Cartridge region versus console timing
 
@@ -233,11 +233,11 @@ override is rejected before compilation. Multi-region Mega Drive cartridges
 can select either declared standard, with fresh conversion checks. Master System records the
 effective timing and its selection source in its compilation library. Game
 Gear and Game Boy use their fixed console modes. New game EXEs include the
-console and mode in Windows version information. A regenerated game keeps
+machine and mode in Windows version information. A regenerated game keeps
 the same ROM identity and readable filename; PAL and NTSC Master System
 states have distinct machine identifiers.
 
 Validation remains separate: native coverage and reference-CPU agreement do
-not prove the chosen console timing matches original hardware, whole-game
+not prove the chosen machine timing matches original hardware, whole-game
 behavior, or physical latency. The user validates visual gameplay. See
 [video timing and limits](VIDEO.md) and [game states](GAME_STATES.md).

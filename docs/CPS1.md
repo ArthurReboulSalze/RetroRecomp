@@ -129,7 +129,7 @@ is counted in the conversion report (`knowledge`).
 - CPS-1 paths travel in version 3 exchange files and in line 3 of the shared
   base only. The shared paths are stored apart
   (`datas/knowledge/qualified-v3.json.gz` and `imported-v3.json.gz`); the other
-  consoles' banks are untouched.
+  machines' banks are untouched.
 - The experimental tier of the base does not change the machine's status (supported since 1.6.6), and
   sharing claims nothing about hardware fidelity or play.
 - Feedback kind 14 (a program-ROM instruction left interpreted) is recorded and

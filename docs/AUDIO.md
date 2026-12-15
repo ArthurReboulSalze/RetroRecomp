@@ -2,11 +2,11 @@
 
 Master System and Game Gear exports synthesize the PSG from guest CPU cycles.
 The host output is a separate stage: reducing its delay must not change the
-console clock, PAL/NTSC frame pacing, PSG state, input polling or saved states.
+machine's clock, PAL/NTSC frame pacing, PSG state, input polling or saved states.
 This implementation is in `native/audio_output.inc` and is included by the
 Master System / Game Gear adapter of the host kit (`native/hostkit/adapters/rrhk_sms.c`), unchanged by the move to the kit.
 Game Boy has a separate output path described below; the
-other console backends retain their own audio implementations.
+other machine backends retain their own audio implementations.
 
 ## Game Boy output
 
@@ -14,7 +14,7 @@ Since 1.6.3 the Game Boy's sound output is the host kit's callback ring (`native
 interleaved stereo and a 10 ms start margin); the adapter `rrhk_gb.inc` hands it the samples the APU produced during each frame.
 Before, `native/gb_audio_output.inc` held the same design (a deadline start, the adaptive reserve, 256-sample periods) for this
 console alone. The APU, its 44.1 kHz PCM, saved state layout, CPU clock and input handling remain unchanged. The volume, mute
-and output-device choice of the upstream settings panel are the kit's, on every console, since 1.6.3
+and output-device choice of the upstream settings panel are the kit's, on every machine, since 1.6.3
 ([HOST_KIT.md](HOST_KIT.md#d12): one stage `rrhk_options_audio`, before the audio filter). This is a host output change
 for all newly generated Game Boy games, not a cartridge-specific patch; the measurements below were taken on the former
 output, and the A/B run of the kit's ring is in [HOST_KIT.md](HOST_KIT.md#phase-5-the-game-boy-163).
@@ -30,7 +30,7 @@ The existing 20 ms target only bounds exceptional backlogs; it no longer holds
 startup until a second guest frame. Pause, reset, state loading and suspension
 empty the ring and reset the deadline. An underrun fills the missing tail with
 silence and re-primes playback. The callback does not execute guest code or
-poll input, and starvation never accelerates the console.
+poll input, and starvation never accelerates the machine.
 
 `tools/gameboy_latency_selftest.py` runs 80 authored 2,000-frame timelines:
 256/441/480/512/1,024-frame periods, 16 initial phases and up to 3 ms producer
@@ -157,9 +157,9 @@ when the host loop stalls, so the final setting prioritizes continuity. This
 silent test does not assess audible quality, real GPU presentation or physical
 action-to-speaker latency; listening remains pending user validation.
 
-## Adaptive output reserve (all consoles)
+## Adaptive output reserve (all machines)
 
-Every console player shares `native/audio_cushion.h`. It starts at +0 ms, so
+Every machine's player shares `native/audio_cushion.h`. It starts at +0 ms, so
 a machine with headroom keeps the latency above. When a device period finds no
 PCM while the guest is still producing (the last block arrived less than
 100 ms earlier, so menus, loads and pauses do not count), or when a backlog
