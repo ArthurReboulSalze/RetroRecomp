@@ -208,6 +208,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # What a NES refusal says: the engine's words about a board told as a sentence with the header's numbers; it reads
+    # the text of a failed compile and builds nothing.
+    'nes_refusal',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',

@@ -30,6 +30,7 @@ from .nes_build import object_stamps, prepare_native, preserve_inputs
 from .knowledge import record_for
 from .metadata import write_game_metadata
 from .nes_codegen import prepare_compiler
+from .nes_refusal import explain as explain_refusal
 from .nes_runtime import prepare_host
 from .nes_catalog import four_score_game, zapper_game, zapper_optional
 from .nes_ram import read_sites as ram_sites, shared_sites, trace_text
@@ -590,7 +591,14 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         emit(f'NES pass {number}/{passes}: generating and compiling native 6502 paths…')
         phase = time.perf_counter()
         with timings.phase('code_generation'):
-            cache = prepare_native(project, compiler, rom, prior, prior_ram)
+            try:
+                cache = prepare_native(project, compiler, rom, prior, prior_ram)
+            except ConversionError as refusal:
+                # The engine's own refusal of a board, told as a sentence with the header's numbers (nes_refusal.py).
+                sentence = explain_refusal(str(refusal), rom.data)
+                if sentence is None:
+                    raise
+                raise ConversionError(sentence) from refusal
         generation_seconds = time.perf_counter() - phase
         compiled_ram_guards = cache['compiled_ram_guards']
         emit(f"NES native source cache: {cache['unchanged_sources']}/{cache['source_files']} unchanged; "
