@@ -312,9 +312,11 @@ static int patch_list(RrResload *r, uint32_t list, const PatchTarget *t) {
                 else wr32(r, at, rd32(r, label));
             }
             break;
-        case PL_BKPT: case PL_BELL:
-            return refuse(r, RL_PATCH, "patch command %s (a debugging aid) is not provided",
-                          cmd == PL_BKPT ? "PL_BKPT" : "PL_BELL");
+        /* Debugging aids. PL_BKPT: WHDLoad's autodoc says that without a freezer « nothing will be done » (the ILLEGAL it plants
+           restores the original word when reached), so the memory is left as it is. PL_BELL: a colour cycle of the given time
+           (1/10 s) or until the left button; it is not shown and does not wait (a difference declared in docs/AMIGA.md). */
+        case PL_BKPT: break;
+        case PL_BELL: p += 2; break;
         case PL_ELSE:
             if (!depth) return refuse(r, RL_PATCH, "PL_ELSE without IF%s", "");
             skip ^= 1u << (depth - 1);
@@ -962,6 +964,10 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
     char name[256];
     const uint8_t *data;
     uint32_t size;
+    /* WHDLTAG_IOERR_GET (autodoc): « All resload functions except resload_Control will set/reset this error code. » Reset here, set
+       by the failures below. Before the next release only a failure set it, so a slave asking after a successful call read an older
+       error, and after resload_GetFileSize of a missing file read 0 (Treasure Trap then never made its save disk). */
+    if (offset != RL_CONTROL) r->io_error = 0;
     switch (offset) {
     case RL_ABORT:
     {
@@ -988,13 +994,15 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
         flush(r);
         return RR_RESLOAD_RETURN;
     }
+    /* A missing file gives size 0 and leaves ERROR_OBJECT_NOT_FOUND for WHDLTAG_IOERR_GET, which tells it from an empty file. */
     case RL_GETFILESIZE:
         guest_name(r, regs[A0], name, sizeof name);
-        regs[D0] = find(r, name, &data, &size) ? size : 0;
+        if (!find(r, name, &data, &size)) { regs[D0] = 0; r->io_error = RR_DOS_OBJECT_NOT_FOUND; return RR_RESLOAD_RETURN; }
+        regs[D0] = size;
         return RR_RESLOAD_RETURN;
     case RL_GETFILESIZEDEC:
         guest_name(r, regs[A0], name, sizeof name);
-        if (!find(r, name, &data, &size)) { regs[D0] = 0; return RR_RESLOAD_RETURN; }
+        if (!find(r, name, &data, &size)) { regs[D0] = 0; r->io_error = RR_DOS_OBJECT_NOT_FOUND; return RR_RESLOAD_RETURN; }
         { uint32_t dec = rr_pack_unpacked_size(data, size); regs[D0] = dec ? dec : size; }
         return RR_RESLOAD_RETURN;
     case RL_LOADFILEDECRUNCH: {
