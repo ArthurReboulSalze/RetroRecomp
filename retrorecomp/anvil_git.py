@@ -410,6 +410,19 @@ def command_cat_file(checkout: Checkout, arguments: list[str], sources: dict, ou
     return 0 if revision and (revision == checkout.head or revision in checkout.state.get('fetched', [])) else 1
 
 
+def command_describe(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
+    """`describe --always --tags --long` of the checked-out commit, as git said it of that commit (recorded with its tree):
+    SDL writes it into its library, so a library built from an archive is the one built from a clone."""
+    options, positional = _options(arguments, ())
+    if positional or set(options) != {'--always', '--tags', '--long'}:
+        raise GitFrontError('describe: Retro-Anvil answers `describe --always --tags --long` only')
+    entry = source_entry(sources, checkout.repo, checkout.head) if checkout.head else {}
+    if not entry.get('describe'):
+        raise GitFrontError('describe: no recorded description for this checkout', code=128)
+    out.write(entry['describe'] + '\n')
+    return 0
+
+
 def command_ls_tree(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
     _, positional = _options(arguments, ())
     if not positional or positional[0] != 'HEAD':
@@ -479,7 +492,7 @@ def command_apply(checkout: Checkout, arguments: list[str], sources: dict, out) 
 
 
 COMMANDS = {'checkout': command_checkout, 'fetch': command_fetch, 'rev-parse': command_rev_parse,
-            'status': command_status, 'cat-file': command_cat_file, 'ls-tree': command_ls_tree,
+            'status': command_status, 'cat-file': command_cat_file, 'ls-tree': command_ls_tree, 'describe': command_describe,
             'submodule': command_submodule, 'clean': command_clean, 'apply': command_apply}
 SUPPORTED = ('clone', *COMMANDS)
 
@@ -611,7 +624,8 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
         out.write('git version 2 (Retro-Anvil archive front)\n')
         return 0
     if name not in SUPPORTED:
-        if system_git():
+        # A checkout of the front is never handed to the system's git: it would look for a repository in the folders above.
+        if system_git() and find_root(cwd)[1] != 'anvil':
             return hand_over(arguments, cwd)
         raise GitFrontError(f'git {name}: not supported by Retro-Anvil (install git for this command)')
     if name == 'clone':

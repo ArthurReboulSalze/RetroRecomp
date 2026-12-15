@@ -71,7 +71,9 @@ def describe(folder: Path, repo: str, revision: str, entries: dict, missing: lis
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as archive:
         digest, count = archive_digest(archive)
     modules = submodules(folder, repo, revision)
-    entries[key] = {'digest': digest, 'files': count, 'submodules': modules}
+    # What `git describe --always --tags --long` says of the commit: SDL writes it into its library (SDL_REVISION).
+    described = git(folder, 'describe', '--always', '--tags', '--long', revision).strip()
+    entries[key] = {'digest': digest, 'files': count, 'describe': described, 'submodules': modules}
     for module in modules:
         if not module['url']:
             continue

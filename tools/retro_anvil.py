@@ -172,7 +172,9 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     source = work / 'SDL'
     if source.exists():
         shutil.rmtree(source)
-    shutil.copytree(sdl_source, source, ignore=shutil.ignore_patterns('.git', 'build*', 'install*'))
+    # With its .git: SDL's CMake writes `git describe` into the library (SDL_REVISION); without it, git would describe the
+    # repository around the copy instead (measured: « SDL-v1.15.1-1-gd36b5ddf2 », the converter's own tag).
+    shutil.copytree(sdl_source, source, ignore=shutil.ignore_patterns('build-*', 'install*', 'aside-*'))
     key = platforms.sdl_install_key()
     prefix = work / 'install'
     core.ensure_sdl(cmake, 'Ninja', source, prefix, work / 'sdl.log', emit=print)

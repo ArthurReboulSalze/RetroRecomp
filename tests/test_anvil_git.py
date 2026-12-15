@@ -115,6 +115,22 @@ class GitFrontTests(unittest.TestCase):
         self.assertEqual(self.git('-C', str(engine), 'status', '--porcelain', '--untracked-files=no')[1], ' M src/main.c\n')
         self.assertEqual(self.git('-C', str(engine), 'status', '--porcelain', '--', '.', ':(exclude)src')[1], '')
 
+    def test_describe_answers_what_git_said_of_the_commit_and_nothing_else(self):
+        self.publish('libsdl-org/SDL', REV_A, {'CMakeLists.txt': b'project(SDL2)\n'})
+        self.sources['sources'][f'libsdl-org/SDL@{REV_A}']['describe'] = 'release-2.32.10-0-g5d2495703'
+        self.git('clone', 'https://github.com/libsdl-org/SDL.git', 'SDL')
+        sdl = self.base / 'SDL'
+        self.git('-C', str(sdl), 'checkout', '--detach', REV_A)
+        self.assertEqual(self.git('describe', '--always', '--tags', '--long', cwd=sdl)[1], 'release-2.32.10-0-g5d2495703\n')
+        with self.assertRaises(GitFrontError):
+            self.git('describe', '--tags', cwd=sdl)
+        # Never handed to a system git from a front checkout (it would describe the repository above the folder).
+        with patch.dict(os.environ, {'RETRO_RECOMP_ANVIL_SYSTEM_GIT': '/usr/bin/git'}), \
+                patch.object(anvil_git, 'hand_over', return_value=0) as handed:
+            with self.assertRaises(GitFrontError):
+                self.git('log', '-1', cwd=sdl)
+        handed.assert_not_called()
+
     def test_a_revision_nobody_pinned_and_a_wrong_tree_are_refused_and_change_nothing(self):
         self.publish('owner/engine', REV_A, {'a.c': b'1\n'})
         self.publish('owner/engine', REV_B, {'a.c': b'2\n'}, record=False)
@@ -243,6 +259,11 @@ class PinnedSourcesTests(unittest.TestCase):
                 if repo and f'{repo}@{module["revision"]}' not in self.sources['sources']:
                     missing.append(f'{upstream.repo}: {module["path"]} {repo}@{module["revision"][:12]}')
         self.assertEqual(missing, [])
+
+    def test_sdl_has_the_description_its_library_carries(self):
+        from retrorecomp import core
+        entry = self.sources['sources'][f'libsdl-org/SDL@{core.SDL_REV}']
+        self.assertEqual(entry['describe'], 'release-2.32.10-0-g5d2495703')
 
     def test_the_tags_scummvm_clones_are_recorded(self):
         from retrorecomp import scummvm_build as scummvm
