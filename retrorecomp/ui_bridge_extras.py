@@ -426,7 +426,8 @@ class ExtrasServices:
     def tell_reported(self):
         """The marks of every row, after a report or the site's list."""
         self.report_marks = None
-        self.channel.event('reported', rows={key: self.reported(item) for key, item in self.items.items()})
+        # (a part of the bridge alone, as in its tests, has no queue)
+        self.channel.event('reported', rows={key: self.reported(item) for key, item in getattr(self, 'items', {}).items()})
 
     def note_reported(self, key, game):
         from . import reports_sent

@@ -43,6 +43,8 @@ void rrhk_title_marks(const RrhkMenuCtx *c) {(void)c;}   /* a page reached by th
 bool rrhk_gun_pad(int p) {(void)p;return false;}
 bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_resume_fresh_child(void) {}
+/* « Fit the picture » (D65, D67): no bar in a check, so no stick or trigger is held back from the game */
+bool rrhk_fit_kept(int p) {(void)p;return false;}
 /* the CRT and LCD looks (HOST_KIT D35) */
 const char *rrhk_crt_picture_name(int picture) {(void)picture;return "";}
 const char *rrhk_crt_style_name(int style) {(void)style;return "";}

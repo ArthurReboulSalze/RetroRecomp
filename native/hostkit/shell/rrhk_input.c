@@ -397,8 +397,7 @@ static bool fit_game_write(void) {
     wchar_t section[96], name[64], value[96];
     if (!rrhk_game_key(name, 64) || !rrhk_base_write_ready()) return false;
     fit_game_section(section, 96);
-    /* Nothing framed: « 0 0 0 0 », read as no framing. Deleting the key would need platform_io.c, a game file of every machine (its change
-     * would move every game stamp, a reconversion for every player, for one line left in a settings file). */
+    /* nothing framed: « 0 0 0 0 » (deleting the key needs platform_io.c, a game file) */
     int v[4];
     for (int i = 0; i < 4; ++i) v[i] = fit_game_pair[fit_pair(i)] ? *fit_value(i) : 0;
     swprintf(value, 96, L"%d %d %d %d", v[0], v[1], v[2], v[3]);
