@@ -247,10 +247,12 @@ if(MSVC)
     target_compile_options(nes_hardware PRIVATE $<$<CONFIG:Release>:/GL>)
     target_link_options(game PRIVATE $<$<CONFIG:Release>:/LTCG>)
 endif()
-if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
-    # The same split as /GL and /LTCG above: only the machine core is built
-    # for link-time optimization, the generated 6502 code stays native.
-    target_link_options(game PRIVATE -mwindows)
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    # Retro-Anvil's clang (llvm-mingw on Windows, Zig on Linux since 1.15.2). The same split as /GL and /LTCG above: only the
+    # machine core is built for link-time optimization, the generated 6502 code stays native.
+    if(WIN32)
+        target_link_options(game PRIVATE -mwindows)
+    endif()
     target_compile_options(nes_hardware PRIVATE $<$<CONFIG:Release>:-flto>)
     target_link_options(game PRIVATE $<$<CONFIG:Release>:-flto>)
 endif()
@@ -296,14 +298,14 @@ if(UNIX AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
     endif()
 endif()
 
-# Windows (portable llvm-mingw): a clang instrumentation profile of the machine core, trained on this game at conversion time
+# Retro-Anvil's clang (Windows llvm-mingw; Linux Zig since 1.15.2): a clang instrumentation profile of the machine core, trained on this game at conversion time
 # (nes_optimization.py). Only nes_hardware is instrumented and profiled; the generated 6502 code stays in ordinary objects, so
 # a profile never changes what the game computes, only how the same C is laid out and inlined. A function the training run
 # never reached, or whose body differs, is compiled without profile data. The two link and compile options keep the bytes of
 # two builds of the same inputs equal (lld's call-graph ordering and the COFF time stamp follow the profile otherwise).
 set(RR_NES_PROFILE_DATA "" CACHE FILEPATH "Merged clang profile of this project")
-option(RR_NES_CLANG_PGO "Clang instrumentation profile of the machine core (Windows llvm-mingw)" OFF)
-if(WIN32 AND RR_NES_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+option(RR_NES_CLANG_PGO "Clang instrumentation profile of the machine core (Retro-Anvil)" OFF)
+if(RR_NES_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
     set(RR_NES_PGO_AVAILABLE TRUE CACHE INTERNAL "Hardware profile support" FORCE)
     if(RR_NES_PROFILE_MODE STREQUAL "generate")
         target_compile_options(nes_hardware PRIVATE "-fprofile-instr-generate=${{RR_NES_PROFILE_DIR}}/rr-%p.profraw")
@@ -312,9 +314,11 @@ if(WIN32 AND RR_NES_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
         target_compile_options(nes_hardware PRIVATE "-fprofile-instr-use=${{RR_NES_PROFILE_DATA}}"
                                -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
     endif()
-    target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
-    target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
-    target_compile_options(nes_hardware PRIVATE -mno-incremental-linker-compatible)
+    if(WIN32)
+        target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
+        target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
+        target_compile_options(nes_hardware PRIVATE -mno-incremental-linker-compatible)
+    endif()
 endif()
 '''
     if mapper is not None:

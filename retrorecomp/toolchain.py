@@ -12,7 +12,6 @@ import json
 import os
 import shutil
 import subprocess
-from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -23,14 +22,6 @@ NATIVE = 'native'          # Linux: the system's compiler and packages
 ANVIL = 'anvil'            # Linux: Retro-Anvil's Zig
 SYSTEM = 'system'          # RETRO_RECOMP_TOOLCHAIN=system: asks for NATIVE on Linux
 
-# The machine a conversion builds (batch._convert_one sets it in the conversion's thread): on Linux the choice depends on it.
-MACHINE: ContextVar = ContextVar('retro_recomp_toolchain_machine', default=None)
-# Linux machines whose build has a gcc-only step, link-time optimisation and a profile of a training run on the hardware code
-# (console16_optimization, nes_runtime). Built by Retro-Anvil (clang) they cost 1.35 to 1.9 times as much per frame
-# (docs/BUILDING.md#retro-anvil), so they keep the system's gcc whenever the system has its build tools, as before 1.15.2,
-# and use the kit only where it has not (SteamOS): no player gets slower games. The clang step through the kit is the next
-# release's (.build/retro-anvil/PLAN.md, section 10).
-GCC_OPTIMISED = frozenset(('md', 'snes', 'nes'))
 
 # Pinned portable tools. The installer (updater.install_toolchain) downloads
 # these exact archives and checks their SHA-256 before unpacking.
@@ -153,34 +144,10 @@ def select_linux() -> Selection:
     wanted = requested()
     if wanted != SYSTEM and anvil.installed():
         anvil.prepare_path()
-        if wanted != ANVIL and MACHINE.get() in GCC_OPTIMISED and system_build_tools_ready():
-            return Selection(NATIVE, Path(system_program('cmake') or 'cmake'), 'Ninja')
         return Selection(ANVIL, anvil.cmake(), 'Ninja')
     if wanted == ANVIL:
         raise ToolchainError('RETRO_RECOMP_TOOLCHAIN=anvil asks for Retro-Anvil, which is not installed.')
     return Selection(NATIVE, Path(shutil.which('cmake') or 'cmake'), 'Ninja')
-
-
-def system_program(name: str) -> str | None:
-    """A program of the system, not of Retro-Anvil (its folders are first on PATH once it is installed)."""
-    from . import anvil
-    kit = str(anvil.kit_directory())
-    entries = [entry for entry in os.environ.get('PATH', '').split(os.pathsep) if entry and not entry.startswith(kit)]
-    return shutil.which(name, path=os.pathsep.join(entries))
-
-
-_SYSTEM_READY: list = []
-
-
-def system_build_tools_ready() -> bool:
-    """The system can build these machines as before 1.15.2: its own C and C++ compiler, CMake and Ninja, and the X11 headers
-    (without them gcc would build an SDL2 that cannot open a window). An optional development package that is missing (Xinerama,
-    say) did not stop a conversion before and does not here. Asked once per process."""
-    if not _SYSTEM_READY:
-        commands = all(system_program(name) for name in ('cc', 'c++', 'cmake', 'ninja'))
-        headers = any((Path(root) / 'X11' / 'Xlib.h').is_file() for root in ('/usr/include', '/usr/local/include'))
-        _SYSTEM_READY.append(commands and headers)
-    return _SYSTEM_READY[0]
 
 
 def active() -> str:
@@ -207,11 +174,6 @@ def cmake_arguments() -> list[str]:
         if select().kind == ANVIL:
             from . import anvil
             return [*common, *anvil.cmake_arguments()]
-        from . import anvil
-        if anvil.installed():
-            # A machine of GCC_OPTIMISED with the system's tools (first on PATH, anvil.prepare_path): the same arguments as before
-            # 1.15.2, and no compiled-code cache, which the kit's ccache would otherwise bring through the environment.
-            return [*common, '-DCMAKE_C_COMPILER_LAUNCHER=', '-DCMAKE_CXX_COMPILER_LAUNCHER=']
         return common
     if select().kind != LLVM:
         return ['-A', 'x64']
@@ -245,11 +207,7 @@ def describe() -> dict:
         return {'kind': LLVM, 'compiler': f'llvm-mingw {LLVM_MINGW_VERSION}', 'cmake': CMAKE_VERSION, 'ninja': NINJA_VERSION}
     if kind == ANVIL:
         from . import anvil
-        described = {'kind': ANVIL, **anvil.describe()}
-        if MACHINE.get() in GCC_OPTIMISED:
-            # SteamOS and its kin: no system gcc, so the gcc-only optimisation step of this machine is not applied (slower).
-            described['note'] = 'no system gcc: built without its gcc-only optimisation step, slower per frame'
-        return described
+        return {'kind': ANVIL, **anvil.describe()}
     return {'kind': kind}
 
 

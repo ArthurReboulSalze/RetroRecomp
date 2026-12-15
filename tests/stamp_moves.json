@@ -54,6 +54,39 @@
    ],
    "why": "Retro-Anvil, the converter's own build kit (GitHub issue 18): on Linux every game is compiled with Zig aimed at glibc 2.28 instead of the system's gcc, with a prebuilt SDL2 and no system package; on Windows the same portable tools take the kit's name and a prebuilt SDL2 replaces the first SDL build. How a game is compiled, never which guest code it runs: exports are rebuilt and rechecked on the quick routes, not rediscovered.",
    "change": "docs/UPGRADES.md, every machine: Retro-Anvil"
+  },
+  {
+   "release": "1.15.2",
+   "machines": [
+    "cdi",
+    "cps1",
+    "cps2",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Retro-Anvil's clang gets the link-time optimisation and the clang profile of the hardware code on Linux too (console16_optimization for the Mega Drive, the Super Nintendo and the 32X; nes_runtime and nes_optimization for the NES), so that every Linux machine builds with the kit without getting slower than with gcc. The CMake text and the profile functions are shared by every machine that owns console16_optimization, so their game stamps move with it; on Windows the same commands run as before (the Windows-only options stay under WIN32). Arthur, 15 December 2026: « on change toutes les empreintes des jeux, tant pis ».",
+   "change": "docs/UPGRADES.md, every machine: Retro-Anvil (games converted again)"
   }
  ]
 }

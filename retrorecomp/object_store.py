@@ -73,8 +73,6 @@ def supported() -> bool:
     if os.name == 'nt':
         return True
     from . import anvil
-    # Whatever machine converts: the variables are the process's, shared by the conversions running together. A machine that
-    # keeps the system's gcc (toolchain.GCC_OPTIMISED) names an empty launcher itself (toolchain.cmake_arguments).
     return anvil.installed()
 
 

@@ -1,8 +1,8 @@
 """Optimize the hardware code of 16-bit consoles without changing guest execution or checks.
 
-Linux (GCC, LTO and profile guided): every console of this module.
-Windows (portable llvm-mingw): the Super Nintendo and the Mega Drive, ThinLTO and a clang
-instrumentation profile, `clang_profile()`; RETRO_RECOMP_PGO=0 turns it off.
+Retro-Anvil's clang (llvm-mingw on Windows, Zig on Linux since 1.15.2): the Super Nintendo and the Mega Drive (the 32X
+through it), ThinLTO and a clang instrumentation profile, `clang_profile()`; RETRO_RECOMP_PGO=0 turns it off.
+The system's gcc (Linux without Retro-Anvil, the offline fallback): LTO and a gcc profile, every console of this module.
 """
 from pathlib import Path
 import json
@@ -21,8 +21,9 @@ from .platforms import build_executable, build_jobs, cmake_target_args
 # reaches its first level near frame 1,500); measured, 600 frames give half the gain of 1,800.
 TRAINING_FRAMES = 600
 CLANG_TRAINING_FRAMES = 1800
-# The consoles whose Windows build uses the clang profile. It changes how fast the same C runs, never what it does.
+# The consoles whose clang build (Retro-Anvil, Windows and Linux) uses the clang profile. It changes how fast the same C runs, never what it does.
 CLANG_PROFILE_CONSOLES = ('snes', 'md')
+_PLATFORM = 'Windows' if os.name == 'nt' else 'Linux'      # in the conversion's messages
 
 CMAKE = r'''
 # Keep large cartridge translations in ordinary objects. Cross-file
@@ -54,7 +55,7 @@ if(UNIX AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_ID STREQUA
       target_link_options(game PRIVATE "-fprofile-${RR16_PROFILE_MODE}=${RR16_PROFILE_DIR}")
     endif()
   endif()
-elseif(WIN32 AND RR16_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+elseif(RR16_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
   # Same split as above: the cartridge translation stays in ordinary objects, the hardware
   # code (the engine's sources) gets ThinLTO and the profile. A function the training run
   # never reached, or whose body differs, is compiled without profile data (a warning, never
@@ -81,18 +82,23 @@ elseif(WIN32 AND RR16_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
   # the functions in another order from one link to the next, with the same objects; without it
   # the functions stay grouped by the profile's hot and unlikely sections. Ordinary objects (the
   # translation) carry no compile time in their COFF header.
-  target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
-  target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
+  if(WIN32)
+    target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
+    target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
+  endif()
 endif()
 '''
 
 
 def clang_profile(system_id=None):
-    """llvm-profdata of the portable toolchain when this conversion uses ThinLTO and a clang
-    profile (Windows, llvm-mingw, Super Nintendo and Mega Drive), else None."""
-    if os.name != 'nt' or system_id not in CLANG_PROFILE_CONSOLES or os.environ.get('RETRO_RECOMP_PGO', '1').strip() == '0':
+    """llvm-profdata of Retro-Anvil when this conversion uses ThinLTO and a clang profile (the Super Nintendo and the Mega
+    Drive; llvm-mingw's on Windows, the kit's own on Linux), else None."""
+    if system_id not in CLANG_PROFILE_CONSOLES or os.environ.get('RETRO_RECOMP_PGO', '1').strip() == '0':
         return None
     from . import toolchain
+    if os.name != 'nt':
+        from . import anvil
+        return anvil.llvm_profdata() if toolchain.active() == toolchain.ANVIL else None
     if toolchain.active() != toolchain.LLVM:
         return None
     tool = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / 'llvm-profdata.exe'
@@ -203,14 +209,14 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, syst
             if not enabled or 'RR16_PROFILE_MODE:STRING=use' not in cache:
                 raise ConversionError('The recorded hardware profile could not be used by this build.')
             source = 'recorded'
-            emit('Windows: the hardware code is optimized with the profile measured on this same game code before; '
+            emit(f'{_PLATFORM}: the hardware code is optimized with the profile measured on this same game code before; '
                  'no training run. The route checks follow.')
         else:
             build('generate')
             cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
             enabled = 'RR16_PGO_AVAILABLE:INTERNAL=TRUE' in cache
         if enabled and not recorded:
-            emit(('Windows: optimizing the hardware code on a short native run; the route checks follow.' if clang else
+            emit((f'{_PLATFORM}: optimizing the hardware code on a short native run; the route checks follow.' if clang else
                   'Linux: optimizing hardware helpers on a short native run; the route checks follow.'))
             start = time.perf_counter()
             try:
@@ -222,7 +228,7 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, syst
                 # The profile only chooses code layout and inlining. Where the training run fails (a
                 # game that stops before the training frames, a missing tool) the export is built
                 # without it; the validation that follows judges the game as it always did.
-                emit('Windows: no hardware profile (' + str(error).splitlines()[0] + ') - ordinary build.')
+                emit(f'{_PLATFORM}: no hardware profile (' + str(error).splitlines()[0] + ') - ordinary build.')
                 profile_data.unlink(missing_ok=True)
                 clang = None
                 enabled = False

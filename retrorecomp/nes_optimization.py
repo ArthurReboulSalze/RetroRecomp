@@ -1,8 +1,9 @@
 """Optimize the hardware code before fresh native/reference validation.
 
-Linux (GCC): a short boot/play profile of the machine core, trained on the game's own build.
-Windows (portable llvm-mingw): a clang instrumentation profile of the machine core, trained on this game at conversion
-time (`_build_game_clang`); RETRO_RECOMP_PGO=0 turns it off, and no step of it can fail a conversion.
+Retro-Anvil's clang (llvm-mingw on Windows, Zig on Linux since 1.15.2): a clang instrumentation profile of the machine core,
+trained on this game at conversion time (`_build_game_clang`); RETRO_RECOMP_PGO=0 turns it off, and no step of it can fail a
+conversion. The system's gcc (Linux without Retro-Anvil, the offline fallback): a short boot/play profile of the machine core,
+trained on the game's own build.
 
 Instrumented programs are private training inputs only. The caller receives
 control after the non-instrumented build succeeds, or an exception on failure.
@@ -34,11 +35,18 @@ class NotIdentical(ConversionError):
     """The profile-guided build did not give the plain build's hashes: kept apart from a failed run, which may be chance."""
 
 
+_PLATFORM = 'Windows' if os.name == 'nt' else 'Linux'      # in the conversion's messages
+
+
 def clang_profile() -> Path | None:
-    """llvm-profdata of the portable toolchain when this conversion can use a clang profile (Windows, llvm-mingw), else None."""
-    if os.name != 'nt' or os.environ.get('RETRO_RECOMP_PGO', '1').strip() == '0':
+    """llvm-profdata of Retro-Anvil when this conversion can use a clang profile (llvm-mingw's on Windows, the kit's own on
+    Linux since 1.15.2), else None."""
+    if os.environ.get('RETRO_RECOMP_PGO', '1').strip() == '0':
         return None
     from . import toolchain
+    if os.name != 'nt':
+        from . import anvil
+        return anvil.llvm_profdata() if toolchain.active() == toolchain.ANVIL else None
     if toolchain.active() != toolchain.LLVM:
         return None
     tool = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / 'llvm-profdata.exe'
@@ -194,14 +202,14 @@ def _build_game_clang(project: Path, cmake: Path, generator: str, sdl: Path, too
             recorded = None if local else object_store.recorded_profile(key)
             if local:
                 data, source = local, 'project'
-                emit('Windows: the hardware code is optimized with the profile measured on this game in an earlier pass or conversion; '
+                emit(f'{_PLATFORM}: the hardware code is optimized with the profile measured on this game in an earlier pass or conversion; '
                      'no training run. The plain-build comparison and the route checks follow.')
             elif recorded:
                 data, source = _keep_profile(project, Path(recorded).read_bytes()), 'recorded'
-                emit('Windows: the hardware code is optimized with the profile measured on this same machine core and '
+                emit(f'{_PLATFORM}: the hardware code is optimized with the profile measured on this same machine core and '
                      'cartridge before; no training run. The plain-build comparison and the route checks follow.')
             else:
-                emit('Windows: optimizing the hardware code on a short native run of this game; a comparison with the plain '
+                emit(f'{_PLATFORM}: optimizing the hardware code on a short native run of this game; a comparison with the plain '
                      'build and the route checks follow.')
                 instrumented = build('generate', scratch)
                 start = time.perf_counter()
@@ -232,7 +240,7 @@ def _build_game_clang(project: Path, cmake: Path, generator: str, sdl: Path, too
             # The profile only chooses code layout and inlining. Where a step fails (a build error of the instrumented code, a
             # game that stops before the training frames, a different hash) the export is the plain build, said so.
             note = str(error).splitlines()[0] if str(error) else type(error).__name__
-            emit('Windows: no hardware profile (' + note + ') - plain build kept.')
+            emit(f'{_PLATFORM}: no hardware profile (' + note + ') - plain build kept.')
             enabled, data, source = False, None, 'none'
             (project / 'hardware-profile.json').unlink(missing_ok=True)
             for old in project.glob('hardware-profile-*.profdata'):

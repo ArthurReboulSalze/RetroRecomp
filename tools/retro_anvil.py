@@ -111,8 +111,12 @@ for argument in "$@"; do
   esac
 done
 [ $# -gt 0 ] || link=0
+# An instrumented build writes its function names uncompressed: the kit's llvm-profdata is built without zlib, and Zig's clang
+# would compress them otherwise (« profile uses zlib compression but the profile reader was built without zlib support »).
+[ $profile = 1 ] && set -- -mllvm -enable-name-compression=false "$@"
 if [ $link = 1 ]; then
-  [ $profile = 1 ] && set -- "$@" "$here/../lib/{PROFILE}"
+  # As clang's own driver does: -u pulls the runtime that writes the counters at exit (Zig's driver adds neither).
+  [ $profile = 1 ] && set -- "$@" -Wl,-u,__llvm_profile_runtime "$here/../lib/{PROFILE}"
   set -- "$@" "$here/../lib/{BUILTINS}"
 fi
 exec "$here/../zig/zig" {tool} -target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} {DEFAULT_FLAGS} "$@"
@@ -221,6 +225,61 @@ def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
             raise SystemExit(f'compiler-rt: {name} was not built')
         shutil.copyfile(found, kit / 'lib' / name)
     shutil.copyfile(source / 'compiler-rt' / 'LICENSE.TXT', kit / 'licenses' / 'compiler-rt.LICENSE.txt')
+
+
+def build_llvm_profdata(kit: Path, archive: Path, work: Path) -> None:
+    """llvm-profdata 22.1.8 (the version of Zig's clang, whose profiles it merges), built from the LLVM source by the kit itself
+    (its wrappers, so libc++ and the builtins are the kit's and the program needs only the glibc), into kit/bin."""
+    source = work / 'llvm-tools'
+    shutil.rmtree(source, ignore_errors=True)
+    unpack_tar(archive, source, keep=lambda name: name.startswith(('llvm/', 'cmake/', 'third-party/'))
+               and not name.startswith(('llvm/test/', 'llvm/unittests/', 'llvm/docs/', 'llvm/benchmarks/', 'third-party/benchmark/',
+                                        'third-party/unittest/')))
+    build = work / 'llvm-build'
+    shutil.rmtree(build, ignore_errors=True)
+    tools = kit / 'bin'
+    fixed = f'-g0 -ffile-prefix-map={work.as_posix()}=work'
+    configure = [str(tools / 'cmake'), '-S', str(source / 'llvm'), '-B', str(build), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                 *anvil.cmake_arguments(tools), f'-DCMAKE_C_FLAGS={fixed}', f'-DCMAKE_CXX_FLAGS={fixed}',
+                 '-DLLVM_TARGETS_TO_BUILD=', '-DLLVM_ENABLE_PROJECTS=', '-DLLVM_ENABLE_RUNTIMES=',
+                 '-DLLVM_INCLUDE_TESTS=OFF', '-DLLVM_INCLUDE_BENCHMARKS=OFF', '-DLLVM_INCLUDE_EXAMPLES=OFF',
+                 '-DLLVM_INCLUDE_DOCS=OFF', '-DLLVM_BUILD_TESTS=OFF', '-DLLVM_ENABLE_ASSERTIONS=OFF', '-DLLVM_ENABLE_BINDINGS=OFF',
+                 '-DLLVM_ENABLE_ZLIB=OFF', '-DLLVM_ENABLE_ZSTD=OFF', '-DLLVM_ENABLE_LIBXML2=OFF', '-DLLVM_ENABLE_LIBEDIT=OFF',
+                 '-DLLVM_ENABLE_LIBPFM=OFF', '-DLLVM_ENABLE_CURL=OFF', '-DLLVM_ENABLE_HTTPLIB=OFF', '-DLLVM_ENABLE_TERMINFO=OFF',
+                 '-DLLVM_ENABLE_Z3_SOLVER=OFF', '-DLLVM_ENABLE_LLD=OFF', '-DLLVM_USE_LINKER=', '-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF']
+    env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache')}
+    for command in (configure, [str(tools / 'cmake'), '--build', str(build), '--target', 'llvm-profdata']):
+        result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if result.returncode:
+            raise SystemExit(f'llvm-profdata: {Path(command[0]).name} failed:\n{result.stdout[-4000:]}')
+    program = build / 'bin' / 'llvm-profdata'
+    shutil.copyfile(program, tools / 'llvm-profdata')
+    (tools / 'llvm-profdata').chmod(0o755)
+    shutil.copyfile(source / 'llvm' / 'LICENSE.TXT', kit / 'licenses' / 'llvm.LICENSE.txt')
+    version = subprocess.run([str(tools / 'llvm-profdata'), '--version'], capture_output=True, text=True).stdout
+    if '22.1.8' not in version:
+        raise SystemExit(f'llvm-profdata: unexpected version: {version.strip()[:200]}')
+
+
+def check_profile_round_trip(kit: Path, work: Path) -> None:
+    """A program instrumented by the kit's clang writes its counters, the kit's llvm-profdata merges them, and the same program
+    built with the profile compiles without a warning about an unreadable profile: the three versions agree."""
+    source = work / 'pgo.c'
+    source.write_text('#include <stdio.h>\nstatic int f(int x){return x%3?x*7:x/2;}\n'
+                      'int main(int c,char**v){long s=0;for(int i=0;i<100000;i++)s+=f(i+c);printf("%ld\\n",s);return 0;}\n',
+                      encoding='ascii')
+    env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache'), 'LLVM_PROFILE_FILE': str(work / 'pgo-%p.profraw')}
+    subprocess.run([str(kit / 'bin' / 'cc'), '-O2', '-fprofile-instr-generate', str(source), '-o', str(work / 'pgo-gen')],
+                   env=env, check=True)
+    subprocess.run([str(work / 'pgo-gen')], env=env, check=True, stdout=subprocess.DEVNULL)
+    raw = sorted(work.glob('pgo-*.profraw'))
+    if not raw:
+        raise SystemExit('profile runtime: the instrumented program wrote no counters')
+    subprocess.run([str(kit / 'bin' / 'llvm-profdata'), 'merge', '-o', str(work / 'pgo.profdata'), *map(str, raw)], env=env, check=True)
+    built = subprocess.run([str(kit / 'bin' / 'cc'), '-O2', f'-fprofile-instr-use={work / "pgo.profdata"}', '-Werror=profile-instr-unprofiled',
+                            str(source), '-o', str(work / 'pgo-use')], env=env, capture_output=True, text=True)
+    if built.returncode or 'warning' in built.stderr:
+        raise SystemExit(f'profile: the merged profile was not taken: {built.stderr.strip()[:400]}')
 
 
 def check_no_libc_override(kit: Path, work: Path) -> None:
@@ -371,9 +430,11 @@ def linux(arguments) -> dict:
     write_programs(kit)
     build_compiler_rt(kit, llvm, work)
     check_no_libc_override(kit, work)
+    build_llvm_profdata(kit, llvm, work)
+    check_profile_round_trip(kit, work)
     manifest = {'kit': anvil.KIT, 'name': anvil.NAME, 'glibc': anvil.GLIBC, 'zig_target': anvil.ZIG_TARGET,
                 'zig_cpu': anvil.ZIG_CPU, 'zig': anvil.ZIG_VERSION, 'cmake': anvil.CMAKE_VERSION, 'ninja': anvil.NINJA_VERSION,
-                'compiler_rt': '22.1.8', 'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE)}}
+                'compiler_rt': '22.1.8', 'llvm_profdata': '22.1.8', 'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE)}}
     (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
     prefix, key = build_sdl(kit_parent, toolchain.ANVIL, arguments.sdl, work / 'sdl')
     shutil.copytree(prefix, kit / 'sdl', symlinks=True)

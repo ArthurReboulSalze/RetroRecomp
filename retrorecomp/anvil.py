@@ -20,7 +20,8 @@ import threading
 from pathlib import Path
 
 NAME = 'Retro-Anvil'
-KIT = 1                                   # the kit's contents; a new kit is a new folder, never an edit of this one
+KIT = 2                                   # the Linux kit's contents; a new kit is a new folder, never an edit of this one
+SDL_KIT = 1                               # the Windows prebuilt SDL2's
 GLIBC = '2.28'                            # manylinux_2_28 / RHEL 8 / Debian 10 / Steam Linux Runtime 2 « soldier »
 ZIG_TARGET = f'x86_64-linux-gnu.{GLIBC}'
 ZIG_CPU = 'baseline'                      # plain x86-64, like gcc's default; never Zig's own default, the build PC's CPU
@@ -36,10 +37,10 @@ ARCHIVE_VARIABLE = 'RETRO_RECOMP_ANVIL_ARCHIVE'      # a local copy of a kit arc
 RELEASE = '1.15.2'
 RELEASE_URL = f'https://github.com/ArthurReboulSalze/RetroRecomp/releases/download/v{RELEASE}/'
 LINUX_ASSET = f'retro-anvil-{KIT}-linux-x86_64.tar.xz'
-LINUX_SHA256 = 'eac1f2c32d96911dc2dcf0e02b8c625314c06c5300ccef7e0972b9cce723b93f'
-LINUX_BYTES = 65333048
-LINUX_INSTALLED_BYTES = 409662183         # before Zig's cache of the install check (about 150 MB more)
-WINDOWS_SDL_ASSET = f'retro-anvil-sdl-{KIT}-windows-x86_64.zip'
+LINUX_SHA256 = ''                          # kit 2: pinned once built (tools/retro_anvil.py)
+LINUX_BYTES = 0
+LINUX_INSTALLED_BYTES = 0
+WINDOWS_SDL_ASSET = f'retro-anvil-sdl-{SDL_KIT}-windows-x86_64.zip'
 WINDOWS_SDL_SHA256 = '03cfc1ec3fa518b156b205a8f207c57e0ffe12c79c21fc88c36d97ac5780b879'
 WINDOWS_SDL_BYTES = 1507568
 
@@ -48,7 +49,10 @@ LINUX_PROGRAMS = ('bin/cc', 'bin/c++', 'bin/ar', 'bin/ranlib', 'bin/strip', 'bin
                   'zig/zig', 'cmake/bin/cmake', 'ninja/ninja', 'sdl/lib/libSDL2.a',
                   # LLVM's compiler-rt builtins, which the wrappers link so that Zig's compiler_rt never replaces the glibc's
                   # memcmp, memcpy or libm functions (tools/retro_anvil.py, wrapper)
-                  'lib/libclang_rt.builtins-x86_64.a')
+                  'lib/libclang_rt.builtins-x86_64.a',
+                  # clang's profile tools: the profile runtime the wrappers link with -fprofile-instr-generate, and llvm-profdata,
+                  # which merges a training run's counters (console16_optimization, nes_optimization)
+                  'lib/libclang_rt.profile-x86_64.a', 'bin/llvm-profdata')
 GIT_FRONT = 'git-front'                   # folder of the `git` that serves pinned archives (anvil_git)
 PROGRAM_VARIABLE = 'RETRO_RECOMP_ANVIL_PROGRAM'
 SCRIPT_VARIABLE = 'RETRO_RECOMP_ANVIL_SCRIPT'
@@ -114,6 +118,11 @@ def cmake_arguments(tools: Path | None = None) -> list[str]:
             f'-DCMAKE_EXE_LINKER_FLAGS={LINKER_FLAGS}']
 
 
+def llvm_profdata() -> Path | None:
+    program = bin_directory() / 'llvm-profdata'
+    return program if program.is_file() else None
+
+
 def describe() -> dict:
     return {'kit': f'{NAME} {KIT}', 'compiler': f'zig {ZIG_VERSION}', 'glibc': GLIBC, 'cmake': CMAKE_VERSION,
             'ninja': NINJA_VERSION}
@@ -162,12 +171,7 @@ def prepare_path(environ=None) -> None:
         environ[SYSTEM_GIT_VARIABLE] = system_git or ''
     write_git_front()
     wanted = [str(bin_directory()), str(front)]
-    others = [entry for entry in entries if entry not in wanted]
-    # A system that has its own build tools keeps them first: `core.toolchain` takes the first CMake on PATH, and the machines that
-    # keep the system's gcc (toolchain.GCC_OPTIMISED) are then built exactly as before 1.15.2; every other machine names the
-    # kit's compiler and tools to CMake (cmake_arguments). Without them (SteamOS), the kit's programs come first.
-    from .toolchain import system_build_tools_ready
-    environ['PATH'] = os.pathsep.join([*others, *wanted] if system_build_tools_ready() else [*wanted, *others])
+    environ['PATH'] = os.pathsep.join([*wanted, *(entry for entry in entries if entry not in wanted)])
     program, script = _converter_command()
     environ[PROGRAM_VARIABLE] = program
     environ[SCRIPT_VARIABLE] = script
@@ -207,7 +211,7 @@ def place_sdl(source: Path, prefix: Path, key: str) -> bool:
 
 def windows_sdl_directory() -> Path:
     from .toolchain import tools_directory
-    return tools_directory() / f'retro-anvil-sdl-{KIT}'
+    return tools_directory() / f'retro-anvil-sdl-{SDL_KIT}'
 
 
 def prebuilt_sdl(kind: str) -> Path | None:
