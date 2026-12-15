@@ -17,6 +17,7 @@ from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
 from . import conversion_counts, core_budget, disc_digests, export_identity
 from . import __version__, timings
+from .toolchain import MACHINE as toolchain_machine
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
 from .rom_patch import patched_title
@@ -483,6 +484,9 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         result.update(status='skipped', message=message)
         return result
     _recorder, clock_token = timings.start()
+    # Which compiler builds depends on the machine on Linux (toolchain.GCC_OPTIMISED): every call of this conversion's thread
+    # sees it.
+    machine_token = toolchain_machine.set(item.system)
     try:
         if item.cover is None:
             from .compiled_games import Game
@@ -722,6 +726,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             result['timed_out'] = True
         emit(f"{item.title} : {exc}")
     finally:
+        toolchain_machine.reset(machine_token)
         timings.stop(clock_token)
     return result
 

@@ -72,8 +72,10 @@ def supported() -> bool:
     fetched beside it, the same ccache version."""
     if os.name == 'nt':
         return True
-    from . import anvil, toolchain
-    return anvil.installed() and toolchain.active() == toolchain.ANVIL
+    from . import anvil
+    # Whatever machine converts: the variables are the process's, shared by the conversions running together. A machine that
+    # keeps the system's gcc (toolchain.GCC_OPTIMISED) names an empty launcher itself (toolchain.cmake_arguments).
+    return anvil.installed()
 
 
 def tool_folder() -> Path:

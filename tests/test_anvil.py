@@ -60,7 +60,10 @@ class LinuxKitTests(Scratch):
         chosen = toolchain.select_linux()
         self.assertEqual((chosen.kind, chosen.generator, chosen.cmake), (toolchain.ANVIL, 'Ninja', anvil.cmake()))
         entries = os.environ['PATH'].split(os.pathsep)
-        self.assertEqual(entries[:2], [str(anvil.bin_directory()), str(anvil.kit_directory() / anvil.GIT_FRONT)])
+        if not toolchain.system_build_tools_ready():
+            self.assertEqual(entries[:2], [str(anvil.bin_directory()), str(anvil.kit_directory() / anvil.GIT_FRONT)])
+        else:                                    # a system with its own build tools keeps them first
+            self.assertEqual(entries[-2:], [str(anvil.bin_directory()), str(anvil.kit_directory() / anvil.GIT_FRONT)])
         self.assertTrue((anvil.kit_directory() / anvil.GIT_FRONT / 'git').read_text(encoding='utf-8').startswith('#!/bin/sh'))
         self.assertEqual(os.environ['ZIG_GLOBAL_CACHE_DIR'], str(anvil.kit_directory() / 'zig-cache'))
         self.assertIn(anvil.PROGRAM_VARIABLE, os.environ)
@@ -91,6 +94,37 @@ class LinuxKitTests(Scratch):
 
 @unittest.skipIf(os.name == 'nt', 'the Linux branches of toolchain read os.name')
 class LinuxToolchainTests(Scratch):
+    def test_the_gcc_optimised_machines_keep_the_systems_gcc_when_it_is_there(self):
+        fake_linux_kit(anvil.kit_directory())
+        with patch.object(toolchain, 'system_build_tools_ready', return_value=True), \
+                patch.object(toolchain, 'system_program', side_effect=lambda name: f'/usr/bin/{name}'):
+            for machine, kind in (('md', toolchain.NATIVE), ('snes', toolchain.NATIVE), ('nes', toolchain.NATIVE),
+                                  ('sms', toolchain.ANVIL), ('gba', toolchain.ANVIL), (None, toolchain.ANVIL)):
+                token = toolchain.MACHINE.set(machine)
+                try:
+                    self.assertEqual(toolchain.select_linux().kind, kind, machine)
+                    if kind == toolchain.NATIVE:
+                        arguments = toolchain.cmake_arguments()
+                        self.assertNotIn('-DCMAKE_C_COMPILER=', ' '.join(arguments))      # the system's, first on PATH
+                        self.assertIn('-DCMAKE_C_COMPILER_LAUNCHER=', arguments)
+                        self.assertEqual(toolchain.suffix(), '')
+                finally:
+                    toolchain.MACHINE.reset(token)
+            token = toolchain.MACHINE.set('md')
+            try:
+                with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'anvil'}):
+                    self.assertEqual(toolchain.select_linux().kind, toolchain.ANVIL)
+            finally:
+                toolchain.MACHINE.reset(token)
+        with patch.object(toolchain, 'system_build_tools_ready', return_value=False):      # SteamOS: no gcc, the kit
+            token = toolchain.MACHINE.set('md')
+            try:
+                self.assertEqual(toolchain.select_linux().kind, toolchain.ANVIL)
+                self.assertIn('note', toolchain.describe())
+            finally:
+                toolchain.MACHINE.reset(token)
+
+
     def test_configure_arguments_suffix_and_receipt(self):
         self.assertNotIn('-DCMAKE_C_COMPILER', ' '.join(toolchain.cmake_arguments()))
         self.assertEqual(toolchain.suffix(), '')

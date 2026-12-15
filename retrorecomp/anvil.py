@@ -162,7 +162,12 @@ def prepare_path(environ=None) -> None:
         environ[SYSTEM_GIT_VARIABLE] = system_git or ''
     write_git_front()
     wanted = [str(bin_directory()), str(front)]
-    environ['PATH'] = os.pathsep.join([*wanted, *(entry for entry in entries if entry not in wanted)])
+    others = [entry for entry in entries if entry not in wanted]
+    # A system that has its own build tools keeps them first: `core.toolchain` takes the first CMake on PATH, and the machines that
+    # keep the system's gcc (toolchain.GCC_OPTIMISED) are then built exactly as before 1.15.2; every other machine names the
+    # kit's compiler and tools to CMake (cmake_arguments). Without them (SteamOS), the kit's programs come first.
+    from .toolchain import system_build_tools_ready
+    environ['PATH'] = os.pathsep.join([*others, *wanted] if system_build_tools_ready() else [*wanted, *others])
     program, script = _converter_command()
     environ[PROGRAM_VARIABLE] = program
     environ[SCRIPT_VARIABLE] = script

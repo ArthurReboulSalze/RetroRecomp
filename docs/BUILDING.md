@@ -147,9 +147,15 @@ functions the engines use (`memfd_create` 2.27, `getrandom` 2.25). The CPU is pl
 would be the converting PC's processor.
 
 **Which compiler builds.** Windows: Retro-Anvil, or Visual Studio when asked for by name (`RETRO_RECOMP_TOOLCHAIN=msvc`).
-Linux: Retro-Anvil when it is installed, for every player; the system's compiler and packages when the kit cannot be fetched
-(offline, an ARM computer) or when asked for by name (`RETRO_RECOMP_TOOLCHAIN=system`); `RETRO_RECOMP_TOOLCHAIN=anvil` refuses to
-fall back. Each one keeps its own build folders (`-llvm`, `-anvil` suffixes) and its own SDL install key.
+Linux: Retro-Anvil when it is installed, except for the Mega Drive, the Super Nintendo and the NES, which keep the system's gcc
+whenever the system has its own build tools (C and C++ compiler, CMake, Ninja, the X11 headers): their build has a gcc-only
+optimisation step (below), and no player gets slower games (`toolchain.GCC_OPTIMISED`; checked: those three games are byte for
+byte what they were before 1.15.2, with the kit installed). On such a system the system's tools also stay first on PATH, and the
+kit's compiler and tools are named to CMake for the other machines. Without system tools (SteamOS) every machine uses the kit,
+those three included, slower per frame; the report's toolchain says so (`note`). The system's compiler builds everything when the
+kit cannot be fetched (offline, an ARM computer) or when asked for by name (`RETRO_RECOMP_TOOLCHAIN=system`);
+`RETRO_RECOMP_TOOLCHAIN=anvil` uses the kit for every machine. Each toolchain keeps its own build folders (`-llvm`, `-anvil`
+suffixes) and its own SDL install key.
 
 **The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL; when the SDL of the current settings
 (`sdl_install_key`: revision, flags, toolchain) is missing and the kit holds one built for exactly that key, it is copied there
@@ -204,10 +210,11 @@ pinned to one core, PC not quiet: development timings, not [PERFORMANCE.md](PERF
 
 The three that lose are the three whose Linux build has a gcc-only step: link-time optimisation and a profile of a training run
 on the hardware code (`console16_optimization`, `nes_runtime`). With gcc but without the profile, Sonic costs 2.95 ms and Super
-Mario World 7.58 ms. On Windows the same step exists for clang (ThinLTO and a clang profile, llvm-mingw), and there Mega Man X2
-costs 4.0 ms per frame against 4.7 ms with gcc's on Linux (PERFORMANCE.md). Giving that clang step to Linux needs `llvm-profdata`
-in the kit (the profile runtime is already in it) and opening those machines' CMake text to Linux: their game stamps move, so it
-waits for a release where they do. Until then `RETRO_RECOMP_TOOLCHAIN=system` keeps gcc for a player who has it.
+Mario World 7.58 ms. So in 1.15.2 these three keep the system's gcc where there is one (above), and only a system without it
+(SteamOS) builds them with the kit, slower. On Windows the same step exists for clang (ThinLTO and a clang profile, llvm-mingw),
+and there Mega Man X2 costs 4.0 ms per frame against 4.7 ms with gcc's on Linux (PERFORMANCE.md). Giving that clang step to Linux
+needs `llvm-profdata` in the kit (the profile runtime is already in it) and opening those machines' CMake text to Linux: their
+game stamps move, so it waits for the next release.
 
 **Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
 the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
