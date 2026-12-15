@@ -99,31 +99,26 @@ export ZIG_GLOBAL_CACHE_DIR
 exec "$here/../zig/zig" {tool} "$@"
 '''
 
-# strip as binutils is called by the converter and CMake: `strip [--strip-all|-s] [-o out] file...`, through zig objcopy.
+# strip, as CMake post-build steps and scummvm_build call it: `strip [--strip-all|-s|--strip-debug] [-o out] file...`. The kit links
+# every program stripped already (anvil.LINKER_FLAGS), and `zig objcopy --strip-all` answers « unimplemented » on these programs
+# (Zig 0.17.1, the Game Boy and NES games), so strip has nothing left to do: it copies to -o when one is named, else leaves the
+# file as it is.
 STRIP = '''#!/bin/sh
-# {name} {kit}, zig {zig}: strip through `zig objcopy --strip-all`.
-here=$(dirname "$(readlink -f "$0")")
-: "${{ZIG_GLOBAL_CACHE_DIR:=$here/../zig-cache}}"
-export ZIG_GLOBAL_CACHE_DIR
+# {name} {kit}, zig {zig}: strip. Programs are linked stripped already (-Wl,--strip-all): nothing left to remove.
 out=""
 files=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     -o*) out="${{1#-o}}"; shift ;;
-    -s|--strip-all|--strip-unneeded|-g|--strip-debug) shift ;;
     -*) shift ;;
-    *) files="$files
-$1"; shift ;;
+    *) files="$1"; shift ;;
   esac
 done
-status=0
-printf '%s\\n' "$files" | while IFS= read -r file; do
-  [ -n "$file" ] || continue
-  target="${{out:-$file}}"
-  "$here/../zig/zig" objcopy --strip-all "$file" "$target.anvil-strip" && mv -f "$target.anvil-strip" "$target" || exit 1
-done || status=1
-exit $status
+[ -n "$files" ] || {{ echo "strip: no file" >&2; exit 1; }}
+[ -f "$files" ] || {{ echo "strip: $files: no such file" >&2; exit 1; }}
+if [ -n "$out" ] && [ "$out" != "$files" ]; then cp -f "$files" "$out"; fi
+exit 0
 '''
 
 PKG_CONFIG = '''#!/bin/sh

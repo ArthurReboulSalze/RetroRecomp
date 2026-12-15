@@ -74,7 +74,7 @@ class LinuxKitTests(Scratch):
         for name, program in (('CMAKE_C_COMPILER', 'cc'), ('CMAKE_CXX_COMPILER', 'c++'), ('CMAKE_AR', 'ar'),
                               ('CMAKE_RANLIB', 'ranlib'), ('CMAKE_STRIP', 'strip'), ('CMAKE_MAKE_PROGRAM', 'ninja')):
             self.assertIn(f'-D{name}={(anvil.bin_directory() / program).as_posix()}', arguments)
-        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-debug', arguments)
+        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-all', arguments)
         described = anvil.describe()
         self.assertEqual((described['glibc'], described['compiler']), (anvil.GLIBC, f'zig {anvil.ZIG_VERSION}'))
 
