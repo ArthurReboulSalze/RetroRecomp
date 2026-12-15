@@ -294,6 +294,32 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
     if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands the key to the guest\n"); ++failures; }
     held[mute] = 0; key_event(SDL_KEYUP, mute, KMOD_NONE); frame(0, 0);
+    /* D68: « Frame on this screen » is the kit's: Ctrl+Alt+C on the Spectrum (its Ctrl is SYMBOL SHIFT, Right Ctrl its Fire), Ctrl+Shift+F4
+     * where F1 to F10 are the computer's, else Ctrl+F4; neither the key nor that Ctrl reaches the guest, even when Ctrl is let go first */
+    {   const bool alt = rrhk_adapter()->kit_keys_alt;
+        const SDL_Scancode frame_key = alt ? SDL_SCANCODE_C : SDL_SCANCODE_F4;
+        SDL_Keymod with = alt ? (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT) : KMOD_LCTRL;
+        if (!alt && !rrhk_frame_key(frame_key, with)) with = (SDL_Keymod)(KMOD_LCTRL | KMOD_LSHIFT);
+        if (!rrhk_frame_key(frame_key, with)) { fprintf(stderr, "FAIL no Frame key on this machine\n"); ++failures; }
+        if (alt && rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL)) { fprintf(stderr, "FAIL Ctrl+F4 frames on the Spectrum (SYMBOL SHIFT + F4)\n"); ++failures; }
+        held[SDL_SCANCODE_LCTRL] = 1; held[SDL_SCANCODE_LALT] = (with & KMOD_LALT) != 0; held[SDL_SCANCODE_LSHIFT] = (with & KMOD_LSHIFT) != 0;
+        SDL_SetModState(with); frame(0, 0);
+        if (key_event(SDL_KEYDOWN, frame_key, with)) { fprintf(stderr, "FAIL the Frame key stops before the kit\n"); ++failures; }
+        held[frame_key] = 1; frame(0, 0);
+        static uint8_t shifted[sizeof given];
+        memcpy(shifted, base, sizeof given);
+        if (with & KMOD_LSHIFT) {           /* Shift stays the guest's own key: compare with Shift alone held */
+            const uint8_t kept_c = held[SDL_SCANCODE_LCTRL], kept_k = held[frame_key];
+            static uint8_t now[sizeof given];
+            memcpy(now, given, sizeof given);
+            held[SDL_SCANCODE_LCTRL] = held[frame_key] = 0; SDL_SetModState(KMOD_LSHIFT); frame(0, 0); memcpy(shifted, given, sizeof given);
+            held[SDL_SCANCODE_LCTRL] = kept_c; held[frame_key] = kept_k; SDL_SetModState(with); memcpy(given, now, sizeof given);
+        }
+        if (memcmp(given, shifted, sizeof given)) { fprintf(stderr, "FAIL the Frame key presses the guest's key or Ctrl\n"); ++failures; }
+        held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState((SDL_Keymod)(with & KMOD_LSHIFT)); frame(0, 0);
+        if (memcmp(given, shifted, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands the Frame key to the guest\n"); ++failures; }
+        held[frame_key] = 0; key_event(SDL_KEYUP, frame_key, KMOD_NONE); held[SDL_SCANCODE_LSHIFT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    }
     /* no chord of the kit is one the computers already use (the third review's B2): their Ctrl+Alt chords (x_event), the chat's,
      * nor a Ctrl+F key (the kit's own shortcuts, R26) */
     {   static const SDL_Scancode taken[] = {SDL_SCANCODE_H, SDL_SCANCODE_O, SDL_SCANCODE_RETURN, SDL_SCANCODE_Q, SDL_SCANCODE_K,

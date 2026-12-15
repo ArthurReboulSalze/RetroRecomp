@@ -1722,24 +1722,40 @@ X68000 too, without asking again**.
   touche, peut-être contrôle et une autre touche et un des autres boutons sur la manette [...] cropper automatiquement les bandes noires [...]
   ça serait dommage que ça soit appliqué sur toutes les consoles et qu'on doive le refaire à chaque fois »).
   * **In one press, without the bar.** The keyboard's **Ctrl+F4** (never a bare key: the computers use the keyboard; never with Alt: Alt+F4
-    closes the window; **Ctrl+Shift+F4** on a computer whose F1 to F10 are its own, where Ctrl+F4 is already its F4, R26). On the pad, a
+    closes the window; **Ctrl+Shift+F4** on a computer whose F1 to F10 are its own, where Ctrl+F4 is already its F4, R26; **Ctrl+Alt+C** on
+    a machine whose keyboard uses Ctrl itself, `kit_keys_alt`: the Spectrum's Ctrl is SYMBOL SHIFT and its Right Ctrl the Fire). A computer's
+    adapter keeps that press and its Ctrl from the guest until each is let go (`rrhk_frame_key`, public; padkeys self-test). Quit, Restart
+    and Screenshot cannot be bound to Ctrl+F4 or Ctrl+Shift+F4, nor on the Spectrum to Ctrl+Alt+C. On the pad, a
     **Frame** row among player 1's combinations, after Picture and Display ([D67](#d67)): unassigned at first (`frame_pad`), held 0.25 s,
     in play; the keyboard page shows « Ctrl+F4 », fixed. On F2's **Display tile**, the pad's **Y** (X still opens the bar), and a second
     line under the tile names both. It measures the black borders of the picture shown now, as the bar's button does (D65, `fit_frame`), and
     a notice says what it did (« Framed: 112 % ») or that there was nothing to remove; on the tiles the same line says it for 2.2 s.
-  * **Kept for this game.** A Frame, by the key, the pad or the bar's button, is the game's: `[<Console>.Frame] <game> = full width, full
-    height, window width, window height` in the base file (`<game>`: the executable's name without .exe, as its profile's, `= ; # [ ]` as
-    `_`; `rrhk_game_key`). It is read after the settings in use, shared or this game's (D36), and over them, so framing one game leaves the
-    others as they are and the game opens framed next time; the whole of D36's switch is not needed for it. While a game has its framing
-    the bar's sliders and Scale edit it (otherwise a change would be lost at the next start); without one they keep their scope as before.
-    **Normal size** on a framed game clears its framing (an empty value) and the sizes of the settings in use come back. An entry out of
-    range or damaged is ignored. A game without a usable name keeps the frame in the settings in use, as before D68.
+  * **Kept for this game.** A Frame, by the key, the pad or the bar's button, is the game's: `[<Console>.Frame] g<hash> = full width, full
+    height, window width, window height` in the base file. The key is « g » and the 64-bit FNV-1a of the executable's name (without .exe,
+    in UTF-8), in hexadecimal (`rrhk_game_key`): short and ASCII, since an INI file Windows writes in the ANSI code page would make two
+    Japanese names the same « ???? » and a long name passes an entry's 256 bytes on Linux. D36's profile is not concerned: it is a file of
+    its own, named by the system. Only the pair the player framed is stored; the other is 0 0 and keeps the size of the settings in use. A
+    framed pair is read over the settings in use, shared or this game's (D36), so framing one game leaves the others as they are and the
+    game opens framed next time; D36's whole switch is not needed for it. The section is base-only: never copied into a D36 profile
+    (`game_profiles.is_base_only`, and the game's own copy). While the pair the player is in is framed, the bar's sliders and Scale edit it
+    (otherwise a change would be lost at the next start); otherwise they keep their scope as before. **Normal size** on a framed pair clears
+    it (« Framing cleared »): the size of the settings in use comes back, and the key is deleted once neither pair is framed (Linux's
+    `rr_ini_set` deletes a key on a NULL value, as Windows does). An entry out of range or damaged is ignored. A game without a usable name
+    keeps the frame in the settings in use, as before D68.
+  * **In a multiplayer match too, on each PC for itself** (Arthur, 15 December 2026). It is display only: it reads this PC's picture,
+    writes this PC's base file, and a saved framing is applied there as out of a match. Nothing of it goes over the session
+    (`rrhk_session.inc` knows no size), and it touches no input, no state and no frame of the machine: the sizes only place the picture
+    in the window (`rrhk_video.c`, the border's black in `rrhk_pointer.c`). The settings rows stay hidden in a match as before (D36's
+    switch, the options the host sets); only the frame is allowed.
   * **Nothing is measured again by itself** (D65's reason stands: games change their borders); the per-game memory is what makes it
     automatic for the player.
   * **Unchanged where nothing is framed:** no entry, no change to the picture, the reports or a headless run's hashes.
-  * **Proof:** `tools/game_options_selftest.py` (the Frame row, its hold, its keyboard value); capabilities `fit_script` 55-60 (Ctrl+F4 in
-    play, the entry written and read back at the next start, a damaged one ignored, the shared sizes untouched, the key on a computer, the
-    Display tile's line and Y, the bar editing the framing, Normal size clearing it) and 8, 20 (the bar's button is per game too).
+  * **Proof:** `tools/game_options_selftest.py` (the Frame row, its hold, its keyboard value; Quit, Restart and Screenshot refused on the
+    Frame keys); capabilities `fit_script` 55-60 (Ctrl+F4 in play, the entry written and read back at the next start, a damaged one ignored,
+    the shared sizes untouched, the other display mode untouched, the hashed key, the key on a computer and on the Spectrum, the Display
+    tile's line and Y, the bar editing the framing, Normal size clearing and deleting it) and 8, 20; the padkeys self-test (every computer:
+    the Frame key and its Ctrl never reach the guest); the session self-test (in a match: the line is there and Ctrl+F4 frames as out of one); capabilities 56 under the session's variable (the framing read, applied, edited, written to the base file);
+    `tests/test_game_profiles.py` (base-only). Each fix of the review was broken on purpose once and its check failed.
 * <a id="d67"></a>**D67 — The in-game menus of 15 December 2026: shorter holds, the pad's F3 and F4, F1 and the picture's size** (Arthur's
   remarks and answers of 15 December 2026, `.build/feedback/UI-REMARKS-20261215.md`, points 1 to 6, and F3 on the 3D machines).
   * **Holds: the pad's only.** Quit, Restart and Quick load are held **0.5 s** on the pad, Quick save **0.25 s** (`RR_COMBO_HOLD_MS`,

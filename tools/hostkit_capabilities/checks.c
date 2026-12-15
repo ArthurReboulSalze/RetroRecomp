@@ -40,6 +40,7 @@
 #include "retro_menu.h"
 #include "display_settings.h"
 #include "hostkit/hostkit_internal.h"
+#include "hostkit/hostkit_session.h"
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
@@ -4060,16 +4061,23 @@ static void lit_box(int left, int top, int right, int bottom) {     /* the plain
 }
 static void fit_to(int selected) { for (int i = 0; i < 7 && rrhk_fit_selected() != selected && rrhk_fit_selected() != 4 && rrhk_fit_selected() != 5; ++i) rrhk_fit_key(SDL_SCANCODE_DOWN); }
 static int fit_frames;
-/* D68: [Test3D.Frame] capabilities in the base file is « w h ww wh » (-1: empty, no framing) */
+/* D68: [Test3D.Frame] g<hash of « capabilities »> in the base file is « w h ww wh », 0 0 for a pair never framed (-1: no key) */
 static int shared_w, shared_h, framed_w;
 static Uint64 said_at;
 static wchar_t frame_text[64];
+static wchar_t frame_key[64];
+static const wchar_t *game_frame_key(void) { if (!frame_key[0]) CHECK(rrhk_game_key(frame_key, 64)); return frame_key; }
 static bool frame_entry_is(int fw, int fh, int ww, int wh) {
     wchar_t value[64];
-    rr_ini_get(L"Test3D.Frame", L"capabilities", L"", value, 64, rrhk_base_read_file());
+    rr_ini_get(L"Test3D.Frame", game_frame_key(), L"", value, 64, rrhk_base_read_file());
     if (fw < 0) return !value[0];
     swprintf(frame_text, 64, L"%d %d %d %d", fw, fh, ww, wh);
     return !wcscmp(value, frame_text);
+}
+/* the pair the player is in framed at its size now, the other not */
+static bool frame_entry_now(void) {
+    const RrhkUi *ui = rrhk_ui();
+    return ui->fullscreen ? frame_entry_is(ui->fit_w[1], ui->fit_h[1], 0, 0) : frame_entry_is(0, 0, ui->fit_w[0], ui->fit_h[0]);
 }
 static SDL_Scancode kept_key;
 static void fit_script(void) {
@@ -4132,7 +4140,7 @@ static void fit_script(void) {
     case 8:     /* both alike; the picture as large as before, its border outside */
         CHECK(FIT_W == FIT_H && FIT_W > 100 && FIT_W <= 100 * w / (w - 2 * (w / 8)));
         /* D68: this game's own, [Test3D.Frame] capabilities; the shared sizes stay as they were */
-        CHECK(rrhk_fit_game() && frame_entry_is(ui->fit_w[1], ui->fit_h[1], ui->fit_w[0], ui->fit_h[0]));
+        CHECK(rrhk_fit_game() && frame_entry_now());
         CHECK(ini(L"Test3D.Video", FIT_KEY_W) == 100 && ini(L"Test3D.Video", FIT_KEY_H) == 100);
         fprintf(stderr, "[check] framed at %d %%\n", FIT_W);
         fit_base = now; draw_picture();
@@ -4341,23 +4349,50 @@ static void fit_script(void) {
         if (++fit_frames == 3) key_with(SDL_SCANCODE_F4, KMOD_LCTRL);
         if (fit_frames < 6) { --step; break; }
         CHECK(ui->menu == 0 && FIT_W == FIT_H && FIT_W > 100 && rrhk_fit_game() && !strncmp(ui->status, "Framed: ", 8));
-        CHECK(frame_entry_is(ui->fit_w[1], ui->fit_h[1], ui->fit_w[0], ui->fit_h[0]));
+        CHECK(frame_entry_now());
         CHECK(ini(L"Test3D.Video", FIT_KEY_W) == shared_w && ini(L"Test3D.Video", FIT_KEY_H) == shared_h);
         framed_w = FIT_W;
         /* the next start: the framing over the shared sizes; another game (another name) would read none */
         rrhk_fit_set(100, 100); rrhk_fit_game_clear(); CHECK(!rrhk_fit_game() && FIT_W == shared_w);
-        CHECK(rr_ini_set(L"Test3D.Frame", L"capabilities", frame_text, rrhk_base_file()));
+        CHECK(rr_ini_set(L"Test3D.Frame", game_frame_key(), frame_text, rrhk_base_file()));
         rrhk_load_bindings();
         CHECK(rrhk_fit_game() && FIT_W == framed_w && FIT_H == framed_w);
-        CHECK(rr_ini_set(L"Test3D.Frame", L"capabilities", L"999 1 0 0", rrhk_base_file()));     /* damaged: the shared sizes */
+        CHECK(rr_ini_set(L"Test3D.Frame", game_frame_key(), L"999 1 0 0", rrhk_base_file()));     /* damaged: the shared sizes */
         rrhk_load_bindings(); CHECK(!rrhk_fit_game() && FIT_W == shared_w);
-        CHECK(rr_ini_set(L"Test3D.Frame", L"capabilities", frame_text, rrhk_base_file())); rrhk_load_bindings();
+        CHECK(rr_ini_set(L"Test3D.Frame", game_frame_key(), frame_text, rrhk_base_file())); rrhk_load_bindings();
+        /* in a multiplayer match too (Arthur, 15 December 2026), on each PC for itself: read and applied there, the bar edits it and
+         * writes this PC's base file, the shared sizes untouched */
+        set_env(RRHK_SESSION_ENV, "capabilities");
+        rrhk_load_bindings();
+        CHECK(rrhk_settings_profile() == RRHK_PROFILE_SESSION || rrhk_settings_profile() == RRHK_PROFILE_NONE);
+        CHECK(rrhk_fit_game() && FIT_W == framed_w && FIT_H == framed_w);
+        rrhk_fit_set(framed_w - 2, framed_w - 2);
+        CHECK(rrhk_fit_save() && frame_entry_now() && ini(L"Test3D.Video", FIT_KEY_W) == shared_w);
+        rrhk_fit_set(framed_w, framed_w); CHECK(rrhk_fit_save() && frame_entry_now());
+        set_env(RRHK_SESSION_ENV, "");
+        rrhk_load_bindings(); CHECK(rrhk_fit_game() && FIT_W == framed_w);
+        /* review of D68: the key is short and ASCII (a hash of the name); only the framed pair is this game's, the other mode keeps the
+         * settings in use */
+        CHECK(wcslen(game_frame_key()) == 17 && game_frame_key()[0] == L'g');
+        {   const int mode = ui->fullscreen, other_w = ini(L"Test3D.Video", mode ? L"fit_window_width" : L"fit_width");
+            CHECK(rrhk_fit_game());
+            ui->fullscreen = mode ? 0 : 2;
+            CHECK(!rrhk_fit_game() && FIT_W == (other_w == -1000 ? 100 : other_w));
+            ui->fullscreen = mode; CHECK(rrhk_fit_game() && FIT_W == framed_w); }
+        /* the Spectrum: Ctrl is its SYMBOL SHIFT (and Right Ctrl its Fire): Ctrl+Alt+C there, never Ctrl+F4 */
+        {   RrhkMachine *m = (RrhkMachine *)ui->machine;
+            CHECK(!strcmp(rrhk_frame_key_name(), "Ctrl+F4"));
+            m->kit_keys_alt = true;
+            CHECK(rrhk_frame_key(SDL_SCANCODE_C, KMOD_LCTRL | KMOD_LALT) && !rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) &&
+                  !rrhk_frame_key(SDL_SCANCODE_C, KMOD_LCTRL) && !strcmp(rrhk_frame_key_name(), "Ctrl+Alt+C"));
+            m->kit_keys_alt = false; }
         /* the key: Ctrl+F4, never with Alt; Ctrl+Shift+F4 where a computer has F1 to F10 (Ctrl+F4 is its F4 there) */
         CHECK(rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) && !rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL | KMOD_LALT) &&
               !rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL | KMOD_LSHIFT) && !rrhk_frame_key(SDL_SCANCODE_F4, 0) && !rrhk_frame_key(SDL_SCANCODE_F3, KMOD_LCTRL));
         {   RrhkMachine *m = (RrhkMachine *)ui->machine;
             const int fkeys = m->machine_fkeys; m->machine_fkeys = 10; m->keyboard_pad = never;
-            CHECK(!rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) && rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL | KMOD_LSHIFT));
+            CHECK(!rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) && rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL | KMOD_LSHIFT) &&
+                  !strcmp(rrhk_frame_key_name(), "Ctrl+Shift+F4"));
             m->machine_fkeys = fkeys; m->keyboard_pad = NULL; }
         /* the Display tile: its second line names the key and the pad's Y; Y frames there, the tiles stay */
         lit_box(0, 0, 0, 0); fit_frames = 0; said_at = SDL_GetTicks64(); break;
@@ -4373,13 +4408,13 @@ static void fit_script(void) {
         char note[96];
         rrhk_hub_frame_note(note, sizeof note);
         /* a full picture with the framed size: « Frame » puts 100 % back, this game's still, and the line says it */
-        CHECK(ui->menu == RRHK_MENU_HUB && FIT_W == 100 && FIT_H == 100 && rrhk_fit_game() && frame_entry_is(ui->fit_w[1], ui->fit_h[1], ui->fit_w[0], ui->fit_h[0]));
+        CHECK(ui->menu == RRHK_MENU_HUB && FIT_W == 100 && FIT_H == 100 && rrhk_fit_game() && frame_entry_now());
         CHECK(!strcmp(note, "Framed: 100 %"));
         button(SDL_CONTROLLER_BUTTON_Y, false); key(SDL_SCANCODE_SPACE); fit_frames = 0; break; }
     case 59:    /* « Normal size » on the bar: the framing goes, the shared sizes come back, the base file says none */
         if (++fit_frames < 3) { --step; break; }
         CHECK(ui->menu == RRHK_MENU_FIT);
-        rrhk_fit_set(120, 120); CHECK(rrhk_fit_save() && frame_entry_is(120, 120, ui->fit_w[0], ui->fit_h[0]) &&
+        rrhk_fit_set(120, 120); CHECK(rrhk_fit_save() && FIT_W == 120 && frame_entry_now() &&
                                       ini(L"Test3D.Video", FIT_KEY_W) == shared_w);        /* the bar edits this game's framing */
         fit_to(4); rrhk_fit_key(SDL_SCANCODE_RIGHT); CHECK(rrhk_fit_selected() == 5); rrhk_fit_key(SDL_SCANCODE_RETURN);
         CHECK(!rrhk_fit_game() && frame_entry_is(-1, -1, -1, -1) && FIT_W == shared_w && FIT_H == shared_h);

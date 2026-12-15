@@ -296,9 +296,10 @@ void rrhk_hub_display_note(char *out, size_t size) {
 /* D68: the second line, « Ctrl+F4 / Y: frame the picture » (the key as F1 names it), or what the last Frame said. */
 void rrhk_hub_frame_note(char *out, size_t size) {
     const char *said = rrhk_fit_said();
+    out[0] = 0;
     if (said) { snprintf(out, size, "%s", said); return; }
     char keys[48];
-    const char *ctrl = rrhk_fkeys_guest() ? "Ctrl+Shift+F4" : "Ctrl+F4";
+    const char *ctrl = rrhk_frame_key_name();
     if (rrhk.pads[0]) snprintf(keys, sizeof keys, "%s / %s", ctrl, rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_Y));
     else snprintf(keys, sizeof keys, "%s", ctrl);
     snprintf(out, size, rr_tr("%s: frame the picture"), keys);
@@ -405,8 +406,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 18, 228, value, RR_MENU_HINT);
     }
-    if (kind == HUB_DISPLAY) {
-        rrhk_hub_frame_note(value, sizeof value);
+    if (kind == HUB_DISPLAY && (rrhk_hub_frame_note(value, sizeof value), value[0])) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         if (rrhk_fit_said()) rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_ACCENT);   /* what it did */
         else rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_HINT);

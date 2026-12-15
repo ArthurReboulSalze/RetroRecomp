@@ -2478,7 +2478,7 @@
     "Hold 0.25 s: frame the picture": "0.25秒押し続ける: 画面をフレーム",
     "Frame the picture": "画面をフレーム",
     "%s: frame the picture": "%s: 画面をフレーム",
-    "Back to the shared size": "共通のサイズに戻す",
+    "Framing cleared": "フレームを消しました",
     "Clears this game's framing": "このゲームのフレームを消す"
   },
   "runtime:amiga": {

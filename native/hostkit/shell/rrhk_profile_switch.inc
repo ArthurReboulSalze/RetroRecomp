@@ -60,18 +60,24 @@ static void own_profile_path(void) {
         own_profile[0] = 0;
 }
 
-/* D68: this game's own name in the [<Console>.Frame] section of the base file: the executable's name without a final ".exe", as the
- * profile's, its '=', ';', '#', '[' and ']' as '_' (an entry's key cannot hold them). false: no name (refused, as for a profile). */
+/* D68: this game's key in the [<Console>.Frame] section of the base file: « g » and the 64-bit FNV-1a of the executable's name (without a
+ * final ".exe", in UTF-8), in hexadecimal. A short ASCII key: an INI file Windows writes in the ANSI code page would make two Japanese
+ * names the same « ???? », and a long name passes an entry's 256 bytes on Linux (review of 15 December 2026). D36's profile is a file
+ * of its own, named by the system in Unicode: its names never go inside an INI. false: no name (refused, as for a profile). */
 bool rrhk_game_key(wchar_t *out, size_t cap) {
     static wchar_t name[1024];
-    if (!cap || !executable_name(name, 1000)) return false;
+    static char utf8[4096];
+    if (cap < 18 || !executable_name(name, 1000)) return false;
     size_t n = wcslen(name);
     if (n >= 4 && name[n - 4] == L'.' && towlower(name[n - 3]) == L'e' && towlower(name[n - 2]) == L'x' && towlower(name[n - 1]) == L'e')
         name[n -= 4] = 0;
-    if (!n || n >= cap || rr_wide_append(name, 1024, L".ini") || !rrhk_profile_name_ok(name)) return false;
+    if (!n || rr_wide_append(name, 1024, L".ini") || !rrhk_profile_name_ok(name)) return false;
     name[n] = 0;
-    for (size_t i = 0; i < n; ++i) if (wcschr(L"=;#[]", name[i])) name[i] = L'_';
-    return !rr_wide_copy(out, cap, name);
+    if (!rr_to_utf8(name, utf8, sizeof utf8)) return false;
+    unsigned long long hash = 1469598103934665603ull;
+    for (const unsigned char *c = (const unsigned char *)utf8; *c; ++c) { hash ^= *c; hash *= 1099511628211ull; }
+    swprintf(out, cap, L"g%016llx", hash);
+    return true;
 }
 
 /* ---- The first copy: retrorecomp/game_profiles.profile_text, unit for unit (tests/test_game_profiles.py compares them) ---- */
@@ -98,6 +104,7 @@ static bool base_only_key(const char *section, const char *key) {
     if (!strcmp(section, "neogeo.runtime")) return !strcmp(key, "aes");
     if (!strcmp(section, "manettes")) return !strcmp(key, "pad_light");     /* D61: this PC's pads */
     const char *dot = strchr(section, '.');
+    if (dot && dot > section && !strcmp(dot, ".frame")) return true;      /* D68: each game's framing, keyed by the game */
     if (dot && dot > section && !strcmp(dot, ".options")) return !strcmp(key, "audio_device");
     /* [^.]+\.gamepad\.player\d+ */
     if (dot && dot > section && !strncmp(dot, ".gamepad.player", 15)) {

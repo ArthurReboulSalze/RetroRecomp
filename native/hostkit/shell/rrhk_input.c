@@ -361,49 +361,67 @@ static unsigned fit_changed;        /* one bit per key: set on the bar, not writ
 static int *fit_value(int i) { return i & 1 ? &rrhk.fit_h[i < 2] : &rrhk.fit_w[i < 2]; }
 static void fit_reset(void) { for (int i = 0; i < 4; ++i) *fit_value(i) = 100; fit_changed = 0; }
 /* D68 (Arthur, 15 December 2026: « ça serait dommage que ça soit appliqué sur toutes les consoles et qu'on doive le refaire à chaque
- * fois »): a Frame is this game's. [<Console>.Frame] <game> = "full width, full height, window width, window height" in the base file, read
- * after the settings in use (shared or this game's, D36) and over them; empty: none. While a game has one, the bar edits it; « Normal
- * size » clears it. */
-static bool fit_game_on;
+ * fois »): a Frame is this game's. [<Console>.Frame] g<hash of the game's name> = "full width, full height, window width, window height" in
+ * the base file (base-only: never copied into a D36 profile), 0 0 for a pair never framed, which keeps the size of the settings in use
+ * (shared or this game's, D36); a framed pair is read over them. While the pair the player is in is framed, the bar edits it; « Normal
+ * size » clears it, and the key goes once neither pair is framed. In a multiplayer match too: display only, this PC's base file, never sent. */
+static bool fit_game_pair[2];       /* [0] the full screen's, [1] the window's */
+static int fit_pair(int i) { return i < 2 ? 0 : 1; }
+static int fit_pair_now(void) { return rrhk.fullscreen ? 0 : 1; }
 static void fit_game_section(wchar_t *out, size_t cap) { swprintf(out, cap, L"%ls.Frame", rrhk.machine->ini_section); }
-static void fit_scope_load(void) {
+static void fit_scope_load(int pair) {
     for (int i = 0; i < 4; ++i) {                                                             /* D65 */
+        if (pair >= 0 && fit_pair(i) != pair) continue;
         const int size = rrhk.read_file[0] ? rr_ini_int(rrhk.video_section, fit_keys[i], 100, rrhk.read_file) : 100;
         *fit_value(i) = size >= RRHK_FIT_MIN && size <= RRHK_FIT_MAX ? size : 100;
     }
 }
 static void fit_game_load(void) {
-    wchar_t section[96], name[1024], value[96];
+    wchar_t section[96], name[64], value[96];
     int sizes[4];
-    fit_game_on = false;
-    if (!rrhk_game_key(name, 1024)) return;
+    fit_game_pair[0] = fit_game_pair[1] = false;
+    if (!rrhk_game_key(name, 64)) return;
     fit_game_section(section, 96);
     rr_ini_get(section, name, L"", value, 96, rrhk_base_read_file());
     if (swscanf(value, L"%d %d %d %d", &sizes[0], &sizes[1], &sizes[2], &sizes[3]) != 4) return;
-    for (int i = 0; i < 4; ++i) if (sizes[i] < RRHK_FIT_MIN || sizes[i] > RRHK_FIT_MAX) return;
-    for (int i = 0; i < 4; ++i) *fit_value(i) = sizes[i];
-    fit_game_on = true;
+    for (int pair = 0; pair < 2; ++pair) {           /* each pair 0 0 (not framed) or both in range; anything else: none at all */
+        const int a = sizes[2 * pair], b = sizes[2 * pair + 1];
+        if ((a || b) && (a < RRHK_FIT_MIN || a > RRHK_FIT_MAX || b < RRHK_FIT_MIN || b > RRHK_FIT_MAX)) return;
+    }
+    for (int pair = 0; pair < 2; ++pair) if (sizes[2 * pair]) {
+        *fit_value(2 * pair) = sizes[2 * pair]; *fit_value(2 * pair + 1) = sizes[2 * pair + 1];
+        fit_game_pair[pair] = true;
+    }
 }
-static bool fit_game_write(bool on) {
-    wchar_t section[96], name[1024], value[96];
-    if (!rrhk_game_key(name, 1024) || !rrhk_base_write_ready()) return false;
+static bool fit_game_write(void) {
+    wchar_t section[96], name[64], value[96];
+    if (!rrhk_game_key(name, 64) || !rrhk_base_write_ready()) return false;
     fit_game_section(section, 96);
-    if (on) swprintf(value, 96, L"%d %d %d %d", *fit_value(0), *fit_value(1), *fit_value(2), *fit_value(3));
-    else value[0] = 0;
+    if (!fit_game_pair[0] && !fit_game_pair[1]) return rr_ini_set(section, name, NULL, rrhk_base_file()) != 0;     /* the key goes */
+    int v[4];
+    for (int i = 0; i < 4; ++i) v[i] = fit_game_pair[fit_pair(i)] ? *fit_value(i) : 0;
+    swprintf(value, 96, L"%d %d %d %d", v[0], v[1], v[2], v[3]);
     return rr_ini_set(section, name, value, rrhk_base_file()) != 0;
 }
-bool rrhk_fit_game(void) { return fit_game_on; }
-/* The size the player is in is this game's from now on (a Frame); false: no name or the base file refused it (the size stays, as before). */
+bool rrhk_fit_game(void) { return fit_game_pair[fit_pair_now()]; }
+/* The pair the player is in is this game's from now on (a Frame); false: no name or the base file refused it (the size stays
+ * in the settings in use, as before D68). */
 bool rrhk_fit_game_keep(void) {
-    if (!fit_game_write(true)) return false;
-    fit_game_on = true; fit_changed = 0;
+    const int pair = fit_pair_now();
+    const bool was = fit_game_pair[pair];
+    fit_game_pair[pair] = true;
+    if (!fit_game_write()) { fit_game_pair[pair] = was; return false; }
+    fit_changed &= ~(pair ? 12u : 3u);
     return true;
 }
-/* « Normal size » on a framed game: the framing goes, the shared (or this game's D36) sizes come back. */
+/* « Normal size » on a framed pair: the framing goes, the size of the settings in use comes back. */
 bool rrhk_fit_game_clear(void) {
-    if (!fit_game_write(false)) return false;
-    fit_game_on = false; fit_changed = 0;
-    fit_scope_load();
+    const int pair = fit_pair_now();
+    if (!fit_game_pair[pair]) return true;
+    fit_game_pair[pair] = false;
+    if (!fit_game_write()) { fit_game_pair[pair] = true; return false; }
+    fit_changed &= ~(pair ? 12u : 3u);
+    fit_scope_load(pair);
     return true;
 }
 
@@ -417,7 +435,7 @@ void rrhk_load_bindings(void) {
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
-    fit_reset(); fit_game_on = false;
+    fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
@@ -428,7 +446,7 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
-        fit_scope_load();                                                                          /* D65 */
+        fit_scope_load(-1);                                                                        /* D65 */
         fit_game_load();                                                                           /* D68: over them */
     }
     if (m->settings_loaded) m->settings_loaded(&rrhk);
@@ -1261,11 +1279,13 @@ bool rrhk_fit_save(void) {
     const unsigned changed = fit_changed;
     fit_changed = 0;                  /* a folder that refuses is not tried again at every frame */
     if (!changed) return true;
-    if (fit_game_on) return fit_game_write(true);         /* D68: a framed game's sizes are its own */
-    bool kept = rrhk_write_ready();
-    for (int i = 0; kept && i < 4; ++i)
-        if (changed & 1u << i) kept = rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, fit_keys[i], *fit_value(i));
-    return kept;
+    bool kept = true, game = false;
+    for (int i = 0; i < 4; ++i) if (changed & 1u << i) {
+        if (fit_game_pair[fit_pair(i)]) { game = true; continue; }        /* D68: a framed pair is this game's */
+        kept = kept && rrhk_write_ready() &&
+               rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, fit_keys[i], *fit_value(i));
+    }
+    return game ? fit_game_write() && kept : kept;
 }
 
 /* The filters a machine offers. The LCD look is a handheld's. xBR and Scale2x are pixel-art filters: a machine with a graphics

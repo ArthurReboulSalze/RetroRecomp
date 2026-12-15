@@ -54,10 +54,20 @@ static bool repeat_away;            /* another window has the focus (the pads' e
 Uint64 rrhk_test_clock;
 static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
 /* D68: the key of « Frame on this screen »: Ctrl+F4; on a computer whose F1 to F10 are its own, Ctrl+F4 is already F4 (R26), so Ctrl+
- * Shift+F4 there. Never with Alt (Alt+F4 closes the window). */
+ * Shift+F4 there; on a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the Spectrum's SYMBOL SHIFT, its Fire on Right Ctrl), Ctrl+
+ * Alt+C, as its other kit chords (Ctrl+Alt+F4 would close the window). Never with Alt otherwise (Alt+F4 closes the window). A computer's
+ * adapter keeps that press and its modifiers from the guest. */
 bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
-    if (key != SDL_SCANCODE_F4 || !(mod & KMOD_CTRL) || (mod & KMOD_ALT)) return false;
+    const RrhkMachine *m = rrhk.machine;
+    if (!(mod & KMOD_CTRL)) return false;
+    if (m && m->kit_keys_alt) return key == SDL_SCANCODE_C && (mod & KMOD_ALT) && !(mod & KMOD_SHIFT);
+    if (key != SDL_SCANCODE_F4 || (mod & KMOD_ALT)) return false;
     return rrhk_fkeys_guest() ? (mod & KMOD_SHIFT) != 0 : !(mod & KMOD_SHIFT);
+}
+/* Its name, as the F1 page and the F2 pages write it. */
+const char *rrhk_frame_key_name(void) {
+    const RrhkMachine *m = rrhk.machine;
+    return m && m->kit_keys_alt ? "Ctrl+Alt+C" : rrhk_fkeys_guest() ? "Ctrl+Shift+F4" : "Ctrl+F4";
 }
 bool rrhk_fit_held(void) { return (held.kind || rrhk_fit_analog()) && rrhk.menu == RRHK_MENU_FIT; }
 static int event_player(SDL_JoystickID which);

@@ -196,8 +196,10 @@ static void help_kit_keys(RrhkHelp *h) {
         rr_menu_ascii_text(rr_tr(keys), row->cap, sizeof row->cap);
     }
     if (help_controls_on_keys()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, RRHK_HELP_ALT, "Fullscreen");
-    /* D68: « Frame on this screen » at once, kept for this game (Ctrl+Shift+F4 where Ctrl+F4 is a computer's F4) */
-    rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F4, RRHK_HELP_CTRL | (rrhk_fkeys_guest() ? RRHK_HELP_SHIFT : 0), "Frame the picture");
+    /* D68: « Frame on this screen » at once, kept for this game (Ctrl+Shift+F4 where Ctrl+F4 is a computer's F4, Ctrl+Alt+C on the
+     * Spectrum); in a match too, on each PC for itself (display only) */
+    if (m->kit_keys_alt) rrhk_help_key(h, RRHK_HELP_MACHINE, SDLK_c, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Frame the picture");
+    else rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F4, RRHK_HELP_CTRL | (rrhk_fkeys_guest() ? RRHK_HELP_SHIFT : 0), "Frame the picture");
     rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_ESCAPE, 0, "Close / Quit");
 }
 /* Player 1's combinations as they are bound now; one that does nothing now (a trigger the game has, a pace in a match) is left out. Then

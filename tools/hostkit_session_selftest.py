@@ -1736,6 +1736,10 @@ def hub_scenarios(executable: Path, out: Path) -> list[str]:
     stop(game)
     code, result, text = game.finish()
     assert code == 0 and result['hub'] == '4+4+4', (code, result.get('hub'), text[-600:])
+    # D68 (Arthur, 15 December 2026: framing in a match too, on each PC for itself, display only): the line under the Display tile is
+    # there and Ctrl+F4 frames as out of a match (the fake's picture fills the screen: nothing to frame); the match goes on as before
+    said = result['frame_said'].replace('_', ' ')
+    assert result['frame_note'] == '1' and (said.startswith('Framed') or said == 'Nothing to frame on this screen'), (result.get('frame_note'), said)
     assert (shots / 'hub-first.bmp').is_file() and (shots / 'hub-last.bmp').is_file(), sorted(p.name for p in shots.iterdir())
     return ['F2 tiles at their fullest (the host of a match in turns, two pages of its own): 12 tiles, two lines shown of 4 + 4 + 4, '
             'the last reached from the first; pictures in ' + shots.name]

@@ -665,6 +665,9 @@ bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has
  * Ctrl+Alt+R. One definition for the kit (rrhk_kit_press) and the computer's adapter, which keeps such a key and its Ctrl from the
  * guest (rrhk_computer.inc). 0: not a chord of the kit. */
 enum { RRHK_KIT_NONE, RRHK_KIT_MUTE, RRHK_KIT_MAX, RRHK_KIT_FAST, RRHK_KIT_REWIND };
+/* D68: the key of « Frame on this screen » on this machine (Ctrl+F4; Ctrl+Shift+F4 where a computer has F1 to F10; Ctrl+Alt+C with
+ * `kit_keys_alt`): a computer's adapter keeps that press and its Ctrl from the guest, and lets the kit have it. */
+bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);
 static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
     const bool alt = m && m->kit_keys_alt;
     if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;

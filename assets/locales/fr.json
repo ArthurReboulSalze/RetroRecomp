@@ -766,7 +766,7 @@
     "Hold 0.25 s: frame the picture": "Maintenir 0,25 s : cadrer l’image",
     "Frame the picture": "Cadrer l’image",
     "%s: frame the picture": "%s : cadrer l’image",
-    "Back to the shared size": "Retour à la taille commune",
+    "Framing cleared": "Cadrage retiré",
     "Clears this game's framing": "Retire le cadrage de ce jeu"
   },
   "runtime:amiga": {

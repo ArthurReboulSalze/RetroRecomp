@@ -133,6 +133,9 @@ static char fit_said[96];
 static Uint64 fit_said_until;
 const char *rrhk_fit_said(void) { return fit_said[0] && SDL_GetTicks64() < fit_said_until ? fit_said : NULL; }
 bool rrhk_fit_frame_press(void) {
+    /* in a multiplayer match too (Arthur, 15 December 2026: « On n'a pas besoin de faire ça en multi » [de l'interdire]): display only, on
+     * each PC for itself. It reads this PC's picture and writes this PC's base file; nothing goes over the session, no input, state
+     * nor frame of the machine changes. */
     SDL_Window *win = rrhk_window();
     SDL_Renderer *ren = win ? SDL_GetRenderer(win) : NULL;
     int out_w = 0, out_h = 0;
@@ -160,7 +163,7 @@ bool rrhk_fit_key(SDL_Scancode key) {
         if (step) fit_button = step > 0;
         /* « Normal size »: a framed game's framing goes (D68), the sizes of the settings in use come back; otherwise 100 % */
         else if (enter && fit_button && rrhk_fit_game()) {
-            snprintf(fit_note, sizeof fit_note, "%s", rr_tr(rrhk_fit_game_clear() ? "Back to the shared size" : "Config unavailable"));
+            snprintf(fit_note, sizeof fit_note, "%s", rr_tr(rrhk_fit_game_clear() ? "Framing cleared" : "Config unavailable"));
         } else if (enter && fit_button) rrhk_fit_set(100, 100);
         else if (enter) (void)fit_frame(fit_out_w, fit_out_h, fit_note, sizeof fit_note);
     } else if (step) rrhk_fit_set(wide + (fit_row == FIT_ROW_WIDTH ? step : 0), tall + (fit_row == FIT_ROW_HEIGHT ? step : 0));

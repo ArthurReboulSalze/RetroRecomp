@@ -157,6 +157,7 @@ static struct {
     int keyed;          /* 1 + the row (Quit or Restart) pressed on the keyboard, for this frame's polls; 0: none */
     Uint64 focus_at;
     bool keyboard_guest;
+    char frame_key[24];     /* D68: the keyboard's Frame on this machine, as the host names it (« Ctrl+F4 » when it says none) */
     bool old_keys;      /* a saved keyboard Quit or Restart without Ctrl or Alt (1.15.0's) was put aside at start: said once at the next event */
     SDL_Renderer *renderer;
 } rr_options;
@@ -489,9 +490,22 @@ static bool rr_combo_keep(int index, Uint32 pad) {
     return true;
 }
 /* Screenshot is a press, so it cannot be a key the kit uses alone: the function keys but F10, Tab, the backquote. */
+static bool rr_frame_keys(const int *keys, int count);
 static bool rr_shot_key_taken(const int *keys, int count) {
-    return count == 1 && ((keys[0] >= SDL_SCANCODE_F1 && keys[0] <= SDL_SCANCODE_F12 && keys[0] != SDL_SCANCODE_F10) ||
-                          keys[0] == SDL_SCANCODE_TAB || keys[0] == SDL_SCANCODE_GRAVE);
+    return (count == 1 && ((keys[0] >= SDL_SCANCODE_F1 && keys[0] <= SDL_SCANCODE_F12 && keys[0] != SDL_SCANCODE_F10) ||
+                           keys[0] == SDL_SCANCODE_TAB || keys[0] == SDL_SCANCODE_GRAVE)) || rr_frame_keys(keys, count);
+}
+/* D68: Ctrl+F4 and Ctrl+Shift+F4 are « Frame on this screen » (the one or the other by machine): no Quit, Restart or Screenshot on them. */
+static bool rr_frame_keys(const int *keys, int count) {
+    bool ctrl = false, alt = false, f4 = false, other = false;
+    for (int i = 0; i < count && i < 3; ++i) {
+        const int key = keys[i];
+        if (key == SDL_SCANCODE_LCTRL || key == SDL_SCANCODE_RCTRL) ctrl = true;
+        else if (key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT) alt = true;
+        else if (key == SDL_SCANCODE_F4) f4 = true;
+        else if (key && key != SDL_SCANCODE_LSHIFT && key != SDL_SCANCODE_RSHIFT) other = true;
+    }
+    return ctrl && f4 && !alt && !other;
 }
 /* Keyboard Quit and Restart act at the press (15 December 2026), so they hold Ctrl or Alt and one key more (second review of the same day):
  * a plain key, Shift + a key or a modifier alone is refused, and the window's own chords too (Alt+Enter: full screen, Alt+F4: the close). */
@@ -510,7 +524,7 @@ static bool rr_quit_keys_refused(const int *keys, int count) {
         if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) enter = true;
         if (key == SDL_SCANCODE_F4) f4 = true;
     }
-    return !chord || !other || (alt && (enter || f4));
+    return !chord || !other || (alt && (enter || f4)) || rr_frame_keys(keys, count);
 }
 static int rr_key_count(const int keys[3]) { int n = 0; for (int i = 0; i < 3; ++i) n += keys[i] != 0; return n; }
 static void rr_options_capture_done(void) {
@@ -523,8 +537,10 @@ static void rr_options_capture_done(void) {
         rr_options.notice = 1; rr_options.capture = 0; rr_options.suppressed = 1;
         return;
     }
-    /* a Ctrl or an Alt that plays the game (the Spectrum's Fire is Right Ctrl) would quit or restart in play (third review) */
-    if ((index == RR_COMBO_QUIT || index == RR_COMBO_RESTART) && !gamepad && rr_options.count && rr_options.host && rr_options.host->keys_taken &&
+    /* a Ctrl or an Alt that plays the game (the Spectrum's Fire is Right Ctrl) would quit or restart in play (third review); a machine's own
+     * kit chord (the Spectrum's Ctrl+Alt+C, D68) is no Quit, Restart or Screenshot either */
+    if ((index == RR_COMBO_QUIT || index == RR_COMBO_RESTART || index == RR_COMBO_SHOT) && !gamepad && rr_options.count && rr_options.host &&
+        rr_options.host->keys_taken &&
         rr_options.host->keys_taken(rr_options.pending_key)) {
         snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Reserved key or config unavailable"));
         rr_options.notice = 1; rr_options.capture = 0; rr_options.suppressed = 1;
@@ -647,7 +663,8 @@ static void rr_combo_value(char *out, size_t size, int index, bool gamepad) {
     out[0] = 0;
     if (rr_options.capture == rr_combo_id(index, gamepad)) {snprintf(out, size, "%s", rr_tr("Press combo, then release")); return;}
     if (rr_combo_fixed(index, gamepad)) {
-        snprintf(out, size, "%s%s", index == RR_COMBO_FRAME ? "Ctrl+" : "", rr_tr(rr_keyboard_name(rr_combo_info[index].fixed_key)));   /* D68: Ctrl+F4 */
+        if (index == RR_COMBO_FRAME) snprintf(out, size, "%s", rr_options.frame_key[0] ? rr_options.frame_key : "Ctrl+F4");     /* D68 */
+        else snprintf(out, size, "%s", rr_tr(rr_keyboard_name(rr_combo_info[index].fixed_key)));
         return;
     }
     if (!gamepad) {

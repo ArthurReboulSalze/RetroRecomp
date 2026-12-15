@@ -102,9 +102,9 @@ void rrhk_shot_grab(const RrhkRun *run, SDL_Renderer *ren, const SDL_Rect *dst);
 /* G9 (rrhk_events.c): F3's next (step 1) or previous (-1) look this machine offers, a CRT look with its style; false when the
  * picture's texture fails. For F3, the 3D machines' Filter row, and any row that changes the look. */
 bool rrhk_step_look(RrhkRun *run, int step);
-bool rrhk_next_look(RrhkRun *run);
-void rrhk_hub_display_note(char *out, size_t size);
-void rrhk_hub_frame_note(char *out, size_t size);     /* menu.c: the Display tile's « Ctrl+F4 / Y: frame the picture » (D68) */   /* menu.c: the Display tile's « Space / X: fit the picture » */         /* events.c: F3 and its pad combination, the next look and its notice */
+bool rrhk_next_look(RrhkRun *run);       /* events.c: F3 and its pad combination, the next look and its notice */
+void rrhk_hub_display_note(char *out, size_t size);   /* menu.c: the Display tile's « Space / X: fit the picture » */
+void rrhk_hub_frame_note(char *out, size_t size);     /* menu.c: the Display tile's « Ctrl+F4 / Y: frame the picture » (D68) */
 
 /* 1.7.7 (HOST_KIT D30): Sync to display, the row of the options page kept per machine ([<Console>.Video] sync).
  * Auto: locked when the screen's measured refresh is within 1 % of the machine's rate, otherwise as before 1.7.7 (Windows
@@ -452,7 +452,7 @@ bool rrhk_fit_game_clear(void);             /* the framing goes, the sizes of th
 bool rrhk_fit_frame_press(void);            /* fit.inc: « Frame on this screen » at once (Ctrl+F4, the pad's row, the Display tile's Y) */
 const char *rrhk_fit_said(void);            /* what the last one-press frame said, for 2.2 s (the tiles show it), NULL: nothing */
 bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
-bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);   /* events.c: the key of « Frame on this screen » (D68) */
+const char *rrhk_frame_key_name(void);    /* events.c: its name (« Ctrl+F4 », « Ctrl+Shift+F4 », « Ctrl+Alt+C ») */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
 extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
