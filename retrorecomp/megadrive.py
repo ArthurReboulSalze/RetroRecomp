@@ -47,6 +47,15 @@ def profile_for(rom):
     device = eeprom_device(rom)
     if device is not None and not device['implemented']:
         limitations.append('This EEPROM circuit is not implemented; use F8/F9 quick states.')
+    from .megadrive_sram import layout
+    ignored = layout(rom).get('declared_and_ignored')
+    if ignored:
+        limitations.append(f"The header declares cartridge RAM ({ignored['reason']}; type ${ignored['type']:02X}, "
+                           f"${ignored['start']:X}-${ignored['end']:X}). A console ignores that field and so does this conversion: "
+                           'no cartridge RAM is mapped and the game keeps no cartridge save; use F8/F9 quick states.')
+    if not region_mask(rom):
+        limitations.append('The header names no region this converter knows (a console ignores that field). NTSC 60 Hz and an overseas '
+                           'console are assumed; choose PAL in the options for a 50 Hz game.')
     profile = PROFILES.get(rom.sha256)
     if profile is not None:
         return dict(profile, source='catalogue', limitations=limitations)
@@ -87,7 +96,11 @@ def video_standard(rom, override=None):
     """Use the declared cartridge regions, independently of test history."""
     regions = region_mask(rom)
     if not regions:
-        raise ConversionError('This Mega Drive cartridge has an unrecognized region header; timing cannot be qualified yet.')
+        # The region field is a note: a console never reads it, and the standard is the console's. With nothing recognised
+        # the player's choice stands, else NTSC (profile_for says so in the report).
+        if override not in (None, 'ntsc', 'pal'):
+            raise ConversionError('Unknown Mega Drive video timing.')
+        return override or 'ntsc'
     standard = override or ('ntsc' if regions & 5 else 'pal')
     if standard not in ('ntsc', 'pal'):
         raise ConversionError('Unknown Mega Drive video timing.')
@@ -129,7 +142,9 @@ def vectors(rom) -> dict:
     elif (stack_bus != 0 and not 0xe00000 <= stack_bus <= 0xffffff) or stack_bus & 1:
         raise ConversionError('Mega Drive reset stack is outside writable RAM.')
     if not 0x200 <= values['entry'] < guest_limit or values['entry'] & 1:
-        raise ConversionError('Mega Drive reset/interrupt vectors are not valid ROM entries.')
+        raise ConversionError('Mega Drive reset/interrupt vectors are not valid ROM entries '
+                              f"(reset vector ${values['entry']:06X}, {len(data)} bytes: an even address from $200 inside the first "
+                              f'{guest_limit} bytes is needed).')
     # Menacer installs its V-int handler in RAM and has a low-ROM RTE stub.
     # Validate the bus address, rather than requiring every IRQ to be in ROM.
     for name in ('hblank', 'vblank'):
@@ -374,7 +389,9 @@ def write_spec(project: Path, rom, title: str, standard='ntsc') -> None:
         # Players 3 and 4: the Team Player, the 4 Way Play or the J-Cart the game was made for (megadrive_multitap.py).
         from .megadrive_multitap import header_lines
         output.write(header_lines(rom))
-        output.write(f'#define RR_MD_OVERSEAS {int(bool(region_mask(rom) & (8 if standard == "pal" else 4)))}\n')
+        mask = region_mask(rom)
+        # No recognised region: an overseas console (the field names nothing that would make it a domestic one).
+        output.write(f'#define RR_MD_OVERSEAS {int(not mask or bool(mask & (8 if standard == "pal" else 4)))}\n')
 
 
 def analysis_identity(project: Path, engine_revision: str, rom) -> dict:

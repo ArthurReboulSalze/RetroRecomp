@@ -141,9 +141,12 @@ class Console16Tests(unittest.TestCase):
                 self.assertEqual(conversion_rom(path, 'md').standard, expected)
                 self.assertEqual(path.read_bytes(), payload)
         for label in (b'EUROPE???', b'JAPAN???'):
+            # Not a region the header can say: the file's name still decides nothing, the conversion takes the unknown-region rule.
+            from retrorecomp import megadrive
             path = self.source('Malformed (USA).md', md(label))
-            with self.assertRaisesRegex(ConversionError, 'region header'):
-                conversion_rom(path, 'md')
+            rom = conversion_rom(path, 'md')
+            self.assertEqual(rom.standard, 'unknown')
+            self.assertEqual(megadrive.video_standard(rom), 'ntsc')
 
     def test_snes_header_identifies_pal_ntsc_and_fastrom(self):
         for mapping in ('lorom', 'hirom'):
@@ -1226,12 +1229,58 @@ class Console16Tests(unittest.TestCase):
         with patch('retrorecomp.megadrive.profile_for', return_value={'standards': ('ntsc', 'pal')}):
             self.assertEqual(video_standard(rom, 'pal'), 'pal')
 
-    def test_md_unknown_region_rejected_before_profile_analysis(self):
-        with patch('retrorecomp.megadrive.profile_for') as profile:
-            for override in (None, 'ntsc'):
-                with self.assertRaisesRegex(ConversionError, 'unrecognized region'):
-                    conversion_rom(self.source('Game (USA).md', md(b'???')), 'md', override)
-            profile.assert_not_called()
+    def test_md_unknown_region_converts_as_ntsc_unless_the_player_chooses(self):
+        # A console never reads the region field (a hack or a port with a blank or copied header): an unrecognised one is a note in the report,
+        # not a refusal. The player's choice stands, else NTSC and an overseas console.
+        from retrorecomp import megadrive
+        for header in (b'???', b'', b'W', b'NTSC'):
+            with self.subTest(header=header):
+                path = self.source('Game (USA).md', md(header))
+                rom = conversion_rom(path, 'md', None)
+                self.assertEqual(conversion_rom(path, 'md', 'ntsc').path, rom.path)
+                self.assertEqual(conversion_rom(path, 'md', 'pal').path, rom.path)
+                self.assertEqual(megadrive.region_mask(rom), 0)
+                self.assertEqual((megadrive.video_standard(rom), megadrive.video_standard(rom, 'pal'),
+                                  megadrive.video_standard(rom, 'ntsc')), ('ntsc', 'pal', 'ntsc'))
+                self.assertTrue(any('names no region' in text for text in megadrive.profile_for(rom)['limitations']))
+                with self.assertRaisesRegex(ConversionError, 'Unknown Mega Drive video timing'):
+                    megadrive.video_standard(rom, 'dendy')
+        # A recognised region says nothing of the kind.
+        rom = read_megadrive_rom(self.source('Game (Japan).md', md(b'J')))
+        self.assertFalse(any('names no region' in text for text in megadrive.profile_for(rom)['limitations']))
+
+    def test_md_cartridge_ram_declaration_that_cannot_be_mapped_converts_with_a_note(self):
+        # A port or a hack: the header declares RAM above 64 KiB or on the wrong lanes. Nothing is mapped, nothing refused.
+        from retrorecomp import megadrive
+        from retrorecomp.megadrive_sram import layout
+        for ram in (b'RA\xf8\x20' + (0x200001).to_bytes(4, 'big') + (0x3fffff).to_bytes(4, 'big'),
+                    b'RA\xf8\x20' + (0x200000).to_bytes(4, 'big') + (0x203ffe).to_bytes(4, 'big'),
+                    b'RA\x00\x20' + bytes(8)):
+            data = bytearray(md())
+            data[0x1b0:0x1b0 + len(ram)] = ram
+            path = self.source('Port (USA).md', bytes(data))
+            rom = conversion_rom(path, 'md', None)
+            memory = layout(rom)
+            self.assertEqual(memory['kind'], 'none')
+            self.assertTrue(any('A console ignores that field' in text for text in megadrive.profile_for(rom)['limitations']))
+            self.assertIn('declared_and_ignored', memory)
+        # A declaration that can be mapped is still mapped, and says nothing of the kind.
+        data = bytearray(md())
+        data[0x1b0:0x1bc] = b'RA\xf8\x20' + (0x200001).to_bytes(4, 'big') + (0x203fff).to_bytes(4, 'big')
+        rom = conversion_rom(self.source('Mapped (USA).md', bytes(data)), 'md', None)
+        self.assertEqual(layout(rom)['kind'], 'sram')
+        self.assertFalse(any('ignores that field' in text for text in megadrive.profile_for(rom)['limitations']))
+
+    def test_md_unknown_region_is_an_overseas_console(self):
+        from retrorecomp import megadrive
+        for header, standard, overseas in ((b'???', 'ntsc', 1), (b'???', 'pal', 1), (b'J', 'ntsc', 0), (b'U', 'ntsc', 1),
+                                           (b'E', 'pal', 1)):
+            rom = read_megadrive_rom(self.source('Game.md', md(header)))
+            project = self.root / f'spec-{header.hex()}-{standard}'
+            project.mkdir()
+            megadrive.write_spec(project, rom, 'Test', standard)
+            text = (project / 'retro_md_game.h').read_text(encoding='utf-8')
+            self.assertIn(f'#define RR_MD_OVERSEAS {overseas}', text, (header, standard))
 
     def test_md_legacy_region_exception_is_bound_to_the_entire_rom(self):
         from retrorecomp import megadrive
@@ -1247,9 +1296,8 @@ class Console16Tests(unittest.TestCase):
                 modified = bytearray(rom.data)
                 modified[0x300] ^= 1
                 other = read_megadrive_rom(self.source('Legacy 2 (USA).md', modified))
-                self.assertEqual(megadrive.region_mask(other), 0)
-                with self.assertRaisesRegex(ConversionError, 'unrecognized region'):
-                    megadrive.video_standard(other)
+                self.assertEqual(megadrive.region_mask(other), 0)            # the exception does not travel with a changed image
+                self.assertTrue(any('names no region' in text for text in megadrive.profile_for(other)['limitations']))
 
     def test_unsupported_md_formats_not_silently_deinterleaved(self):
         path = self.source('Game.smd', bytes(32768))

@@ -50,6 +50,12 @@ class IllegalStartTests(unittest.TestCase):
             with self.subTest(**bad), self.assertRaisesRegex(ConversionError, REFUSED_STACK):
                 megadrive.vectors(image(**bad))
 
+    def test_the_refusal_of_a_bad_entry_gives_its_numbers(self):
+        # A player's report had only the sentence: the next one says which vector, and how long the cartridge is.
+        with self.assertRaisesRegex(ConversionError, r'reset vector \$000301, 4096 bytes') as caught:
+            megadrive.vectors(image(ssp=0xFFFE00, pc=0x301))
+        self.assertIn('not valid ROM entries', str(caught.exception))
+
     def test_a_reset_pc_other_than_zero_is_an_ordinary_cartridge(self):
         for pc in (2, 8, 0x200):
             with self.assertRaisesRegex(ConversionError, REFUSED_STACK):

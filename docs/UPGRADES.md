@@ -237,6 +237,17 @@ pushes and starts at vector 4. The converter now accepts exactly that start (`me
 state, in the native game and in its reference. Every other bad vector is still refused. `megadrive.py` and `megadrive_bus.py` move the
 **Mega Drive and 32X game stamps**; the other games start as before.
 
+## Mega Drive: a header that names nothing usable is a note, not a refusal (next release)
+
+Three player reports (a Double Dragon and a Final Fight port, a Street Fighter II hack) were refused at the header. A console never
+reads the RAM and region fields of the cartridge header: they are a note for people and tools. A **cartridge RAM declaration that
+cannot be mapped** (reversed or above 64 KiB, wrong byte lanes, a type that is not listed) is now ignored, with the reason, the header
+numbers and « no cartridge save » in the report's limitations (`megadrive_sram.layout`, key `declared_and_ignored`; the engine already
+mapped nothing for it). A **region field nothing recognises** converts as NTSC 60 Hz on an overseas console, or at the standard the player
+picks, and the report says so; a recognised region behaves as before. A bad reset vector is still refused (an odd or out-of-ROM entry
+stops a real 68000 too), and the message now carries the vector and the size. A game that converted before is converted the same: only
+cartridges that were refused change. `megadrive.py` and `megadrive_sram.py` move the **Mega Drive and 32X game stamps**; no other machine's.
+
 ## System 16 and System 18: a multiplayer room matches the games (1.15.0)
 
 The two profiles looked for the translated 68000 code in a folder the shared module does not use, so a converted game had no simulation identity
