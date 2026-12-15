@@ -84,6 +84,54 @@ class KickstartAddressesTests(unittest.TestCase):
                     conversion.read_kick_addresses(path)
 
 
+class ObservationWindowTests(unittest.TestCase):
+    """The player records 12 bytes at each pc; the generator only uses the instruction they start with. Windows that differ only after it
+    are one sample, and the bound counts instructions (Armageddon Man, player's report 293: a buffer rewritten after an `rts`)."""
+    def read(self, text, system='amiga'):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'observations.txt'
+            path.write_text(text, encoding='ascii')
+            return conversion.read_observations(path, system)
+
+    def test_windows_that_differ_after_their_instruction_are_one_sample(self):
+        lines = ''.join(f'02fdc2 318100004e750002{n:08x}\n' for n in (7, 3, 5)) + '02fdc6 4e7500020001facc\n02fdc6 4e75000200201750\n'
+        self.assertEqual(self.read(lines), [(0x2FDC2, '318100004e75000200000003'), (0x2FDC6, '4e7500020001facc')])   # the lowest window of each
+
+    def test_different_instructions_at_one_address_stay_apart(self):
+        lines = '001000 4e714e75\n001000 4e754e71\n001000 303c00014e75\n001000 303c00024e75\n'
+        self.assertEqual(len(self.read(lines)), 4)          # self-modified code: two opcodes, and one opcode with two immediates
+
+    def test_a_window_shorter_than_its_instruction_stays_as_it_is(self):
+        self.assertEqual(self.read('001000 4ef9\n001000 4ef900c0\n'), [(0x1000, '4ef9'), (0x1000, '4ef900c0')])
+
+    def test_the_bound_counts_instructions_not_windows(self):
+        many = ''.join(f'001000 4e75{n:08x}\n' for n in range(1048580))
+        self.assertEqual(self.read(many), [(0x1000, '4e7500000000')])
+        with self.assertRaisesRegex(ConversionError, 'observation bound'):
+            self.read(''.join(f'{pc:06x} 4e71\n' for pc in range(0x1000, 0x1000 + 2 * 1048577, 2)))
+
+    def test_the_amiga_1200_cuts_with_the_68020_lengths(self):
+        # move.l (bd.l,a0,d0.w),d1: a full extension word and a long displacement on a 68020, a brief extension on the 68000
+        lines = '001000 2230013000000010aaaa\n001000 2230013000000020aaaa\n'
+        self.assertEqual(len(self.read(lines, 'amiga')), 1)
+        self.assertEqual(len(self.read(lines, 'a1200')), 2)
+
+
+class NoPictureHintTests(unittest.TestCase):
+    """A conversion without a picture names the other Amiga (Alpha-1, player's report 295: an Amiga 500 game in the Amiga 1200's folder)."""
+    SOURCE = SimpleNamespace(path=Path('game.lha'), slave_path='game.slave')
+
+    def test_the_amiga_500_suggests_the_amiga_1200(self):
+        self.assertIn('Amiga 1200', conversion.no_picture_hint(self.SOURCE, conversion.A500))
+
+    def test_the_amiga_1200_suggests_the_amiga_500_only_for_a_slave_that_asks_for_neither_a_68020_nor_aga(self):
+        a1200 = conversion.MODELS['a1200']
+        with patch('retrorecomp.amiga.slave_wants_a1200', return_value=False):
+            self.assertIn('Amiga 500 game', conversion.no_picture_hint(self.SOURCE, a1200))
+        with patch('retrorecomp.amiga.slave_wants_a1200', return_value=True):
+            self.assertEqual(conversion.no_picture_hint(self.SOURCE, a1200), '')
+
+
 class RememberedDataTests(unittest.TestCase):
     """What the library remembers of an install (observations, Kickstart addresses) only ever helps: a file that is valid but wrong
     never stops a conversion. A conversion that fails after merging it is tried once more without it, as a fresh one."""
