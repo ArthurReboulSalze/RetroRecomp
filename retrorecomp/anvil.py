@@ -39,8 +39,8 @@ LINUX_SHA256 = ''
 LINUX_BYTES = 0
 LINUX_INSTALLED_BYTES = 0                 # shown before the download
 WINDOWS_SDL_ASSET = f'retro-anvil-sdl-{KIT}-windows-x86_64.zip'
-WINDOWS_SDL_SHA256 = ''
-WINDOWS_SDL_BYTES = 0
+WINDOWS_SDL_SHA256 = '03cfc1ec3fa518b156b205a8f207c57e0ffe12c79c21fc88c36d97ac5780b879'
+WINDOWS_SDL_BYTES = 1507568
 
 # What a Linux kit must hold to be used (relative to its folder).
 LINUX_PROGRAMS = ('bin/cc', 'bin/c++', 'bin/ar', 'bin/ranlib', 'bin/strip', 'bin/cmake', 'bin/ninja', 'bin/pkg-config',
