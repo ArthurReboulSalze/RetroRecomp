@@ -2,7 +2,7 @@
 
 Each instruction becomes the code of its cycles, one bus access per cycle, written from OUR tables (addressing mode x operation), not from Peddle's text:
 `exec_op(R &r, B &b, uint8_t op)` runs the cycles after the opcode fetch (the dispatcher fetched it) and returns false for an opcode it does not generate
-(BRK, the twelve JAMs, the unstable ANE / LXA / SHA / SHX / SHY / TAS: those stay Peddle's, counted). `R` is the register block (Peddle's `reg`), `B` the bus.
+(the twelve JAMs, the unstable ANE / LXA / SHA / SHX / SHY / TAS: those stay Peddle's, counted). `R` is the register block (Peddle's `reg`), `B` the bus.
 
 The bus contract, which the machine gives (native/c64_machine) and the bench gives (tools/c64_cpu_selftest.py):
     b.read(a), b.write(a, v)   one cycle each: the machine's half ticks around the access; a read waits while RDY is low (the waiting cycles make no access), a write never waits
@@ -12,7 +12,7 @@ The bus contract, which the machine gives (native/c64_machine) and the bench giv
     b.poll(), b.poll_again(), b.poll_irq(), b.poll_nmi()   Peddle's POLL_INT, POLL_INT_AGAIN, POLL_IRQ, POLL_NMI, placed where Peddle places them
 
 What it is proved against (the five measures stay apart: this is CPU fidelity of the generated code, nothing about the game):
-  - the published SingleStepTests 6502 vectors (hardware cycles), `peddle=False`: 2,360,000 cases of the 236 generated opcodes, every bus cycle;
+  - the published SingleStepTests 6502 vectors (hardware cycles), `peddle=False`: the cases of the generated opcodes (2,360,000 of the first 236), every bus cycle;
   - chips' m6502 (an independent core), `peddle=False`: 14.16 million random cases;
   - Peddle itself, `peddle=True`: per bus cycle and per instruction end, with random RDY, IRQ and NMI schedules (bench in tools/c64_cpu_selftest.py).
 
@@ -124,7 +124,7 @@ for op, name in ((0x10, 'BPL'), (0x30, 'BMI'), (0x50, 'BVC'), (0x70, 'BVS'), (0x
 for op, name in ((0x18, 'CLC'), (0x38, 'SEC'), (0x58, 'CLI'), (0x78, 'SEI'), (0xB8, 'CLV'), (0xD8, 'CLD'), (0xF8, 'SED'), (0xAA, 'TAX'), (0xA8, 'TAY'),
                  (0x8A, 'TXA'), (0x98, 'TYA'), (0xBA, 'TSX'), (0x9A, 'TXS'), (0xE8, 'INX'), (0xC8, 'INY'), (0xCA, 'DEX'), (0x88, 'DEY'), (0xEA, 'NOP')):
     put(op, name, 'imp')
-for op, name in ((0x48, 'PHA'), (0x08, 'PHP'), (0x68, 'PLA'), (0x28, 'PLP'), (0x20, 'JSR'), (0x60, 'RTS'), (0x40, 'RTI'), (0x4C, 'JMPA'), (0x6C, 'JMPI')):
+for op, name in ((0x48, 'PHA'), (0x00, 'BRK'), (0x08, 'PHP'), (0x68, 'PLA'), (0x28, 'PLP'), (0x20, 'JSR'), (0x60, 'RTS'), (0x40, 'RTI'), (0x4C, 'JMPA'), (0x6C, 'JMPI')):
     put(op, name, 'special')
 # undocumented, the stable ones
 for base, name in ((0x00, 'SLO'), (0x20, 'RLA'), (0x40, 'SRE'), (0x60, 'RRA'), (0xC0, 'DCP'), (0xE0, 'ISC')):
@@ -147,7 +147,7 @@ for op in (0x14, 0x34, 0x54, 0x74, 0xD4, 0xF4):
 put(0x0C, 'NOP', 'abs')
 for op in (0x1C, 0x3C, 0x5C, 0x7C, 0xDC, 0xFC):
     put(op, 'NOP', 'abx')
-# Not generated (kept on Peddle, counted): BRK (00), JAM (02 12 22 32 42 52 62 72 92 B2 D2 F2), ANE 8B, SHA 93 9F, TAS 9B, SHY 9C, SHX 9E, LXA AB.
+# Not generated (kept on Peddle, counted): JAM (02 12 22 32 42 52 62 72 92 B2 D2 F2), ANE 8B, SHA 93 9F, TAS 9B, SHY 9C, SHX 9E, LXA AB.
 
 # Where Peddle is not the hardware: the generator can write the hardware's cycles (checked against the published vectors and chips) or Peddle's own
 # (checked against Peddle, which is what the machine has to stay equal to). Each difference is declared here, and in the report's hardware fidelity.
@@ -194,6 +194,7 @@ def address(mode: str, kind: str) -> list[str]:
 # Bus contract (see harness): b.read(a) / b.write(a, v) are ONE cycle each (read stalls on RDY: stalled cycles make no access; writes never stall);
 # b.begin() / b.end() are the machine's before and after of a cycle; b.rdy() tells RDY is low; b.rd / b.wr are the bare accesses of the cycle;
 # b.read_poll(a) polls at every attempt of a stalled read (what Peddle does with the lines before its RDY check);
+# b.write_hijack(a, v) is a write cycle that also answers whether a positive edge of NMI is seen in it (and clears it), b.clear_nmi() drops the NMI just polled.
 # b.poll() = POLL_INT, b.poll_again(), b.poll_irq(), b.poll_nmi(): where Peddle polls the interrupt lines, instruction by instruction.
 def body(op: int, peddle: bool) -> list[str]:
     name, mode = OPCODES[op]
@@ -237,6 +238,14 @@ def special(name: str, peddle: bool) -> list[str]:
     if name == 'RTI':
         return ['b.read(r.pc);', 'b.read((uint16_t)(0x100 | r.sp++));', 'set_p(r, b.read((uint16_t)(0x100 | r.sp++)));',
                 'uint8_t lo = b.read((uint16_t)(0x100 | r.sp++));', 'uint8_t hi = b.read((uint16_t)(0x100 | r.sp));', 'r.pc = (uint16_t)(hi << 8 | lo);', 'b.poll();']
+    if name == 'BRK':
+        # Peddle's BRK_2..BRK_6. A positive edge on NMI seen in the cycle that pushes the low byte of PC takes the NMI vector instead (b.write_hijack: the check
+        # sits inside that cycle, where Peddle makes it); only the IRQ vector's last cycle clears the NMI Peddle has just polled.
+        return ['b.read(r.pc++);', 'b.write((uint16_t)(0x100 | r.sp--), (uint8_t)(r.pc >> 8));',
+                'bool nmi = b.write_hijack((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);',
+                'b.write((uint16_t)(0x100 | r.sp--), (uint8_t)(get_p(r) | 0x30));',
+                'uint16_t vec = nmi ? 0xFFFA : 0xFFFE;', 'uint8_t lo = b.read(vec); r.sr.i = 1;', 'uint8_t hi = b.read((uint16_t)(vec + 1));',
+                'r.pc = (uint16_t)(hi << 8 | lo);', 'b.poll();', 'if (!nmi) b.clear_nmi();']
     if name == 'PHA':
         return ['b.read(r.pc);', 'b.write((uint16_t)(0x100 | r.sp--), r.a);', 'b.poll();']
     if name == 'PHP':
@@ -391,6 +400,8 @@ C64::rrNativeInstruction()
         void poll_again() { c.doIrq |= (c.levelDetector.delayed() != 0 && !c.reg.sr.i); c.doNmi |= (c.edgeDetector.delayed() != 0); }
         void poll_irq() { c.doIrq = (c.levelDetector.delayed() && !c.reg.sr.i); }
         void poll_nmi() { c.doNmi = c.edgeDetector.delayed(); }
+        bool write_hijack(uint16_t a, uint8_t v) { begin(); wr(a, v); bool edge = c.edgeDetector.current(); if (edge) c.edgeDetector.clear(); end(); return edge; }
+        void clear_nmi() { c.doNmi = false; }
 
     } b{*this, cpu};
 
@@ -427,7 +438,7 @@ C64::rrNativeInstruction()
 
     } else {
 
-        // An opcode the generator does not write (BRK, the JAMs, the unstable ones): Peddle takes it from the second cycle, the same steps as the loop.
+        // An opcode the generator does not write (the JAMs, the unstable ones): Peddle takes it from the second cycle, the same steps as the loop.
         cpu.next = Peddle::actionFunc[op];
         rrPeddleOps[op]++;
         do {

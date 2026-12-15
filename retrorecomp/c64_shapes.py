@@ -34,7 +34,7 @@ MAX_ENTRIES = 600_000
 # What each opcode does to the flow of a walk: 0 falls through, 1 conditional branch, 2 jump, 3 call, 4 ends the walk (return, indirect jump).
 FLOW_KIND = {'rel': 1}
 LENGTH_OF_MODE = {'imm': 2, 'zp': 2, 'zpx': 2, 'zpy': 2, 'inx': 2, 'iny': 2, 'rel': 2, 'abs': 3, 'abx': 3, 'aby': 3, 'imp': 1, 'acc': 1}
-SPECIAL = {'PHA': (1, 0), 'PHP': (1, 0), 'PLA': (1, 0), 'PLP': (1, 0), 'JSR': (3, 3), 'RTS': (1, 4), 'RTI': (1, 4), 'JMPA': (3, 2), 'JMPI': (3, 4)}
+SPECIAL = {'BRK': (2, 4), 'PHA': (1, 0), 'PHP': (1, 0), 'PLA': (1, 0), 'PLP': (1, 0), 'JSR': (3, 3), 'RTS': (1, 4), 'RTI': (1, 4), 'JMPA': (3, 2), 'JMPI': (3, 4)}
 
 
 # What the figure does not say (REPORT section 4), written in the report's `means` field so that nobody quotes it for more than it is.
@@ -42,7 +42,7 @@ MEANS = [
     'An instruction is native when the conversion generated code for that address and that opcode, seen on the route that taught the table (native_observed) '
     'or reached from it by a walk through the code left in memory at the end of that route (native_swept). The opcode is read live through the current banking, '
     'and the operands are always read live.',
-    'The generated code runs every instruction of the 6510 except 20 opcodes (BRK, the JAMs and the unstable ones) and the interrupt entries, which stay on Peddle; '
+    'The generated code runs every instruction of the 6510 except 19 opcodes (the JAMs and the unstable ones) and the interrupt entries, which stay on Peddle; '
     'that it ran an instruction proves nothing about the game, so what it ran without the table knowing is counted apart (fast_interpreted_opcodes).',
     'Each 256-byte page keeps up to eight generations of the opcodes seen together; code that a later load puts where another program ran is native_reused and '
     'is never in the native share.',
@@ -155,6 +155,7 @@ public:
             uint16_t pc = todo.back(); todo.pop_back();
             uint8_t op = mem.peek(pc);
             if (!GENERATED[op]) continue;
+            if (op == 0x00) continue;
             uint16_t next = (uint16_t)(pc + LENGTH[op]);
             switch (FLOW[op]) {
                 case 0: visit(next, mem, todo); break;
@@ -249,7 +250,7 @@ private:
         uint8_t m = mask[page];
         if (!m) return;
         uint8_t op = mem.peek(t);
-        if (!GENERATED[op]) return;
+        if (!GENERATED[op] || op == 0x00) return;          // a walk never reaches a BRK by itself: zeroed memory is full of them, only a run teaches one
         const Slot *found = find(t, op);
         if (found && (found->gens & m) == m) return;
         bool added = false;

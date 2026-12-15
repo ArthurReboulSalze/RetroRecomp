@@ -118,6 +118,8 @@ struct Bench : Peddle_ {
     void poll_again() { doIrq |= (levelDetector.delayed() != 0 && !reg.sr.i); doNmi |= (edgeDetector.delayed() != 0); }
     void poll_irq() { doIrq = (levelDetector.delayed() && !reg.sr.i); }
     void poll_nmi() { doNmi = edgeDetector.delayed(); }
+    bool write_hijack(uint16_t a, uint8_t v) { begin(); wr(a, v); bool edge = edgeDetector.current(); if (edge) edgeDetector.clear(); end(); return edge; }
+    void clear_nmi() { doNmi = false; }
 
     void run_native(int64_t cycles);
 };
@@ -138,6 +140,8 @@ struct NativeBus {
     void poll_again() { B.poll_again(); }
     void poll_irq() { B.poll_irq(); }
     void poll_nmi() { B.poll_nmi(); }
+    bool write_hijack(uint16_t a, uint8_t v) { return B.write_hijack(a, v); }
+    void clear_nmi() { B.clear_nmi(); }
 };
 
 #include "helpers.inc"              // get_p / set_p / adc / sbc / cmp / arr over Peddle's Registers (written by tools/c64_cpu_selftest.py)

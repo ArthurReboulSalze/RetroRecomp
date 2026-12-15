@@ -9,8 +9,8 @@ from pathlib import Path
 
 from retrorecomp import c64_core, c64_cpu_forms as forms, c64_shapes as shapes
 
-# What stays Peddle's: BRK, the twelve JAMs, and the unstable opcodes (ANE, LXA, SHA, SHX, SHY, TAS).
-LEFT_TO_PEDDLE = {0x00, 0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2, 0x8B, 0xAB, 0x93, 0x9F, 0x9B, 0x9C, 0x9E}
+# What stays Peddle's: the twelve JAMs, and the unstable opcodes (ANE, LXA, SHA, SHX, SHY, TAS).
+LEFT_TO_PEDDLE = {0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2, 0x8B, 0xAB, 0x93, 0x9F, 0x9B, 0x9C, 0x9E}
 
 
 class Generated(unittest.TestCase):
@@ -80,7 +80,7 @@ class Shapes(unittest.TestCase):
         self.assertEqual(shapes.length_and_flow(0x4C), (3, 2))        # JMP absolute
         self.assertEqual(shapes.length_and_flow(0x20), (3, 3))        # JSR
         self.assertEqual(shapes.length_and_flow(0x60)[1], 4)          # RTS ends a walk
-        self.assertEqual(shapes.length_and_flow(0x00), (0, 0))        # BRK stays Peddle's
+        self.assertEqual(shapes.length_and_flow(0x00), (2, 4))        # BRK is generated and ends a walk through memory (the walk never marks one: zeroed memory is full of it)
 
     def test_the_header_is_the_same_text_every_time_and_carries_the_tables(self):
         text = shapes.header_text()

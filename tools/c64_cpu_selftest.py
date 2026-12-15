@@ -38,6 +38,9 @@ CONTROLS = [
     ('a taken branch that crosses a page does not poll again', 'b.poll_again();', ''),
     ('PLP polls after P is pulled, not before',
      'set_p(r, b.read_poll((uint16_t)(0x100 | r.sp)));', 'set_p(r, b.read((uint16_t)(0x100 | r.sp))); b.poll();'),
+    ('BRK does not look for the NMI edge in the cycle that pushes the low byte of PC',
+     'bool nmi = b.write_hijack((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);', 'b.write((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc); bool nmi = false;'),
+    ('BRK leaves the NMI it has polled when it took the IRQ vector', 'if (!nmi) b.clear_nmi();', ''),
     ('SEI polls the IRQ line again after its read', 'b.rd(r.pc); b.poll_nmi(); b.end();', 'b.rd(r.pc); b.poll_nmi(); b.poll_irq(); b.end();'),
 ]
 
