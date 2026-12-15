@@ -269,6 +269,37 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
     not gameplay validation.
 - (1.7.4) Lemmings (Image): its menu waits for a click on "1 PLAYER", which no generic route gives. Its routes now wait for the intro,
   move the pointer onto that button, click it and then the level's briefing, so level 1 is played from about frame 4,500 on.
+- **The debugging aids of a patch list (next release).** `PL_BKPT` leaves memory as it is: WHDLoad's autodoc says that without a freezer
+  « nothing will be done » (the ILLEGAL it plants gives the original word back when it is reached). `PL_BELL` (a colour cycle of a given
+  time, or until the left button) is skipped: no colour cycle and no wait, a difference from WHDLoad that changes the time a game takes
+  there. Both were refused before. Ambermoon (DE) stopped at frame 242 on `PL_BKPT` (a player's report on 1.15.0); its reference runs now
+  reach 3,600 frames on both routes, and a quick state continues the run (600 frames, equal). Not converted to the end.
+- **The observation bound counts instructions (next release).** The player records 12 bytes (14 on the A1200) at each instruction it interprets; the
+  generator uses only the instruction they start with. A window whose following words changed was a new sample until now, and the bound
+  (1,048,576 samples a route) refused Armageddon Man (a player's report on 1.15.0): a `move.w` and an `rts` before a buffer the game rewrites
+  gave 1,058,476 windows on the exploration route for 1,248 addresses. Windows that start with the same instruction are now one sample
+  (`read_observations`), and a pass ends when no new *instruction* was seen. On Ambermoon (DE) 46,095 windows are 6,086 instructions, and the
+  generated steps are byte for byte those of the raw windows (both routes, private check).
+- **The DOS error a slave asks for (next release).** `WHDLTAG_IOERR_GET` gives the DOS error of the last resload call: the autodoc says every
+  call but `resload_Control` sets or resets it, and that `resload_GetFileSize` of a file that cannot be opened leaves the error, which tells a
+  missing file from an empty one. Only a failure set it before, and `GetFileSize` never did. Treasure Trap's slave makes its save disk
+  (`disk.2`) when that error says the file is missing; it read 0, made none, and stopped at frame 1,939 on « DiskLoad failed with DOS error
+  205 (Disk.2) » (a player's report on 1.12.1).
+- **The Kickstart on a 24-bit bus (next release).** The 68000 and the 68EC020 drive 24 address lines: a pc whose top byte is set runs the code
+  of its low 24 bits. The session counted every such pc above $FC0000 as the Kickstart's, and its address then stopped the conversion on
+  « Unsupported Kickstart address » (seven players' reports on 1.12.1). On the library's copies: Roadwar Europa plays (its code keeps flags in
+  the top byte of its pointers; 101,667 of its 120,980 « Kickstart » samples were such RAM code); Berlin 1948 runs through memory from
+  `$CCCCCCCC` at frame 169 and stays black (not traced); Butcher Hill, Racter and Fascination (IT) play and had none. Such RAM code stays
+  interpreted and counted: a step translated at its 24-bit address would give pc-relative results without the top byte.
+- **The fill of the memory (next release).** WHDLoad fills BaseMem with `$CCCCCCCC` and ExpMem with `$DDDDDDDD` unless the slave sets
+  `WHDLF_ClearMem` (autodoc); ExpMem had `$CCCCCCCC` too. With this, the DOS error and the 24-bit window together, the reference runs of
+  ten installs that already played (both routes, 3,600 frames) keep their whole trace on eight of them; on Ambermoon (DE) and Purple Saturn
+  Day only the memory's digest differs, on 38 and 15 frames (ExpMem not yet written), with the same registers, pictures and sound. Alien
+  Breed Tower Assault (A1200) gives the same trace as before the change.
+- **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
+  game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
+  of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
+  conversion without a picture now names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).
 
 **In play**: **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
