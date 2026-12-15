@@ -146,13 +146,14 @@ def supported(game) -> bool:
 _SECTION = re.compile(r'^\s*\[([^\]]*)\]')
 _ENTRY = re.compile(r'^\s*([^=;#\s][^=]*?)\s*=')
 _OPTIONS = re.compile(r'[^.]+\.options')
+_FRAME = re.compile(r'[^.]+\.frame')
 _GAMEPAD = re.compile(r'[^.]+\.gamepad\.player\d+')
 
 
 def is_base_only(section: str, key: str) -> bool:
     """The keys that never leave the base file (D36): the interface language, which gamepad is which player, this PC's audio
-    output, the Neo Geo's AES/MVS key, the pads' light (D61) and the F12 recording section. Sections and keys compare without case, as the game's
-    reader does."""
+    output, the Neo Geo's AES/MVS key, the pads' light (D61), the F12 recording section and each game's framing ([<Console>.Frame], D68: it is
+    keyed by the game already). Sections and keys compare without case, as the game's reader does."""
     section, key = section.strip().lower(), key.strip().lower()
     if section == 'interface':
         return key == 'language'
@@ -162,6 +163,8 @@ def is_base_only(section: str, key: str) -> bool:
         return key == 'aes'
     if section == 'manettes':
         return key == 'pad_light'          # HOST_KIT D61: this PC's pads, never a game's own
+    if _FRAME.fullmatch(section):
+        return True
     if _OPTIONS.fullmatch(section):
         return key == 'audio_device'
     return bool(_GAMEPAD.fullmatch(section)) and key in ('device', 'name')

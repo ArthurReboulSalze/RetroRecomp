@@ -452,6 +452,14 @@ static bool x_event(const SDL_Event *e, bool *running) {
       kit_key_host[key] = 1;
       ctrl_taken = true;
    }
+   /* D68: « Frame on this screen » (Ctrl+F4, Ctrl+Shift+F4 where F1 to F10 are the computer's, Ctrl+Alt+C on the Spectrum) is the kit's:
+    * the key and that Ctrl never reach the guest, until each is let go (the Spectrum's Ctrl is SYMBOL SHIFT, its Right Ctrl the Fire) */
+   if (key && rrhk_frame_key((SDL_Scancode)key, (Uint16)mod)) {
+      kit_key_host[key] = 1;
+      ctrl_taken = true;
+      rrhk_options_observe(e);
+      return false;
+   }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
       /* only when Ctrl is what made it the host's: a Spectrum's SYMBOL SHIFT held while F8 is tapped stays the guest's */

@@ -126,6 +126,10 @@ class Copy(Fixture):
             self.assertIn(kept, text)
         self.assertNotIn('[FallbackRecording]', text)
         self.assertEqual(game_profiles.strip_base_only('[Interface]\nlanguage=en\n'), '')     # a section left empty goes
+        # D68: each game's framing stays in the base file (the whole section, any key: one per game)
+        self.assertEqual(game_profiles.strip_base_only('[MegaDrive.Frame]\ng0123456789abcdef=120 120 0 0\n[MegaDrive.Video]\nfit_width=110\n'),
+                         '[MegaDrive.Video]\nfit_width=110\n')
+        self.assertTrue(game_profiles.is_base_only('megadrive.FRAME', 'anything') and not game_profiles.is_base_only('MegaDrive.Framed', 'x'))
         self.assertEqual(game_profiles.strip_base_only('; note\n[interface]\r\nLANGUAGE = de\r\nx=1\r\n'),
                          '; note\n[interface]\r\nx=1\r\n')                                    # no case, line ends kept
 

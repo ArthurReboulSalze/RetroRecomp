@@ -13,7 +13,7 @@
  * other files of the kit use these names. A mismatch is a negative array size. */
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
-     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 3 == RR_COMBO_ROWS && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
+     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 4 == RR_COMBO_ROWS && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
      RRHK_COMBO_LOOK == RR_COMBO_LOOK && RRHK_COMBO_MODE == RR_COMBO_MODE &&
      RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
@@ -69,6 +69,7 @@ void rrhk_options_init(const wchar_t *console) {
     rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
     host_actions_start();
+    snprintf(rr_options.frame_key, sizeof rr_options.frame_key, "%s", rrhk_frame_key_name());     /* D68 */
 }
 /* D36, 3 December 2026: the F2 settings switch reads every option again from the file now in use (rrhk.ini_file), as a start on it
  * would; what game_options.h holds that is not a setting (the menu row, a capture under way, the keys and pads held, focus, the
@@ -95,6 +96,7 @@ void rrhk_options_reload(const wchar_t *console) {
     rr_options.host = kept.host; rr_options.host_player = kept.host_player; rr_options.chat = kept.chat;
     rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
     rr_options.focus_at = kept.focus_at; rr_options.keyboard_guest = kept.keyboard_guest;
+    memcpy(rr_options.frame_key, kept.frame_key, sizeof rr_options.frame_key);
     rr_options.old_keys = rr_options.old_keys || kept.old_keys;
     rr_options.renderer = kept.renderer;
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
@@ -105,6 +107,7 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_opti
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
     /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart but on Ctrl + F1 to F12, every other key is the guest's */
     rr_options.keyboard_guest = rrhk.machine && rrhk.machine->keyboard_pad && !rrhk.machine->keyboard_pad();
+    if (rrhk.machine) snprintf(rr_options.frame_key, sizeof rr_options.frame_key, "%s", rrhk_frame_key_name());     /* D68 */
     const bool used = rr_options_event(event, menu, binding_capture);
     rrhk_options_notice();
     /* 1.9.0: the Options combination (Guide by default) opens and closes the F2 tiles, as F2 does. */
@@ -126,15 +129,17 @@ static bool action_set(int player, int row, Uint32 pad) { return rrhk_action_set
  * computer whose F1 to F10 may be the machine's, with Alt + one of them (the machine takes it before the kit sees it). */
 static bool keys_taken(const int keys[3]) {
     const RrhkMachine *m = rrhk.machine;
-    bool ctrl = false, alt = false, fkey = false;
+    bool ctrl = false, alt = false, fkey = false, c = false;
     for (int i = 0; i < 3; ++i) {
         const int key = keys[i];
+        c |= key == SDL_SCANCODE_C;
         ctrl |= key == SDL_SCANCODE_LCTRL || key == SDL_SCANCODE_RCTRL;
         alt |= key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT;
         fkey |= key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12;
         if (key && rr_modifier_key(key))
             for (int p = 0; p < m->table_players; ++p) for (int a = 0; a < m->action_count; ++a) if ((int)rrhk.keys[p][a] == key) return true;
     }
+    if (m->kit_keys_alt && ctrl && alt && c) return true;          /* D68: the Spectrum's Frame */
     return m->machine_fkeys > 0 && alt && fkey && !ctrl;
 }
 static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken};
@@ -245,6 +250,7 @@ bool rrhk_options_quick_load(int menu) { return acted(RR_COMBO_LOAD, player1_onl
 bool rrhk_options_autofire(int menu) { return acted(RR_COMBO_FIRE, player1_only(rr_options_autofire, menu)); }
 bool rrhk_options_look(int menu) { return acted(RR_COMBO_LOOK, player1_only(rr_options_look, menu)); }
 bool rrhk_options_display(int menu) { return acted(RR_COMBO_MODE, player1_only(rr_options_display, menu)); }
+bool rrhk_options_frame(int menu) { return acted(RR_COMBO_FRAME, player1_only(rr_options_frame, menu)); }
 /* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
  * (rr_options_host_fkey's rule), and no other key with the full typing. */
 bool rrhk_options_screenshot(int menu) {

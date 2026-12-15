@@ -2473,7 +2473,13 @@
     "Width and height together, same shape": "Anchura y altura juntas, misma forma",
     "R stick: width/height | L2/R2: scale": "Stick D: anchura/altura | L2/R2: escala",
     "Ctrl or Alt with a key": "Ctrl o Alt con una tecla",
-    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Salir y Reiniciar con teclado: hace falta Ctrl o Alt, sin asignar"
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Salir y Reiniciar con teclado: hace falta Ctrl o Alt, sin asignar",
+    "Frame": "Encuadrar",
+    "Hold 0.25 s: frame the picture": "Mantén 0,25 s: encuadrar la imagen",
+    "Frame the picture": "Encuadrar la imagen",
+    "%s: frame the picture": "%s: encuadrar la imagen",
+    "Framing cleared": "Encuadre quitado",
+    "Clears this game's framing": "Quita el encuadre de este juego"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",

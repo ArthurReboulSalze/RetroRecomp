@@ -53,6 +53,22 @@ static bool repeat_mine;            /* the event in hand is one of ours */
 static bool repeat_away;            /* another window has the focus (the pads' events still come: player_gamepad.c) */
 Uint64 rrhk_test_clock;
 static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
+/* D68: the key of « Frame on this screen »: Ctrl+F4; on a computer whose F1 to F10 are its own, Ctrl+F4 is already F4 (R26), so Ctrl+
+ * Shift+F4 there; on a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the Spectrum's SYMBOL SHIFT, its Fire on Right Ctrl), Ctrl+
+ * Alt+C, as its other kit chords (Ctrl+Alt+F4 would close the window). Never with Alt otherwise (Alt+F4 closes the window). A computer's
+ * adapter keeps that press and its modifiers from the guest. */
+bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!(mod & KMOD_CTRL)) return false;
+    if (m && m->kit_keys_alt) return key == SDL_SCANCODE_C && (mod & KMOD_ALT) && !(mod & KMOD_SHIFT);
+    if (key != SDL_SCANCODE_F4 || (mod & KMOD_ALT)) return false;
+    return rrhk_fkeys_guest() ? (mod & KMOD_SHIFT) != 0 : !(mod & KMOD_SHIFT);
+}
+/* Its name, as the F1 page and the F2 pages write it. */
+const char *rrhk_frame_key_name(void) {
+    const RrhkMachine *m = rrhk.machine;
+    return m && m->kit_keys_alt ? "Ctrl+Alt+C" : rrhk_fkeys_guest() ? "Ctrl+Shift+F4" : "Ctrl+F4";
+}
 bool rrhk_fit_held(void) { return (held.kind || rrhk_fit_analog()) && rrhk.menu == RRHK_MENU_FIT; }
 static int event_player(SDL_JoystickID which);
 
@@ -621,6 +637,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
                 b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN :
                 b == SDL_CONTROLLER_BUTTON_X && rrhk.menu == RRHK_MENU_HUB ? SDL_SCANCODE_SPACE :      /* the Display tile: Fit the picture */
+                b == SDL_CONTROLLER_BUTTON_Y && rrhk.menu == RRHK_MENU_HUB ? SDL_SCANCODE_F13 :        /* the Display tile: Frame (D68) */
                 b == SDL_CONTROLLER_BUTTON_X && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_S :
                 b == SDL_CONTROLLER_BUTTON_Y && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_DELETE : SDL_SCANCODE_UNKNOWN;
             if (key == SDL_SCANCODE_UNKNOWN) continue;
@@ -767,6 +784,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_rewind_cycle();                 /* D53 */
         } else if (key == RRHK_KEY_START_HELP && from_row) {
             rrhk_toggle_start_help();
+        } else if (!from_row && rrhk_frame_key(key, event.key.keysym.mod)) {
+            rrhk_fit_frame_press();     /* D68: Ctrl+F4 (Ctrl+Shift+F4 where Ctrl+F4 is a computer's F4), « Frame on this screen » at once */
         } else if (key == SDL_SCANCODE_F4 && (from_row || !(event.key.keysym.mod & KMOD_ALT))) {
             rrhk_cycle_display();       /* never Alt+F4: that closes the window (SDL queues the close first), nothing else */
         } else if (m->key_event && m->key_event(&rrhk, key, &run->running)) {

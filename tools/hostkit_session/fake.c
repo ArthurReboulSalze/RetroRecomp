@@ -85,7 +85,7 @@ static unsigned tile_step;
  * tiles' lines go in the RESULT (hub=4+4+4); with SESSION_FAKE_HUB_SHOT=<folder> the window is saved there at 1280 x 960 on the first tile
  * and on the last (hub-first.bmp, hub-last.bmp), the pictures of D67. */
 static unsigned hub_at, hub_step;
-static char hub_lines[40] = "-", hub_shot[600];
+static char hub_lines[40] = "-", hub_shot[600], frame_note[8] = "-", frame_said[96] = "-";      /* D68: offered in a match, on each PC for itself */
 static void hub_save(SDL_Renderer *renderer, const char *name) {
     char path[700];
     int w = 0, h = 0;
@@ -132,9 +132,13 @@ static void frame_start(void *window, void *renderer) {
             size_t used = 0;
             for (int i = 0; i < lines && used + 4 < sizeof hub_lines; ++i) used += (size_t)snprintf(hub_lines + used, sizeof hub_lines - used, "%s%d", i ? "+" : "", counts[i]);
             key(SDL_SCANCODE_LEFT, SDLK_LEFT);
+            char note[96];
+            rrhk_hub_frame_note(note, sizeof note);          /* the Display tile's second line: none in a match */
+            snprintf(frame_note, sizeof frame_note, "%d", note[0] != 0);
         }
         if (hub_step == 12) hub_save((SDL_Renderer *)renderer, "hub-last.bmp");
-        if (hub_step == 13) { key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE); hub_step = 0; }
+        /* then Ctrl+F4 in play; what it said is read when the game ends (within its 2.2 s) */
+        if (hub_step == 13) { key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE); key_with(SDL_SCANCODE_F4, SDLK_F4, KMOD_LCTRL); hub_step = 0; }
     }
 }
 
@@ -499,11 +503,16 @@ int main(int argc, char **argv) {
             rrhk_close();
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
+    if (hub_at) {
+        const char *said = rrhk_fit_said();
+        snprintf(frame_said, sizeof frame_said, "%s", said ? said : "-");
+        for (char *c = frame_said; *c; ++c) if (*c == ' ') *c = '_';
+    }
     printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
-           " precision=%d saved=%d saves=%d refused=%d f1=%s hub=%s\n",
+           " precision=%d saved=%d saves=%d refused=%d f1=%s hub=%s frame_note=%s frame_said=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused, f1_keys, hub_lines);
+           precision_refused, f1_keys, hub_lines, frame_note, frame_said);
     fflush(stdout);
     SDL_Quit();
     return status;

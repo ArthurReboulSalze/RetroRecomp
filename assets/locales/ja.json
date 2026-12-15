@@ -2473,7 +2473,13 @@
     "Width and height together, same shape": "幅と高さを一緒に、同じ形",
     "R stick: width/height | L2/R2: scale": "右スティック: 幅/高さ | L2/R2: 倍率",
     "Ctrl or Alt with a key": "Ctrl か Alt とキー",
-    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "キーボードの終了と再起動は Ctrl か Alt が必要: 未設定"
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "キーボードの終了と再起動は Ctrl か Alt が必要: 未設定",
+    "Frame": "フレーム",
+    "Hold 0.25 s: frame the picture": "0.25秒押し続ける: 画面をフレーム",
+    "Frame the picture": "画面をフレーム",
+    "%s: frame the picture": "%s: 画面をフレーム",
+    "Framing cleared": "フレームを消しました",
+    "Clears this game's framing": "このゲームのフレームを消す"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",

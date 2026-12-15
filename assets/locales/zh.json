@@ -2473,7 +2473,13 @@
     "Width and height together, same shape": "宽和高一起，形状不变",
     "R stick: width/height | L2/R2: scale": "右摇杆：宽/高 | L2/R2：缩放",
     "Ctrl or Alt with a key": "Ctrl 或 Alt 加一个键",
-    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "键盘退出和重新开始需要 Ctrl 或 Alt：未设置"
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "键盘退出和重新开始需要 Ctrl 或 Alt：未设置",
+    "Frame": "取景",
+    "Hold 0.25 s: frame the picture": "按住 0.25 秒: 画面取景",
+    "Frame the picture": "画面取景",
+    "%s: frame the picture": "%s：画面取景",
+    "Framing cleared": "已清除取景",
+    "Clears this game's framing": "清除本游戏的取景"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",

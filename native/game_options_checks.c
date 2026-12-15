@@ -243,6 +243,22 @@ static void third(void) {
     assert(third_keyboard(RR_COMBO_QUIT,ctrl_q,2));
     rr_options.host=NULL;rr_combo_clear(0,false);rr_combo_clear(1,false);
 }
+/* D68: Ctrl+F4 and Ctrl+Shift+F4 are « Frame on this screen »: no Quit, Restart or Screenshot on them; Ctrl+Alt+F4 stays refused (the
+ * window's close), Ctrl+F5 is taken. */
+static void frame_keys(void) {
+    static const SDL_Scancode ctrl_f4[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_F4},ctrl_shift_f4[]={SDL_SCANCODE_RCTRL,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_F4},
+        ctrl_f5[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_F5};
+    rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
+    now_ms=700000;menu=0;
+    static const int rows[]={RR_COMBO_QUIT,RR_COMBO_RESTART,RR_COMBO_SHOT};
+    for(int i=0;i<3;++i) {
+        rr_combo_clear(rows[i],false);
+        assert(!third_keyboard(rows[i],ctrl_f4,2) && !rr_options.combo[rows[i]].key[0]);
+        assert(!third_keyboard(rows[i],ctrl_shift_f4,3) && !rr_options.combo[rows[i]].key[0]);
+        assert(third_keyboard(rows[i],ctrl_f5,2));
+        rr_combo_clear(rows[i],false);
+    }
+}
 /* The review of 15 December 2026. 1: a keyboard Quit or Restart never acts while a menu is open, nor when the menu closes with its key still
  * down; alone, a key the menus use is refused. 2: a key still down when the window comes back acts only once it was let go. 3: a held row
  * inside a longer one acts at its release (held its time) or after the longer row's hold, never before the longer one is complete. */
@@ -364,6 +380,16 @@ static void views(void) {
     button(8,X,0);assert(!rr_options_look(0) && !rr_options_display(0));button(8,SEL,0);assert(!rr_options_look(0) && !rr_options_display(0));
     rr_combo_clear(RR_COMBO_LOOK,true);rr_combo_clear(RR_COMBO_MODE,true);
     rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_LOOK].pad && !rr_options.combo[RR_COMBO_MODE].pad);
+    /* D68: Frame, the third view row: unassigned, Ctrl+F4 on the keyboard page (fixed), held a quarter of a second on the pad */
+    assert(!rr_options.combo[RR_COMBO_FRAME].pad && rr_combo_fixed(RR_COMBO_FRAME,false) && !strcmp(rr_combo_label(RR_COMBO_FRAME),"Frame"));
+    rr_combo_value(value,sizeof value,RR_COMBO_FRAME,false);
+    {char want[40];snprintf(want,sizeof want,"Ctrl+%s",rr_keyboard_name(SDL_SCANCODE_F4));assert(!strcmp(value,want));}
+    assert(!strcmp(rr_combo_info[RR_COMBO_FRAME].hint,"Hold 0.25 s: frame the picture") && rr_combo_info[RR_COMBO_FRAME].hold_ms==250);
+    bind_pad(RR_COMBO_FRAME,SEL,Y);assert(rr_ini_int(L"Fixture.Options",L"frame_pad",-1,rr_options.file)==((1<<SEL)|(1<<Y)));
+    button(8,SEL,1);button(8,Y,1);assert(!rr_options_frame(0));now_ms+=249;assert(!rr_options_frame(0));
+    now_ms+=1;assert(rr_options_frame(0) && !rr_options_display(0));now_ms+=1000;assert(!rr_options_frame(0));
+    button(8,Y,0);button(8,SEL,0);assert(!rr_options_frame(0));
+    rr_combo_clear(RR_COMBO_FRAME,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_FRAME].pad);
     /* the keyboard's Quick save and Quick load stay F8 and F9 (fixed, the host's keys): no hold there either */
     assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_SAVE,2)==250 && rr_combo_hold_ms(RR_COMBO_QUIT,1)==0);
 }
@@ -834,7 +860,7 @@ int main(void) {
     SDL_SetMainReady();assert(SDL_Init(0)==0);
     pads(); /* Tk has no SDL video window: exercise exactly that lifetime. */
     assert(SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0);
-    sound();sound_controls();chords();nested();views();review();third();pages();rows_survive_copy();computer_keys();profiles();
+    sound();sound_controls();chords();nested();views();review();third();frame_keys();pages();rows_survive_copy();computer_keys();profiles();
     SDL_Window *win=SDL_CreateWindow("Options fixture",0,0,768,576,SDL_WINDOW_HIDDEN);assert(win);
     SDL_Renderer *ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);assert(ren);assert(rr_menu_init(ren));
     SDL_Surface *image=SDL_CreateRGBSurfaceWithFormat(0,768,576,32,SDL_PIXELFORMAT_ARGB8888);assert(image);

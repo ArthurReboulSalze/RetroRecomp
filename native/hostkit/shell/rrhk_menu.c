@@ -45,7 +45,7 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* Player 1's combinations: the nine every machine has, Rewind (D53) where it is offered, then the look and the display mode (Arthur,
  * 15 December 2026); the table keeps Rewind's place where it is not shown. */
-int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 2; }
+int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 3; }      /* + Picture, Display, Frame (D68) */
 int rrhk_combo_at(int shown) {
     if (shown < 0 || shown >= rrhk_combo_rows()) return -1;
     return shown < RRHK_COMBO_ROWS || rrhk_rewind_offered() ? shown : shown + 1;
@@ -293,6 +293,17 @@ void rrhk_hub_display_note(char *out, size_t size) {
     else snprintf(keys, sizeof keys, "%s", rrhk_key_label(SDL_SCANCODE_SPACE));
     snprintf(out, size, rr_tr("%s: fit the picture"), keys);
 }
+/* D68: the second line, « Ctrl+F4 / Y: frame the picture » (the key as F1 names it), or what the last Frame said. */
+void rrhk_hub_frame_note(char *out, size_t size) {
+    const char *said = rrhk_fit_said();
+    out[0] = 0;
+    if (said) { snprintf(out, size, "%s", said); return; }
+    char keys[48];
+    const char *ctrl = rrhk_frame_key_name();
+    if (rrhk.pads[0]) snprintf(keys, sizeof keys, "%s / %s", ctrl, rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_Y));
+    else snprintf(keys, sizeof keys, "%s", ctrl);
+    snprintf(out, size, rr_tr("%s: frame the picture"), keys);
+}
 /* For the self-test and the drawing: the sub-page is open, the selected tile, the header (MENU, or CONTROLS on the sub-page). */
 bool rrhk_hub_in_controls(void) { return hub_controls; }
 int rrhk_hub_selected(void) { return hub_tile; }
@@ -308,6 +319,8 @@ void rrhk_hub_key(SDL_Scancode key) {
     else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) hub_open(hub_tile);
     /* Arthur, 15 December 2026: Space (the pad's X) on the Display tile opens « Fit the picture »; Esc / B come back to the tile */
     else if (key == SDL_SCANCODE_SPACE && !hub_controls && hub_kind(hub_tile) == HUB_DISPLAY) { rrhk_fit_open(); fit_from_hub = true; }
+    /* D68: the pad's Y there frames the picture at once (the keyboard's Ctrl+F4 does it from anywhere); the menu stays */
+    else if (key == SDL_SCANCODE_F13 && !hub_controls && hub_kind(hub_tile) == HUB_DISPLAY) rrhk_fit_frame_press();
 }
 static void hub_draw(const RrhkMenuCtx *ctx) {
     const RrhkMachine *m = rrhk.machine;
@@ -392,6 +405,11 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     if (value[0]) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 18, 228, value, RR_MENU_HINT);
+    }
+    if (kind == HUB_DISPLAY && (rrhk_hub_frame_note(value, sizeof value), value[0])) {
+        width = rr_menu_text_width(value); if (width > 228) width = 228;
+        if (rrhk_fit_said()) rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_ACCENT);   /* what it did */
+        else rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_HINT);
     }
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Arrows: choose | Enter: open | Esc: close"), RR_MENU_HINT);
 }
@@ -863,7 +881,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
                                 RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART,
-                                RR_ICON_ROW_FILTER, RR_ICON_ROW_DISPLAY};
+                                RR_ICON_ROW_FILTER, RR_ICON_ROW_DISPLAY, RR_ICON_ROW_DISPLAY};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

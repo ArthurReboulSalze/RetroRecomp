@@ -78,20 +78,22 @@ int rr_ini_int(const wchar_t *s,const wchar_t *k,int d,const wchar_t *p) {wchar_
 int rr_ini_set(const wchar_t *section,const wchar_t *key,const wchar_t *value,const wchar_t *p) {
     /* Read/merge/write under a stable sibling flock. Atomic rename never loses
      * another running game's setting and never truncates the previous file. */
-    char name[32768],lockname[32768],temp[32768],sec[256],entry[256],v[4096];
-    if(!path(p,name)||strlen(name)>32600||!rr_to_utf8(section,sec,sizeof sec)||!rr_to_utf8(key,entry,sizeof entry)||!rr_to_utf8(value,v,sizeof v)||strchr(v,'\n')||strchr(v,'\r'))return 0;
+    /* value NULL deletes the key, as WritePrivateProfileStringW does (D68: a game's framing cleared) */
+    char name[32768],lockname[32768],temp[32768],sec[256],entry[256],v[4096]="";
+    const int drop=value==NULL;
+    if(!path(p,name)||strlen(name)>32600||!rr_to_utf8(section,sec,sizeof sec)||!rr_to_utf8(key,entry,sizeof entry)||(!drop&&!rr_to_utf8(value,v,sizeof v))||strchr(v,'\n')||strchr(v,'\r'))return 0;
     snprintf(lockname,sizeof lockname,"%s.lock",name);int lock=open(lockname,O_CREAT|O_RDWR,0600);if(lock<0)return 0;if(flock(lock,LOCK_EX)){close(lock);return 0;}
     snprintf(temp,sizeof temp,"%s.XXXXXX",name);int fd=mkstemp(temp);FILE *out=fd<0?NULL:fdopen(fd,"wb");
     int ok=out!=NULL,active=0,found=0;FILE *in=ok?fopen(name,"rb"):NULL;char line[4096];
     while(in&&fgets(line,sizeof line,in)) {
         char copy[4096];snprintf(copy,sizeof copy,"%s",line);char *s=trim(copy);
-        if(*s=='['){if(active&&!found){fprintf(out,"%s=%s\n",entry,v);found=1;}char *end=strchr(s,']');if(end)*end=0;active=end&&!strcasecmp(s+1,sec);}
-        char *eq=strchr(s,'=');if(active&&eq){*eq=0;if(!strcasecmp(trim(s),entry)){if(!found)fprintf(out,"%s=%s\n",entry,v);found=1;continue;}}
+        if(*s=='['){if(active&&!found&&!drop){fprintf(out,"%s=%s\n",entry,v);found=1;}char *end=strchr(s,']');if(end)*end=0;active=end&&!strcasecmp(s+1,sec);}
+        char *eq=strchr(s,'=');if(active&&eq){*eq=0;if(!strcasecmp(trim(s),entry)){if(!found&&!drop)fprintf(out,"%s=%s\n",entry,v);found=1;continue;}}
         fputs(line,out);
         if(line[0] && line[strlen(line)-1]!='\n')fputc('\n',out);
     }
     if(in){if(ferror(in))ok=0;fclose(in);}
-    if(out){if(!found){if(!active)fprintf(out,"\n[%s]\n",sec);fprintf(out,"%s=%s\n",entry,v);}if(fflush(out)||fsync(fd)||ferror(out))ok=0;if(fclose(out))ok=0;}
+    if(out){if(!found&&!drop){if(!active)fprintf(out,"\n[%s]\n",sec);fprintf(out,"%s=%s\n",entry,v);}if(fflush(out)||fsync(fd)||ferror(out))ok=0;if(fclose(out))ok=0;}
     else if(fd>=0)close(fd);
     if(ok)ok=rename(temp,name)==0;if(!ok)unlink(temp);flock(lock,LOCK_UN);close(lock);return ok;
 }
