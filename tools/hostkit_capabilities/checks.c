@@ -4070,7 +4070,7 @@ static const wchar_t *game_frame_key(void) { if (!frame_key[0]) CHECK(rrhk_game_
 static bool frame_entry_is(int fw, int fh, int ww, int wh) {
     wchar_t value[64];
     rr_ini_get(L"Test3D.Frame", game_frame_key(), L"", value, 64, rrhk_base_read_file());
-    if (fw < 0) return !value[0];
+    if (fw < 0) return !value[0] || !wcscmp(value, L"0 0 0 0");      /* no framing: no entry, or « 0 0 0 0 » once cleared */
     swprintf(frame_text, 64, L"%d %d %d %d", fw, fh, ww, wh);
     return !wcscmp(value, frame_text);
 }

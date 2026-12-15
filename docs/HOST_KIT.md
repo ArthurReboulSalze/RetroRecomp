@@ -1739,8 +1739,8 @@ X68000 too, without asking again**.
     game opens framed next time; D36's whole switch is not needed for it. The section is base-only: never copied into a D36 profile
     (`game_profiles.is_base_only`, and the game's own copy). While the pair the player is in is framed, the bar's sliders and Scale edit it
     (otherwise a change would be lost at the next start); otherwise they keep their scope as before. **Normal size** on a framed pair clears
-    it (« Framing cleared »): the size of the settings in use comes back, and the key is deleted once neither pair is framed (Linux's
-    `rr_ini_set` deletes a key on a NULL value, as Windows does). An entry out of range or damaged is ignored. A game without a usable name
+    it (« Framing cleared »): the size of the settings in use comes back, and the entry becomes « 0 0 0 0 » once neither pair is framed, read as
+    no framing (deleting the key would need `platform_io.c`, a game file of every machine: every game stamp would move for one line). An entry out of range or damaged is ignored. A game without a usable name
     keeps the frame in the settings in use, as before D68.
   * **In a multiplayer match too, on each PC for itself** (Arthur, 15 December 2026). It is display only: it reads this PC's picture,
     writes this PC's base file, and a saved framing is applied there as out of a match. Nothing of it goes over the session

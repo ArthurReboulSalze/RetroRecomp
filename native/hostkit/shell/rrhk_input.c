@@ -364,7 +364,7 @@ static void fit_reset(void) { for (int i = 0; i < 4; ++i) *fit_value(i) = 100; f
  * fois »): a Frame is this game's. [<Console>.Frame] g<hash of the game's name> = "full width, full height, window width, window height" in
  * the base file (base-only: never copied into a D36 profile), 0 0 for a pair never framed, which keeps the size of the settings in use
  * (shared or this game's, D36); a framed pair is read over them. While the pair the player is in is framed, the bar edits it; « Normal
- * size » clears it, and the key goes once neither pair is framed. In a multiplayer match too: display only, this PC's base file, never sent. */
+ * size » clears it (« 0 0 0 0 » once neither pair is framed). In a multiplayer match too: display only, this PC's base file, never sent. */
 static bool fit_game_pair[2];       /* [0] the full screen's, [1] the window's */
 static int fit_pair(int i) { return i < 2 ? 0 : 1; }
 static int fit_pair_now(void) { return rrhk.fullscreen ? 0 : 1; }
@@ -397,7 +397,8 @@ static bool fit_game_write(void) {
     wchar_t section[96], name[64], value[96];
     if (!rrhk_game_key(name, 64) || !rrhk_base_write_ready()) return false;
     fit_game_section(section, 96);
-    if (!fit_game_pair[0] && !fit_game_pair[1]) return rr_ini_set(section, name, NULL, rrhk_base_file()) != 0;     /* the key goes */
+    /* Nothing framed: « 0 0 0 0 », read as no framing. Deleting the key would need platform_io.c, a game file of every machine (its change
+     * would move every game stamp, a reconversion for every player, for one line left in a settings file). */
     int v[4];
     for (int i = 0; i < 4; ++i) v[i] = fit_game_pair[fit_pair(i)] ? *fit_value(i) : 0;
     swprintf(value, 96, L"%d %d %d %d", v[0], v[1], v[2], v[3]);
