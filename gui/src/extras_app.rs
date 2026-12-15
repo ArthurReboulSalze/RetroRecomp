@@ -57,6 +57,8 @@ pub struct Extras {
     /// The whole queue's estimate, said when no single row is chosen; asked again when it may have changed.
     pub estimate: String,
     pub estimate_keys: Vec<String>,
+    /// The message of a report closed before it was sent, and the row or game it was about: given back if that report opens again.
+    pub report_draft: Option<((Option<String>, Option<String>), String)>,
     /// A patch being chosen: the row, the machine it makes the game, on the file as it is.
     patch: Option<(String, Option<String>, bool, Vec<String>)>,
     /// The firmware search's lines: their option names, in the sheet's order.
@@ -182,6 +184,9 @@ impl App {
             Panel::Help(help) if help.hits.outside(x, y) => Some(XAct::Close),
             Panel::Credits(credits) if credits.hits.outside(x, y) => Some(XAct::Close),
             Panel::Notices(notices) if notices.hits.outside(x, y) => Some(XAct::Close),
+            Panel::Notes(notes) if notes.hits.outside(x, y) => Some(XAct::Close),
+            // a report closes too; what was typed waits for the next report of the same game (report_draft)
+            Panel::Report(report) if !report.sending && report.hits.outside(x, y) => Some(XAct::Close),
             Panel::Help(help) => help.press(x, y),
             Panel::Credits(credits) => credits.press(x, y),
             Panel::Notices(notices) => if notices.view.press(x, y) { None } else { notices.hits.at(x, y) },
@@ -355,8 +360,12 @@ impl App {
     }
 
     pub(crate) fn close_panel(&mut self) {
-        if let Some(Panel::Credits(_)) = self.ui.extras.panels.pop() {
-            self.request("music_close", Json::Obj(Vec::new()), Pending::Ignore);
+        match self.ui.extras.panels.pop() {
+            Some(Panel::Credits(_)) => self.request("music_close", Json::Obj(Vec::new()), Pending::Ignore),
+            Some(Panel::Report(report)) if !report.memo.text.trim().is_empty() => {
+                self.ui.extras.report_draft = Some(((report.key, report.game), report.memo.text));
+            }
+            _ => {}
         }
     }
 
@@ -794,9 +803,14 @@ impl App {
         if let Some(game) = &game {
             fields.push(("game".into(), game.clone().into()));
         }
+        let mut memo = crate::extras::Memo::focused();
+        if let Some((_, text)) = self.ui.extras.report_draft.take_if(|(about, _)| *about == (key.clone(), game.clone())) {
+            memo.cursor = text.len();
+            memo.text = text;
+        }
         let report = Report {
             kind: kind.into(), key, game, log, facts: ReportFacts::default(), preview: None, showing: false,
-            memo: crate::extras::Memo::focused(), sending: false, hits: Default::default(),
+            memo, sending: false, hits: Default::default(),
         };
         self.ui.extras.panels.push(Panel::Report(report));
         self.x_request("report_preview", Json::Obj(fields), XPending::ReportPreview);

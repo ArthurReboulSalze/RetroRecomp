@@ -436,6 +436,8 @@ impl Dialog {
     pub fn click(&mut self, x: i32, y: i32) -> Outcome {
         match self.rects.iter().position(|rect| rect.contains(x, y)) {
             Some(index) => Outcome::Act(self.choices[index].action.clone()),
+            // a press around the card is Escape: the answer that changes nothing (Arthur, 15 December 2026)
+            None if !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Act(self.escape.clone()),
             None => Outcome::Nothing,
         }
     }
@@ -832,7 +834,7 @@ impl Picker {
                 }
                 Outcome::Redraw
             }
-            None if !self.frame.contains(x, y) => Outcome::Nothing,
+            None if !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Close,     // as Cancel
             None => Outcome::Nothing,
         }
     }
@@ -1027,5 +1029,19 @@ mod picker_tests {
         assert!(picker.editing.is_some());
         assert!(matches!(picker.key(&Key::Named(NamedKey::Escape), None, false, false), Outcome::Redraw));
         assert!(matches!(picker.key(&Key::Named(NamedKey::Escape), None, false, false), Outcome::Close));
+    }
+}
+
+#[cfg(test)]
+mod outside_tests {
+    use super::*;
+
+    #[test]
+    fn a_press_around_a_dialog_is_its_escape() {
+        let mut dialog = Dialog::new("T".into(), "M".into(), Vec::new(), Action::RemoveSelected);
+        assert!(matches!(dialog.click(5, 5), Outcome::Nothing), "never drawn: nothing to miss");
+        dialog.frame = Rect::new(100, 100, 300, 200);
+        assert!(matches!(dialog.click(5, 5), Outcome::Act(Action::RemoveSelected)));
+        assert!(matches!(dialog.click(150, 150), Outcome::Nothing));
     }
 }
