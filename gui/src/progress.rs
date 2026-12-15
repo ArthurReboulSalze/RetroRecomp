@@ -73,6 +73,7 @@ fn short(minutes: i64) -> String {
 
 /// The range of the estimate: the low bound rounded down, the high one up, the unit said once when they share it.
 pub fn span(low: f64, high: f64) -> String {
+    let (low, high) = (low.clamp(0.0, 1e8), high.clamp(0.0, 1e8).max(low.clamp(0.0, 1e8)));
     let step = |seconds: f64| if seconds >= 36_000.0 { 60 } else if seconds >= 3_600.0 { 10 } else if seconds >= 600.0 { 5 } else { 1 };
     let (least, most) = (step(low), step(high));
     let bottom = (low.min(high) / 60.0 / least as f64).floor() as i64 * least;

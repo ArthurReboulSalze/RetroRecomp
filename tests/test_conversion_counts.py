@@ -508,6 +508,18 @@ class BridgeTests(Base):
             self.finish()
         self.assertEqual([call[:2] for call in self.sent()], [('POST', '/consent'), ('POST', '')])
 
+    def test_the_sends_turned_on_signed_out_wait_for_the_next_account(self):
+        counts.set_consent(True)
+        counts.set_consent(False)
+        bridge = self.stub(counts_told=True)
+        with patch('retrorecomp.ui_bridge_online.SENDING_AVAILABLE', True), patch.object(counts, 'account', return_value=None), \
+                patch('retrorecomp.ui_bridge_online.online.account', return_value=None):
+            bridge.sending_chosen(False, True)
+            self.finish()
+        self.assertTrue(bridge.saved['counts_chosen'])
+        self.assertEqual(self.send(bridge), [('POST', '/consent'), ('POST', '')])
+        self.assertFalse(bridge.saved['counts_chosen'])
+
     def test_turned_off_what_was_sent_stays_on_the_site(self):
         bridge = self.stub(counts_told=True)
         self.send(bridge)

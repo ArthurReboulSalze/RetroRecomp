@@ -84,6 +84,15 @@ class Grouped(Base):
         self.assertEqual(host.events[-1], ('reported', {'rows': {'a': 'sent', 'b': 'sent'}}))
         self.assertEqual(self.send(host, [], confirmed=False)[0], {'send': 0, 'known': 2, 'unsupported': 0})
 
+    def test_the_same_game_twice_in_the_queue_is_one_report_and_one_that_cannot_be_written_stops_nothing(self):
+        host = self.host(a='1', b='2', c='3')
+        host.items['b'].sha256 = SHA['a']
+        written = host.report_context
+        host.report_context = lambda key, game, log: {} if key == 'a' else written(key, game, log)
+        answer, post = self.send(host, [11])
+        self.assertEqual((answer['sent'], post.call_count, post.call_args.args[0]['error']), (1, 1, '3'))
+        self.assertEqual(host.events[-1][0], 'reported', 'the marks are told whatever happened')
+
     def test_past_the_days_limit_the_rest_waits_without_asking_again(self):
         host = self.host(a='1', b='2', c='3', d='4')
         answer, post = self.send(host, [11, BUSY])

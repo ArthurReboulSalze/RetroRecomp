@@ -452,13 +452,18 @@ class ExtrasServices:
         from . import report_queue, reports_sent
         if not SENDING_AVAILABLE:
             raise ValueError(self.tr('online_unreachable'))
-        counts, chosen = {'send': 0, 'known': 0, 'unsupported': 0}, []
+        counts, chosen, games = {'send': 0, 'known': 0, 'unsupported': 0}, [], set()
         for key in keys:
             item, result = self.items.get(key), self.results.get(key, {})
             if item is None or result.get('status') != 'error':
                 continue
             group = ('unsupported' if item.error or reports_sent.unsupported(result.get('message')) else
                      'known' if self.reported(item) == reports_sent.SENT else 'send')
+            if group == 'send':             # the same game from two files is one report
+                game = (item.system, item.sha256 or item.title)
+                if game in games:
+                    continue
+                games.add(game)
             counts[group] += 1
             if group == 'send':
                 chosen.append(key)
@@ -467,11 +472,13 @@ class ExtrasServices:
         sent = kept = 0
         problem, waiting = None, False
         for key in chosen:
-            context = self.report_context(key, None, (logs or {}).get(key, ''))
-            if not context:
+            try:
+                context = self.report_context(key, None, (logs or {}).get(key, ''))
+                body = online.build_report('conversion', game=context['game'], error=context['error'], log=context['log'],
+                                           report=context['report'], language=self.language, roots=context['roots'])
+            except Exception as error:
+                problem = error             # this one cannot be written: the others still leave
                 continue
-            body = online.build_report('conversion', game=context['game'], error=context['error'], log=context['log'],
-                                       report=context['report'], language=self.language, roots=context['roots'])
             try:
                 if waiting:
                     raise problem       # the service said to wait: the rest is kept without asking it again

@@ -905,6 +905,7 @@ impl App {
         self.ui.extras.estimate_keys = keys.clone();
         if keys.is_empty() {
             self.ui.extras.estimate.clear();
+            (self.ui.extras.times.low, self.ui.extras.times.high) = (0.0, 0.0);
             return;
         }
         self.x_request("estimate", obj([("keys", keys.clone().into())]), XPending::Estimate(keys));

@@ -1222,6 +1222,9 @@ impl App {
     }
 
     pub(crate) fn wall_grab_moved(&mut self, mut held: Grab, x: i32, y: i32) -> Grab {
+        if !self.ui.wall.open || self.ui.wall.menu.is_some() || self.ui.wall.editing {
+            return held;            // a key or the pad opened something meanwhile
+        }
         let (dx, dy) = (x - held.from.0, y - held.from.1);
         if !held.moved {
             if (if held.strip { dx } else { dy }).abs() < self.s().px(GRAB_LEAST) {
@@ -1267,9 +1270,29 @@ impl App {
             }
             self.ui.hover = None;
         } else if let Some(hit) = held.hit {
-            self.wall_press(hit, false, held.control, held.shift);
+            // the list may have changed under a still pointer, or a menu have opened: only what is still there answers
+            self.fresh_layout();
+            let (x, y) = self.mouse;
+            let wall = &self.ui.wall;
+            let there = wall.open && wall.menu.is_none() && !wall.editing && self.ui.overlay.is_none();
+            if there && crate::view::hit(&self.ui, &self.layout, x, y) == Some(Target::Wall(hit)) {
+                self.wall_press(hit, false, held.control, held.shift);
+            }
         }
         self.redraw();
+    }
+
+    /// The window lost the focus, or its view, while the pointer held something: let go, and nothing is pressed.
+    pub(crate) fn wall_grab_dropped(&mut self) {
+        if matches!(self.drag, Some(Drag::WallGrab(_))) {
+            self.drag = None;
+            let now = self.now();
+            self.ui.wall.strip.let_go(now);
+            if let Some(window) = &self.window {
+                window.set_cursor(winit::window::CursorIcon::Default);
+            }
+            self.redraw();
+        }
     }
 
     pub(crate) fn wall_press(&mut self, hit: WHit, right: bool, control: bool, shift: bool) {

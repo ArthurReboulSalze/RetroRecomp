@@ -198,6 +198,8 @@ pub struct Ui {
     pub band_motion: crate::band_motion::Motion,
     /// Convert all or Convert under the pointer: its picture plays once, since when.
     pub convert_play: Option<(Btn, Instant)>,
+    /// The queue's card is shown (progress.rs): what it says is not said again in words. Decided at each layout.
+    pub carded: std::cell::Cell<bool>,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -224,7 +226,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), convert_play: None, portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -249,7 +251,7 @@ impl Ui {
     pub fn status_text(&self) -> String {
         let (key, values) = &self.status;
         // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
-        let carded = !self.queue.rows.is_empty();       // the counts and the times are the card's then (progress.rs)
+        let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
         let text = if key == "batch_running" || key == "summary" && carded {
             String::new()
         } else {
@@ -316,7 +318,7 @@ impl Ui {
         parts.push(self.strings.f("queue_indicator", &[("running", running.into()), ("done", done.into()), ("total", total.into())]));
         let words = parts.join(" · ");
         // how many are done is the card's, under it
-        let done = words.rfind(" · ").filter(|_| !self.queue.rows.is_empty() && !self.games.reconverting);
+        let done = words.rfind(" · ").filter(|_| self.carded.get() && !self.games.reconverting);
         Some(done.map_or(words.clone(), |at| words[..at].to_string()))
     }
 
@@ -2463,7 +2465,10 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::CloseRequested => self.close_window(event_loop),
             WindowEvent::RedrawRequested => self.paint(),
             WindowEvent::Resized(_) => self.redraw(),
-            WindowEvent::Focused(focused) if !focused || !self.ui.ready => self.ui.wall.focused_window = focused,
+            WindowEvent::Focused(focused) if !focused || !self.ui.ready => {
+                self.ui.wall.focused_window = focused;
+                self.wall_grab_dropped();       // its release may never come here
+            }
             WindowEvent::Focused(true) if self.ui.ready => {
                 self.ui.wall.focused_window = true;
                 // games played or converted elsewhere meanwhile: what changed is read again, at most every 20 s

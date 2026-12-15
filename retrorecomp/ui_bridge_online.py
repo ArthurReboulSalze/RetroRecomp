@@ -205,6 +205,7 @@ class OnlineServices:
             return {'message': self.online_message(error)}
         self.log(self.tr('signin_done', email=data['email']))
         self.send_counts()                  # and the number of games recompiled (or a withdrawal still owed)
+        threading.Thread(target=self.refresh_reported, daemon=True, name='retro-recomp-reported').start()
         # No pseudonym is asked with the code: a new account, or one whose name the server generated, is asked once after.
         return {'signed': True, 'ask_pseudonym': data.get('pseudonym_chosen') is False}
 
@@ -230,6 +231,7 @@ class OnlineServices:
             traceback.print_exc()
         with self.knowledge_lock:
             online.sign_out()
+        self.tell_reported()                # the marks were the account's
         self.log(self.tr('signed_out'))
         return self.player_view(None)
 
@@ -478,8 +480,8 @@ class OnlineServices:
         """« Send my new discoveries and the number of games » was saved in Options: turned on by the player's own hand, it also
         asks again for an account whose numbers were erased on the site. Turned off, nothing leaves; what left stays there."""
         if SENDING_AVAILABLE and after and not before:
-            self.set_preferences({'counts_told': True})
-            conversion_counts.set_consent(True)
+            # signed out, the choice waits for the next account that signs in
+            self.set_preferences({'counts_told': True, 'counts_chosen': not conversion_counts.set_consent(True)})
             self.send_counts()
 
     def counts_go(self):
@@ -489,6 +491,8 @@ class OnlineServices:
             return True                         # an erasure asked in 1.15.0 always goes
         if self.saved.get('send_after_batch', True) is False:
             return False
+        if self.saved.get('counts_chosen'):
+            self.set_preferences({'counts_chosen': not conversion_counts.set_consent(True)})
         if conversion_counts.known():
             return True                         # its answer is kept: yes, or no (erased on the site, or the box unticked in 1.15.0)
         if not self.saved.get('counts_told'):

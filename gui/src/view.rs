@@ -454,12 +454,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
     l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
     let foot_y = l.language_field.y;
-    let info = info_text(ui);
+    ui.carded.set(!ui.queue.rows.is_empty());
+    let mut info = info_text(ui);
     let spoken = if info.trim().is_empty() { 0 } else { line + s.px(8.0) };         // a status keeps its first line at least
     let gap = s.px(if l.pill.is_some() { 6.0 } else { 12.0 });
     l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - spoken - y - gap);
-    if let Some(card) = &l.progress {
-        y = card.rect.bottom();
+    match &l.progress {
+        Some(card) => y = card.rect.bottom(),
+        None => {
+            ui.carded.set(false);
+            info = info_text(ui);
+        }
     }
     let info_top = y + s.px(8.0);
     let mut lines = text.wrap(&info, panel_w - 2, style);
