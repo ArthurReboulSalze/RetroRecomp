@@ -113,9 +113,10 @@ class OptionsServices:
     def machine_page(self, profile, values, scan_consoles):
         """One machine's page as the window builds it (gui_options.build_console_tab): its title and note, the Sega mapper box,
         its on/off options, firmware rows, choices and long tasks, in that order."""
-        options = []
+        from .machine_cores import label as core_label, option_keys, option_name
+        core_option, options = option_name(profile.id), []
         for kind in ('flag', 'path', 'choice', 'action'):
-            for key in profile.option_keys:
+            for key in option_keys(profile):
                 if key.kind != kind or (kind == 'flag' and not key.label):
                     continue
                 entry = {'kind': kind, 'name': key.name, 'label': key.label or key.name,
@@ -130,6 +131,10 @@ class OptionsServices:
                 elif kind == 'choice':
                     entry['choices'] = [{'value': str(value), 'key': f'{key.name}_choice_{value}'
                                          if f'{key.name}_choice_{value}' in STRINGS else None} for value in key.choices]
+                    for choice in entry['choices']:
+                        name = core_label(profile.id, choice['value']) if key.name == core_option else ''
+                        if name and not choice['key']:
+                            choice['text'] = name       # a core is shown by its name (never translated)
                 options.append(entry)
         from .console_menu import family
         return {'id': profile.id, 'family': family(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),

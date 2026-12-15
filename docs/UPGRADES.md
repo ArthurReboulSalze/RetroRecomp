@@ -185,6 +185,15 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Selectable cores (1.15.2)
+
+A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The
+mechanism **moves no stamp** (none in `tests/stamp_moves.json`): no machine declares two cores yet, and when one does, its
+primary core keeps the stamps, requests and identities it has today; only the games converted with another core have stamps
+of their own (unit `machine/<core>`). Choosing another core on a machine's Options page converts its games again with that
+core (and choosing the primary one back converts them again too: one export per game). When a new core becomes the primary, the former
+primary's games are converted again, once.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

@@ -1279,6 +1279,8 @@
     "mp_check_same": "Mismo juego",
     "mp_check_other": "Otra versión: reconvertir ({parts})",
     "mp_option_standard": "Estándar de vídeo",
+    "option_core": "Núcleo",
+    "option_core_hint": "El núcleo que convierte los juegos de esta máquina. Cambiarlo los vuelve a convertir.",
     "mp_value_auto": "Auto",
     "mp_option_differs_host": "{option}: {here} aquí, {there} en el anfitrión",
     "mp_option_differs_guest": "{option}: {here} aquí, {there} en {name}",

@@ -139,9 +139,9 @@ def rows_digest(system: str) -> str:
 
 
 def stamp_keys(system: str) -> list:
-    """The keys of one machine in the table: its id, or one 'machine/unit' per stamp unit."""
+    """The keys of one machine in the table: its id, or one 'machine/unit' per stamp unit (its id for a primary core)."""
     from .compilation_inputs import stamp_units
-    return [f'{system}/{unit}' for unit in stamp_units(system)] or [system]
+    return [f'{system}/{unit}' if unit else system for unit in stamp_units(system)] or [system]
 
 
 def compatible_version(version: str, system: str, table: dict | None = None, stamps=running_stamps,

@@ -200,7 +200,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'cover_aliases',
                                # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
                                # which stamps exist, never what a game is; a game's request holds its unit's stamps.
-                               'stamp_units'))
+                               'stamp_units',
+                               # The cores of the machines that have several (1.15.2): which core a request names and which stamp
+                               # unit that is; a game's request holds its core's stamps, a primary-core request today's.
+                               'machine_cores'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into

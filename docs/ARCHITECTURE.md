@@ -146,6 +146,18 @@ the video, sound, disk and custom chips of Hatari and of vAmiga.
 machine whose game code is translated (the same percentage means something else there), and it says nothing about hardware fidelity, which is the core's and is not measured here. The
 five measures stay separate: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
 
+## Selectable cores
+
+A machine may declare several **cores** (engines) in `retrorecomp/machine_cores.py`, an interface module no stamp hashes: the
+first is its primary core, the others are being developed beside it, and the player chooses one per machine on its Options page
+(« Core », shown once two are offered; a developer-only core only where its files are). The primary core is the whole machine
+for the stamps, the request and the simulation identity, exactly as before the machine declared cores; every other core is a
+stamp unit `machine/<core>` (`stamp_units.units`) with its own files, request, knowledge part, report field (`core`) and
+identity, so work on a new core never moves the games of the working one, and two players on two cores never share a room.
+A core that is not the primary reads and sends no shared path. The playbook is [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core).
+No machine has two cores yet: the Master System and Game Gear's « banked » and « functions » engines stay the converter-wide
+`backend` choice, because both are built from the same generator file and splitting them would move their games for nothing.
+
 ## Report schema 2
 
 Before schema 2, seven converters wrote `conversion-report.json` in seven shapes: Master System

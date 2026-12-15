@@ -107,10 +107,15 @@ def request_parts(item, options):
     # A machine with stamp units (retrorecomp/stamp_units.py): the stamps of this game's unit, from the set its request names
     # (`catalogue`), so a new board of the machine moves no other board's games. A file that is none of its sets is refused
     # here, as its conversion would refuse it.
+    # A machine of several cores (machine_cores.py): the unit of the core the request names, '' for the primary core, which is
+    # the whole machine. A core that is not the primary reads no qualified or imported path: its knowledge part says so.
     from .stamp_units import unit_of
-    unit = unit_of(item.system, settings.get('catalogue'))
+    from . import machine_cores
+    core_unit = machine_cores.unit(item.system, settings)
+    unit = unit_of(item.system, settings.get('catalogue')) or core_unit
     stamps = role_stamps(item.system, unit) if unit else role_stamps(item.system)
-    settings['knowledge'] = knowledge_stamp(item.system, profile.knowledge_identity(item, settings))
+    settings['knowledge'] = (f'core:{core_unit}' if core_unit else
+                             knowledge_stamp(item.system, profile.knowledge_identity(item, settings)))
     settings.update(engine=stamps['game'], host_inputs=stamps['host'], build_inputs=stamps.get('build', ''),
                     title=item.title, system=item.system, rom=item.sha256,
                     cover=digest(item.cover) if item.cover else None)

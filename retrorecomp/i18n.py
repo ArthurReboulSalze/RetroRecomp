@@ -325,6 +325,10 @@ STRINGS = {
     'mp_check_same': ('Same game', 'Même jeu'),
     'mp_check_other': ('Other version: reconvert ({parts})', 'Autre version : reconvertir ({parts})'),
     'mp_option_standard': ('Video standard', 'Standard vidéo'),
+    # A machine of several cores (retrorecomp/machine_cores.py): its Options choice and the lobby's name of a differing core.
+    'option_core': ('Core', 'Cœur'),
+    'option_core_hint': ("The engine that converts this machine's games. Changing it converts them again.",
+                         'Le moteur qui convertit les jeux de cette machine. En changer les reconvertit.'),
     'mp_value_auto': ('Auto', 'Auto'),
     'mp_option_differs_host': ('{option}: {here} here, {there} on the host', "{option} : {here} ici, {there} chez l'hôte"),
     'mp_option_differs_guest': ('{option}: {here} here, {there} for {name}', '{option} : {here} ici, {there} chez {name}'),

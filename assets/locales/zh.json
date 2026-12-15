@@ -1279,6 +1279,8 @@
     "mp_check_same": "相同游戏",
     "mp_check_other": "版本不同：请重新转换（{parts}）",
     "mp_option_standard": "视频制式",
+    "option_core": "核心",
+    "option_core_hint": "转换此机器游戏的核心。更改后将重新转换。",
     "mp_value_auto": "自动",
     "mp_option_differs_host": "{option}：这里 {here}，主机 {there}",
     "mp_option_differs_guest": "{option}：这里 {here}，{name} {there}",

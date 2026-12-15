@@ -1279,6 +1279,8 @@
     "mp_check_same": "同じゲーム",
     "mp_check_other": "別のバージョン：再変換（{parts}）",
     "mp_option_standard": "映像方式",
+    "option_core": "コア",
+    "option_core_hint": "このマシンのゲームを変換するコア。変更すると再変換します。",
     "mp_value_auto": "自動",
     "mp_option_differs_host": "{option}：ここは {here}、作成者は {there}",
     "mp_option_differs_guest": "{option}：ここは {here}、{name} は {there}",

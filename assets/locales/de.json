@@ -1279,6 +1279,8 @@
     "mp_check_same": "Gleiches Spiel",
     "mp_check_other": "Andere Version: neu konvertieren ({parts})",
     "mp_option_standard": "Videonorm",
+    "option_core": "Kern",
+    "option_core_hint": "Der Kern, der die Spiele dieser Maschine umwandelt. Ein Wechsel wandelt sie neu um.",
     "mp_value_auto": "Auto",
     "mp_option_differs_host": "{option}: {here} hier, {there} beim Host",
     "mp_option_differs_guest": "{option}: {here} hier, {there} bei {name}",

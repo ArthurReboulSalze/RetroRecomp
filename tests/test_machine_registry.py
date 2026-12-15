@@ -166,6 +166,47 @@ def _module_leaf(profile: SystemProfile) -> str:
     return type(profile).__module__.rsplit('.', 1)[-1]
 
 
+CORE_ID = re.compile(r'[a-z][a-z0-9-]{1,23}')
+
+
+def core_problems(profile: SystemProfile) -> list[str]:
+    """What one machine's cores (retrorecomp/machine_cores.py) lack, as for a new machine: none for a machine of one core."""
+    from retrorecomp import machine_cores, stamp_units, upstreams
+    declared, problems = machine_cores.cores(profile.id), []
+    add = problems.append
+    if not declared:
+        return problems
+    if len(declared) < 2:
+        add('cores: a machine declares two cores or none (one core is the machine itself)')
+    if profile.id in stamp_units.UNITS:
+        add('cores: a machine cut by its sets (stamp_units.UNITS) cannot also be cut by cores')
+    ids = [core.id for core in declared]
+    if len(set(ids)) != len(ids) or not all(isinstance(core_id, str) and CORE_ID.fullmatch(core_id) for core_id in ids):
+        add('cores: each core id is unique, lowercase letters, digits and -')
+    known = {item.key for item in upstreams.all_upstreams()}
+    machine = {item.key for item in upstreams.MACHINE_UPSTREAMS.get(profile.id, ())}
+    sections = set(profile.path_spec.sections) if profile.path_spec else set()
+    owned = {owner for owners in stamp_inputs.INPUTS if isinstance(owners, tuple) for owner in owners}
+    first = declared[0]
+    if first.developer_only or first.status != ('experimental' if profile.status == 'experimental' else 'supported'):
+        add('cores: the primary core (the first) is offered everywhere and has the machine\'s status')
+    for core in declared:
+        if core.status not in machine_cores.STATUSES or not core.label:
+            add(f'cores: {core.id} needs a label and a status among {machine_cores.STATUSES}')
+        if core.developer_only and (not core.available or ':' not in core.available):
+            add(f'cores: {core.id} is developer only and names no availability check (\'module:function\')')
+        if set(core.upstreams) - known or set(core.upstreams) - machine:
+            add(f'cores: {core.id} names upstreams that are not the machine\'s in upstreams.MACHINE_UPSTREAMS')
+        if set(core.sections) - sections:
+            add(f'cores: {core.id} learns path sections the machine\'s path_spec does not have')
+        if core is not first and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
+            add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS (its unit would be the primary core again)')
+    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY):
+        if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
+            add(f'cores: i18n has no {key!r} in every language')
+    return problems
+
+
 def registry_problems(profile: SystemProfile) -> list[str]:
     """What this profile lacks. Tier one for every machine; tier two only when its status is `supported`."""
     system, problems = profile.id, []
@@ -192,6 +233,7 @@ def registry_problems(profile: SystemProfile) -> list[str]:
     if system not in system_ids():
         add('not in systems.ALL_PROFILES / system_ids()')
         return problems  # the registries below derive from it; nothing more can be said
+    problems += core_problems(profile)
 
     # --- derived registries must follow the profile (they are lists today, data tomorrow) -------
     for name, listed in (('scan_levels.CONSOLES', scan_levels.CONSOLES), ('scan_levels.DEFAULT_FRAMES', scan_levels.DEFAULT_FRAMES),
@@ -526,6 +568,30 @@ class DetectionOfGapsTests(unittest.TestCase):
 
     def test_a_status_outside_the_two_known_ones_is_reported(self):
         self.assertIn("status 'beta' is not one of", ' | '.join(registry_problems(self.profile('beta'))))
+
+    def test_a_core_missing_from_a_registry_it_needs_is_reported(self):
+        from unittest.mock import patch
+        from retrorecomp import machine_cores
+        from retrorecomp.machine_cores import Core
+        from retrorecomp.systems import get_profile
+        profile, owned = get_profile('gb'), {(stamp_inputs.unit_owner('gb', 'beta'),): ('docs/NEW_MACHINE.md',)}
+        good = (Core('alpha', 'Alpha'), Core('beta', 'Beta', status='experimental'))
+        with patch.dict(machine_cores.CORES, {'gb': good}), patch.dict(stamp_inputs.INPUTS, owned):
+            self.assertEqual(core_problems(profile), [])
+        cases = {
+            'owns no input in stamp_inputs.INPUTS': (good, {}),
+            'two cores or none': (good[:1], owned),
+            'unique, lowercase': ((good[0], Core('Beta', 'Beta')), owned),
+            'the primary core (the first)': ((Core('alpha', 'Alpha', status='experimental'), good[1]), owned),
+            'names no availability check': ((good[0], Core('beta', 'Beta', developer_only=True)), owned),
+            'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'Beta', upstreams=('no-such-upstream',))), owned),
+            'path sections': ((good[0], Core('beta', 'Beta', sections=(('mips', 'nowhere'),))), owned),
+        }
+        for expected, (declared, files) in cases.items():
+            with self.subTest(expected), patch.dict(machine_cores.CORES, {'gb': declared}), patch.dict(stamp_inputs.INPUTS, files):
+                self.assertIn(expected, ' | '.join(core_problems(profile)))
+        with patch.dict(machine_cores.CORES, {'konami': good}):
+            self.assertIn('cut by its sets', ' | '.join(core_problems(get_profile('konami'))))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,176 @@
+"""Selectable cores per machine (1.15.2): a machine may be converted by more than one core (engine), the working one and
+others in development, chosen per machine on its Options page, so that a new core grows beside the one players use.
+
+An interface module: no stamp hashes it (stamp_inputs.INTERFACE_MODULES). The cores are declared here and nowhere in the
+machine's profile module, for the reason stamp_units.py gives for the boards: the profile module is a code input of the
+machine, and `systems/__init__` is hashed by the values a profile resolves, so a core declared there would move the
+working core's stamp at every edit of the core in development.
+
+`CORES`: {machine: (Core, ...)}. The FIRST core is the machine's **primary** core: the one its games are converted with
+when nothing else is chosen, and the whole machine for the stamps (unit '', the seed and inputs it had before it declared
+cores: declaring them moves none of its games). Every other core is a stamp unit 'machine/<core id>'
+(stamp_units.units, stamp_inputs.unit_owner): a file owned by that unit is in that core's stamps only, a file owned by
+the machine is in every core's. A machine is cut by its sets (stamp_units.UNITS) or by its cores, never both.
+
+A request names a core only when it is not the primary (`resolve`), so a primary-core game keeps its request, its receipt
+and its simulation identity byte for byte; another core's games have stamps, an identity and knowledge of their own. A
+core that is not the primary reads no shared or qualified path and sends none: its paths stay in its own library folder
+(`library_root`) until it becomes the primary, when the base's records of the former engine lapse to pending and are
+qualified again on the new engine revision (docs/COMPILATION_LIBRARY.md, « Qualified »). docs/NEW_MACHINE.md, « Adding a
+core », is the playbook.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import importlib
+
+STATUSES = ('supported', 'experimental')
+# The interface strings of the choice (i18n.STRINGS): its label and its tooltip. A core's own label is its name, never translated.
+LABEL_KEY = 'option_core'
+HINT_KEY = 'option_core_hint'
+
+
+@dataclass(frozen=True)
+class Core:
+    """One core of a machine. `id`: lowercase letters, digits and '-' (it names the stamp unit and the option's value);
+    `label`: its name as players read it (« Beetle PSX »); `status`: 'supported' or 'experimental'; `developer_only`: offered
+    only where this installation carries its files, as a developer-only machine (`available`, 'module:function' returning a
+    bool); `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
+    (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from."""
+    id: str
+    label: str
+    status: str = 'supported'
+    developer_only: bool = False
+    sections: tuple = ()
+    upstreams: tuple[str, ...] = ()
+    available: str = ''
+
+
+# Empty in 1.15.2: the mechanism ships before the first second core (tests prove it with a machine of their own).
+CORES: dict[str, tuple[Core, ...]] = {}
+
+
+def cores(system: str) -> tuple[Core, ...]:
+    """The cores one machine declares, the primary first; () for a machine of one core (every machine today)."""
+    return CORES.get(system, ())
+
+
+def primary(system: str) -> Core | None:
+    """The machine's primary core, None for a machine that declares none."""
+    declared = cores(system)
+    return declared[0] if declared else None
+
+
+def is_available(core: Core) -> bool:
+    """True when this installation may offer the core: always, unless it is developer only and its files are absent."""
+    if not core.developer_only:
+        return True
+    if not core.available:
+        return False
+    module, _, function = core.available.partition(':')
+    try:
+        return bool(getattr(importlib.import_module(module), function)())
+    except Exception:            # a broken check offers nothing, never a crash of the Options page
+        return False
+
+
+def offered(system: str) -> tuple[Core, ...]:
+    """The cores the player may choose on this installation: the primary always, the others when available."""
+    declared = cores(system)
+    return declared[:1] + tuple(core for core in declared[1:] if is_available(core))
+
+
+def option_name(system: str) -> str:
+    """The preference that holds a machine's chosen core: one name per machine, so that the choices never mix."""
+    return f'{system}_core'
+
+
+def option_names() -> frozenset:
+    """Every machine's core preference."""
+    return frozenset(option_name(system) for system in CORES)
+
+
+def option_key(profile):
+    """The « Core » choice of a machine's Options page, an OptionKey built here (never in the profile, see the module's
+    docstring); None when fewer than two cores are offered on this installation."""
+    choices = offered(profile.id)
+    if len(choices) < 2:
+        return None
+    from .systems import OptionKey
+    return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINT_KEY,
+                     choices=tuple(core.id for core in choices), default=choices[0].id, changes_run=True)
+
+
+def option_keys(profile) -> tuple:
+    """A machine's options as its pages and the command line list them: the profile's own, then the « Core » choice when it has one."""
+    key = option_key(profile)
+    return profile.option_keys + ((key,) if key is not None else ())
+
+
+def label(system: str, core_id: str) -> str:
+    """A core's name as players read it, '' for a core the machine does not declare."""
+    return next((core.label for core in cores(system) if core.id == core_id), '')
+
+
+def chosen(system: str, options: dict) -> Core | None:
+    """The core a request converts with: the one its options name, else the primary (None for a machine without cores).
+    A core the machine does not declare, or one this installation does not offer, is refused (ValueError)."""
+    declared = cores(system)
+    if not declared:
+        return None
+    value = (options or {}).get(option_name(system))
+    if value in (None, ''):
+        return declared[0]
+    core = next((core for core in declared if core.id == str(value)), None)
+    if core is None:
+        raise ValueError(f'{system}: no core « {value} » (retrorecomp/machine_cores.py)')
+    if core not in offered(system):
+        raise ValueError(f'{system}: the core « {core.label} » is not offered on this installation')
+    return core
+
+
+def resolve(system: str, settings: dict) -> Core | None:
+    """Make a request's settings name this machine's core as the stamps expect, in place: every other machine's core
+    preference is dropped, and this one's is kept only for a core that is not the primary (a primary-core request is today's,
+    key for key). Returns the chosen core (None for a machine without cores)."""
+    own = option_name(system)
+    for name in option_names() - {own}:
+        settings.pop(name, None)
+    core = chosen(system, settings)
+    if core is None or core == primary(system):
+        settings.pop(own, None)
+    else:
+        settings[own] = core.id
+    return core
+
+
+def unit(system: str, settings: dict) -> str:
+    """The stamp unit of a request: '' for the primary core (and for a machine without cores), else the core's id."""
+    core = chosen(system, settings)
+    return '' if core is None or core == primary(system) else core.id
+
+
+def unit_of_report(system: str, report: dict) -> str:
+    """The stamp unit of a finished conversion, from the `core` its report names ('' when it names none or the primary)."""
+    name = report.get('core') if isinstance(report, dict) else None
+    core = next((core for core in cores(system) if core.id == name), None)
+    return '' if core is None or core == primary(system) else core.id
+
+
+def foreign_upstreams(system: str, unit: str = '') -> frozenset:
+    """The upstream keys (upstreams.py) the other cores of a machine declare and the core of `unit` ('' the primary) does not:
+    its simulation identity leaves their pins out."""
+    declared = cores(system)
+    if not declared:
+        return frozenset()
+    own = next((core for core in declared if core.id == unit), None) if unit else declared[0]
+    mine = set(own.upstreams if own else ())
+    return frozenset(key for core in declared if core is not own for key in core.upstreams if key not in mine)
+
+
+def library_root(system: str, core: Core | None):
+    """Where a core's learned paths are kept: the machine's library folder for the primary core, a folder of its own below
+    it for any other, so that two cores never read each other's observations."""
+    from .library import library_root as machine_root
+    root = machine_root(system)
+    return root if core is None or core == primary(system) else root / f'core-{core.id}'

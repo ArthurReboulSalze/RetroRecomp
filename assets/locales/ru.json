@@ -1279,6 +1279,8 @@
     "mp_check_same": "Та же игра",
     "mp_check_other": "Другая версия: переконвертировать ({parts})",
     "mp_option_standard": "Видеостандарт",
+    "option_core": "Ядро",
+    "option_core_hint": "Ядро, которое конвертирует игры этой машины. При смене они конвертируются заново.",
     "mp_value_auto": "Авто",
     "mp_option_differs_host": "{option}: здесь {here}, у хоста {there}",
     "mp_option_differs_guest": "{option}: здесь {here}, у {name} {there}",

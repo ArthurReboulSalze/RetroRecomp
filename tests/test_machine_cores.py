@@ -1,0 +1,247 @@
+"""Selectable cores per machine (retrorecomp/machine_cores.py, 1.15.2), proved on a machine of the tests' own.
+
+A machine may declare several cores: the first, its primary one, is the whole machine for the stamps, the request and the
+simulation identity (declaring cores moves none of its games); every other core is a stamp unit 'machine/<core>' with
+stamps, a request, knowledge and an identity of its own. These tests register a dummy machine, give it cores, and check
+that work on a core in development (its files, its upstreams, a third core) moves no stamp of the primary core nor of any
+other machine; then the request, the option, the report, the identity and the multiplayer recipe on a real machine whose
+cores are patched in. No ROM, no window, no sound.
+"""
+import importlib
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from retrorecomp import compilation_inputs as inputs
+from retrorecomp import machine_cores, stamp_inputs, stamp_units
+from retrorecomp.machine_cores import Core
+from retrorecomp.systems import Cpu, SystemProfile, registry
+
+DUMMY = 'dummycore'
+# A file that is in no machine's stamps, standing for core B's own model: only its name and digest are read.
+CORE_B_FILE = 'docs/NEW_MACHINE.md'
+TWO = (Core('alpha', 'Alpha'), Core('beta', 'Beta', status='experimental', upstreams=('beta-upstream',)))
+
+
+class Dummy(SystemProfile):
+    id = DUMMY
+    name = 'Dummy'
+    extensions = ('.dummycore',)
+    export_folder = 'Dummy'
+    video_modes = ('ntsc',)
+    status = 'experimental'
+    cpus = (Cpu('z80', 'main', 'instructions'),)
+
+    def read_rom(self, path):
+        raise NotImplementedError
+
+    def default_video_mode(self, path):
+        return 'ntsc'
+
+    def convert(self, path, **options):
+        raise NotImplementedError
+
+
+def all_stamps(systems) -> dict:
+    """{'machine' or 'machine/unit': role stamps} of these machines, each unit of each."""
+    return {f'{system}/{unit}' if unit else system: inputs.role_stamps(system, unit)
+            for system in sorted(systems) for unit in (inputs.stamp_units(system) or ('',))}
+
+
+class StampTests(unittest.TestCase):
+    """A core in development moves no stamp of the primary core, nor of any other machine."""
+
+    @classmethod
+    def setUpClass(cls):
+        registry.register(Dummy())
+        cls.fresh = importlib.reload(stamp_inputs)
+        cls.patches = [patch.object(inputs, 'INPUTS', {**cls.fresh.INPUTS}),
+                       patch.object(inputs, 'SYSTEMS', inputs.SYSTEMS | {DUMMY})]
+        for item in cls.patches:
+            item.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        for item in reversed(cls.patches):
+            item.stop()
+        registry.unregister(DUMMY)
+        importlib.reload(stamp_inputs)
+
+    def test_no_machine_declares_cores_yet_and_their_units_are_unchanged(self):
+        self.assertEqual(machine_cores.CORES, {})
+        for system in sorted(inputs.SYSTEMS - {DUMMY}):
+            self.assertNotIn('', stamp_units.units(system), system)
+
+    def test_declaring_cores_moves_nothing_and_core_b_has_a_stamp_of_its_own(self):
+        others = sorted(inputs.SYSTEMS - {DUMMY})
+        before, alone = all_stamps(others), inputs.role_stamps(DUMMY)
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO}), \
+                patch.dict(inputs.INPUTS, {(stamp_inputs.unit_owner(DUMMY, 'beta'),): (CORE_B_FILE,)}):
+            self.assertEqual(stamp_units.units(DUMMY), ('', 'beta'))
+            self.assertEqual(inputs.role_stamps(DUMMY, ''), alone)            # the primary core is the whole machine, as before
+            self.assertEqual(inputs.role_stamps(DUMMY), alone)
+            self.assertNotIn(CORE_B_FILE, inputs.manifest_names(DUMMY))
+            self.assertIn(CORE_B_FILE, inputs.manifest_names(DUMMY, 'beta'))
+            beta = inputs.role_stamps(DUMMY, 'beta')
+            self.assertNotEqual(beta['game'], alone['game'])
+            self.assertEqual(all_stamps(others), before)
+            with self.assertRaises(ValueError):
+                inputs.role_stamps(DUMMY, 'gamma')                       # a core it does not declare has no stamp
+
+    def test_an_edit_of_core_b_s_file_moves_core_b_only(self):
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO}), \
+                patch.dict(inputs.INPUTS, {(stamp_inputs.unit_owner(DUMMY, 'beta'),): (CORE_B_FILE,)}):
+            before = all_stamps(inputs.SYSTEMS)
+            real = inputs._file_digest
+
+            def edited(path, *rest):
+                return 'edited' if Path(path).as_posix().endswith(CORE_B_FILE) else real(path, *rest)
+            with patch.object(inputs, '_file_digest', edited):
+                after = all_stamps(inputs.SYSTEMS)
+        self.assertEqual({key for key in before if before[key] != after[key]}, {f'{DUMMY}/beta'})
+
+    def test_adding_a_third_core_moves_neither_the_primary_nor_core_b(self):
+        owned = {(stamp_inputs.unit_owner(DUMMY, 'beta'),): (CORE_B_FILE,)}
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO}), patch.dict(inputs.INPUTS, owned):
+            before = all_stamps(inputs.SYSTEMS)
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO + (Core('gamma', 'Gamma', status='experimental'),)}), \
+                patch.dict(inputs.INPUTS, {**owned, (stamp_inputs.unit_owner(DUMMY, 'gamma'),): ('docs/ARCHITECTURE.md',)}):
+            after = all_stamps(inputs.SYSTEMS)
+        self.assertEqual({key: after[key] for key in before}, before)
+        self.assertIn(f'{DUMMY}/gamma', after)
+
+    def test_a_file_the_machine_owns_moves_every_core(self):
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO}), \
+                patch.dict(inputs.INPUTS, {(stamp_inputs.unit_owner(DUMMY, 'beta'),): (CORE_B_FILE,),
+                                           (DUMMY,): ('docs/ARCHITECTURE.md',)}):
+            before = all_stamps(inputs.SYSTEMS)
+            real = inputs._file_digest
+            with patch.object(inputs, '_file_digest', lambda path, *rest: 'edited' if Path(path).as_posix().endswith(
+                    'docs/ARCHITECTURE.md') else real(path, *rest)):
+                after = all_stamps(inputs.SYSTEMS)
+        self.assertEqual({key for key in before if before[key] != after[key]}, {DUMMY, f'{DUMMY}/beta'})
+
+    def test_the_compatibility_keys_name_the_primary_by_the_machine(self):
+        from retrorecomp import compatibility
+        with patch.dict(machine_cores.CORES, {DUMMY: TWO}):
+            self.assertEqual(compatibility.stamp_keys(DUMMY), [DUMMY, f'{DUMMY}/beta'])
+        self.assertEqual(compatibility.stamp_keys(DUMMY), [DUMMY])
+
+
+class ChoiceTests(unittest.TestCase):
+    """The request names a core only when it is not the primary one; every other machine's choice is dropped."""
+
+    def test_the_primary_core_leaves_the_request_as_it_was(self):
+        with patch.dict(machine_cores.CORES, {'gb': TWO, 'nes': TWO}):
+            settings = {'gb_core': 'alpha', 'nes_core': 'beta', 'passes': 3}
+            self.assertEqual(machine_cores.resolve('gb', settings).id, 'alpha')
+            self.assertEqual(settings, {'passes': 3})
+            settings = {'gb_core': 'beta', 'nes_core': 'beta'}
+            self.assertEqual(machine_cores.resolve('gb', settings).id, 'beta')
+            self.assertEqual(settings, {'gb_core': 'beta'})
+            settings = {'nes_core': 'beta'}
+            self.assertIsNone(machine_cores.resolve('md', settings))      # a machine of one core drops the others' choices too
+            self.assertEqual(settings, {})
+            with self.assertRaises(ValueError):
+                machine_cores.resolve('gb', {'gb_core': 'nothing'})
+
+    def test_a_developer_only_core_is_offered_only_where_its_files_are(self):
+        hidden = (Core('alpha', 'Alpha'), Core('beta', 'Beta', status='experimental', developer_only=True,
+                                                available='retrorecomp.machine_cores:option_names'))
+        with patch.dict(machine_cores.CORES, {'gb': hidden}):
+            # option_names() is not empty here: the check says « available »
+            self.assertEqual([core.id for core in machine_cores.offered('gb')], ['alpha', 'beta'])
+        absent = (hidden[0], Core('beta', 'Beta', status='experimental', developer_only=True))
+        with patch.dict(machine_cores.CORES, {'gb': absent}):
+            self.assertEqual([core.id for core in machine_cores.offered('gb')], ['alpha'])
+            from retrorecomp.systems import get_profile
+            self.assertIsNone(machine_cores.option_key(get_profile('gb')))
+            with self.assertRaises(ValueError):
+                machine_cores.chosen('gb', {'gb_core': 'beta'})
+
+    def test_the_option_page_and_the_command_line_list_the_choice(self):
+        from retrorecomp.paths import console_options
+        from retrorecomp.systems import get_profile
+        self.assertNotIn('gb_core', {key.name for _, key in console_options('choice')})
+        with patch.dict(machine_cores.CORES, {'gb': TWO}):
+            key = machine_cores.option_key(get_profile('gb'))
+            self.assertEqual((key.name, key.kind, key.choices, key.default, key.changes_run, key.label),
+                             ('gb_core', 'choice', ('alpha', 'beta'), 'alpha', True, 'option_core'))
+            self.assertIn(('gb', 'gb_core'), {(profile.id, key.name) for profile, key in console_options('choice')})
+            from retrorecomp.ui_bridge_options import OptionsServices
+            page = OptionsServices.machine_page(SimpleNamespace(), get_profile('gb'), {}, ())
+            entry = next(entry for entry in page['options'] if entry['name'] == 'gb_core')
+            self.assertEqual(entry['choices'], [{'value': 'alpha', 'key': None, 'text': 'Alpha'},
+                                                {'value': 'beta', 'key': None, 'text': 'Beta'}])
+            self.assertTrue(entry['label_key'])
+
+
+class RequestTests(unittest.TestCase):
+    """A core in development has its own request, unit and knowledge part; the primary core's is today's."""
+
+    def parts(self, options):
+        from retrorecomp import freshness
+        item = SimpleNamespace(system='gb', path=Path('game.gb'), sha256='e' * 64, title='Game', cover=None)
+        settings = {'use_cover': False, 'passes': 3, 'frames': 1200, **options}
+        machine_cores.resolve('gb', settings)
+        return freshness.request_parts(item, settings)
+
+    def test_requests(self):
+        today = self.parts({})
+        owned = {(stamp_inputs.unit_owner('gb', 'beta'),): (CORE_B_FILE,)}
+        with patch.dict(machine_cores.CORES, {'gb': TWO}), patch.dict(inputs.INPUTS, owned):
+            self.assertEqual(self.parts({}), today)
+            self.assertEqual(self.parts({'gb_core': 'alpha'}), today)
+            beta = self.parts({'gb_core': 'beta'})
+            self.assertNotEqual(beta['game'], today['game'])     # its own unit (host and build stamps are the unit's too)
+            self.assertNotEqual(beta['request'], today['request'])
+
+
+class IdentityTests(unittest.TestCase):
+    """The report and the identity name the core; two players on two cores never match."""
+
+    def test_report_unit_and_run_options(self):
+        from retrorecomp import simulation_identity as identity
+        from retrorecomp.systems import get_profile
+        profile = get_profile('gb')
+        self.assertEqual(identity.run_options(profile, {'gb_core': 'beta'}), identity.run_options(profile, {}))
+        with patch.dict(machine_cores.CORES, {'gb': TWO}):
+            self.assertEqual(identity.run_options(profile, {'gb_core': 'alpha'}), identity.run_options(profile, {}))
+            self.assertEqual(identity.run_options(profile, {'gb_core': 'beta'})['gb_core'], 'beta')
+            self.assertEqual(identity._unit_of('gb', {'core': 'beta'}), 'beta')
+            self.assertEqual(identity._unit_of('gb', {'core': 'alpha'}), '')
+            self.assertEqual(identity._unit_of('gb', {}), '')
+
+    def test_another_core_s_upstream_is_out_of_the_primary_identity(self):
+        from retrorecomp import simulation_identity as identity, upstreams
+        today = identity.engine_pins('gb')
+        extra = upstreams.MACHINE_UPSTREAMS['gb'][0]
+        beta = Core('beta', 'Beta', status='experimental', upstreams=(extra.key,))
+        with patch.dict(machine_cores.CORES, {'gb': (Core('alpha', 'Alpha'), beta)}):
+            self.assertNotIn(extra.key, identity.engine_pins('gb'))
+            self.assertIn(extra.key, identity.engine_pins('gb', 'beta'))
+        self.assertEqual(machine_cores.foreign_upstreams('gb'), frozenset())
+        self.assertIn(extra.key, today)
+
+    def test_the_normalised_report_names_the_core(self):
+        from retrorecomp import report_schema
+        self.assertIn("'core'", report_schema.__doc__)
+
+    def test_a_recipe_carries_a_core_and_the_lobby_names_it(self):
+        from retrorecomp import multiplayer_services, netplay_recipe, simulation_identity as identity
+        from retrorecomp.systems import get_profile
+        profile = get_profile('gb')
+        with patch.dict(machine_cores.CORES, {'gb': TWO}):
+            options = identity.run_options(profile, {'gb_core': 'beta'})
+            self.assertEqual(netplay_recipe._options(profile, options)['gb_core'], 'beta')
+            with self.assertRaises(netplay_recipe.RecipeError):
+                netplay_recipe._options(profile, {**options, 'gb_core': 'alpha'})   # the primary is never written
+            self.assertEqual(netplay_recipe.conversion_options(options, profile)['gb_core'], 'beta')
+            self.assertEqual(multiplayer_services.option_label('gb_core', 'gb'), ('key', 'option_core'))
+        with self.assertRaises(netplay_recipe.RecipeError):
+            netplay_recipe._options(profile, options)                    # a machine without that core refuses it
+
+
+if __name__ == '__main__':
+    unittest.main()

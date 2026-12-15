@@ -83,9 +83,10 @@ missing, because the old readers take a null for a value)::
     schema        {'name': 'retro-recomp-report', 'version': 2}
     read_from     {'schema_version': 1 | 2, 'writer': 'core' | 'gameboy' | ...}
     tool, version, created_utc, target     as written, else None
-    system        {'id', 'name', 'status'[, 'board_tier']}  status as the writer stored it; board_tier, only when
+    system        {'id', 'name', 'status'[, 'board_tier'][, 'core']}  status as the writer stored it; board_tier, only when
                   the writer states one, is the tier of the board within a machine (CPS-1: 'supported', or
-                  'experimental' for the QSound boards of the CPS-1.5); read it with .get()
+                  'experimental' for the QSound boards of the CPS-1.5); core, only on a machine of several cores
+                  (machine_cores.py), is the core the game was converted with; read both with .get()
     rom           the writer's ROM record; source_identity (X68000) beside it
     scan          {'level', 'enabled', 'scenario_frames', 'routes': [...]}
     cpus          [{'id': 'main' | 'sub' | 'sub2' | 'sub3' | 'audio', 'arch', 'role', 'unit': 'instructions',
@@ -961,7 +962,9 @@ def _from_legacy(data, *, lenient=False, schema_version=1):
         'tool': data.get('tool'), 'version': data.get('version'), 'created_utc': data.get('created_utc'),
         'target': data.get('target'),
         'system': {'id': system.get('id'), 'name': system.get('name'), 'status': data.get('status'),
-                   **({'board_tier': data['board_tier']} if data.get('board_tier') is not None else {})},
+                   **({'board_tier': data['board_tier']} if data.get('board_tier') is not None else {}),
+                   # the core a machine of several cores was converted with (retrorecomp/machine_cores.py), since 1.15.2
+                   **({'core': data['core']} if data.get('core') is not None else {})},
         'rom': {**_copy(_dict(data.get('rom'))), **({'source_identity': data['source_identity']}
                                                     if 'source_identity' in data else {})},
         'scan': _scan(shape, data, rows), 'cpus': cpus, 'devices': devices, 'validation': validation,
