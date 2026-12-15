@@ -174,6 +174,13 @@ ScummVM patches: the same 33 files).
 `zig objcopy` cannot strip these programs afterwards, so the kit's `strip` has nothing left to do. Nothing of the converter
 reads a game's symbols.
 
+**A SteamOS-like check, not a Steam Deck test** (15 December 2026): five games built with the kit (Master System, Mega Drive,
+Super Nintendo, Game Boy Advance, NES; their raw executables, before UPX) were started by the loader of the Steam Linux Runtime 3
+« sniper » with its libraries only (glibc 2.31), hidden and without sound: each ran its 600 frames, and its pictures were the
+same as on Debian 13. The same Mega Drive game built with Debian's gcc does not start there (it asks for `GLIBC_2.38`). Not
+covered: X11, Wayland, sound and pads (SDL loads them when a game opens them; the check used SDL's dummy drivers), and a real
+Steam Deck.
+
 **LLVM's compiler-rt builtins.** Zig's own `compiler_rt` is one object that also defines `memcmp`, `bcmp`, `memcpy`, `memset` and
 libm functions (`sin`, `exp`, `log`...). A program that needs any helper only it defines (libc++'s 128-bit division, `__divti3`)
 pulled that object, and its copies then replaced the glibc's in the whole program: measured on a Game Boy game, the validation ran
