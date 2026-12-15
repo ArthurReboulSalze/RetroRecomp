@@ -11,7 +11,7 @@ import subprocess
 from threading import Event, Lock
 import time
 
-from .core import slug, executable_name, ConversionError, StopRequested, reset_stop
+from .core import slug, executable_name, ConversionError, StopRequested, reset_stop, serialized_setup
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
@@ -816,6 +816,45 @@ def _prepare_shared(emit) -> None:
         emit(f'Shared dependencies: {exc}')
 
 
+# The machines whose own conversion calls `core.dependencies()` whatever is installed (the Z80 chain builds its translator from
+# the engine sources; the Game Boy asks for it too): for them, and only them, the batch prepares those pieces beforehand.
+FULL_SHARED_SYSTEMS = frozenset(('gb', 'gbc'))
+
+
+def _wants_z80_chain(items: list[BatchItem], queued: list[int]) -> bool:
+    """True when a queued game needs the engine sources and the Z80 → C translator (a machine of the banked Z80 chain, or the
+    Game Boy); a batch of other machines needs only the static SDL2 (measured 15 December 2026: a first Game Boy Advance or
+    PlayStation batch cloned smsggrecomp and compiled the Z80 translator it never used)."""
+    games = [items[i] for i in queued if items[i].system and not (items[i].skipped or items[i].unknown or items[i].error)]
+    if not games:
+        return True
+    return any(getattr(get_profile(item.system), 'z80_machine', None) is not None or item.system in FULL_SHARED_SYSTEMS
+               for item in games)
+
+
+@serialized_setup
+def _prepare_sdl(emit) -> None:
+    """Only the static SDL2, once, before the workers start: Retro-Anvil's prebuilt one when the kit holds it (platforms.
+    sdl_install puts it in place), else built from the pinned sources as `core.dependencies()` would. Never raises."""
+    from .core import ROOT, SDL_REV, ensure_sdl, follow_pin, toolchain
+    from .platforms import claim_cache, sdl_install, sdl_install_current
+    try:
+        prefix = sdl_install()
+        if sdl_install_current(prefix):
+            return
+        cmake, generator = toolchain()
+        dep = ROOT / '.deps'
+        dep.mkdir(exist_ok=True)
+        claim_cache(dep)
+        log = dep / 'setup.log'
+        follow_pin(dep / 'SDL', 'https://github.com/libsdl-org/SDL.git', SDL_REV, log, emit)
+        ensure_sdl(cmake, generator, dep / 'SDL', prefix, log, emit)
+    except StopRequested:
+        raise
+    except Exception as exc:
+        emit(f'Shared dependencies: {exc}')
+
+
 def _needs_shared(items: list[BatchItem], queued: list[int]) -> bool:
     """True when a queued game belongs to a machine that is not emulated: an emulated machine (Adventure (ScummVM)) builds its own
     runtime and needs neither the engine sources, the Z80 translator nor the shared SDL2 here."""
@@ -859,7 +898,10 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
     if clear_stop:
         reset_stop()
     if prepare_shared and _needs_shared(items, queued):
-        _prepare_shared(emit)
+        if _wants_z80_chain(items, queued):
+            _prepare_shared(emit)
+        else:
+            _prepare_sdl(emit)
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:
         pending = {}
         while queued or pending:

@@ -656,12 +656,11 @@ def use_installed_tools() -> None:
         entries = os.environ.get('PATH', '').split(os.pathsep)
         if str(git) not in entries:
             os.environ['PATH'] = os.pathsep.join([str(git), *entries])
-    if os.name == 'nt':
-        from .toolchain import ToolchainError, select
-        try:
-            select()   # puts llvm-mingw, CMake and Ninja on PATH when installed
-        except ToolchainError:
-            pass
+    from .toolchain import ToolchainError, select
+    try:
+        select()   # puts Retro-Anvil on PATH when installed: llvm-mingw, CMake and Ninja (Windows), Zig and its tools (Linux)
+    except ToolchainError:
+        pass
 
 
 def _windows_compiler() -> bool:
@@ -779,13 +778,32 @@ def _linux_missing_packages() -> list[str]:
 def missing_build_tools() -> dict:
     """What a conversion still needs on this computer: {} when ready.
 
-    Windows: {'git': bool, 'compiler': bool}; Linux: {'packages': [...]}
-    (Debian/Ubuntu: apt names; Fedora and relatives: dnf names), or
-    {'commands': [...]} on other distributions."""
+    Windows: {'git': bool, 'compiler': bool}; Linux: {'anvil': True} while Retro-Anvil, the converter's own build kit, is
+    not installed (every player gets it, no sudo), else {}; without a kit to fetch (another processor, a release whose kit
+    is not published, RETRO_RECOMP_TOOLCHAIN=system), as before: {'packages': [...]} (Debian/Ubuntu: apt names; Fedora and
+    relatives: dnf names), or {'commands': [...]} on other distributions."""
     use_installed_tools()
     if os.name == 'nt':
         needs = {'git': not shutil.which('git'), 'compiler': not _windows_compiler()}
         return {key: True for key, value in needs.items() if value}
+    if linux_kit_offered():
+        from . import anvil
+        return {} if anvil.installed() else {'anvil': True}
+    return system_build_tools_missing()
+
+
+def linux_kit_offered() -> bool:
+    """Retro-Anvil is the build kit of this Linux computer: an x86-64 system, a kit this converter can fetch (published, or
+    a local copy named by anvil.ARCHIVE_VARIABLE) or one already installed, and the system's tools not asked for by name."""
+    from . import anvil
+    from .toolchain import SYSTEM, requested
+    if os.name == 'nt' or requested() == SYSTEM or not anvil.linux_supported():
+        return False
+    return anvil.installed() or bool(anvil.LINUX_SHA256) or bool(os.environ.get(anvil.ARCHIVE_VARIABLE))
+
+
+def system_build_tools_missing() -> dict:
+    """Linux without Retro-Anvil: the system's compiler, tools and SDL development packages that are missing."""
     commands = [name for name in ('cmake', 'ninja', 'cc', 'c++', 'git', 'pkg-config') if not shutil.which(name)]
     packages = _linux_missing_packages()
     if packages:
@@ -938,12 +956,13 @@ def install_toolchain(progress) -> None:
                 shutil.rmtree(target)
             shutil.move(str(staged / folder), str(target))
     use_installed_tools()
-    # The compiled-code cache comes with the tools; without it the builds simply go without the cache, so nothing that goes
-    # wrong with it (offline, a refused download) fails the tools' installation.
-    try:
-        install_object_store(progress)
-    except Exception:
-        pass
+    # The compiled-code cache and the prebuilt SDL2 come with the tools; without them the builds simply go without the cache
+    # or compile SDL, so nothing that goes wrong with them (offline, a refused download) fails the tools' installation.
+    for extra in (install_object_store, install_windows_sdl):
+        try:
+            extra(progress)
+        except Exception:
+            pass
 
 
 def install_object_store(progress) -> Path:
@@ -956,28 +975,171 @@ def install_object_store(progress) -> Path:
     tools = tools_directory()
     tools.mkdir(parents=True, exist_ok=True)
     label = 'ccache'
+    windows = os.name == 'nt'
+    url, size, digest = ((pins.CCACHE_URL, pins.CCACHE_BYTES, pins.CCACHE_SHA256) if windows else
+                         (pins.CCACHE_LINUX_URL, pins.CCACHE_LINUX_BYTES, pins.CCACHE_LINUX_SHA256))
+    program = 'ccache.exe' if windows else 'ccache'
     with tempfile.TemporaryDirectory(dir=tools) as temp:
-        archive = Path(temp) / 'ccache.zip'
-        _download(pins.CCACHE_URL, archive, progress, limit=pins.CCACHE_BYTES + 1, label=label)
-        if archive.stat().st_size != pins.CCACHE_BYTES or hashlib.sha256(archive.read_bytes()).hexdigest() != pins.CCACHE_SHA256:
+        archive = Path(temp) / ('ccache.zip' if windows else 'ccache.tar.xz')
+        _download(url, archive, progress, limit=size + 1, label=label)
+        if archive.stat().st_size != size or hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
             raise ToolInstallError(f'{label}: the download does not match its expected checksum.')
         staged = Path(temp) / 'ccache'
-        _unpack(archive, staged, lambda name: name.lower() in ('ccache.exe', 'license.md', 'license.html'), label)
+        keep = lambda name: name.rsplit('/', 1)[-1].lower() in (program, 'license.md', 'license.html', 'license.adoc')
+        if windows:
+            _unpack(archive, staged, keep, label)
+        else:
+            import tarfile
+            with tarfile.open(archive, 'r:xz') as package:
+                for member in package.getmembers():
+                    if member.isfile() and keep(member.name):
+                        member.name = member.name.rsplit('/', 1)[-1]
+                        package.extract(member, staged, filter='data')
+            (staged / program).chmod(0o755)
         try:
-            ran = subprocess.run([str(staged / 'ccache.exe'), '--version'], stdout=subprocess.PIPE,
+            ran = subprocess.run([str(staged / program), '--version'], stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, timeout=60,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.SubprocessError) as error:
             raise ToolInstallError(f'{label}: does not run ({error}).') from error
         if ran.returncode or f'ccache version {pins.CCACHE_VERSION}' not in ran.stdout:
             raise ToolInstallError(f'{label}: unexpected program ({ran.stdout.strip()[:120]}).')
-        (staged / pins.STAMP).write_text(json.dumps({'version': pins.CCACHE_VERSION, 'sha256': pins.CCACHE_SHA256}),
+        (staged / pins.STAMP).write_text(json.dumps({'version': pins.CCACHE_VERSION, 'sha256': digest}),
                                          encoding='utf-8')
         target = pins.tool_folder()
         if target.exists():
             shutil.rmtree(target)
         shutil.move(str(staged), str(target))
-    return target / 'ccache.exe'
+    return target / program
+
+
+def _file_matches(path: Path, size: int, digest: str) -> bool:
+    if path.stat().st_size != size:
+        return False
+    hasher = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            hasher.update(block)
+    return hasher.hexdigest() == digest
+
+
+def _kit_archive(temp: Path, progress, label: str, asset: str, digest: str, size: int, suffix: str) -> Path:
+    """The kit archive: a local copy (anvil.ARCHIVE_VARIABLE) or the release asset, checked by size and SHA-256 when the
+    asset is pinned. A local copy of a kit not published yet is taken as it is (the release check, a developer)."""
+    from . import anvil
+    local = os.environ.get(anvil.ARCHIVE_VARIABLE, '').strip()
+    if local and Path(local).name.endswith(suffix):
+        archive = Path(local)
+        if not archive.is_file():
+            raise ToolInstallError(f'{label}: {archive} does not exist.')
+    elif not digest:
+        raise ToolInstallError(f'{label}: this release has no published kit to download.')
+    else:
+        archive = temp / asset
+        _download(anvil.RELEASE_URL + asset, archive, progress, limit=size + 1, label=label)
+    if digest and not _file_matches(archive, size, digest):
+        raise ToolInstallError(f'{label}: the download does not match its expected checksum.')
+    return archive
+
+
+def _verify_linux_kit(root: Path) -> None:
+    """Compile and run a C and a C++ program with the unpacked kit, through CMake and Ninja as a game is built, so that a
+    damaged archive fails here and not in someone's conversion. Zig prepares its glibc stubs and libc++ once, here."""
+    from . import anvil
+    environment = dict(os.environ)
+    environment['ZIG_GLOBAL_CACHE_DIR'] = str(root / 'zig-cache')
+    environment['PATH'] = os.pathsep.join([str(root / 'bin'), environment.get('PATH', '')])
+    with tempfile.TemporaryDirectory() as temp:
+        source = Path(temp) / 'src'
+        source.mkdir()
+        (source / 'check.c').write_text('#include <stdio.h>\n#include <SDL.h>\nint main(void){SDL_version v; SDL_GetVersion(&v);'
+                                        'printf("ok %d\\n", v.major); return 0;}\n', encoding='ascii')
+        (source / 'check.cpp').write_text('#include <string>\n#include <cstdio>\nint main(){std::string s("ok");'
+                                          'std::puts(s.c_str());return 0;}\n', encoding='ascii')
+        (source / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.16)\nproject(check C CXX)\nfind_package(SDL2 CONFIG REQUIRED)\n'
+            'add_executable(check_c check.c)\ntarget_link_libraries(check_c PRIVATE SDL2::SDL2-static m)\n'
+            'add_executable(check_cpp check.cpp)\n', encoding='ascii')
+        build = Path(temp) / 'build'
+        tools = root / 'bin'
+        commands = [[str(tools / 'cmake'), '-S', str(source), '-B', str(build), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                     f'-DCMAKE_PREFIX_PATH={(root / "sdl").as_posix()}',
+                     *anvil.cmake_arguments(tools)],
+                    [str(tools / 'cmake'), '--build', str(build)],
+                    [str(build / 'check_c')], [str(build / 'check_cpp')]]
+        for command in commands:
+            try:
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900,
+                                        env={**environment, 'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': 'dummy'})
+            except (OSError, subprocess.SubprocessError) as error:
+                raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} does not run ({error}).') from error
+            if result.returncode:
+                raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} failed: {result.stdout.strip()[-400:]}')
+
+
+def install_anvil(progress) -> Path:
+    """Retro-Anvil for Linux: one pinned archive (Zig, CMake, Ninja, ccache, SDL2...) unpacked in datas/tools, checked by
+    compiling with it, and moved into place only then. No sudo, nothing outside that folder."""
+    import tarfile
+    from . import anvil
+    if anvil.installed():
+        return anvil.kit_directory()
+    target = anvil.kit_directory()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    label = anvil.NAME
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        archive = _kit_archive(Path(temp), progress, label, anvil.LINUX_ASSET, anvil.LINUX_SHA256, anvil.LINUX_BYTES,
+                               '-linux-x86_64.tar.xz')
+        staged = Path(temp) / 'kit'
+        progress(label, 0, 0)
+        try:
+            with tarfile.open(archive, 'r:xz') as package:
+                members = package.getmembers()
+                top = members[0].name.split('/', 1)[0] + '/' if members else ''
+                for member in members:
+                    if not member.name.startswith(top) or member.name == top.rstrip('/'):
+                        continue
+                    member.name = member.name[len(top):]
+                    package.extract(member, staged, filter='data')
+        except (tarfile.TarError, OSError, EOFError) as error:
+            raise ToolInstallError(f'{label}: the archive cannot be unpacked ({error}).') from error
+        if not anvil.installed(staged):
+            raise ToolInstallError(f'{label}: the archive is not the kit this converter expects '
+                                   f'({anvil.NAME} {anvil.KIT}, glibc {anvil.GLIBC}).')
+        _verify_linux_kit(staged)
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(staged), str(target))
+    use_installed_tools()
+    try:
+        install_object_store(progress)       # the compiled-code cache, from ccache's own release; optional like on Windows
+    except Exception:
+        pass
+    return target
+
+
+def install_windows_sdl(progress) -> Path | None:
+    """Retro-Anvil's prebuilt SDL2 for Windows (the same library the converter would build with the pinned llvm-mingw), in
+    datas/tools; platforms.sdl_install puts it in place of a build. None when the release has none published."""
+    import zipfile
+    from . import anvil
+    target = anvil.windows_sdl_directory()
+    if (target / anvil.SDL_MANIFEST).is_file():
+        return target
+    if not anvil.WINDOWS_SDL_SHA256 and not os.environ.get(anvil.ARCHIVE_VARIABLE, '').endswith('-windows-x86_64.zip'):
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        archive = _kit_archive(Path(temp), progress, 'SDL2', anvil.WINDOWS_SDL_ASSET, anvil.WINDOWS_SDL_SHA256,
+                               anvil.WINDOWS_SDL_BYTES, '-windows-x86_64.zip')
+        staged = Path(temp) / 'sdl'
+        _unpack(archive, staged, lambda name: True, 'SDL2')
+        if not (staged / anvil.SDL_MANIFEST).is_file() or not (staged / 'lib/libSDL2.a').is_file():
+            raise ToolInstallError('SDL2: the archive is not Retro-Anvil\'s prebuilt SDL2.')
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(staged), str(target))
+    return target
 
 
 def linux_install_command(packages, family: str | None = None) -> list[str]:

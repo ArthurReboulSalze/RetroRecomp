@@ -20,6 +20,8 @@
     "import_reading": "正在读取游戏… {done} / {total}",
     "tools_title": "编译工具",
     "tools_intro": "为了转换游戏，Retro-Recomp 会在这台电脑上编译它们：你的 ROM 永远不会离开这台电脑。目前还缺少：{items}\n\n游玩已转换的游戏不需要这些。",
+    "tools_item_anvil": "Retro-Anvil，Retro-Recomp 的编译工具包：编译器、CMake、Ninja 和 SDL2（约 100 MB 下载，在 Retro-Recomp 旁边安装 450 MB；无需密码，无需系统软件包）",
+    "anvil_fallback_system": "无法下载 Retro-Anvil（{error}）：使用系统的编译工具。",
     "tools_item_git": "Git，便携版（40 MB，安装在 Retro-Recomp 旁边）",
     "tools_item_compiler": "C/C++ 构建工具：编译器、链接器、CMake 和 Ninja（下载约 245 MB，安装在 Retro-Recomp 旁边约 380 MB；无需管理员权限）",
     "tools_intro_linux": "为了转换游戏，Retro-Recomp 会在这台电脑上编译它们：你的 ROM 永远不会离开这台电脑。需要 {count} 个系统软件包（编译器、CMake、Git 和 SDL 开发文件）：\n{packages}\n\n游玩已转换的游戏不需要这些。",

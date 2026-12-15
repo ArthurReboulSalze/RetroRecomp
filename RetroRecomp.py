@@ -24,6 +24,11 @@ if sys.argv[1:] in ([], ['gui']) and __name__ == '__main__':
         use_installed_tools()
     from retrorecomp.window import launch
     sys.exit(launch())
+if sys.argv[1:2] == ['_anvil-git'] and __name__ == '__main__':
+    # Retro-Anvil's git (retrorecomp/anvil_git.py): the pinned upstream sources as archives, for a system without git. The
+    # kit's `git` script hands every git command of a conversion here; nothing else of the converter is loaded.
+    from retrorecomp.anvil_git import main as _anvil_git
+    sys.exit(_anvil_git(sys.argv[2:]))
 if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
@@ -425,6 +430,10 @@ def main() -> int:
             print(text)
     log_to = cli.log_line(args)
     try:
+        if args.command in ("convert", "batch", "setup", "recipe", "doctor"):
+            # The converter's own build tools first on PATH (Retro-Anvil: Windows and Linux), as the window's bridge does.
+            from retrorecomp.updater import use_installed_tools
+            use_installed_tools()
         if args.command in (None, "gui"):
             from retrorecomp.updater import use_installed_tools
             from retrorecomp.window import launch

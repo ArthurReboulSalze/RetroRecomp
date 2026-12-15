@@ -34,6 +34,9 @@ NOT_INPUTS = (
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
+    # Retro-Anvil's record of the pinned upstream trees (retrorecomp/anvil_git.py): it lets a computer without git check out
+    # the same files git would; it never says which revision a game uses (the modules' pins do) and puts nothing in a game.
+    'assets/anvil-sources.json',
     # The front-ends' ROM folder names (rom_folder_map.py): read by the converter only.
     'assets/rom-folders.json',
     # Each release's role stamps (compatibility.py, tools/release_stamps.py): read by the library only.

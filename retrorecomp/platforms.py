@@ -82,8 +82,16 @@ def _sdl_folder(kind: str) -> Path:
 
 
 def sdl_install() -> Path:
-    """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key)."""
-    return _sdl_folder('install')
+    """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key).
+
+    When it is missing and Retro-Anvil holds a prebuilt one made for exactly this key, that one is put in place first
+    (anvil.place_prebuilt_sdl): every machine reaches SDL through here, so none configures and compiles it then. A
+    prebuilt one made for other settings is left aside, and the converter builds SDL itself as before."""
+    prefix = _sdl_folder('install')
+    if not sdl_install_current(prefix):
+        from . import anvil, toolchain
+        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active())
+    return prefix
 
 
 def sdl_build_folder() -> Path:

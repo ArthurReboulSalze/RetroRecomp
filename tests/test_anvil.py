@@ -1,0 +1,163 @@
+"""Retro-Anvil (retrorecomp/anvil.py): the Linux kit's selection and CMake arguments, the prebuilt SDL2, the batch's shared
+pieces. No download, no compiler: fake kits in a scratch folder."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import anvil, platforms, toolchain
+
+
+def fake_linux_kit(folder: Path, **overrides) -> Path:
+    for name in anvil.LINUX_PROGRAMS:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b'#!/bin/sh\n')
+    manifest = {'kit': anvil.KIT, 'glibc': anvil.GLIBC, 'zig': anvil.ZIG_VERSION, **overrides}
+    (folder / anvil.MANIFEST).write_text(json.dumps(manifest), encoding='utf-8')
+    return folder
+
+
+def fake_sdl(folder: Path, key: str) -> Path:
+    (folder / 'lib').mkdir(parents=True, exist_ok=True)
+    (folder / 'lib/libSDL2.a').write_bytes(b'!<arch>\n')
+    (folder / 'include/SDL2').mkdir(parents=True, exist_ok=True)
+    (folder / 'include/SDL2/SDL.h').write_text('/* SDL */\n', encoding='utf-8')
+    (folder / anvil.SDL_MANIFEST).write_text(json.dumps({'sdl_install_key': key}), encoding='utf-8')
+    return folder
+
+
+class Scratch(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.tools = Path(self.directory.name) / 'tools'
+        for patcher in (patch.object(toolchain, 'tools_directory', return_value=self.tools),
+                        patch.dict(os.environ, {'PATH': os.environ.get('PATH', '')}, clear=False)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for name in ('RETRO_RECOMP_TOOLCHAIN', 'ZIG_GLOBAL_CACHE_DIR', anvil.SYSTEM_GIT_VARIABLE):
+            os.environ.pop(name, None)
+
+
+class LinuxKitTests(Scratch):
+    def test_installed_only_when_this_kit_is_complete(self):
+        self.assertFalse(anvil.installed())
+        fake_linux_kit(anvil.kit_directory(), glibc='2.17')
+        self.assertFalse(anvil.installed())                     # another glibc: another kit
+        fake_linux_kit(anvil.kit_directory())
+        self.assertTrue(anvil.installed())
+        (anvil.kit_directory() / 'sdl/lib/libSDL2.a').unlink()
+        self.assertFalse(anvil.installed())
+
+    def test_the_kit_comes_first_and_the_system_only_when_asked_or_when_it_is_missing(self):
+        self.assertEqual(toolchain.select_linux().kind, toolchain.NATIVE)
+        with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'anvil'}):
+            with self.assertRaises(toolchain.ToolchainError):
+                toolchain.select_linux()
+        fake_linux_kit(anvil.kit_directory())
+        chosen = toolchain.select_linux()
+        self.assertEqual((chosen.kind, chosen.generator, chosen.cmake), (toolchain.ANVIL, 'Ninja', anvil.cmake()))
+        entries = os.environ['PATH'].split(os.pathsep)
+        self.assertEqual(entries[:2], [str(anvil.bin_directory()), str(anvil.kit_directory() / anvil.GIT_FRONT)])
+        self.assertTrue((anvil.kit_directory() / anvil.GIT_FRONT / 'git').read_text(encoding='utf-8').startswith('#!/bin/sh'))
+        self.assertEqual(os.environ['ZIG_GLOBAL_CACHE_DIR'], str(anvil.kit_directory() / 'zig-cache'))
+        self.assertIn(anvil.PROGRAM_VARIABLE, os.environ)
+        toolchain.select_linux()
+        self.assertEqual(os.environ['PATH'].split(os.pathsep).count(str(anvil.bin_directory())), 1)
+        with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'system'}):
+            self.assertEqual(toolchain.select_linux().kind, toolchain.NATIVE)
+
+    def test_cmake_names_every_tool_of_the_kit(self):
+        arguments = anvil.cmake_arguments()
+        for name, program in (('CMAKE_C_COMPILER', 'cc'), ('CMAKE_CXX_COMPILER', 'c++'), ('CMAKE_AR', 'ar'),
+                              ('CMAKE_RANLIB', 'ranlib'), ('CMAKE_STRIP', 'strip'), ('CMAKE_MAKE_PROGRAM', 'ninja')):
+            self.assertIn(f'-D{name}={(anvil.bin_directory() / program).as_posix()}', arguments)
+        described = anvil.describe()
+        self.assertEqual((described['glibc'], described['compiler']), (anvil.GLIBC, f'zig {anvil.ZIG_VERSION}'))
+
+    def test_the_glibc_and_cpu_aim_stay_portable(self):
+        self.assertEqual(anvil.ZIG_TARGET, 'x86_64-linux-gnu.2.28')
+        self.assertEqual(anvil.ZIG_CPU, 'baseline')
+
+    def test_the_git_front_script_hands_over_to_the_converter(self):
+        script = anvil.GIT_FRONT_SCRIPT
+        self.assertIn('_anvil-git "$@"', script)
+        self.assertIn('"$RETRO_RECOMP_ANVIL_PROGRAM"', script)
+        self.assertNotIn('\r', script)
+
+
+@unittest.skipIf(os.name == 'nt', 'the Linux branches of toolchain read os.name')
+class LinuxToolchainTests(Scratch):
+    def test_configure_arguments_suffix_and_receipt(self):
+        self.assertNotIn('-DCMAKE_C_COMPILER', ' '.join(toolchain.cmake_arguments()))
+        self.assertEqual(toolchain.suffix(), '')
+        fake_linux_kit(anvil.kit_directory())
+        arguments = toolchain.cmake_arguments()
+        self.assertEqual(arguments[:2], ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
+        self.assertIn(f'-DCMAKE_C_COMPILER={(anvil.bin_directory() / "cc").as_posix()}', arguments)
+        self.assertEqual(toolchain.suffix(), '-anvil')
+        self.assertEqual(toolchain.describe()['kind'], toolchain.ANVIL)
+
+    def test_a_folder_of_the_kits_compiler_is_discarded_for_the_systems(self):
+        build = Path(self.directory.name) / 'build'
+        build.mkdir()
+        (build / 'CMakeCache.txt').write_text(
+            f'CMAKE_C_COMPILER:FILEPATH={(anvil.bin_directory() / "cc").as_posix()}\n'
+            'CMAKE_GENERATOR:INTERNAL=Ninja\n', encoding='utf-8')
+        toolchain.reset_incompatible_cache(['cmake', '-S', '.', '-B', str(build), '-G', 'Ninja'])
+        self.assertFalse(build.exists())
+
+
+class PrebuiltSdlTests(Scratch):
+    def test_placed_only_for_its_own_key_with_the_marker_last(self):
+        source = fake_sdl(Path(self.directory.name) / 'kit-sdl', 'sdl=x;flags=y;toolchain=anvil')
+        prefix = Path(self.directory.name) / 'deps/SDL/install-anvil-1234'
+        self.assertFalse(anvil.place_sdl(source, prefix, 'sdl=x;flags=OTHER;toolchain=anvil'))
+        self.assertFalse(prefix.exists())
+        self.assertTrue(anvil.place_sdl(source, prefix, 'sdl=x;flags=y;toolchain=anvil'))
+        self.assertEqual((prefix / platforms.SDL_INSTALL_MARKER).read_text(encoding='utf-8'), 'sdl=x;flags=y;toolchain=anvil\n')
+        self.assertTrue((prefix / 'lib/libSDL2.a').is_file())
+        self.assertFalse(list(prefix.parent.glob('*.anvil-*')))     # no staging folder left
+
+    def test_sdl_install_puts_the_prebuilt_one_in_place_for_the_active_toolchain(self):
+        deps = Path(self.directory.name) / 'root'
+        with patch('retrorecomp.paths.ROOT', deps), patch.object(toolchain, 'active', return_value=toolchain.LLVM), \
+                patch.object(toolchain, 'suffix', return_value='-llvm'):
+            fake_sdl(anvil.windows_sdl_directory(), platforms.sdl_install_key())
+            prefix = platforms.sdl_install()
+            self.assertTrue(platforms.sdl_install_current(prefix))
+            self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL'))
+        with patch('retrorecomp.paths.ROOT', deps / 'other'), patch.object(toolchain, 'active', return_value=toolchain.MSVC):
+            self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))   # Visual Studio: none prebuilt
+
+
+class BatchSharedPiecesTests(unittest.TestCase):
+    def items(self, *systems):
+        from retrorecomp.batch import BatchItem
+        return [BatchItem(Path(f'g{i}'), f'g{i}', system) for i, system in enumerate(systems)]
+
+    def test_the_z80_chain_only_for_a_game_that_needs_it(self):
+        from retrorecomp.batch import _wants_z80_chain
+        for system in ('sms', 'gg', 'sg1000', 'coleco', 'msx', 'msx2', 'zxs', 'cpc', 'gb', 'gbc'):
+            self.assertTrue(_wants_z80_chain(self.items(system), [0]), system)
+        for system in ('gba', 'psx', 'md', 'snes', 'nes', 'n64', 'amiga'):
+            self.assertFalse(_wants_z80_chain(self.items(system), [0]), system)
+        self.assertTrue(_wants_z80_chain(self.items('gba', 'sms'), [0, 1]))
+        self.assertTrue(_wants_z80_chain(self.items('gba'), []))          # nothing queued: as before
+
+    def test_a_batch_without_z80_game_prepares_sdl_alone(self):
+        from retrorecomp import batch
+        with patch.object(batch, '_prepare_shared') as full, patch.object(batch, '_prepare_sdl') as sdl, \
+                patch.object(batch, '_convert_one', side_effect=RuntimeError('stop here')):
+            try:
+                batch.convert_batch(self.items('gba'), Path('out'), prepare_shared=True, emit=lambda text: None)
+            except Exception:
+                pass
+        full.assert_not_called()
+        sdl.assert_called_once()
+
+
+if __name__ == '__main__':
+    unittest.main()

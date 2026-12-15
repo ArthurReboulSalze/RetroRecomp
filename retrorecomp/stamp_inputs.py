@@ -57,6 +57,9 @@ def sharing(group: str) -> tuple:
 
 
 INTERFACE_MODULES = frozenset(('__init__', 'i18n',
+                               # Retro-Anvil's git: serves the pinned upstream trees from archives, checked against their
+                               # recorded digests (assets/anvil-sources.json); the files are the ones git checks out.
+                               'anvil_git',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -271,6 +274,9 @@ VALUE_MODULES = {'retrorecomp.systems': 'profile', 'retrorecomp.systems.specs': 
 # already learned, like a host change, because the executable is recompiled and
 # rechecked on the quick routes.
 BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build',
+                           # Retro-Anvil, the converter's own build kit: which compiler and tools (Zig aimed at glibc 2.28 on
+                           # Linux, llvm-mingw on Windows) and the prebuilt SDL2 of the same settings.
+                           'anvil',
                            # The local build target, the CMake target arguments, where a CMake build leaves its program,
                            # how the static SDL2 is built (its flags and install key) and how many compiler jobs run:
                            # how a game is compiled, never which guest code it runs.
@@ -565,6 +571,7 @@ INPUTS = _resolve({
         'retrorecomp.systems.lookup',
         'retrorecomp.systems.specs',
         'retrorecomp.toolchain',
+        'retrorecomp.anvil',
         'retrorecomp.windows',
     ),
     # The runtime pieces every game built on the common player shell links (the shell's own files include them: rrhk_video.c

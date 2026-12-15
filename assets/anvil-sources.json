@@ -1,0 +1,550 @@
+{
+ "schema": 1,
+ "sources": {
+  "KhronosGroup/Vulkan-Headers@88487f687f3100ebe1d3559a8a34d971ee85b977": {
+   "digest": "32ba6d9fe3b592164bb0fbcccaa05bd008b768748314b072a9226242c2de13ef",
+   "files": 89,
+   "submodules": []
+  },
+  "RetroPortingToolKit/rbengine@2a03e73693acee0fb78076ea058642c931bef12e": {
+   "digest": "382a2edfd051a73a4578323fd12eaa690bafe48ed8f5e7e2d29fa4207c4987b5",
+   "files": 11,
+   "submodules": []
+  },
+  "RetroPortingToolKit/rbengine@b29bdde642bc087f21303b827fadba40496b502d": {
+   "digest": "6959239923d63cce35d94b2a10ba601f9528e43fca2cb2f990dd4659786b8d3e",
+   "files": 12,
+   "submodules": []
+  },
+  "RetroPortingToolKit/recomp-net@2103d5eef111ce98846f017fb12d90f5cbe763e6": {
+   "digest": "8e89be1f2ce6e0d91a14f67fdc47b862732c8a0eebc560d688748174db069242",
+   "files": 135,
+   "submodules": []
+  },
+  "RetroPortingToolKit/recomp-net@588059cbd7bac1e157539fd0ca2b62380be012a4": {
+   "digest": "a867c5d1c41f9215298191ccfb796abc58e3ca7cbfafe5437a44c1c53a33b8cb",
+   "files": 106,
+   "submodules": []
+  },
+  "RetroPortingToolKit/recomp-net@7a4d330ecf995b881d167234da3c0b01675fd512": {
+   "digest": "2ae986044f5264712117b130d9ad038f358e45e303ce17c4790788d668b81c3a",
+   "files": 170,
+   "submodules": []
+  },
+  "RetroPortingToolKit/recomp-net@8c76fb643339144a3a84d5ba8f5defe6250dcd26": {
+   "digest": "80d44649740c647a0b04ad854871ef1cb89a921eaffdb195bb928cc222d38bf7",
+   "files": 164,
+   "submodules": []
+  },
+  "RetroPortingToolKit/snesrecomp@fb8cf15d9296c59e7653e495ef38c9136546e9c1": {
+   "digest": "061387a910f8fe824447d9202cb4cc7921996066da10286c69e1f3b4eb4e7430",
+   "files": 1079,
+   "submodules": [
+    {
+     "path": "lib/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "7a4d330ecf995b881d167234da3c0b01675fd512"
+    },
+    {
+     "path": "lib/retcomm-rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "2a03e73693acee0fb78076ea058642c931bef12e"
+    }
+   ]
+  },
+  "aaronsgiles/ymfm@81aec25ccbb98f4873a255f7551ac4dadac59b4a": {
+   "digest": "144534e12d3619c3e6cce6af2394ea1c4a0c7f5ce4dd8b7209c3b29fa9491f57",
+   "files": 32,
+   "submodules": []
+  },
+  "arcanite24/gb-recompiled@9150f87d82fa98abcb6ea22329170463f9702eb8": {
+   "digest": "e243a0bd594815e4bad4ab6e2882cb121b79c893cdc9da0812f00b13a4cfbe91",
+   "files": 410,
+   "submodules": []
+  },
+  "carmiker/lithogen@ef0f9bd94e31689def44b49e0f8351e0206b622d": {
+   "digest": "cdcc40e34d90d4a44b72a11d4b0f2021b0da15b48194b0886ab651357766c85f",
+   "files": 40,
+   "submodules": []
+  },
+  "dirkwhoffmann/vAmiga@6b213ea37db742cba9c1837c350e928b500df34a": {
+   "digest": "348b76d6018ef7fe4820a3f60862848fba87676cf957f1b94242a9a1f193fe69",
+   "files": 1712,
+   "submodules": []
+  },
+  "freetype/freetype@42608f77f20749dd6ddc9e0536788eaad70ea4b5": {
+   "digest": "e26cffa0bd427e594818de5d6a6e7d55d9abce35719ed99e00cb6952d568b35e",
+   "files": 734,
+   "submodules": [
+    {
+     "path": "subprojects/dlg",
+     "url": "https://github.com/nyorain/dlg.git",
+     "revision": "72dfcc858c040c54a6a0b88fcb7e70ee186d3167"
+    }
+   ]
+  },
+  "hatari/hatari@36a8acf02bb3f08749d1a4db165f85328e60793b": {
+   "digest": "430ae74025b28d5c3613618296f0b0ada6cbdf74602b3defd183db276528ef9c",
+   "files": 739,
+   "submodules": []
+  },
+  "hissorii/px68k@74ddbb37b4e12b77362a4e12f28ceb5aaa593684": {
+   "digest": "aa0deaf0a76bac08697189fca7483166c4ea5040130f15ac25f6ffe3b0f87b04",
+   "files": 201,
+   "submodules": []
+  },
+  "kstenerud/Musashi@313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd": {
+   "digest": "9cb70a788b6fa8ecb02f5ccb9f8fa308bb7c689c6fe42c40a09cf8229a847bcc",
+   "files": 200,
+   "submodules": []
+  },
+  "libretro/beetle-psx-libretro@b76bfc5f3ea1e4894aa4dda5682cb3326d977921": {
+   "digest": "bf1d00e6b690db551e62942fa636b875306b826a80fd481121424c33d53d7f1e",
+   "files": 1051,
+   "submodules": []
+  },
+  "libretro/geolith-libretro@2dc88e3fa72ff404213a65d6eb5bb33baa687f73": {
+   "digest": "4bc33d10d736ced98b37988893ced47709a18a89582af8024315b954ac99e658",
+   "files": 566,
+   "submodules": []
+  },
+  "libretro/mupen64plus-libretro-nx@15bada85906593376e8fd697f1b0b3af3a20f512": {
+   "digest": "773808e81baf8b55dfb1cd765cdfb95ba467c97f64e46ff00bb3688014f2b7f4",
+   "files": 2275,
+   "submodules": [
+    {
+     "path": "mupen64plus-rsp-paraLLEl/lightning/gnulib",
+     "url": "",
+     "revision": "e54b645fc6b8422562327443bda575c65d931fbd"
+    }
+   ]
+  },
+  "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71": {
+   "digest": "727fa1446994b6d29a2ae2f23b73f1f1bcb515e8c2fa360863218baadcb0780c",
+   "files": 1759,
+   "submodules": []
+  },
+  "mstan/SDL@8e28503b164d4353262ed5abf102c25fa838e4f8": {
+   "digest": "caf0202ea4eabc54ac157509876a0b119a6a155372e52d1e6314b78b0df2622f",
+   "files": 1759,
+   "submodules": []
+  },
+  "mstan/arm-recomp-core@63dd32dd210a8bf18bbd11933393a7b87f9b3bf6": {
+   "digest": "5cb33895a205ab66ad69b4a3d258bea6f38496ed2f2af1f95a1443b498f63864",
+   "files": 35,
+   "submodules": []
+  },
+  "mstan/gbarecomp@c1a5fda36fb41c2fcba6c901692006ac69d50555": {
+   "digest": "560bd4639d55c752701c17010dd404aefdb527a9bc38c4cde6c4d9243d6c378b",
+   "files": 561,
+   "submodules": [
+    {
+     "path": "external/arm-recomp-core",
+     "url": "https://github.com/mstan/arm-recomp-core.git",
+     "revision": "63dd32dd210a8bf18bbd11933393a7b87f9b3bf6"
+    },
+    {
+     "path": "external/rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "2a03e73693acee0fb78076ea058642c931bef12e"
+    },
+    {
+     "path": "external/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "8c76fb643339144a3a84d5ba8f5defe6250dcd26"
+    },
+    {
+     "path": "platform/android/third_party/SDL",
+     "url": "https://github.com/mstan/SDL.git",
+     "revision": "8e28503b164d4353262ed5abf102c25fa838e4f8"
+    }
+   ]
+  },
+  "mstan/m68k-recomp-core@6326f4f70d9f3b144fa9d39786da61f87c3ed172": {
+   "digest": "10708b80e13340de4395d54bcee19b35e9ac9ed98cf77ae04068f2de161160fb",
+   "files": 45,
+   "submodules": []
+  },
+  "mstan/m68k-recomp-core@921f67b1e62bf24ee0a8f2aaad0ff50cbbc4b41a": {
+   "digest": "085c59c46b03d5062925febb4bb7130487c68254033910e0819cc9726a1b21cd",
+   "files": 27,
+   "submodules": []
+  },
+  "mstan/nesrecomp@1b0c621a927db17afa9723bf456a89ad15809907": {
+   "digest": "4d62437007956d1af872d6aaf28551c3d8af937d21f4d5994e4268480f594e9a",
+   "files": 471,
+   "submodules": [
+    {
+     "path": "lib/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "588059cbd7bac1e157539fd0ca2b62380be012a4"
+    },
+    {
+     "path": "lib/retcomm-rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "2a03e73693acee0fb78076ea058642c931bef12e"
+    }
+   ]
+  },
+  "mstan/recomp-audio-core@40d04b4eedb93a154160c6afc0be624cc0ee7501": {
+   "digest": "bb55006f9209ceb586def5b74d65bac4bd48f3e26cd97e07abcd0d83b82d9fe1",
+   "files": 43,
+   "submodules": []
+  },
+  "mstan/recomp-diagnostics-core@7ffe0fb430004d3e25e84440cc2198543b3842cf": {
+   "digest": "d1b25804b69b6a225e17a9a73d70bbb950a970fadc112fef97ec4909e8006866",
+   "files": 35,
+   "submodules": []
+  },
+  "mstan/recomp-image-core@3bae8843c6b911b6817d29130ed4bb1130279cc9": {
+   "digest": "1eff8c733924c68ee230ef7ebe6084951727da10c960dbba8b748de6bffb1510",
+   "files": 44,
+   "submodules": []
+  },
+  "mstan/recomp-image-core@43ffef557478a3acc402c2f8a9cc76dbda03dbcd": {
+   "digest": "a025663bc245d004bcc929482bd63886277e2eae2543224f903fccfbf99e221b",
+   "files": 42,
+   "submodules": []
+  },
+  "mstan/recomp-input-core@9eb46f920365d14f544c28b653cfe07e21687670": {
+   "digest": "2fb1b785b583253004025a0e8480721b6cd07a63d7fcbea04656a9ccf37aa162",
+   "files": 22,
+   "submodules": []
+  },
+  "mstan/recomp-mod-core@4353426e362fcef0adcea7bbdd910c07e1677f14": {
+   "digest": "5775e571dc2497db6ffffb6452ba5a6a1279c322c28418112e323bf2e3e1c1b6",
+   "files": 25,
+   "submodules": []
+  },
+  "mstan/recomp-mod-core@7bf874d692243bba04edba9c277bb6b28153a5d8": {
+   "digest": "0a99bf247535236427edaae1ca09176a3cc67e12b848a50c9b0e9f9b9b8e4d76",
+   "files": 24,
+   "submodules": []
+  },
+  "mstan/recomp-persistence-core@557b425966e70c2cd45640295c870d1d9e949aaf": {
+   "digest": "9b49ae3120b1ebf79118a1a1b15175f03b620af613aa9b38d1aafd24dd25fd26",
+   "files": 58,
+   "submodules": []
+  },
+  "mstan/recomp-persistence-core@b9b40e00f3594220129de3a0fe0e13d16d618360": {
+   "digest": "9c5c578bf5e56d0a24b57d54be79760eba5887c6f0405f7ae69d5b38a1fa5589",
+   "files": 58,
+   "submodules": []
+  },
+  "mstan/recomp-presentation-core@eae407186c43f9a3796f459ad151e33eb128f77f": {
+   "digest": "bf667a50d8dd57f8557a4957886cbb549e61f93596b5c9a457980fc40564d2a8",
+   "files": 25,
+   "submodules": []
+  },
+  "mstan/saturnllr@41a0fde992de04996928890b653ded23bf1f0d58": {
+   "digest": "32c16234700c2ec5f8a87d9dc44ca5fd8a758686f0d1c11cb4ab1a35f70b41e3",
+   "files": 107,
+   "submodules": [
+    {
+     "path": "external/m68k-recomp-core",
+     "url": "https://github.com/mstan/m68k-recomp-core.git",
+     "revision": "6326f4f70d9f3b144fa9d39786da61f87c3ed172"
+    },
+    {
+     "path": "external/musashi",
+     "url": "https://github.com/kstenerud/Musashi.git",
+     "revision": "313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd"
+    },
+    {
+     "path": "external/release-tools",
+     "url": "https://github.com/mstan/segagenesisrecomp.git",
+     "revision": "95d139b5b618ef7de6ad22028f2a7f476e2f6928"
+    },
+    {
+     "path": "external/sh2-recomp-core",
+     "url": "https://github.com/mstan/sh2-recomp-core.git",
+     "revision": "33e9985a85ed542df628f9e7de8f36489bf1baa8"
+    },
+    {
+     "path": "external/shared-cores/recomp-diagnostics-core",
+     "url": "https://github.com/mstan/recomp-diagnostics-core.git",
+     "revision": "7ffe0fb430004d3e25e84440cc2198543b3842cf"
+    },
+    {
+     "path": "external/shared-cores/recomp-image-core",
+     "url": "https://github.com/mstan/recomp-image-core.git",
+     "revision": "3bae8843c6b911b6817d29130ed4bb1130279cc9"
+    },
+    {
+     "path": "external/shared-cores/recomp-input-core",
+     "url": "https://github.com/mstan/recomp-input-core.git",
+     "revision": "9eb46f920365d14f544c28b653cfe07e21687670"
+    },
+    {
+     "path": "external/shared-cores/recomp-mod-core",
+     "url": "https://github.com/mstan/recomp-mod-core.git",
+     "revision": "4353426e362fcef0adcea7bbdd910c07e1677f14"
+    },
+    {
+     "path": "external/shared-cores/recomp-persistence-core",
+     "url": "https://github.com/mstan/recomp-persistence-core.git",
+     "revision": "b9b40e00f3594220129de3a0fe0e13d16d618360"
+    }
+   ]
+  },
+  "mstan/sega-psg-core@ccc90328b6f50463d42f2c349ba07e35d1b5870d": {
+   "digest": "df0356b2faa109703972bab133d514904c542bf58b7e23b6e3374612c1b76580",
+   "files": 30,
+   "submodules": []
+  },
+  "mstan/segacdrecomp@73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8": {
+   "digest": "aa475cf0c49ab553ff889cc777fdaa6c3d116e129855d65f52bbf58aab7208ab",
+   "files": 138,
+   "submodules": [
+    {
+     "path": "external/recomp-image-core",
+     "url": "https://github.com/mstan/recomp-image-core.git",
+     "revision": "43ffef557478a3acc402c2f8a9cc76dbda03dbcd"
+    },
+    {
+     "path": "external/segagenesisrecomp",
+     "url": "https://github.com/mstan/segagenesisrecomp.git",
+     "revision": "767e17df75a7276c24ccae62229153bfd52c9cca"
+    }
+   ]
+  },
+  "mstan/segagenesisrecomp@00c60bc855a7998f92e5614585d52bca8fffcaf2": {
+   "digest": "3bbe713ba1ce8e446aa5f5bfe8f5a72fd8e56759c7bb26d7533cc537a7f61591",
+   "files": 534,
+   "submodules": [
+    {
+     "path": "external/m68k-recomp-core",
+     "url": "https://github.com/mstan/m68k-recomp-core.git",
+     "revision": "921f67b1e62bf24ee0a8f2aaad0ff50cbbc4b41a"
+    },
+    {
+     "path": "external/rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "2a03e73693acee0fb78076ea058642c931bef12e"
+    },
+    {
+     "path": "external/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "588059cbd7bac1e157539fd0ca2b62380be012a4"
+    },
+    {
+     "path": "external/z80-recomp-core",
+     "url": "https://github.com/mstan/z80-recomp-core.git",
+     "revision": "0e6606a41245d54c5fd0c3dc322ef9d6890d3923"
+    },
+    {
+     "path": "sonicthehedgehog/s1disasm",
+     "url": "https://github.com/sonicretro/s1disasm.git",
+     "revision": "d343882f75b13646ba50ae06b1486f4bd05cb738"
+    }
+   ]
+  },
+  "mstan/segagenesisrecomp@767e17df75a7276c24ccae62229153bfd52c9cca": {
+   "digest": "eb04fc65b7534363782867c39056b1a72a216e24ec40a0aa4b137b24388f25d1",
+   "files": 962,
+   "submodules": [
+    {
+     "path": "external/m68k-recomp-core",
+     "url": "https://github.com/mstan/m68k-recomp-core.git",
+     "revision": "6326f4f70d9f3b144fa9d39786da61f87c3ed172"
+    },
+    {
+     "path": "external/rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "b29bdde642bc087f21303b827fadba40496b502d"
+    },
+    {
+     "path": "external/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "2103d5eef111ce98846f017fb12d90f5cbe763e6"
+    },
+    {
+     "path": "external/shared-cores/recomp-audio-core",
+     "url": "https://github.com/mstan/recomp-audio-core.git",
+     "revision": "40d04b4eedb93a154160c6afc0be624cc0ee7501"
+    },
+    {
+     "path": "external/shared-cores/recomp-diagnostics-core",
+     "url": "https://github.com/mstan/recomp-diagnostics-core-candidate-20261124.git",
+     "revision": "7ffe0fb430004d3e25e84440cc2198543b3842cf"
+    },
+    {
+     "path": "external/shared-cores/recomp-input-core",
+     "url": "https://github.com/mstan/recomp-input-core-candidate-20261124.git",
+     "revision": "9eb46f920365d14f544c28b653cfe07e21687670"
+    },
+    {
+     "path": "external/shared-cores/recomp-mod-core",
+     "url": "https://github.com/mstan/recomp-mod-core.git",
+     "revision": "7bf874d692243bba04edba9c277bb6b28153a5d8"
+    },
+    {
+     "path": "external/shared-cores/recomp-persistence-core",
+     "url": "https://github.com/mstan/recomp-persistence-core-candidate-20261124.git",
+     "revision": "6d5d4a17284a1871087d6c06575c505b8de29ba2"
+    },
+    {
+     "path": "external/shared-cores/recomp-presentation-core",
+     "url": "https://github.com/mstan/recomp-presentation-core.git",
+     "revision": "44f71f7c556f5954b1f499250c57586d0488c1fd"
+    },
+    {
+     "path": "external/shared-cores/sega-psg-core",
+     "url": "https://github.com/mstan/sega-psg-core.git",
+     "revision": "ccc90328b6f50463d42f2c349ba07e35d1b5870d"
+    },
+    {
+     "path": "external/z80-recomp-core",
+     "url": "https://github.com/mstan/z80-recomp-core.git",
+     "revision": "7a33d54bcc077d1d6f35b5dae4a2531457beedd8"
+    },
+    {
+     "path": "sonicthehedgehog/s1disasm",
+     "url": "https://github.com/sonicretro/s1disasm.git",
+     "revision": "d343882f75b13646ba50ae06b1486f4bd05cb738"
+    }
+   ]
+  },
+  "mstan/segagenesisrecomp@95d139b5b618ef7de6ad22028f2a7f476e2f6928": {
+   "digest": "78924651f38cac0db9072137c95b3e0cde5394d41c7efa58075e4851f5cd6412",
+   "files": 948,
+   "submodules": [
+    {
+     "path": "external/SDL2",
+     "url": "https://github.com/libsdl-org/SDL.git",
+     "revision": "5d249570393f7a37e037abf22cd6012a4cc56a71"
+    },
+    {
+     "path": "external/m68k-recomp-core",
+     "url": "https://github.com/mstan/m68k-recomp-core.git",
+     "revision": "6326f4f70d9f3b144fa9d39786da61f87c3ed172"
+    },
+    {
+     "path": "external/rbengine",
+     "url": "https://github.com/RetroPortingToolKit/rbengine.git",
+     "revision": "b29bdde642bc087f21303b827fadba40496b502d"
+    },
+    {
+     "path": "external/recomp-net",
+     "url": "https://github.com/RetroPortingToolKit/recomp-net.git",
+     "revision": "2103d5eef111ce98846f017fb12d90f5cbe763e6"
+    },
+    {
+     "path": "external/shared-cores/recomp-audio-core",
+     "url": "https://github.com/mstan/recomp-audio-core.git",
+     "revision": "40d04b4eedb93a154160c6afc0be624cc0ee7501"
+    },
+    {
+     "path": "external/shared-cores/recomp-diagnostics-core",
+     "url": "https://github.com/mstan/recomp-diagnostics-core.git",
+     "revision": "7ffe0fb430004d3e25e84440cc2198543b3842cf"
+    },
+    {
+     "path": "external/shared-cores/recomp-input-core",
+     "url": "https://github.com/mstan/recomp-input-core.git",
+     "revision": "9eb46f920365d14f544c28b653cfe07e21687670"
+    },
+    {
+     "path": "external/shared-cores/recomp-mod-core",
+     "url": "https://github.com/mstan/recomp-mod-core.git",
+     "revision": "7bf874d692243bba04edba9c277bb6b28153a5d8"
+    },
+    {
+     "path": "external/shared-cores/recomp-persistence-core",
+     "url": "https://github.com/mstan/recomp-persistence-core.git",
+     "revision": "557b425966e70c2cd45640295c870d1d9e949aaf"
+    },
+    {
+     "path": "external/shared-cores/recomp-presentation-core",
+     "url": "https://github.com/mstan/recomp-presentation-core.git",
+     "revision": "eae407186c43f9a3796f459ad151e33eb128f77f"
+    },
+    {
+     "path": "external/shared-cores/sega-psg-core",
+     "url": "https://github.com/mstan/sega-psg-core.git",
+     "revision": "ccc90328b6f50463d42f2c349ba07e35d1b5870d"
+    },
+    {
+     "path": "external/z80-recomp-core",
+     "url": "https://github.com/mstan/z80-recomp-core.git",
+     "revision": "7a33d54bcc077d1d6f35b5dae4a2531457beedd8"
+    }
+   ]
+  },
+  "mstan/sh2-recomp-core@33e9985a85ed542df628f9e7de8f36489bf1baa8": {
+   "digest": "fc7b631337d548ccc12ab74409dfcb8823ca77a1c90e2888f573f5c2614ec1b3",
+   "files": 54,
+   "submodules": []
+  },
+  "mstan/smsggrecomp@224d5bb2c150a2c295033d35dec629ef9ee42940": {
+   "digest": "ba8ee726ab9813f735bce022d71400b062188396ff2ac9ec2dc8e7117a8b62cc",
+   "files": 70,
+   "submodules": [
+    {
+     "path": "external/z80-recomp-core",
+     "url": "https://github.com/mstan/z80-recomp-core.git",
+     "revision": "0e6606a41245d54c5fd0c3dc322ef9d6890d3923"
+    }
+   ]
+  },
+  "mstan/z80-recomp-core@0e6606a41245d54c5fd0c3dc322ef9d6890d3923": {
+   "digest": "b4cc960e7c1d2b8c7b50ab853b816dc0a1bca9de4c8dbdf22ca99b0e565ca2aa",
+   "files": 9,
+   "submodules": []
+  },
+  "mstan/z80-recomp-core@7a33d54bcc077d1d6f35b5dae4a2531457beedd8": {
+   "digest": "d041e666eb61c2ebef11da6a3581d20de6939aa30322f5f893610a477d302cbf",
+   "files": 21,
+   "submodules": []
+  },
+  "nyorain/dlg@72dfcc858c040c54a6a0b88fcb7e70ee186d3167": {
+   "digest": "ca5d2ee0c03bf8b5e2a93487dc1d6b5534b20fe9f0ddf2df1b252fd0e992c703",
+   "files": 28,
+   "submodules": []
+  },
+  "rages4calm/pcenginerecomp@14098c985384279071380d918e88fa304d33ee62": {
+   "digest": "70728a849e0458e02ed21566a71f577342ac74a5d89c7befd320ffe3c37e5b37",
+   "files": 959,
+   "submodules": []
+  },
+  "rtissera/libchdr@47d794151b2b64f6aba60304e6480f4f5a2bc24b": {
+   "digest": "769e5c90b84e0643544613457732d0d1f10dc507ea01ea4037635c6ef0c6ddf6",
+   "files": 131,
+   "submodules": []
+  },
+  "scummvm/scummvm@7d2709da5136866589f7602f5f5a7b17de03420e": {
+   "digest": "135448257c8f2420b45d3789a4e77cdfe7c9df1db8168e8cb168df7aedd5a319",
+   "files": 24561,
+   "submodules": []
+  },
+  "sonicretro/s1disasm@d343882f75b13646ba50ae06b1486f4bd05cb738": {
+   "digest": "1b4997e2c9d466a5868504e9d21d6c6eca35f9f267a5982c8db42a8b35d1d646",
+   "files": 961,
+   "submodules": []
+  },
+  "vs-sr-dev/cdipc@e1f57c9d40fa52ea97e05ef66d17086137ae92fa": {
+   "digest": "fe7a80d214dc6dcd951f414f06161e9925e36c63c380ae3ed0025149a306d61b",
+   "files": 58,
+   "submodules": []
+  },
+  "xiph/flac@28e4f0528c76b296c561e922ba67d43751990599": {
+   "digest": "3e5cb36d5f05a883d2394cb511f1e0c030262ccde359385e464864a1a7c2202c",
+   "files": 547,
+   "submodules": []
+  },
+  "xiph/ogg@e1774cd77f471443541596e09078e78fdc342e4f": {
+   "digest": "13421ab74ff4647819c7a99278310b47475e7df15aadd1395aee7d72ada07500",
+   "files": 123,
+   "submodules": []
+  },
+  "xiph/vorbis@0657aee69dec8508a0011f47f3b69d7538e9d262": {
+   "digest": "04507b229ef0a38942e4ce1db78e0bf60472c62088952abb80ea38d4e812b0f8",
+   "files": 417,
+   "submodules": []
+  }
+ },
+ "tags": {
+  "freetype/freetype@VER-2-13-3": "42608f77f20749dd6ddc9e0536788eaad70ea4b5",
+  "scummvm/scummvm@v2026.4.0": "7d2709da5136866589f7602f5f5a7b17de03420e"
+ }
+}

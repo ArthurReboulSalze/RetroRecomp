@@ -185,6 +185,29 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine: Retro-Anvil, the build kit (1.15.2)
+
+The converter's own build tools take a name, **Retro-Anvil**, and Linux gets them too (GitHub issue 18: SteamOS, Bazzite and
+other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#retro-anvil) says what the kit holds.
+
+- **Linux:** a conversion no longer needs gcc, CMake, Ninja, git or the SDL development packages of the system. The converter
+  downloads one pinned archive, about 100 MB, into its tools folder (no sudo) and compiles every game with **Zig aimed at glibc
+  2.28**, with a prebuilt static SDL2 that loads X11, Wayland and the sound servers when the game starts. A game converted this
+  way runs on any x86-64 Linux with glibc 2.28 or newer, not only on systems as recent as the one that converted it. The
+  system's own tools are used only when the kit cannot be fetched (offline); the log says so.
+- **Windows:** the same llvm-mingw, CMake and Ninja as before, nothing downloaded again; a prebuilt SDL2 (the library the
+  converter would build, same compiler and settings) replaces the SDL build of a first conversion, about two minutes of
+  CMake checks.
+- **Without git** (Linux), the pinned sources come as archives of their commits, checked against the tree each commit holds
+  (`assets/anvil-sources.json`), with no history to download. A checkout git made keeps using git.
+- **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
+  CPC) or Game Boy no longer clones the Master System engine nor compiles its translator.
+
+`toolchain`, `platforms` and the new `anvil` are build inputs: **the build stamp of every machine moves**, no game or host stamp
+(`tests/stamp_moves.json`, release 1.15.2). An export is rebuilt from the paths it already learned and rechecked on the quick routes,
+never explored again. On Linux the rebuilt game is compiled by clang (Zig) instead of gcc, a different compiler: same game code,
+other machine code.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the
