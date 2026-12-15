@@ -214,6 +214,8 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 the data folder (`wall-covers/`, at most 256 MB, the least recently used out first) with the PNG each game's cover came from:
 a later opening, a resize or a change of covers per row reads them back instead of decoding them again, and a size change
 keeps the old pictures drawn, scaled, until the new ones come. The folder may be deleted at any time; it is made again.
+The services' thumbnails (`ui-thumbnails/`) are now bounded by their bytes (768 MB, the least recently used out first) instead
+of a count of 400, so a library of 2,000 games and more no longer makes most of them again at each start.
 
 ## Exports of 1.15.0 in 1.15.1
 

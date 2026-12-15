@@ -125,6 +125,42 @@ class Firmware(unittest.TestCase):
             self.assertEqual(source.read_bytes(), b'bios')
 
 
+class Thumbnails(unittest.TestCase):
+    """The pictures the window reads are bounded by their bytes on disk, the least recently used out first."""
+
+    def test_the_least_recently_used_thumbnails_go_once_over_the_bound(self):
+        import io
+        import os
+        import time
+        from PIL import Image
+        from retrorecomp import ui_bridge_games
+
+        def png(shade):
+            out = io.BytesIO()
+            Image.new('RGB', (40, 56), (shade, 255 - shade, 7)).save(out, format='PNG')
+            return out.getvalue()
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(ui_bridge_games, 'data_directory', return_value=Path(folder)), \
+                patch.dict(ui_bridge_games._thumbnails_bytes, clear=True):
+            first = Path(ui_bridge_games.thumbnail(png(0)))
+            size = first.stat().st_size
+            with patch.object(ui_bridge_games, 'THUMBNAILS_BYTES', size * 4 + size // 2):
+                paths = [first]
+                for shade in (1, 2):
+                    paths.append(Path(ui_bridge_games.thumbnail(png(shade))))
+                old = time.time() - 100
+                for at, path in enumerate(paths):
+                    os.utime(path, (old + at, old + at))
+                self.assertEqual(ui_bridge_games.thumbnail(png(0)), str(first), 'the same picture, the same file, marked used')
+                fourth = Path(ui_bridge_games.thumbnail(png(3)))
+                self.assertTrue(all(path.is_file() for path in (first, fourth, *paths[1:])), 'still under the bound')
+                Path(ui_bridge_games.thumbnail(png(4)))
+                self.assertFalse(paths[1].is_file(), 'the least recently used went first')
+                self.assertTrue(first.is_file(), 'a thumbnail read again stays')
+                kept = sum(item.stat().st_size for item in Path(folder, ui_bridge_games.THUMBNAILS).glob('*.png'))
+                self.assertLessEqual(kept, ui_bridge_games.THUMBNAILS_BYTES)
+
+
 class OneDefinition(unittest.TestCase):
     def test_no_method_of_the_bridge_is_defined_by_two_of_its_parts(self):
         """The window's methods come from several classes: a second definition silently wins (27 November to 8 December 2026)."""

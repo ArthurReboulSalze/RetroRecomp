@@ -30,7 +30,41 @@ from .systems import get_profile
 
 THUMBNAILS = 'ui-thumbnails'
 THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
-THUMBNAILS_KEPT = 400
+# The thumbnails kept, by their bytes on disk: some 3,000 covers at 512 px, so that a library of 2,000 games and more keeps all
+# of its own (a count of 400 made most of them again at each start); the least recently used go first, down to TRIM of it.
+THUMBNAILS_BYTES = 768 << 20
+THUMBNAILS_TRIM = 0.9
+_thumbnails_lock = threading.Lock()
+_thumbnails_bytes: dict[Path, int] = {}     # each folder's bytes as last counted: a new thumbnail does not list the folder
+
+
+def _thumbnail_added(folder: Path, added: int) -> None:
+    """Count a new thumbnail; over THUMBNAILS_BYTES, the least recently used go (a thumbnail read is marked used)."""
+    with _thumbnails_lock:
+        total = _thumbnails_bytes.get(folder)
+        if total is None:
+            total = sum(item.stat().st_size for item in folder.glob('*.png'))
+        else:
+            total += added
+        if total > THUMBNAILS_BYTES:
+            pictures = []
+            for item in folder.glob('*.png'):
+                try:
+                    info = item.stat()
+                except OSError:
+                    continue
+                pictures.append((info.st_mtime, info.st_size, item))
+            pictures.sort(key=lambda entry: entry[0])
+            total = sum(size for _, size, _ in pictures)
+            for _, size, old in pictures:
+                if total <= THUMBNAILS_BYTES * THUMBNAILS_TRIM:
+                    break
+                try:
+                    old.unlink()
+                    total -= size
+                except OSError:
+                    pass
+        _thumbnails_bytes[folder] = total
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
@@ -48,6 +82,10 @@ def thumbnail(payload: bytes | None) -> str | None:
     folder = data_directory() / THUMBNAILS
     path = folder / (hashlib.sha1(payload).hexdigest() + '.png')
     if path.is_file():
+        try:
+            os.utime(path)          # used: the last to go
+        except OSError:
+            pass
         return str(path)
     try:
         from io import BytesIO
@@ -56,15 +94,13 @@ def thumbnail(payload: bytes | None) -> str | None:
             image = source.convert('RGBA')
         image.thumbnail((THUMBNAIL_BOUND, THUMBNAIL_BOUND), Image.Resampling.LANCZOS)
         folder.mkdir(parents=True, exist_ok=True)
-        try:
-            pictures = sorted(folder.glob('*.png'), key=lambda item: item.stat().st_mtime)
-            for old in pictures[:max(0, len(pictures) - THUMBNAILS_KEPT)]:
-                old.unlink()
-        except OSError:
-            pass
         partial = path.with_suffix('.part')
         image.save(partial, format='PNG')
         os.replace(partial, path)
+        try:
+            _thumbnail_added(folder, path.stat().st_size)
+        except OSError:
+            pass
         return str(path)
     except (OSError, ValueError):
         return None
