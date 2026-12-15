@@ -43,10 +43,17 @@ int rrhk_pad_rows_here(void) {
     return count;
 }
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
+/* Player 1's combinations: the nine every machine has, Rewind (D53) where it is offered, then the look and the display mode (Arthur,
+ * 15 December 2026); the table keeps Rewind's place where it is not shown. */
+int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 2; }
+int rrhk_combo_at(int shown) {
+    if (shown < 0 || shown >= rrhk_combo_rows()) return -1;
+    return shown < RRHK_COMBO_ROWS || rrhk_rewind_offered() ? shown : shown + 1;
+}
 /* 1.7.6: every control page ends with Restore defaults. */
 int rrhk_page_rows(void) {
-    /* D53: player 1's combinations, the tenth (Rewind) only where it is offered: the other rows keep their places */
-    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0)) +
+    /* D53: player 1's combinations, the tenth (Rewind) only where it is offered */
+    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : rrhk_combo_rows()) +
            (rrhk.gamepad_page ? 1 : 0) +
            stick_row() + 1;
 }
@@ -116,6 +123,7 @@ static bool from_hub;
  * Controls selected. */
 static bool hub_controls;
 static bool quit_yes;
+static bool fit_from_hub;            /* « Fit the picture » was opened from the Display tile (Space, the pad's X): it goes back there */
 static bool asking_relaunch;          /* the question asks « Change this option? » (rrhk_relaunch_ask, below) */
 static void relaunch_back(bool yes);
 
@@ -278,6 +286,13 @@ int rrhk_hub_lines(int *counts, int most) {
         counts[lines++] = tiles - first < columns ? tiles - first : columns;
     return lines;
 }
+/* The Display tile's note: « Space / X: fit the picture », the pad's button where player 1 has a pad, named as the kit names it. */
+void rrhk_hub_display_note(char *out, size_t size) {
+    char keys[48];
+    if (rrhk.pads[0]) snprintf(keys, sizeof keys, "%s / %s", rrhk_key_label(SDL_SCANCODE_SPACE), rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_X));
+    else snprintf(keys, sizeof keys, "%s", rrhk_key_label(SDL_SCANCODE_SPACE));
+    snprintf(out, size, rr_tr("%s: fit the picture"), keys);
+}
 /* For the self-test and the drawing: the sub-page is open, the selected tile, the header (MENU, or CONTROLS on the sub-page). */
 bool rrhk_hub_in_controls(void) { return hub_controls; }
 int rrhk_hub_selected(void) { return hub_tile; }
@@ -291,6 +306,8 @@ void rrhk_hub_key(SDL_Scancode key) {
     else if (key == SDL_SCANCODE_DOWN && hub_tile + columns < tiles) hub_tile += columns;
     else if (key == SDL_SCANCODE_DOWN && hub_tile / columns < (tiles - 1) / columns) hub_tile = tiles - 1;   /* a shorter last line */
     else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) hub_open(hub_tile);
+    /* Arthur, 15 December 2026: Space (the pad's X) on the Display tile opens « Fit the picture »; Esc / B come back to the tile */
+    else if (key == SDL_SCANCODE_SPACE && !hub_controls && hub_kind(hub_tile) == HUB_DISPLAY) { rrhk_fit_open(); fit_from_hub = true; }
 }
 static void hub_draw(const RrhkMenuCtx *ctx) {
     const RrhkMachine *m = rrhk.machine;
@@ -366,10 +383,13 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     }
     int width = rr_menu_text_width(title); if (width > 228) width = 228;
     rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 6, 228, title, RR_MENU_ACCENT);
+    value[0] = 0;
     if (kind >= 0 && kind % 2) {
         char pad[60];
         rrhk_pad_value(pad, sizeof pad, kind / 2);
         snprintf(value, sizeof value, "%s: %s", rr_tr("Gamepad"), pad);
+    } else if (kind == HUB_DISPLAY) rrhk_hub_display_note(value, sizeof value);
+    if (value[0]) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 18, 228, value, RR_MENU_HINT);
     }
@@ -379,7 +399,8 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
 /* F2 opens the menu of tiles from the game, the help or the Pause menu, and closes F2 from the tiles or from any page. */
 void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_FIT) rrhk.menu = RRHK_MENU_OPTIONS;      /* D65: the bar is its options page's: closed with it */
+    /* D65: the bar is its options page's, or the tiles' it was opened from: closed with them */
+    if (rrhk.menu == RRHK_MENU_FIT) { rrhk.menu = fit_from_hub ? RRHK_MENU_HUB : RRHK_MENU_OPTIONS; fit_from_hub = false; }
     if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || (from_hub && rrhk_pages_ring(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
@@ -714,11 +735,12 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 name = dead;
                 icon = RR_ICON_ROW_STICK;
             } else if (a >= m->action_count) {
-                rrhk_combo_value(value, sizeof value, a - m->action_count, rrhk.gamepad_page != 0);
-                name = rrhk_combo_label(a - m->action_count);
-                icon = rrhk_combo_icon(a - m->action_count);
-                cap = rrhk_combo_set(a - m->action_count, rrhk.gamepad_page != 0) && !rrhk_combo_capturing(a - m->action_count, rrhk.gamepad_page != 0);
-                waiting = rrhk_combo_capturing(a - m->action_count, rrhk.gamepad_page != 0);
+                const int combo = rrhk_combo_at(a - m->action_count);
+                rrhk_combo_value(value, sizeof value, combo, rrhk.gamepad_page != 0);
+                name = rrhk_combo_label(combo);
+                icon = rrhk_combo_icon(combo);
+                cap = rrhk_combo_set(combo, rrhk.gamepad_page != 0) && !rrhk_combo_capturing(combo, rrhk.gamepad_page != 0);
+                waiting = rrhk_combo_capturing(combo, rrhk.gamepad_page != 0);
             } else {
                 const SDL_GameControllerButton pad = rrhk.buttons[rrhk.player][a];
                 const char *button = !rrhk.gamepad_page ? NULL : rrhk_pad_binding_name(pad);
@@ -757,7 +779,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         {
             /* 1.7.6: Delete, Backspace or the pad's X clears any binding or combination; the hold a combination needs is said
              * on the status line below. */
-            const int combo = rrhk_action_row() - m->action_count;
+            const int combo = rrhk_action_row() >= m->action_count ? rrhk_combo_at(rrhk_action_row() - m->action_count) : -1;
             const bool combo_row = !rrhk_restore_row() && !rrhk_device_row() && !rrhk_deadzone_row() && combo >= 0;
             const bool plain_combo = combo_row && rrhk_combo_plain(combo, rrhk.gamepad_page != 0);
             const char *hint = rrhk_restore_row() ? rr_tr("Enter / A: restore this page") :
@@ -840,7 +862,8 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 /* The combinations below player 1's controls: Quit, Restart (1.7.5: then Quick save and Quick load). */
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
-                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART};
+                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART,
+                                RR_ICON_ROW_FILTER, RR_ICON_ROW_DISPLAY};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

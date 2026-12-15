@@ -53,7 +53,7 @@ static bool repeat_mine;            /* the event in hand is one of ours */
 static bool repeat_away;            /* another window has the focus (the pads' events still come: player_gamepad.c) */
 Uint64 rrhk_test_clock;
 static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
-bool rrhk_fit_held(void) { return held.kind && rrhk.menu == RRHK_MENU_FIT; }
+bool rrhk_fit_held(void) { return (held.kind || rrhk_fit_analog()) && rrhk.menu == RRHK_MENU_FIT; }
 static int event_player(SDL_JoystickID which);
 
 static bool repeat_allowed(void) {
@@ -327,6 +327,20 @@ static void settings_switch(RrhkRun *run) {
     rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
 }
 
+/* F3 and its pad combination: the next look this machine offers, named in the five game languages, a CRT or LCD look with its style
+ * (D35). False when the picture's texture fails. */
+bool rrhk_next_look(RrhkRun *run) {
+    if (!rrhk_step_look(run, 1)) return false;
+    char named[96];
+    const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
+    if (crt || rrhk.filter == RR_FILTER_LCD)
+        snprintf(named, sizeof named, "%s - %s", rrhk_filter_name(rrhk.filter),
+                 crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
+    else snprintf(named, sizeof named, "%s", rrhk_filter_name(rrhk.filter));
+    rrhk_notice(named, 1800);
+    return true;
+}
+
 bool rrhk_set_filter(RrhkRun *run, int filter) {
     if (!filter_texture(run, filter)) return false;
     save_filter();
@@ -346,8 +360,9 @@ bool rrhk_step_look(RrhkRun *run, int step) {
     return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 
-/* F3 on a machine with graphics options (D14): open the options list on its first row, the first graphics row (D57), or close it.
- * Opened from the Pause menu or the F2 tiles, it returns there. */
+/* The options list on its first row, the first graphics row (D57), or closed (rrhk_open_graphics: a machine's own way in). Opened from
+ * the Pause menu or the F2 tiles, it returns there. Until 15 December 2026 F3 did this on a machine with graphics options (D14); it
+ * walks the looks there too now (Arthur: « like the others »), the graphics options stay in F2, Options. */
 static void toggle_graphics(void) {
     rrhk.capturing = 0;
     if (rrhk.menu == RRHK_MENU_OPTIONS) { rrhk_close_menu(); return; }
@@ -584,8 +599,8 @@ void rrhk_poll_events(RrhkRun *run) {
          * closes them; on a page the D-pad and A choose rows. */
         if (rrhk.menu == RRHK_MENU_HELP && event.type == SDL_MOUSEWHEEL && event.wheel.y) { rrhk_help_scroll(event.wheel.y > 0 ? -3 : 3); continue; }
         if (rrhk_pages_ring(rrhk.menu) && !rrhk.capturing) {
-            /* the F1 page: Left and Right go to its sections (D66); Tab, LB / RB turn the ring, as on the graphics page */
-            int step = rrhk.menu == RRHK_MENU_HELP ? rrhk_pages_step_shoulders(&event) : rrhk_pages_step(&event);
+            /* the F1 page too (Arthur, 15 December 2026: Left and Right no longer jump to its sections, they turn the ring) */
+            const int step = rrhk_pages_step(&event);
             if (step) { rrhk_turn_page(step); continue; }
             if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
                 int b = event.cbutton.button;
@@ -604,6 +619,7 @@ void rrhk_poll_events(RrhkRun *run) {
             key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                 b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
                 b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN :
+                b == SDL_CONTROLLER_BUTTON_X && rrhk.menu == RRHK_MENU_HUB ? SDL_SCANCODE_SPACE :      /* the Display tile: Fit the picture */
                 b == SDL_CONTROLLER_BUTTON_X && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_S :
                 b == SDL_CONTROLLER_BUTTON_Y && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_DELETE : SDL_SCANCODE_UNKNOWN;
             if (key == SDL_SCANCODE_UNKNOWN) continue;
@@ -662,6 +678,8 @@ void rrhk_poll_events(RrhkRun *run) {
         /* A gamepad button or combination bound to Pause/Menu opens or closes the Pause menu (a key does after the binding capture below). */
         if (pad_press && !tiles_open() && pause_pressed(&event, key)) { toggle_pause(); continue; }
         if (key == SDL_SCANCODE_UNKNOWN) continue;
+        /* Space on the F2 tiles is theirs (the Display tile opens Fit the picture), never a control's or a machine's key */
+        if (rrhk.menu == RRHK_MENU_HUB && key == SDL_SCANCODE_SPACE) { rrhk_hub_key(key); continue; }
         if (rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing) {
             if (key == SDL_SCANCODE_ESCAPE) rrhk.capturing = 0;
             else if (!rrhk.gamepad_page && key > SDL_SCANCODE_UNKNOWN && key < SDL_NUM_SCANCODES &&
@@ -722,17 +740,8 @@ void rrhk_poll_events(RrhkRun *run) {
             char named[96];
             rr_feedback_toggle(); rrhk_notice(rrhk_ctrl_keys(rr_feedback_label(), named, sizeof named), 1800);
         }
-        else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {
-            if (!rrhk_step_look(run, 1)) { run->running = false; break; }
-            /* the filter's name in the five game languages; a CRT or LCD look with its style (D35) */
-            char named[96];
-            const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
-            if (crt || rrhk.filter == RR_FILTER_LCD)
-                snprintf(named, sizeof named, "%s - %s", rrhk_filter_name(rrhk.filter),
-                         crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
-            else snprintf(named, sizeof named, "%s", rrhk_filter_name(rrhk.filter));
-            rrhk_notice(named, 1800);
+            if (!rrhk_next_look(run)) { run->running = false; break; }
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
         } else if (key == RRHK_KEY_PAD_LIGHT && from_row) {
@@ -777,7 +786,6 @@ void rrhk_poll_events(RrhkRun *run) {
             if (from_row ? key == SDL_SCANCODE_M : rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE) toggle_mute(); else toggle_max_speed();
         } else if (rrhk.menu == RRHK_MENU_HELP) {      /* D66: rows, sections, screens */
             if (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN) rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);
-            else if (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_RIGHT) rrhk_help_jump(key == SDL_SCANCODE_RIGHT ? 1 : -1);
             else if (key == SDL_SCANCODE_PAGEUP || key == SDL_SCANCODE_PAGEDOWN) rrhk_help_screen(key == SDL_SCANCODE_PAGEDOWN ? 1 : -1);
             else if (key == SDL_SCANCODE_HOME) rrhk_help_top();
             else if (key == SDL_SCANCODE_END) rrhk_help_scroll(1000);
@@ -817,15 +825,17 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (enter) rrhk_deadzone_step(rrhk.player, false);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_deadzone_step(rrhk.player, true);
             } else if (rrhk_action_row() >= m->action_count) {
-                /* Quit and restart combinations: hold them one second in play. */
-                if (enter) rrhk_combo_start(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
-                else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
+                /* the combinations (a pad's are held in play, a keyboard's act at the press) */
+                const int combo = rrhk_combo_at(rrhk_action_row() - m->action_count);
+                if (enter) rrhk_combo_start(combo, rrhk.gamepad_page != 0);
+                else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(combo, rrhk.gamepad_page != 0);
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
             else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }
     }
+    rrhk_fit_tick(repeat_clock());       /* the bar's direct controls on the pad (15 December 2026) */
     /* D65: a size set on the bar is written once: the direction let go, the bar left, the game closed */
     if ((!rrhk_fit_held() || !run->running) && !rrhk_fit_save()) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));

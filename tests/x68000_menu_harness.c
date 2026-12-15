@@ -155,7 +155,7 @@ int main(int argc,char **argv){
             check(rows&&SDL_RenderReadPixels(renderer,NULL,rows->format->format,rows->pixels,rows->pitch)==0&&SDL_SaveBMP(rows,name)==0,"the options page captured");
             if(rows)SDL_FreeSurface(rows);SDL_free(base);ui->menu=RRHK_MENU_HELP;
         }
-        rrhk_help_jump(1);SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+        rrhk_help_scroll(20);SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
         {
             int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
             SDL_Surface *preview=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);

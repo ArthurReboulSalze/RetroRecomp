@@ -199,7 +199,7 @@ field, so a machine that declares none of them pays no new per-frame cost (no al
 | --- | --- | --- | --- |
 | More controls | `RRHK_MAX_ACTIONS` 20 (12 before) | | a pad of up to twenty controls (a PlayStation's seventeen: four directions, four face buttons, L1 to R3, Start, Select, and the Analog button as a host-side action); the pad word stays 16 bits. An F2 control page shows fourteen rows at once (fifteen until 1.12.1: its last line then fell under the panel) and scrolls past them around the selected row (`^` and `v` at the right edge). A binding may be a trigger (on every machine since 1.7.5; the field `trigger_buttons`, which nothing read since, is gone) (`RRHK_PAD_LEFT_TRIGGER` 64, `RRHK_PAD_RIGHT_TRIGGER` 65: fixed values outside any range of SDL's buttons, stored as such, so a saved binding survives an SDL update), held past the D1 threshold, captured by F2 when pulled on the selected player's pad, shown by SDL's name (`lefttrigger`); a host-side row (`bit` 0) outside [D44](#d44) (the Nintendo 64's stick rows) refuses a trigger with the kit's notice "Reserved button or config unavailable" and keeps waiting for a button; only a trigger player 1 has **bound** is no longer a speed control (D12), as a bound key is no longer a shortcut; an unbound trigger keeps its speed control |
 | Analog sticks | `analog_sticks` (1 or 2), `script_axes` | `rrhk_pad_axes(player, frame, axes[RRHK_AXES])`: LX, LY, RX, RY, -32768..32767, SDL's axes (Y down positive); false and centred without a pad | the left stick no longer drives the four directions on that machine (the d-pad does); a **Stick dead zone** row (0 to 30 %, Enter steps by 5 %, Delete: 0 %) at the end of each player's gamepad page of F2, `[<Console>.Gamepad.PlayerN] deadzone`, default 0 % (the raw values: the machine has its own calibration); a round dead zone, the travel left spread over the whole range, the length not clamped to the circle and each axis clamped to its own range, so a pad whose stick reaches the corners of a square still gives full scale on both axes there |
-| Graphics page (D14) | `gfx_options` (`RrhkGfxOption`: name, `ini_key`, values, count, default), `gfx_option_count` (at most 12), `gfx_apply(option, value)` | `rrhk_gfx_override(machine, "key=index")` for `--gfx`, `rrhk_gfx_value(option)` | F3 opens the page: one row per option (Left/Right, or Enter / A / + and -, change it at once), the kit's **Filter** row (F3's looks without Scale2x and xBR, G9), **Restore defaults** (every option and the filter); Esc, B or F3 closes it, and the machine waits while it is open as in every menu; `[<Console>.Video] <ini_key>=<index>`, an unknown or out-of-range value keeps the default (`ini_key` must be plain ASCII: it is also the `--gfx` name and the timing report prints it with `%ls`, which glibc converts by the locale); the F1 line says "F3  Graphics options"; the Filter row adds "(not at this size)" when the chosen filter does nothing at the current size (xBR works up to 1024 x 1024 pixels of picture, scanlines need a window at least twice as tall as the picture's rows) |
+| Graphics page (D14) | `gfx_options` (`RrhkGfxOption`: name, `ini_key`, values, count, default), `gfx_option_count` (at most 12), `gfx_apply(option, value)` | `rrhk_gfx_override(machine, "key=index")` for `--gfx`, `rrhk_gfx_value(option)` | F2's options show them (F3 opened them until [D67](#d67), it walks the looks now): one row per option (Left/Right, or Enter / A / + and -, change it at once), the kit's **Filter** row (F3's looks without Scale2x and xBR, G9), **Restore defaults** (every option and the filter); Esc or B closes it, and the machine waits while it is open as in every menu; `[<Console>.Video] <ini_key>=<index>`, an unknown or out-of-range value keeps the default (`ini_key` must be plain ASCII: it is also the `--gfx` name and the timing report prints it with `%ls`, which glibc converts by the locale); the F1 line says "F3  Picture" (since D67); the Filter row adds "(not at this size)" when the chosen filter does nothing at the current size (xBR works up to 1024 x 1024 pixels of picture, scanlines need a window at least twice as tall as the picture's rows) |
 | Larger pictures | `pixel_pitch` | `rrhk_picture_limit(&w, &h)`: the renderer's largest texture (`SDL_RendererInfo`, 0 when SDL states none) | the texture grows when `visible_width`/`visible_height` pass it (never shrinks during a run); `max_width`/`max_height` are then the opening size only; Scale2x is left out for a picture past half the limit, or when its buffer cannot be made; a store that cannot grow (no texture, no Scale2x buffer) keeps its texture and buffer as they were, shows the part that fits, and is not tried again until the picture's size changes |
 | Options page | `option_rows` (as before) | `rrhk_option_row` | the page shows fourteen rows at once (what `game_options.h` draws) and scrolls past them around the selected row, `^` and `v` at the right edge; every page of 1.6.9 has at most fourteen rows and is handed over whole, as before; the kit keeps up to 32 rows, and a row past them is not shown with a line on stderr (never silently) |
 | Rumble | `rumble` | `rrhk_rumble(player, low, high, milliseconds)` through `SDL_GameControllerRumble` on the pad of that player | a **Vibration: ON/OFF** row on the options page of F2, shared by every machine that vibrates, `[Manettes] rumble`, default on; off stops a vibration in progress; nothing without a pad or headless; never fed back to the machine |
@@ -489,7 +489,8 @@ X68000 too, without asking again**.
   aspect ratio and the like), then the kit's own Filter row, then Restore defaults. The page is the kit's (one menu for every
   3D machine, declared by the adapter, no `if console ==`); each machine says which options it offers. An option that changes
   the guest's timing (CPU or disc speed, overclock) is never declared; headless runs, routes and gates use each option's
-  default.
+  default. **Since [D67](#d67) (15 December 2026) F3 walks the looks on these machines too**; their graphics rows are reached through F2,
+  Options.
   **One exception, the Amiga's CPU speed** (owner's decision of 15 November 2026: asked « On autorise une option de vitesse
   processeur sur l'Amiga pour la 1.7.7 ? », « Oui, pour la 1.7.7 »; then brought into 1.7.6, « On pourrait peut-être fusionner la
   branche Amiga sur la 1.7.6 si elle est déjà prête. »). Some Amiga games are slow because they ask more of
@@ -516,7 +517,7 @@ X68000 too, without asking again**.
   The Controls sub-page keeps four tiles a line (two players a line). The capabilities self-test checks the order and the lines on
   three machines (`hub_order_and_lines`).
 * <a id="d16"></a>**D16 — "Quit?" before the game closes** (owner's decision of 13 November 2026, 1.7.4), on every machine.
-  **Esc in play** and the **Quit combination** (L3+R3 held one second by default, or the player's own) no longer close the game
+  **Esc in play** and the **Quit combination** (L3+R3 held one second by default, half a second since [D67](#d67), or the player's own) no longer close the game
   at once: the kit asks **Quit? No / Yes** in its own menu, drawn like every menu (never a window of the system), with **No**
   selected. Left/Right (or the D-pad) choose, Enter (or A) answers, Esc (or B) cancels; the machine waits meanwhile, as in every
   menu. A combination still held after the answer does not ask again until it is released. The window's close button and a
@@ -575,7 +576,7 @@ X68000 too, without asking again**.
   reading, `rr_trigger_step`; a trigger in a host combination is no longer a speed control), **unassigned by default** so that no existing game saves or loads by
   accident; on the keyboard page they show F8 and F9, which stay the keys and cannot be changed there. In play, a quick
   combination held **0.5 s saves** and held **1 s loads** (the owner's durations, one constant each: `RR_COMBO_SAVE_MS`,
-  `RR_COMBO_LOAD_MS`), once per hold, through the same request and the same notices as F8 and F9; in a menu it does nothing.
+  `RR_COMBO_LOAD_MS`; **0.25 s and 0.5 s since [D67](#d67)**), once per hold, through the same request and the same notices as F8 and F9; in a menu it does nothing.
   The guard is the hold: one quick slot means that a stray save destroys as surely as a stray load, so both need one and the
   load the longer. A binding equal to another combination of the same kind (Quit, Restart, the other quick one) was refused
   with "Already used by …" until 1.12.1; it asks to move it now (D42). Player 1's pad only, as Quit and Restart (D13). The four combinations are one table in
@@ -1193,7 +1194,7 @@ X68000 too, without asking again**.
     the row that asked. Any other key or button, the focus lost or a pad unplugged changes nothing. The press that answers is nothing
     else. « Kept for the chat » (R3 + Select) and the fixed keys stay refused. `rr_options_move` in `game_options.h`.
   * **The game's own controls** are as before: a key or a button another control holds swaps with it at once (`rrhk_assign`), both rows showing it.
-  * **The hints** of Quick save and Quick load say « Hold 0.5 s » and « Hold 1 s » (the self-test checks them against the two constants). In play, a
+  * **The hints** of Quick save and Quick load say « Hold 0.5 s » and « Hold 1 s » (« Hold 0.25 s » and « Hold 0.5 s » since [D67](#d67); the self-test checks them against the two constants). In play, a
     quick combination let go before its hold was over says so once (`rrhk_options_let_go`), except a brush (under 60 ms) and
     except when the game itself has one of its buttons or triggers on player 1's pad: there a short press is the game's.
   * `game_options.h` is a host file and is in no quick-state key (`console16_state.state_layout_files`, `tests/test_legacy_compat.py`).
@@ -1486,8 +1487,8 @@ X68000 too, without asking again**.
   * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
     centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Full screen (D54),
     Screen format, Sync to display; on a machine with graphics options (D14) the machine's options, Filter, CRT style and CRT picture
-    come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opens the list on
-    its first row and closes it). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a
+    come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opened the list on
+    its first row and closed it until [D67](#d67), when it walks the looks there too). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a
     computer's F-keys, Start-up reminders, Turn badge, Resume, Rewind (D53). Optimisations: Precision, the machine's unlocks,
     ` Max speed, F12's recording. A machine's own row goes by its icon: a CPU's speed and a sprite row that changes the run (the
     NES's extra sprites, the Master System's and Game Gear's limit, Enhanced Neo Geo) are unlocks, a picture-only switch (a palette,
@@ -1541,7 +1542,7 @@ X68000 too, without asking again**.
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
   the machine's own pages (the gun page where the game takes one, D46; DIP switches), the options, then the F1 page, and around again.
   F1 opens that page wherever the player is; reached from the F2 tiles, Esc on it comes back to them and F2 closes it with them. On the
-  page itself Left/Right and the D-pad go from section to section since [D66](#d66): there Tab, Shift+Tab, LB and RB turn the ring.
+  page itself Left/Right and the D-pad went from section to section from [D66](#d66) to [D67](#d67): since, they turn the ring there too.
   `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py`
   (`ring_help_script`: from F1 in play both ways, a section, LB, from the tiles and back to them).
 * <a id="d59"></a>**D59 — A list that scrolls shows a small arrow** (Arthur, 6 December 2026, relayed by the interface lead: « une
@@ -1717,6 +1718,40 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d67"></a>**D67 — The in-game menus of 15 December 2026: shorter holds, the pad's F3 and F4, F1 and the picture's size** (Arthur's
+  remarks and answers of 15 December 2026, `.build/feedback/UI-REMARKS-20261215.md`, points 1 to 6, and F3 on the 3D machines).
+  * **Holds: the pad's only.** Quit, Restart and Quick load are held **0.5 s** on the pad, Quick save **0.25 s** (`RR_COMBO_HOLD_MS`,
+    `RR_COMBO_SAVE_MS`, `RR_COMBO_LOAD_MS`, `RR_COMBO_VIEW_MS` in `game_options.h`). A keyboard combination never waits (« surtout pas »): one the
+    player bound to Quit or Restart acts at its press (`rr_combo_hold_ms`: no hold when the keyboard holds it). The hints say so on each
+    page: « Hold 0.5 s: restart » on the gamepad page, « Press: restart » on the keyboard page; F1 no longer writes « (hold) » after a
+    keyboard combination.
+  * **The look and the display mode on the pad.** Two rows join player 1's combinations, after Rewind: **Picture** (what F3 does, the next
+    look) and **Display** (what F4 does, the next display mode). Unassigned at first (`look_pad`, `display_pad` in `[<Console>.Options]`), F3 and
+    F4 fixed on the keyboard page; once bound, held **0.25 s**, in play, once per hold. They are the table's rows 10 and 11, so the stored
+    entries and the capture ids of the others do not move; where Rewind is not offered the page skips its row (`rrhk_combo_at`).
+  * **F3 walks the looks on every machine.** The PlayStation and the Nintendo 64 too (« like the others »): F3 no longer opens the options
+    there ([D14](#d14)); their graphics options stay in F2, Options, Graphics, whose Filter row now wears its key, F3. F1 says « Picture ».
+  * **F1.** The gamepad section holds the combinations alone (player 1's, then a control bound to a combination of buttons, D44);
+    « This game » lists the keyboard's keys only: the pad's own buttons are on F2's controls page already (« ça sert à rien »). The tabs at the
+    top stay and light up as the page scrolls; Left/Right (keys and D-pad) turn the F2 ring as LB/RB do, there is no jump to a section any
+    more (`rrhk_help_jump` is gone). The footer: « Up/Down: scroll | </>: page | Esc: close ».
+  * **The Display tile.** Under the tiles, when Display is selected, a second line says « Space / X: fit the picture » (the pad's part
+    where player 1 has a pad, named as the kit names its buttons, `rr_menu_pad_name`). Space, or the pad's X, opens « Fit the picture »
+    ([D65](#d65)); Esc or B comes back to the tile, F2 closes all. On another tile Space does nothing.
+  * **Fit the picture: Scale and the pad's direct controls.** A **Scale** row under Width and Height moves both and keeps their ratio:
+    every step is figured from the pair it started from (`fit_scale`), so rounding never drifts it, and it stops where either value meets
+    `RRHK_FIT_MIN` or `RRHK_FIT_MAX`. Its figure is the mean of the two. While the bar is open the pad sets them directly: the right stick
+    the width (left, right) and the height (up, down), L2 and R2 the scale, faster the further they are pushed (the square of the push past
+    the dead zone, up to 60 % a second; `rrhk_fit_tick`, read once a loop); the values are written once they are let go. A line of the
+    bar says so when player 1 has a pad. None of it reaches the game: a menu is open, the machine waits, a match pauses, and R2 and L2
+    are no speed controls behind a menu.
+  * **The tiles.** Two lines of five are shown and the rest scrolls with ^ and v at the right edge (D31); the fullest case, a host in a
+    match with shared controls and a machine with its own page, is 12 tiles, three lines of four (D31's balance), ^ and v small at the right edge, nothing cut: pictures in
+    `.build/feedback/mockups/ingame-dec15/`.
+  * **Proof:** `tools/game_options_selftest.py` (the holds on the pad and at the press on the keyboard, the two new rows, the hints); the
+    capabilities self-test (`fit_script`: the scale's ratio at both limits and after many steps, the triggers and the stick, the Display
+    tile's note, Space and X; `help_page_script`, `ring_help_script`); `tools/hostkit_f1_selftest.py` (every adapter: the tabs in order
+    as the page scrolls).
 * <a id="d66"></a>**D66 — The F1 page: F1 to F12 at once, then one page that scrolls** (Arthur, 14 December 2026, on the proposal
   `.build/feedback/mockups/f1-2026`: « Oui, fais-le »). `native/hostkit/shell/rrhk_help.inc`.
   * **First screen:** F1 to F6 at the left, F7 to F12 at the right, always the twelve; a key that does nothing on this machine, or now, is
@@ -1724,9 +1759,9 @@ X68000 too, without asking again**.
     sound, maximum speed (the chat in a match) and restart.
   * **Then three sections:** the machine, by its name (its own keys; on a computer the Ctrl+Alt shortcuts, one a line: the former page
     under Tab is gone), the gamepad (player 1's held combinations and triggers, as they are bound), this game (the guns and what aims them, the wheel,
-    each player's controls, keyboard and pad side by side, what the machine adds).
-  * **Moving:** small tabs at the top, the one on screen lit; Up/Down and the wheel scroll, Left/Right go from section to section, Page
-    Up/Down a screen, Home/End; the D-pad the same. A bar at the right, and « Below: … » while something lies under. Another content
+    each player's controls, keyboard and pad side by side, what the machine adds; since [D67](#d67) the keyboard's alone, the pad's combinations in the gamepad section).
+  * **Moving:** small tabs at the top, the one on screen lit; Up/Down and the wheel scroll, Left/Right go from section to section (since
+    [D67](#d67): they turn the F2 ring, and the tabs light up as the page scrolls), Page Up/Down a screen, Home/End; the D-pad the same. A bar at the right, and « Below: … » while something lies under. Another content
     (the language, a gun plugged) opens at its top.
   * **One source.** The kit writes its own keys from what is bound (`rrhk_combo_value`, `rrhk.keys`, `rrhk.buttons`, the keyboard's layout),
     never from a list of defaults, and names only
@@ -1767,6 +1802,7 @@ X68000 too, without asking again**.
     or a title alone on black: it says so and changes nothing. **Nothing moves by itself afterwards.** An automatic mode was tried on six games and left out: borders change during a
     game (Perfect Dark's title would have cut 192 of the 227 pictures after it; PlayStation games go from full screen to bands);
   * **Normal size** puts both back to 100 %.
+  * **Scale**, the pad's right stick and its triggers, and the Display tile's way in (Space, the pad's X): [D67](#d67).
   The size is applied in `rrhk_game_rect` alone, so the drawing, the looks, the reticle, the mouse, the guns and F10 follow; what
   passes the screen is clipped (a look's screen mask and the Direct3D scissor too, and a camera gun keeps its black margin, D41: what the
   border and the margin cover, or what is past the screen, is off the screen for a mouse and a gun, and the pad's crosshair stays in view). The

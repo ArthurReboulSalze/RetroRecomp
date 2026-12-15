@@ -15,6 +15,11 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
 #define RRHK_COMBO_REWIND 9   /* D53: the tenth combination, after the nine every machine shows; only where rewind is offered */
+#define RRHK_COMBO_LOOK 10    /* 15 December 2026: what F3 and F4 do, on the pad (held 0.25 s), after Rewind; every machine shows them */
+#define RRHK_COMBO_MODE 11
+#define RRHK_COMBO_ALL 12     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
+int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
+int rrhk_combo_at(int shown);     /* the table's row of the shown-th combination of those pages, -1 past them */
 
 extern RrhkUi rrhk;
 
@@ -96,6 +101,8 @@ void rrhk_shot_grab(const RrhkRun *run, SDL_Renderer *ren, const SDL_Rect *dst);
 /* G9 (rrhk_events.c): F3's next (step 1) or previous (-1) look this machine offers, a CRT look with its style; false when the
  * picture's texture fails. For F3, the 3D machines' Filter row, and any row that changes the look. */
 bool rrhk_step_look(RrhkRun *run, int step);
+bool rrhk_next_look(RrhkRun *run);
+void rrhk_hub_display_note(char *out, size_t size);   /* menu.c: the Display tile's « Space / X: fit the picture » */         /* events.c: F3 and its pad combination, the next look and its notice */
 
 /* 1.7.7 (HOST_KIT D30): Sync to display, the row of the options page kept per machine ([<Console>.Video] sync).
  * Auto: locked when the screen's measured refresh is within 1 % of the machine's rate, otherwise as before 1.7.7 (Windows
@@ -187,7 +194,7 @@ void rrhk_options_reload(const wchar_t *console);   /* rrhk_options.c: game_opti
 /* menu.c: the row icons (1.7.5) */
 int rrhk_action_icon(const char *name, char letters[4]);   /* the icon of a control by its English name; a face button's letters */
 int rrhk_option_icon(int key);                              /* the icon of an options row by its key */
-int rrhk_combo_icon(int index);                             /* Quit, Restart, Quick save, Quick load */
+int rrhk_combo_icon(int index);                             /* Quit, Restart, Quick save, Quick load... by the table's row */
 int rrhk_gfx_icon(const char *name);                        /* a graphics option by its English name */
 void rrhk_draw_icon(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y, int icon, const char *letters);
 
@@ -395,7 +402,6 @@ typedef struct { int section, key, how, action, player; bool accent; char cap[40
 void rrhk_help_draw(const RrhkMenuCtx *ctx);
 void rrhk_help_top(void);                 /* the page opens at its first screen */
 void rrhk_help_screen(int way);           /* Page Up, Page Down */
-void rrhk_help_jump(int way);             /* Left, Right: the section before, after */
 int rrhk_help_section(void);              /* the section lit on the tabs: 0 the keys, then RRHK_HELP_* */
 const char *rrhk_key_label(SDL_Scancode key);               /* a key's name in the player's language; the next call overwrites it */
 int rrhk_help_list(RrhkHelpRow *out, int max);      /* every key and control the page holds now, for the self-tests */
@@ -445,7 +451,9 @@ void rrhk_fit_open(void);                    /* from its row of the options */
 void rrhk_fit_close(void);                   /* back to that row */
 bool rrhk_fit_key(SDL_Scancode key);         /* true: the « Settings » row was pressed */
 void rrhk_fit_draw(SDL_Renderer *renderer);
-int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 frame, 4 reset (the self-tests) */
+int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 scale, 4 frame, 5 reset (the self-tests) */
+void rrhk_fit_tick(Uint64 now);              /* events.c, once a loop: the pad's right stick and triggers on the bar */
+bool rrhk_fit_analog(void);                  /* the stick or a trigger moves a value now (the save waits) */
 
 /* menu.c */
 int rrhk_page_rows(void);
@@ -505,6 +513,8 @@ bool rrhk_options_quick_save(int menu);     /* 1.7.5: player 1's pad combination
 bool rrhk_options_quick_load(int menu);
 bool rrhk_options_component(int key, int button);   /* a key or button that belongs to a quit/restart combination being captured or held */
 bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, pressed once */
+bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look and F4's display mode on player 1's pad, held 0.25 s */
+bool rrhk_options_display(int menu);
 /* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
  * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad
  * around `pad`, whole in `held` or (whole false) bound at all; a row of the table that has exactly this combination and acts first. */

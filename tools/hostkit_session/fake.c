@@ -80,6 +80,24 @@ static unsigned chat_at, chat_countdown;
  * with Chat, Pass, Help, Quit), one key per iteration, instead of the call. */
 static bool pass_tile;
 static unsigned tile_step;
+/* SESSION_FAKE_HUB_AT=n (15 December 2026): during frame n - 1 the player opens F2, the tiles of a match at their fullest (the host, controls in
+ * turns, a machine with two pages of its own: SESSION_FAKE_HUB_PAGES=1), then goes to the last tile (Left from the first) and closes them. The
+ * tiles' lines go in the RESULT (hub=4+4+4); with SESSION_FAKE_HUB_SHOT=<folder> the window is saved there at 1280 x 960 on the first tile
+ * and on the last (hub-first.bmp, hub-last.bmp), the pictures of D67. */
+static unsigned hub_at, hub_step;
+static char hub_lines[40] = "-", hub_shot[600];
+static void hub_save(SDL_Renderer *renderer, const char *name) {
+    char path[700];
+    int w = 0, h = 0;
+    if (!hub_shot[0] || !renderer || SDL_GetRendererOutputSize(renderer, &w, &h) != 0) return;
+    snprintf(path, sizeof path, "%s/%s", hub_shot, name);
+    SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (shot && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0) SDL_SaveBMP(shot, path);
+    if (shot) SDL_FreeSurface(shot);
+}
+static void page_body(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; rrhk_menu_line(ctx, 40, "Switch A: ON"); }
+static const RrhkPage dip_page = {"Retro-Recomp - DIP switches", NULL, page_body, NULL, true};
+static const RrhkPage test_page = {"Retro-Recomp - Test menu", NULL, page_body, NULL, false};
 static void text(const char *t) {
     SDL_Event event; SDL_zero(event);
     event.type = SDL_TEXTINPUT;
@@ -103,6 +121,20 @@ static void frame_start(void *window, void *renderer) {
         static const SDL_Keycode syms[5] = {SDLK_F2, SDLK_LEFT, SDLK_LEFT, SDLK_LEFT, SDLK_RETURN};
         key(steps[tile_step - 1], syms[tile_step - 1]);
         tile_step = tile_step < 5 ? tile_step + 1 : 0;
+    }
+    if (hub_step) {
+        ++hub_step;
+        if (hub_step == 2 && hub_shot[0]) SDL_SetWindowSize((SDL_Window *)window, 1280, 960);
+        if (hub_step == 8) {
+            hub_save((SDL_Renderer *)renderer, "hub-first.bmp");
+            int counts[8];
+            const int lines = rrhk_hub_lines(counts, 8);
+            size_t used = 0;
+            for (int i = 0; i < lines && used + 4 < sizeof hub_lines; ++i) used += (size_t)snprintf(hub_lines + used, sizeof hub_lines - used, "%s%d", i ? "+" : "", counts[i]);
+            key(SDL_SCANCODE_LEFT, SDLK_LEFT);
+        }
+        if (hub_step == 12) hub_save((SDL_Renderer *)renderer, "hub-last.bmp");
+        if (hub_step == 13) { key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE); hub_step = 0; }
     }
 }
 
@@ -214,6 +246,7 @@ static bool step(uint16_t p1, uint16_t p2) {
     /* frame 10 of the run: the player presses F8 (alone: the quick-state file; in a session: the host's request for everyone,
      * refused for a guest) */
     if (menu_at && state.frames == menu_at && !rrhk_session_silent()) { key(SDL_SCANCODE_F1, SDLK_F1); menu_countdown = 30; }
+    if (hub_at && state.frames == hub_at && !rrhk_session_silent()) { key(SDL_SCANCODE_F2, SDLK_F2); hub_step = 1; }
     if (restart_at && state.frames == restart_at && !rrhk_session_silent()) key_with(SDL_SCANCODE_F1, SDLK_F1, KMOD_LSHIFT);
     if (load_at && !load_pressed && state.frames == load_at && !rrhk_session_silent()) {
         load_pressed = true;
@@ -448,6 +481,12 @@ int main(int argc, char **argv) {
         const char *both = getenv("SESSION_FAKE_PADKEYS_OPTION");      /* an option of its own too, as the Amiga's */
         if (!both || *both != '1') { machine.session_option = NULL; machine.session_options = NULL; }
     }
+    const char *hub = getenv("SESSION_FAKE_HUB_AT");
+    hub_at = hub ? (unsigned)atoi(hub) : 0;
+    const char *hub_pages = getenv("SESSION_FAKE_HUB_PAGES");
+    if (hub_pages && *hub_pages == '1') { machine.page = &dip_page; machine.page2 = &test_page; }
+    const char *shots = getenv("SESSION_FAKE_HUB_SHOT");
+    if (shots) snprintf(hub_shot, sizeof hub_shot, "%s", shots);
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
     int status = 0;
@@ -461,10 +500,10 @@ int main(int argc, char **argv) {
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
     printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
-           " precision=%d saved=%d saves=%d refused=%d f1=%s\n",
+           " precision=%d saved=%d saves=%d refused=%d f1=%s hub=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused, f1_keys);
+           precision_refused, f1_keys, hub_lines);
     fflush(stdout);
     SDL_Quit();
     return status;

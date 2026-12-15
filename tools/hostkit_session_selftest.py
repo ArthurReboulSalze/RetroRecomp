@@ -163,7 +163,7 @@ class Game:
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
-                 image: bool = False, precision: int | None = None, precision_at: int = 0):
+                 image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -231,6 +231,13 @@ class Game:
         if precision_at:
             env['SESSION_FAKE_PRECISION_AT'] = str(precision_at)
         env.pop('SESSION_FAKE_IMAGE', None)
+        for name in ('SESSION_FAKE_HUB_AT', 'SESSION_FAKE_HUB_PAGES', 'SESSION_FAKE_HUB_SHOT'):
+            env.pop(name, None)
+        if hub_at:                                      # F2's tiles at their fullest (D67), a machine with two pages of its own
+            env['SESSION_FAKE_HUB_AT'] = str(hub_at)
+            env['SESSION_FAKE_HUB_PAGES'] = '1'
+        if hub_shot:
+            env['SESSION_FAKE_HUB_SHOT'] = str(hub_shot)
         if image:                                       # a machine whose late-join state is not its snapshot (image_*)
             env['SESSION_FAKE_IMAGE'] = '1'
         if driven:
@@ -1703,11 +1710,42 @@ def late_scenarios(executable: Path, out: Path) -> list[str]:
     return passed
 
 
+def hub_scenarios(executable: Path, out: Path) -> list[str]:
+    """D67 (15 December 2026): F2's tiles at their fullest, the host of a match in turns on a machine with two pages of its own: Controls,
+    Display, Options, the two pages, Chat, Pass, Give, Everyone at once, Restart, Help, Quit. Two lines are shown, the rest scrolls; the
+    pictures of the first and the last tile are saved in <output>/hub for a look by eye (nothing is read from them)."""
+    shots = out / 'hub'
+    shots.mkdir(parents=True, exist_ok=True)
+    for old in shots.glob('*.bmp'):
+        old.unlink()
+    game = Game(executable, out, hub_at=6, hub_shot=shots)
+    setup(game, seat=0)
+    names = [b'Arthur', b'Nadia']
+    game.send('RRHK_MSG_TURNS', bytes([CONSTANTS['RRHK_SHARING_TURNS'], 0, len(names)]) + b''.join(bytes([len(n)]) + n for n in names))
+    history = []
+    for frame in range(6):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    frame, _word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
+    assert (frame, system) == (6, CONSTANTS['RRHK_SYS_PAUSE']), (frame, system)      # the tiles open: a pause for everyone
+    game.send('RRHK_MSG_PAUSE', bytes([1, len(names[0])]) + names[0])
+    frame, _word, system = struct.unpack('<IHH', game.expect('RRHK_MSG_LOCAL'))
+    assert (frame, system) == (6, 0), (frame, system)                                   # closed again
+    game.send('RRHK_MSG_PAUSE', bytes([0, 0]))
+    game.send('RRHK_MSG_RUN', run_payload(6, (0, *remote(6))))
+    assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 6
+    stop(game)
+    code, result, text = game.finish()
+    assert code == 0 and result['hub'] == '4+4+4', (code, result.get('hub'), text[-600:])
+    assert (shots / 'hub-first.bmp').is_file() and (shots / 'hub-last.bmp').is_file(), sorted(p.name for p in shots.iterdir())
+    return ['F2 tiles at their fullest (the host of a match in turns, two pages of its own): 12 tiles, two lines shown of 4 + 4 + 4, '
+            'the last reached from the first; pictures in ' + shots.name]
+
+
 def run_checks(out: Path) -> tuple[int, str, float]:
     started = time.perf_counter()
     try:
         executable = build(out)
-        lines = scenarios(executable, out) + pad_key_scenarios(executable, out)
+        lines = scenarios(executable, out) + pad_key_scenarios(executable, out) + hub_scenarios(executable, out)
     except Exception as error:   # report, do not hide
         import traceback
         return 1, f'FAIL: {error}\n{traceback.format_exc()}', time.perf_counter() - started

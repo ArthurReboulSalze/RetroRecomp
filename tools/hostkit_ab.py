@@ -384,7 +384,8 @@ KEYBOARD_ROW = 6            # X68000: the options row Keyboard, from the first o
 # (rrhk_page_rows; a machine with sticks has its dead zone row before Restore defaults). The number of Up presses from the first row.
 COMBO_ROWS = int(re.search(r'#define RRHK_COMBO_ROWS (\d+)', (ROOT / 'native/hostkit/hostkit_internal.h').read_text(encoding='utf-8')).group(1))
 DEVICE_ROW_UPS = 2
-QUIT_PAD_UPS, QUIT_KEY_UPS = COMBO_ROWS + 2, COMBO_ROWS + 1
+VIEW_ROWS = 2              # Picture and Display (F3 and F4 on the pad, 15 December 2026), after the nine
+QUIT_PAD_UPS, QUIT_KEY_UPS = COMBO_ROWS + VIEW_ROWS + 2, COMBO_ROWS + VIEW_ROWS + 1
 
 
 class Script:
