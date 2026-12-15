@@ -1,0 +1,247 @@
+//! The queue at a glance, in the left panel (Arthur, 15 December 2026: the counts and the time left were one block of text): how many
+//! games are done with a bar, one line per outcome that happened, and the time left with its « i ». What is counted is what the list
+//! shows; the sentences it replaces are the « i »'s hint.
+
+use crate::app::Ui;
+use crate::gfx::Rect;
+use crate::looks::compact_number;
+use crate::model::Row;
+use crate::paint::{Paint, Scale};
+use crate::text::{Style, Text};
+use crate::theme::Rgb;
+
+/// The outcomes, in the order of their lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tally {
+    pub ready: usize,
+    pub there: usize,
+    pub same: usize,
+    pub ignored: usize,
+    pub failed: usize,
+    pub left: usize,
+}
+
+impl Tally {
+    pub fn of(rows: &[Row]) -> Tally {
+        let mut tally = Tally::default();
+        for row in rows {
+            let slot = match row.status.as_str() {
+                "created" | "created_experimental" | "created_look" | "pending_install" => &mut tally.ready,
+                "current" | "existing" => &mut tally.there,
+                "duplicate" => &mut tally.same,
+                "skipped" | "unrecognized" => &mut tally.ignored,
+                "error" => &mut tally.failed,
+                _ if row.error.is_some() => &mut tally.ignored,
+                _ => &mut tally.left,
+            };
+            *slot += 1;
+        }
+        tally
+    }
+
+    pub fn total(&self) -> usize {
+        self.done() + self.left
+    }
+
+    pub fn done(&self) -> usize {
+        self.ready + self.there + self.same + self.ignored + self.failed
+    }
+
+    /// The share done, never rounded up to a whole queue while a game is left.
+    pub fn percent(&self) -> usize {
+        (self.done() * 100).checked_div(self.total()).unwrap_or(0)
+    }
+}
+
+/// The time left, in the two bounds of the converter's estimate (seconds), and since when the line runs.
+#[derive(Clone, Debug, Default)]
+pub struct Times {
+    pub low: f64,
+    pub high: f64,
+    pub elapsed: String,
+}
+
+/// A length of time as short as it reads: « 25 min », « 2 h 10 », « 154 h ».
+fn short(minutes: i64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, rest) => format!("{rest} min"),
+        (hours, _) if hours >= 10 => format!("{hours} h"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, rest) => format!("{hours} h {rest:02}"),
+    }
+}
+
+/// The range of the estimate: the low bound rounded down, the high one up, the unit said once when they share it.
+pub fn span(low: f64, high: f64) -> String {
+    let step = |seconds: f64| if seconds >= 36_000.0 { 60 } else if seconds >= 3_600.0 { 10 } else if seconds >= 600.0 { 5 } else { 1 };
+    let (least, most) = (step(low), step(high));
+    let bottom = (low.min(high) / 60.0 / least as f64).floor() as i64 * least;
+    let top = ((high / 60.0 / most as f64).ceil() as i64 * most).max(1);
+    if bottom <= 0 || bottom >= top {
+        return format!("≤ {}", short(top));
+    }
+    match (bottom >= 600, top < 60) {
+        (true, _) => format!("{}–{} h", bottom / 60, top / 60),
+        (_, true) => format!("{bottom}–{top} min"),
+        _ => format!("{} – {}", short(bottom), short(top)),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Part {
+    Head,
+    Bar,
+    Line(usize),
+    Time,
+    Elapsed,
+}
+
+/// The card placed: its rectangle, its parts from the top, and the « i » of the time.
+#[derive(Clone, Debug, Default)]
+pub struct Card {
+    pub rect: Rect,
+    parts: Vec<(Part, i32)>,
+    pub info: Rect,
+}
+
+const LABELS: [&str; 6] = ["panel_ready", "panel_there", "panel_same", "panel_ignored", "panel_failed", "panel_left"];
+
+fn values(tally: &Tally) -> [usize; 6] {
+    [tally.ready, tally.there, tally.same, tally.ignored, tally.failed, tally.left]
+}
+
+/// The card in `room` pixels of height at most, None when the queue is empty. Short of room, what is said elsewhere goes first: the
+/// time elapsed, then the quiet outcomes; what is done and its bar stay.
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, room: i32) -> Option<Card> {
+    if ui.queue.rows.is_empty() {
+        return None;
+    }
+    let tally = Tally::of(&ui.queue.rows);
+    let line = text.line_height(Style::ui(s.pt(9.0))) + s.px(1.0);
+    let head = text.line_height(Style::bold(s.pt(11.0)));
+    let height = |part: &Part| match part {
+        Part::Head => head + s.px(4.0),
+        Part::Bar => s.px(6.0) + s.px(7.0),
+        Part::Line(_) => line,
+        Part::Time => s.px(7.0) + 2 * line,
+        Part::Elapsed => line,
+    };
+    let mut parts = vec![Part::Head, Part::Bar];
+    parts.extend(values(&tally).iter().enumerate().filter(|(_, count)| **count > 0).map(|(index, _)| Part::Line(index)));
+    let times = &ui.extras.times;
+    if times.high > 0.0 && tally.left > 0 {
+        parts.push(Part::Time);
+    }
+    if ui.converting && !times.elapsed.is_empty() {
+        parts.push(Part::Elapsed);
+    }
+    let pad = s.px(8.0);
+    let tall = |parts: &[Part]| parts.iter().map(height).sum::<i32>() + 2 * pad;
+    for least in [Part::Elapsed, Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Line(4)] {
+        if tall(&parts) <= room {
+            break;
+        }
+        parts.retain(|part| *part != least);
+    }
+    if tall(&parts) > room {
+        return None;
+    }
+    let rect = Rect::new(at.0, at.1, width, tall(&parts));
+    let mut card = Card { rect, ..Card::default() };
+    let mut y = rect.y + pad;
+    for part in parts {
+        if part == Part::Time {
+            let mark = s.px(14.0);
+            card.info = Rect::new(rect.right() - pad - mark, y + s.px(7.0) + (line - mark) / 2, mark, mark);
+        }
+        let next = y + height(&part);
+        card.parts.push((part, y));
+        y = next;
+    }
+    Some(card)
+}
+
+pub fn paint(ui: &Ui, card: &Card, hover: bool, p: &mut Paint) {
+    let pal = p.pal;
+    let tally = Tally::of(&ui.queue.rows);
+    let number = |value: usize| compact_number(value as i64, &ui.language, i64::MAX);
+    p.c.round_rect(card.rect, p.px(6.0), pal.subtle_border);
+    p.c.round_rect(card.rect.inset(1, 1), p.px(6.0) - 1, pal.panel);
+    let (left, right) = (card.rect.x + p.px(9.0), card.rect.right() - p.px(9.0));
+    let (style, bold, big) = (p.ui(9.0), p.bold(9.0), p.bold(11.0));
+    let line = p.text.line_height(style);
+    for &(part, y) in &card.parts {
+        match part {
+            Part::Head => {
+                let done = number(tally.done());
+                let x = left + p.text.draw(p.c, &done, left, y, big, pal.text);
+                let under = p.text.line_height(big) - line;
+                let percent = format!("{} %", tally.percent());
+                let room = right - x - p.text.width(&percent, style) - p.px(6.0);
+                let rest = p.text.elide(&format!(" / {}", number(tally.total())), room.max(0), style);
+                p.text.draw(p.c, &rest, x, y + under - p.px(1.0), style, pal.muted);
+                p.text_right(right, y + under - p.px(1.0), right - x, &percent, style, pal.gold);
+            }
+            Part::Bar => {
+                let track = Rect::new(left, y, right - left, p.px(6.0));
+                p.c.round_rect(track, track.h / 2, pal.field);
+                let total = tally.total().max(1) as f32;
+                let good = tally.done() - tally.failed;
+                let full = (track.w as f32 * tally.done() as f32 / total).round() as i32;
+                if tally.failed > 0 && full > 0 {
+                    p.c.round_rect(Rect::new(left, y, full.max(track.h), track.h), track.h / 2, pal.error);
+                }
+                if good > 0 {
+                    let w = (track.w as f32 * good as f32 / total).round() as i32;
+                    p.c.round_rect(Rect::new(left, y, w.max(track.h), track.h), track.h / 2, pal.gold);
+                }
+            }
+            Part::Line(index) => {
+                let ink: Rgb = match index { 0 => pal.success, 4 => pal.error, _ => pal.text };
+                let value = number(values(&tally)[index]);
+                let w = p.text.width(&value, bold);
+                p.text.draw(p.c, &value, right - w, y, bold, ink);
+                let label = p.text.elide(&ui.strings.t(LABELS[index]), right - left - w - p.px(6.0), style);
+                p.text.draw(p.c, &label, left, y, style, pal.muted);
+            }
+            Part::Time => {
+                p.c.fill(Rect::new(left, y + p.px(3.0), right - left, 1), pal.subtle_border);
+                let top = y + p.px(7.0);
+                let label = p.text.elide(&ui.strings.t("panel_time"), card.info.x - left - p.px(4.0), style);
+                p.text.draw(p.c, &label, left, top, style, pal.muted);
+                p.note_mark(card.info, hover);
+                let words = format!("~ {}", span(ui.extras.times.low, ui.extras.times.high));
+                p.text.draw(p.c, &words, left, top + line + p.px(1.0), bold, pal.gold);
+            }
+            Part::Elapsed => {
+                let w = p.text.width(&ui.extras.times.elapsed, style);
+                p.text.draw(p.c, &ui.extras.times.elapsed, right - w, y, style, pal.text);
+                let label = p.text.elide(&ui.strings.t("panel_elapsed"), right - left - w - p.px(6.0), style);
+                p.text.draw(p.c, &label, left, y, style, pal.muted);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_queue_says_what_became_of_its_games() {
+        let mut tally = Tally { ready: 407, same: 7, failed: 17, left: 4390, ..Tally::default() };
+        assert_eq!((tally.done(), tally.total(), tally.percent()), (431, 4821, 8));
+        tally = Tally { ready: 999, left: 1, ..Tally::default() };
+        assert_eq!(tally.percent(), 99, "never 100 % while a game is left");
+        assert_eq!(Tally::default().percent(), 0);
+    }
+
+    #[test]
+    fn the_time_left_is_short_and_never_narrower_than_the_estimate() {
+        assert_eq!(span(120.5 * 3600.0, 154.5 * 3600.0), "120–155 h");
+        assert_eq!(span(12.0 * 60.0, 25.5 * 60.0), "10–30 min");
+        assert_eq!(span(50.0 * 60.0, 131.0 * 60.0), "50 min – 2 h 20");
+        assert_eq!(span(20.0, 80.0), "≤ 2 min");
+        assert_eq!(span(9.5 * 3600.0, 12.2 * 3600.0), "9 h 30 – 13 h");
+    }
+}

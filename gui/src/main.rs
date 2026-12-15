@@ -42,6 +42,7 @@ mod overlay;
 mod paint;
 mod png;
 mod process;
+mod progress;
 mod prompt;
 mod raster;
 mod roms;

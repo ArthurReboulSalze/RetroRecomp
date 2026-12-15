@@ -50,6 +50,9 @@ pub struct Extras {
     pub tools_ready: bool,
     /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
     pub clock_line: String,
+    /// What the left panel shows of them (progress.rs), and when the estimate was last asked.
+    pub times: crate::progress::Times,
+    pub estimate_asked: Option<std::time::Instant>,
     pub clock_stop: String,
     /// The whole queue's estimate, said when no single row is chosen; asked again when it may have changed.
     pub estimate: String,
@@ -420,6 +423,8 @@ impl App {
             XPending::Estimate(keys) => {
                 if error.is_none() && keys == self.ui.extras.estimate_keys {
                     self.ui.extras.estimate = answer.get("text").str().to_string();
+                    let times = &mut self.ui.extras.times;
+                    (times.low, times.high) = (answer.get("low").num(), answer.get("high").num());
                 }
             }
             XPending::PatchSuggest => self.patch_suggested(answer),
@@ -481,6 +486,11 @@ impl App {
             "clock" => {
                 self.ui.extras.clock_line = event.get("line").str().to_string();
                 self.ui.extras.clock_stop = event.get("stop").str().to_string();
+                self.ui.extras.times.elapsed = event.get("elapsed").str().to_string();
+                // the time left follows the games done, once a minute
+                if self.ui.converting && self.ui.extras.estimate_asked.is_none_or(|asked| asked.elapsed().as_secs() >= 60) {
+                    self.ask_estimate(false);
+                }
                 let rows: HashMap<&str, &str> = event.get("rows").obj().iter().map(|(key, text)| (key.as_str(), text.str())).collect();
                 for row in self.ui.queue.rows.iter_mut() {
                     row.clock = rows.get(row.key.as_str()).map_or(String::new(), |text| text.to_string());
@@ -885,7 +895,10 @@ impl App {
 
     /// The queue's estimate, asked again when its games changed (or `again`: what a first conversion needs changed).
     pub(crate) fn ask_estimate(&mut self, again: bool) {
-        let keys: Vec<String> = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+        // what is left to convert: the estimate is the time that remains
+        let keys: Vec<String> = self.ui.queue.rows.iter().filter(|row| matches!(row.status.as_str(), "waiting" | "converting" | "stopped"))
+            .map(|row| row.key.clone()).collect();
+        self.ui.extras.estimate_asked = Some(std::time::Instant::now());
         if !again && keys == self.ui.extras.estimate_keys {
             return;
         }

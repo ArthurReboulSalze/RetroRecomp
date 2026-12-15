@@ -173,6 +173,8 @@ pub enum Target {
     LogBar,
     TipArrow,
     Info,
+    /// The « i » of the time left (progress.rs).
+    TimeInfo,
     /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
     Opt(usize, usize),
     /// The scrollbar of a column of Options.
@@ -222,6 +224,8 @@ pub struct Layout {
     pub buttons: Vec<(Btn, Rect)>,
     pub panel: Rect,
     pub pill: Option<Rect>,
+    /// The queue at a glance (progress.rs).
+    pub progress: Option<crate::progress::Card>,
     pub info: Rect,
     pub info_lines: Vec<String>,
     pub info_elided: bool,
@@ -451,6 +455,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
     let foot_y = l.language_field.y;
     let info = info_text(ui);
+    let spoken = if info.trim().is_empty() { 0 } else { line + s.px(8.0) };         // a status keeps its first line at least
+    let gap = s.px(if l.pill.is_some() { 6.0 } else { 12.0 });
+    l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - spoken - y - gap);
+    if let Some(card) = &l.progress {
+        y = card.rect.bottom();
+    }
     let info_top = y + s.px(8.0);
     let mut lines = text.wrap(&info, panel_w - 2, style);
     let tip_text = ui.strings.t(&format!("daily_tip_{}", ui.tip + 1));
@@ -609,6 +619,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     }
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
+    }
+    if l.progress.as_ref().is_some_and(|card| !card.info.is_empty() && card.info.inset(-4, -4).contains(x, y)) {
+        return Some(Target::TimeInfo);
     }
     if l.info.contains(x, y) {
         return Some(Target::Info);
@@ -829,6 +842,9 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
         }
         let x = centre.0 + radius + p.px(6.0);
         p.text_left(Rect::new(x, rect.y, rect.right() - x - p.px(6.0), rect.h), &text, style, pal.text);
+    }
+    if let Some(card) = &l.progress {
+        crate::progress::paint(ui, card, ui.hover == Some(Target::TimeInfo), p);
     }
     let mut y = l.info.y;
     for text in &l.info_lines {

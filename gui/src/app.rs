@@ -247,13 +247,14 @@ impl Ui {
     pub fn status_text(&self) -> String {
         let (key, values) = &self.status;
         // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
-        let text = if key == "batch_running" {
+        let carded = !self.queue.rows.is_empty();       // the counts and the times are the card's then (progress.rs)
+        let text = if key == "batch_running" || key == "summary" && carded {
             String::new()
         } else {
             let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
             self.strings.f(key, &values)
         };
-        match (text.is_empty(), self.clock_line()) {
+        match (text.is_empty(), if carded { "" } else { self.clock_line() }) {
             (_, "") => text,
             (true, line) => line.to_string(),
             (false, line) => format!("{text}\n{line}"),
@@ -298,12 +299,7 @@ impl Ui {
         if let [row] = selection[..] {
             return RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
         }
-        // the whole queue's estimate under the shared settings' line (gui_queue.selection_changed)
-        if self.extras.estimate.is_empty() || self.busy() {
-            self.tr("shared")
-        } else {
-            format!("{}\n{}", self.tr("shared"), self.extras.estimate)
-        }
+        if self.queue.rows.is_empty() { self.tr("shared") } else { String::new() }
     }
 
     pub fn pill_text(&self) -> Option<String> {
@@ -316,7 +312,10 @@ impl Ui {
             parts.push(self.tr(if self.held { "paused_word" } else { "pausing_word" }));
         }
         parts.push(self.strings.f("queue_indicator", &[("running", running.into()), ("done", done.into()), ("total", total.into())]));
-        Some(parts.join(" · "))
+        let words = parts.join(" · ");
+        // how many are done is the card's, under it
+        let done = words.rfind(" · ").filter(|_| !self.queue.rows.is_empty() && !self.games.reconverting);
+        Some(done.map_or(words.clone(), |at| words[..at].to_string()))
     }
 
     pub fn count_text(&self) -> String {
@@ -446,6 +445,8 @@ impl Ui {
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             Target::Info if elided => info.to_string(),
+            // what the time left is worth: the reference PC, the other players' paths, the running line's own words
+            Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };
         (!text.trim().is_empty()).then_some(text)

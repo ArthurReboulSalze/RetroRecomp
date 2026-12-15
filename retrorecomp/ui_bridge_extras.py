@@ -579,7 +579,7 @@ class ExtrasServices:
             lines.append(self.tr('estimate_first_build', time=self.duration(estimate.first_build, up=True)))
         elif estimate.first_download:
             lines.append(self.tr('estimate_first_download'))
-        return {'text': ' '.join(lines)}
+        return {'text': ' '.join(lines), 'low': estimate.typical if estimate.games else 0, 'high': estimate.high if estimate.games else 0}
 
     def first_use_note(self):
         """Said where the build tools and shared pieces are offered: the first conversion takes longer, and why."""
@@ -635,7 +635,7 @@ class ExtrasServices:
             found = time_estimates.game_time(item.system, self.row_level(item.system))
             rows[key] = (self.tr('converting_clock', elapsed=ticking) if found is None
                          else self.tr('converting_elapsed', elapsed=ticking, typical=self.duration(found.typical)))
-        return {'line': line, 'rows': rows, 'stop': stop}
+        return {'line': line, 'rows': rows, 'stop': stop, 'elapsed': clock}
 
     def stop_estimate_clock(self):
         self.clock_generation += 1
