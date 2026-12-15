@@ -200,8 +200,8 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 (`library/…/core-functions`): what that engine learned in the shared library before stays with RR-Banked.
 
 - The checkbox **Extended native coverage - Sega profiles** is gone: the **Core** choice on each machine's page replaces it.
-  Its saved value is read once and carried over (a player who had unchecked it finds « Functions » chosen on both pages), and
-  is otherwise left as it was, so no other machine's request moves. On the command line, `--sms-core` / `--gg-core` choose
+  Its saved value is read once and carried over (a player who had unchecked it finds « Functions » chosen on both pages). Since
+  the held fixes below, it is no longer part of any other machine's request. On the command line, `--sms-core` / `--gg-core` choose
   per machine; an explicit `--backend` still chooses both and wins over the core saved in Options.
 - The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),
   a Functions export on `sms/functions` (or `gg/functions`). As both game stamps move in 1.15.2, Master System and Game Gear
@@ -209,6 +209,23 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 - Choosing another core on a machine's Options page converts its games again with that core (and choosing the primary one back
   converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
   again, once.
+
+## Held fixes folded into 1.15.2
+
+Two clean-ups had waited for a release whose game stamps or requests move anyway, as 1.15.2's do (Arthur, 15 December 2026).
+The others once listed beside them were already made in earlier releases (the decimal instructions of the 68000 follow Moira since
+1.7.4; the battery files of the Mega Drive, the Super Nintendo and the PC Engine share `native/cart_save.c`).
+
+- **`backend` leaves every other machine's request.** The global `backend` setting (the former « extended » switch, `--backend`)
+  is a mode of the Master System / Game Gear build only, yet it sat in the request's game part of every machine
+  (`gui_common.CONVERSION_KEYS`). `machine_cores.resolve` now drops it for a machine none of whose cores is such a mode. **No
+  stamp moves**, but on every machine except the Master System and the Game Gear, an export whose request held `backend` (the
+  player's preferences had a value for it) is converted again in full once; its learned paths are kept and used. The NES, the
+  Game Boy, the Mega Drive and the Super Nintendo were handed the value as an argument and never read it: nothing they build changes.
+- **One list of damaged quick states for the machines on `state_envelope.h`.** The MSX, the SG-1000 and the ColecoVision
+  conversions each carried a copy of the list the Amstrad CPC and the ZX Spectrum take from `retrorecomp/state_envelope.py`
+  (STANDARDS rule 1); they take it from there too, with the same labels, order and bytes, so their reports do not change. Moves the
+  **game stamps of the MSX, MSX2, MSX2+, SG-1000 and ColecoVision** (`tests/stamp_moves.json`, release 1.15.2).
 
 ## Exports of 1.15.0 in 1.15.1
 
