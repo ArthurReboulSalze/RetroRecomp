@@ -273,5 +273,19 @@ class Reconversion(unittest.TestCase):
         self.assertEqual(host.compiled_inventory.snapshot()[0].source, str(source))
 
 
+
+class ReadAhead(unittest.TestCase):
+    """Discs of a scan read side by side (ui_bridge.read_ahead): the rows keep the files' order, the rest is read in turn."""
+    def test_the_order_is_kept_and_only_discs_go_ahead(self):
+        import threading
+        from pathlib import Path
+        from retrorecomp.ui_bridge import read_ahead
+        files = [Path(name) for name in ('a.chd', 'b.sms', 'c.cue', 'd.chd', 'skip.chd')]
+        seen = []
+        for path, future in read_ahead(files, lambda path: path.name.upper(), lambda path: path.stem == 'skip', threading.Event()):
+            seen.append((path.name, future.result() if future else None))
+        self.assertEqual(seen, [('a.chd', 'A.CHD'), ('b.sms', None), ('c.cue', 'C.CUE'), ('d.chd', 'D.CHD'), ('skip.chd', None)])
+
+
 if __name__ == '__main__':
     unittest.main()

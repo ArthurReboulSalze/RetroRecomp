@@ -63,6 +63,32 @@ def _plain(value):
     return str(value)
 
 
+# The discs of a scan read side by side (a player's 213 Mega-CD discs, 15 December 2026): each is read whole for its identity, mostly
+# waiting for the disk or the network. Other files stay one at a time, as their readers were written for.
+DISC_SUFFIXES = ('.chd', '.cue', '.iso', '.pbp', '.ccd', '.m3u')
+DISCS_AT_ONCE = 4
+
+
+def read_ahead(files, prepare, skipped, cancel):
+    """(path, its future or None) for each file in order; the discs' futures run DISCS_AT_ONCE at a time, ahead of the one asked."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=DISCS_AT_ONCE, thread_name_prefix='retro-recomp-scan-disc') as pool:
+        futures = {}
+
+        def start(index):
+            path = files[index]
+            if index not in futures and path.suffix.lower() in DISC_SUFFIXES and not skipped(path):
+                futures[index] = pool.submit(prepare, path)
+        for index, path in enumerate(files):
+            for later in range(index, min(len(files), index + 2 * DISCS_AT_ONCE)):
+                if cancel.is_set():
+                    break
+                start(later)
+            yield path, futures.pop(index, None)
+        for future in futures.values():
+            future.cancel()
+
+
 def interface_strings(language: str) -> dict:
     """Every string of the interface in `language`, as templates ({name} fields left for the window to fill), English where
     the language's catalog has no entry (i18n.tr's own rule)."""
@@ -432,14 +458,16 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     suspects, refused = [], set()
                     files, logs = expand_paths(paths, self.tr, found, self.scan_cancel, notice, suspects)
                     batch, last = [], time.monotonic()
-                    for done, path in enumerate(files, 1):
+                    for done, (path, ahead) in enumerate(read_ahead(files, lambda path: prepare_path(path, mode, output, readable_title),
+                                                                    lambda path: path.resolve() in known and path.resolve() not in several,
+                                                                    self.scan_cancel), 1):
                         if self.scan_cancel.is_set():
                             break
                         try:
                             if path.resolve() in known and path.resolve() not in several:
                                 again.append(str(path.resolve()))
                                 continue
-                            prepared = prepare_path(path, mode, output, readable_title)
+                            prepared = ahead.result() if ahead is not None else prepare_path(path, mode, output, readable_title)
                             if prepared['status'] in ('unrecognized', 'invalid'):
                                 refused.add(path)
                             known.add(prepared['item'].path)
