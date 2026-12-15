@@ -453,6 +453,25 @@ uint64_t rr_c64_interpreted(const RrC64Session *s) { return s->c64.rrInstruction
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s) { return s->c64.drive8.rrInstructions; }
 void rr_c64_set_native(RrC64Session *s, int on) { s->c64.rrNative = on != 0; }
 uint64_t rr_c64_native(const RrC64Session *s) { return s->c64.rrNativeInstructions; }
+void rr_c64_shapes_teach(RrC64Session *s, int on)
+{
+    if (on) s->c64.rrShapesAttach();
+    s->c64.rrTeach = on != 0;
+}
+size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out)
+{
+    auto table = s->c64.rrShapesSave();
+    *out = nullptr;
+    if (table.empty() || !(*out = (uint8_t *)malloc(table.size()))) return 0;
+    memcpy(*out, table.data(), table.size());
+    return table.size();
+}
+int rr_c64_shapes_load(RrC64Session *s, const void *data, size_t size) { return s->c64.rrShapesLoad((const u8 *)data, size); }
+void rr_c64_shapes_counts(const RrC64Session *s, uint64_t out[6])
+{
+    const C64 &m = s->c64;
+    out[0] = m.rrNativeObserved; out[1] = m.rrNativeSwept; out[2] = m.rrNativeReused; out[3] = m.rrRomNative; out[4] = m.rrRomInterpreted; out[5] = m.rrFastGame;
+}
 
 void rr_c64_frame_info(const RrC64Session *s, RrC64FrameInfo *info) { s->hashes(*info); }
 const uint8_t *rr_c64_ram(const RrC64Session *s) { return s->c64.mem.ram; }
@@ -513,7 +532,7 @@ size_t rr_c64_state_save(const RrC64Session *s, void *buffer, size_t capacity)
 }
 int rr_c64_state_load(RrC64Session *s, const void *buffer, size_t size)
 {
-    try { return s->load((const u8 *)buffer, size); }
+    try { int loaded = s->load((const u8 *)buffer, size); if (loaded && s->c64.rrShapes) s->c64.rrShapes->dirtyAll(); return loaded; }
     catch (const std::exception &problem) { s->error = problem.what(); }
     catch (...) { s->error = "the core refused the state"; }
     return 0;

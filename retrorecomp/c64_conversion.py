@@ -8,7 +8,10 @@ every frame) must equal the reference's; so must the compressed copy that is del
 fresh process as the run that saved it did. The exported game starts where its first program does: the state that the reference run of the
 load reaches at that frame is embedded, and a run of the delivered copy from it must equal the reference's frames after it.
 
-Nothing is native yet: both CPUs run on the core's interpreter (Peddle), which every report says and counts. Nothing is claimed beyond the
+The reference is Peddle, the core's interpreter, on both CPUs, every instruction counted. The exported game runs the 6510 on generated code
+(retrorecomp/c64_cpu_forms.py) and its frames must equal the reference's: that is the gate. What the report counts as native is smaller than what the
+generated code runs (retrorecomp/c64_shapes.py): the addresses and opcodes the main route taught, and what a walk through the code it left in memory reached,
+counted apart from the instructions of a program the table did not see. The drive's 6502 stays on Peddle, counted apart. Nothing is claimed beyond the
 bounded routes: the hardware fidelity is VirtualC64's, unmeasured here, and the routes are scripts, not play.
 """
 from __future__ import annotations
@@ -22,7 +25,7 @@ import shutil
 import tempfile
 import time
 
-from . import __version__, c64_firmware, c64_routes, timings
+from . import __version__, c64_firmware, c64_routes, c64_shapes, timings
 from .c64_build import ROM_OPTIONS, SYSTEM, extract_game, game_arguments, machine_core, payload, player_build, reference_build, sdk_stamp, shell_dependencies
 from .conversion_common import resolve_scan_level, spawn
 from .conversion_gates import require_same_file
@@ -89,6 +92,19 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, game=(), ex
     if report['frames'] != frames:
         raise ConversionError('Commodore 64 validation returned an incomplete run.')
     return report
+
+
+def route_counts(result: dict, taught: bool) -> dict:
+    """What one run of the exported game says of its 6510, by the table of shapes. The game's native share leaves out the KERNAL and BASIC, which run at fifty
+    hertz whatever the game is, and counts a program the table does not hold (`native_reused`, or an address it never saw) against it."""
+    native = result['native_observed'] + result['native_swept']
+    others = result['native_reused'] + result['fast_interpreted'] + result['interpreted']
+    total = native + others
+    return {'native_entries': native, 'native_observed': result['native_observed'], 'native_swept': result['native_swept'], 'native_reused': result['native_reused'],
+            'rom_native': result['rom_native'], 'rom_interpreted': result['rom_interpreted'], 'fast_interpreted_opcodes': result['fast_interpreted'],
+            'interpreted_opcodes': result['interpreted'], 'translated': native + result['native_reused'] + result['rom_native'], 'peddle_specialised': 0,
+            'game_instructions': total, 'native_percent': round(100.0 * native / total, 2) if total else 0.0,
+            'interpreter_percent': round(100.0 * (1 - native / total), 2) if total else 100.0, 'taught_the_table': taught}
 
 
 def trace_rows(path: Path):
@@ -174,7 +190,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         nothing = work / 'inputs-none.txt'
         nothing.write_text('', encoding='ascii')
         with timings.phase('reference_runs'):
-            loading = replay(reference_player, checks / 'loading', LOAD_FRAMES, nothing, game=game, extra=['--started-state', checks / 'loading' / 'started.bin'])
+            loading = replay(reference_player, checks / 'loading', LOAD_FRAMES, nothing, game=game,
+                             extra=['--peddle-cpu', '--started-state', checks / 'loading' / 'started.bin'])
         began = loading['started_frame']
         if not began:
             raise ConversionError(f'Commodore 64: {source.start.command} started nothing in {LOAD_FRAMES} frames. The command a player types can be given in a file '
@@ -187,8 +204,12 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             scripts[name].write_text(c64_routes.script(c64_routes.route(source.sha256, name, began, count)), encoding='ascii')
         emit(f'Commodore 64: the first program starts at frame {began}; fresh reference runs ({len(routes)} route(s), the main one {main_frames} frames).')
 
+        shapes_file = checks / 'reference-main' / 'shapes.bin'
+
         def reference_run(route):
-            return replay(reference_player, checks / f'reference-{route[0]}', route[1], scripts[route[0]], game=game)
+            # The reference is Peddle's, every route. The main one teaches the table of shapes on the way (it changes nothing the machine does).
+            teach = ['--record-shapes', shapes_file] if route[0] == 'main' else []
+            return replay(reference_player, checks / f'reference-{route[0]}', route[1], scripts[route[0]], game=game, extra=['--peddle-cpu', *teach])
         with timings.phase('reference_runs'):
             expected = dict(zip((name for name, _ in routes), replay_routes(routes, reference_run, workers=route_workers(len(routes)))))
         from .artwork import prepare_icon
@@ -196,7 +217,14 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         payload_dir.mkdir(parents=True, exist_ok=True)
         artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id=SYSTEM, cache_directory=boxart_cache_directory(SYSTEM), emit=emit)
-        metadata = payload(payload_dir, source, disks, rom_files, title, standard, checks / 'loading' / 'started.bin')
+        if not shapes_file.is_file():
+            raise ConversionError('Commodore 64: the main route made no table of shapes.')
+        shapes_bytes = shapes_file.read_bytes()
+        try:
+            shapes = c64_shapes.summary(shapes_bytes)
+        except ValueError as error:
+            raise ConversionError(f'Commodore 64: {error}.') from None
+        metadata = payload(payload_dir, source, disks, rom_files, title, standard, checks / 'loading' / 'started.bin', shapes_file)
         emit('Commodore 64: compiling the game.')
         with timings.phase('compile'):
             candidate = player_build(work / 'build', tree, library, payload=payload_dir, stamp=stamp)
@@ -259,14 +287,20 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         rows = []
         for (name, count), result in zip(routes, results):
             trace = checks / 'packed' / name / 'trace.tsv'
-            rows.append({'route': name, 'frames': count, 'native_entries': 0, 'interpreted_opcodes': result['interpreted'], 'interpreter_percent': 100.0,
+            rows.append({'route': name, 'frames': count, **route_counts(result, name == 'main'),
                          'drive_interpreted_opcodes': result['drive_interpreted'], 'reference_match': True, 'packed_reference_match': True,
                          'reference_interpreted_opcodes': expected[name]['interpreted'], 'trace_sha256': file_sha256(trace), **trace_digests(trace),
                          'steps': len(scripts[name].read_text(encoding='ascii').splitlines()), 'script_sha256': file_sha256(scripts[name]), 'jams': result['jams'],
                          **({'state_saved_at': state_frame, 'state_restart_match': True} if name == 'main' else {})})
         sound_routes = [name for (name, _), result in zip(routes, results) if result['audible_frames']]
         profile = get_profile(SYSTEM)
-        # Nothing is native, so a play leaves no record: the section still says so, and the batch knows by it that this export is up to date.
+        # A play leaves no record yet (the table is the main route's): the section says so, and the batch knows by it that this export is up to date.
+        untaught = [row for row in rows if not row['taught_the_table']]
+        headline_row = min(untaught, key=lambda row: row['native_percent']) if untaught else rows[0]
+        native_text = (f"the 6510 runs on generated code, equal to Peddle's frame by frame on every route; it counts as native only where the table of shapes "
+                       f"holds the address and the opcode: {headline_row['native_percent']} % of the game's instructions on the route « {headline_row['route']} » "
+                       f"({'a route that taught nothing' if untaught else 'the route that taught the table, so near 100 % by construction'}); the drive's 6502 runs on "
+                       "Peddle, every instruction counted (drive_interpreted_opcodes)")
         from .feedback import ingest
         feedback = ingest(SYSTEM, source.sha256, output, emit=emit)
         report = {
@@ -290,8 +324,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                   'sound_routes': sound_routes,
                                   'scope': "fresh same-machine reference (the interpreted machine in the reference player): picture, sound, RAM, the drive's RAM and the "
                                            'CPU registers of every frame, on bounded joystick and keyboard scripts'},
-            'native_coverage': "none yet: the 6510 and the drive's 6502 run on the core's interpreter, every instruction counted (the drive's apart, "
-                               'drive_interpreted_opcodes)',
+            'native_coverage': native_text,
+            'native_shapes': {'table': shapes, 'sha256': hashlib.sha256(shapes_bytes).hexdigest(), 'taught_by': 'the main route, on Peddle (the reference)',
+                              'headline_route': headline_row['route'], 'headline_native_percent': headline_row['native_percent'],
+                              'means': c64_shapes.MEANS},
             'hardware_devices': [dict(entry, details=dict(entry['details'])) for entry in HARDWARE_DEVICES],
             'final_checks': rows, **delivered.report_fields(), 'liveness': liveness, 'route_warnings': warnings, 'scan_level': level,
             'game_states': {'supported': True, 'save_key': 'Ctrl+F8', 'load_key': 'Ctrl+F9', 'fresh_process_verified': True, 'slots': 1,

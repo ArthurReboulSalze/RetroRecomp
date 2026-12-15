@@ -18,6 +18,7 @@ SYSTEM = 'c64'
 PLAYER = 'RetroRecomp-C64'
 NOTICE_RESOURCE = 203
 ROM_RESOURCE = 290                       # 290 to 293, in the order of ROM_OPTIONS
+SHAPES_RESOURCE = 294                    # the table of shapes the teaching run made (retrorecomp/c64_shapes.py)
 STARTED_RESOURCE = 298                   # the machine as the first program starts on it
 MARKER_RESOURCE = 299
 FIRST_DISK_RESOURCE = 300
@@ -122,7 +123,7 @@ def game_arguments(source, disks: list[Path], rom_files: list[Path], standard: s
     return out + ['--start', source.start.command] + (['--ntsc'] if standard == 'ntsc' else [])
 
 
-def payload(project: Path, source, disks: list[Path], roms: list[Path], title: str, standard: str, started: Path) -> dict:
+def payload(project: Path, source, disks: list[Path], roms: list[Path], title: str, standard: str, started: Path, shapes: Path | None = None) -> dict:
     """The resources of the exported game: its disks and ROMs, the state its first program starts from (`started`), the notices, the marker
     and the Windows metadata."""
     from .metadata import write_game_metadata
@@ -138,6 +139,9 @@ def payload(project: Path, source, disks: list[Path], roms: list[Path], title: s
         shutil.copyfile(path, resources[ROM_RESOURCE + n])
     resources[STARTED_RESOURCE] = project / 'started.bin'
     shutil.copyfile(started, resources[STARTED_RESOURCE])
+    if shapes is not None:
+        resources[SHAPES_RESOURCE] = project / 'shapes.bin'
+        shutil.copyfile(shapes, resources[SHAPES_RESOURCE])
     rows = []
     for n, disk in enumerate(disks):
         identifier = FIRST_DISK_RESOURCE + 1 + n
@@ -149,7 +153,7 @@ def payload(project: Path, source, disks: list[Path], roms: list[Path], title: s
               '#define RR_C64_SOURCE_IDENTITY ' + json.dumps(source.sha256),
               '#define RR_C64_START ' + json.dumps(source.start.command, ensure_ascii=True),
               f'#define RR_C64_NTSC {int(standard == "ntsc")}', f'#define RR_C64_ROM_RESOURCE {ROM_RESOURCE}u',
-              f'#define RR_C64_STARTED_RESOURCE {STARTED_RESOURCE}u',
+              f'#define RR_C64_STARTED_RESOURCE {STARTED_RESOURCE}u', f'#define RR_C64_SHAPES_RESOURCE {SHAPES_RESOURCE}u',
               'typedef struct {const char *name;unsigned resource;} RrC64PayloadDisk;',
               'static const RrC64PayloadDisk rr_c64_disks[]={', *rows, '{0,0}};', f'#define RR_C64_DISK_COUNT {len(rows)}u',
               'static const volatile unsigned char rr_c64_export_marker[]={' + ','.join(str(c) for c in marker) + '};', '#endif']

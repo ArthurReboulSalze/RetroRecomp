@@ -148,9 +148,9 @@ native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h 
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
 tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
 tests/test_c64_core_stage.py tests/test_c64_disk.py tests/test_c64_firmware.py tests/test_c64_routes.py tests/test_c64_profile.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py
-tools/c64_core/gate.cpp tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_cpu_selftest.py tools/c64_cpu/peddle_bench.cpp tools/c64_cpu/stub/SubComponent.h
+tools/c64_core/gate.cpp tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_cpu_selftest.py tools/c64_cpu/peddle_bench.cpp tools/c64_cpu/stub/SubComponent.h tools/c64_cpu/shapes_test.cpp
 tests/test_c64_cpu_forms.py
-retrorecomp/c64_core.py retrorecomp/c64_cpu_forms.py retrorecomp/c64_build.py retrorecomp/c64_conversion.py retrorecomp/c64_disk.py retrorecomp/c64_firmware.py
+retrorecomp/c64_core.py retrorecomp/c64_cpu_forms.py retrorecomp/c64_shapes.py retrorecomp/c64_build.py retrorecomp/c64_conversion.py retrorecomp/c64_disk.py retrorecomp/c64_firmware.py
 retrorecomp/c64_routes.py retrorecomp/systems/commodore_64.py licenses/virtualc64.md docs/COMMODORE_64.md
 native/c64_machine/CMakeLists.txt native/c64_machine/c64_player.c native/c64_machine/c64_session.cpp native/c64_machine/c64_session.h
 native/c64_machine/core/CMakeLists.txt native/c64_machine/core/core_files.txt native/c64_machine/core/folders.cmake

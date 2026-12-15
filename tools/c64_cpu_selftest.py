@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp import c64_cpu_forms, toolchain          # noqa: E402
+from retrorecomp import c64_cpu_forms, c64_shapes, toolchain          # noqa: E402
 
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -76,6 +76,22 @@ def build(work: Path, core: Path, ops_text: str, name: str) -> Path:
     return out
 
 
+def shapes_check(work: Path) -> list[str]:
+    """The table of shapes on a fake memory (tools/c64_cpu/shapes_test.cpp): taught, reused, walked, saved and loaded back."""
+    folder = work / 'shapes'
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'RRShapes.h').write_text(c64_shapes.header_text(), encoding='utf-8', newline='\n')
+    exe = folder / ('shapes.exe' if os.name == 'nt' else 'shapes')
+    done = subprocess.run([compiler(), '-std=c++20', '-O1', '-Wall', '-Wno-unused-variable', '-I', str(folder), str(ROOT / 'tools/c64_cpu/shapes_test.cpp'), '-o', str(exe)],
+                          capture_output=True, text=True, creationflags=LOW)
+    if done.returncode:
+        return [f'the table of shapes does not build:\n{done.stderr[-3000:]}']
+    ran = subprocess.run([str(exe)], capture_output=True, text=True, creationflags=LOW)
+    lines = ran.stdout.strip().splitlines()
+    print(f'table of shapes: {sum(line.startswith("ok") for line in lines)} checks ok, ' + (lines[-1] if lines else 'no output'))
+    return [] if ran.returncode == 0 else [line for line in lines if line.startswith('FAILED')] or ['the table of shapes test failed']
+
+
 def run(exe: Path, runs: int, cycles: int, seed: int, mode: int, focus: int) -> tuple[int, str]:
     done = subprocess.run([str(exe), str(runs), str(cycles), str(seed), str(mode), str(focus)], capture_output=True, text=True, creationflags=LOW)
     text = done.stdout.strip()
@@ -95,6 +111,7 @@ def main() -> int:
     work = Path(args.work) if args.work else Path(tempfile.mkdtemp(prefix='rr-c64-cpu-'))
     failed = []
     try:
+        failed += shapes_check(work)
         print(f'core: {core}')
         print(f'differences from the hardware that the generated code keeps on purpose (Peddle\'s): {len(c64_cpu_forms.PEDDLE_DIFFERENCES)}')
         for line in c64_cpu_forms.PEDDLE_DIFFERENCES:

@@ -89,6 +89,13 @@ uint64_t rr_c64_drive_interpreted(const RrC64Session *s);
  * in the interpreted figure. Off after rr_c64_open: the host chooses (the player's --native-cpu and --peddle-cpu). Either way the frames are the same: that is the gate. */
 void rr_c64_set_native(RrC64Session *s, int on);
 uint64_t rr_c64_native(const RrC64Session *s);
+/* The table of shapes (retrorecomp/c64_shapes.py): what of the generated code's work counts as native. `teach` makes the machine record every instruction it runs (on
+ * Peddle or on the generated code); `save` walks what the code left in memory and gives the table (malloc'd, freed by the caller); `load` takes one (0: refused, nothing is
+ * counted as native). `counts` gives observed, swept, reused, rom_native, rom_interpreted and the game's instructions that the table does not know. */
+void rr_c64_shapes_teach(RrC64Session *s, int on);
+size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out);
+int rr_c64_shapes_load(RrC64Session *s, const void *data, size_t size);
+void rr_c64_shapes_counts(const RrC64Session *s, uint64_t out[6]);
 
 /* Evidence of the last frame for a trace (no clock, nothing of the host). */
 typedef struct RrC64FrameInfo {

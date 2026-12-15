@@ -7,7 +7,7 @@ import re
 import unittest
 from pathlib import Path
 
-from retrorecomp import c64_core, c64_cpu_forms as forms
+from retrorecomp import c64_core, c64_cpu_forms as forms, c64_shapes as shapes
 
 # What stays Peddle's: BRK, the twelve JAMs, and the unstable opcodes (ANE, LXA, SHA, SHX, SHY, TAS).
 LEFT_TO_PEDDLE = {0x00, 0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2, 0x8B, 0xAB, 0x93, 0x9F, 0x9B, 0x9C, 0x9E}
@@ -68,6 +68,38 @@ class Generated(unittest.TestCase):
         finally:
             forms.generate = original
         self.assertEqual(c64_core.adaptation_digest(), digest)
+
+
+class Shapes(unittest.TestCase):
+    def test_lengths_and_flows_follow_the_generator(self):
+        for op, (name, mode) in forms.OPCODES.items():
+            length, flow = shapes.length_and_flow(op)
+            self.assertIn(length, (1, 2, 3), hex(op))
+            if mode == 'rel':
+                self.assertEqual((length, flow), (2, 1))
+        self.assertEqual(shapes.length_and_flow(0x4C), (3, 2))        # JMP absolute
+        self.assertEqual(shapes.length_and_flow(0x20), (3, 3))        # JSR
+        self.assertEqual(shapes.length_and_flow(0x60)[1], 4)          # RTS ends a walk
+        self.assertEqual(shapes.length_and_flow(0x00), (0, 0))        # BRK stays Peddle's
+
+    def test_the_header_is_the_same_text_every_time_and_carries_the_tables(self):
+        text = shapes.header_text()
+        self.assertEqual(text, shapes.header_text())
+        self.assertIn('GENERATED[256]', text)
+        self.assertNotIn('@', text)
+
+    def test_a_table_file_is_read_back_and_a_bad_one_refused(self):
+        records = [(0xC0, 0, 0x00, 0xA9, 0), (0xC0, 0, 0x02, 0x8D, 1), (0xC1, 1, 0x00, 0x60, 0)]
+        data = shapes.HEADER.pack(shapes.MAGIC, len(records), 3) + b''.join(shapes.RECORD.pack(*record) for record in records)
+        self.assertEqual(shapes.summary(data), {'entries': 3, 'observed': 2, 'swept': 1, 'pages': 2, 'generations': 2, 'dropped': 3})
+        for bad in (data[:-1], b'XXXXXXXX' + data[8:], b''):
+            with self.assertRaises(ValueError):
+                shapes.summary(bad)
+
+    def test_what_the_report_may_not_claim_is_written_in_it(self):
+        text = ' '.join(shapes.MEANS)
+        for word in ('native_observed', 'native_swept', 'native_reused', 'KERNAL', 'taught nothing', 'Peddle'):
+            self.assertIn(word, text)
 
 
 if __name__ == '__main__':

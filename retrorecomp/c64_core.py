@@ -16,7 +16,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from . import c64_cpu_forms
+from . import c64_cpu_forms, c64_shapes
 from .paths import ASSETS, ROOT
 
 REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
@@ -140,8 +140,27 @@ EDITS = [
      '    bool rrNative = false;\n'
      '    u64 rrNativeInstructions = 0;\n'
      '    u64 rrFrameTarget = 0;     // the frame rrRunFrame runs to, for the fetch that waits for RDY (it ends the frame there, as the loop does)\n'
-     '    bool rrNativeInstruction();\n\n'
+     '    bool rrNativeInstruction();\n'
+     '    // The table of shapes (retrorecomp/c64_shapes.py): taught by a run (rrTeach) or loaded; the counters of what the generated code ran, by what the table says.\n'
+     '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
+     '    bool rrTeach = false;\n'
+     '    u64 rrNativeObserved = 0, rrNativeSwept = 0, rrNativeReused = 0, rrRomNative = 0, rrRomInterpreted = 0, rrFastGame = 0;\n'
+     '    void rrShapesAttach();\n'
+     '    bool rrShapesLoad(const u8 *data, size_t size);\n'
+     '    std::vector<u8> rrShapesSave();\n\n'
      'private:\n'),
+    ('Components/C64.h', '#include "Memory.h"\n', '#include "Memory.h"\n#include "rr_native/RRShapes.h"\n'),
+    # The memory marks the pages of the table that are written (the generated code's writes and Peddle's alike come through these three).
+    ('Components/Memory/Memory.h', '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n',
+     '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n\n'
+     '    ' + OURS + 'stage 1d, the table of shapes: where its marks are (set by the host), not part of any snapshot.\n'
+     '    u8 *rrOpAt = nullptr;\n    u8 *rrDirty = nullptr;\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
+     'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
+     'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[0] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (trace.enabled) trace.record(0x100 + sp, true);\n',
+     'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (rrOpAt && rrOpAt[0x100 + sp]) rrDirty[1] = 1;\n    if (trace.enabled) trace.record(0x100 + sp, true);\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
      '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
@@ -175,6 +194,7 @@ EDITS = [
      'void\nC64::rrRunFrame(u64 target)\n{\n'
      '    rrFrameTarget = target;\n'
      '    while (frame < target || !cpu.inFetchPhase()) {\n'
+     '        if (rrTeach && cpu.inFetchPhase() && !cpu.doIrq && !cpu.doNmi) { RRMem view{mem}; rrShapes->record(cpu.reg.pc, mem.spypeek(cpu.reg.pc), view); }\n'
      '        if (rrNative && cpu.inFetchPhase() && rrNativeInstruction()) continue;\n'
      '        rrBefore();\n'
      '        bool rrFetch = cpu.inFetchPhase();\n'
@@ -307,6 +327,7 @@ def stage(clone: Path, out: Path) -> str:
     files = adapt(read_clone(clone))
     files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
     files['rr_native/RRNative.inc'] = c64_cpu_forms.source().encode('utf-8')
+    files['rr_native/RRShapes.h'] = c64_shapes.header_text().encode('utf-8')
     out.mkdir(parents=True, exist_ok=True)
     for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
         path.unlink()
@@ -331,7 +352,7 @@ def adaptation_digest() -> str:
     for rows in (EDITS, CUTS):
         for row in rows:
             value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
-    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8'))
+    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
     for path in sorted(STUBS.iterdir()):
         value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
     for name in ('CMakeLists.txt', 'folders.cmake'):

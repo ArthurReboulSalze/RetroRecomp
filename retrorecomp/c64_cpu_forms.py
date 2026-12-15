@@ -329,6 +329,43 @@ template <class R> static inline void arr(R &r, uint8_t v)
 # generated code runs on (the three parts of the inverted loop around every access, RDY, the port at $00/$01, Peddle's own interrupt lines) and the step
 # that runs one instruction at an instruction boundary. A local class has the access of the member that holds it, which is how it reaches Peddle's lines.
 MACHINE = r'''
+// The memory as the CPU sees it now, for the table of shapes: no side effect, and what the banking maps at an address.
+struct RRMem {
+    Memory &m;
+    uint8_t peek(uint16_t a) { return m.spypeek(a); }
+    uint8_t source(uint16_t a) { return (uint8_t)(long)m.getPeekSource(a); }
+};
+
+void
+C64::rrShapesAttach()
+{
+    if (!rrShapes) rrShapes = std::make_unique<rrshapes::Table>();
+    mem.rrOpAt = rrShapes->opAt.data();
+    mem.rrDirty = rrShapes->dirty.data();
+    rrShapes->dirtyAll();
+}
+
+bool
+C64::rrShapesLoad(const u8 *data, size_t size)
+{
+    rrShapesAttach();
+    if (rrShapes->load(data, size)) return true;
+    rrShapes.reset();                       // a table that does not parse counts nothing: it is never guessed
+    mem.rrOpAt = nullptr;
+    mem.rrDirty = nullptr;
+    return false;
+}
+
+// The teaching run's table, after the walk through what its code left in memory.
+std::vector<u8>
+C64::rrShapesSave()
+{
+    if (!rrShapes) return { };
+    RRMem view{mem};
+    rrShapes->sweep(view);
+    return rrShapes->save();
+}
+
 bool
 C64::rrNativeInstruction()
 {
@@ -367,12 +404,24 @@ C64::rrNativeInstruction()
         if (b.held) throw StateChangeException((long)ExecState::PAUSED);
         if (frame >= rrFrameTarget) return true;
     }
+    // What the table of shapes says of this address and opcode, before the instruction can change the memory. The KERNAL and BASIC are counted apart.
+    uint16_t pc0 = cpu.reg.pc;
+    int shape = rrshapes::UNKNOWN;
+    MemType where = mem.getPeekSource(pc0);
+    bool rom = where == MemType::KERNAL || where == MemType::BASIC || where == MemType::CHAR;
+    if (rrShapes) { RRMem view{mem}; shape = rrShapes->classify(pc0, op, view); }
+
     cpu.reg.ir = op;
     cpu.reg.pc++;
 
     if (rrnative::exec_op(cpu.reg, b, op)) {
 
         rrNativeInstructions++;
+        if (shape == rrshapes::UNKNOWN) { if (rom) rrRomInterpreted++; else rrFastGame++; }
+        else if (rom) rrRomNative++;
+        else if (shape == rrshapes::OBSERVED) rrNativeObserved++;
+        else if (shape == rrshapes::SWEPT) rrNativeSwept++;
+        else rrNativeReused++;
         cpu.reg.pc0 = cpu.reg.pc;
         cpu.next = fetch;
 

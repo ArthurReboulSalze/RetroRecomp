@@ -127,6 +127,21 @@ static bool from_started(void) {
    return false;
 }
 
+/* The table of shapes the conversion taught (embedded in an exported game): it says which of the generated code's work counts as native. One that does not
+ * parse is refused, and the game counts nothing as native. */
+static void load_shapes(const char *path) {
+   uint8_t *data = NULL;
+   uint32_t size = 0;
+   const void *table = NULL;
+   size_t table_size = 0;
+   if (path && (data = read_file(path, &size))) { table = data; table_size = size; }
+#ifdef RR_C64_LINKED
+   else if (!path) table = rr_resource(RR_C64_SHAPES_RESOURCE, &table_size);
+#endif
+   if (table && table_size && !rr_c64_shapes_load(session, table, table_size)) fprintf(stderr, "The table of shapes is not usable: nothing counts as native.\n");
+   free(data);
+}
+
 static void keep_power_on(void) {
    size_t bound = rr_c64_state_bound(session);
    if ((power_on = (uint8_t *)malloc(bound))) power_on_size = rr_c64_state_save(session, power_on, bound);
@@ -250,7 +265,7 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
-typedef struct { const char *trace, *report, *capture, *shots, *keep_started; unsigned save_at, reload_every, shot_every; bool load_start, bare; } Headless;
+typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every; bool load_start, bare; } Headless;
 
 /* The machine as it stands when the first program starts, for the exported game to start from (the session's own state, which names its game). */
 static bool write_started(const char *path) {
@@ -303,12 +318,21 @@ static int run_headless(const Headless *run) {
    writes_tick(true);
    if (trace && fclose(trace)) { fail("Cannot write the trace"); return 1; }
    if (run->capture && !write_capture(run->capture)) { fail("Cannot write the capture"); return 1; }
+   if (run->record_shapes) {             /* the teaching run's table of shapes (what counts as native), after the walk through the code it left in memory */
+      uint8_t *table = NULL;
+      size_t size = rr_c64_shapes_save(session, &table);
+      bool ok = size && write_file(run->record_shapes, "", 0, table, size);
+      free(table);
+      if (!ok) { fail("Cannot write the table of shapes"); return 1; }
+   }
    if (run->report) {
+      uint64_t shapes[6];
       FILE *r = open_utf8(run->report, L"wb");
+      rr_c64_shapes_counts(session, shapes);
       if (!r) { fail("Cannot write the report"); return 1; }
-      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":0,\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
+      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
                  "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"disk_writes\":%u}\n",
-              n, error ? "true" : "false", error ? error : "", (unsigned long long)rr_c64_native(session), (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+              n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
               (unsigned long long)rr_c64_jams(session), rr_c64_writes_count(session));
@@ -359,7 +383,8 @@ int main(int argc, char **argv) {
 #endif
    RrC64Disk disks[RR_C64_MAX_DISKS];
    RrC64Game game;
-   bool headless = false, started = false, power_on_asked = false, native_cpu = false;
+   bool headless = false, started = false, power_on_asked = false, native_cpu = true;
+   const char *shapes_path = NULL;
    char error[256], *base;
    int i, result;
    memset(&game, 0, sizeof game);
@@ -383,7 +408,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--ntsc")) game.ntsc = 1;
 #endif
       else if (!strcmp(a, "--help")) {
-         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, or on Peddle alone)\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
+         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
               "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
               "--state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
@@ -398,6 +423,8 @@ int main(int argc, char **argv) {
          else if (!strcmp(a, "--capture")) run.capture = v;
          else if (!strcmp(a, "--shots")) run.shots = v;
          else if (!strcmp(a, "--started-state")) run.keep_started = v;
+         else if (!strcmp(a, "--record-shapes")) run.record_shapes = v;     /* a teaching run: the table of what it ran is written at its end */
+         else if (!strcmp(a, "--shapes")) shapes_path = v;                  /* a table to count by (the exported game carries its own) */
          else if (!strcmp(a, "--shot-every")) ok = number(v, MAX_FRAMES, &run.shot_every);
          else if (!strcmp(a, "--state-slot")) slot = v;
          else if (!strcmp(a, "--state-save-at")) ok = number(v, MAX_FRAMES, &run.save_at);
@@ -449,6 +476,8 @@ int main(int argc, char **argv) {
    if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
    if (!(session = rr_c64_open(&game, error, sizeof error))) { fail(error); return 1; }
    rr_c64_set_native(session, native_cpu);
+   if (run.record_shapes) rr_c64_shapes_teach(session, 1);
+   else load_shapes(shapes_path);
    if (headless ? started : !power_on_asked) started = from_started();
    if (headless && started != rr_c64_frame_number(session) > 0) { fail("The start state was refused"); return 1; }
    if (!headless) keep_power_on();                  /* before the game's own writes come back: a restart gives them back itself */
