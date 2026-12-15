@@ -30,11 +30,12 @@ from .nes_build import object_stamps, prepare_native, preserve_inputs
 from .knowledge import record_for
 from .metadata import write_game_metadata
 from .nes_codegen import prepare_compiler
+from .nes_refusal import explain as explain_refusal
 from .nes_runtime import prepare_host
 from .nes_catalog import four_score_game, zapper_game, zapper_optional
 from .nes_ram import read_sites as ram_sites, shared_sites, trace_text
 from .nes_checks import check_states, route_liveness
-from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture
+from .delivery_evidence import deliver_packed, frozen_route, replay_packed, replay_routes
 from .paths import ROOT, ASSETS, data_directory, games_root, boxart_cache_directory
 from .systems import archive_rom
 
@@ -590,7 +591,14 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         emit(f'NES pass {number}/{passes}: generating and compiling native 6502 paths…')
         phase = time.perf_counter()
         with timings.phase('code_generation'):
-            cache = prepare_native(project, compiler, rom, prior, prior_ram)
+            try:
+                cache = prepare_native(project, compiler, rom, prior, prior_ram)
+            except ConversionError as refusal:
+                # The engine's own refusal of a board, told as a sentence with the header's numbers (nes_refusal.py).
+                sentence = explain_refusal(str(refusal), rom.data)
+                if sentence is None:
+                    raise
+                raise ConversionError(sentence) from refusal
         generation_seconds = time.perf_counter() - phase
         compiled_ram_guards = cache['compiled_ram_guards']
         emit(f"NES native source cache: {cache['unchanged_sources']}/{cache['source_files']} unchanged; "
@@ -643,12 +651,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
             break
         emit(f'NES: {len(new)} new ROM entries and {len(new_ram)} guarded RAM variants for the next pass.')
     timings.end_passes()
-    # The main route (the right-hand play run) must show a moving picture: a game stuck on one picture is not delivered.
+    # The main route (the right-hand play run) must show a moving picture: a game stuck on one picture is not delivered,
+    # unless the reference interpreter, over the whole route, stays on that same picture (the next check, after the
+    # reference runs: a game that waits for a keyboard or a key the route never presses is not a conversion fault).
     # The boot and the other routes may rest on a title or a menu, which is the game's own business.
-    for check in final_checks:
-        if check['scenario'] == 'play_right':
-            require_moving_picture(check['liveness'], lambda: ConversionError(
-                'NES play_right: the picture never changed during the route; the game is stuck.'))
     # Validate the final generated code against the reference interpreter in
     # the same runtime. This is a CPU/runtime differential, not independent
     # hardware or full-game validation.
@@ -668,6 +674,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
                 # Include input-driven execution after the delayed Start; 120 frames
                 # alone would compare only boot for the late-start gameplay scenario.
                 comparison_frames = budgets[scenario] if compiled_ram_guards or (rom.mapper in (1, 153, 155) and rom.data[4] > 16) else min(budgets[scenario], 600 if script else 120)
+                # A still main route is delivered only if the reference shows the same still picture for the whole of it.
+                if scenario == 'play_right' and any(check['scenario'] == scenario and frozen_route(check['liveness'])
+                                                    for check in final_checks):
+                    comparison_frames = budgets[scenario]
                 cpu_checks.append(_probe(executable, project, scenario, comparison_frames, seed,
                                          script, differential=True, defer_reference=True))
             _compare_references(executable, project, cpu_checks, scripts)
@@ -678,6 +688,16 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         compared = next((row for row in cpu_checks if row['scenario'] == check['scenario']), None)
         # How many frames of this route were compared with the fresh reference (the whole route from the extended level on).
         check['reference_frames'] = compared['frames'] if compared else None
+        if check['scenario'] == 'play_right':
+            # The comparison above is of every frame's CPU, memory, hardware, picture and sound hashes: a native run that
+            # matches the reference interpreter over the whole route has the reference's picture, still or not.
+            check['still_picture'] = frozen_route(check['liveness'])
+            if check['still_picture']:
+                if check['reference_frames'] != check['frames']:
+                    raise ConversionError('NES play_right: the picture never changed during the route; the game is stuck.')
+                emit('NES play_right: the picture stays still for the whole route, the same on the reference interpreter '
+                     '(the game may wait for an input the route does not give, a keyboard for instance); '
+                     'delivered, gameplay unverified.')
     # The delivered file is a compressed copy of the build. It is replayed on every route and must give the same
     # per-frame trace (CPU, memory, hardware, picture and sound hashes) and the same samples as the fresh reference.
     packed = project / ('packed-game.exe' if os.name == 'nt' else 'packed-game')

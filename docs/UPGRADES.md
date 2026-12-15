@@ -1063,6 +1063,20 @@ a PC in use, for development only: about 45 % less time per frame on the two MMC
 Games whose header says mapper 4, submapper 3 (Acclaim's MC-ACC, for instance the two WWF cartridges players reported) were
 refused; they now convert. The NES game stamp moves once with the entry above, no other machine's.
 
+## NES: MMC6, wired mirroring, still games and clear refusals (next release)
+
+Players' reports of 15 December 2026. Mapper 4 submapper 1 (MMC6, StarTropics II) and submapper 2 (mirroring wired on the board)
+are accepted; a game whose main route shows one still picture is delivered, and said, when the reference interpreter shows the same
+picture over the whole route (it was refused as stuck); a board the engine refuses is told as a sentence, with the header's numbers
+for a refused combination, in place of the engine's line. Nothing changes for a game that converts today: the MMC6 and mirroring
+code runs only for those two submappers, and the refusal paths only on a failure.
+
+- **Stamps:** the NES game stamp and the NES state key move (`nes_machine.py`, `nes_codegen.py`, `nes.py`, the self-test source
+  `native/nes_ppu_checks.c`); no other machine's. `nes_refusal.py` is a judge, in no stamp.
+- **Checked:** `tools/nes_ppu_selftest.py --irq` (NTSC and PAL) for the MMC6 window and the wired mirroring; StarTropics II rebuilt
+  from the exact image of a report converts, 0 interpreted ROM cycles, reference comparison passed; per-frame hashes of Super Mario
+  Bros. 3, Kirby's Adventure and Mega Man 2 identical with the previous revision.
+
 ## NES: a snapshot that goes to another process (1.15.0)
 
 The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that

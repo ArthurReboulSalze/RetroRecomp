@@ -14,6 +14,17 @@
    ],
    "why": "A cartridge header whose RAM or region field names nothing usable converts with a note instead of being refused (three players' reports, and twelve games of a large library); a game that converted before is converted the same.",
    "change": "docs/UPGRADES.md, Mega Drive: a header that names nothing usable is a note, not a refusal"
+  },
+  {
+   "release": "1.15.1",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "NES: MC-ACC cartridges (mapper 4 submapper 3), MMC6 and wired-mirroring boards (submappers 1 and 2) are accepted, a still main route shared with the reference is delivered, an engine refusal is told as a sentence; the staged host files and the converter modules of the NES change",
+   "change": "docs/UPGRADES.md, NES: MMC6, wired mirroring, still games and clear refusals (next release); NES: MC-ACC cartridges"
   }
  ]
 }

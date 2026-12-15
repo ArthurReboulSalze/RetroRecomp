@@ -40,6 +40,17 @@ def mcacc_counter(project, config):
     return dict(config=config, mapper=4, submapper=3, counter='falls of A12, one clock per eight')
 
 
+def mapper4_boards(project, config):
+    """MMC6 (`4 mmc6`: the two halves of its 1 KiB behind $8000 bit 5 and $A001) and the wired mirroring (`4 wired`), on the
+    reference and on the fast machine."""
+    for name in ('baseline', 'optimized'):
+        for mode in ('mmc6', 'wired'):
+            said = run([build_executable(project / 'build', f'{name}{config}'), '4', mode], timeout=300).strip()
+            if said != f'{mode} ok':
+                raise AssertionError(f'mapper 4 {mode}, {name}{config}: {said}')
+    return dict(config=config, mapper=4, submappers=[1, 2], checks='MMC6 RAM window, mirroring wired on the board')
+
+
 def mmc3_irq(project, config):
     """The authored MMC3 program (`4 irq`): the original, the deferred clock and --exact raise every interrupt on the same CPU
     cycle with the same CPU trace; a deadline one cycle late is told apart by the traces, and stops the debug check."""
@@ -121,6 +132,7 @@ target_link_libraries({name}{config} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
         for pal in (0, 1):
             print(json.dumps(mmc3_irq(project, f'{pal}0')), flush=True)
             print(json.dumps(mcacc_counter(project, f'{pal}0')), flush=True)
+            print(json.dumps(mapper4_boards(project, f'{pal}0')), flush=True)
         return
     results = []
     for pal, zapper in configs:
@@ -177,6 +189,8 @@ target_link_libraries({name}{config} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
         if not zapper:
             results.append(mmc3_irq(project, config))
             results.append(mcacc_counter(project, config))
+            print(json.dumps(results[-1]), flush=True)
+            results.append(mapper4_boards(project, config))
             print(json.dumps(results[-1]), flush=True)
         # Host-only extra sprites (F5): deferred (Zapper off) and eager clocks.
         text = run([build_executable(project / 'build', f'optimized{config}'), '0', 'extra'], timeout=240)

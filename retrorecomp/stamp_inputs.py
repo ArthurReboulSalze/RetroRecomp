@@ -671,6 +671,7 @@ INPUTS = _resolve({
         'retrorecomp.nes_catalog',
         'retrorecomp.nes_checks',
         'retrorecomp.nes_codegen',
+        'retrorecomp.nes_refusal',
         'retrorecomp.nes_machine',
         'retrorecomp.nes_optimization',
         'retrorecomp.nes_ram',
