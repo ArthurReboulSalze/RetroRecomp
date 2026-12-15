@@ -268,7 +268,7 @@ bash Retro-Recomp-<version>-linux-x86_64-install.run --prefix "$HOME/Application
 `--yes` skips the confirmation for unattended installation. Re-running the
 installer in its existing installation folder keeps your data. A folder without
 the installation marker is refused to avoid taking over an unrelated directory.
-The installer needs Bash, the usual GNU utilities and **glibc 2.41 or newer**. On X11 the window
+The installer needs Bash, the usual GNU utilities and **glibc 2.38 or newer** ([how it was read](LINUX.md)). On X11 the window
 needs `libxkbcommon-x11`, which most desktops have ([if it does not open](LINUX.md));
 the native application is checked on **Debian 13 x86-64**. Other distribution
 baselines and ARM64 remain unqualified. Python is included in the converter.

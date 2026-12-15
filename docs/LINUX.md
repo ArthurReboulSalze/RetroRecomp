@@ -1,8 +1,15 @@
 # Retro-Recomp on Linux
 
-This first native package targets **Linux x86-64, built on Debian 13
-(glibc 2.41)**. Older distributions and ARM64 are not qualified yet. It uses the
+This first native package targets **Linux x86-64, built on Debian 13**; it needs
+**glibc 2.38 or newer**. Older distributions and ARM64 are not qualified yet. It uses the
 same machine implementations and verified compilation knowledge as Windows.
+
+How the glibc floor was read (15 December 2026): `objdump -T` lists the highest `GLIBC_` symbol version each file
+needs. On the Debian 13 build system, the converter's bundled Python 3.13 (`libpython3.13`, its `_decimal` and
+`_curses` modules) and every library the build venv's modules load stop at `GLIBC_2.38`; the window stops at
+`GLIBC_2.14`. Debian 13's own `libc.so.6` is 2.41, but a package never carries the C library: the system's is used.
+Earlier pages said 2.41, the version of the build system, not what the package needs. Not yet tried on a system with
+glibc 2.38 to 2.40.
 
 **The window of 1.15.0** is a new program, written in Rust ([BUILDING.md](BUILDING.md#the-window)). What was seen of it on Linux so far (14 December 2026): the packaged
 converter opened its window on Debian 13 in WSL2, on a virtual X11 screen, and that same package converted a Game Boy game. Not tried yet: a real desktop, Wayland, Fedora or
