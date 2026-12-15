@@ -28,6 +28,7 @@ ZIG_VERSION = '0.17.1'
 CMAKE_VERSION = '4.4.4'
 NINJA_VERSION = '1.13.2'
 MANIFEST = 'retro-anvil.json'
+LINKER_FLAGS = '-Wl,--strip-debug'
 ARCHIVE_VARIABLE = 'RETRO_RECOMP_ANVIL_ARCHIVE'      # a local copy of a kit archive instead of the download
 
 # The published archives: assets of the release that brought this kit, pinned here (size and SHA-256). An empty digest
@@ -102,7 +103,10 @@ def cmake_arguments(tools: Path | None = None) -> list[str]:
             f'-DCMAKE_AR={(tools / "ar").as_posix()}',
             f'-DCMAKE_RANLIB={(tools / "ranlib").as_posix()}',
             f'-DCMAKE_STRIP={(tools / "strip").as_posix()}',
-            f'-DCMAKE_MAKE_PROGRAM={(tools / "ninja").as_posix()}']
+            f'-DCMAKE_MAKE_PROGRAM={(tools / "ninja").as_posix()}',
+            # Zig links its runtime (compiler-rt, the glibc stubs) with debug sections that gcc's has not: dropped, so a game is
+            # the size it was with gcc (Alex Kidd: 13.7 MB raw with them, 6.8 MB with gcc); the symbol table stays, as with gcc.
+            f'-DCMAKE_EXE_LINKER_FLAGS={LINKER_FLAGS}']
 
 
 def describe() -> dict:
