@@ -674,6 +674,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
                 # Include input-driven execution after the delayed Start; 120 frames
                 # alone would compare only boot for the late-start gameplay scenario.
                 comparison_frames = budgets[scenario] if compiled_ram_guards or (rom.mapper in (1, 153, 155) and rom.data[4] > 16) else min(budgets[scenario], 600 if script else 120)
+                # A still main route is delivered only if the reference shows the same still picture for the whole of it.
+                if scenario == 'play_right' and any(check['scenario'] == scenario and frozen_route(check['liveness'])
+                                                    for check in final_checks):
+                    comparison_frames = budgets[scenario]
                 cpu_checks.append(_probe(executable, project, scenario, comparison_frames, seed,
                                          script, differential=True, defer_reference=True))
             _compare_references(executable, project, cpu_checks, scripts)
