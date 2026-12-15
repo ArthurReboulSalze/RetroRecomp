@@ -2284,7 +2284,7 @@ and never leaves; should that file be damaged, the numbers are erased from the s
 site keeps the greater of its own count (your uploads) and the number declared; RR coins there are still earned by the uploads only. The maintainer
 sees the numbers; the public card shows them only if the player turns that on on the site.
 
-The numbers leave after a batch, after a command-line conversion (which waits 5 seconds for the site at most) or at a start, when one changed, at most once an hour, and only from an installed
+The numbers leave after a batch, after a command-line conversion (which waits 5 seconds for the site at most) or at a start, when one changed, at most every six hours, and only from an installed
 converter with its own data folder (never from a test, a source checkout or a scratch folder, unless `RETRO_RECOMP_SERVICE` names a test server).
 Offline, or with a site that does not take them yet, they wait; a closed site is asked again once a day. With the sends off, nothing
 leaves and what was sent stays. The numbers are erased on the site, from your account page; the RR coins they earned stay, and the converter sends

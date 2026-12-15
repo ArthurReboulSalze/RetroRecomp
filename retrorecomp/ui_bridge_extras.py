@@ -435,10 +435,16 @@ class ExtrasServices:
                 self.tell_reported()
 
     def refresh_reported(self):
-        """The account's reports as the site lists them (a worker's call): those sent from another PC or before this version."""
+        """The account's reports as the site lists them (a worker's call): those sent from another PC or before this version. One
+        call a day at most, and only while the queue holds a game that failed (Arthur, 15 December 2026: as few calls to the site as
+        can be); what this PC sends is marked here without asking the site."""
         from . import reports_sent
         try:
-            if SENDING_AVAILABLE and online.account():
+            failed = any(result.get('status') == 'error' for result in self.results.values())
+            last = self.saved.get('reports_checked')
+            due = not isinstance(last, (int, float)) or not 0 <= time.time() - last < 86400
+            if failed and due and SENDING_AVAILABLE and online.account():
+                self.set_preferences({'reports_checked': time.time()})
                 reports_sent.merge(online.my_reports())
                 self.tell_reported()
         except Exception:

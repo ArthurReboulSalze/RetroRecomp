@@ -39,7 +39,7 @@ _MACHINE_ID = re.compile('[a-z0-9]{1,8}')
 _SHA = re.compile('[0-9a-f]{64}')
 # The statuses of a batch's row that leave the player with the game converted.
 CONVERTED = ('success', 'current', 'existing', 'duplicate')
-SPACING = 3600              # seconds between two sends of the numbers: a few a day at most
+SPACING = 6 * 3600          # seconds between two sends of the numbers: four a day at most (Arthur, 15 December 2026: as few calls to the site as can be)
 CLOSED_WAIT = 86400         # a site without the routes yet (404), or a body it refuses: once a day
 BUSY_WAIT = 3600            # its limit (429) or its own error: at least an hour
 LOCK_WAIT = 10.0            # seconds for the file, in a send's worker

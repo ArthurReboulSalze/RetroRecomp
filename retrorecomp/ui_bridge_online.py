@@ -205,7 +205,6 @@ class OnlineServices:
             return {'message': self.online_message(error)}
         self.log(self.tr('signin_done', email=data['email']))
         self.send_counts()                  # and the number of games recompiled (or a withdrawal still owed)
-        threading.Thread(target=self.refresh_reported, daemon=True, name='retro-recomp-reported').start()
         # No pseudonym is asked with the code: a new account, or one whose name the server generated, is asked once after.
         return {'signed': True, 'ask_pseudonym': data.get('pseudonym_chosen') is False}
 

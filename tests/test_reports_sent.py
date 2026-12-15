@@ -49,6 +49,26 @@ class Marks(Base):
             self.assertFalse(reports_sent.unsupported(text), text)
 
 
+class Calls(Base):
+    """The site is asked for the account's reports once a day at most, and only with a failed game in the queue."""
+    def test_once_a_day_and_only_with_a_failure(self):
+        host = object.__new__(ExtrasServices)
+        host.saved, host.results, host.items = {}, {'a': {'status': 'success'}}, {}
+        host.set_preferences = host.saved.update
+        host.channel = types.SimpleNamespace(event=lambda name, **fields: None)
+        with patch('retrorecomp.ui_bridge_extras.SENDING_AVAILABLE', True), patch.object(online, 'account', return_value={'token': 't'}), \
+                patch.object(online, 'my_reports', return_value=[]) as asked:
+            host.refresh_reported()
+            self.assertEqual(asked.call_count, 0, 'nothing failed: nothing to mark')
+            host.results['b'] = {'status': 'error'}
+            host.refresh_reported()
+            host.refresh_reported()
+            self.assertEqual(asked.call_count, 1, 'once a day')
+            host.saved['reports_checked'] -= 86401
+            host.refresh_reported()
+            self.assertEqual(asked.call_count, 2)
+
+
 class Grouped(Base):
     def host(self, **messages):
         host = object.__new__(ExtrasServices)

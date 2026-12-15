@@ -93,7 +93,9 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
                          'theme', 'theme_random', 'theme_last',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
-                         'counts_told', 'counts_chosen')
+                         'counts_told', 'counts_chosen',
+                         # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
+                         'reports_checked')
 
 # What a run reads besides the machines' own options; output, jobs and use_shared_base are taken out before.
 CONVERSION_KEYS = frozenset(('language', 'backend', 'console_scan', 'passes', 'frames', 'use_cover', 'online_cover', 'icon_tags',
