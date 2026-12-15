@@ -672,7 +672,7 @@ class JudgeModuleTests(unittest.TestCase):
         # the machines' own stamped code (tests/test_game_rows.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered',
-                                                     'machine_icon_pins', 'request_rows'})
+                                                     'machine_icon_pins', 'request_rows', 'disc_digests'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:
