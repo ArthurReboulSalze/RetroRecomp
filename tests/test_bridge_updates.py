@@ -141,7 +141,7 @@ class Download(unittest.TestCase):
         owner = host()
         owner.update_found = UPDATE
 
-        def prepare(update, program, stopped):
+        def prepare(update, program, stopped, progress=None):
             self.assertEqual(owner.op_update_stop(), {'running': True})
             return Path('job'), 'token'
         with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
@@ -174,7 +174,7 @@ class Closing(unittest.TestCase):
         owner, removed = self.closing(update_found=UPDATE), threading.Event()
         started = threading.Event()
 
-        def prepare(update, program, stopped):
+        def prepare(update, program, stopped, progress=None):
             started.set()
             owner.stop_update.wait(30)
             time.sleep(0.2)                       # the step it was at

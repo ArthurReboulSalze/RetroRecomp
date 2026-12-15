@@ -341,7 +341,9 @@ impl App {
                 self.download_update();
             }
             XAct::Cancel => {
-                self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+                // the one progress panel with a Cancel: the firmware search's, or an update's download
+                let op = if self.ui.extras.updating { "update_stop" } else { "firmware_cancel" };
+                self.request(op, Json::Obj(Vec::new()), Pending::Ignore);
                 self.close_panel();
             }
             XAct::Memo => {}
@@ -392,6 +394,9 @@ impl App {
             XPending::Base { then } => self.base_done(then, answer, error),
             XPending::Download => {
                 self.ui.extras.updating = false;
+                if matches!(self.ui.extras.panels.last(), Some(Panel::Progress(_))) {
+                    self.ui.extras.panels.pop();
+                }
                 if answer.get("started").bool() {
                     // the helper replaces this converter once it has closed
                     self.exit_now = true;
@@ -535,6 +540,16 @@ impl App {
                             }
                         }
                     }
+                }
+            }
+            "update_progress" => {
+                let (done, total) = (event.get("done").num(), event.get("total").num().max(1.0));
+                let language = self.ui.language.clone();
+                let detail = format!("{} / {}", crate::options::size_text(&self.ui.strings, &language, done),
+                                     crate::options::size_text(&self.ui.strings, &language, total));
+                if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
+                    progress.share = Some((done / total).clamp(0.0, 1.0) as f32);
+                    progress.detail = detail;
                 }
             }
             "firmware_progress" => {
@@ -686,6 +701,13 @@ impl App {
             return;
         }
         self.ui.extras.updating = true;
+        // a panel with its bar: the download is the converter and, when it changed, the base (hundreds of MB): never a window
+        // that seems frozen (a player's update from 1.15.0, 15 December 2026)
+        let step = self.ui.strings.f("downloading_update", &[("version", Arg::S(software.version.clone()))]);
+        let mut progress = Progress::new(self.ui.strings.f("update_news_software", &[("version", Arg::S(software.version.clone()))]), step);
+        progress.share = Some(0.0);
+        progress.cancel = Some(self.ui.tr("knowledge_cancel"));
+        self.ui.extras.panels.push(Panel::Progress(progress));
         self.ui.set_status("downloading_update", vec![("version", Arg::S(software.version))]);
         self.x_request("update_download", Json::Obj(Vec::new()), XPending::Download);
     }

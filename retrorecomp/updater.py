@@ -315,9 +315,10 @@ def discard_update(job_dir: Path, executable: Path) -> None:
     _remove_job_dir(job_dir, executable)
 
 
-def _download_verified(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str, stopped=None) -> None:
+def _download_verified(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str, stopped=None,
+                       progress=None) -> None:
     """Fetch `url` into `destination`; the size and SHA-256 must be the ones GitHub published. `stopped()` is asked between
-    two pieces: true ends the download with InterruptedError."""
+    two pieces: true ends the download with InterruptedError. `progress(received)` is told the bytes received so far."""
     request = urllib.request.Request(url, headers={"User-Agent": f"RetroRecomp/{__version__}"})
     hasher = hashlib.sha256()
     received = 0
@@ -330,8 +331,25 @@ def _download_verified(url: str, destination: Path, size: int, digest: str, limi
                 raise ValueError("Release download is too large")
             output.write(chunk)
             hasher.update(chunk)
+            if progress is not None:
+                progress(received)
     if received != size or hasher.hexdigest() != digest:
         raise ValueError(mismatch)
+
+
+def _same_file(path: Path, size: int, digest: str) -> bool:
+    """`path` holds exactly the published file (its size, then its SHA-256): a base already beside the converter needs no
+    second download (a player of 1.15.0 waited minutes for the 336 MB base he had, without a sign: 15 December 2026)."""
+    try:
+        if not path.is_file() or path.stat().st_size != size:
+            return False
+        hasher = hashlib.sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                hasher.update(block)
+        return hasher.hexdigest() == digest
+    except OSError:
+        return False
 
 
 def download_pinned(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str, *,
@@ -350,17 +368,21 @@ def download_pinned(url: str, destination: Path, size: int, digest: str, limit: 
             time.sleep(wait * (attempt + 1))
 
 
-def prepare_update(update: Update, executable: Path, stopped=None) -> tuple[Path, str]:
+def prepare_update(update: Update, executable: Path, stopped=None, progress=None) -> tuple[Path, str]:
     """Download only after a click; stage on the install volume without touching games. `stopped()` true ends it, and
-    nothing of it is left."""
+    nothing of it is left. `progress(done, total)` follows the bytes of every download together; the base is not
+    downloaded when the copy beside the converter is already the release's (it is then left in place)."""
     executable = executable.resolve()
     if _target_platform(executable) != update.target:
         raise ValueError('Downloaded update targets a different platform.')
+    base_needed = bool(update.base_url) and not _same_file(executable.parent / BASE_ASSET, update.base_size, update.base_digest)
+    total = update.size + (update.base_size if base_needed else 0)
+    told = (lambda before: (lambda received: progress(before + received, total))) if progress is not None else (lambda before: None)
     job_dir = Path(tempfile.mkdtemp(prefix=UPDATE_PREFIX, dir=executable.parent)).resolve()
     archive_path = job_dir / "download"
     try:
         _download_verified(update.url, archive_path, update.size, update.digest, MAX_ARCHIVE_BYTES,
-                           "Downloaded release checksum does not match GitHub", stopped)
+                           "Downloaded release checksum does not match GitHub", stopped, told(0))
         staged = job_dir / 'files' / executable.name
         staged.parent.mkdir(parents=True)
         archive_path.replace(staged)
@@ -375,12 +397,12 @@ def prepare_update(update: Update, executable: Path, stopped=None) -> tuple[Path
         if update.target == 'linux-x86_64':
             staged.chmod((executable.stat().st_mode & 0o777) | 0o100)
         files = {executable.name: update.digest}
-        if update.base_url:
+        if base_needed:
             # The base copy of the same release, checked like the converter and
             # installed beside it, replacing the previous copy.
             base = job_dir / 'files' / BASE_ASSET
             _download_verified(update.base_url, base, update.base_size, update.base_digest, MAX_BASE_BYTES,
-                               "Downloaded base checksum does not match GitHub", stopped)
+                               "Downloaded base checksum does not match GitHub", stopped, told(update.size))
             with base.open("rb") as candidate:
                 if candidate.read(4) != b"PK" + bytes((3, 4)) or not zipfile.is_zipfile(base):
                     raise ValueError("Release does not contain a base archive")

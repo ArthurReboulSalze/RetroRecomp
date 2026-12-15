@@ -265,7 +265,7 @@ impl Ui {
         let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
         // While the card shows, its panel says only what needs the player there (a fatal error, a stop on its way): the other sentences
         // go to the log as they come (set_status, preparation), never twice on screen (Arthur, 15 December 2026).
-        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait");
+        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait" | "downloading_update" | "updating_base");
         let text = if key == "batch_running" || card_says {
             String::new()
         } else {

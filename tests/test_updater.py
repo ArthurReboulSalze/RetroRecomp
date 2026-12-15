@@ -441,6 +441,33 @@ class LinuxUpdaterTests(unittest.TestCase):
             self.assertEqual((saved/'cover-sources.json').read_text(),'private reference')
             if os.name!='nt':self.assertTrue(exe.stat().st_mode & 0o100)
 
+    def test_a_base_already_beside_the_converter_is_not_downloaded_again_and_progress_counts_what_is(self):
+        # 15 December 2026: a player of 1.15.0 waited minutes, without a sign, for the 336 MB base he already had
+        import zipfile
+        from retrorecomp.updater import BASE_ASSET
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); exe=root/'Retro-Recomp'
+            exe.write_bytes(self.elf()+b'old'); exe.chmod(0o755)
+            payload=io.BytesIO()
+            with zipfile.ZipFile(payload,'w') as archive: archive.writestr('manifest.json','{}')
+            base=payload.getvalue(); raw=self.elf()
+            update=Update('1.1.0','https://example.test/update','page',hashlib.sha256(raw).hexdigest(),len(raw),'linux-x86_64',
+                          base_url='https://example.test/base',base_digest=hashlib.sha256(base).hexdigest(),base_size=len(base))
+            def opened(request,*args,**kwargs):
+                return io.BytesIO(base if request.full_url.endswith('/base') else raw)
+            for beside,expected in ((None,True),(base,False),(base+b'x',True)):
+                if beside is None: (root/BASE_ASSET).unlink(missing_ok=True)
+                else: (root/BASE_ASSET).write_bytes(beside)
+                seen=[]
+                with patch('retrorecomp.updater.urllib.request.urlopen',side_effect=opened) as fetch:
+                    job,token=prepare_update(update,exe,progress=lambda done,total: seen.append((done,total)))
+                self.assertEqual((job/'files'/BASE_ASSET).exists(),expected,beside)
+                self.assertEqual(fetch.call_count,2 if expected else 1)
+                total=len(raw)+(len(base) if expected else 0)
+                self.assertEqual(seen[-1],(total,total))
+                self.assertTrue(all(a[0]<=b[0] for a,b in zip(seen,seen[1:])))
+                discard_update(job,exe)
+
     def test_wrong_elf_architecture_does_not_replace_converter(self):
         with tempfile.TemporaryDirectory() as temp:
             exe=Path(temp)/'Retro-Recomp';exe.write_bytes(self.elf())

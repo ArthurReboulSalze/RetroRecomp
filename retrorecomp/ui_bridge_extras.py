@@ -205,8 +205,15 @@ class ExtrasServices:
             raise ValueError(self.tr('update_current'))
         self.updating = True
         self.stop_update.clear()
+        last = {'at': 0.0}
+
+        def told(done, total):
+            now = time.monotonic()
+            if now - last['at'] >= 0.2 or done >= total:
+                last['at'] = now
+                self.channel.event('update_progress', done=done, total=total)
         try:
-            job_dir, token = prepare_update(update, program(), self.stop_update.is_set)
+            job_dir, token = prepare_update(update, program(), self.stop_update.is_set, told)
             if self.stop_update.is_set():
                 discard_update(job_dir, program())
                 return {'started': False}
