@@ -940,8 +940,8 @@ impl App {
             return;
         }
         wall.covers.decoding.remove(&done.key);
-        // read from the last opening's PNG, and the services have since given another: read again
-        if wall.covers.source(&done.key).is_some_and(|path| path != done.path) && !done.key.starts_with(&icon_key("")) {
+        // read from the last opening's PNG, and the services have since given another, or none: read again, or not at all
+        if wall.covers.source(&done.key).as_deref() != Some(done.path.as_str()) && !done.key.starts_with(&icon_key("")) {
             return;
         }
         if let Some(ratio) = done.ratio {
