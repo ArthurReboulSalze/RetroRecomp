@@ -45,7 +45,7 @@ class Zones(unittest.TestCase):
         self.assertIn('Japan: 2.11', firmware_held.held('megacd_bios', str(self.root), words))
 
     def test_a_japanese_bios_the_discs_refuse_says_so(self):
-        with patch.object(megacd_bios, 'first_model', lambda bios: bios.known.version == '1.00p'):
+        with patch.object(megacd_bios, 'refused', lambda bios: bios.known.version == '1.00p'):
             line = firmware_held.held('megacd_bios', str(self.put('jp_old')), words)
         self.assertEqual(line, 'Japan: 1.00p, needs 2.00 or later\nUSA: missing\nEurope: missing')
 
@@ -82,7 +82,7 @@ class Zones(unittest.TestCase):
             self.assertEqual(fs.search(self.root / 'search').hits['megacd_bios'][0].path, self.root / 'search/japan')
 
     def test_the_bios_the_discs_take_is_fetched_beside_one_they_refuse(self):
-        with patch.object(megacd_bios, 'first_model', lambda bios: bios.known.version == '1.00p'):
+        with patch.object(megacd_bios, 'refused', lambda bios: bios.known.version == '1.00p'):
             for name, folder in (('us', ''), ('eu', ''), ('jp_old', ''), ('jp_new', 'aiwa')):
                 self.put(name, 'search/' + folder)
             self.assertEqual(len(fs.search(self.root / 'search').hits['megacd_bios'][0].files), 4)

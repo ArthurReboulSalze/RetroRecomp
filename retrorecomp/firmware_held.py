@@ -25,7 +25,7 @@ def _megacd(path, tr) -> str:
         bios = megacd_bios.choose(path, zone) if path else None
         if bios is None:
             text = tr('firmware_zone_missing')
-        elif megacd_bios.first_model(bios):
+        elif megacd_bios.refused(bios):
             text = tr('firmware_zone_too_old', version=bios.known.version)
         else:
             text = bios.known.version

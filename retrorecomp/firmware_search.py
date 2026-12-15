@@ -278,7 +278,7 @@ def _megacd(path: Path) -> list:
     from . import megacd_bios
     bios = megacd_bios.identify(path)
     return [('megacd_bios', f'{megacd_bios.REGIONS[bios.region]} Mega-CD BIOS {bios.known.version}', (0 if bios.known.checked == 'gate' else 1,), bios.sha256,
-             '', False, '' if megacd_bios.first_model(bios) else bios.region)]
+             '', False, '' if megacd_bios.refused(bios) else bios.region)]
 
 
 def _saturn(path: Path) -> list:
