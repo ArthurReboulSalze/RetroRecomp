@@ -181,7 +181,7 @@ class PinnedTool(Scratch):
             stamp.write_text(json.dumps({'version': object_store.CCACHE_VERSION, 'sha256': object_store.CCACHE_SHA256}),
                              encoding='utf-8')
             self.assertEqual(object_store.executable(), tools / 'ccache/ccache.exe')
-        with patch.object(object_store.os, 'name', 'posix'):
+        with patch.object(object_store.os, 'name', 'posix'), patch('retrorecomp.anvil.installed', return_value=False):
             self.assertIsNone(object_store.executable())          # Linux: only with Retro-Anvil
 
     def test_a_download_that_is_not_the_pinned_archive_is_refused(self):
