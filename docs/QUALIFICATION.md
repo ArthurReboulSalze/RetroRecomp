@@ -48,13 +48,13 @@ purpose is still required.
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py: edit the matrix in letters, not this block) -->
 
-One line per machine: how many of the gates that apply to it are met (a half for a partial
+One line per console: how many of the gates that apply to it are met (a half for a partial
 one). `unknown` and `no` count 0 and `not applicable` is left out. It is **approximate and not a quality score**: it does not mix the five
 measures (native code, CPU fidelity, hardware fidelity, gameplay validation, physical latency), which stay separate in every report, and a
-machine's status is never a threshold of this bar: leaving the experimental status is the owner's own decision (G14, see
+console's status is never a threshold of this bar: leaving the experimental status is the owner's own decision (G14, see
 [Leaving the experimental status](#leaving-the-experimental-status)). The status column is read from the profile registry.
 
-| Machine | Status | Progress | Gates |
+| Console | Status | Progress | Gates |
 | --- | --- | --- | --- |
 | Master System | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Game Gear | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
@@ -148,7 +148,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 
 The page of each machine, which the README links its line to (a machine of the matrix needs one):
 
-| Machine | Page |
+| Console | Page |
 |---|---|
 | sms | [MASTER_SYSTEM.md](MASTER_SYSTEM.md) |
 | gg | [GAME_GEAR.md](GAME_GEAR.md) |

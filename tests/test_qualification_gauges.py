@@ -181,7 +181,7 @@ class ReadmeTests(unittest.TestCase):
         # Arthur, 20 Nov 2026, then 1 Dec 2026: the README names each machine's multiplayer mode in the site's words, without
         # « supported » (every machine has it); a machine without multiplayer says « not offered ».
         block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        self.assertIn('| Machine | Status | Qualification | Multiplayer | CPU per frame |', block)
+        self.assertIn('| Console | Status | Qualification | Multiplayer | CPU per frame |', block)
         facts = qg.multiplayer_facts()
         for profile in ALL_PROFILES:
             cell = facts[profile.id]

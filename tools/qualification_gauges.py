@@ -127,9 +127,9 @@ def read_matrix(text: str) -> tuple[list[str], dict[str, dict[str, str]]]:
 
 
 def read_pages(text: str) -> dict[str, str]:
-    """{console id: file name of its page under docs/} from the "| Machine | Page |" table below the matrix in letters."""
+    """{console id: file name of its page under docs/} from the "| Console | Page |" table below the matrix in letters."""
     lines = text.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith('| Machine | Page |'))
+    start = next(i for i, line in enumerate(lines) if line.startswith('| Console | Page |'))
     pages = {}
     for line in lines[start + 2:]:
         if not line.startswith('| '):
@@ -287,13 +287,13 @@ def render(text: str) -> str:
     facts = profile_facts()
     rows = gauges(text)
     out = [
-        'One line per machine: how many of the gates that apply to it are met (a half for a partial',
+        'One line per console: how many of the gates that apply to it are met (a half for a partial',
         'one). `unknown` and `no` count 0 and `not applicable` is left out. It is **approximate and not a quality score**: it does not mix the five',
         'measures (native code, CPU fidelity, hardware fidelity, gameplay validation, physical latency), which stay separate in every report, and a',
-        'machine\'s status is never a threshold of this bar: leaving the experimental status is the owner\'s own decision (G14, see',
+        'console\'s status is never a threshold of this bar: leaving the experimental status is the owner\'s own decision (G14, see',
         '[Leaving the experimental status](#leaving-the-experimental-status)). The status column is read from the profile registry.',
         '',
-        '| Machine | Status | Progress | Gates |',
+        '| Console | Status | Progress | Gates |',
         '| --- | --- | --- | --- |',
     ]
     for row in rows:
@@ -313,7 +313,7 @@ def short(text: str) -> str:
     pages = read_pages(text)
     multiplayer = multiplayer_facts()
     cpu, compared = performance_facts()
-    lines = ['| Machine | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
+    lines = ['| Console | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
     # By name, the experimental machines after the supported ones (Arthur, 14 Nov 2026); the emulated categories come last.
     ordered = sorted(gauges(text), key=lambda row: (row['status'] == 'experimental', row['name'].casefold()))
     # A machine no installation lists yet (SystemProfile.developer_only) is in development for the README's reader: nothing is offered.

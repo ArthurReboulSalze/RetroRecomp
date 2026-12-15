@@ -147,7 +147,7 @@ The lines not marked « supported » are still to come, and no installation offe
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
-| Machine | Status | Qualification | Multiplayer | CPU per frame |
+| Console | Status | Qualification | Multiplayer | CPU per frame |
 | --- | --- | --- | --- | --- |
 | [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
 | [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
