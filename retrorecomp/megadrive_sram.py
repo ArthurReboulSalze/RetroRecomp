@@ -25,16 +25,25 @@ def layout(rom):
     if data[0x1b3] == 0x40:
         return {'kind': 'eeprom', 'bytes': 0, 'battery': True, 'implemented': False}
     ram_type = data[0x1b2]
-    if data[0x1b3] != 0x20 or ram_type not in TYPES:
-        raise ConversionError('This Mega Drive cartridge declares an unsupported extra-memory type.')
-    stride, battery = TYPES[ram_type]
     start = int.from_bytes(data[0x1b4:0x1b8], 'big')
     end = int.from_bytes(data[0x1b8:0x1bc], 'big')
+
+    def ignored(reason):
+        # The header's RAM fields are a note for people and tools: a console never reads them, the cartridge's own
+        # wiring decides what is there. A declaration we cannot map is therefore not a reason to refuse the game
+        # (the engine's gbus_sram_setup already maps nothing for it): the game converts without cartridge RAM and the
+        # report says so (megadrive.profile_for adds the limitation).
+        return {'kind': 'none', 'bytes': 0, 'battery': False,
+                'declared_and_ignored': {'reason': reason, 'type': ram_type, 'device': data[0x1b3], 'start': start, 'end': end}}
+
+    if data[0x1b3] != 0x20 or ram_type not in TYPES:
+        return ignored('an extra-memory type this converter does not know')
+    stride, battery = TYPES[ram_type]
     lane_ok = ((start & 1) == (ram_type >> 3 & 1) and (end & 1) == (start & 1)
                if stride == 2 else not start & 1 and bool(end & 1))
     size = (end - start) // stride + 1
     if not (start <= end < 0x400000 and lane_ok and 0 < size <= MAX_BYTES):
-        raise ConversionError('The declared Mega Drive cartridge RAM range is invalid or exceeds 64 KiB.')
+        return ignored('a range that is reversed, outside the cartridge area, on the wrong byte lanes or above 64 KiB')
     return {'kind': 'sram', 'bytes': size, 'start': start, 'end': end,
             'stride': stride, 'battery': battery, 'implemented': True,
             'overlays_rom': start < len(data)}

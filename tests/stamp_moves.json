@@ -2,5 +2,18 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.0",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.1",
+   "machines": [
+    "md",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge header whose RAM or region field names nothing usable converts with a note instead of being refused (three players' reports, and twelve games of a large library); a game that converted before is converted the same.",
+   "change": "docs/UPGRADES.md, Mega Drive: a header that names nothing usable is a note, not a refusal"
+  }
+ ]
 }
