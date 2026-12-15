@@ -75,6 +75,9 @@ pub(crate) enum XPending {
     ToolsInstall(Vec<String>),
     ReportPreview,
     ReportSend,
+    /// How many of these rows' reports would leave.
+    ReportsCount(Vec<String>),
+    ReportsSent,
     Estimate(Vec<String>),
     PatchSuggest,
     PatchApply,
@@ -298,6 +301,8 @@ impl App {
             XAct::Faq => self.request("open_faq", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::Report => self.report(None, None),
             XAct::ReportRow(key) => self.report(Some(key), None),
+            XAct::ReportRows(keys) => self.reports_count(keys),
+            XAct::ReportRowsSend(keys) => self.reports_send(keys),
             XAct::ReportGame(game) => self.report(None, Some(game)),
             XAct::Notices => {
                 let bundle = self.assets.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -407,6 +412,11 @@ impl App {
                     .unwrap_or_else(|| answer.get("text").str().to_string());
                 self.message(text);
             }
+            XPending::ReportsCount(keys) => self.reports_ask(keys, answer, error),
+            XPending::ReportsSent => {
+                let text = error.unwrap_or_else(|| answer.get("text").str().to_string());
+                self.message(text);
+            }
             XPending::Estimate(keys) => {
                 if error.is_none() && keys == self.ui.extras.estimate_keys {
                     self.ui.extras.estimate = answer.get("text").str().to_string();
@@ -477,6 +487,13 @@ impl App {
                 }
             }
             "estimate_stale" => self.ask_estimate(true),
+            "reported" => {
+                for (key, mark) in event.get("rows").obj() {
+                    if let Some(row) = self.ui.queue.get_mut(key) {
+                        row.reported = mark.str().to_string();
+                    }
+                }
+            }
             "tools_progress" => {
                 let strings = &self.ui.strings;
                 if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
@@ -771,6 +788,50 @@ impl App {
         };
         self.ui.extras.panels.push(Panel::Report(report));
         self.x_request("report_preview", Json::Obj(fields), XPending::ReportPreview);
+    }
+
+    /// Several failed games chosen: what would leave, before anything does.
+    fn reports_count(&mut self, keys: Vec<String>) {
+        if !self.ui.player.signed {
+            self.account_act(crate::account_app::AAct::Sign);
+            return;
+        }
+        let asked = Json::Arr(keys.iter().map(|key| key.clone().into()).collect());
+        self.x_request("reports_send", obj([("keys", asked)]), XPending::ReportsCount(keys));
+    }
+
+    fn reports_ask(&mut self, keys: Vec<String>, answer: &Json, error: Option<String>) {
+        if let Some(error) = error {
+            self.message(error);
+            return;
+        }
+        let ui = &self.ui;
+        let count = |key: &str| answer.get(key).num();
+        let mut lines = vec![if count("send") > 0.0 { ui.strings.f("reports_confirm", &[("count", Arg::N(count("send")))]) } else { ui.tr("reports_none") }];
+        for (key, words) in [("known", "reports_known"), ("unsupported", "reports_unsupported")] {
+            if count(key) > 0.0 {
+                lines.push(ui.strings.f(words, &[("count", Arg::N(count(key)))]));
+            }
+        }
+        let text = lines.join("\n\n");
+        if count("send") == 0.0 {
+            self.message(text);
+            return;
+        }
+        let choices = vec![
+            Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::Extra(XAct::ReportRowsSend(keys)) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), text, choices, Action::None)));
+    }
+
+    fn reports_send(&mut self, keys: Vec<String>) {
+        let logs: Vec<(String, Json)> = keys.iter().filter_map(|key| {
+            let title = self.ui.queue.rows.iter().find(|row| row.key == *key)?.title.clone();
+            Some((key.clone(), self.session_log_for(&title).into()))
+        }).collect();
+        let asked = Json::Arr(keys.into_iter().map(Json::from).collect());
+        self.x_request("reports_send", obj([("keys", asked), ("logs", Json::Obj(logs)), ("confirmed", true.into())]), XPending::ReportsSent);
     }
 
     /// The log lines of this session that name the game, else the last hundred.

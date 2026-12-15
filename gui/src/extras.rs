@@ -32,6 +32,9 @@ pub enum XAct {
     Report,
     /// A report about a queue row, or a compiled game (their keys).
     ReportRow(String),
+    /// The reports of several failed rows: how many would leave is asked first, then sent (`ReportRowsSend`).
+    ReportRows(Vec<String>),
+    ReportRowsSend(Vec<String>),
     ReportGame(String),
     Notices,
     Notice(usize),

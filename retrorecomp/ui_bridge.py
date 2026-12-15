@@ -405,7 +405,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.results[key] = prepared['result']
         row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
         row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
-                   cover=bool(item.cover), set_aside=prepared.get('set_aside'))
+                   cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item))
         return row
 
     def op_scan(self, paths, mode='auto'):

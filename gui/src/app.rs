@@ -1334,8 +1334,15 @@ impl App {
         if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
             items.push(command(ui.tr("retry"), ui.may_add(), Action::Retry));
         }
-        let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
-        items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
+        let failed: Vec<String> = selection.iter().filter(|row| row.status == "error").map(|row| row.key.clone()).collect();
+        if failed.len() > 1 {
+            // several at once, without a message (Arthur, 15 December 2026)
+            let words = ui.strings.f("reports_send", &[("count", failed.len().into())]);
+            items.push(command(words, ui.sending_available, Action::Extra(crate::extras::XAct::ReportRows(failed))));
+        } else {
+            let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
+            items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
+        }
         items.push(Item::Separator);
         items.push(command(ui.tr("cover_into_exe"), selection.iter().any(|row| row.error.is_none()), Action::Games(crate::games_app::GAct::QueueCovers)));
         items.push(command(ui.tr("auto_cover"), free, Action::AutoCover));
@@ -2338,6 +2345,9 @@ impl App {
         let x = self.mouse.0 - l.heading.x;
         let &(column, _, width) = l.columns.iter().find(|&&(_, at, w)| x >= at && x < at + w)?;
         let rows = &self.ui.queue.rows;
+        if column == crate::model::Column::Report {
+            return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
+        }
         let value = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems }.column(rows.get(index)?, column, rows);
         let room = width - 2 * Scale(self.scale).px(8.0);
         (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)

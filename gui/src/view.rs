@@ -517,7 +517,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
 }
 
 fn columns(room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let design: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, 60.0)).collect();
+    let design: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, if *column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 })).collect();
     COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
@@ -874,7 +874,7 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
     p.c.fill(l.table.inset(1, 1), pal.field);
     // the captions
     let captions: Vec<(String, i32, i32)> = l.columns.iter()
-        .map(|&(column, at, w)| (column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_else(|| "ROM".to_string()), at, w)).collect();
+        .map(|&(column, at, w)| (column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_else(|| column.letters().to_string()), at, w)).collect();
     let hovered = match ui.hover { Some(Target::Heading(index)) => Some(index), _ => None };
     let sorted = ui.queue.sort.and_then(|(column, reverse)| l.columns.iter().position(|(c, _, _)| *c == column).map(|at| (at, reverse)));
     paint_heading(p, l.heading, l.table_bar, &captions, hovered, sorted);
@@ -907,6 +907,14 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
             };
             let ink = if row.status == "converting" { pal.gold } else { ink };
             for &(column, at, w) in &l.columns {
+                if column == Column::Report {
+                    // the thin mark, in the middle of its column: gold, or muted when it was sent with an earlier version
+                    if !row.reported.is_empty() {
+                        let bold = paint.bold(9.0);
+                        paint.text_centred(Rect::new(rect.x + at, rect.y, w, rect.h), "R", bold, if row.reported == "sent" { pal.gold } else { pal.muted });
+                    }
+                    continue;
+                }
                 let mut value = texts.column(row, column, rows);
                 // a console's name too long for its column: its short one, the menus' own, rather than a cut one
                 if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {

@@ -239,6 +239,7 @@ class ExtrasServices:
             except Exception:
                 pass
             self.send_kept_reports()
+            self.refresh_reported()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-leftovers').start()
         self.refresh_first_use()
         return {}
@@ -402,13 +403,98 @@ class ExtrasServices:
             if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
                 text = self.tr('report_kept', error=self.service_problem(error))
                 self.log(text)
+                self.note_reported(key, context.get('game'))
                 return {'kept': True, 'text': text}
             signed_out = isinstance(error, online.ServiceError) and getattr(error, 'status', None) == 401
             return {'error': self.tr('report_failed', error=self.service_problem(error)), 'signed_out': signed_out}
         text = self.tr('report_sent', id=identifier)
         self.log(text)
+        self.note_reported(key, context.get('game'))
         threading.Thread(target=self.send_kept_reports, daemon=True, name='retro-recomp-kept-reports').start()
         return {'id': identifier, 'text': text}
+
+    # --- several reports at once, and the « R » of the games already reported (reports_sent.py) --------------------------------
+    def reported(self, item):
+        if not SENDING_AVAILABLE or not item.system:
+            return ''
+        from . import reports_sent
+        if getattr(self, 'report_marks', None) is None:
+            self.report_marks = reports_sent.Marks()
+        return self.report_marks.of(item.system, item.sha256, item.title)
+
+    def tell_reported(self):
+        """The marks of every row, after a report or the site's list."""
+        self.report_marks = None
+        self.channel.event('reported', rows={key: self.reported(item) for key, item in self.items.items()})
+
+    def note_reported(self, key, game):
+        from . import reports_sent
+        if game and game.get('system'):
+            reports_sent.note(game['system'], game.get('identity'), game.get('title'))
+            if key is not None:
+                self.tell_reported()
+
+    def refresh_reported(self):
+        """The account's reports as the site lists them (a worker's call): those sent from another PC or before this version."""
+        from . import reports_sent
+        try:
+            if SENDING_AVAILABLE and online.account():
+                reports_sent.merge(online.my_reports())
+                self.tell_reported()
+        except Exception:
+            pass
+
+    @background
+    def op_reports_send(self, keys, logs=None, confirmed=False):
+        """The reports of several failed games, without a message. Not `confirmed`: only how many would leave (`send`), were already
+        sent (`known`) or are games the converter says it does not support (`unsupported`). One the service cannot take now (it
+        takes thirty a day) is kept and leaves by itself (report_queue)."""
+        from . import report_queue, reports_sent
+        if not SENDING_AVAILABLE:
+            raise ValueError(self.tr('online_unreachable'))
+        counts, chosen = {'send': 0, 'known': 0, 'unsupported': 0}, []
+        for key in keys:
+            item, result = self.items.get(key), self.results.get(key, {})
+            if item is None or result.get('status') != 'error':
+                continue
+            group = ('unsupported' if item.error or reports_sent.unsupported(result.get('message')) else
+                     'known' if self.reported(item) == reports_sent.SENT else 'send')
+            counts[group] += 1
+            if group == 'send':
+                chosen.append(key)
+        if not confirmed:
+            return counts
+        sent = kept = 0
+        problem, waiting = None, False
+        for key in chosen:
+            context = self.report_context(key, None, (logs or {}).get(key, ''))
+            if not context:
+                continue
+            body = online.build_report('conversion', game=context['game'], error=context['error'], log=context['log'],
+                                       report=context['report'], language=self.language, roots=context['roots'])
+            try:
+                if waiting:
+                    raise problem       # the service said to wait: the rest is kept without asking it again
+                online.post_report(body)
+                sent += 1
+            except Exception as error:
+                problem = error
+                if not report_queue.worth_keeping(error):
+                    break               # signed out, or refused: nothing more leaves, and the sentence says why
+                waiting = True
+                if not report_queue.keep(body):
+                    break
+                kept += 1
+            reports_sent.note(context['game']['system'], context['game'].get('identity'), context['game'].get('title'))
+        self.tell_reported()
+        lines = [self.tr('reports_sent', count=sent)] if sent else []
+        if kept:
+            lines.append(self.tr('reports_kept', count=kept))
+        if problem is not None and sent + kept < len(chosen):
+            lines.append(self.tr('report_failed', error=self.service_problem(problem)))
+        text = '\n'.join(lines)
+        self.log(text)
+        return {'sent': sent, 'kept': kept, 'text': text}
 
     def send_kept_reports(self):
         """The reports kept since the service last refused them, with a line in the log (a worker's call)."""

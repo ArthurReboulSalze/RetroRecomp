@@ -227,6 +227,15 @@ def send_report(kind: str, *, game: dict | None = None, error: str | None = None
                                     language=language, roots=roots))
 
 
+def my_reports() -> list:
+    """The signed-in account's latest reports, newest first: machine, title and status of each (`GET reports`)."""
+    current = account()
+    if not current:
+        return []
+    answer = _call('GET', 'reports', token=current['token'], timeout=20)[1]
+    return [report for report in answer.get('reports') or [] if isinstance(report, dict)]
+
+
 def post_report(body: dict) -> int:
     """Post a body `build_report` made, now or kept since (report_queue); the id and the errors of `send_report`."""
     current = account()
