@@ -189,6 +189,26 @@ kit therefore carries LLVM compiler-rt 22.1.8 (the version of Zig's clang) built
 libc function, and its `cc` and `c++` append it to every link, so the helpers come from it and the glibc keeps its functions; the
 recipe checks it on a C++ program that needs `__divti3`. The profile runtime of the same source is in the kit too (`-fprofile-instr-generate`).
 
+**Speed of the games** (15 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, median of three runs
+pinned to one core, PC not quiet: development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures on both sides.
+
+| Game | gcc (ms per frame) | Retro-Anvil (ms per frame) | Ratio |
+|---|---|---|---|
+| Master System, Alex Kidd | 0.350 | 0.351 | 1.00 |
+| PC Engine, Bomberman '93 | 2.850 | 2.824 | 0.99 |
+| Game Boy Advance, Kirby: Nightmare in Dream Land | 1.446 | 1.521 | 1.05 |
+| Game Boy, Kirby's Dream Land | 0.612 | 0.670 | 1.09 |
+| NES, Super Mario Bros. | 1.255 | 1.688 | 1.35 |
+| Super Nintendo, Super Mario World | 5.148 | 8.331 | 1.62 |
+| Mega Drive, Sonic the Hedgehog | 2.204 | 4.252 | 1.93 |
+
+The three that lose are the three whose Linux build has a gcc-only step: link-time optimisation and a profile of a training run
+on the hardware code (`console16_optimization`, `nes_runtime`). With gcc but without the profile, Sonic costs 2.95 ms and Super
+Mario World 7.58 ms. On Windows the same step exists for clang (ThinLTO and a clang profile, llvm-mingw), and there Mega Man X2
+costs 4.0 ms per frame against 4.7 ms with gcc's on Linux (PERFORMANCE.md). Giving that clang step to Linux needs `llvm-profdata`
+in the kit (the profile runtime is already in it) and opening those machines' CMake text to Linux: their game stamps move, so it
+waits for a release where they do. Until then `RETRO_RECOMP_TOOLCHAIN=system` keeps gcc for a player who has it.
+
 **Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
 the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
 They take a few seconds each.

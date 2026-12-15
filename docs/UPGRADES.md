@@ -206,7 +206,10 @@ other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#ret
 `toolchain`, `platforms` and the new `anvil` are build inputs: **the build stamp of every machine moves**, no game or host stamp
 (`tests/stamp_moves.json`, release 1.15.2). An export is rebuilt from the paths it already learned and rechecked on the quick routes,
 never explored again. On Linux the rebuilt game is compiled by clang (Zig) instead of gcc, a different compiler: same game code,
-other machine code.
+other machine code, the same pictures and evidence (checked on seven machines). It costs the same per frame on the machines
+measured, except the Mega Drive, the Super Nintendo and the NES, whose gcc-only optimisation step does not apply to it yet: 1.9,
+1.6 and 1.35 times the cost per frame of their gcc build on the reference PC (still a quarter to a half of a frame).
+`RETRO_RECOMP_TOOLCHAIN=system` keeps gcc on a desktop that has it ([BUILDING.md](BUILDING.md#retro-anvil)).
 
 ## Exports of 1.15.0 in 1.15.1
 
