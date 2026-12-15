@@ -474,13 +474,22 @@ size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **out)
 int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size)
 {
     std::vector<RrC64Session::Track> all;
-    if (size < 20 || s->c64.drive8.hasDisk() || s->c64.drive8.diskToInsert) return 3;
+    if (size < 20 || s->c64.drive8.diskToInsert) return 3;
     Reader from { data, data + size - 8 }, sum { data + size - 8, data + size };
     auto *magic = from.bytes(8);
     if (memcmp(magic, WRITES_MAGIC, 8) || sum.number(8) != mix(HASH_START, data, size - 8)) return 3;
     u32 count = u32(from.number(4));
     if (count > u32(DISKS * HALFTRACKS) || !s->tracks(from, count, all) || from.at != from.end) return 3;
     s->apply(all);
+    /* A machine that already holds its disk (the state an exported game starts from, a restart) has the old tracks in the drive: the written ones go in. */
+    auto &drive = s->c64.drive8;
+    if (drive.hasDisk())
+        for (auto &t : all)
+            if (t.index == s->host.disk) {
+                drive.disk->length.halftrack[t.ht] = t.length;
+                memcpy(drive.disk->data.halftrack[t.ht], t.data, sizeof drive.disk->data.halftrack[t.ht]);
+                drive.disk->setModified(true);
+            }
     return 0;
 }
 int rr_c64_writes_pending(RrC64Session *s) { bool now = s->pending; s->pending = false; return now; }
