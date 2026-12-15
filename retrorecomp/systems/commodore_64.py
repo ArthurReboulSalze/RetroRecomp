@@ -1,12 +1,12 @@
 """Commodore 64 profile (experimental, in development from 3 December 2026: see docs/COMMODORE_64.md).
 
 What it converts: a game on the disk images of a 1541 drive (D64 or G64, alone, in a ZIP that holds only them, in an M3U, or as the numbered
-files of one folder), run on VirtualC64's cycle-by-cycle core with the player's own ROMs: the KERNAL, the BASIC, the characters and the
+files of one folder), or a single program (.prg, .t64) put on a one-disk D64 built in memory (retrorecomp/c64_disk.py), run on VirtualC64's cycle-by-cycle core with the player's own ROMs: the KERNAL, the BASIC, the characters and the
 drive's. They are recognised by their content (retrorecomp/c64_firmware.py); none is shipped or fetched, and no free replacement runs
 enough games. The whole drive is emulated, so a game's own fast loader and protection run.
 
 Nothing is native yet: the 6510 and the drive's 6502 run on the core's interpreter, counted apart in every report.
-Not yet: single programs (.prg, .t64), tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
+Not yet: tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
 """
 from __future__ import annotations
 
@@ -16,13 +16,14 @@ from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSour
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 DISK_SUFFIXES = ('.d64', '.g64')
+PROGRAM_SUFFIXES = ('.prg', '.t64')
 FIRMWARE_OPTIONS = ('c64_kernal', 'c64_basic', 'c64_chars', 'c64_drive')
 
 
 class Commodore64Profile(SystemProfile):
     id = 'c64'
     name = 'Commodore 64'
-    extensions = ('.d64', '.g64', '.zip')
+    extensions = ('.d64', '.g64', '.zip') + PROGRAM_SUFFIXES
     # A playlist is the C64's by the disks it lists.
     claimed_by_content = ('.m3u',)
     # The numbered disks of one game (« (Disk 1 of 2) », « Disk 1 »...) become one entry, an M3U (rom_sources.disk_sets).
@@ -33,7 +34,7 @@ class Commodore64Profile(SystemProfile):
     status = 'experimental'
     linux = 'pending'
     developer_only = True
-    scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) with the player's own ROMs; "
+    scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) and single programs (.prg, .t64) with the player's own ROMs; "
                   'in development: no installation offers it yet')
     cpus = (Cpu('6502', 'main', 'instructions'),)
     media_kinds = ('disk',)
@@ -78,6 +79,10 @@ class Commodore64Profile(SystemProfile):
         elif suffix == '.m3u':
             from ..c64_disk import lists_disks
             if not lists_disks(path):
+                return None
+        elif suffix in PROGRAM_SUFFIXES:
+            from ..c64_disk import looks_like_program
+            if not looks_like_program(path):
                 return None
         elif suffix not in DISK_SUFFIXES:
             return None

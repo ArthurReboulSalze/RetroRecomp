@@ -1,5 +1,6 @@
 """Commodore 64 disks as the converter reads them: one D64 or G64 image (.d64, .g64), a ZIP holding only such images, an M3U listing
-one to eight of them (rom_sources.disk_sets writes one for the numbered files of a folder: Disk 1, Disk 2...). MIT. Nothing is ever changed or run here.
+one to eight of them (rom_sources.disk_sets writes one for the numbered files of a folder: Disk 1, Disk 2...), and single programs
+(.prg, .t64) put on a one-disk D64 built in memory. MIT. Nothing is ever changed or run here.
 
 Rules:
 * Identity: a single image is its SHA-256; a set (M3U or ZIP) is the SHA-256 of 'c64-disk-set-v1', a NUL and the
@@ -18,6 +19,12 @@ Rules:
   pattern also matches an EARLIER entry (any type but a scratched one) would load that entry: it is skipped for the next
   unambiguous program, and when none is, the command falls back on '*'.
 * The player's own start command, one line in `<name>.start.txt` beside the image (cpc_disk's convention), wins over the rule.
+* A program (.prg: two bytes of load address then the data; .t64: a tape image of up to 144 of them) is the identity of the FILE (its
+  SHA-256) and is put, each program under its own name, on a 35 track D64 that is rebuilt identically every time (`program_disk`). A program
+  that loads at $0801 (BASIC, or a BASIC stub) starts like a disk's: LOAD"NAME",8,1 then RUN. Any other load address is machine code with no
+  BASIC line to run: a first program of the disk, RETRO-RECOMP RUN, loads it with the first-line idiom (`10 IF A=0 THEN A=1:LOAD"NAME",8,1`)
+  and calls it with `SYS` at the LOAD address (the only entry the file can give: a guess, said in the start's reason). A T64's own
+  start addresses are the programs' load addresses; an end address that runs past the file is cut at the file's end (many old tapes do).
 """
 from __future__ import annotations
 
@@ -32,12 +39,18 @@ import zipfile
 from . import recovered
 
 DISK_SUFFIXES = ('.d64', '.g64')
+PROGRAM_SUFFIXES = ('.prg', '.t64')
 MAX_DISKS = 8
 MAX_D64 = 206_114
 MAX_G64 = 1024 * 1024
 MAX_ZIP = 64 * 1024 * 1024
 MAX_M3U = 32 * 1024
 MAX_START = 200
+MAX_PRG = 65538                            # the two bytes of address and the 64 KiB of the machine
+MAX_T64 = 1024 * 1024
+MAX_PROGRAMS = 144                         # the 1541's directory
+BASIC_START = 0x0801
+BOOT_NAME = b'RETRO-RECOMP RUN'
 SET_TAG = 'c64-disk-set-v1'
 START_FILE = '.start.txt'                 # the Amstrad CPC's convention (cpc_disk.START_FILE): the same name on every computer
 
@@ -283,6 +296,161 @@ def player_start(path) -> str | None:
     return f'load"{name.lower()}",8,1'
 
 
+# ---- single programs: .prg and .t64, put on a D64 built here ----
+
+DIRECTORY_SECTORS = (1, 4, 7, 10, 13, 16, 2, 5, 8, 11, 14, 17, 3, 6, 9, 12, 15, 18)     # the order a 1541 gives a directory
+D64_TRACKS = 35
+
+
+def program_name(text: str) -> bytes:
+    """A file name as a disk name: upper case letters, digits and the signs a name can be typed with, at most 16 characters."""
+    kept = ''.join(c if c.isascii() and (c.isalnum() or ord(c) in _TYPED_PUNCTUATION) else ' ' for c in text.upper())
+    return re.sub(r' +', ' ', kept).strip()[:16].encode('ascii') or b'PROGRAM'
+
+
+def prg_program(data: bytes, stem: str) -> tuple[bytes, int, bytes]:
+    """(name, load address, data) of a .prg: two bytes of address then the program; ValueError for what no C64 file can be."""
+    if not 3 <= len(data) <= MAX_PRG:
+        raise ValueError(f'a .prg is a two byte address and 1 to 65,536 bytes of program, not {len(data)} bytes in all.')
+    address = data[0] | data[1] << 8
+    if data[:2] == b'\x60\x1a':
+        raise ValueError('this .prg starts with the header of an Atari ST program ($601A), not a Commodore 64 address.')
+    if address + len(data) - 2 > 0x10000:
+        raise ValueError(f'this .prg loads at ${address:04X} and runs past the end of the 64 KiB.')
+    return program_name(clean_title(stem)), address, data[2:]
+
+
+def t64_programs(data: bytes) -> list[tuple[bytes, int, bytes]]:
+    """[(name, load address, data)] of the files of a T64 tape image, in tape order. An end address that runs past the next file or
+    the end of the image (a common fault of old tools) is cut there, and an end below the start takes everything up to there."""
+    if len(data) < 0x60 or data[:3] != b'C64':
+        raise ValueError('not a T64 tape image (no "C64" signature).')
+    slots = min((data[0x22] | data[0x23] << 8) or (data[0x24] | data[0x25] << 8) or 1, (len(data) - 0x40) // 32)
+    entries = []
+    for number in range(slots):
+        raw = data[0x40 + 32 * number:0x60 + 32 * number]
+        offset = int.from_bytes(raw[8:12], 'little')
+        if raw[0] != 1 or not 0x40 < offset < len(data):
+            continue
+        entries.append((offset, raw[2] | raw[3] << 8, raw[4] | raw[5] << 8, bytes(raw[16:32]).rstrip(b' \x00\xa0') or b'PROGRAM'))
+    if not entries:
+        raise ValueError('this T64 holds no program file.')
+    if len(entries) > MAX_PROGRAMS:
+        raise ValueError(f'this T64 holds {len(entries)} programs; a disk directory holds {MAX_PROGRAMS}.')
+    offsets = sorted({offset for offset, *_ in entries} | {len(data)})
+    programs = []
+    for offset, start, end, name in entries:
+        room = offsets[offsets.index(offset) + 1] - offset
+        length = end - start if 0 < end - start <= room else room
+        length = min(length, 0x10000 - start)
+        if length > 0:
+            programs.append((name, start, data[offset:offset + length]))
+    if not programs:
+        raise ValueError('this T64 holds no program with any data.')
+    return programs
+
+
+def _boot_program(raw: bytes, address: int) -> bytes:
+    """The BASIC program (without its address) that loads a machine code file by the first-line idiom and calls it:
+    10 IF A=0 THEN A=1:LOAD"NAME",8,1 / 20 SYS address."""
+    name = typed_name(raw).upper().encode('ascii')
+    lines = [bytes((0x8B, 0x41, 0xB2, 0x30, 0xA7, 0x41, 0xB2, 0x31, 0x3A, 0x93, 0x22)) + name + bytes((0x22, 0x2C, 0x38, 0x2C, 0x31)),
+             bytes((0x9E,)) + str(address).encode('ascii')]
+    out, at = bytearray(), BASIC_START
+    for number, line in zip((10, 20), lines):
+        at += 5 + len(line)
+        out += at.to_bytes(2, 'little') + number.to_bytes(2, 'little') + line + b'\x00'
+    return bytes(out) + b'\x00\x00'
+
+
+class _Disk:
+    """A 35 track D64 being written: the BAM, the directory on track 18 and files in chains of sectors with an interleave of 10."""
+
+    def __init__(self, title: bytes):
+        self.image = bytearray(174848)
+        self.title = title
+        self.tracks = [track for track in range(1, D64_TRACKS + 1) if track != DIRECTORY_TRACK]
+        self.free = {track: set(range(sectors_in_track(track))) for track in self.tracks}
+        self.at, self.next_sector = 0, 0
+        self.files: list[tuple[bytes, int, int, int]] = []        # name, first track, first sector, blocks
+
+    def _take(self) -> tuple[int, int]:
+        for _ in range(len(self.tracks) + 1):
+            track = self.tracks[self.at]
+            if self.free[track]:
+                count = sectors_in_track(track)
+                found = self.next_sector % count
+                while found not in self.free[track]:
+                    found = (found + 1) % count
+                self.free[track].remove(found)
+                self.next_sector = found + 10
+                return track, found
+            self.at, self.next_sector = (self.at + 1) % len(self.tracks), 0
+        raise ValueError('these programs do not fit on one 1541 disk (about 165 KB).')
+
+    def add(self, name: bytes, address: int, program: bytes) -> None:
+        body = address.to_bytes(2, 'little') + program
+        chain = [self._take() for _ in range(max(1, -(-len(body) // 254)))]
+        for index, (track, number) in enumerate(chain):
+            piece = body[index * 254:index * 254 + 254]
+            at = _d64_offset(track, number)
+            if index + 1 < len(chain):
+                self.image[at:at + 2] = bytes(chain[index + 1])
+            else:
+                self.image[at:at + 2] = bytes((0, len(piece) + 1))
+            self.image[at + 2:at + 2 + len(piece)] = piece
+        self.files.append((name, chain[0][0], chain[0][1], len(chain)))
+
+    def finish(self) -> bytes:
+        if len(self.files) > MAX_PROGRAMS:
+            raise ValueError(f'a disk directory holds {MAX_PROGRAMS} files.')
+        sectors = [0] + list(DIRECTORY_SECTORS[:max(1, -(-len(self.files) // 8))])
+        bam = _d64_offset(DIRECTORY_TRACK, 0)
+        self.image[bam:bam + 4] = bytes((DIRECTORY_TRACK, 1, 0x41, 0))
+        for track in range(1, D64_TRACKS + 1):
+            free = set(range(sectors_in_track(track))) if track == DIRECTORY_TRACK else self.free[track]
+            if track == DIRECTORY_TRACK:
+                free -= set(sectors)
+            mask = sum(1 << sector for sector in free)
+            at = bam + 4 * track
+            self.image[at:at + 4] = bytes((len(free),)) + mask.to_bytes(3, 'little')
+        self.image[bam + 0x90:bam + 0xA0] = self.title.ljust(16, b'\xa0')
+        self.image[bam + 0xA0:bam + 0xAB] = b'\xa0\xa0RR\xa02A\xa0\xa0\xa0\xa0'
+        for index, sector in enumerate(sectors[1:]):
+            base = _d64_offset(DIRECTORY_TRACK, sector)
+            last = index == len(sectors) - 2
+            self.image[base:base + 2] = bytes((0, 0xFF)) if last else bytes((DIRECTORY_TRACK, sectors[index + 2]))
+            for slot, (name, track, number, blocks) in enumerate(self.files[index * 8:index * 8 + 8]):
+                raw = bytearray(32)
+                raw[2:5] = bytes((0x82, track, number))
+                raw[5:21] = name.ljust(16, b'\xa0')
+                raw[30:32] = blocks.to_bytes(2, 'little')
+                self.image[base + slot * 32:base + slot * 32 + 32] = raw
+        return bytes(self.image)
+
+
+def program_disk(data: bytes, suffix: str, stem: str) -> tuple[bytes, Start]:
+    """(the D64, the start) of a .prg or .t64: the same bytes every time for the same file. See the module's rules."""
+    programs = [prg_program(data, stem)] if suffix == '.prg' else t64_programs(data)
+    disk = _Disk(program_name(clean_title(stem)))
+    name, address, _ = programs[0]
+    boot = address != BASIC_START
+    if boot:
+        disk.add(BOOT_NAME, BASIC_START, _boot_program(name, address))
+    for entry in programs:
+        disk.add(*entry)
+    image = disk.finish()
+    found = start_program(directory(image, '.d64'))
+    if boot:
+        reason = (f'machine code at ${address:04X}: {BOOT_NAME.decode()} loads {petscii_text(name)} and calls it with SYS {address}, its load '
+                  'address (the file gives no other entry)')
+    else:
+        reason = f'the program {petscii_text(name)} of the file, loaded at $0801'
+        if len(programs) > 1:
+            reason += f', the first of {len(programs)} on the tape'
+    return image, Start(found.command, found.program, reason)
+
+
 # ---- reading ----
 
 @dataclass(frozen=True)
@@ -304,6 +472,7 @@ class C64Input:
     content_sha256: str = ''      # the file's own digest when it was rebuilt from the game's export ('' = the identity)
     sources: tuple = ()           # the image files of an M3U, in order (empty for one file or a ZIP)
     members: tuple = ()           # the ZIP's members, in disk order
+    program: str = ''             # '.prg' or '.t64': the one disk is built from the program file (program_disk), not read
 
     @property
     def game_key(self) -> str:
@@ -311,7 +480,9 @@ class C64Input:
 
     def disk_data(self) -> list[bytes]:
         """The disks' bytes, in order, checked again against the digests read at the start."""
-        if self.members:
+        if self.program:
+            data = [program_disk(_read_program(self.path), self.program, self.path.stem)[0]]
+        elif self.members:
             with zipfile.ZipFile(self.path) as bundle:
                 data = [_member_bytes(bundle, name, self.path) for name in self.members]
         else:
@@ -322,7 +493,7 @@ class C64Input:
         return data
 
     def metadata(self) -> dict:
-        kind = 'c64-zip' if self.path.suffix.casefold() == '.zip' else 'c64-set' if (
+        kind = 'c64-program' if self.program else 'c64-zip' if self.path.suffix.casefold() == '.zip' else 'c64-set' if (
             self.path.suffix.casefold() == '.m3u' or len(self.disks) > 1) else 'c64-disk'
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size, 'format': kind,
                 'disks': [{'name': d.name, 'sha256': d.sha256, 'size': d.size, 'format': d.format} for d in self.disks],
@@ -401,6 +572,28 @@ def _read_file(path: Path) -> bytes:
         raise ValueError(f'{path.name}: cannot be read ({error.strerror or error}).') from None
 
 
+def _read_program(path: Path) -> bytes:
+    limit = MAX_T64 if path.suffix.casefold() == '.t64' else MAX_PRG
+    try:
+        if path.stat().st_size > limit:
+            raise ValueError(f'{path.name}: larger than any program of its kind.')
+        return path.read_bytes()
+    except OSError as error:
+        raise ValueError(f'{path.name}: cannot be read ({error.strerror or error}).') from None
+
+
+def looks_like_program(path) -> bool:
+    """Whether a .prg or .t64 can be a Commodore 64 program (the checks of program_disk)."""
+    path = Path(path)
+    try:
+        if path.suffix.casefold() not in PROGRAM_SUFFIXES or path.stat().st_size > (MAX_T64 if path.suffix.casefold() == '.t64' else MAX_PRG):
+            return False
+        program_disk(path.read_bytes(), path.suffix.casefold(), path.stem)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _member_bytes(bundle: zipfile.ZipFile, name: str, archive: Path) -> bytes:
     limit = MAX_G64 if Path(name).suffix.casefold() == '.g64' else MAX_D64
     try:
@@ -461,7 +654,7 @@ def video_standard(path) -> tuple[str, str]:
 
 
 def read_input(path) -> C64Input:
-    """A .d64 or .g64, a ZIP of images, or an M3U of them; ValueError with the reason otherwise."""
+    """A .d64 or .g64, a ZIP of images, an M3U of them, or a .prg or .t64 program; ValueError with the reason otherwise."""
     path = Path(path)
     suffix = path.suffix.casefold()
     sources: tuple = ()
@@ -487,8 +680,15 @@ def read_input(path) -> C64Input:
     elif suffix in DISK_SUFFIXES:
         images = [(path.name, _read_file(path))]
         size, file_digest = len(images[0][1]), hashlib.sha256(images[0][1]).hexdigest()
+    elif suffix in PROGRAM_SUFFIXES:
+        blob = _read_program(path)
+        try:
+            image, program_start = program_disk(blob, suffix, path.stem)
+        except ValueError as error:
+            raise ValueError(f'{path.name}: {error}') from None
+        images, size, file_digest = [(path.stem + '.d64', image)], len(blob), hashlib.sha256(blob).hexdigest()
     else:
-        raise ValueError(f'{path.name}: a Commodore 64 disk is a .d64 or .g64 image, a ZIP of them or an M3U.')
+        raise ValueError(f'{path.name}: a Commodore 64 game is a .d64 or .g64 image, a ZIP of them, an M3U, or a single .prg or .t64 program.')
     try:
         disks = tuple(C64Disk(name, hashlib.sha256(data).hexdigest(), len(data), _check_image(name, data)) for name, data in images)
     except ValueError as error:
@@ -496,11 +696,14 @@ def read_input(path) -> C64Input:
     beside = player_start(path) or (player_start(sources[0]) if sources else None)
     if beside is not None:
         start = Start(beside, '', 'the start command of the player\'s own .start.txt file', True)
+    elif suffix in PROGRAM_SUFFIXES:
+        start = program_start
     else:
         start = start_program(directory(images[0][1], Path(images[0][0]).suffix))
     title = clean_title(path.name)
-    identity = disk_set_identity(disk.sha256 for disk in disks)
+    program = suffix if suffix in PROGRAM_SUFFIXES else ''
+    identity = file_digest if program else disk_set_identity(disk.sha256 for disk in disks)       # a program is its file
     claim = recovered.claimed(path, file_digest)      # a file rebuilt from the game's export keeps the game's identity
     if claim is None:
-        return C64Input(path, identity, size, title, disks, start, '', sources, members)
-    return C64Input(path, claim.identity, size, title, disks, start, file_digest, sources, members)
+        return C64Input(path, identity, size, title, disks, start, '', sources, members, program)
+    return C64Input(path, claim.identity, size, title, disks, start, file_digest, sources, members, program)

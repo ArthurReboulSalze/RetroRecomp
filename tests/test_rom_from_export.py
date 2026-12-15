@@ -288,6 +288,23 @@ class DiscAndDiskTests(unittest.TestCase):
         exe.write_bytes(pe_with_resources({301: first, 302: second, 303: first}))     # a disk the report does not name
         self.assertIsNone(reader.write(self.game('c64', exe, source.sha256, record), self.scratch))
 
+    def test_commodore_64_program_comes_back_as_its_disk_under_the_programs_identity(self):
+        from retrorecomp import c64_disk
+        given = self.folder / 'Authored.prg'
+        given.write_bytes(bytes((1, 8)) + b'\x0b\x08\x0a\x00\x9e2061\x00\x00\x00' + bytes(300))
+        source = c64_disk.read_input(given)
+        exe = self.folder / 'c64.exe'
+        disk = source.disk_data()[0]
+        exe.write_bytes(pe_with_resources({290: b'kernal', 301: disk}))
+        record = {'rom': source.metadata()}
+        self.assertEqual(record['rom']['format'], 'c64-program')
+        target = reader.write(self.game('c64', exe, source.sha256, record), self.scratch)
+        self.assertEqual(target.name, 'Authored.d64')
+        again = c64_disk.read_input(target)
+        self.assertEqual((again.sha256, again.start.command, again.disk_data()), (source.sha256, source.start.command, [disk]))
+        exe.write_bytes(pe_with_resources({301: disk[:-1] + b'\1'}))            # a disk that is not the one the report names
+        self.assertIsNone(reader.write(self.game('c64', exe, source.sha256, record), self.scratch))
+
     def test_an_amiga_install_from_the_record_of_its_report(self):
         slave = hunk_file(slave_code(current='data/'))
         icon = b''.join(struct.pack('>I', len(t) + 1) + t + b'\0' for t in (b'CUSTOM1=3', b'PRIVATE'))

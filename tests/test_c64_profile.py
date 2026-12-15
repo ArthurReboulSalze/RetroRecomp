@@ -33,6 +33,15 @@ class ProfileTest(unittest.TestCase):
         for path in (disk, self.folder / 'Game.zip', playlist):
             self.assertIs(profile_for_path(path), self.profile, path.name)
 
+    def test_its_programs_and_not_an_atari_st_program(self):
+        basic = self.put('Game.prg', bytes((1, 8)) + bytes(50))
+        self.assertIs(profile_for_path(basic), self.profile)
+        self.assertIsNone(self.profile.identify_path(self.put('Atari.prg', b'\x60\x1a' + bytes(200)), '.prg', None))
+        self.assertIsNone(self.profile.identify_path(self.put('Empty.prg', b'\x01'), '.prg', None))
+        self.assertIsNone(self.profile.identify_path(self.put('Tape.t64', bytes(300)), '.t64', None))
+        self.assertIn('.prg', self.profile.extensions)
+        self.assertIn('.t64', self.profile.extensions)
+
     def test_a_zip_of_something_else_is_not_claimed(self):
         with zipfile.ZipFile(self.folder / 'Other.zip', 'w') as bundle:
             bundle.writestr('Game.d64', DISK)

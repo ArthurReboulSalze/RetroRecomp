@@ -29,8 +29,8 @@ A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name o
 ## Formats not read
 
 One sentence per format, in the eight interface languages, in a single drop, a folder drop (one line per format with a count), a scan and
-the command line: `.fds`; `.adf`, `.adz`, `.dms`, Amiga `.ipf` (only WHDLoad `.lha`/`.lzh` are read); `.hdf`; `.t64`, `.crt`,
-C64 `.tap` (the `.d64` and `.g64` disks are the Commodore 64's, developer only); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
+the command line: `.fds`; `.adf`, `.adz`, `.dms`, Amiga `.ipf` (only WHDLoad `.lha`/`.lzh` are read); `.hdf`; C64 `.crt` and
+`.tap` (the `.d64`, `.g64`, `.prg` and `.t64` files are the Commodore 64's, developer only); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
 A machine that later lists one of these extensions in its profile is asked first, and the sentence is no longer said.
 
 ## Patches (hacks and translations)

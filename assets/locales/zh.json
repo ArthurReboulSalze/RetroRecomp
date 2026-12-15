@@ -1681,7 +1681,7 @@
     "fmt_fds": ".fds：不读取 Famicom Disk System 磁盘。只读取 NES 卡带（.nes）。",
     "fmt_amiga_disk": "不读取 Amiga 磁盘（.adf、.adz、.dms、.ipf）。只读取 WHDLoad 安装包（.lha）。",
     "fmt_hdf": ".hdf：不读取硬盘映像。",
-    "fmt_c64": "暂不读取 Commodore 64 的程序、磁带和卡带（.t64、.crt、.tap）：只读取 D64 和 G64 磁盘。",
+    "fmt_c64": "暂不读取 Commodore 64 的磁带和卡带（.crt、.tap）：只读取 D64 和 G64 磁盘以及 .prg 和 .t64 程序。",
     "fmt_archive": "不打开 7z 和 RAR 压缩包。请先解压，然后添加文件。",
     "fmt_disc_image": "不读取 Alcohol（.mds、.mdf）和 Nero（.nrg）光盘映像。请使用 .cue 加 .bin、.iso 或 .chd。",
     "fmt_cdt": ".cdt：不读取 Amstrad CPC 磁带。只读取 .dsk 磁盘。",

@@ -1681,7 +1681,7 @@
     "fmt_fds": ".fds: los discos del Famicom Disk System no se leen. Solo se leen los cartuchos de NES (.nes).",
     "fmt_amiga_disk": "Los discos de Amiga (.adf, .adz, .dms, .ipf) no se leen. Solo se leen las instalaciones WHDLoad (.lha).",
     "fmt_hdf": ".hdf: las imágenes de disco duro no se leen.",
-    "fmt_c64": "Los programas, cintas y cartuchos de Commodore 64 (.t64, .crt, .tap) aún no se leen: solo los discos D64 y G64.",
+    "fmt_c64": "Las cintas y cartuchos de Commodore 64 (.crt, .tap) aún no se leen: solo los discos D64 y G64 y los programas .prg y .t64.",
     "fmt_archive": "Los archivos 7z y RAR no se abren. Descomprímelos y añade los archivos.",
     "fmt_disc_image": "Las imágenes de disco de Alcohol (.mds, .mdf) y Nero (.nrg) no se leen. Usa .cue con .bin, .iso o .chd.",
     "fmt_cdt": ".cdt: las cintas del Amstrad CPC no se leen. Solo se leen los discos .dsk.",

@@ -1681,7 +1681,7 @@
     "fmt_fds": ".fds: Famicom-Disk-System-Disketten werden nicht gelesen. Nur NES-Module (.nes) werden gelesen.",
     "fmt_amiga_disk": "Amiga-Disketten (.adf, .adz, .dms, .ipf) werden nicht gelesen. Nur WHDLoad-Installationen (.lha) werden gelesen.",
     "fmt_hdf": ".hdf: Festplattenabbilder werden nicht gelesen.",
-    "fmt_c64": "Commodore-64-Programme, -Kassetten und -Module (.t64, .crt, .tap) werden noch nicht gelesen: nur D64- und G64-Disketten.",
+    "fmt_c64": "Commodore-64-Kassetten und -Module (.crt, .tap) werden noch nicht gelesen: nur D64- und G64-Disketten und .prg- und .t64-Programme.",
     "fmt_archive": "7z- und RAR-Archive werden nicht geöffnet. Entpacke sie und füge dann die Dateien hinzu.",
     "fmt_disc_image": "Alcohol- (.mds, .mdf) und Nero-Abbilder (.nrg) werden nicht gelesen. Nimm .cue mit .bin, .iso oder .chd.",
     "fmt_cdt": ".cdt: Amstrad-CPC-Kassetten werden nicht gelesen. Nur .dsk-Disketten werden gelesen.",

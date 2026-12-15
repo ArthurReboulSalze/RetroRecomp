@@ -351,8 +351,8 @@ The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no instal
 ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 The **Commodore 64** profile (`c64`) is in development (experimental and developer-only, offered in no installation): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
-or an M3U, or as the numbered files of a folder) and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).
-Native code is 0 %: the 6510 and the drive's 6502 both run on the interpreter, counted apart in every report. Not converted: single programs (`.prg`, `.t64`), tapes, cartridges, a second drive, the SID 8580
+or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).
+Native code is 0 %: the 6510 and the drive's 6502 both run on the interpreter, counted apart in every report. Not converted: tapes, cartridges, a second drive, the SID 8580
 and the Commodore 128. CPU fidelity is Peddle's and hardware fidelity VirtualC64's, neither measured here; gameplay is not validated and physical latency is not measured.
 
 The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are supported from 13 December 2026

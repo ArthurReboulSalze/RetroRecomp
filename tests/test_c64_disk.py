@@ -538,9 +538,9 @@ class Paths(Workspace):
         self.assertEqual(c64_disk.read_input(self.text('s.m3u', 'a.d64\nb.d64\n')).start.command, 'load"boot",8,1')
 
     def test_unknown_suffix_and_missing_file(self):
-        for name in ('x.prg', 'x.t64', 'x'):
+        for name, data in (('x.prg', b'da'), ('x.t64', b'data'), ('x', b'data')):
             with self.assertRaises(ValueError):
-                c64_disk.read_input(self.put(name, b'data'))
+                c64_disk.read_input(self.put(name, data))
         with self.assertRaises(ValueError) as caught:
             c64_disk.read_input(self.folder / 'nothing.d64')
         self.assertIn('nothing.d64', str(caught.exception))
@@ -551,6 +551,181 @@ class Paths(Workspace):
         c64_disk.read_input(path)
         self.assertEqual((path.read_bytes(), os.stat(path).st_mtime_ns), before)
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['Game.d64'])
+
+
+def follow(image: bytes, name: bytes) -> bytes:
+    """The bytes of a file of a D64, read as a 1541 does: from its directory entry along the sector chain."""
+    for entry in c64_disk.directory(image, '.d64').entries:
+        if entry.raw == name:
+            break
+    else:
+        raise AssertionError(f'{name!r} is not in the directory')
+    track, number = None, None
+    for sector_number in c64_disk.DIRECTORY_SECTORS:
+        data = c64_disk.sector(image, 18, sector_number)
+        for slot in range(8):
+            raw = data[slot * 32:slot * 32 + 32]
+            if raw[2] == 0x82 and bytes(raw[5:21]).rstrip(b'\xa0') == name:
+                track, number = raw[3], raw[4]
+                break
+        if track:
+            break
+    out = bytearray()
+    for _ in range(700):
+        data = c64_disk.sector(image, track, number)
+        if data[0] == 0:
+            out += data[2:data[1] + 1]
+            return bytes(out)
+        out += data[2:]
+        track, number = data[0], data[1]
+    raise AssertionError('a chain that never ends')
+
+
+def t64(entries, capacity: int | None = None, tail: bytes = b'') -> bytes:
+    """A T64: entries = ((name, start, end, data, type byte), ...), their data one after the other."""
+    capacity = capacity or max(len(entries), 1)
+    head = bytearray(b'C64S tape image file'.ljust(32, b'\0') + bytes((0, 1)) + capacity.to_bytes(2, 'little') + len(entries).to_bytes(2, 'little')
+                     + bytes(2) + b'TAPE'.ljust(24, b' '))
+    table = bytearray(32 * capacity)
+    at = 0x40 + 32 * capacity
+    body = bytearray()
+    for index, (name, start, end, data, kind) in enumerate(entries):
+        raw = bytearray(32)
+        raw[0], raw[1] = kind, 0x82
+        raw[2:4], raw[4:6] = start.to_bytes(2, 'little'), end.to_bytes(2, 'little')
+        raw[8:12] = (at + len(body)).to_bytes(4, 'little')
+        raw[16:32] = name.ljust(16, b' ')
+        table[index * 32:index * 32 + 32] = raw
+        body += data
+    return bytes(head + table + body + tail)
+
+
+BASIC_PROGRAM = bytes((1, 8)) + b'\x0b\x08\x0a\x00\x9e2061\x00\x00\x00' + bytes(range(256)) * 3
+
+
+class Programs(Workspace):
+    """A .prg or .t64 is put on a one-disk D64 built here; the file's own digest is the game's identity."""
+
+    def test_a_basic_program_starts_like_a_disk_with_a_name(self):
+        image, start = c64_disk.program_disk(BASIC_PROGRAM, '.prg', 'Bubble Bobble (1987)(Firebird)')
+        self.assertEqual(len(image), 174848)
+        self.assertEqual(follow(image, b'BUBBLE BOBBLE'), BASIC_PROGRAM)
+        self.assertEqual((start.command, start.program), ('load"bubble bobble",8,1', 'BUBBLE BOBBLE'))
+        self.assertEqual(c64_disk.directory(image, '.d64').name, 'BUBBLE BOBBLE')
+
+    def test_the_disk_is_the_same_every_time(self):
+        self.assertEqual(c64_disk.program_disk(BASIC_PROGRAM, '.prg', 'a')[0], c64_disk.program_disk(BASIC_PROGRAM, '.prg', 'a')[0])
+
+    def test_the_bam_counts_the_free_sectors_of_every_track(self):
+        image, _ = c64_disk.program_disk(BASIC_PROGRAM, '.prg', 'a')
+        bam = c64_disk.sector(image, 18, 0)
+        self.assertEqual(bam[:4], bytes((18, 1, 0x41, 0)))
+        free = sum(bam[4 * track] for track in range(1, 36))
+        used = -(-len(BASIC_PROGRAM) // 254) + 2                      # the program's blocks, the BAM and the directory
+        self.assertEqual(free, 683 - used)
+        for track in range(1, 36):
+            mask = int.from_bytes(bam[4 * track + 1:4 * track + 4], 'little')
+            self.assertEqual(bin(mask).count('1'), bam[4 * track], track)
+
+    def test_machine_code_is_loaded_and_called_by_a_basic_boot_program(self):
+        code = bytes((0x00, 0xC0)) + bytes((0x60,)) * 1000
+        image, start = c64_disk.program_disk(code, '.prg', 'ml')
+        self.assertEqual(start.command, 'load"retro-recomp run",8,1')
+        self.assertIn('SYS 49152', start.reason)
+        boot = follow(image, b'RETRO-RECOMP RUN')
+        self.assertEqual(boot[:2], b'\x01\x08')
+        end = boot.index(b'\0', 6)
+        self.assertEqual(boot[4:6], (10).to_bytes(2, 'little'))
+        self.assertEqual(boot[6:end], bytes((0x8B, 0x41, 0xB2, 0x30, 0xA7, 0x41, 0xB2, 0x31, 0x3A, 0x93, 0x22)) + b'ML' + b'",8,1')
+        second = boot[end + 1:]
+        self.assertEqual(second[2:4], (20).to_bytes(2, 'little'))
+        self.assertEqual(second[4:second.index(b'\0', 4)], bytes((0x9E,)) + b'49152')
+        # The links of the two lines point at the next line and at the program's two zero bytes.
+        at = int.from_bytes(boot[2:4], 'little') - 0x0801 + 2
+        self.assertEqual(boot[at - 1], 0)
+        self.assertEqual(boot[at + 2:at + 4], (20).to_bytes(2, 'little'))
+        self.assertEqual(int.from_bytes(second[:2], 'little') - 0x0801 + 2, len(boot) - 2)
+        self.assertEqual(boot[-2:], b'\0\0')
+        self.assertEqual(follow(image, b'ML'), code)
+
+    def test_names_are_typeable_and_never_empty(self):
+        self.assertEqual(c64_disk.program_name('Bubble_Bobble [v2] é'), b'BUBBLE BOBBLE [V2]'[:16])
+        self.assertEqual(c64_disk.program_name('éé'), b'PROGRAM')
+        self.assertEqual(len(c64_disk.program_name('x' * 40)), 16)
+
+    def test_bad_programs_are_refused(self):
+        for data, word in ((b'\x01\x08', 'bytes'), (b'\x60\x1a' + bytes(100), 'Atari ST'), (bytes((0xFF, 0xFF)) + bytes(10), '64 KiB'),
+                           (bytes(65539), 'bytes')):
+            with self.subTest(len(data)), self.assertRaisesRegex(ValueError, word):
+                c64_disk.program_disk(data, '.prg', 'x')
+
+    def test_a_t64_puts_every_program_on_the_disk_and_starts_the_first(self):
+        first, second = bytes(range(200)), bytes(reverse for reverse in range(255, 0, -1)) * 2
+        data = t64(((b'GAME', 0x0801, 0x0801 + len(first), first, 1), (b'LEVEL 2', 0x4000, 0x4000 + len(second), second, 1)))
+        image, start = c64_disk.program_disk(data, '.t64', 'tape')
+        self.assertEqual(follow(image, b'GAME'), (0x0801).to_bytes(2, 'little') + first)
+        self.assertEqual(follow(image, b'LEVEL 2'), (0x4000).to_bytes(2, 'little') + second)
+        self.assertEqual(start.command, 'load"game",8,1')
+        self.assertIn('first of 2', start.reason)
+
+    def test_a_t64_with_wrong_end_addresses_is_cut_at_the_next_file_or_the_end(self):
+        first, second = bytes(range(100)), bytes(range(50))
+        data = t64(((b'ONE', 0x0801, 0x0801, first, 1), (b'TWO', 0x0801, 0xFFFF, second, 1), (b'FREE', 0, 0, b'', 0)))
+        image, _ = c64_disk.program_disk(data, '.t64', 'tape')
+        self.assertEqual(follow(image, b'ONE'), b'\x01\x08' + first)           # an end below the start: up to the next file
+        self.assertEqual(follow(image, b'TWO'), b'\x01\x08' + second)          # an end past the file: up to its end
+        self.assertEqual([entry.name for entry in c64_disk.directory(image, '.d64').entries], ['ONE', 'TWO'])
+
+    def test_a_t64_without_a_program_or_a_signature_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'no program'):
+            c64_disk.program_disk(t64(((b'X', 0, 0, b'', 0),)), '.t64', 't')
+        with self.assertRaisesRegex(ValueError, 'signature'):
+            c64_disk.program_disk(bytes(200), '.t64', 't')
+
+    def test_programs_that_do_not_fit_one_disk_are_refused(self):
+        entries = tuple((b'P%d' % n, 0x1000, 0x1000 + 60000, bytes(60000), 1) for n in range(4))
+        with self.assertRaisesRegex(ValueError, 'do not fit'):
+            c64_disk.program_disk(t64(entries), '.t64', 't')
+
+    def test_read_input_gives_the_file_its_own_identity(self):
+        path = self.put('Bubble Bobble.prg', BASIC_PROGRAM)
+        read = c64_disk.read_input(path)
+        self.assertEqual(read.sha256, hashlib.sha256(BASIC_PROGRAM).hexdigest())
+        self.assertEqual(read.game_key, read.sha256)
+        self.assertEqual(read.size, len(BASIC_PROGRAM))
+        self.assertEqual(len(read.disks), 1)
+        self.assertEqual((read.disks[0].format, read.disks[0].name), ('d64', 'Bubble Bobble.d64'))
+        self.assertEqual(read.start.command, 'load"bubble bobble",8,1')
+        self.assertEqual(read.metadata()['format'], 'c64-program')
+        self.assertEqual(hashlib.sha256(read.disk_data()[0]).hexdigest(), read.disks[0].sha256)
+        self.assertEqual(read.title, 'Bubble Bobble')
+
+    def test_the_players_start_file_wins_and_a_changed_file_is_noticed(self):
+        path = self.put('Game.prg', BASIC_PROGRAM)
+        self.put('Game.start.txt', b'load"other",8,1\n')
+        self.assertEqual(c64_disk.read_input(path).start.command, 'load"other",8,1')
+        read = c64_disk.read_input(path)
+        path.write_bytes(BASIC_PROGRAM + b'\0')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            read.disk_data()
+
+    def test_looks_like_program(self):
+        self.assertTrue(c64_disk.looks_like_program(self.put('a.prg', BASIC_PROGRAM)))
+        self.assertTrue(c64_disk.looks_like_program(self.put('a.t64', t64(((b'A', 0x0801, 0x0900, bytes(255), 1),)))))
+        self.assertFalse(c64_disk.looks_like_program(self.put('st.prg', b'\x60\x1a' + bytes(100))))
+        self.assertFalse(c64_disk.looks_like_program(self.put('x.d64', BASIC_PROGRAM)))
+        self.assertFalse(c64_disk.looks_like_program(self.folder / 'missing.prg'))
+
+    def test_a_rebuilt_disk_of_a_program_keeps_the_programs_identity_by_a_claim(self):
+        path = self.put('Game.prg', BASIC_PROGRAM)
+        read = c64_disk.read_input(path)
+        rebuilt = self.put('Game rebuilt.d64', read.disk_data()[0])
+        digest = hashlib.sha256(rebuilt.read_bytes()).hexdigest()
+        self.assertNotEqual(c64_disk.read_input(rebuilt).sha256, read.sha256)
+        recovered.claim(rebuilt, recovered.Claim(digest, read.sha256))
+        self.addCleanup(recovered.forget, self.folder)
+        self.assertEqual(c64_disk.read_input(rebuilt).sha256, read.sha256)
+        self.assertEqual(c64_disk.read_input(rebuilt).start.command, read.start.command)
 
 
 if __name__ == '__main__':

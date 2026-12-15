@@ -10,7 +10,7 @@ left out, and the five measures stay apart ([section 5](#5-the-five-measures)). 
 
 | Converted | Not converted yet |
 |---|---|
-| A game on the disks of a 1541 drive: a `.d64` or `.g64` image, a ZIP that holds only such images, an M3U that lists one to eight of them, or the numbered files of one folder (`Disk 1`, `Disk 2`...) | single programs (`.prg`, `.t64`), tapes (`.tap`), cartridges (`.crt`), a second drive, the SID 8580 (the 6581 is the machine's), the Commodore 128 |
+| A game on the disks of a 1541 drive: a `.d64` or `.g64` image, a ZIP that holds only such images, an M3U that lists one to eight of them, or the numbered files of one folder (`Disk 1`, `Disk 2`...); a single program, a `.prg` or a `.t64` tape image, put on a one-disk D64 built in memory | tapes (`.tap`), cartridges (`.crt`), a second drive, the SID 8580 (the 6581 is the machine's), the Commodore 128 |
 
 The machine is [VirtualC64](https://github.com/dirkwhoffmann/virtualc64)'s core, cycle by cycle, with the whole 1541 drive emulated
 beside it (its own 6502 and its ROM), so a game's own fast loader and protection run as they are. PAL and NTSC are both played: the
@@ -62,10 +62,18 @@ match they are always at the drive's speed.
   next unambiguous program.
 - **The player can say it**: a text file beside the disk, named like the disk and ending in `.start.txt` (`Game.d64` and
   `Game.start.txt`), with one line, the command to type. It wins over the rule and the export is converted again when it changes.
+- **A single program** (`.prg`: two bytes of load address and the data; `.t64`: a tape image of up to 144 of them) is put on a 35 track D64 that
+  is built again, identical, each time: every program under its own name, so that a program that loads another by name finds it. The
+  game's identity is the SHA-256 of the file, not of that disk. A program loaded at `$0801` starts like a disk's (`LOAD"NAME",8,1`, then
+  `RUN`). Any other load address is machine code with no BASIC line to run: a first program of the disk, `RETRO-RECOMP RUN`, loads it by
+  the first-line idiom (`10 IF A=0 THEN A=1:LOAD"NAME",8,1`, `20 SYS address`) and calls it at its load address, which is only a guess
+  (the file gives no other entry; the report says it). A T64's end address that runs past the next file or the file's end, as many old
+  tapes have, is cut there. Programs that do not fit one disk (about 165 KB), a `.prg` that starts with an Atari ST header, and a ZIP of
+  programs are not read.
 - **Disk sets**: an M3U, a ZIP of several images or the numbered files of one folder give a set of up to eight disks, in order. Its
   identity is the SHA-256 of the disks' hashes in order, never of the archive.
 - **Reading limits**: a D64 is at most 206,114 bytes (35, 40 and 42 tracks, with or without error bytes), a G64 at most 1 MiB, a ZIP
-  64 MiB. A damaged directory gives what could be read, never a crash.
+  64 MiB, a `.prg` 65,538 bytes, a `.t64` 1 MiB. A damaged directory gives what could be read, never a crash.
 
 ## 4. Controls, saves and states
 

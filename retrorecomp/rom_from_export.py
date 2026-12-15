@@ -687,7 +687,8 @@ def _x68_files(game, report: dict, directory: Path) -> Path | None:
 # ---- Commodore 64: the disk images as the player gave them --------------------------------------------------------------
 
 def _c64_files(game, report: dict, directory: Path) -> Path | None:
-    """One image, or an M3U of the set: the identity is the disks' own, however they were packed, so nothing is claimed."""
+    """One image, or an M3U of the set: the identity is the disks' own, however they were packed, so nothing is claimed. A game that came
+    from a .prg or .t64 holds the one disk built from it: it is given back as that disk and claimed under the program's identity."""
     from . import c64_disk
     from .c64_build import FIRST_DISK_RESOURCE
     rom = report.get('rom') or {}
@@ -714,6 +715,8 @@ def _c64_files(game, report: dict, directory: Path) -> Path | None:
     if not single:
         primary = directory / (stem + '.m3u')
         primary.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
+    elif rom.get('format') == 'c64-program':
+        recovered.claim(primary, recovered.Claim(_digest(found[0]), game.identity))
     start = rom.get('start') or {}
     if start.get('player') and start.get('command'):     # the command the player had written beside the disk, beside it again
         primary.with_name(primary.stem + c64_disk.START_FILE).write_text(start['command'] + '\n', encoding='utf-8')
