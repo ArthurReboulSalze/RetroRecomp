@@ -138,12 +138,15 @@ def switch_keywords(args) -> dict:
 
 def machine_keywords(args) -> dict:
     """The firmware paths and choices as `convert_batch` keywords: the flag, else the value saved in Options."""
+    from retrorecomp.machine_cores import option_names
     saved = load_preferences()
     values = {}
     for _, key in console_options('path', 'choice'):
         given = getattr(args, key.name)
         if key.kind == 'path':
             values[key.name] = given.expanduser().resolve() if given else saved.get(key.name)
+        elif key.name in option_names() and not given and getattr(args, 'backend', None):
+            values[key.name] = None          # an explicit --backend chooses the core (machine_cores.chosen), not the saved one
         else:
             values[key.name] = given or saved.get(key.name, key.default)
     return values
@@ -318,7 +321,7 @@ def main() -> int:
     build.add_argument('--scan-level', choices=('quick', 'standard', 'extended', 'thorough'),
         help='Discovery scan level for every console (default: the per-console level saved in Options, '
              'else standard; --md-advanced-scan means thorough and --nes-advanced-scan extended).')
-    build.add_argument("--backend", choices=("functions", "banked"), default="banked",
+    build.add_argument("--backend", choices=("functions", "banked"), default=None,
         help="banked (default): extended native ROM coverage and learned RAM variants, Sega mapper.")
     covers = build.add_mutually_exclusive_group()
     covers.add_argument("--cover", type=Path, help="Choose an icon image; takes priority over BoxArt.")
@@ -343,7 +346,9 @@ def main() -> int:
     add_machine_options(batch)
     batch.add_argument("--output", type=Path, default=games_root(),
         help="Games root (default: Games beside the converter). Console folders are added automatically.")
-    batch.add_argument("--backend", choices=("functions", "banked"), default="banked")
+    batch.add_argument("--backend", choices=("functions", "banked"), default=None,
+        help="Master System / Game Gear engine (former switch): banked (default) or functions; --sms-core / --gg-core say it "
+             "per machine and win over it, and either wins over the core saved in Options.")
     batch.add_argument("--passes", type=int, default=3)
     batch.add_argument("--frames", type=int, default=3600)
     batch.add_argument("--jobs", type=int, default=0,
@@ -652,7 +657,7 @@ def main() -> int:
                         emit=lambda text: log_to(log_text(text, args.language)),
                         jobs=args.jobs, prepare_shared=True, overwrite=not args.no_overwrite, force=args.force,
                         passes=args.passes, frames=args.frames,
-                        backend=args.backend, language=args.language,
+                        backend=args.backend or 'banked', language=args.language,
                         boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover, use_cover=not args.no_cover,
                         icon_tags=not args.no_icon_tags, **switch_keywords(args),
                         scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
@@ -705,7 +710,7 @@ def main() -> int:
                     record = convert_batch(items, args.output or games_root(), profile=args.profile,
                         emit=lambda text: log_to(log_text(text, args.language)),
                         prepare_shared=True,
-                        passes=args.passes, frames=args.frames, backend=args.backend, language=args.language,
+                        passes=args.passes, frames=args.frames, backend=args.backend or 'banked', language=args.language,
                         boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover,
                         use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
                         **switch_keywords(args),

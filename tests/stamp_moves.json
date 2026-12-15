@@ -2,5 +2,18 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.1",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.2",
+   "machines": [
+    "sms",
+    "gg"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Selectable cores: the Master System / Game Gear converter (sega8_conversion) keeps each core's learned paths apart (machine_cores.library_root), so the Functions core no longer reads or writes the RR-Banked library.",
+   "change": "docs/UPGRADES.md, « Selectable cores (1.15.2) »"
+  }
+ ]
 }

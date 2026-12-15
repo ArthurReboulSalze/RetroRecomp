@@ -1014,13 +1014,14 @@ def legacy_view(document) -> dict:
     """The writer's own keys of a report: what ``with_schema_v2`` was given.
 
     Drops the schema-2 sections and the schema-2 parts of the three keys the shapes share
-    (``system.status`` and ``system.board_tier``, ``rom.source_identity``, the schema-2 keys of ``knowledge``). A report that
+    (``system.status``, ``system.board_tier`` and ``system.core``, ``rom.source_identity``, the schema-2 keys of ``knowledge``). A report that
     is not dual-written comes back as a copy.
     """
     legacy = {key: _copy(value) for key, value in document.items() if key not in V2_ONLY_KEYS}
     if isinstance(legacy.get('system'), dict):
         legacy['system'].pop('status', None)
         legacy['system'].pop('board_tier', None)
+        legacy['system'].pop('core', None)
     if isinstance(legacy.get('rom'), dict) and 'source_identity' in legacy:
         legacy['rom'].pop('source_identity', None)
     knowledge = legacy.get('knowledge')

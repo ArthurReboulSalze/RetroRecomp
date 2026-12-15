@@ -125,6 +125,11 @@ def option_keys(profile) -> tuple:
     return profile.option_keys + ((key,) if key is not None else ())
 
 
+def by_backend(system: str, backend: str) -> Core | None:
+    """The core of a machine that runs a mode of its build (`Core.backend`), None when none does."""
+    return next((core for core in cores(system) if core.backend and core.backend == backend), None)
+
+
 def label(system: str, core_id: str, tr=None) -> str:
     """A core's name as players read it, '' for a core the machine does not declare. With `tr` (an interface key to its words),
     followed by « recommended » for the primary core and « experimental » for an experimental one."""

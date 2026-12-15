@@ -267,6 +267,117 @@ class OtherMachinesTests(unittest.TestCase):
         self.assertNotEqual(self.outcome('sms', chosen)[0], self.outcome('sms', run)[0])
 
 
+class BatchTests(unittest.TestCase):
+    """A non-primary core goes through the batch: the converter gets its mode by `backend`, never the core preference (the
+    review of 15 December 2026: a `sms_core` keyword reached core.convert, which takes none), and the report names it."""
+
+    def setUp(self):
+        import tempfile
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        packer = patch('retrorecomp.publishing.compact_executable')
+        packer.start()
+        self.addCleanup(packer.stop)
+        self.root = Path(self.temp.name).resolve()
+
+    def convert(self, **options):
+        import inspect, json
+        from retrorecomp import core
+        from retrorecomp.batch import convert_batch, identify
+        path = self.root / 'Game (Europe).sms'
+        path.write_bytes(bytes([7]) * 8192)
+        seen = []
+
+        def compiler(rom, **arguments):
+            inspect.signature(core.convert).bind(rom, **arguments)       # what core.convert really takes, nothing more
+            seen.append(arguments)
+            output = arguments['output']
+            output.mkdir(parents=True, exist_ok=True)
+            import os
+            exe = output / ('Game.exe' if os.name == 'nt' else 'Game')
+            exe.write_bytes(rom.read_bytes())
+            (output / 'conversion-report.json').write_text(json.dumps({
+                'executable': exe.name, 'rom': {'name': rom.name}, 'backend': arguments.get('backend', 'banked'),
+                'video_model': {'standard': 'pal'}, 'final_checks': [{'interpreter_percent': 0}],
+                'reference_vdp_trace_match': True}))
+            return exe
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compiler):
+            record = convert_batch([identify(path)], self.root / 'Games', emit=lambda text: None, force=True, **options)
+        game = record['games'][0]
+        self.assertEqual(record['succeeded'], 1, game.get('message'))
+        return seen[0], json.loads(Path(game['report']).read_text(encoding='utf-8'))
+
+    def test_the_functions_core_converts_through_the_batch(self):
+        for options in ({'sms_core': 'functions', 'backend': 'banked'}, {'backend': 'functions'}):
+            with self.subTest(options):
+                arguments, report = self.convert(**options)
+                self.assertNotIn('sms_core', arguments)
+                self.assertEqual(arguments['backend'], 'functions')
+                self.assertEqual(report['core'], 'functions')
+
+    def test_the_banked_core_keeps_its_arguments(self):
+        arguments, report = self.convert(backend='banked', sms_core='banked')
+        self.assertEqual(arguments['backend'], 'banked')
+        self.assertEqual(report['core'], 'banked')
+
+
+class CommandLineTests(unittest.TestCase):
+    """An explicit --backend, or --sms-core, wins over the core saved in Options."""
+
+    def keywords(self, argv, saved):
+        import argparse
+        import RetroRecomp
+        parser = argparse.ArgumentParser()
+        RetroRecomp.add_machine_options(parser)
+        parser.add_argument('--backend', choices=('functions', 'banked'), default=None)
+        args = parser.parse_args(argv)
+        with patch('RetroRecomp.load_preferences', return_value=saved):
+            return RetroRecomp.machine_keywords(args), args
+
+    def test_explicit_choices_win(self):
+        saved = {'sms_core': 'banked', 'gg_core': 'banked'}
+        machine, args = self.keywords(['--backend', 'functions'], saved)
+        for system in ('sms', 'gg'):
+            self.assertEqual(machine_cores.chosen(system, {**machine, 'backend': args.backend}).id, 'functions')
+        machine, args = self.keywords(['--backend', 'functions', '--sms-core', 'banked'], saved)
+        self.assertEqual(machine_cores.chosen('sms', {**machine, 'backend': args.backend}).id, 'banked')
+        machine, args = self.keywords([], {'sms_core': 'functions'})
+        self.assertEqual(machine_cores.chosen('sms', {**machine, 'backend': args.backend or 'banked'}).id, 'functions')
+        self.assertEqual(machine_cores.chosen('gg', {**machine, 'backend': args.backend or 'banked'}).id, 'banked')
+
+
+class CompatibilityTests(unittest.TestCase):
+    """An export of a machine of several cores is judged on its own core's key alone."""
+
+    def test_each_core_on_its_own_key(self):
+        import json, tempfile
+        from retrorecomp import compatibility
+        stamps = {'sms': ('a' * 64, 'b' * 64, 'c' * 64), 'sms/functions': ('d' * 64, 'e' * 64, 'f' * 64)}
+        table = {'1.15.1': {'sms': {**dict(zip(compatibility.ROLES, stamps['sms'])), 'rows': 'r'}}}
+        check = lambda unit: compatibility.compatible_version('1.15.1', 'sms', table, stamps.__getitem__, running='1.15.2',
+                                                              rows=lambda system: 'r', unit=unit)
+        self.assertEqual(check(''), '1.15.2')        # a Banked export: 'sms' alone, as recorded
+        self.assertEqual(check('functions'), '')     # a Functions export: its key was not in 1.15.1's table
+        self.assertEqual(check(None), '')            # unknown core: every key (never more than proved)
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / 'conversion-report.json'
+            for content, unit in (({'backend': 'banked'}, ''), ({'backend': 'functions'}, 'functions'),
+                                  ({'core': 'functions', 'backend': 'functions'}, 'functions'), ({'core': 'banked'}, '')):
+                report.write_text(json.dumps(content), encoding='utf-8')
+                self.assertEqual(compatibility.export_unit('sms', report), unit, content)
+            self.assertIsNone(compatibility.export_unit('md', report))
+            self.assertIsNone(compatibility.export_unit('sms', Path(folder) / 'missing.json'))
+
+
+class LibraryTests(unittest.TestCase):
+    def test_each_core_keeps_its_own_library(self):
+        from retrorecomp.library import library_root
+        self.assertEqual(machine_cores.library_root('sms', machine_cores.primary('sms')), library_root('sms'))
+        self.assertEqual(machine_cores.library_root('gg', machine_cores.by_backend('gg', 'functions')),
+                         library_root('gg') / 'core-functions')
+        self.assertIsNone(machine_cores.by_backend('md', 'banked'))
+
+
 class IdentityTests(unittest.TestCase):
     """The report and the identity name the core; two players on two cores never match."""
 

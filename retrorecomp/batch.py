@@ -603,7 +603,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             if message not in shown:
                 emit(f"{item.title}: {message}")
 
+        from .machine_cores import option_names as core_options
+
         def convert_with(arguments):
+            # A core choice is part of the request and the identity, never a converter argument: the converter is told its
+            # core's mode through `backend` (machine_cores.resolve).
+            arguments = {key: value for key, value in arguments.items() if key not in core_options()}
             return system.convert(item.path, title=item.title, output=reports, cover=item.cover,
                 emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
         try:
@@ -697,7 +702,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 signature = parts['request']
             report['export_receipt'] = {'schema': 3, 'request': signature, 'game': parts['game'],
                                        'host': parts['host'], 'sha256': published_hash,
-                                       **({'core': core.id} if core is not None else {})}
+                                       **({'core': core.id} if other_core else {})}
             report = _write_report(report_path, report)
         try:
             if executable != target and executable != Path(report.get('build_executable', '')):

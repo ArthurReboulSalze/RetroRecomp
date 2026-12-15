@@ -804,7 +804,12 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     engine, sdl, cmake, generator = core.dependencies(emit, machine)
     from .feedback import ingest
     gameplay_feedback = ingest(system.id, rom.sha256, destination, emit=emit)
-    memory = core.GameMemory(rom, core.library_root(system.id) if system.id != "sms" else None)
+    # Each core keeps its own learned paths (machine_cores.library_root): the Functions core's below the machine's library, the
+    # primary's where they always were.
+    from .machine_cores import by_backend, library_root as core_library, primary
+    engine_core = by_backend(system.id, backend)
+    memory = core.GameMemory(rom, None if system.id == "sms" and engine_core in (None, primary(system.id))
+                             else core_library(system.id, engine_core))
     imported = import_previous(rom, destination, memory)
     saved_manifest = core.ASSETS / "profiles" / f"{rom.crc32:08x}.manifest"
     if saved_manifest.exists():

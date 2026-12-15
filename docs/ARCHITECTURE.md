@@ -159,7 +159,7 @@ The Master System and the Game Gear are the first machines with two cores (1.15.
 (smsggrecomp, mstan) », experimental, the reference engine,
 two modes of one build (the pinned generator with our banked emitter appended), each naming the `backend` value it runs with
 (`Core.backend`); a request that chooses no core takes the one of its `backend` setting, so `--backend` and the former
-« extended » switch keep their meaning, and banked games keep their requests and stamps. The other machines' converters take
+« extended » switch keep their meaning. Each core keeps its learned paths in its own library folder. The other machines' converters take
 `backend` too but run one engine: they have no core declared.
 
 ## Report schema 2

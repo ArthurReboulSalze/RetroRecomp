@@ -188,21 +188,27 @@ the imports from each profile's convert hook; the per-machine branches of shared
 ## Selectable cores (1.15.2)
 
 A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The
-mechanism **moves no published stamp** (none in `tests/stamp_moves.json`): a machine's primary core keeps the stamps,
-requests and identities it has today; only the games converted with another core have stamps of their own (unit
-`machine/<core>`).
+mechanism itself moves no published stamp: a machine's primary core keeps the stamps, requests and identities it has; the games
+converted with another core have stamps of their own (unit `machine/<core>`), and their learned paths stay apart from the
+primary's (`machine_cores.library_root`).
 
-**Master System and Game Gear:** their two engines are now two cores, « RR-Banked » (primary, recommended, the default) and
-« Functions (smsggrecomp, mstan) » (experimental, kept as the reference engine and the example of a second core).
-Games converted with the banked engine are **untouched** (same request, same stamps, same identity). Games converted with the
-functions engine (the « extended » box unchecked, or `--backend functions`) are **converted again once** with the same engine:
-they now have stamps of their own (`sms/functions`, `gg/functions`), new keys that were never published, so nothing is listed
-in `tests/stamp_moves.json`. The checkbox **Extended native coverage - Sega profiles** is gone: the **Core** choice on each
-machine's page replaces it, and its saved value is read once and carried over (a player who had unchecked it finds « Functions »
-chosen on both pages). The saved value itself is left as it was, so no other machine's request moves. The library shows a Master System or Game Gear export of 1.15.1 without a compatible
-version until 1.15.2's stamps are recorded (the « functions » unit was not in 1.15.1's table: never more than proved). Choosing another core on a machine's Options page converts its games again with that
-core (and choosing the primary one back converts them again too: one export per game). When a new core becomes the primary, the former
-primary's games are converted again, once.
+**Master System and Game Gear: every game is converted again once.** Their two engines are now two cores, « RR-Banked »
+(primary, recommended, the default) and « Functions (smsggrecomp, mstan) » (experimental, kept as the reference engine and the
+example of a second core). The converter now keeps each core's learned paths apart, which moves both machines' game stamps
+(`tests/stamp_moves.json`, release 1.15.2): an export of 1.15.1 is converted again in full by the next batch, with the core it
+was made with, and the RR-Banked library is kept and used. A « Functions » game starts from a library of its own
+(`library/…/core-functions`): what that engine learned in the shared library before stays with RR-Banked.
+
+- The checkbox **Extended native coverage - Sega profiles** is gone: the **Core** choice on each machine's page replaces it.
+  Its saved value is read once and carried over (a player who had unchecked it finds « Functions » chosen on both pages), and
+  is otherwise left as it was, so no other machine's request moves. On the command line, `--sms-core` / `--gg-core` choose
+  per machine; an explicit `--backend` still chooses both and wins over the core saved in Options.
+- The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),
+  a Functions export on `sms/functions` (or `gg/functions`). As both game stamps move in 1.15.2, Master System and Game Gear
+  exports of 1.15.1 show no compatible version.
+- Choosing another core on a machine's Options page converts its games again with that core (and choosing the primary one back
+  converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
+  again, once.
 
 ## Exports of 1.15.0 in 1.15.1
 
