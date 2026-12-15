@@ -274,6 +274,42 @@ static int acc_checks(void){
     acc_falls(1);if(!hw_cart.m.irq_out)return 16;
     puts("acc ok");return 0;
 }
+/* ---- Mapper 4 submappers 1 (MMC6) and 2 (mirroring wired on the board), `4 mmc6` and `4 wired` ----
+ * The cartridge bus is read and written directly: $7000-$73FF is 1 KiB in two halves behind $8000 bit 5 and $A001. */
+static bool bus_read(uint16_t addr,uint8_t *value){return hw_cart_cpu_read(addr,value);}
+static int mmc6_checks(void){
+    uint8_t v=0;
+    cyc_power_on(0);cyc_run_power_on();
+    hw_cart_cpu_write(0x7000,0x55);if(bus_read(0x7000,&v))return 20;           /* master enable off: open bus */
+    hw_cart_cpu_write(0x8000,0x20);hw_cart_cpu_write(0xA001,0xF0);
+    if(bus_read(0x6000,&v))return 21;                                          /* $6000-$6FFF has no RAM */
+    hw_cart_cpu_write(0x7000,0x11);hw_cart_cpu_write(0x7200,0x22);
+    if(!bus_read(0x7000,&v)||v!=0x11)return 22;
+    if(!bus_read(0x7200,&v)||v!=0x22)return 23;
+    if(!bus_read(0x7400,&v)||v!=0x11)return 24;                                 /* 1 KiB mirrored through $7FFF */
+    if(!bus_read(0x7E00,&v)||v!=0x22)return 25;
+    hw_cart_cpu_write(0xA001,0x30);                                            /* the first half only */
+    if(!bus_read(0x7000,&v)||v!=0x11)return 26;
+    if(!bus_read(0x7200,&v)||v!=0)return 27;                                    /* the other half reads zero */
+    hw_cart_cpu_write(0x7200,0x99);hw_cart_cpu_write(0xA001,0xF0);
+    if(!bus_read(0x7200,&v)||v!=0x22)return 28;                                 /* its write was refused */
+    hw_cart_cpu_write(0xA001,0x20);                                            /* read only: a write is refused */
+    hw_cart_cpu_write(0x7000,0x77);hw_cart_cpu_write(0xA001,0xF0);
+    if(!bus_read(0x7000,&v)||v!=0x11)return 29;
+    hw_cart_cpu_write(0xA001,0x10);                                            /* write without read: refused, bus open */
+    hw_cart_cpu_write(0x7000,0x66);if(bus_read(0x7000,&v))return 30;
+    hw_cart_cpu_write(0xA001,0xF0);if(!bus_read(0x7000,&v)||v!=0x11)return 31;
+    hw_cart_cpu_write(0x8000,0x00);hw_cart_cpu_write(0x8000,0x20);             /* master off clears $A001 */
+    if(bus_read(0x7000,&v))return 32;
+    puts("mmc6 ok");return 0;
+}
+static int wired_checks(void){
+    cyc_power_on(0);cyc_run_power_on();
+    const unsigned first=hw_cart.mirroring;                                    /* the header's: vertical */
+    if(first!=HW_MIRROR_VERTICAL)return 40;
+    hw_cart_cpu_write(0xA000,1);if(hw_cart.mirroring!=first)return 41;         /* $A000 does not switch it */
+    puts("wired ok");return 0;
+}
 int main(int argc,char **argv){
     unsigned mapper=argc>1?(unsigned)atoi(argv[1]):0;
     size_t prg=mapper==0?32768:mapper==153?524288:65536,size=16+prg;
@@ -286,12 +322,16 @@ int main(int argc,char **argv){
         rom[pos+4091]=rom[pos+4093]=rom[pos+4095]=0x80;
     }
     if(argc>2&&!strcmp(argv[2],"acc")){rom[7]|=8;rom[8]=0x30;rom[10]=7;rom[11]=7;}   /* NES 2.0, submapper 3 */
+    if(argc>2&&!strcmp(argv[2],"mmc6")){rom[7]|=8;rom[8]=0x10;rom[10]=0x40;rom[11]=7;}  /* NES 2.0, submapper 1, 1 KiB battery RAM */
+    if(argc>2&&!strcmp(argv[2],"wired")){rom[6]|=1;rom[7]|=8;rom[8]=0x20;rom[11]=7;}    /* NES 2.0, submapper 2, vertical */
     if(!cyc_load_ines(rom,size))return 3;free(rom);cyc_run_native=false;
     if(getenv("RR_NES_CHECK_EXACT"))rr_nes_exact=true;   /* the run-time switch of the fast machine (retro_nes.h): compared with the original too */
     if(argc>2&&!strcmp(argv[2],"apu"))return apu_checks(mapper);
     if(argc>2&&!strcmp(argv[2],"sprites"))return sprites_checks();
     if(argc>2&&!strcmp(argv[2],"irq"))return irq_checks();
     if(argc>2&&!strcmp(argv[2],"acc"))return acc_checks();
+    if(argc>2&&!strcmp(argv[2],"mmc6"))return mmc6_checks();
+    if(argc>2&&!strcmp(argv[2],"wired"))return wired_checks();
 #if RR_NES_FAST_PPU
     if(argc>2&&!strcmp(argv[2],"extra"))return extra_sprites_check();
     if(argc>2&&!strcmp(argv[2],"engaged")){ /* whether this board runs the deferred clock, and does defer edges */
