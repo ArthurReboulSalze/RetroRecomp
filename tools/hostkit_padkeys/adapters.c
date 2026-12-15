@@ -8,7 +8,8 @@
  * Original Retro-Recomp code: MIT. */
 #ifdef PADKEYS_UNUSED      /* compiled apart, without the machines' headers: functions an adapter names and these checks never call */
 #include <stdlib.h>
-#define UNUSED(name) void name(void) { abort(); }
+#include <stdio.h>
+#define UNUSED(name) void name(void) { fprintf(stderr, "FAIL the adapter called " #name "\n"); abort(); }
 #ifdef PADKEYS_AMIGA
 UNUSED(rr_amiga_snap_load) UNUSED(rr_amiga_frame) UNUSED(rr_amiga_error) UNUSED(rr_amiga_viewport) UNUSED(rr_amiga_picture) UNUSED(rr_amiga_audio)
 UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_cpu_factor) UNUSED(rr_amiga_snap_bound)
@@ -21,6 +22,11 @@ UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr
 UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
 UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
 UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load)
+#endif
+#ifdef PADKEYS_C64
+UNUSED(rr_c64_insert_disk) UNUSED(rr_c64_picture) UNUSED(rr_c64_picture_height)
+UNUSED(rr_c64_error) UNUSED(rr_c64_interpreted) UNUSED(rr_c64_state_bound) UNUSED(rr_c64_state_save)
+UNUSED(rr_c64_state_load) UNUSED(rr_c64_frame_info) UNUSED(rr_c64_aspect) UNUSED(rr_c64_refresh_rate)
 #endif
 #ifdef PADKEYS_MSX
 UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
@@ -160,6 +166,41 @@ static FILE *open_utf8(const char *path, const wchar_t *mode) { (void)path; (voi
 static void inputs(void) { s_inputs(); }
 static void variant(int n) { (void)n; }
 static const int old_controls = S_PAUSE, up = S_UP;
+#elif defined(PADKEYS_C64)
+#include "c64_session.h"
+enum { PATH_CAP = 1024 };
+static RrC64Session *session;
+static char state_slot[PATH_CAP], game_dir[PATH_CAP];
+static bool quit_requested;
+static unsigned frame_number, frame_limit;
+static void fail(const char *text) { (void)text; }
+void rr_c64_joystick(RrC64Session *s, unsigned port, unsigned bits) { (void)s; given[100 + port] = (uint8_t)bits; }
+void rr_c64_keys(RrC64Session *s, const uint8_t held[RR_C64_KEYS]) { (void)s; memcpy(given, held, RR_C64_KEYS); }
+/* A machine that loads its first program, or not, and makes the sound of each frame it runs. */
+static int c64_starting, c64_turning;
+static size_t c64_sound;
+int rr_c64_starting(const RrC64Session *s) { (void)s; return c64_starting; }
+int rr_c64_drive_turning(const RrC64Session *s) { (void)s; return c64_turning; }
+unsigned rr_c64_disk_count(const RrC64Session *s) { (void)s; return 1; }
+unsigned rr_c64_disk_index(const RrC64Session *s) { (void)s; return 0; }
+int rr_c64_frame(RrC64Session *s) { (void)s; c64_sound = 880; return 0; }
+size_t rr_c64_audio(RrC64Session *s, int16_t *pcm, size_t frames) {
+    (void)s;
+    if (frames > c64_sound) frames = c64_sound;
+    memset(pcm, 0x11, frames * 4);
+    c64_sound -= frames;
+    return frames;
+}
+static void writes_tick(bool now) { (void)now; }
+static int state_load(const char *slot) { (void)slot; return 1; }
+static int state_save(const char *slot) { (void)slot; return 1; }
+static bool machine_restart(void) { return false; }
+static uint8_t *read_file(const char *path, uint32_t *size) { (void)path; (void)size; return NULL; }
+static FILE *open_utf8(const char *path, const wchar_t *mode) { (void)path; (void)mode; return NULL; }
+#include "hostkit/adapters/rrhk_c64.inc"
+static void inputs(void) { c_inputs(); }
+static void variant(int n) { (void)n; }
+static const int old_controls = C_PAUSE, up = C_UP;
 #endif
 
 #if defined(PADKEYS_MSX) || defined(PADKEYS_CPC) || defined(PADKEYS_ZXS)
@@ -180,7 +221,7 @@ bool rr_menu_init(SDL_Renderer *renderer);
 void rrhk_options_keyboard(const char *machine, int count);
 
 static void frame(uint16_t p1, uint16_t p2) {
-#if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST)
+#if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST) || defined(PADKEYS_C64)
     ca.pad[0] = p1; ca.pad[1] = p2;        /* their run_frame runs the machine: the words alone here */
 #ifdef RRHK_KEY_ROWS
     rrc_pads(p1, p2);
@@ -243,6 +284,8 @@ static bool key_event(SDL_EventType type, SDL_Scancode scan, SDL_Keymod mod) {
 }
 #if defined(PADKEYS_ZXS)
 #define GUEST_FKEYS 0
+#elif defined(PADKEYS_C64)
+#define GUEST_FKEYS 8      /* f1 to f8, the even ones with SHIFT */
 #else
 #define GUEST_FKEYS 10
 #endif
@@ -465,6 +508,63 @@ static int check(Uint8 *held) {
             if (given[0x44]) { fprintf(stderr, "FAIL CD32 action %d types Return\n", cd32[i].action); ++failures; }
         }
         frame(0, 0);
+    }
+#endif
+#if defined(PADKEYS_C64)
+    /* The first program's load (Arthur, 13 December 2026: it ran at the speed of a real 1541, over a minute): sped up whatever the mouse, a
+       stick that drifts or a key does. Sped up, it hands the kit no sound: the kit waits for the sound it was given to be played, which is the
+       machine's own speed. And nothing of the player reaches the machine: RUN/STOP would break the load, a letter would spoil the RUN. */
+    {
+        const RrhkMachine *m = rrhk_adapter();
+        static int16_t pcm[4096];
+        bool running = true;
+        SDL_Event e;
+        want_swap = want_eject = false;             /* the disk keys tried above */
+        map_one(0, up, 0);
+        for (int n = 0; n < 4; ++n) {
+            c64_starting = 1;
+            SDL_zero(e);
+            if (n == 1) { e.type = SDL_MOUSEMOTION; e.motion.xrel = 1; }
+            if (n == 2) { e.type = SDL_CONTROLLERAXISMOTION; e.caxis.value = 13000; }
+            if (n == 3) { e.type = SDL_KEYDOWN; e.key.keysym.scancode = SDL_SCANCODE_A; e.key.keysym.sym = SDLK_a; }
+            if (n) m->event(&e, &running);
+            if (!m->fast_forward()) { fprintf(stderr, "FAIL C64 load at normal speed after event %d\n", n); ++failures; }
+            m->run_frame((uint16_t)(1u << C_FIRE | 1u << C_SECOND), (uint16_t)(1u << C_FIRE));
+            if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL C64 load: the player's pad reaches the machine\n"); ++failures; }
+            if (m->audio(pcm, 4096) || c64_sound) { fprintf(stderr, "FAIL C64 load: its sound is handed to the kit, which waits for it\n"); ++failures; }
+            if (!strstr(rrhk_ui()->status, "Loading")) { fprintf(stderr, "FAIL C64 load: nothing tells the player\n"); ++failures; }
+        }
+        in_session = true;                          /* a match loads at the machine's speed, with its sound */
+        if (m->fast_forward()) { fprintf(stderr, "FAIL C64 load sped up in a match\n"); ++failures; }
+        in_session = false;
+        c64_starting = 0;
+        rrhk_notice("", 0);
+        sa.port1 = true;                            /* a swap kept from an earlier play: said at the start */
+        m->run_frame(0, 0);
+        if (!strstr(rrhk_ui()->status, "port 1")) { fprintf(stderr, "FAIL C64: nothing says the joystick is in port 1\n"); ++failures; }
+        sa.port1 = false;
+        if (m->fast_forward() || m->audio(pcm, 4096) != 1760) { fprintf(stderr, "FAIL C64 sound once loaded\n"); ++failures; }
+        m->run_frame(1u << C_FIRE, 0);
+        if (!memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL C64 fire once loaded\n"); ++failures; }
+        frame(0, 0);
+        rrhk_notice("", 0);
+    }
+    /* what the pad's other controls press without a key is pressed, for both players, with full typing too (a real pad still plays) */
+    {
+        static const struct { int action, key; } own[] = {{C_SECOND, RR_C64_KEY(7, 4)}, {C_START, RR_C64_KEY(0, 1)}, {C_SELECT, RR_C64_KEY(0, 4)}};
+        map_one(0, up, 0);
+        for (size_t i = 0; i < sizeof own / sizeof own[0]; ++i) for (int player = 0; player < 2; ++player) for (int typing = 0; typing < 2; ++typing) {
+            guest_keyboard = typing != 0;
+            frame(player ? 0 : (uint16_t)(1u << own[i].action), player ? (uint16_t)(1u << own[i].action) : 0);
+            if (!given[own[i].key]) { fprintf(stderr, "FAIL C64 action %d of player %d, full typing %d\n", own[i].action, player + 1, typing); ++failures; }
+        }
+        guest_keyboard = false;
+        frame(0, 0);
+        /* RUN/STOP, which a PC has not, is on the pad's X until the player chooses: the docs pages of many disks wait for it */
+        const uint8_t *usual = rrhk_adapter()->pad_key_defaults;
+        for (int player = 0; player < 2; ++player)
+            if (!usual || usual[player * C_ACTIONS + C_KEY1] != SDL_SCANCODE_ESCAPE) { fprintf(stderr, "FAIL C64 RUN/STOP on player %d's pad\n", player + 1); ++failures; }
+        if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif
     fkeys(held, rest);

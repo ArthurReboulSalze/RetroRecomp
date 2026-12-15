@@ -116,6 +116,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
+| Commodore 64 (in development) | [here](#commodore-64-in-development) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
 | PlayStation, Nintendo 64 | [sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) | [Nintendo 64](NINTENDO_64.md#4-in-the-game), [PlayStation](PLAYSTATION.md#1-what-is-converted) |
 
 ### Capcom CPS-1
@@ -332,7 +333,7 @@ the Game Boy's own):
   PC Engine, the CPS-1 and the CPS-2, and reads « Not with this game » for a game that writes its save memory all the time. A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
   multiplayer match.
-- **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC) these keys are under Ctrl in play, as the function keys are:
+- **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC, Commodore 64) these keys are under Ctrl in play, as the function keys are:
   **Ctrl+M** mutes, **Ctrl+`** toggles the maximum speed, **Ctrl+Tab** held fast-forwards, **Ctrl+Backspace** held rewinds where
   Rewind is on. On the **ZX Spectrum**, whose Ctrl is SYMBOL SHIFT (and Right Ctrl the Fire), they are **Ctrl+Alt+S** (sound),
   **Ctrl+Alt+`**, **Ctrl+Alt+T** held (turbo) and **Ctrl+Alt+R** held (Ctrl+Alt+M still releases the mouse, Ctrl+Alt+F still
@@ -591,6 +592,15 @@ The only controller of a Philips CD-i player is a pointing device with two butto
 buttons are buttons 1 and 2; a click of the middle button releases it, a left click takes it back). The arrows, a pad's directions and its left stick move the
 same pointer (a direction as fast as the stick pushed to the end); S and D, or A and B of a pad, are buttons 1 and 2. The player's own menu comes first: press
 PLAY CD-I.
+
+### Commodore 64 (in development)
+
+The Commodore 64 is not offered in any installation yet. In play, **player 1's joystick is in control port 2** (where the games for one player
+read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game. The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
+The keyboard is read by position: **Escape** is RUN/STOP, **Tab** CTRL, the left **Ctrl** (and left Alt) the Commodore key, **Page Up** RESTORE, **F1 to F8** the
+machine's f1 to f8 (an even one is SHIFT with the key before it), and the cursor keys are its two cursor keys. **Ctrl+Alt+Page Up / Page Down** change the disk of the set, the
+blank save disk last. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
+While the first program loads (a minute or more on the real drive) the player fast-forwards by itself; any input stops it for a moment.
 
 ### The mouse of a computer
 

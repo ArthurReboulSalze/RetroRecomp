@@ -1,24 +1,15 @@
 """The Commodore 64 core (stage 1a): what is staged is our explicit list, and nothing that must stay out gets in.
 
 No ROM and no download. The last class reads a clone of VirtualC64 (RETRO_RECOMP_C64_CLONE) and is skipped without one."""
-import importlib.util
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-FOLDER = Path(__file__).resolve().parents[1] / 'tools' / 'c64_core'
+from retrorecomp import c64_core as stage
+
 CLONE = os.environ.get('RETRO_RECOMP_C64_CLONE', '')
 
-
-def _load(name):
-    spec = importlib.util.spec_from_file_location(f'c64_core_{name}', FOLDER / f'{name}.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-stage = _load('stage')
 
 
 class FileListTest(unittest.TestCase):

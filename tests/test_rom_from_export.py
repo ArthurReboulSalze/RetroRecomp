@@ -258,6 +258,36 @@ class DiscAndDiskTests(unittest.TestCase):
         rom['disks'][1]['sha256'] = digest(first)                             # a disk that is not the one the report names
         self.assertIsNone(reader.write(self.game('atarist', exe, identity, {'rom': rom}), self.scratch))
 
+    def test_commodore_64_disks_of_one_image_or_of_a_set(self):
+        from retrorecomp import c64_disk
+        first, second = bytes(174848), b'\1' * 174848
+        exe = self.folder / 'c64.exe'
+        # What the player gave, as the conversion's own reader records it in the report: an image with its start command, then a ZIP.
+        given = self.folder / 'Game (Crack).d64'
+        given.write_bytes(first)
+        (self.folder / 'Game (Crack).start.txt').write_text('load"boot",8,1\n', encoding='utf-8')
+        source = c64_disk.read_input(given)
+        exe.write_bytes(pe_with_resources({290: b'kernal', 301: first}))
+        target = reader.write(self.game('c64', exe, source.sha256, {'rom': source.metadata()}), self.scratch)
+        again = c64_disk.read_input(target)
+        self.assertEqual((target.name, again.sha256, again.start.command, again.start.player), ('Game (Crack).d64', source.sha256, 'load"boot",8,1', True))
+
+        given = self.folder / 'Quest.zip'
+        with zipfile.ZipFile(given, 'w') as archive:
+            archive.writestr('Side A.d64', first)
+            archive.writestr('Side B.d64', second)
+        source = c64_disk.read_input(given)
+        record = {'rom': source.metadata()}
+        exe.write_bytes(pe_with_resources({301: first, 302: second}))
+        target = reader.write(self.game('c64', exe, source.sha256, record), self.scratch)
+        again = c64_disk.read_input(target)
+        self.assertEqual((target.name, again.title, again.sha256, again.disk_data()), ('Quest.m3u', 'Quest', source.sha256, [first, second]))
+        self.assertFalse((self.scratch / 'Quest.start.txt').exists())         # the directory's own program: no file of the player's
+        exe.write_bytes(pe_with_resources({301: first, 302: first}))          # a disk that is not the one the report names
+        self.assertIsNone(reader.write(self.game('c64', exe, source.sha256, record), self.scratch))
+        exe.write_bytes(pe_with_resources({301: first, 302: second, 303: first}))     # a disk the report does not name
+        self.assertIsNone(reader.write(self.game('c64', exe, source.sha256, record), self.scratch))
+
     def test_an_amiga_install_from_the_record_of_its_report(self):
         slave = hunk_file(slave_code(current='data/'))
         icon = b''.join(struct.pack('>I', len(t) + 1) + t + b'\0' for t in (b'CUSTOM1=3', b'PRIVATE'))

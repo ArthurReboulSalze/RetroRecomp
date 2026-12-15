@@ -179,6 +179,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (supported from 1.15.0: scope, disks, keys, what is measured and what is not).
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (supported from 1.15.0: scope, keys, controls, the five measures, what « supported » means here).
 - **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (supported from 1.15.0: scope, board, what is measured and what is not).
+- **Commodore 64** — [COMMODORE_64.md](COMMODORE_64.md) (in development, developer only: D64 and G64 disks on VirtualC64's core with your own four ROMs; scope, the ROMs, the start command, controls, the five measures, known limits).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project

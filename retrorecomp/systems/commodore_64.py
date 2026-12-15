@@ -1,0 +1,120 @@
+"""Commodore 64 profile (experimental, in development from 3 December 2026: see docs/COMMODORE_64.md).
+
+What it converts: a game on the disk images of a 1541 drive (D64 or G64, alone, in a ZIP that holds only them, in an M3U, or as the numbered
+files of one folder), run on VirtualC64's cycle-by-cycle core with the player's own ROMs: the KERNAL, the BASIC, the characters and the
+drive's. They are recognised by their content (retrorecomp/c64_firmware.py); none is shipped or fetched, and no free replacement runs
+enough games. The whole drive is emulated, so a game's own fast loader and protection run.
+
+Nothing is native yet: the 6510 and the drive's 6502 run on the core's interpreter, counted apart in every report.
+Not yet: single programs (.prg, .t64), tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+
+DISK_SUFFIXES = ('.d64', '.g64')
+FIRMWARE_OPTIONS = ('c64_kernal', 'c64_basic', 'c64_chars', 'c64_drive')
+
+
+class Commodore64Profile(SystemProfile):
+    id = 'c64'
+    name = 'Commodore 64'
+    extensions = ('.d64', '.g64', '.zip')
+    # A playlist is the C64's by the disks it lists.
+    claimed_by_content = ('.m3u',)
+    # The numbered disks of one game (« (Disk 1 of 2) », « Disk 1 »...) become one entry, an M3U (rom_sources.disk_sets).
+    disk_set = (DISK_SUFFIXES, 'c64-sets')
+    disk_set_by_folder = True      # C64 libraries keep a game's disks as « Game/Disk 1.d64 »
+    export_folder = 'Commodore 64'
+    video_modes = ('pal', 'ntsc')
+    status = 'experimental'
+    linux = 'pending'
+    developer_only = True
+    scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) with the player's own ROMs; "
+                  'in development: no installation offers it yet')
+    cpus = (Cpu('6502', 'main', 'instructions'),)
+    media_kinds = ('disk',)
+    # The player's own ROMs, all four needed. Not part of the request signature; the identity of the files used is (request_identity).
+    firmware = ('kernal', 'basic', 'chars', 'drive')
+    option_keys = tuple(OptionKey(name, signature=False, kind='path', label=f'{name}_label') for name in FIRMWARE_OPTIONS)
+    quick_state_family = 'c64'
+    capabilities = Capabilities(keyboard=True, disks=True)
+    default_frames = 6000
+    quick_frames = 6000
+    fallback_display = 'opcodes'
+    # VirtualC64's core with its CPU Peddle, reSID and LZ4 (retrorecomp/notices.py); the player shell's are added.
+    notice_files = ('licenses/virtualc64.md',)
+    # What of a game enters its simulation identity (retrorecomp/simulation_identity.py): its start command and its video standard.
+    simulation_sources = (SimulationSource('payload/c64_payload.h', drop=('RR_C64_GAME_TITLE',)),)
+    stamp_groups = ('hostkit_computer', 'conversion_gates')
+    host_adapter = 'adapters/rrhk_c64.inc'
+    # The paths a conversion will learn (6510 code seen in the 64 KiB, kept as places in the disks and the ROMs); nothing is recorded yet.
+    path_spec = PathSpec(order=38, sections=(('mos6502', 'c64'),),
+                         source_bounds=(('disk', (174848, 1 << 20)), ('kernal', (8192, 8192)), ('basic', (8192, 8192))),
+                         required_sources=('disk',), hashed_sources=('disk', 'kernal', 'basic'),
+                         shapes=(('mos6502', 'c64', dict(roles=('disk', 'kernal', 'basic'), caps={'insn': 65536}, windows=((0, 0x10000),),
+                                                         contained=True, length=(1, 3))),))
+    report_shape = ReportShape('c64_conversion', 'floppy')
+    catalogues = Catalogues()
+    library_layout = LibraryLayout(folder='c64', summary_glob='*/compilation.json')
+    # A ZIP is the C64's only when it holds nothing but its disk images, an M3U when it lists them: asked before the X68000, which reads every
+    # other playlist of disks, and before the arcade sets.
+    identify = Identify(path_order=8)
+
+    def available(self) -> bool:
+        """True when the installation carries the machine's own native files."""
+        from ..paths import ASSETS
+        return all((ASSETS / name).is_file() for name in ('native/c64_machine/CMakeLists.txt', 'native/c64_machine/c64_session.cpp',
+                                                          'native/hostkit/adapters/rrhk_c64.inc'))
+
+    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        if suffix == '.zip':
+            from ..c64_disk import zip_members
+            if zip_members(path) is None:
+                return None
+        elif suffix == '.m3u':
+            from ..c64_disk import lists_disks
+            if not lists_disks(path):
+                return None
+        elif suffix not in DISK_SUFFIXES:
+            return None
+        if not self.available():
+            raise UnsupportedConsoleError('The Commodore 64 profile is unavailable in this installation.')
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Commodore 64; choose Automatic or Commodore 64.', self.id)
+        return self
+
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        """The ROMs the machine starts with (the SHA-256 of each) and the start command given beside the disk, when there is one."""
+        from .. import c64_firmware
+        from ..c64_disk import player_start
+        for name in FIRMWARE_OPTIONS:
+            settings.pop(name, None)
+            try:
+                settings[name] = c64_firmware.own_firmware(name, options.get(name)).sha256
+            except (OSError, ValueError):
+                settings[name] = ''
+        try:
+            command = player_start(item.path)
+        except (OSError, ValueError):
+            command = 'unreadable'
+        if command:
+            settings['c64_start'] = command
+
+    def read_rom(self, path: Path):
+        from ..c64_disk import read_input
+        return read_input(path)
+
+    def default_video_mode(self, path: Path) -> str:
+        from ..c64_disk import video_standard
+        return video_standard(path)[0]
+
+    def convert(self, path: Path, **options) -> Path:
+        from ..c64_conversion import convert
+        return convert(path, **options)
+
+
+COMMODORE_64 = Commodore64Profile()

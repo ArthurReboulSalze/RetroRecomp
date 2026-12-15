@@ -1,0 +1,134 @@
+# Commodore 64
+
+**Status: experimental and developer-only (in development since 3 December 2026).** The profile `c64` converts Commodore 64 games that
+come on the disks of a 1541 drive (D64 and G64 images) with the player's own four ROMs. No installation offers it yet: a development
+tree converts it, the packaged converter does not list it. Nothing is native yet, so the page below says what is built and what is
+left out, and the five measures stay apart ([section 5](#5-the-five-measures)). « Experimental » is the project's written checklist
+([QUALIFICATION.md](QUALIFICATION.md)): its whole column is still `?`. The profile is `retrorecomp/systems/commodore_64.py`.
+
+## 1. Scope
+
+| Converted | Not converted yet |
+|---|---|
+| A game on the disks of a 1541 drive: a `.d64` or `.g64` image, a ZIP that holds only such images, an M3U that lists one to eight of them, or the numbered files of one folder (`Disk 1`, `Disk 2`...) | single programs (`.prg`, `.t64`), tapes (`.tap`), cartridges (`.crt`), a second drive, the SID 8580 (the 6581 is the machine's), the Commodore 128 |
+
+The machine is [VirtualC64](https://github.com/dirkwhoffmann/virtualc64)'s core, cycle by cycle, with the whole 1541 drive emulated
+beside it (its own 6502 and its ROM), so a game's own fast loader and protection run as they are. PAL and NTSC are both played: the
+player chooses, else a file whose name says USA, Japan or NTSC runs as NTSC and every other one as PAL. The core is pinned and staged at each build ([UPSTREAMS.md](UPSTREAMS.md)); no file of it is in this repository.
+
+An exported game is a program linked with the core and with reSID, so it is distributed under the GNU GPL, version 2 or later; the
+converter's own code stays MIT ([licenses/virtualc64.md](../licenses/virtualc64.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+
+## 2. The player's ROMs
+
+The machine starts with four ROMs of the player's own. None is shipped, fetched or replaced by a free one: no free replacement runs
+enough games. They are recognised by their content (size and SHA-1, never the file name) by `retrorecomp/c64_firmware.py`;
+Options > Commodore 64 takes a file for each, and « Find firmware in a folder... » looks for all four.
+
+| Option | ROM | Size | SHA-1 |
+|---|---|---|---|
+| `c64_kernal` | KERNAL 901227-03 | 8 KiB | `1d503e56df85a62fee696e7618dc5b4e781df1bb` |
+| `c64_basic` | BASIC 901226-01 | 8 KiB | `79015323128650c742a3694c9429aa91f355905e` |
+| `c64_chars` | Character ROM 901225-01 | 4 KiB | `adc7c31e18c7c7413d54802ef2f4193da14711aa` |
+| `c64_drive` | 1541 DOS ROM 355640-01 (325302-01 + 901229-05) | 16 KiB | `ab16f56989b27d89babe5f89c5a8cb3da71a82f0` |
+
+Also accepted:
+
+- The 1541 ROM as two 8 KiB files in one folder: 325302-01 (for `$C000`, SHA-1 `8e0547430135ba462525c224e76356bd3d430f11`) and
+  901229-05 (for `$E000`, `f5d60777440829e46dc91285e662ba072acd2d8b`). Given one half, the other is found by content among the 8 KiB
+  files beside it and the two are joined.
+- The 1541-II DOS ROM 251968-03 (16 KiB, `d3b78c3dbac55f5199f33f3fe0036439811f7fb3`), ranked after the 1541's.
+- A C64C ROM 251913-01: BASIC then KERNAL in one 16 KiB file. It is recognised by its two halves and answers both `c64_basic` and
+  `c64_kernal`.
+- The Danish character ROM (V3, `41b2ee311b022980144cf8abbf74c00494f34265`) when it is given by hand: some of its letters differ from
+  the standard ROM, so a folder search never picks it.
+
+The SHA-256 of each ROM is part of what a conversion is made of, never its path: with another ROM the game is converted again.
+
+## 3. How a game starts
+
+A C64 disk is loaded by the real drive, so the first program starts after ten seconds or after a minute and a half. The conversion
+runs that load once on the reference, measures the frame the program starts at (every route counts from it) and keeps the machine's
+state there. **The exported game starts from that state**, without the wait; the conversion checks on the delivered copy that it goes on
+for 1,500 frames exactly as the reference that loaded the disk (`floppy.start.embedded_state` in the report). The game's option
+`--power-on` starts with the load instead: it then runs as fast as the PC can, without sound, and says so. Nothing the player does
+changes that, and no key or pad reaches the C64 until the program runs.
+
+The loads that a game does later are at the drive's own speed. Ctrl+F5 held speeds them up, and a notice says it at the first one. In a
+match they are always at the drive's speed.
+
+- **The program** is the first closed program of the disk's directory whose name can be typed (many cracks begin with separator
+  entries, so `LOAD"*"` is not the first choice). A name that a wildcard pattern would also match on an earlier entry is skipped for the
+  next unambiguous program.
+- **The player can say it**: a text file beside the disk, named like the disk and ending in `.start.txt` (`Game.d64` and
+  `Game.start.txt`), with one line, the command to type. It wins over the rule and the export is converted again when it changes.
+- **Disk sets**: an M3U, a ZIP of several images or the numbered files of one folder give a set of up to eight disks, in order. Its
+  identity is the SHA-256 of the disks' hashes in order, never of the archive.
+- **Reading limits**: a D64 is at most 206,114 bytes (35, 40 and 42 tracks, with or without error bytes), a G64 at most 1 MiB, a ZIP
+  64 MiB. A damaged directory gives what could be read, never a crash.
+
+## 4. Controls, saves and states
+
+| Control | What it does |
+|---|---|
+| Joystick | **Port 2 is player 1** (where games for one player read it), port 1 is player 2. **Ctrl+Alt+J** swaps the ports, kept per game |
+| Ctrl+Alt+K | The full keyboard: every key goes to the machine |
+| Ctrl+Alt+Page Up / Page Down | Next or previous disk of the set, and a blank save disk after the last one |
+| Escape, X on the pad | RUN/STOP ("to start" on the first page of many disks) |
+| Tab | CTRL |
+| Left Ctrl (and left Alt) | The Commodore key |
+| Page Up | RESTORE |
+| Home, Backspace | CLR/HOME, INST/DEL |
+| The key above Tab, Delete | The left arrow, the up arrow |
+| F1 to F8 | The machine's f1 to f8 (an even one is SHIFT with the key before, as on the machine) |
+| Cursor keys | The machine's two cursor keys, with or without SHIFT |
+
+F1 to F8 being the machine's, Retro-Recomp's own keys are under Ctrl: Ctrl+F8 saves a quick state and Ctrl+F9 loads it, F12 opens the menu.
+The common controls are in [CONTROLS.md](CONTROLS.md). The one-button joystick is the first button; the pad's B presses SPACE, X RUN/STOP, Start RETURN and Select
+f1 until the player gives them other keys. The help (Ctrl+F1; Tab: its other pages) and the chooser of the pad's keys list the keys that a PC does not have first. No light
+pen, gun, paddle or mouse is read yet: a game that needs one is not offered one.
+
+**Saves.** The player's disk images are never changed. What a game writes, on its own disks or on the blank save disk, is kept in
+`disk-writes.bin` beside the game (the tracks that differ, as the drive's head wrote them), written when the drive stops after a write and at exit; a file that is not valid is kept aside as `disk-writes.bin.unusable-N`
+and the game starts from its disks.
+
+**The disks come back from the game.** When the player's disk images are gone, the converter reads them out of the exported game, checks each
+one against the report's SHA-256, and converts from them ([UPGRADES.md](UPGRADES.md)). The ROMs are still asked for.
+
+**Quick states** (`quick.rrstate` beside the game, state family `c64`) restore the whole machine, the drive included, in a fresh
+process. They are the converter's own format and may be refused after an update, cleanly.
+
+## 5. The five measures
+
+| Measure | Today |
+|---|---|
+| Native code | **0 %.** The 6510 and the drive's 6502 both run on the core's interpreter (Peddle), counted apart in every report, per CPU. |
+| CPU fidelity | Peddle's. Not measured by us yet. |
+| Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. |
+| Gameplay validation | None. A conversion plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
+| Physical latency | Not measured. |
+
+Each conversion starts from a reference run on the core with every instruction counted. The game's executable is then replayed headless
+and its trace (picture, sound, RAM, the drive's RAM and the registers of every frame) must equal the reference's; so must the compressed
+copy that is delivered, and a quick state saved by it must go on in a fresh process as the run that saved it did. That compares the
+game with its reference run on the same core: it proves neither the core nor the game right.
+
+## 6. Known limits
+
+- After a JAM opcode (an undocumented opcode that locks a real 6510) the core goes on with the next instruction where a real processor
+  stops until a reset. The session counts the JAMs it ran and the report gives the number.
+- Single programs, tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
+- Light pens and guns are not read yet, so a game that needs one has no way to use it.
+- Nothing is learned from a game yet: no path is recorded or shared, and the multiplayer session exists natively but is not proved yet.
+- The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
+
+## 7. Where it is
+
+| Piece | File |
+|---|---|
+| Profile | `retrorecomp/systems/commodore_64.py` |
+| ROMs | `retrorecomp/c64_firmware.py` (`tests/test_c64_firmware.py`) |
+| Disks, start command, sets | `retrorecomp/c64_disk.py` (`tests/test_c64_disk.py`) |
+| Core staging | `retrorecomp/c64_core.py` (`tests/test_c64_core_stage.py`), `native/c64_machine/core/` |
+| Conversion, build, routes | `retrorecomp/c64_conversion.py`, `c64_build.py`, `c64_routes.py` |
+| Player and session | `native/c64_machine/`, host-kit adapter `native/hostkit/adapters/rrhk_c64.inc` |

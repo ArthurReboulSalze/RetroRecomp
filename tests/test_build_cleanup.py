@@ -91,6 +91,7 @@ class IdentificationTests(unittest.TestCase):
             ('amiga', 'win-llvm', '10032de82080', '37b8afa13b085e80'): ('amiga', '37b8afa13b085e80'),
             ('n64', 'linux', 'cf9525415d3c', '1fb61b96aba61ed0'): ('n64', '1fb61b96aba61ed0'),
             ('atarist', 'win', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae29150'): ('atarist', '18b18806f73926f2'),
+            ('c64', 'win-llvm', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae2'): ('c64', '18b18806f73926f2'),
             (REMOVING + '0123456789abcdef',): ('removing', ''),
         }
         for parts, expected in shapes.items():
@@ -116,6 +117,10 @@ class IdentificationTests(unittest.TestCase):
                       ('atarist', 'win-llvm', 'hatari-e89a52b7e31d', 'hatari'),
                       ('atarist', 'win', '848b26c7b196', '18b18806f73926f2'),     # the game's folder: its TOS folders are the projects
                       ('atarist', 'win', '848b26c7b196', 'reference-lock'), ('psx',), ('msx', '22897b4338a7'),
+                      # The Commodore 64's base: the shared reference player, the host's core library, the game's folder (its ROMs tags are the projects).
+                      ('c64', 'win-llvm', '848b26c7b196', 'reference'), ('c64', 'win-llvm', 'core-0f6dba94fae2'),
+                      ('c64', 'win-llvm', '848b26c7b196', '18b18806f73926f2'),
+                      ('c64', 'win-llvm', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae29150'),
                       ('scummvm', 'gob'), ('scummvm', 'tools'), ('cps2', 'ssf2')]:
             self.assertIsNone(classify(parts), parts)
 
@@ -157,7 +162,8 @@ class IdentificationTests(unittest.TestCase):
                      ('msx2', 'msx/' + SHA[:12] + '-0a1b2c3d', 'native/game.exe'),
                      ('amiga', 'amiga/win-llvm/10032de82080/' + SHA[:16], 'native/build/game.exe'),
                      ('n64', 'n64/linux/cf9525415d3c/' + SHA[:16], 'native/build/game'),
-                     ('atarist', 'atarist/win/848b26c7b196/' + SHA[:16] + '/' + OTHER[:16], 'native/build/game.exe')]
+                     ('atarist', 'atarist/win/848b26c7b196/' + SHA[:16] + '/' + OTHER[:16], 'native/build/game.exe'),
+                     ('c64', 'c64/win-llvm/848b26c7b196/' + SHA[:16] + '/' + OTHER[:12], 'build/game.exe')]
             for system, name, executable in cases:
                 project = build / name
                 for report in ({'build_executable': str(project / executable)},
@@ -292,7 +298,8 @@ class RemovalTests(unittest.TestCase):
                 self.assertEqual(game_projects(folder, OTHER, {'build_directory': str(path)}, self.root), [])
         for folder, depth in build_cleanup._BASED.items():
             with self.subTest(machine=folder):
-                path = files(self.build.joinpath(folder, 'win-llvm', '10032de82080', SHA[:16], *[OTHER[:16]] * (depth - 1)))
+                last = OTHER[:12] if folder in build_cleanup._BASED_LAST else OTHER[:16]       # the Commodore 64's ROMs tag has 12 hex
+                path = files(self.build.joinpath(folder, 'win-llvm', '10032de82080', SHA[:16], *[last] * (depth - 1)))
                 report = {'build_directory': str(path), 'source_identity': SHA}
                 self.assertEqual(game_projects(folder, SHA, report, self.root), [path])
 

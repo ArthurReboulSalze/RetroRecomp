@@ -133,6 +133,12 @@ the 16-bit family's, machine number 13. Its CPU is the `scc68070`, a name of its
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and its gameplay feedback kind is 22, the Amiga's number in its own files.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
+The **Commodore 64** profile (`c64`, experimental and developer-only from 3 December 2026: no installation lists it) identifies a `.d64` or `.g64` disk image, a ZIP that holds
+only such images (asked before the arcade sets, at the identification order 36) and an M3U that lists them, and exports to `Games/Commodore 64`. Its game runs on VirtualC64's core with the
+player's own ROMs, given as the four path options `c64_kernal`, `c64_basic`, `c64_chars` and `c64_drive` (recognised by their SHA-1, none shipped; the request identity holds their SHA-256, never a path). Its CPU
+is the `6502` (main), the 6510 and the 1541 drive's 6502 counted in one unit; its path section is `mos6502/c64` (sources `disk`, `kernal` and `basic`), path order 38, and nothing is recorded or shared yet.
+It has no gameplay feedback kind yet and its quick states are the family `c64`. The profile is `retrorecomp/systems/commodore_64.py`; see [Commodore 64](COMMODORE_64.md).
+
 The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo
 romset ZIPs of their catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) by the CRC of their program ROMs, never by name, and check every file by SHA-1, the key
 and microcontroller files included. They export to `Games/Sega System 16` and `Games/Sega System 18`, with no firmware and no option. They are converted by the shared arcade loop (report shape `arcade_conversion`,

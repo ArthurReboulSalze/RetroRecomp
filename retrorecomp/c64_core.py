@@ -1,27 +1,30 @@
-"""VirtualC64's core at its pin, reduced to our own explicit file list and adapted (stage 1a of the Commodore 64; MIT script).
+"""VirtualC64's core at its pin, reduced to our own explicit file list and adapted: the machine of the Commodore 64's games (MIT module).
 
-    python -B tools/c64_core/stage.py --clone <clone of dirkwhoffmann/virtualc64> --out <folder>
-
-The core (Dirk W. Hoffmann) is taken under the MPL-2.0, its CPU Peddle is MIT, reSID is GPL-2.0-or-later. `core_files.txt` names
-every file that is copied; nothing else leaves the clone. Each edit below must find its pinned text exactly once, so another
-revision fails loudly. An edit of an MPL-2.0 file stays MPL-2.0. `check_stage` refuses a staged tree that holds a file, or the
-text, of what must never be compiled in: the MEGA65 Open ROMs (LGPL-3), xdms, zip and miniz, json, httplib, the Amiga, Atari ST
-and PC disk types, the shell and the network servers. The tree is read from the clone's objects: no download, no checkout.
+The core (Dirk W. Hoffmann) is taken under the MPL-2.0, its CPU Peddle is MIT, reSID is GPL-2.0-or-later, so an exported Commodore 64 game
+is distributed under the GPL. `native/c64_machine/core/core_files.txt` names every file that is copied; nothing else leaves the checkout.
+Each edit below must find its pinned text exactly once, so another revision fails loudly. An edit of an MPL-2.0 file stays MPL-2.0.
+`check_stage` refuses a staged tree that holds a file, or the text, of what must never be compiled in: the MEGA65 Open ROMs (LGPL-3), xdms,
+zip and miniz, json, httplib, the Amiga, Atari ST and PC disk types, the shell and the network servers. The tree is read from the
+checkout's git objects, so the state of its working files does not matter.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-REVISION = '0e724e1ccf7610ad4bf363d2ea9549f3e9671b02'     # 25 November 2026
-FILE_LIST = HERE / 'core_files.txt'
-STUBS = HERE / 'stubs'
+from .paths import ASSETS, ROOT
 
+REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
+REVISION = '0e724e1ccf7610ad4bf363d2ea9549f3e9671b02'     # 25 November 2026
+FOLDER = ASSETS / 'native/c64_machine/core'
+FILE_LIST = FOLDER / 'core_files.txt'
+STUBS = FOLDER / 'stubs'
+
+HIDDEN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 OURS = '// Retro-Recomp modification (under this file\'s own licence): '
 
 # (file, pinned text, what replaces it)
@@ -88,6 +91,10 @@ EDITS = [
     ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    sid->rr_load(rrWhole);\n'),
     ('Components/SID/ReSID.cpp', '    st = sid->read_state();\n    serialize(worker);\n',
      '    st = sid->read_state();\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
+    # The samples the SID made since the end of the picture: in no snapshot of the core, so the session carries them itself.
+    ('Components/SID/SID.h', '    // The audio stream\n    SampleStream stream;\n',
+     'public:\n\n    ' + OURS + 'read by the session that saves the machine between two frames.\n'
+     '    // The audio stream\n    SampleStream stream;\n\nprivate:\n'),
     # No PNG writer (miniz).
     ('Ports/VideoPort.cpp', '#include "utl/gfx/Images.h"\n', ''),
     ('Ports/VideoPort.cpp',
@@ -125,7 +132,9 @@ EDITS = [
      '    void rrDrives();\n'
      '    void rrRest();\n'
      '    // Runs until frame reaches target, then on to the next instruction boundary.\n'
-     '    void rrRunFrame(u64 target);\n\n'
+     '    void rrRunFrame(u64 target);\n'
+     '    // The instructions (and interrupt entries) rrRunFrame ran on Peddle. The host\'s counter, not the machine\'s: in no snapshot.\n'
+     '    u64 rrInstructions = 0;\n\n'
      'private:\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
@@ -159,11 +168,38 @@ EDITS = [
      'void\nC64::rrRunFrame(u64 target)\n{\n'
      '    while (frame < target || !cpu.inFetchPhase()) {\n'
      '        rrBefore();\n'
+     '        bool rrFetch = cpu.inFetchPhase();\n'
      '        cpu.execute<CPURevision::MOS_6510>();\n'
+     '        if (rrFetch && !cpu.inFetchPhase()) rrInstructions++;\n'
      '        rrDrives();\n'
      '        rrRest();\n'
      '    }\n}\n\n'
      'void\nC64::processFlags()\n{\n'),
+    # The instructions of the drive's 6502, counted the same way.
+    ('Peripherals/Drive/Drive.h', '    std::unique_ptr<FloppyDisk> diskToInsert;\n',
+     '    std::unique_ptr<FloppyDisk> diskToInsert;\n\n'
+     '    ' + OURS + 'the instructions this drive\'s 6502 ran. The host\'s counter: in no snapshot.\n'
+     '    u64 rrInstructions = 0;\n'),
+    ('Peripherals/Drive/Drive.cpp', '            cpu.execute<CPURevision::MOS_6502>();\n',
+     '            bool rrFetch = cpu.inFetchPhase();\n'
+     '            cpu.execute<CPURevision::MOS_6502>();\n'
+     '            if (rrFetch && !cpu.inFetchPhase()) rrInstructions++;\n'),
+    # A snapshot taken while a disk change is under way: the checksum covers the disk waiting to go in, but the snapshot did not carry it, so
+    # the load was refused (SNAP_CORRUPTED). It carries it now.
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Add the ROM size\n',
+     '    if (hasDisk()) disk->serialize(worker);\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    worker.count += sizeof(bool);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Add the ROM size\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '        disk = nullptr;\n    }\n\n    // Load the ROM if it is contained in the snapshot\n',
+     '        disk = nullptr;\n    }\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    bool rrWaiting; worker << rrWaiting;\n'
+     '    diskToInsert = rrWaiting ? std::make_unique<FloppyDisk>(worker) : nullptr;\n\n'
+     '    // Load the ROM if it is contained in the snapshot\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Save the ROM if applicable\n',
+     '    if (hasDisk()) disk->serialize(worker);\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    worker << bool(diskToInsert);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Save the ROM if applicable\n'),
 ]
 
 # The original loop, which must stay byte for byte as pinned (the exact path, rule 13): from computeFrame(bool) to the end of executeCycle.
@@ -197,7 +233,7 @@ FORBIDDEN_TEXT = (b'basic_generic', b'kernel_generic', b'chargen_openroms', b'mz
                   b'PolyForm', b'noncommercial')
 
 
-class StageError(Exception):
+class StageError(ValueError):
     pass
 
 
@@ -231,7 +267,7 @@ def read_clone(clone: Path, names: list[str] | None = None) -> dict[str, bytes]:
     """The core's files at the pin, from the clone's objects (no checkout, no network)."""
     names = listed() if names is None else names
     done = subprocess.run(['git', '-c', 'core.autocrlf=false', '-C', str(clone), 'archive', '--format=tar', REVISION, 'VCCore'],
-                          capture_output=True, env={**__import__('os').environ, 'GIT_NO_LAZY_FETCH': '1'})
+                          capture_output=True, env={**os.environ, 'GIT_NO_LAZY_FETCH': '1'}, creationflags=HIDDEN)
     if done.returncode:
         raise StageError(f'the clone cannot give {REVISION}: {done.stderr.decode(errors="replace").strip()}')
     with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
@@ -277,9 +313,42 @@ def stage(clone: Path, out: Path) -> str:
     return digest.hexdigest()
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--clone', type=Path, required=True)
-    parser.add_argument('--out', type=Path, required=True)
-    arguments = parser.parse_args()
-    print(f'{len(listed())} files, digest {stage(arguments.clone, arguments.out)}')
+def adaptation_digest() -> str:
+    """What the staged core depends on: the pin, the file list, the edits, the cuts and our stubs. Nothing of the checkout is read."""
+    value = hashlib.sha256(b'c64-core-adaptation-v1\0' + REVISION.encode())
+    for name in listed():
+        value.update(b'\0' + name.encode())
+    for rows in (EDITS, CUTS):
+        for row in rows:
+            value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
+    for path in sorted(STUBS.iterdir()):
+        value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
+    for name in ('CMakeLists.txt', 'folders.cmake'):
+        value.update((FOLDER / name).read_bytes().replace(b'\r\n', b'\n'))
+    return value.hexdigest()
+
+
+def source(emit=print) -> Path:
+    """A shallow repository of VirtualC64 under `.deps` that holds the pinned revision, fetched when it is not there (about 20 MB). Never
+    checked out (some of its file names do not exist on Windows): the files are read from git's objects, so there is nothing to edit."""
+    from .core import ConversionError, run
+    target = ROOT / '.deps' / 'virtualc64'
+
+    def git(*arguments):
+        return run(['git', '-C', target, *arguments])
+
+    if not (target / '.git').exists():
+        target.mkdir(parents=True, exist_ok=True)
+        git('init', '--quiet')
+        git('remote', 'add', 'origin', REPOSITORY)
+    try:
+        git('cat-file', '-e', REVISION + '^{commit}')
+    except ConversionError:
+        emit('Commodore 64: fetching VirtualC64 at its pinned revision.')
+        try:
+            git('fetch', '--depth', '1', 'origin', REVISION)
+        except ConversionError as error:
+            raise ConversionError(f'VirtualC64: cannot fetch its pinned revision {REVISION[:12]}: check the connection, then run the '
+                                  f'conversion again. ({error})') from error
+    git('update-ref', '--no-deref', 'HEAD', REVISION)
+    return target

@@ -277,6 +277,13 @@ HATARI = Upstream(
     'CMakeLists.txt, cmake/ and src/ copied into a build folder and adapted by retrorecomp/atarist_hatari.py (each replacement must '
     'find its pinned text exactly once), built as a static libretro core; no capsimg, zlib, PNG or SDL program',
     _py('retrorecomp/atarist_hatari.py', 'HATARI_REV'), checkout='hatari')
+VIRTUALC64 = Upstream(
+    'virtualc64', 'dirkwhoffmann/virtualc64', 'master',
+    'Commodore 64 machine (VIC-II, the CIAs, the 1541 drive with its own CPU, the CPU Peddle and the sound chip reSID), driven frame by frame by the Commodore 64 export',
+    'MPL-2.0 (some files offer GPL-3.0-or-later as a choice); Peddle is MIT, reSID GPL-2.0-or-later, so an exported game is under the GPL',
+    'an explicit list of files (native/c64_machine/core/core_files.txt) read from the pinned objects and adapted by retrorecomp/c64_core.py (each edit must find its pinned text exactly once); '
+    'no Open ROMs, network, shell, ZIP, JSON or PNG code',
+    _py('retrorecomp/c64_core.py', 'REVISION'), checkout='virtualc64')
 EMUTOS = Upstream(
     'EmuTOS', 'emutos/emutos', 'master', 'Atari ST operating system booted by a game when the player gives no TOS of his own',
     'GPL-2.0-or-later', 'the official 192 KiB release images and source archive (SourceForge), checked by size and SHA-256; '
@@ -444,6 +451,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'pcecd': (PCENGINERECOMP, LIBCHDR),
     'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
     'saturn': (SATURN_ENGINE,),
+    'c64': (VIRTUALC64,),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
