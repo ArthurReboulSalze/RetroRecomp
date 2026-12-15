@@ -169,7 +169,7 @@ fn preview() {
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
-             ("queue-stopped", 1120, 940, 1.0, false)];
+             ("queue-stopped", 1120, 940, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
@@ -297,6 +297,29 @@ fn preview() {
             // a reconversion started from Compiled Games: the foot's two lines, progress then the converter's last line
             (ui.converting, ui.games.reconverting, ui.counts) = (true, true, (1, 3, 12));
             ui.extras.clock_line = "Time left: ~4–6 min".into();
+        }
+        if name == "games-renamed" || name == "games-versions" {
+            // « Rename » (game_names.py): Wonder Boy shown under the player's name, its card open; then the two Turtles in Time sets
+            // told apart by their catalogue (the last shots: the list stays so)
+            let key = if name == "games-renamed" { "/export/3" } else { "/export/7" };
+            if name == "games-renamed" {
+                let game = ui.games.list.iter_mut().find(|game| game.key == key).unwrap();
+                (game.title, game.renamed) = ("Wonder Boy (my first game)".into(), true);
+            } else {
+                let base = ui.games.list[0].clone();
+                for (index, players) in [(6, 4), (7, 2)] {
+                    let title = "Teenage Mutant Ninja Turtles - Turtles in Time";
+                    ui.games.list.push(crate::games::Game { key: format!("/export/{index}"), system: "konami".into(), identity: format!("{index:064}"),
+                        title: format!("{title} ({players}P)"), real_title: title.into(), favorite: false, ..base.clone() });
+                }
+            }
+            ui.games.selected = std::iter::once(key.to_string()).collect();
+            ui.games.card.key = Some(key.into());
+            let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+            ui.games.refilter(strings, systems, order);
+            if name == "games-renamed" {
+                ui.overlay = crate::games_app::rename_prompt(&ui, key.into()).map(crate::overlay::Overlay::Prompt);
+            }
         }
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
@@ -459,7 +482,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
     ];
     ui.games.list = records.iter().enumerate().map(|(index, &(title, system, status, level, hints, favorite))| crate::games::Game {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
-        identity: format!("{index:064}"), title: title.into(), level: level.into(), version: "1.14.2".into(),
+        identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
         gun: false, reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();

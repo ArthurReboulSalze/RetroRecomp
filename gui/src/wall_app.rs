@@ -544,6 +544,7 @@ impl App {
             if info.get("custom_profile").bool() {
                 own.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
             }
+            own.push(row(ui.tr("game_rename"), true, WAct::Rename(key.clone())));
             own.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key.clone()])));
             own.push(row(ui.tr("open_folder"), true, WAct::OpenFolder(key.clone())));
             let mut cover = vec![row(ui.tr("card_choose_cover"), true, WAct::ChooseCovers(vec![key.clone()])),
@@ -666,6 +667,7 @@ impl App {
                 card.focus(0);
                 self.ui.overlay = Some(Overlay::Prompt(card));
             }
+            WAct::Rename(key) => self.ask_rename(key),
             WAct::FindTyped(key) => {
                 let typed = match &self.ui.overlay {
                     Some(Overlay::Prompt(card)) => card.field(0).trim().to_string(),

@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from . import core_budget, run_priority
+from . import core_budget, game_names, run_priority
 from .compiled_games import Game, base_key, default_roots, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
@@ -75,10 +75,12 @@ def request_key(key) -> str:
     return f'{key[0]}/{key[1]}'
 
 
-def game_record(game, shared=frozenset(), guns=frozenset()) -> dict:
-    """What the window knows of a compiled game: the fields it shows, filters and sorts on."""
+def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
+    """What the window knows of a compiled game: the fields it shows, filters and sorts on. `title` is the name the list shows
+    (game_names.shown_titles: a given name, or the real title with what tells it from a namesake); `real_title` is the game's own."""
+    title = (shown or {}).get(game.key) or game.title
     record = {'key': game.key, 'executable': game.executable, 'system': game.system, 'identity': game.identity,
-              'title': game.title, 'level': game.level, 'version': game.version, 'compatible': game.compatible,
+              'title': title, 'real_title': game.title, 'level': game.level, 'version': game.version, 'compatible': game.compatible,
               'hints': game.hints, 'status': game.status, 'favorite': game.favorite, 'reportless': game.reportless,
               'rebuilt': game.rebuilt, 'target': game.target, 'modified': game.modified}
     if game.key in guns:
@@ -121,7 +123,13 @@ class GamesServices(CoverApplier):
     def games_records(self):
         games = self.compiled_inventory.snapshot()
         guns = self.compiled_inventory.gun_games(games)
-        return [game_record(game, STABLE_SHARED, guns) for game in games]
+        given = game_names.names()
+        shown = game_names.shown_titles(games, given)
+        records = [game_record(game, STABLE_SHARED, guns, shown) for game in games]
+        for record in records:
+            if game_names.key(record['system'], record['identity']) in given:
+                record['renamed'] = True
+        return records
 
     def op_games(self):
         """The collection as it is now, and what the status line says of the last scan."""
@@ -201,6 +209,14 @@ class GamesServices(CoverApplier):
                 self.channel.event('games_changed')
         threading.Thread(target=worker, daemon=True, name='retro-recomp-refresh').start()
         return {}
+
+    def op_game_rename(self, key, name=''):
+        """« Rename »: the name the list shows for this game (empty: its own title again). Presentation only: nothing is
+        converted again (game_names.py)."""
+        game = self.game(key)
+        kept = game_names.rename(game.system, game.identity, name, game.title)
+        self.channel.event('games_changed')
+        return {'name': kept}
 
     def op_favorite(self, keys, value):
         self.compiled_inventory.set_favorites(self.chosen_games(keys), bool(value))

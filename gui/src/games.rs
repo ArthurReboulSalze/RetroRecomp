@@ -25,7 +25,13 @@ pub struct Game {
     pub executable: String,
     pub system: String,
     pub identity: String,
+    /// The name the list shows (ui_bridge_games.game_record): a name the player gave, or the game's own title with what tells it
+    /// from a namesake (« (2P) »). Presentation only (game_names.py).
     pub title: String,
+    /// The game's own title, as its report gives it: what the search also finds and « Rename » shows beside the given name.
+    pub real_title: String,
+    /// The player gave it a name (« Original name » takes it back).
+    pub renamed: bool,
     pub level: String,
     pub version: String,
     pub compatible: String,
@@ -52,7 +58,9 @@ const NAMED: usize = 3;
 impl Game {
     pub fn from_json(value: &Json) -> Game {
         let text = |key: &str| value.get(key).str().to_string();
+        let real_title = value.get("real_title").opt_str().map_or_else(|| text("title"), str::to_string);
         Game {
+            real_title, renamed: value.get("renamed").bool(),
             key: text("key"), executable: text("executable"), system: text("system"), identity: text("identity"), title: text("title"),
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
@@ -266,7 +274,7 @@ impl Games {
                 && (self.state != 2 || game.hints > 0)
                 && (self.state != 3 || game.status == "missing")
                 && (self.state != EXPLORE || self.to_explore(game))
-                && (text.is_empty() || format!("{} {} {}", game.title, name(game), game.identity).to_lowercase().contains(&text))
+                && (text.is_empty() || format!("{} {} {} {}", game.title, game.real_title, name(game), game.identity).to_lowercase().contains(&text))
         }).collect();
         let (column, reverse) = self.sort.unwrap_or((GCol::Title, false));
         let list = &self.list;
@@ -817,6 +825,12 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                                 value = system.label.clone();       // the short name rather than a cut one
                             }
                         }
+                        // a title cut short keeps what tells it from its namesake (« … (2P) »): the title is cut, not the difference
+                        let tail = game.title.strip_prefix(game.real_title.as_str()).filter(|tail| !tail.is_empty() && !game.renamed);
+                        if let Some(tail) = tail.filter(|_| column == GCol::Title && paint.text.width(&value, style) > w - 2 * pad) {
+                            let room = w - 2 * pad - paint.text.width(tail, style);
+                            value = format!("{}{tail}", paint.text.elide(&game.real_title, room, style));
+                        }
                         paint.text_left(Rect::new(cell.x + pad, cell.y, w - 2 * pad, cell.h), &value, style, ink);
                     }
                 }
@@ -1042,6 +1056,21 @@ mod tests {
             assert!(l.card_handle.w >= 14 && l.card_handle.right() <= w);
             assert_eq!(hit(&ui, &l, x, y), Some(Target::Grip(Grip::Card)));
         }
+    }
+
+    #[test]
+    fn a_renamed_game_shows_its_name_and_is_found_by_its_own_title() {
+        let record = Json::parse(r#"{"key":"/g/1","title":"Turtles 4P","real_title":"Turtles in Time","renamed":true}"#).unwrap();
+        let renamed = Game::from_json(&record);
+        assert_eq!((renamed.title.as_str(), renamed.real_title.as_str(), renamed.renamed), ("Turtles 4P", "Turtles in Time", true));
+        // a record from a converter before 1.15.2: its title is its own
+        let plain = Game::from_json(&Json::parse(r#"{"key":"/g/2","title":"Zelda"}"#).unwrap());
+        assert_eq!((plain.real_title.as_str(), plain.renamed), ("Zelda", false));
+        let mut games = Games::default();
+        games.list = vec![renamed, plain];
+        games.search = "in time".into();
+        games.refilter(&Strings::default(), &HashMap::new(), &[]);
+        assert_eq!(games.shown, [0]);
     }
 
     #[test]

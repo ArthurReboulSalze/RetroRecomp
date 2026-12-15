@@ -10,6 +10,7 @@ use crate::i18n::Arg;
 use crate::json::{obj, Json};
 use crate::overlay::{Choice, Dialog, Dropdown, Item, Menu, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Scale};
+use crate::prompt::{Button, Field, Prompt};
 use crate::sheet::{Answer, Need, Sheet, SheetRow, Tone};
 use crate::view::Target;
 use std::collections::HashSet;
@@ -25,6 +26,10 @@ pub enum GAct {
     State(usize),
     Play,
     Favorite,
+    /// « Rename »: the prompt for one game's shown name; its OK, and « Original name » (game_names.py: presentation only).
+    Rename(String),
+    RenameGo(String),
+    RenameReset(String),
     FetchInfo,
     Covers,
     ApplyCovers,
@@ -472,6 +477,13 @@ impl App {
         window.editing = Some(crate::form::Editing { key: "cover_title".into(), cursor: window.typed.len(), anchor: 0, scroll: 0 });
     }
 
+    /// « Rename »: a small card with the name shown now; « Original name » when the player gave one. Nothing is converted again.
+    pub(crate) fn ask_rename(&mut self, key: String) {
+        if let Some(card) = rename_prompt(&self.ui, key) {
+            self.ui.overlay = Some(Overlay::Prompt(card));
+        }
+    }
+
     fn fetch_info(&mut self, keys: Vec<String>, refresh: bool) {
         if self.ui.games.info.is_some() || keys.is_empty() {
             return;
@@ -673,6 +685,7 @@ impl App {
         items.push(command(host, offered, GAct::Host));
         let all_favourite = chosen.iter().all(|game| game.favorite);
         items.push(command(ui.tr(if all_favourite { "favorite_remove" } else { "favorite_add" }), true, GAct::Favorite));
+        items.push(command(ui.tr("game_rename"), one, GAct::Rename(chosen[0].key.clone())));
         items.push(command(ui.tr("card_fetch_info"), !games.card.pending && games.info.is_none(), GAct::FetchInfo));
         items.push(command(ui.tr("cover_into_exe"), true, GAct::Covers));
         items.push(command(ui.tr("compiled_apply_front_end_covers"), true, GAct::ApplyCovers));
@@ -741,6 +754,19 @@ impl App {
             GAct::Favorite => {
                 let value = !self.ui.games.chosen().iter().all(|game| game.favorite);
                 self.set_favorite(keys, value);
+            }
+            GAct::Rename(key) => self.ask_rename(key),
+            GAct::RenameGo(key) => {
+                let name = match &self.ui.overlay {
+                    Some(Overlay::Prompt(card)) => card.field(0).trim().to_string(),
+                    _ => return,
+                };
+                self.ui.overlay = None;
+                self.games_request("game_rename", obj([("key", key.into()), ("name", name.into())]), GPending::Plain);
+            }
+            GAct::RenameReset(key) => {
+                self.ui.overlay = None;
+                self.games_request("game_rename", obj([("key", key.into()), ("name", "".into())]), GPending::Plain);
             }
             GAct::FetchInfo => self.fetch_info(keys, false),
             GAct::Covers => self.games_request("covers_open", obj([("keys", keys.into()), ("kind", "card".into())]), GPending::Plain),
@@ -1293,4 +1319,23 @@ impl crate::games::Games {
             }
         }
     }
+}
+
+/// The « Rename » card of one game (Compiled Games and the front-end): the name shown now, OK, « Original name » when the player
+/// gave one (the game's own title in its note), Cancel. Nothing is converted again (game_names.py).
+pub(crate) fn rename_prompt(ui: &crate::app::Ui, key: String) -> Option<Prompt> {
+    let game = ui.games.game(&key)?;
+    let (shown, renamed, real) = (game.title.clone(), game.renamed, game.real_title.clone());
+    let mut buttons = vec![Button { label: ui.tr("game_rename_title"), primary: true, action: Action::Games(GAct::RenameGo(key.clone())) }];
+    if renamed {
+        buttons.push(Button { label: ui.tr("game_rename_original"), primary: false, action: Action::Games(GAct::RenameReset(key)) });
+    }
+    buttons.push(Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::None });
+    let mut card = Prompt::new(ui.tr("game_rename_title"), ui.tr("game_rename_note"), buttons, Action::None);
+    card.fields = vec![Field { label: String::new(), text: shown, shown: true, width: 416.0 }];
+    if renamed {
+        card.note = format!("{}{}{real}", ui.tr("game_rename_original"), ui.tr("label_colon"));
+    }
+    card.focus(0);
+    Some(card)
 }

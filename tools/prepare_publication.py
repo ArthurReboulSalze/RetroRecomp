@@ -208,6 +208,7 @@ retrorecomp/live_queue.py tests/test_live_queue.py
 retrorecomp/run_priority.py tests/test_run_priority.py retrorecomp/conversion_pause.py tests/test_conversion_pause.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
 retrorecomp/game_titles.py tests/test_game_titles.py
+retrorecomp/game_names.py tests/test_game_names.py
 tests/test_freshness.py
 tests/test_stop_now.py
 retrorecomp/feedback.py native/runtime_feedback.c native/runtime_feedback.h native/runtime_feedback_sdl.h

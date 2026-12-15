@@ -26,6 +26,16 @@ and no copy of it is made (backward compatibility is owed to the previous releas
 only, [UPGRADES.md](UPGRADES.md#the-rule-the-previous-release-only)).
 Two existing exports in separate folders remain separate collection entries.
 
+## Names in the list (1.15.2)
+
+**Rename…** (the right-click menu of a game, here and in the front-end) gives a game the name the list shows: in the list,
+the card, the front-end and the search (which still finds the game's own title). **Original name** takes it back. The name is
+kept on this PC in `datas/game-names.json`, by machine and dump identity, never by path, so a Windows and a Linux export of one
+dump share it. When two games of the library show the same title, the list adds what their arcade catalogue tells apart: the
+players count, then the set's region or version, as MAME's Turtles in Time in « (2P) » and « (4P) »; a given name always wins.
+Both are presentation only (`retrorecomp/game_names.py`): no export, report, request or stamp changes, no game is converted
+again, and box-art searches keep the real title.
+
 ## Front-end (1.8.0)
 
 The **Front-end** tile, in the band at the top of the window, shows the same compiled games as a wall of box art, one machine at a time, each
