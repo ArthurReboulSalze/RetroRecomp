@@ -4235,7 +4235,7 @@ static void fit_script(void) {
     case 40:    /* second review, 3: a pedal machine (D52: R2 the accelerator, as the right stick): the bar left with R2 pulled sends no pedal */
         for (int a = 0; a < ACTIONS; ++a) if (ui->buttons[0][a] == RRHK_PAD_RIGHT_TRIGGER || ui->buttons[0][a] == RRHK_PAD_LEFT_TRIGGER)
             ui->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
-        full.pedals = true;
+        ((RrhkMachine *)ui->machine)->pedals = true;          /* the machine of this script (main's `plain`) */
         rrhk_fit_open(); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); fit_frames = 0; break;
     case 41:
         if (++fit_frames < 3) { --step; break; }
@@ -4250,19 +4250,20 @@ static void fit_script(void) {
         if (fit_frames < 6) { --step; break; }
         int16_t axes[RRHK_AXES];
         CHECK(!rrhk_fit_kept(0) && rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] > 0);
-        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); full.pedals = false; ui->buttons[0][A_R2] = RRHK_PAD_RIGHT_TRIGGER; ui->buttons[0][A_L2] = RRHK_PAD_LEFT_TRIGGER;
-        /* second review, 4: a keyboard Quit on Ctrl + Q, captured as on F2's keyboard page */
-        rrhk_combo_start(0, false);
-        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); hold_key(SDL_SCANCODE_Q, false);
-        hold_key(SDL_SCANCODE_LCTRL, false);
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); ((RrhkMachine *)ui->machine)->pedals = false; ui->buttons[0][A_R2] = RRHK_PAD_RIGHT_TRIGGER; ui->buttons[0][A_L2] = RRHK_PAD_LEFT_TRIGGER;
+        /* second review, 4: a keyboard Quit on Ctrl + Q, in the settings as F2's keyboard page writes it, read again as a settings switch does */
+        CHECK(rr_ini_set(L"Test3D.Options", L"quit_key0", L"224", ui->ini_file) && rr_ini_set(L"Test3D.Options", L"quit_key1", L"20", ui->ini_file));
+        rrhk_options_reload(ui->machine->ini_section);
         fit_frames = 0; break; }
     case 44:    /* a computer with the whole keyboard (full typing): Ctrl + Q is the guest's, no « Quit? » */
+        if (++fit_frames < 3) { --step; break; }
         CHECK(rrhk_combo_set(0, false) && !rrhk_combo_busy());
-        full.keyboard_pad = never; hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); break;
+        fit_frames = 0;
+        ((RrhkMachine *)ui->machine)->keyboard_pad = never; hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); break;
     case 45:
         if (++fit_frames < 3) { --step; break; }
         CHECK(ui->menu == 0);
-        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); full.keyboard_pad = NULL; fit_frames = 0; break;
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); ((RrhkMachine *)ui->machine)->keyboard_pad = NULL; fit_frames = 0; break;
     case 46:    /* the keyboard the game's controls again: Ctrl + Q asks (the positive control); Esc answers */
         if (++fit_frames == 2) { hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); }
         if (fit_frames < 5) { --step; break; }
