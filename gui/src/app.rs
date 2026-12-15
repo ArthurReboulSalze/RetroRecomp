@@ -1736,6 +1736,7 @@ impl App {
         let target = view::hit(&self.ui, &self.layout, x, y);
         if !self.option_field_at(target) {
             self.ui.options.editing = None;
+            self.look_at_firmware();
         }
         self.ui.multi_held = target == Some(Target::Multi);
         if target == Some(Target::Multi) {

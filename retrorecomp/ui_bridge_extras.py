@@ -756,7 +756,9 @@ class ExtrasServices:
         shown = []
         for line in lines:
             notes = []
-            if getattr(firmware_search.RECOGNISERS.get(line.option), 'target', 'file') == 'folder':
+            if line.candidates[0].files:
+                notes.append(self.tr('firmware_search_gathered'))
+            elif getattr(firmware_search.RECOGNISERS.get(line.option), 'target', 'file') == 'folder':
                 notes.append(self.tr('firmware_search_folder'))
             if line.same:
                 notes.append(self.tr('firmware_search_same'))
@@ -786,14 +788,16 @@ class ExtrasServices:
         the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed`, when
         there is one, names the options left on the original file."""
         from .firmware_search import to_apply
+        from .firmware_store import copy_into, gather_into
         chosen = {option: int(index) for option, index in (chosen or {}).items()}
-        values = to_apply(self.firmware_lines, dict(ticked), chosen)
-        failed = []
+        gather = {}
+        values = to_apply(self.firmware_lines, dict(ticked), chosen, gather)
+        values, failed = gather_into(values, gather)
         if copy:
-            from .firmware_store import copy_into
-            values, failed = copy_into(values)
-            for option, error in failed:
-                self.log(f'{option}: {error}')
+            values, kept = copy_into(values)
+            failed += kept
+        for option, error in failed:
+            self.log(f'{option}: {error}')
         return {'values': values, **({'failed': [option for option, _ in failed]} if failed else {})}
 
     def firmware_line_name(self, machines, label):

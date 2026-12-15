@@ -40,6 +40,11 @@ FIRMWARE_ROWS = {
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
     'a1200_kickstart': {'pady': (0, 8), 'title': 'label', 'filetypes': [('Kickstart', '*.rom *.bin'), ('All files', '*.*')],
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
+    # A BIOS per zone: a folder holding one of each zone serves every disc, so the row offers the folder too.
+    'psx_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
+                 'resolve': True, 'folder': True},
+    'megacd_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
+                    'resolve': True, 'folder': True},
     # The Atari ST TOS: a file or a folder like the Kickstart, but without a Check button (the conversion reads it by content).
     'atarist_tos': {'pady': (0, 8), 'title': 'label', 'filetypes': [('TOS', '*.img *.rom'), ('All files', '*.*')],
                     'resolve': True, 'folder': True},

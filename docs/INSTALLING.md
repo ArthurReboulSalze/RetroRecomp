@@ -100,6 +100,9 @@ System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the
 TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
 MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
 
+- The PlayStation and the Mega-CD take a BIOS per zone and the Amiga a Kickstart per install: give them a folder, and each game
+  gets the image it asks for. Images that lie in several folders are copied into one folder of the converter. The page of the
+  machine says what it holds, zone by zone (« Japan: 2.11, USA: 2.00w, Europe: missing »).
 - A file is recognised by its content, with the check the converter already
   makes when it converts (hashes, sizes, headers), never by its name: a renamed
   BIOS is found, an unknown or damaged one is left out. For the X68000, whose

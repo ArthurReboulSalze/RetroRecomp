@@ -142,7 +142,7 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
@@ -305,9 +305,13 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = if name == "options-neogeo" { "ng" } else { "scummvm" };
+            let machine = match name { "options-neogeo" => "ng", "options-megacd" => "megacd", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             ui.options.statuses.insert("discoveries".into(), ui.strings.t("discoveries_cache_done"));
+            let zone = |zone: &str, held: &str| ui.strings.f("firmware_zone", &[("zone", Arg::S(ui.strings.t(zone))), ("held", Arg::S(held.into()))]);
+            let held = [zone("firmware_zone_jp", &ui.strings.f("firmware_zone_too_old", &[("version", Arg::S("1.00p".into()))])),
+                        zone("firmware_zone_us", "2.00w"), zone("firmware_zone_eu", &ui.strings.t("firmware_zone_missing"))].join("\n");
+            ui.options.statuses.insert("megacd_bios".into(), held);
             ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });

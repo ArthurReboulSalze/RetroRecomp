@@ -8,7 +8,9 @@ copies in `datas/bios`, so the folder that was searched can move or go away. Rul
   bytes is kept and the new one gets a name ending in a piece of its digest. Nothing is ever overwritten.
 * An option that names a folder (Kickstarts, TOS images, PlayStation, Mega-CD BIOS) gets `datas/bios/<option>/` holding the
   files the option's own check recognises in the chosen folder (and an Amiga Forever `rom.key` beside them).
-* A copy that fails leaves the option on the original file.
+* Images that lie in several folders (one per zone) are gathered in `datas/bios/<option>/`, whatever the box says: an option names
+  one folder. The review says so before the player ticks the line.
+* A copy that fails leaves the option on the original file; images that could not be gathered leave it as it was.
 """
 from __future__ import annotations
 
@@ -93,6 +95,21 @@ def _recognised(option: str, folder: Path) -> list:
         except Exception:           # a damaged or foreign file is left out, as in the search
             continue
     return found
+
+
+def gather_into(values: dict, gather: dict, directory: Path | None = None) -> tuple[dict, list]:
+    """(`values` without the options whose images could not be gathered, those options and why): each option of `gather` has its files
+    copied into the store's folder of that option, which is what its value names."""
+    store, values, failed = store_directory(directory), dict(values), []
+    for option, files in gather.items():
+        try:
+            for path in files:
+                copy_file(path, store / option)
+            values[option] = str(store / option)
+        except OSError as error:
+            failed.append((option, str(error)))
+            values.pop(option, None)
+    return values, failed
 
 
 def copy_into(values: dict, directory: Path | None = None) -> tuple[dict, list]:

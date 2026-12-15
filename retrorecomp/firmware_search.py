@@ -91,6 +91,8 @@ class Hit:
     digest: str = ''
     ident: str = ''          # its SHA-1, where a table of sets reads it (the MSX ROMs)
     known: bool = False      # a file of a known machine set, not only one that passes a check
+    slot: str = ''           # the games it serves (a zone, a Kickstart version), where the machine picks an image per game
+    files: tuple = ()        # the images of a folder to make from several (`_gathered`): `path` is then that folder
 
 
 @dataclass(frozen=True)
@@ -148,7 +150,7 @@ def _psx(path: Path) -> list:
         return []         # OpenBIOS: the converter embeds its own copy
     preferred = psx_bios.PREFERRED.get(bios.region)
     return [('psx_bios', f'{bios.model} {bios.version} ({(bios.region or "").upper()})',
-             (0 if bios.model == preferred else 1,), bios.sha256)]
+             (0 if bios.model == preferred else 1,), bios.sha256, '', False, bios.region)]
 
 
 def _pcecd(path: Path) -> list:
@@ -170,8 +172,9 @@ def _kickstart(path: Path) -> list:
         version = record.version or {}
         a500 = 0 if version.get('version') == '34.005' else 1 if version else 2
         a1200 = 0 if version.get('version') == '40.068' and version.get('model') == 'A1200' else 1 if version else 2
-        found += [('amiga_kickstart', 'Kickstart ' + record.label(), (a500,), record.sha256),
-                  ('a1200_kickstart', 'Kickstart ' + record.label(), (a1200,), record.sha256)]
+        slot = f"{version['version']} {version['model']}" if version else ''
+        found += [('amiga_kickstart', 'Kickstart ' + record.label(), (a500,), record.sha256, '', False, slot),
+                  ('a1200_kickstart', 'Kickstart ' + record.label(), (a1200,), record.sha256, '', False, slot)]
     return found
 
 
@@ -274,7 +277,8 @@ def _megacd(path: Path) -> list:
     """The Mega-CD BIOS of a zone, by the SHA-1 the converter knows (megacd_bios.identify)."""
     from . import megacd_bios
     bios = megacd_bios.identify(path)
-    return [('megacd_bios', f'{megacd_bios.REGIONS[bios.region]} Mega-CD BIOS {bios.known.version}', (0 if bios.known.checked == 'gate' else 1,), bios.sha256)]
+    return [('megacd_bios', f'{megacd_bios.REGIONS[bios.region]} Mega-CD BIOS {bios.known.version}', (0 if bios.known.checked == 'gate' else 1,), bios.sha256,
+             '', False, '' if megacd_bios.first_model(bios) else bios.region)]
 
 
 def _saturn(path: Path) -> list:
@@ -464,7 +468,29 @@ def _by_folder(option: str, hits: list) -> list:
         grouped.append(Hit(option, folder, '; '.join(roles), (best, -len({h.digest for h in inside if h.rank == best}),
                                                               -len(distinct)),
                            hashlib.sha256('\n'.join(sorted(distinct)).encode()).hexdigest()))
-    return _order(grouped)
+    grouped = _order(grouped)
+    gathered = _gathered(option, hits)
+    return [gathered, *grouped] if gathered else grouped
+
+
+def _gathered(option: str, hits: list) -> Hit | None:
+    """One folder for a machine whose images lie in several (a folder per zone, say), when none of them serves every game the whole
+    search could: the converter's own folder of that option, filled with a copy of each image on the player's word
+    (firmware_store.copy_into). None when one folder has all of it."""
+    by_folder: dict = {}
+    for hit in hits:
+        if hit.slot:
+            by_folder.setdefault(hit.path.parent, set()).add(hit.slot)
+    every = set().union(*by_folder.values())
+    if not every or any(slots == every for slots in by_folder.values()):
+        return None
+    from .firmware_store import store_directory
+    kept = {}
+    for hit in _order(hits):
+        kept.setdefault(hit.digest, hit)
+    roles = '; '.join(dict.fromkeys(hit.role for hit in kept.values()))
+    return Hit(option, store_directory() / option, roles, (-1,), hashlib.sha256('\n'.join(sorted(kept)).encode()).hexdigest(),
+               files=tuple(hit.path for hit in kept.values()))
 
 
 def search(root, cancel=None, progress=None) -> Search:
@@ -669,8 +695,9 @@ def review(result: Search, current: dict) -> tuple[list, list]:
     return lines, missing
 
 
-def to_apply(lines: list, ticked: dict, chosen: dict) -> dict:
-    """{option: path} for the ticked lines only, with the candidate the player chose (index into its candidates)."""
+def to_apply(lines: list, ticked: dict, chosen: dict, gather: dict | None = None) -> dict:
+    """{option: path} for the ticked lines only, with the candidate the player chose (index into its candidates). `gather` receives
+    {option: files} of the candidates to make from several folders."""
     values = {}
     for line in lines:
         if not ticked.get(line.option):
@@ -679,4 +706,6 @@ def to_apply(lines: list, ticked: dict, chosen: dict) -> dict:
         if not 0 <= index < len(line.candidates):
             index = 0
         values[line.option] = str(line.candidates[index].path)
+        if gather is not None and line.candidates[index].files:
+            gather[line.option] = line.candidates[index].files
     return values

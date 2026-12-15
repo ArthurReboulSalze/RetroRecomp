@@ -5,7 +5,7 @@ use crate::app::{json_args, Action, App, Drag, Pending};
 use crate::form::{Edit, Editing};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
-use crate::options::{most_scroll, Act, Kind, OptKind, Pick};
+use crate::options::{most_scroll, Act, Kind, Pick};
 use crate::overlay::{Choice, Dialog, Dropdown, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Scale};
 use crate::theme::Palette;
@@ -58,6 +58,7 @@ impl App {
                 self.ui.tooltip = None;
                 self.request("space_measure", Json::Obj(Vec::new()), Pending::Ignore);
                 self.request_estimate();
+                self.look_at_firmware();
             }
             Pending::SaveOptions => {
                 if let Some(error) = error {
@@ -124,7 +125,11 @@ impl App {
         let o = &mut self.ui.options;
         match name {
             "firmware_status" => {
-                o.statuses.insert(event.get("name").str().to_string(), event.get("text").display());
+                // a field changed since has its own answer on the way
+                let name = event.get("name").str().to_string();
+                if event.get("value").str() == o.text(&name) {
+                    o.statuses.insert(name, event.get("text").display());
+                }
             }
             "space" => {
                 o.space.insert(event.get("part").str().to_string(), event.clone());
@@ -161,6 +166,15 @@ impl App {
     }
 
     /// The time one game of the machine shown takes at its level, asked once per machine and level.
+    /// What each firmware field of the page holds: asked when the page opens, the machine changes or a field is left with another path.
+    pub(crate) fn look_at_firmware(&mut self) {
+        if self.ui.options_open {
+            for (name, value) in self.ui.options.due_checks() {
+                self.request("firmware_status", obj([("name", name.into()), ("value", value.into())]), Pending::Ignore);
+            }
+        }
+    }
+
     fn request_estimate(&mut self) {
         let Some(machine) = self.ui.options.current().filter(|machine| machine.scan) else { return };
         let id = machine.id.clone();
@@ -346,6 +360,7 @@ impl App {
                     self.ui.options.machine = machine.id.clone();
                     self.ui.options.scroll[2] = 0;
                     self.request_estimate();
+                    self.look_at_firmware();
                 }
             }
             Pick::Language => self.pick_language(index),
@@ -487,12 +502,7 @@ impl App {
         if key == "output" {
             self.ui.options.custom_path = Some(path);
         }
-        // a firmware the window can verify is checked at once
-        let checked = self.ui.options.current().is_some_and(|machine| machine.options.iter()
-            .any(|option| option.name == key && option.kind == OptKind::Path && option.check));
-        if checked {
-            self.option_act(Act::CheckFirmware(key));
-        }
+        self.look_at_firmware();
     }
 
     pub(crate) fn option_key(&mut self, key: &Key, typed: Option<&str>) {
@@ -504,7 +514,10 @@ impl App {
         let result = edit.key(&mut text, key, typed, control, self.mods.shift_key(), secret);
         self.ui.options.set_text(&edit.key, text);
         match result {
-            Edit::Done => return,
+            Edit::Done => {
+                self.look_at_firmware();
+                return;
+            }
             Edit::Next(forward) => {
                 self.focus_next(&edit.key, forward);
                 return;
@@ -553,6 +566,7 @@ impl App {
         let mut edit = Editing::new(key, &text);
         edit.anchor = 0;            // the whole text chosen, as a tab into a field does
         self.ui.options.editing = Some(edit);
+        self.look_at_firmware();
     }
 
     /// The wheel scrolls the column under the pointer; over the machines' list it steps to the machine before or after.

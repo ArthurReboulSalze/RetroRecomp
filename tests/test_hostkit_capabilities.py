@@ -58,7 +58,10 @@ class DefaultsOffTests(unittest.TestCase):
         self.assertIn('if (rrhk.pads[p] && !m->analog_sticks && !rrhk_gun_pad(p)) {', input_c)     # the left stick is the d-pad unless sticks are read (or it aims a gun, D37)
         self.assertIn('if (m->rumble) rrhk.rumble = ', input_c)
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
-        self.assertIn('else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();', events)
+        # F3 walks the looks on every machine since 15 December 2026; the graphics options open from F2's own way in alone
+        self.assertIn('else if (key == SDL_SCANCODE_F3) {\n            if (!rrhk_next_look(run))', events)
+        self.assertEqual(events.count('toggle_graphics()'), 1, events.count('toggle_graphics()'))
+        self.assertIn('void rrhk_open_graphics(void) { if (rrhk.menu != RRHK_MENU_OPTIONS) toggle_graphics(); }', events)
         video = (KIT / 'shell/rrhk_video.c').read_text(encoding='utf-8')
         self.assertIn('if (m->pixel_pitch) {', video)
         main = (KIT / 'shell/rrhk_main.c').read_text(encoding='utf-8')

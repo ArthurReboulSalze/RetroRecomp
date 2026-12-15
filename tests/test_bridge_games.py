@@ -110,7 +110,7 @@ class Firmware(unittest.TestCase):
         owner = host(firmware_lines=['lines'])
         with patch.object(firmware_search, 'to_apply', return_value={'ng_bios': 'x'}) as apply:
             self.assertEqual(owner.op_firmware_use({'ng_bios': True}, {'ng_bios': '1'}), {'values': {'ng_bios': 'x'}})
-        apply.assert_called_once_with(['lines'], {'ng_bios': True}, {'ng_bios': 1})
+        apply.assert_called_once_with(['lines'], {'ng_bios': True}, {'ng_bios': 1}, {})
 
     def test_with_copy_the_paths_name_the_copies_and_a_failed_one_is_said(self):
         owner = host(firmware_lines=['lines'])

@@ -74,6 +74,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
                                'firmware_search',
+                               # What each firmware field holds, said in a line of the Options page.
+                               'firmware_held',
                                # Copies the firmware the search found into datas/bios (the player's order): no game reads it.
                                'firmware_store',
                                # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.

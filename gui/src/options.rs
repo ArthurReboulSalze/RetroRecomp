@@ -164,6 +164,8 @@ pub struct Options {
     /// Status lines: a firmware's by its option name, a machine's feedback import by `feedback/<id>`, the discoveries cache's
     /// by `discoveries`.
     pub statuses: HashMap<String, String>,
+    /// The value each firmware field was last looked at with (`due_checks`).
+    pub looked: HashMap<String, String>,
     /// The disk-space parts' last figures (the `space` events): `disk`, `tools`, `store`.
     pub space: HashMap<String, Json>,
     /// The time one game takes at a level, by `console/level`.
@@ -198,6 +200,7 @@ impl Options {
                 other => Val::Text(other.display()),
             })
         }).collect();
+        self.looked.clear();            // the files may have changed since the page was last open
         self.default_output = answer.get("default_output").str().to_string();
         let texts = |value: &Json| value.arr().iter().map(|entry| entry.str().to_string()).collect::<Vec<_>>();
         self.levels = texts(answer.get("scan_levels"));
@@ -291,6 +294,18 @@ impl Options {
         values.sort();
         values.dedup();
         values
+    }
+
+    /// The firmware fields of the page whose value was not looked at yet, with that value; the field being typed in waits.
+    pub fn due_checks(&mut self) -> Vec<(String, String)> {
+        let Some(machine) = self.current() else { return Vec::new() };
+        let typed = self.editing.as_ref().map(|edit| edit.key.as_str());
+        let due: Vec<(String, String)> = machine.options.iter()
+            .filter(|option| option.kind == OptKind::Path && typed != Some(option.name.as_str()))
+            .map(|option| (option.name.clone(), self.text(&option.name).to_string()))
+            .filter(|(name, value)| self.looked.get(name) != Some(value)).collect();
+        self.looked.extend(due.iter().cloned());
+        due
     }
 
     pub fn current(&self) -> Option<&Machine> {
@@ -843,7 +858,7 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
             pieces.push(Piece::Button(Act::CheckFirmware(option.name.clone()), t(&format!("{}_check", option.name)), free, None));
         }
         f.line(pieces);
-        if let Some(status) = o.statuses.get(&option.name).filter(|_| option.check) {
+        if let Some(status) = o.statuses.get(&option.name).filter(|status| !status.is_empty()) {
             f.space(4.0);
             f.paragraph(status, true);
         }
@@ -1046,6 +1061,15 @@ mod tests {
         ui.options_open = true;
         assert_eq!(ui.options.machine, "ng");
         assert_eq!(ui.options.statuses["ng_bios"], "No BIOS selected.");
+        // a field is looked at once per value, and not while it is typed in
+        assert_eq!(ui.options.due_checks(), [("ng_bios".to_string(), String::new())]);
+        assert!(ui.options.due_checks().is_empty());
+        ui.options.set_text("ng_bios", "/bios".into());
+        ui.options.editing = Some(Editing::new("ng_bios".into(), "/bios"));
+        assert!(ui.options.due_checks().is_empty());
+        ui.options.editing = None;
+        assert_eq!(ui.options.due_checks(), [("ng_bios".to_string(), "/bios".to_string())]);
+        ui.options.set_text("ng_bios", String::new());
         for (scale, width, height) in [(1.0, 1060, 530), (1.0, 1120, 940), (2.0, 2120, 1060)] {
             let s = Scale(scale);
             let area = Rect::new(s.px(12.0), s.px(140.0), width - 2 * s.px(12.0), height - s.px(170.0));

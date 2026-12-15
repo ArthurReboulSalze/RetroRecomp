@@ -238,10 +238,15 @@ class OptionsServices:
     # --- firmware ---------------------------------------------------------------------------------------------------------
     def op_firmware_status(self, name, value):
         """Check a firmware file off the requests' thread (a folder of Kickstarts on a share takes a second): the status
-        line comes as the `firmware_status` event."""
+        line comes as the `firmware_status` event, with the value it is about (the field may have changed since). An option
+        without a check of its own says what it holds (firmware_held.py)."""
         def worker():
-            ok, text = firmware_status(self.tr, self.language, name, value)
-            self.channel.event('firmware_status', name=name, ok=ok, text=text)
+            if firmware_row(name).get('check'):
+                ok, text = firmware_status(self.tr, self.language, name, value)
+            else:
+                from .firmware_held import held
+                ok, text = True, held(name, value, self.tr)
+            self.channel.event('firmware_status', name=name, value=value, ok=ok, text=text)
         threading.Thread(target=worker, daemon=True, name='retro-recomp-firmware').start()
         return {}
 

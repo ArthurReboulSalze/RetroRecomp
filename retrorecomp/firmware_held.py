@@ -1,0 +1,112 @@
+"""What the firmware options hold, in a line or one per zone, for the Options page (interface code, MIT).
+
+A machine that picks a BIOS per game (PlayStation, Mega-CD) says it zone by zone: the image its games would get from the file or folder
+set, or that the zone has none. A machine that uses one image for every game names that image. The words come from the machine's own
+choice (`choose`, `candidates`, `find`), never from a second rule here, so the line and the conversion agree.
+
+Nothing is written, and nothing is refused here: a conversion makes its own checks. A field whose content only the converter's later
+steps can judge (an X68000 ROM, C-BIOS) gets no line rather than a doubtful one.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from .paths import selected_bios_path
+
+
+def _zones(tr, zones) -> str:
+    return '\n'.join(tr('firmware_zone', zone=tr('firmware_zone_' + zone), held=text) for zone, text in zones)
+
+
+def _megacd(path, tr) -> str:
+    from . import megacd_bios
+    zones = []
+    for zone in ('jp', 'us', 'eu'):
+        bios = megacd_bios.choose(path, zone) if path else None
+        if bios is None:
+            text = tr('firmware_zone_missing')
+        elif megacd_bios.first_model(bios):
+            text = tr('firmware_zone_too_old', version=bios.known.version)
+        else:
+            text = bios.known.version
+        zones.append((zone, text))
+    return _zones(tr, zones)
+
+
+def _psx(path, tr) -> str:
+    from . import psx_bios
+    zones = []
+    for zone, region in (('jp', 'ntsc-j'), ('us', 'ntsc-u'), ('eu', 'pal')):
+        bios = psx_bios.choose([path], region) if path else None
+        zones.append((zone, f'{bios.model} {bios.version}' if bios else 'OpenBIOS'))
+    return _zones(tr, zones)
+
+
+def _one(tr, name) -> str:
+    return tr('firmware_held', name=name) if name else tr('firmware_held_none')
+
+
+def _gba(path, tr) -> str:
+    from .gba import bios_status
+    return _one(tr, path.name if path.is_file() and bios_status(path) == 'known' else '')
+
+
+def _tos(path, tr) -> str:
+    from .atarist_tos import candidates
+    found = candidates(path)
+    return _one(tr, found[0].label() if found else '')
+
+
+def _pcecd(path, tr) -> str:
+    from .pcecd_card import choose
+    card = choose([path])
+    return _one(tr, f'{card.name} {card.version} ({card.region.upper()})' if card else '')
+
+
+def _cdi(path, tr) -> str:
+    from .cdi_rom import choose
+    rom = choose([path])
+    return _one(tr, rom.known.model if rom else '')
+
+
+def _saturn(path, tr) -> str:
+    from .saturn_bios import SaturnBiosError, find
+    try:
+        return _one(tr, find(path)[1])
+    except SaturnBiosError:
+        return _one(tr, '')
+
+
+ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx}       # said even when nothing is set
+SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'saturn_bios': _saturn}
+
+
+def _by_content(option: str, path: Path, tr) -> str:
+    """The other options: the name the folder search gives the file, or nothing when its check does not know it."""
+    from .firmware_search import MAX_FILE_BYTES, RECOGNISERS
+    recogniser = RECOGNISERS.get(option)
+    if recogniser is None or recogniser.near is not None or not path.is_file():
+        return ''
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES or not recogniser.check.accepts(size, path.suffix.casefold()):
+        return ''
+    roles = [hit[1] for hit in recogniser.check.identify(path) if hit[0] == option]
+    return _one(tr, roles[0]) if roles else ''
+
+
+def held(option: str, value, tr) -> str:
+    """The line under the field of `option` set to `value`; '' when there is nothing sure to say. Never raises: a share that is gone or
+    a broken file is said as a path that cannot be read."""
+    path = selected_bios_path(value)
+    try:
+        if path is not None and not path.exists():
+            return tr('firmware_held_gone')
+        if option in ZONED:
+            return ZONED[option](path, tr)
+        if path is None:
+            return ''
+        return SINGLE[option](path, tr) if option in SINGLE else _by_content(option, path, tr)
+    except OSError:
+        return tr('firmware_held_gone')
+    except Exception:            # a damaged or foreign file, whatever its reader raised
+        return tr('firmware_held_none') if option in ZONED or option in SINGLE else ''
