@@ -265,7 +265,7 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
-typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every; bool load_start, bare; } Headless;
+typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every; bool load_start, bare, state_bench; } Headless;
 
 /* The machine as it stands when the first program starts, for the exported game to start from (the session's own state, which names its game). */
 static bool write_started(const char *path) {
@@ -281,6 +281,8 @@ static int run_headless(const Headless *run) {
    unsigned nonblack = 0, audible = 0, n;
    uint8_t *kept = NULL;
    size_t kept_bound = 0;
+   /* --state-bench: what a frame, a save and a load of the whole state cost (the budget of a rollback), in microseconds, over the frames after the start */
+   uint64_t bench_frame = 0, bench_save = 0, bench_load = 0, bench_frames = 0, bench_states = 0, bench_bytes = 0, per_second = SDL_GetPerformanceFrequency();
    const char *error = NULL, *keep_started = run->keep_started;
    if (run->trace && !trace) { fail("Cannot write the trace"); return 1; }
    if (trace) fputs("frame\tvideo\tpcm\tram\tdrive\tPC\tA\tX\tY\tSP\tP\n", trace);
@@ -289,8 +291,23 @@ static int run_headless(const Headless *run) {
       RrC64FrameInfo i;
       int16_t pcm[2 * 1024];
       if (!scripted_inputs(rr_c64_frame_number(session))) { error = "a disk change was refused"; break; }
-      if (rr_c64_frame(session)) { error = rr_c64_error(session); break; }
+      {
+         uint64_t t0 = run->state_bench ? SDL_GetPerformanceCounter() : 0;
+         if (rr_c64_frame(session)) { error = rr_c64_error(session); break; }
+         if (run->state_bench && !rr_c64_starting(session)) { bench_frame += SDL_GetPerformanceCounter() - t0; bench_frames++; }
+      }
       while (rr_c64_audio(session, pcm, 1024)) {}
+      if (run->state_bench && !rr_c64_starting(session) && n % 8 == 0) {
+         size_t bound = rr_c64_state_bound(session), size;
+         uint64_t t1, t2, t3;
+         if (bound > kept_bound) { free(kept); kept = (uint8_t *)malloc(kept_bound = bound); }
+         t1 = SDL_GetPerformanceCounter();
+         size = kept ? rr_c64_state_save(session, kept, bound) : 0;
+         t2 = SDL_GetPerformanceCounter();
+         if (!size || !rr_c64_state_load(session, kept, size)) { error = "a state was refused"; break; }
+         t3 = SDL_GetPerformanceCounter();
+         bench_save += t2 - t1; bench_load += t3 - t2; bench_states++; bench_bytes = size;
+      }
       if (keep_started && !rr_c64_starting(session)) {
          if (!write_started(keep_started)) { error = "the start state could not be written"; break; }
          keep_started = NULL;
@@ -315,6 +332,10 @@ static int run_headless(const Headless *run) {
       }
    }
    free(kept);
+   if (run->state_bench && bench_frames && bench_states)
+      fprintf(stderr, "state bench: %llu bytes, frame %.0f us (%llu frames), save %.0f us, load %.0f us (%llu states)\n", (unsigned long long)bench_bytes,
+              1e6 * (double)bench_frame / (double)per_second / (double)bench_frames, (unsigned long long)bench_frames,
+              1e6 * (double)bench_save / (double)per_second / (double)bench_states, 1e6 * (double)bench_load / (double)per_second / (double)bench_states, (unsigned long long)bench_states);
    writes_tick(true);
    if (trace && fclose(trace)) { fail("Cannot write the trace"); return 1; }
    if (run->capture && !write_capture(run->capture)) { fail("Cannot write the capture"); return 1; }
@@ -407,6 +428,7 @@ int main(int argc, char **argv) {
       if (!strcmp(a, "--headless")) headless = true;
       else if (!strcmp(a, "--state-load-start")) run.load_start = true;
       else if (!strcmp(a, "--bare-frames")) run.bare = true;
+      else if (!strcmp(a, "--state-bench")) run.state_bench = true;       /* the cost of a frame and of a save and a load of the state, printed at the end */
       else if (!strcmp(a, "--power-on")) power_on_asked = true;        /* play: with the load of the first program */
       else if (!strcmp(a, "--native-cpu")) native_cpu = true;          /* the 6510 on the generated code (stage 1d); --peddle-cpu: Peddle alone */
       else if (!strcmp(a, "--peddle-cpu")) native_cpu = false;
