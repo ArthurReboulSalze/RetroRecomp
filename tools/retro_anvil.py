@@ -41,6 +41,12 @@ CMAKE = ('https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-
          'e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb')
 NINJA = ('https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip', 134040,
          '5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6')
+# LLVM at the version of Zig 0.17.1's clang (22.1.8): its compiler-rt builtins and profile runtime are built from it (no separate
+# compiler-rt archive is published for 22.x). Only compiler-rt/ and cmake/ are unpacked.
+LLVM_SOURCE = ('https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz', 167061596,
+               '922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888')
+BUILTINS = 'libclang_rt.builtins-x86_64.a'
+PROFILE = 'libclang_rt.profile-x86_64.a'
 # The Debian packages whose headers SDL is configured against and whose X11 headers a game includes (recorded, with their
 # versions, in the manifest; their copyright files go into licenses/).
 HEADER_PACKAGES = ('libx11-dev', 'x11proto-dev', 'libxext-dev', 'libxi-dev', 'libxfixes-dev', 'libxrandr-dev',
@@ -81,12 +87,31 @@ def unpack_tar(archive: Path, destination: Path, keep=lambda name: True) -> None
 
 def wrapper(tool: str) -> str:
     """A compiler wrapper. The kit's number and Zig's version are written in it: ccache keys an object by the compiler's
-    bytes (CCACHE_COMPILERCHECK=content), so another kit never reuses this one's objects."""
+    bytes (CCACHE_COMPILERCHECK=content), so another kit never reuses this one's objects.
+
+    A link (no -c, -S, -E, -M, -MM) gets LLVM's compiler-rt builtins at its end: one function per archive member, no libc
+    function. Without them a helper that only Zig's compiler_rt defines (libc++'s __divti3) pulled Zig's whole compiler_rt,
+    a single object whose memcmp, bcmp, memcpy, memset and libm functions then replaced the glibc's in the program (measured:
+    the Game Boy's validation 24 times slower in its byte-by-byte bcmp). A link with -fprofile-instr-generate also gets the
+    profile runtime."""
     return f'''#!/bin/sh
 # {anvil.NAME} {anvil.KIT}, zig {anvil.ZIG_VERSION}: {tool} for {anvil.ZIG_TARGET}, CPU {anvil.ZIG_CPU}.
 here=$(dirname "$(readlink -f "$0")")
 : "${{ZIG_GLOBAL_CACHE_DIR:=$here/../zig-cache}}"
 export ZIG_GLOBAL_CACHE_DIR
+link=1
+profile=0
+for argument in "$@"; do
+  case "$argument" in
+    -c|-S|-E|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-print-*|--print-*|-'###') link=0 ;;
+    -fprofile-instr-generate*|-fprofile-generate*) profile=1 ;;
+  esac
+done
+[ $# -gt 0 ] || link=0
+if [ $link = 1 ]; then
+  [ $profile = 1 ] && set -- "$@" "$here/../lib/{PROFILE}"
+  set -- "$@" "$here/../lib/{BUILTINS}"
+fi
 exec "$here/../zig/zig" {tool} -target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} "$@"
 '''
 
@@ -149,6 +174,68 @@ def write_programs(kit: Path) -> None:
     for path in [*bin_folder.iterdir(), kit / anvil.GIT_FRONT / 'git']:
         if not path.is_symlink():
             path.chmod(0o755)
+
+
+# --------------------------------------------------------------------------- LLVM's compiler-rt, built by the kit itself
+
+def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
+    """compiler-rt 22.1.8's builtins and profile runtime for x86_64-linux-gnu, compiled by the kit's own Zig, into kit/lib."""
+    source = work / 'llvm'
+    shutil.rmtree(source, ignore_errors=True)
+    unpack_tar(archive, source, keep=lambda name: name.startswith(('compiler-rt/', 'cmake/', 'llvm/cmake/')))
+    build = work / 'compiler-rt-build'
+    shutil.rmtree(build, ignore_errors=True)
+    tools = kit / 'bin'
+    # The wrappers would add the builtins being built to these links: CMake's own checks compile with the bare compiler.
+    configure = [str(tools / 'cmake'), '-S', str(source / 'compiler-rt'), '-B', str(build), '-G', 'Ninja',
+                 '-DCMAKE_BUILD_TYPE=Release', f'-DCMAKE_MAKE_PROGRAM={(tools / "ninja").as_posix()}',
+                 f'-DCMAKE_C_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_C_COMPILER_ARG1=cc',
+                 f'-DCMAKE_CXX_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_CXX_COMPILER_ARG1=c++',
+                 f'-DCMAKE_ASM_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_ASM_COMPILER_ARG1=cc',
+                 f'-DCMAKE_C_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
+                 f'-DCMAKE_CXX_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
+                 f'-DCMAKE_ASM_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
+                 f'-DCMAKE_AR={(tools / "ar").as_posix()}', f'-DCMAKE_RANLIB={(tools / "ranlib").as_posix()}',
+                 '-DCMAKE_C_COMPILER_TARGET=x86_64-unknown-linux-gnu', '-DCMAKE_CXX_COMPILER_TARGET=x86_64-unknown-linux-gnu',
+                 '-DCMAKE_ASM_COMPILER_TARGET=x86_64-unknown-linux-gnu',
+                 '-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON', '-DCOMPILER_RT_BUILD_BUILTINS=ON', '-DCOMPILER_RT_BUILD_PROFILE=ON',
+                 '-DCOMPILER_RT_BUILD_SANITIZERS=OFF', '-DCOMPILER_RT_BUILD_XRAY=OFF', '-DCOMPILER_RT_BUILD_LIBFUZZER=OFF',
+                 '-DCOMPILER_RT_BUILD_MEMPROF=OFF', '-DCOMPILER_RT_BUILD_ORC=OFF', '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
+                 '-DCOMPILER_RT_BUILD_GWP_ASAN=OFF', '-DCOMPILER_RT_INCLUDE_TESTS=OFF', '-DCOMPILER_RT_USE_LIBCXX=OFF',
+                 '-DCOMPILER_RT_BUILTINS_HIDE_SYMBOLS=ON', '-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF',
+                 f'-DCMAKE_C_FLAGS_RELEASE=-O2 -ffile-prefix-map={source.as_posix()}=llvm-project']
+    env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache')}
+    for command in (configure, [str(tools / 'cmake'), '--build', str(build)]):
+        result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if result.returncode:
+            raise SystemExit(f'compiler-rt: {Path(command[0]).name} failed:\n{result.stdout[-4000:]}')
+    (kit / 'lib').mkdir(exist_ok=True)
+    for name in (BUILTINS, PROFILE):
+        found = next(build.rglob(name), None)
+        if found is None:
+            raise SystemExit(f'compiler-rt: {name} was not built')
+        shutil.copyfile(found, kit / 'lib' / name)
+    shutil.copyfile(source / 'compiler-rt' / 'LICENSE.TXT', kit / 'licenses' / 'compiler-rt.LICENSE.txt')
+
+
+def check_no_libc_override(kit: Path, work: Path) -> None:
+    """A C++ program that needs __divti3 (libc++'s to_chars of a 128-bit value) and uses memcmp and sin: the program must
+    import memcmp and sin from the glibc, never carry a copy (Zig's compiler_rt)."""
+    source = work / 'override.cpp'
+    source.write_text('#include <charconv>\n#include <cstring>\n#include <cmath>\n#include <cstdio>\n'
+                      'int main(int c, char **v) { char b[64]; __int128 x = (__int128)c << 70;'
+                      ' auto r = std::to_chars(b, b + 64, x); *r.ptr = 0;'
+                      ' std::printf("%s %d %.17g\\n", b, std::memcmp(b, v[0], 2), std::sin(c * 0.5)); return 0; }\n',
+                      encoding='ascii')
+    program = work / 'override'
+    env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache')}
+    subprocess.run([str(kit / 'bin' / 'c++'), '-O2', str(source), '-o', str(program)], env=env, check=True)
+    symbols = subprocess.run(['nm', str(program)], capture_output=True, text=True, check=True).stdout
+    imported = subprocess.run(['nm', '-D', '--undefined-only', str(program)], capture_output=True, text=True, check=True).stdout
+    copies = [line.split()[-1] for line in symbols.splitlines() if line.split()[-1].startswith('compiler_rt.')]
+    if copies or ' memcmp' not in imported.replace('@', ' ') or ' sin' not in imported.replace('@', ' '):
+        raise SystemExit(f'Zig compiler_rt still in the program: {copies[:8]}; imported: {imported.split()[:20]}')
+    subprocess.run([str(program)], check=True, stdout=subprocess.DEVNULL)
 
 
 # --------------------------------------------------------------------------- SDL2 with the converter's own build
@@ -262,7 +349,7 @@ def linux(arguments) -> dict:
     kit = kit_parent / f'retro-anvil-{anvil.KIT}'
     licenses = kit / 'licenses'
     licenses.mkdir(parents=True)
-    zig, cmake, ninja = (fetch(pin, arguments.cache) for pin in (ZIG, CMAKE, NINJA))
+    zig, cmake, ninja, llvm = (fetch(pin, arguments.cache) for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE))
     unpack_tar(zig, kit / 'zig')
     unpack_tar(cmake, kit / 'cmake', keep=lambda name: name.endswith('/Copyright.txt') or not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
                                                                              'share/bash-completion', 'share/aclocal'))
@@ -277,9 +364,11 @@ def linux(arguments) -> dict:
     (licenses / 'ninja.COPYING').write_text('Ninja is licensed under the Apache License, Version 2.0: '
                                             'https://github.com/ninja-build/ninja/blob/v1.13.2/COPYING\n', encoding='utf-8')
     write_programs(kit)
+    build_compiler_rt(kit, llvm, work)
+    check_no_libc_override(kit, work)
     manifest = {'kit': anvil.KIT, 'name': anvil.NAME, 'glibc': anvil.GLIBC, 'zig_target': anvil.ZIG_TARGET,
                 'zig_cpu': anvil.ZIG_CPU, 'zig': anvil.ZIG_VERSION, 'cmake': anvil.CMAKE_VERSION, 'ninja': anvil.NINJA_VERSION,
-                'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA)}}
+                'compiler_rt': '22.1.8', 'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE)}}
     (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
     prefix, key = build_sdl(kit_parent, toolchain.ANVIL, arguments.sdl, work / 'sdl')
     shutil.copytree(prefix, kit / 'sdl', symlinks=True)

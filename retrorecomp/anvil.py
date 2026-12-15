@@ -45,7 +45,10 @@ WINDOWS_SDL_BYTES = 1507568
 
 # What a Linux kit must hold to be used (relative to its folder).
 LINUX_PROGRAMS = ('bin/cc', 'bin/c++', 'bin/ar', 'bin/ranlib', 'bin/strip', 'bin/cmake', 'bin/ninja', 'bin/pkg-config',
-                  'zig/zig', 'cmake/bin/cmake', 'ninja/ninja', 'sdl/lib/libSDL2.a')
+                  'zig/zig', 'cmake/bin/cmake', 'ninja/ninja', 'sdl/lib/libSDL2.a',
+                  # LLVM's compiler-rt builtins, which the wrappers link so that Zig's compiler_rt never replaces the glibc's
+                  # memcmp, memcpy or libm functions (tools/retro_anvil.py, wrapper)
+                  'lib/libclang_rt.builtins-x86_64.a')
 GIT_FRONT = 'git-front'                   # folder of the `git` that serves pinned archives (anvil_git)
 PROGRAM_VARIABLE = 'RETRO_RECOMP_ANVIL_PROGRAM'
 SCRIPT_VARIABLE = 'RETRO_RECOMP_ANVIL_SCRIPT'

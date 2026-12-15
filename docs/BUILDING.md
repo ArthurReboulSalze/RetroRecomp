@@ -174,6 +174,14 @@ ScummVM patches: the same 33 files).
 `zig objcopy` cannot strip these programs afterwards, so the kit's `strip` has nothing left to do. Nothing of the converter
 reads a game's symbols.
 
+**LLVM's compiler-rt builtins.** Zig's own `compiler_rt` is one object that also defines `memcmp`, `bcmp`, `memcpy`, `memset` and
+libm functions (`sin`, `exp`, `log`...). A program that needs any helper only it defines (libc++'s 128-bit division, `__divti3`)
+pulled that object, and its copies then replaced the glibc's in the whole program: measured on a Game Boy game, the validation ran
+24 times slower (99 % of the time in Zig's byte-by-byte `bcmp`), and math routines other than the libm's could change results. The
+kit therefore carries LLVM compiler-rt 22.1.8 (the version of Zig's clang) built by itself, one function per archive member and no
+libc function, and its `cc` and `c++` append it to every link, so the helpers come from it and the glibc keeps its functions; the
+recipe checks it on a C++ program that needs `__divti3`. The profile runtime of the same source is in the kit too (`-fprofile-instr-generate`).
+
 **Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
 the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
 They take a few seconds each.
