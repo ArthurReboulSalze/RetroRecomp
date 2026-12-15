@@ -42,13 +42,15 @@ def mask(*names):
 
 class Shelves(unittest.TestCase):
     def test_consoles_in_alphabetical_order_and_missing_games_left_out(self):
-        # Arthur, 7 December 2026: every list of consoles the window shows is alphabetical (was the registry's order)
-        from retrorecomp.console_menu import label_key
+        # Arthur, 7 December 2026: every list of machines the window shows is alphabetical (was the registry's order); by family
+        # first since 15 December 2026 (the home consoles, then the handhelds)
+        from retrorecomp.console_menu import FAMILIES, family, label_key
         profiles = available_profiles()
         games = [game('Sonic', 'md'), game('Alex Kidd', 'sms'), game('Gone', 'sms', status='missing'), game('Tetris', 'gb')]
         result = fe.shelves(games, profiles)
         names = [profile.name for profile, _ in result]
-        self.assertEqual(names, sorted(names, key=label_key))
+        self.assertEqual(result, sorted(result, key=lambda found: (FAMILIES.index(family(found[0])), label_key(found[0].name))))
+        self.assertEqual(names[-1], 'Game Boy')
         self.assertEqual(len(names), 3)
         self.assertEqual({profile.id: [g.title for g in found] for profile, found in result},
                          {'sms': ['Alex Kidd'], 'md': ['Sonic'], 'gb': ['Tetris']})

@@ -222,6 +222,16 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
 
+## The converter's window: systems by family, and what each BIOS field holds (after 1.15.0)
+
+The machines are called systems, not consoles, in the eight languages: the list holds arcade boards and computers too (a player's
+remark of 15 December 2026). Every list of systems (the system menu, Compiled Games' filter, the Options pages, the memory view, the
+front-end) shows them by family, each under its heading: home consoles, handhelds, arcade, computers and adventure, then by name;
+the README's table is cut the same way. The front-end adds one shelf per family when the games span several. Each BIOS field of
+Options says what it holds: the PlayStation's and the Mega-CD's zone by zone (« Japan: 1.00p, needs 2.00 or later »), the others the
+image found. « Find firmware in a folder » gathers images it finds one per folder (a folder per zone) into one folder of the
+converter. All of it is interface: no stamp moves, no export is converted again.
+
 ## In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale (after 1.15.0)
 
 The pad's combinations are held less (Quit, Restart and Quick load half a second, Quick save a quarter), a keyboard combination acts at its

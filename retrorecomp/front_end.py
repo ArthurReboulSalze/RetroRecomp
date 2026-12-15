@@ -41,8 +41,8 @@ def game_key(game) -> str:
 
 
 def shelves(games, profiles):
-    """The consoles that have at least one game, in the alphabetical order of their name (Arthur, 7 December 2026: every list
-    of consoles the window shows), each with its games: [(profile, [games])]. Games whose executable is gone are left out
+    """The machines that have at least one game, by family then by name (console_menu.alphabetical, as every list of machines
+    the window shows), each with its games: [(profile, [games])]. Games whose executable is gone are left out
     (Compiled Games still lists them)."""
     from .console_menu import alphabetical
     found = {}

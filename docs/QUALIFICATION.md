@@ -48,13 +48,13 @@ purpose is still required.
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py: edit the matrix in letters, not this block) -->
 
-One line per console: how many of the gates that apply to it are met (a half for a partial
+One line per machine: how many of the gates that apply to it are met (a half for a partial
 one). `unknown` and `no` count 0 and `not applicable` is left out. It is **approximate and not a quality score**: it does not mix the five
 measures (native code, CPU fidelity, hardware fidelity, gameplay validation, physical latency), which stay separate in every report, and a
-console's status is never a threshold of this bar: leaving the experimental status is the owner's own decision (G14, see
+machine's status is never a threshold of this bar: leaving the experimental status is the owner's own decision (G14, see
 [Leaving the experimental status](#leaving-the-experimental-status)). The status column is read from the profile registry.
 
-| Console | Status | Progress | Gates |
+| Machine | Status | Progress | Gates |
 | --- | --- | --- | --- |
 | Master System | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Game Gear | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |

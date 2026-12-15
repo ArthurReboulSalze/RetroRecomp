@@ -127,9 +127,10 @@ def read_matrix(text: str) -> tuple[list[str], dict[str, dict[str, str]]]:
 
 
 def read_pages(text: str) -> dict[str, str]:
-    """{console id: file name of its page under docs/} from the "| Console | Page |" table below the matrix in letters."""
+    """{machine id: file name of its page under docs/} from the "| Console | Page |" table below the matrix in letters (or
+    "| Machine | Page |", "| System | Page |")."""
     lines = text.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith('| Console | Page |'))
+    start = next(i for i, line in enumerate(lines) if line.startswith(('| Console | Page |', '| Machine | Page |', '| System | Page |')))
     pages = {}
     for line in lines[start + 2:]:
         if not line.startswith('| '):
@@ -247,6 +248,10 @@ def performance_note(pairs: set[tuple[str, str]]) -> str:
             "16.7 ms, and other PCs differ.")
 
 
+# The README's heading row of each family (console_menu.FAMILIES).
+FAMILY_HEADINGS = {'home': 'Home consoles', 'handheld': 'Handhelds', 'arcade': 'Arcade', 'computer': 'Computers', 'adventure': 'Adventure'}
+
+
 def emulated_categories() -> list[tuple[str, str, str]]:
     """[(id, name, status)] of the profiles that are emulated outright, from the registry."""
     sys.path.insert(0, str(REPO))
@@ -287,13 +292,13 @@ def render(text: str) -> str:
     facts = profile_facts()
     rows = gauges(text)
     out = [
-        'One line per console: how many of the gates that apply to it are met (a half for a partial',
+        'One line per machine: how many of the gates that apply to it are met (a half for a partial',
         'one). `unknown` and `no` count 0 and `not applicable` is left out. It is **approximate and not a quality score**: it does not mix the five',
         'measures (native code, CPU fidelity, hardware fidelity, gameplay validation, physical latency), which stay separate in every report, and a',
-        'console\'s status is never a threshold of this bar: leaving the experimental status is the owner\'s own decision (G14, see',
+        'machine\'s status is never a threshold of this bar: leaving the experimental status is the owner\'s own decision (G14, see',
         '[Leaving the experimental status](#leaving-the-experimental-status)). The status column is read from the profile registry.',
         '',
-        '| Console | Status | Progress | Gates |',
+        '| Machine | Status | Progress | Gates |',
         '| --- | --- | --- | --- |',
     ]
     for row in rows:
@@ -309,13 +314,18 @@ def render(text: str) -> str:
 
 
 def short(text: str) -> str:
-    """The short form for the README: one line per console (linked to its page), its status and its bar, the emulated categories, then the notes."""
+    """The short form for the README: one line per machine (linked to its page), its status and its bar, by family (home consoles,
+    handhelds, arcade, computers, adventure: console_menu.FAMILIES, Arthur, 15 December 2026) each under its heading row, the
+    machines still in development last, then the notes."""
     pages = read_pages(text)
     multiplayer = multiplayer_facts()
     cpu, compared = performance_facts()
-    lines = ['| Console | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
-    # By name, the experimental machines after the supported ones (Arthur, 14 Nov 2026); the emulated categories come last.
-    ordered = sorted(gauges(text), key=lambda row: (row['status'] == 'experimental', row['name'].casefold()))
+    lines = ['| System | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
+    from retrorecomp.console_menu import FAMILIES, FAMILY
+    rank = lambda machine: FAMILIES.index(FAMILY.get(machine, 'home'))
+    # By family, then by name, the experimental machines after the supported ones (Arthur, 14 Nov 2026); an emulated category is
+    # a family of its own (Adventure), last.
+    ordered = sorted(gauges(text), key=lambda row: (rank(row['id']), row['status'] == 'experimental', row['name'].casefold()))
     # A machine no installation lists yet (SystemProfile.developer_only) is in development for the README's reader: nothing is offered.
     from retrorecomp.systems import ALL_PROFILES
     unlisted = {profile.id for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental'}
@@ -327,8 +337,17 @@ def short(text: str) -> str:
         return f"`{'█' * filled}{'░' * (README_CELLS - filled)}` ~{percent} % †"
 
     coming = [row['name'] for row in ordered if row['id'] in unlisted]
-    for row in ordered:
-        if row['id'] in unlisted:
+    shown = [(rank(row['id']), row) for row in ordered if row['id'] not in unlisted]
+    shown += [(rank(console), (console, name, status)) for console, name, status in emulated_categories()]
+    heading = None
+    for family, row in shown:
+        if family != heading:
+            heading = family
+            lines.append(f"| **{FAMILY_HEADINGS[FAMILIES[family]]}** | | | | |")
+        if isinstance(row, tuple):
+            console, name, status = row
+            lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
+                         f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
             continue
         mark = '\\*' if row['id'] in EMULATOR_CORE else ''
         status = row['status']
@@ -336,10 +355,9 @@ def short(text: str) -> str:
         bar = '█' * filled + '░' * (README_CELLS - filled)
         lines.append(f"| [{row['name']}](docs/{pages[row['id']]}){mark} | {status} | `{bar}` {row['percent']} % "
                      f"| {multiplayer.get(row['id'], 'not offered')} | {cpu.get(row['id'], 'not measured')} |")
-    for console, name, status in emulated_categories():
-        lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
-                     f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
     waiting = {**dict.fromkeys(coming, 'in development'), **COMING_MACHINES}
+    if waiting:
+        lines.append('| **In development** | | | | |')
     for name, status in waiting.items():
         lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {rough(name)} | — | — |")
     lines += ['',

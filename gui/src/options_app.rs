@@ -241,8 +241,12 @@ impl App {
                     Kind::Field { key, secret } => self.focus_field(key, secret, rect, x),
                     Kind::Number { key, .. } => self.focus_field(key, false, rect, x),
                     Kind::Choice { pick, entries, chosen } => {
+                        let mut list = Dropdown::new(rect, entries, chosen, Action::OptionPicked);
+                        if matches!(pick, Pick::Machine) {
+                            list.groups = self.ui.options.machine_groups(&self.ui.strings);
+                        }
                         self.ui.options.picking = Some(pick);
-                        self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(rect, entries, chosen, Action::OptionPicked)));
+                        self.ui.overlay = Some(Overlay::Dropdown(list));
                     }
                     Kind::Button { .. } => self.ui.pressed = Some(target),
                     // an « i »: its explanation stays up until the pointer moves on (a hover shows it after a moment)

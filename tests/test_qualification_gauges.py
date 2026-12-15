@@ -86,8 +86,9 @@ class PageTests(unittest.TestCase):
 
     def test_the_compact_form_has_one_line_per_console_and_says_what_it_is(self):
         text = qg.short(_page())
-        rows = [line for line in text.splitlines() if line.startswith('| ')]
-        # One line per profile, then one per machine in progress (no profile yet), after the header and its rule.
+        rows = [line for line in text.splitlines() if line.startswith('| ') and not line.endswith('** | | | | |')]
+        # One line per profile, then one per machine in progress (no profile yet), after the header and its rule (the families'
+        # heading rows aside).
         self.assertEqual(len(rows), 2 + len(ALL_PROFILES) + len(qg.COMING_MACHINES))
         self.assertIn('not a quality score', text)
         self.assertIn(qg.ANCHOR, text)
@@ -181,7 +182,13 @@ class ReadmeTests(unittest.TestCase):
         # Arthur, 20 Nov 2026, then 1 Dec 2026: the README names each machine's multiplayer mode in the site's words, without
         # « supported » (every machine has it); a machine without multiplayer says « not offered ».
         block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        self.assertIn('| Console | Status | Qualification | Multiplayer | CPU per frame |', block)
+        self.assertIn('| System | Status | Qualification | Multiplayer | CPU per frame |', block)
+        # one heading row per family, in their order, each before its machines (Arthur, 15 December 2026)
+        headings = [line for line in block.splitlines() if line.startswith('| **') and line.endswith('| | | | |')]
+        self.assertEqual(headings[:4], ['| **Home consoles** | | | | |', '| **Handhelds** | | | | |', '| **Arcade** | | | | |',
+                                        '| **Computers** | | | | |'])
+        self.assertLess(block.index('| **Arcade**'), block.index('[Capcom CPS-1]'))
+        self.assertLess(block.index('[Capcom CPS-1]'), block.index('| **Computers**'))
         facts = qg.multiplayer_facts()
         for profile in ALL_PROFILES:
             cell = facts[profile.id]

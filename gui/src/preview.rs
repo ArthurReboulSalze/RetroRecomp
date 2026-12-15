@@ -105,7 +105,7 @@ fn preview() {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
                                               video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
-                                              handheld: (false, false) });
+                                              handheld: (false, false), family: "home".into() });
     }
     ui.queue.rows = vec![
         row("r0", "Alex Kidd in Miracle World", "sms", "created", r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#),
@@ -352,8 +352,13 @@ fn preview() {
         }
         ui.tooltip = None;
         if name == "roms-menu" {
+            for (id, label, family) in [("gb", "Game Boy", "handheld"), ("cps1", "Capcom CPS-1", "arcade"), ("amiga", "Amiga 500", "computer")] {
+                ui.system_order.push(id.into());
+                ui.systems.insert(id.into(), crate::model::System { id: id.into(), label: label.into(), family: family.into(), ..Default::default() });
+            }
             let entries = view::system_entries(&ui);
             let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
+            list.groups = crate::model::family_groups(&ui.systems, &ui.system_order, 1, &ui.strings);
             list.footer = Some((crate::icons::Icon::Folder, ui.tr("roms_open")));
             ui.overlay = Some(Overlay::Dropdown(list));
         } else if name.starts_with("roms") {
@@ -507,7 +512,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
+    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));
@@ -869,7 +874,8 @@ fn window_ui(language: &str) -> Ui {
     for (id, label) in [("sms", "Master System"), ("nes", "NES")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
-                                              fallback_display: String::new(), session: true, memory: None, handheld: (false, false) });
+                                              fallback_display: String::new(), session: true, memory: None, handheld: (false, false),
+                                              family: "home".into() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
     ui.games.open = true;

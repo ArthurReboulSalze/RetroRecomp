@@ -55,6 +55,24 @@ pub struct System {
     pub memory: Option<crate::memory::Layout>,
     /// (a handheld with one set of controls, its link cable proven): multiplayer_services.handheld.
     pub handheld: (bool, bool),
+    /// Its family (console_menu.FAMILIES): home, handheld, arcade, computer or adventure.
+    pub family: String,
+}
+
+/// The headings of a list of machines shown by family: (the entry each family starts at, its words), for `Dropdown::groups`.
+/// `ids` are the machines of the list in its order, after `offset` entries of its own (« Automatic », « All systems »).
+pub fn family_groups(systems: &std::collections::HashMap<String, System>, ids: &[String], offset: usize,
+                     strings: &crate::i18n::Strings) -> Vec<(usize, String)> {
+    let mut groups = Vec::new();
+    let mut last = "";
+    for (at, id) in ids.iter().enumerate() {
+        let family = systems.get(id).map_or("", |system| system.family.as_str());
+        if !family.is_empty() && family != last {
+            groups.push((offset + at, strings.t(&format!("family_{family}"))));
+        }
+        last = family;
+    }
+    groups
 }
 
 #[derive(Clone, Debug)]

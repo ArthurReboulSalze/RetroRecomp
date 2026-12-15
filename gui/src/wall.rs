@@ -17,6 +17,8 @@ pub const SEARCH: &str = "search";
 /// Every console's games, and the games played with a light gun: shelves over every console, after the favourites.
 pub const ALL: &str = "all";
 pub const SHOOT: &str = "shoot";
+/// The prefix of a family's shelf (`family/arcade`): the games of every machine of that family.
+pub const FAMILY: &str = "family/";
 pub const ORDERS: [&str; 3] = ["last_played", "title", "converted"];
 pub const DEFAULT_ASPECT: f32 = 0.72;
 const ASPECT_RANGE: (f32, f32) = (0.62, 1.45);
@@ -619,9 +621,11 @@ impl FrontEnd {
     }
 
     /// The strip's entries: the search (while open), the favourites, every machine's games and the light-gun games over every
-    /// console, then the consoles with games, in the order of their names (missing games left out, as front_end.shelves).
-    /// `words`: the names of the favourites, the search, « All machines » and « Shoot ».
-    pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, words: [&str; 4]) {
+    /// machine, each family's games when the games span several (Arthur, 15 December 2026), then the machines with games, in
+    /// `order` (by family, then by name; missing games left out, as front_end.shelves). `words`: the names of the favourites,
+    /// the search, « All machines » and « Shoot ». `families`: each family in its order, with its name and its machines.
+    pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, words: [&str; 4],
+                         families: &[(String, String, Vec<String>)]) {
         let [favourites, searching, all, shoot] = words;
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
@@ -645,6 +649,16 @@ impl FrontEnd {
             if !guns.is_empty() {
                 shelves.push(Shelf { id: SHOOT.into(), name: shoot.into(), games: guns });
             }
+        }
+        let mut by_family: Vec<Shelf> = Vec::new();
+        for (family, name, machines) in families {
+            let games: Vec<usize> = consoles.iter().filter(|shelf| machines.contains(&shelf.id)).flat_map(|shelf| shelf.games.iter().copied()).collect();
+            if !games.is_empty() {
+                by_family.push(Shelf { id: format!("{FAMILY}{family}"), name: name.clone(), games });
+            }
+        }
+        if by_family.len() > 1 {
+            shelves.extend(by_family);
         }
         shelves.extend(consoles);
         self.shelves = shelves;
@@ -814,21 +828,31 @@ mod tests {
         let list = vec![game("Zelda", "nes", true), game("Alex Kidd", "sms", false), game("Metroid", "nes", false)];
         let mut wall = FrontEnd::default();
         let names = HashMap::from([("nes".to_string(), "NES".to_string()), ("sms".to_string(), "Master System".to_string())]);
-        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [FAVORITES, ALL, "nes", "sms"]);
+        // a family's shelf comes when the games span two families, never for one alone
+        let home = ("home".to_string(), "Home consoles".to_string(), vec!["nes".to_string()]);
+        let arcade = ("arcade".to_string(), "Arcade".to_string(), vec!["cps1".to_string()]);
+        let handheld = ("handheld".to_string(), "Handhelds".to_string(), vec!["sms".to_string()]);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home.clone(), arcade.clone()]);
+        assert_eq!(wall.shelves.len(), 4);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home, handheld, arcade]);
+        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(),
+                   [FAVORITES, ALL, "family/home", "family/handheld", "nes", "sms"]);
+        assert_eq!((wall.shelves[2].games.clone(), wall.shelves[3].name.as_str()), (vec![0, 2], "Handhelds"));
         assert_eq!(wall.shelves[0].games, vec![0]);
         assert_eq!(wall.shelves[1].games.len(), 3);
         let mut gunned = list.clone();
         gunned[1].gun = true;
-        wall.build_shelves(&gunned, &["nes".into(), "sms".into()], &names, WORDS);
+        wall.build_shelves(&gunned, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves[2].id, SHOOT);
         assert_eq!(wall.shelves[2].games, vec![1]);
-        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         wall.memory.order = "title".into();
         assert_eq!(wall.sorted(&wall.shelves[2].games, &list), vec![2, 0]);
         wall.search_open = true;
         wall.query = "kid".into();
-        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves[0].id, SEARCH);
         assert_eq!(wall.shelves[0].games, vec![1]);
         assert_eq!(wall.index_of("gone"), 1, "a shelf that is gone: the favourites");

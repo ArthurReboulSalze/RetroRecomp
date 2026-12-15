@@ -131,7 +131,8 @@ class OptionsServices:
                     entry['choices'] = [{'value': str(value), 'key': f'{key.name}_choice_{value}'
                                          if f'{key.name}_choice_{value}' in STRINGS else None} for value in key.choices]
                 options.append(entry)
-        return {'id': profile.id, 'tab': profile.options_tab, 'note': page_note(profile.id),
+        from .console_menu import family
+        return {'id': profile.id, 'family': family(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),
                 'extended': bool(PAGE_LAYOUT.get(profile.id, {}).get('extended')), 'scan': profile.id in scan_consoles,
                 'options': options}
 

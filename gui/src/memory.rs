@@ -503,8 +503,9 @@ impl App {
                 let Some(memory) = &self.ui.memory else { return };
                 let names: Vec<String> = list.iter().filter_map(|id| self.ui.systems.get(id)).map(|system| system.label.clone()).collect();
                 let chosen = list.iter().position(|id| *id == memory.system).unwrap_or(0);
-                let dropdown = crate::overlay::Dropdown::new(memory.field, names, chosen,
-                                                              |index| Action::Account(crate::account_app::AAct::MemoryPick(index)));
+                let mut dropdown = crate::overlay::Dropdown::new(memory.field, names, chosen,
+                                                                  |index| Action::Account(crate::account_app::AAct::MemoryPick(index)));
+                dropdown.groups = crate::model::family_groups(&self.ui.systems, &list, 0, &self.ui.strings);
                 self.ui.overlay = Some(crate::overlay::Overlay::Dropdown(dropdown));
             }
         }

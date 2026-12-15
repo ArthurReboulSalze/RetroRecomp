@@ -43,7 +43,7 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
     wall.pad = true;
     wall.memory.order = "title".into();
     wall.memory.columns.insert(shelf.into(), columns);
-    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
+    wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(shelf);
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = wall.games.iter().position(|&at| ui.games.list[at].title == title).expect("the chosen game is on the shelf");
@@ -164,7 +164,7 @@ fn pictures() {
             let held = entry.get("handheld").arr();
             let system = System { id: text("id"), label: text("label"), name: text("name"), video_modes: entry.get("video_modes").arr().iter().map(|mode| mode.str().to_string()).collect(),
                                   fallback_display: text("fallback_display"), session: entry.get("session").bool(), memory: None,
-                                  handheld: (held.first().is_some_and(Json::bool), held.get(1).is_some_and(Json::bool)) };
+                                  handheld: (held.first().is_some_and(Json::bool), held.get(1).is_some_and(Json::bool)), family: text("family") };
             ui.system_order.push(system.id.clone());
             ui.systems.insert(system.id.clone(), system);
         }

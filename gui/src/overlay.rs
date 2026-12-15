@@ -189,6 +189,9 @@ pub struct Dropdown {
     pub pick: fn(usize) -> Action,
     /// One more entry under the list, always in view (its index follows the last item's).
     pub footer: Option<(crate::icons::Icon, String)>,
+    /// Headings drawn above some items (the families of the machines' lists): (the item it stands over, its words). They take a row
+    /// each and cannot be picked; the items keep their indices.
+    pub groups: Vec<(usize, String)>,
     hover: Option<usize>,
     first: usize,
     frame: Rect,
@@ -200,25 +203,48 @@ const DROPDOWN_ROWS: usize = 14;
 
 impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
-        let first = selected.saturating_sub(DROPDOWN_ROWS / 2);
-        Dropdown { anchor, items, selected, pick, footer: None, hover: Some(selected), first, frame: Rect::default(), row: 0, shown: 0 }
+        // the first row shown is set at the first layout, once the headings are known (`usize::MAX` until then)
+        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
+                   shown: 0 }
+    }
+
+    /// The list's rows: a heading (its words) or an item (its index). `first` and `shown` count these rows.
+    fn rows(&self) -> Vec<Result<usize, &str>> {
+        let mut rows = Vec::with_capacity(self.items.len() + self.groups.len());
+        for index in 0..self.items.len() {
+            rows.extend(self.groups.iter().filter(|(at, _)| *at == index).map(|(_, words)| Err(words.as_str())));
+            rows.push(Ok(index));
+        }
+        rows
+    }
+
+    /// The row an item is drawn on.
+    fn row_of(&self, index: usize) -> usize {
+        index + self.groups.iter().filter(|(at, _)| *at <= index && *at < self.items.len()).count()
     }
 
     fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
         let style = Style::ui(s.pt(9.0));
         self.row = s.px(24.0);
-        let width = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0) + s.px(28.0);
+        let heading = Style::ui(s.pt(8.0));
+        let widest = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0);
+        let widest = self.groups.iter().map(|(_, words)| text.width(words, heading)).fold(widest, i32::max);
+        let width = widest + s.px(28.0);
         let foot_w = self.footer.as_ref().map_or(0, |(_, words)| text.width(words, style) + s.px(44.0));
         let foot = if self.footer.is_some() { self.row + s.px(7.0) } else { 0 };
         let width = width.max(foot_w).max(self.anchor.w).min(window.0 - 4);
         let below = window.1 - self.anchor.bottom() - 4 - foot;
         let above = self.anchor.y - 4 - foot;
-        let wanted = self.items.len().min(DROPDOWN_ROWS);
+        let total = self.rows().len();
+        if self.first == usize::MAX {
+            self.first = self.row_of(self.selected).saturating_sub(DROPDOWN_ROWS / 2);
+        }
+        let wanted = total.min(DROPDOWN_ROWS);
         let fit_below = (below / self.row).max(0) as usize;
         let fit_above = (above / self.row).max(0) as usize;
         let (shown, down) = if fit_below >= wanted || fit_below >= fit_above { (wanted.min(fit_below).max(1), true) } else { (wanted.min(fit_above).max(1), false) };
         self.shown = shown;
-        self.first = self.first.min(self.items.len().saturating_sub(shown));
+        self.first = self.first.min(total.saturating_sub(shown));
         let height = shown as i32 * self.row + 2 + foot;
         let x = self.anchor.x.min(window.0 - width - 2).max(2);
         let y = if down { self.anchor.bottom() + 1 } else { self.anchor.y - height - 1 };
@@ -231,12 +257,21 @@ impl Dropdown {
         p.c.fill(self.frame, pal.gold);
         p.c.fill(self.frame.inset(1, 1), pal.field);
         let style = p.ui(9.0);
-        let scrolls = self.items.len() > self.shown;
+        let rows = self.rows();
+        let scrolls = rows.len() > self.shown;
         let bar = if scrolls { p.px(10.0) } else { 0 };
         for slot in 0..self.shown {
-            let index = self.first + slot;
-            let Some(item) = self.items.get(index) else { break };
+            let Some(row) = rows.get(self.first + slot) else { break };
             let rect = Rect::new(self.frame.x + 1, self.frame.y + 1 + slot as i32 * self.row, self.frame.w - 2 - bar, self.row);
+            let index = match row {
+                Ok(index) => *index,
+                Err(words) => {
+                    let small = p.ui(8.0);
+                    p.text_left(Rect::new(rect.x + p.px(6.0), rect.y, rect.w - p.px(10.0), rect.h), words, small, pal.gold);
+                    continue;
+                }
+            };
+            let item = &self.items[index];
             let lit = self.hover == Some(index);
             if lit || index == self.selected {
                 p.c.fill(rect, pal.selected);
@@ -246,7 +281,7 @@ impl Dropdown {
         }
         if scrolls {
             let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row);
-            p.scrollbar(track, self.first as f32, self.shown as f32, self.items.len() as f32, false);
+            p.scrollbar(track, self.first as f32, self.shown as f32, rows.len() as f32, false);
         }
         if let Some((icon, words)) = &self.footer {
             let rect = Rect::new(self.frame.x + 1, self.frame.bottom() - 1 - self.row, self.frame.w - 2, self.row);
@@ -270,8 +305,11 @@ impl Dropdown {
         if self.footer.is_some() && y >= self.frame.y + 1 + self.shown as i32 * self.row {
             return (y >= self.frame.bottom() - 1 - self.row).then_some(self.items.len());
         }
-        let index = self.first + ((y - self.frame.y - 1).max(0) / self.row.max(1)) as usize;
-        (index < self.items.len()).then_some(index)
+        let slot = ((y - self.frame.y - 1).max(0) / self.row.max(1)) as usize;
+        if slot >= self.shown {
+            return None;
+        }
+        self.rows().get(self.first + slot).and_then(|row| row.ok())
     }
 
     pub fn hover(&mut self, x: i32, y: i32) -> bool {
@@ -284,7 +322,7 @@ impl Dropdown {
     }
 
     pub fn wheel(&mut self, lines: i32) {
-        let last = self.items.len().saturating_sub(self.shown);
+        let last = self.rows().len().saturating_sub(self.shown);
         self.first = (self.first as i32 - lines).clamp(0, last as i32) as usize;
     }
 
@@ -308,10 +346,15 @@ impl Dropdown {
             _ => return Outcome::Nothing,
         };
         self.hover = Some(next);
-        if next < self.first {
-            self.first = next;
-        } else if next >= self.first + self.shown.max(1) {
-            self.first = (next + 1).min(self.items.len()).saturating_sub(self.shown.max(1));
+        if next < self.items.len() {
+            // the heading over the first item of a group comes into view with it
+            let row = self.row_of(next);
+            let top = if self.groups.iter().any(|(at, _)| *at == next) { row - 1 } else { row };
+            if top < self.first {
+                self.first = top;
+            } else if row >= self.first + self.shown.max(1) {
+                self.first = (row + 1).saturating_sub(self.shown.max(1));
+            }
         }
         Outcome::Redraw
     }
@@ -1043,5 +1086,21 @@ mod outside_tests {
         dialog.frame = Rect::new(100, 100, 300, 200);
         assert!(matches!(dialog.click(5, 5), Outcome::Act(Action::RemoveSelected)));
         assert!(matches!(dialog.click(150, 150), Outcome::Nothing));
+    }
+    #[test]
+    fn a_heading_takes_a_row_and_is_never_picked() {
+        let make = Dropdown::new;       // (a call written out here would count as a view's dropdown: wheel_pick's test)
+        let mut list = make(Rect::default(), vec!["Auto".into(), "NES".into(), "CPS-1".into()], 0, Action::SystemPicked);
+        list.groups = vec![(1, "Home consoles".into()), (2, "Arcade".into())];
+        assert_eq!(list.rows().len(), 5);
+        assert_eq!((list.row_of(0), list.row_of(1), list.row_of(2)), (0, 2, 4));
+        (list.frame, list.row, list.shown, list.first) = (Rect::new(0, 0, 100, 102), 20, 5, 0);
+        assert_eq!(list.at(10, 1 + 20 + 5), None, "the heading");
+        assert_eq!(list.at(10, 1 + 40 + 5), Some(1));
+        assert_eq!(list.at(10, 1 + 80 + 5), Some(2));
+        // the keys go from item to item, over the headings
+        list.hover = Some(1);
+        list.key(&Key::Named(NamedKey::ArrowDown));
+        assert_eq!(list.hover, Some(2));
     }
 }

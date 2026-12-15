@@ -48,6 +48,8 @@ pub struct Opt {
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub id: String,
+    /// Its family (console_menu.FAMILIES), whose order the list follows.
+    pub family: String,
     pub tab: String,
     pub note: String,
     pub extended: bool,
@@ -219,7 +221,7 @@ impl Options {
         let account = answer.get("account");
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
-            id: machine.get("id").str().to_string(), tab: machine.get("tab").str().to_string(),
+            id: machine.get("id").str().to_string(), family: machine.get("family").str().to_string(), tab: machine.get("tab").str().to_string(),
             note: machine.get("note").str().to_string(), extended: machine.get("extended").bool(), scan: machine.get("scan").bool(),
             options: machine.get("options").arr().iter().map(|entry| {
                 let kind = match entry.get("kind").str() {
@@ -256,9 +258,22 @@ impl Options {
         self.picking = None;
     }
 
-    /// The machines in the alphabetical order of their translated title (U9).
+    /// The machines by family, then in the alphabetical order of their translated title (U9; Arthur, 15 December 2026).
     pub fn sort(&mut self, strings: &Strings) {
-        self.machines.sort_by_cached_key(|machine| strings.t(&machine.tab).to_lowercase());
+        const FAMILIES: [&str; 5] = ["home", "handheld", "arcade", "computer", "adventure"];
+        let rank = |family: &str| FAMILIES.iter().position(|known| *known == family).unwrap_or(0);
+        self.machines.sort_by_cached_key(|machine| (rank(&machine.family), strings.t(&machine.tab).to_lowercase()));
+    }
+
+    /// The headings of the machines' list: where each family starts, in the words of the interface.
+    pub fn machine_groups(&self, strings: &Strings) -> Vec<(usize, String)> {
+        let mut groups = Vec::new();
+        for (at, machine) in self.machines.iter().enumerate() {
+            if !machine.family.is_empty() && (at == 0 || self.machines[at - 1].family != machine.family) {
+                groups.push((at, strings.t(&format!("family_{}", machine.family))));
+            }
+        }
+        groups
     }
 
     pub fn text(&self, key: &str) -> &str {

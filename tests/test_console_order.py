@@ -1,12 +1,12 @@
-"""Every list of consoles the converter's window shows is alphabetical by the name it shows, in the interface's language
-(Arthur, 7 December 2026): the header's console menu (« Automatic » first), the Options window's machine pages (U9),
+"""Every list of machines the converter's window shows is by family (home consoles, handhelds, arcade, computers, adventure:
+Arthur, 15 December 2026), then alphabetical by the name it shows, in the interface's language (Arthur, 7 December 2026): the header's console menu (« Automatic » first), the Options window's machine pages (U9),
 Compiled Games' console filter, the memory view and the front-end's strip. Built from the registry, so a new machine lands
 in its place; never a hand-kept order."""
 import unittest
 from types import SimpleNamespace
 
 from retrorecomp import front_end
-from retrorecomp.console_menu import alphabetical, console_names, label_key, menu_label
+from retrorecomp.console_menu import FAMILIES, alphabetical, console_names, family, label_key, menu_label
 from retrorecomp.gui_common import PROFILES
 from retrorecomp.i18n import tr
 from retrorecomp.languages import LANGUAGES
@@ -14,7 +14,9 @@ from retrorecomp.languages import LANGUAGES
 
 
 def in_order(names):
-    return list(names) == sorted(names, key=label_key)
+    from retrorecomp.systems.registry import _REGISTERED
+    rank = {menu_label(profile): FAMILIES.index(family(profile)) for profile in _REGISTERED}
+    return list(names) == sorted(names, key=lambda name: (rank.get(name, 0), label_key(name)))
 
 
 class ConsoleOrder(unittest.TestCase):
@@ -22,6 +24,16 @@ class ConsoleOrder(unittest.TestCase):
         self.assertEqual(sorted(['Zeta', 'Éta', 'alpha', 'Euro'], key=label_key), ['alpha', 'Éta', 'Euro', 'Zeta'])
         self.assertEqual([p.id for p in alphabetical([SimpleNamespace(id='b', name='b'), SimpleNamespace(id='a', name='A')],
                                                      lambda p: p.name)], ['a', 'b'])
+        # the families first: an arcade board after every console, a computer after every arcade board
+        machines = [SimpleNamespace(id='amiga', name='Amiga'), SimpleNamespace(id='cps1', name='CPS-1'), SimpleNamespace(id='nes', name='NES'),
+                    SimpleNamespace(id='gb', name='Game Boy')]
+        self.assertEqual([p.id for p in alphabetical(machines, lambda p: p.name)], ['nes', 'gb', 'cps1', 'amiga'])
+
+    def test_every_registered_machine_has_a_family(self):
+        from retrorecomp.console_menu import FAMILY
+        from retrorecomp.systems.registry import _REGISTERED
+        self.assertEqual([p.id for p in _REGISTERED if p.id not in FAMILY], [])
+        self.assertLessEqual(set(FAMILY.values()), set(FAMILIES))
 
 
     def test_no_window_list_walks_the_registry_order(self):

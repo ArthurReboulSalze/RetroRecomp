@@ -999,7 +999,9 @@ impl App {
         match target {
             Target::GConsole if !right => {
                 let entries = crate::games::console_entries(&self.ui);
-                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)))));
+                let mut list = Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)));
+                list.groups = crate::model::family_groups(&self.ui.systems, &self.ui.system_order, 1, &self.ui.strings);
+                self.ui.overlay = Some(Overlay::Dropdown(list));
             }
             Target::GState if !right => {
                 let entries = crate::games::state_entries(&self.ui);

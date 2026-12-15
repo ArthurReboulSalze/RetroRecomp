@@ -1,8 +1,13 @@
-"""The console menu at the top right of the window: short labels and the size of its list.
+"""The system menu at the top right of the window: short labels, the families and the size of its list.
 
 A profile's `name` is the machine's full name (reports, folders, covers, stamps); it is too long for the
 small header field, so the menu shows a short label instead. The labels are data keyed by the profile id and
 belong to the interface: this module moves no stamp. A machine without an entry shows its `name`.
+
+Each machine also belongs to a family (Arthur, 15 December 2026, after a player's remark that arcade boards and computers are no
+consoles): home consoles, handhelds, arcade boards, computers, and the adventure games apart. Every list of machines shows them by
+family, then by name, and the README's table is cut the same way. A family is presentation: it moves no stamp, and every
+registered machine has one (tests/test_machine_registry.py).
 """
 from __future__ import annotations
 
@@ -15,6 +20,19 @@ MENU_LABELS = {
     'pce': 'PC Engine',
     'psx': 'PlayStation',
     'scummvm': 'ScummVM',
+}
+
+# The families in the order the lists show them, and each machine's.
+FAMILIES = ('home', 'handheld', 'arcade', 'computer', 'adventure')
+FAMILY = {
+    'nes': 'home', 'snes': 'home', 'n64': 'home', 'sms': 'home', 'md': 'home', 'megacd': 'home', 's32x': 'home', 'saturn': 'home',
+    'sg1000': 'home', 'pce': 'home', 'pcecd': 'home', 'psx': 'home', 'coleco': 'home', 'cdi': 'home',
+    'gb': 'handheld', 'gbc': 'handheld', 'gba': 'handheld', 'gg': 'handheld',
+    'ng': 'arcade', 'cps1': 'arcade', 'cps2': 'arcade', 'konami': 'arcade', 'gx400': 'arcade', 'sys16': 'arcade', 'sys18': 'arcade',
+    'sys24': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade',
+    'amiga': 'computer', 'a1200': 'computer', 'atarist': 'computer', 'x68': 'computer', 'msx': 'computer', 'msx2': 'computer',
+    'msx2plus': 'computer', 'zxs': 'computer', 'cpc': 'computer', 'c64': 'computer',
+    'scummvm': 'adventure',
 }
 
 # Width of the closed field, in characters of its font; a label that needs more makes the field wider.
@@ -32,10 +50,15 @@ def label_key(text: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c)).casefold()
 
 
+def family(profile) -> str:
+    """The machine's family (FAMILIES); a machine missing from the table is shown with the home consoles."""
+    return FAMILY.get(profile.id, 'home')
+
+
 def alphabetical(profiles, label=menu_label) -> list:
-    """`profiles` in the alphabetical order of `label(profile)`, the name the list shows (Arthur, 7 December 2026): every list
-    of consoles the window shows, so a new machine lands in its place without a hand-kept order."""
-    return sorted(profiles, key=lambda profile: label_key(label(profile)))
+    """`profiles` by family, then in the alphabetical order of `label(profile)`, the name the list shows (Arthur, 7 and
+    15 December 2026): every list of machines the window shows, so a new machine lands in its place without a hand-kept order."""
+    return sorted(profiles, key=lambda profile: (FAMILIES.index(family(profile)), label_key(label(profile))))
 
 
 def console_names(profiles) -> list:

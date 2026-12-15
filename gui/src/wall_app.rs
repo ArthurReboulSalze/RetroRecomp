@@ -217,11 +217,19 @@ impl App {
     fn build_shelves(&mut self) {
         let ui = &mut self.ui;
         let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
-        // the consoles in the order of their names, as every list of consoles the window shows
-        let mut order = ui.system_order.clone();
-        order.sort_by_cached_key(|id| ui.systems.get(id).map_or(id.to_lowercase(), |system| system.name.to_lowercase()));
+        // the machines by family, then by name, as every list of machines the window shows (the services' order)
+        let order = ui.system_order.clone();
+        let mut families: Vec<(String, String, Vec<String>)> = Vec::new();
+        for id in &order {
+            let family = ui.systems.get(id).map_or("", |system| system.family.as_str());
+            match families.iter_mut().find(|(known, _, _)| known == family) {
+                Some((_, _, machines)) => machines.push(id.clone()),
+                None if !family.is_empty() => families.push((family.to_string(), ui.strings.t(&format!("family_{family}")), vec![id.clone()])),
+                None => {}
+            }
+        }
         let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
-        ui.wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
+        ui.wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &families);
     }
 
     fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
@@ -908,8 +916,8 @@ impl App {
         let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
         let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
         let unknown = |key: &String| !wall.covers.paths.contains_key(key);
-        // « All machines » reads the covers of the rows that show, as they come; another shelf reads them all behind those
-        let every = wall.shelf_id() != ALL;
+        // « All machines » and a family read the covers of the rows that show, as they come; another shelf reads them all behind those
+        let every = wall.shelf_id() != ALL && !wall.shelf_id().starts_with(crate::wall::FAMILY);
         if wall.asked_view.as_ref() != Some(&view) {
             let mut keys: Vec<String> = visible.clone().filter_map(|index| list.get(wall.games[index])).map(|game| game.key.clone())
                 .filter(|key| unknown(key)).collect();
