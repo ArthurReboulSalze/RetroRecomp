@@ -676,6 +676,7 @@
     "roms_added": "Hinzugefügt",
     "roms_no_games": "Kein Spiel",
     "roms_add_tip": "Die Spiele dieses Geräts zur Konvertierungsliste hinzufügen",
+    "roms_recomp": "Recomp",
     "roms_create": "Fehlende Ordner anlegen ({count})",
     "roms_create_tip": "Legt sie im Hauptordner an. Dort wird nichts ersetzt.",
     "roms_create_failed": "Nicht angelegt: {count}",

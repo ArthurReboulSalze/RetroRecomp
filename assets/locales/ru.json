@@ -676,6 +676,7 @@
     "roms_added": "Добавлено",
     "roms_no_games": "Нет игр",
     "roms_add_tip": "Добавить игры этой системы в список конвертации",
+    "roms_recomp": "Recomp",
     "roms_create": "Создать недостающие папки ({count})",
     "roms_create_tip": "Создаёт их в главной папке. Там ничего не заменяется.",
     "roms_create_failed": "Не создано: {count}",

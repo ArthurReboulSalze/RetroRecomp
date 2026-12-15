@@ -2,7 +2,7 @@
 //! moving on the wall with the keys, the pointer and the gamepad, the search and its keyboard, the actions menu and its
 //! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
 
-use crate::app::{Action, App, Pending, UserEvent};
+use crate::app::{Action, App, Drag, Pending, UserEvent};
 use crate::games_app::GPending;
 use crate::gfx::Image;
 use crate::json::{obj, Json};
@@ -10,6 +10,7 @@ use crate::overlay::Overlay;
 use crate::prompt::{Button, Field, Prompt};
 use crate::wall::{fit, icon_key, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
                   FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
+use crate::view::Target;
 use crate::wall_draw::{entry_label, Tool, WHit};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -94,6 +95,21 @@ impl Decoder {
         Decoder { jobs, generation }
     }
 }
+
+/// What a left press holds in the front-end: the covers, or the strip of consoles.
+#[derive(Clone, Copy)]
+pub(crate) struct Grab {
+    hit: Option<WHit>,
+    strip: bool,
+    from: (i32, i32),
+    scroll: i32,
+    moved: bool,
+    control: bool,
+    shift: bool,
+}
+
+/// The pointer's travel, in design pixels, that makes a press a drag: less is a click, and starts no game.
+const GRAB_LEAST: f32 = 8.0;
 
 impl App {
     fn wall_request(&mut self, op: &str, fields: Json, pending: WPending) {
@@ -1182,6 +1198,78 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    /// A left press on the covers or the strip takes hold of them (Arthur, 15 December 2026: for a mouse without a wheel). False
+    /// where a press answers at once: a tool, a menu, the search's keyboard.
+    pub(crate) fn wall_grabbed(&mut self, target: Option<Target>, at: (i32, i32)) -> bool {
+        let Some(layout) = &self.layout.wall else { return false };
+        if self.ui.wall.menu.is_some() || self.ui.wall.editing {
+            return false;
+        }
+        let hit = match target {
+            Some(Target::Wall(hit @ (WHit::Tile(_) | WHit::Wall | WHit::Tab(_)))) => Some(hit),
+            None => None,
+            _ => return false,
+        };
+        let strip = layout.strip.contains(at.0, at.1);
+        if hit.is_none() && !strip {
+            return false;
+        }
+        let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+        self.drag = Some(Drag::WallGrab(Grab { hit, strip, from: at, scroll: self.ui.wall.scroll, moved: false, control, shift }));
+        true
+    }
+
+    pub(crate) fn wall_grab_moved(&mut self, mut held: Grab, x: i32, y: i32) -> Grab {
+        let (dx, dy) = (x - held.from.0, y - held.from.1);
+        if !held.moved {
+            if (if held.strip { dx } else { dy }).abs() < self.s().px(GRAB_LEAST) {
+                return held;
+            }
+            held.moved = true;
+            self.ui.tooltip = None;
+            self.hover_since = None;
+            if let Some(window) = &self.window {
+                window.set_cursor(winit::window::CursorIcon::Grabbing);
+            }
+        }
+        if !held.strip {
+            self.wall_scroll_to(held.scroll - dy);
+            return held;
+        }
+        // the strip follows the pointer; past half the way to the next entry, that one is chosen and the hold goes on from it
+        self.fresh_layout();
+        let way = |app: &App, towards: i32| app.layout.wall.as_ref().and_then(|layout| {
+            let middle = layout.tabs.first()?.1.centre().0;
+            layout.tabs.iter().skip(1).filter(|(_, _, distance)| *distance == 1).map(|(_, rect, _)| rect.centre().0 - middle)
+                .find(|way| way.signum() == towards)
+        });
+        match way(self, -dx.signum()) {
+            Some(distance) if dx.abs() * 2 > distance.abs() && self.ui.wall.shelves.len() > 1 => {
+                let count = self.ui.wall.shelves.len() as i32;
+                let index = (self.ui.wall.shelf as i32 + distance.signum()).rem_euclid(count) as usize;
+                self.select_shelf(index, false, false);
+                held.from.0 -= distance;
+            }
+            _ => {}
+        }
+        self.ui.wall.strip.hold((x - held.from.0) as f32);
+        held
+    }
+
+    pub(crate) fn wall_grab_released(&mut self, held: Grab) {
+        let now = self.now();
+        self.ui.wall.strip.let_go(now);
+        if held.moved {
+            if let Some(window) = &self.window {
+                window.set_cursor(winit::window::CursorIcon::Default);
+            }
+            self.ui.hover = None;
+        } else if let Some(hit) = held.hit {
+            self.wall_press(hit, false, held.control, held.shift);
+        }
+        self.redraw();
     }
 
     pub(crate) fn wall_press(&mut self, hit: WHit, right: bool, control: bool, shift: bool) {

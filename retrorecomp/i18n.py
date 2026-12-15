@@ -457,6 +457,7 @@ STRINGS = {
     'roms_added': ('Added', 'Ajouté'),
     'roms_no_games': ('No game', 'Aucun jeu'),
     'roms_add_tip': ('Add this machine’s games to the conversion list', 'Ajouter les jeux de cette machine à la liste de conversion'),
+    'roms_recomp': ('Recomp', 'Recomp'),
     'roms_create': ('Create missing folders ({count})', 'Créer les dossiers absents ({count})'),
     'roms_create_tip': ('Creates them in your main folder. Nothing there is replaced.', 'Les crée dans ton dossier principal. Rien n’y est remplacé.'),
     'roms_create_failed': ('Not created: {count}', 'Non créés : {count}'),

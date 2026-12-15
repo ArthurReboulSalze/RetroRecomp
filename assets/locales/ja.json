@@ -676,6 +676,7 @@
     "roms_added": "追加済み",
     "roms_no_games": "ゲームなし",
     "roms_add_tip": "この機種のゲームを変換リストに追加",
+    "roms_recomp": "Recomp",
     "roms_create": "ないフォルダーを作成 ({count})",
     "roms_create_tip": "メインフォルダーの中に作成します。既存のものは置き換えません。",
     "roms_create_failed": "作成できず：{count}",

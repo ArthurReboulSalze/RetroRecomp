@@ -18,7 +18,7 @@ fn numeric(key: &str) -> bool {
 }
 
 impl App {
-    fn s(&self) -> Scale {
+    pub(crate) fn s(&self) -> Scale {
         Scale(self.scale)
     }
 

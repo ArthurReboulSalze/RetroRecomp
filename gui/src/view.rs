@@ -37,6 +37,8 @@ pub enum Btn {
     AddRoms,
     AddFolder,
     Clear,
+    /// The ROM folders sheet (roms.rs), in both views.
+    RomFolders,
     OpenFolder,
     NewPaths,
     FrontEnd,
@@ -73,6 +75,7 @@ impl Btn {
             Btn::AddRoms => (Some("add_roms"), "tip_add_roms"),
             Btn::AddFolder => (Some("add_folder"), "tip_add_folder"),
             Btn::Clear => (Some("clear"), "tip_clear"),
+            Btn::RomFolders => (Some("roms_title"), "tip_rom_folders"),
             Btn::OpenFolder => (Some("open_folder"), "tip_open_folder"),
             Btn::NewPaths => (None, "tip_recompile_new_paths"),
             Btn::FrontEnd => (Some("front_end"), "tip_front_end"),
@@ -105,6 +108,7 @@ impl Btn {
             Btn::AddRoms => Icon::AddRoms,
             Btn::AddFolder => Icon::AddRomFolder,
             Btn::Clear => Icon::Clear,
+            Btn::RomFolders => Icon::RomFolder,
             Btn::OpenFolder => Icon::Folder,
             Btn::NewPaths => Icon::NewPaths,
             Btn::Report => Icon::Report,
@@ -374,6 +378,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         place(&mut l, Btn::AddFolder, &mut x, square, gap);
         place(&mut l, Btn::Clear, &mut x, square, gap);
     }
+    place(&mut l, Btn::RomFolders, &mut x, square, gap);
     place(&mut l, Btn::OpenFolder, &mut x, square, gap);
     place(&mut l, Btn::NewPaths, &mut x, square, gap);
     let mut right_x = width - edge;
@@ -1118,7 +1123,7 @@ mod tests {
             let s = Scale(scale);
             let l = layout(&ui(), &mut text, s, (1100, 800));
             let gap = s.px(BAR_GAP);
-            for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::OpenFolder, Btn::NewPaths][..],
+            for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::RomFolders, Btn::OpenFolder, Btn::NewPaths][..],
                           &[Btn::Discord, Btn::Knowledge, Btn::Options, Btn::Update, Btn::Help][..]] {
                 assert!(gaps(&l, group).iter().all(|&g| g == gap), "{group:?} at {scale}: {:?} instead of {gap}", gaps(&l, group));
             }
@@ -1482,7 +1487,7 @@ mod tests {
         options.options_open = true;
         let open = layout(&options, &mut text, Scale(1.0), (1100, 800)).buttons;
         let kinds = |buttons: &Vec<(Btn, crate::gfx::Rect)>| buttons.iter().map(|(btn, rect)| (*btn, *rect)).collect::<Vec<_>>();
-        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::OpenFolder | Btn::NewPaths)) {
+        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::RomFolders | Btn::OpenFolder | Btn::NewPaths)) {
             assert_eq!(kinds(&open).iter().find(|(b, _)| *b == btn).map(|(_, r)| *r), Some(rect), "{btn:?} keeps its place");
         }
         assert!(!options.enabled(Btn::AddRoms) && !options.enabled(Btn::AddFolder) && !options.enabled(Btn::Clear), "greyed, they act on the queue");

@@ -1018,6 +1018,7 @@ fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {
     match top {
         Some(Panel::Credits(_)) if seen => Some(crate::credits::FRAME_MS),
         Some(Panel::Progress(progress)) if seen && progress.share.is_none() => Some(40),
+        Some(Panel::Roms(roms)) if seen => roms.moving(),
         _ => None,
     }
 }

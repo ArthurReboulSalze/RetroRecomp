@@ -112,6 +112,8 @@ pub(crate) enum Drag {
     GamesThumb(i32),
     BoardThumb(i32),
     WallThumb(i32),
+    /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
+    WallGrab(crate::wall_app::Grab),
 }
 
 /// The queue as it was before the console field changed: each game by its file and variant, with its video choice, its
@@ -355,7 +357,7 @@ impl Ui {
             return false;
         }
         match btn {
-            Btn::OpenFolder | Btn::Discord | Btn::Queue | Btn::Library => true,
+            Btn::RomFolders | Btn::OpenFolder | Btn::Discord | Btn::Queue | Btn::Library => true,
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
@@ -1076,6 +1078,7 @@ impl App {
                     Btn::AddRoms => self.open_picker(false),
                     Btn::AddFolder => self.open_picker(true),
                     Btn::Clear => self.act(Action::Clear, event_loop),
+                    Btn::RomFolders => self.roms_open(),
                     Btn::OpenFolder => self.request("open", obj([("what", "output".into())]), Pending::Ignore),
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
@@ -1428,11 +1431,14 @@ impl App {
         if let Some(Drag::Grip(held)) = self.drag {
             self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
         }
+        if let Some(Drag::WallGrab(held)) = self.drag {
+            self.drag = Some(Drag::WallGrab(self.wall_grab_moved(held, x, y)));
+        }
         if let Some(drag) = &mut self.drag {
             let l = &self.layout;
             match drag {
                 Drag::LogSelect => self.log_drag(x, y),
-                Drag::Grip(_) => {}
+                Drag::Grip(_) | Drag::WallGrab(_) => {}
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1589,7 +1595,7 @@ impl App {
 
     /// Hit-tests come from the layout of the size, scale and views the pointer is over now: after a resize, a scale change or a switch to
     /// full screen, the paint that rebuilds the layout may not have run yet, and a click would reach the previous window's buttons.
-    fn fresh_layout(&mut self) {
+    pub(crate) fn fresh_layout(&mut self) {
         let (Some(window), Some(text)) = (&self.window, &mut self.text) else { return };
         let size = window.inner_size();
         let dimensions = (size.width as i32, size.height as i32);
@@ -1713,6 +1719,8 @@ impl App {
                         }
                     }
                 }
+                // held on the covers or the strip: a drag scrolls them, a click answers when it is let go
+                (MouseButton::Left, _) if self.wall_grabbed(target, (x, y)) => {}
                 (MouseButton::Left | MouseButton::Right, Some(Target::Wall(hit))) => {
                     let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
                     self.wall_press(hit, button == MouseButton::Right, control, shift);
@@ -1824,6 +1832,10 @@ impl App {
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(Drag::Grip(held)) = self.drag {
             self.grip_released(held);
+        }
+        if let Some(Drag::WallGrab(held)) = self.drag {
+            self.drag = None;
+            self.wall_grab_released(held);
         }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;

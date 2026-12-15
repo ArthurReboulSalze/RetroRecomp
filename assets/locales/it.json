@@ -676,6 +676,7 @@
     "roms_added": "Aggiunta",
     "roms_no_games": "Nessun gioco",
     "roms_add_tip": "Aggiungi i giochi di questa macchina alla lista di conversione",
+    "roms_recomp": "Recomp",
     "roms_create": "Crea le cartelle assenti ({count})",
     "roms_create_tip": "Le crea nella tua cartella principale. Nulla viene sostituito.",
     "roms_create_failed": "Non create: {count}",

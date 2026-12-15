@@ -17,6 +17,8 @@ pub enum Icon {
     ConvertOne,
     // the toolbars' pictograms, 24 px designs
     Folder,
+    /// The ROM folders sheet: the folder of « Open folder » with ROM written on it.
+    RomFolder,
     AddRomFolder,
     Clear,
     NewPaths,
@@ -90,6 +92,15 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
         Icon::ConvertAll => convert_all(&mut p),
         Icon::ConvertOne => cartridge_at(&mut p, 8.0, 2.0, 24.0, 29.0, (0.0, 0.0), 0.0, true),
         Icon::Folder => folder(&mut p),
+        Icon::RomFolder => {
+            folder(&mut p);
+            for (row, line) in ["111.111.1...1", "1.1.1.1.11.11", "11..1.1.1.1.1", "1.1.1.1.1...1", "1.1.111.1...1"].iter().enumerate() {
+                for (column, _) in line.bytes().enumerate().filter(|(_, cell)| *cell == b'1') {
+                    let (x, y) = (5.5 + column as f64, 11.5 + row as f64);
+                    p.rect(x, y, x + 1.0, y + 1.0, 0.0, Fill::Ink);
+                }
+            }
+        }
         Icon::AddRomFolder => {
             folder_with_plus(&mut p);
             p.polygon(&[(7.0, 10.0), (13.0, 10.0), (15.0, 12.0), (15.0, 17.0), (7.0, 17.0)], &[0.5], Fill::Ink);
@@ -310,7 +321,7 @@ mod tests {
         assert_eq!(stop.pixels[12 * 24 + 5] >> 24, 255);
         assert_eq!(stop.pixels[12 * 24 + 18] >> 24, 255);
         assert_eq!(stop.pixels[12 * 24 + 19] >> 24, 0);
-        for icon in [Icon::AddRoms, Icon::ConvertAll, Icon::ConvertOne, Icon::Folder, Icon::AddRomFolder, Icon::Clear,
+        for icon in [Icon::AddRoms, Icon::ConvertAll, Icon::ConvertOne, Icon::Folder, Icon::RomFolder, Icon::AddRomFolder, Icon::Clear,
                      Icon::NewPaths, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
                      Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed,
                      Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Play, Icon::Refresh,

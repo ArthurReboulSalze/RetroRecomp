@@ -676,6 +676,7 @@
     "roms_added": "已添加",
     "roms_no_games": "没有游戏",
     "roms_add_tip": "将此机种的游戏添加到转换列表",
+    "roms_recomp": "Recomp",
     "roms_create": "创建缺少的文件夹 ({count})",
     "roms_create_tip": "在主文件夹中创建。不会替换任何内容。",
     "roms_create_failed": "未创建：{count}",
