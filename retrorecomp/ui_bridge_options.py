@@ -73,7 +73,9 @@ class OptionsServices:
         for profile in PROFILES:
             values['feedback_paths/' + profile.id] = _text(feedback.get(profile.id, ''))
             values['rom_paths/' + profile.id] = _text(roms.get(profile.id, ''))
-        for _, key in console_options('path', 'choice', 'flag'):
+        from . import machine_cores
+        core_options = machine_cores.option_names()
+        for profile, key in console_options('path', 'choice', 'flag'):
             if key.kind == 'path':
                 if firmware_row(key.name)['resolve']:
                     found = selected_bios_path(saved.get(key.name))
@@ -82,6 +84,10 @@ class OptionsServices:
                     values[key.name] = _text(saved.get(key.name, ''))
             elif key.kind == 'choice':
                 values[key.name] = _text(saved.get(key.name, key.default))
+                if key.name in core_options and not values[key.name]:
+                    # no core chosen yet: the one of the former switch (machine_cores.chosen reads the same `backend`)
+                    legacy = {'backend': 'banked' if extended_default(saved) else 'functions'}
+                    values[key.name] = machine_cores.chosen(profile.id, legacy).id
             elif key.label:
                 if key.name == 'gb_deep_validation':
                     from .i18n import game_boy_validation_default

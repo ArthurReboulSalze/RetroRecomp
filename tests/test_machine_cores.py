@@ -68,10 +68,20 @@ class StampTests(unittest.TestCase):
         registry.unregister(DUMMY)
         importlib.reload(stamp_inputs)
 
-    def test_no_machine_declares_cores_yet_and_their_units_are_unchanged(self):
-        self.assertEqual(machine_cores.CORES, {})
-        for system in sorted(inputs.SYSTEMS - {DUMMY}):
+    def test_only_the_master_system_and_the_game_gear_have_cores(self):
+        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg'})
+        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg'}):
             self.assertNotIn('', stamp_units.units(system), system)
+        self.assertEqual(stamp_units.units('sms'), ('', 'functions'))
+
+    def test_the_banked_core_is_the_machine_as_it_was(self):
+        for system in ('sms', 'gg'):
+            with self.subTest(system):
+                now = {unit: inputs.role_stamps(system, unit) for unit in ('', 'functions')}
+                with patch.dict(machine_cores.CORES, clear=True):
+                    before = inputs.role_stamps(system)
+                self.assertEqual(now[''], before)
+                self.assertNotEqual(now['functions']['game'], before['game'])
 
     def test_declaring_cores_moves_nothing_and_core_b_has_a_stamp_of_its_own(self):
         others = sorted(inputs.SYSTEMS - {DUMMY})
@@ -167,7 +177,7 @@ class ChoiceTests(unittest.TestCase):
         with patch.dict(machine_cores.CORES, {'gb': TWO}):
             key = machine_cores.option_key(get_profile('gb'))
             self.assertEqual((key.name, key.kind, key.choices, key.default, key.changes_run, key.label),
-                             ('gb_core', 'choice', ('alpha', 'beta'), 'alpha', True, 'option_core'))
+                             ('gb_core', 'choice', ('alpha', 'beta'), None, True, 'option_core'))
             self.assertIn(('gb', 'gb_core'), {(profile.id, key.name) for profile, key in console_options('choice')})
             from retrorecomp.ui_bridge_options import OptionsServices
             page = OptionsServices.machine_page(SimpleNamespace(), get_profile('gb'), {}, ())
@@ -180,12 +190,37 @@ class ChoiceTests(unittest.TestCase):
 class RequestTests(unittest.TestCase):
     """A core in development has its own request, unit and knowledge part; the primary core's is today's."""
 
-    def parts(self, options):
+    def parts(self, options, system='gb'):
         from retrorecomp import freshness
-        item = SimpleNamespace(system='gb', path=Path('game.gb'), sha256='e' * 64, title='Game', cover=None)
+        item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
         settings = {'use_cover': False, 'passes': 3, 'frames': 1200, **options}
-        machine_cores.resolve('gb', settings)
+        machine_cores.resolve(system, settings)
         return freshness.request_parts(item, settings)
+
+    def test_banked_games_keep_their_request_and_functions_games_move_once(self):
+        for system in ('sms', 'gg'):
+            with self.subTest(system):
+                with patch.dict(machine_cores.CORES, clear=True):
+                    before = {backend: self.parts({'backend': backend} if backend else {}, system)
+                              for backend in ('', 'banked', 'functions')}
+                self.assertEqual(self.parts({}, system), before[''])
+                self.assertEqual(self.parts({'backend': 'banked'}, system), before['banked'])
+                self.assertEqual(self.parts({'backend': 'functions', f'{system}_core': 'banked'}, system), before['banked'])
+                functions = self.parts({'backend': 'functions'}, system)
+                self.assertNotEqual(functions['game'], before['functions']['game'])
+                self.assertEqual(self.parts({f'{system}_core': 'functions'}, system), functions)
+                self.assertEqual(self.parts({'backend': 'banked', f'{system}_core': 'functions'}, system), functions)
+
+    def test_the_former_switch_still_chooses_the_engine(self):
+        settings = {'backend': 'functions', 'gg_core': 'banked'}
+        self.assertEqual(machine_cores.resolve('sms', settings).id, 'functions')
+        self.assertEqual(settings, {'backend': 'functions', 'sms_core': 'functions'})
+        settings = {'sms_core': 'banked', 'backend': 'functions'}
+        self.assertEqual(machine_cores.resolve('sms', settings).id, 'banked')
+        self.assertEqual(settings, {'backend': 'banked'})
+        settings = {}
+        machine_cores.resolve('gg', settings)
+        self.assertEqual(settings, {})                    # the converter's default (banked), as before
 
     def test_requests(self):
         today = self.parts({})

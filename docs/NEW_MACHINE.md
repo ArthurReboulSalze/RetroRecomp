@@ -597,7 +597,8 @@ cases, no failed gate. Synthetic profiles prove each gap is found.
 A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
 its place when it is ready (1.15.2): for example a PlayStation core on another recompiler beside Beetle PSX. Each game is
 converted by one core only, so a GPL core and a noncommercial one never meet in one executable. No machine declares two
-cores yet; `tests/test_machine_cores.py` proves the mechanism on a machine of its own.
+cores but the Master System and the Game Gear (« Banked » and « Functions », two modes of one build: `Core.backend`);
+`tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
    code input of the machine, so a core written there would move the working core's stamp at every edit of the new one (the
@@ -606,7 +607,8 @@ cores yet; `tests/test_machine_cores.py` proves the mechanism on a machine of it
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
    installation carries its files), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
    `upstreams` (keys of the machine's entries in `upstreams.py`).
-2. **Give it its files**: every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
+2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
+   with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
    (`'psx/<core>'`) in `stamp_inputs.INPUTS`. The primary core is the whole machine (unit `''`, the stamps it had before):
    declaring cores moves none of its games, and an edit of the new core's files moves the new core only. A file the machine
    owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.

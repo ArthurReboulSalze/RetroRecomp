@@ -66,7 +66,7 @@ an imported runtime's settings panel.
 The default banked backend translates supported instruction starts across
 physical ROM banks. Guest PC and mapper state select the appropriate native
 body, reducing dependence on discovering every indirect destination. The
-classic function backend remains available via `--backend functions`.
+classic function backend remains available as the « Functions » core (or `--backend functions`), see « Selectable cores ».
 
 ## Variants: one file, several games
 
@@ -155,8 +155,11 @@ for the stamps, the request and the simulation identity, exactly as before the m
 stamp unit `machine/<core>` (`stamp_units.units`) with its own files, request, knowledge part, report field (`core`) and
 identity, so work on a new core never moves the games of the working one, and two players on two cores never share a room.
 A core that is not the primary reads and sends no shared path. The playbook is [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core).
-No machine has two cores yet: the Master System and Game Gear's « banked » and « functions » engines stay the converter-wide
-`backend` choice, because both are built from the same generator file and splitting them would move their games for nothing.
+The Master System and the Game Gear are the first machines with two cores (1.15.2): « Banked », the primary, and « Functions »,
+two modes of one build (the pinned generator with our banked emitter appended), each naming the `backend` value it runs with
+(`Core.backend`); a request that chooses no core takes the one of its `backend` setting, so `--backend` and the former
+« extended » switch keep their meaning, and banked games keep their requests and stamps. The other machines' converters take
+`backend` too but run one engine: they have no core declared.
 
 ## Report schema 2
 

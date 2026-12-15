@@ -199,8 +199,12 @@ def core_problems(profile: SystemProfile) -> list[str]:
             add(f'cores: {core.id} names upstreams that are not the machine\'s in upstreams.MACHINE_UPSTREAMS')
         if set(core.sections) - sections:
             add(f'cores: {core.id} learns path sections the machine\'s path_spec does not have')
-        if core is not first and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
-            add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS (its unit would be the primary core again)')
+        if core is not first and not core.backend and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
+            add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS and names no backend of the machine\'s build '
+                '(its unit would be the primary core again)')
+    backends = [core.backend for core in declared]
+    if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
+        add('cores: the cores of one build each name their own backend, all of them or none')
     for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY):
         if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
             add(f'cores: i18n has no {key!r} in every language')
@@ -580,6 +584,7 @@ class DetectionOfGapsTests(unittest.TestCase):
             self.assertEqual(core_problems(profile), [])
         cases = {
             'owns no input in stamp_inputs.INPUTS': (good, {}),
+            'all of them or none': ((Core('alpha', 'Alpha', backend='banked'), good[1]), owned),
             'two cores or none': (good[:1], owned),
             'unique, lowercase': ((good[0], Core('Beta', 'Beta')), owned),
             'the primary core (the first)': ((Core('alpha', 'Alpha', status='experimental'), good[1]), owned),

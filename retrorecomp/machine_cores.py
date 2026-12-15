@@ -36,7 +36,10 @@ class Core:
     `label`: its name as players read it (« Beetle PSX »); `status`: 'supported' or 'experimental'; `developer_only`: offered
     only where this installation carries its files, as a developer-only machine (`available`, 'module:function' returning a
     bool); `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
-    (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from."""
+    (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
+    a core that is a mode of the machine's own build, the value of the converter's `backend` argument it runs with (the Master
+    System's « banked » and « functions »): a request that chooses no core takes the core of its `backend` setting, so the
+    former switch and `--backend` keep their meaning."""
     id: str
     label: str
     status: str = 'supported'
@@ -44,10 +47,14 @@ class Core:
     sections: tuple = ()
     upstreams: tuple[str, ...] = ()
     available: str = ''
+    backend: str = ''
 
 
-# Empty in 1.15.2: the mechanism ships before the first second core (tests prove it with a machine of their own).
-CORES: dict[str, tuple[Core, ...]] = {}
+# The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
+# file (core.patched_generator_source: the pinned « functions » generator with our banked emitter appended). Banked is the
+# primary core, the default since the « extended » switch; « functions » games have stamps of their own.
+SEGA8 = (Core('banked', 'Banked', backend='banked'), Core('functions', 'Functions', backend='functions'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8}
 
 
 def cores(system: str) -> tuple[Core, ...]:
@@ -97,8 +104,9 @@ def option_key(profile):
     if len(choices) < 2:
         return None
     from .systems import OptionKey
+    # No default: a request that names no core takes the one of its `backend` setting, else the primary (`chosen`).
     return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINT_KEY,
-                     choices=tuple(core.id for core in choices), default=choices[0].id, changes_run=True)
+                     choices=tuple(core.id for core in choices), default=None, changes_run=True)
 
 
 def option_keys(profile) -> tuple:
@@ -113,14 +121,16 @@ def label(system: str, core_id: str) -> str:
 
 
 def chosen(system: str, options: dict) -> Core | None:
-    """The core a request converts with: the one its options name, else the primary (None for a machine without cores).
-    A core the machine does not declare, or one this installation does not offer, is refused (ValueError)."""
+    """The core a request converts with: the one its options name, else the core of its `backend` setting (`Core.backend`),
+    else the primary (None for a machine without cores). A core the machine does not declare, or one this installation does
+    not offer, is refused (ValueError)."""
     declared = cores(system)
     if not declared:
         return None
     value = (options or {}).get(option_name(system))
     if value in (None, ''):
-        return declared[0]
+        legacy = (options or {}).get('backend')
+        return next((core for core in offered(system) if legacy and core.backend == legacy), declared[0])
     core = next((core for core in declared if core.id == str(value)), None)
     if core is None:
         raise ValueError(f'{system}: no core « {value} » (retrorecomp/machine_cores.py)')
@@ -141,6 +151,10 @@ def resolve(system: str, settings: dict) -> Core | None:
         settings.pop(own, None)
     else:
         settings[own] = core.id
+    # A core that is a mode of the machine's build tells its converter which mode. A primary-core request with no `backend`
+    # keeps none (the converter's default), so that its request is today's.
+    if core is not None and core.backend and (core != primary(system) or settings.get('backend') is not None):
+        settings['backend'] = core.backend
     return core
 
 
