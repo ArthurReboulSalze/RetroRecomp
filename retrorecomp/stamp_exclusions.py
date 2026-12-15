@@ -17,6 +17,8 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    # The same for a whole disc at once, by several threads (retrorecomp/disc_digests.py): the same digest, in the converter only.
+    'native/disc_stream/disc_stream.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.

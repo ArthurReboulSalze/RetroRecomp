@@ -15,13 +15,15 @@ from .core import slug, executable_name, ConversionError, StopRequested, reset_s
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import conversion_counts, core_budget, export_identity
+from . import conversion_counts, core_budget, disc_digests, export_identity
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
 from .rom_patch import patched_title
 from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options, find_profile,
                       UnsupportedConsoleError, ConsoleMismatchError)
+
+disc_digests.bind()
 
 
 def _write_report(path: Path, report: dict) -> dict:
@@ -129,7 +131,9 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
         # A copy the player patched (rom_patch.py) keeps « Title [hack] », which the bracket rule above would drop.
         title = patched_title(path) or title
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
-        return BatchItem(path, title, system.id, rom.sha256, byte_size,
+        with disc_digests.remembered():         # a disc is read whole for its identity: known at once when its files did not change
+            identity = rom.sha256
+        return BatchItem(path, title, system.id, identity, byte_size,
                          video_hint=system.default_video_mode(path),
                          selected_system=selected_system or "", variant=variant), system
     except ConsoleMismatchError as exc:

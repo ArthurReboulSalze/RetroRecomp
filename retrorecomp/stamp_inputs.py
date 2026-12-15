@@ -208,6 +208,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # A disc's digest, computed by several threads and remembered between scans: the same value as psx_disc's own (a test compares
+    # them). It says which disc a file is; it puts nothing into a game.
+    'disc_digests',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',
