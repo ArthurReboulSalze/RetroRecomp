@@ -85,6 +85,11 @@ int rr_c64_drive_turning(const RrC64Session *s);
 uint64_t rr_c64_interpreted(const RrC64Session *s);
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s);
 
+/* Stage 1d, the native 6510: the instructions of the C64's 6510 that the generated code runs instead of Peddle (rr_native/RRNative.inc), counted apart and never
+ * in the interpreted figure. Off after rr_c64_open: the host chooses (the player's --native-cpu and --peddle-cpu). Either way the frames are the same: that is the gate. */
+void rr_c64_set_native(RrC64Session *s, int on);
+uint64_t rr_c64_native(const RrC64Session *s);
+
 /* Evidence of the last frame for a trace (no clock, nothing of the host). */
 typedef struct RrC64FrameInfo {
     uint64_t frame, video, pcm, ram, drive;             /* hashes of the picture, of this frame's samples, of the 64 KiB, of the drive's RAM and its CPU */

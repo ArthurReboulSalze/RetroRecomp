@@ -451,6 +451,8 @@ int rr_c64_drive_turning(const RrC64Session *s) { return s->c64.drive8.isRotatin
 
 uint64_t rr_c64_interpreted(const RrC64Session *s) { return s->c64.rrInstructions; }
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s) { return s->c64.drive8.rrInstructions; }
+void rr_c64_set_native(RrC64Session *s, int on) { s->c64.rrNative = on != 0; }
+uint64_t rr_c64_native(const RrC64Session *s) { return s->c64.rrNativeInstructions; }
 
 void rr_c64_frame_info(const RrC64Session *s, RrC64FrameInfo *info) { s->hashes(*info); }
 const uint8_t *rr_c64_ram(const RrC64Session *s) { return s->c64.mem.ram; }

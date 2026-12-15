@@ -16,6 +16,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+from . import c64_cpu_forms
 from .paths import ASSETS, ROOT
 
 REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
@@ -134,7 +135,12 @@ EDITS = [
      '    // Runs until frame reaches target, then on to the next instruction boundary.\n'
      '    void rrRunFrame(u64 target);\n'
      '    // The instructions (and interrupt entries) rrRunFrame ran on Peddle. The host\'s counter, not the machine\'s: in no snapshot.\n'
-     '    u64 rrInstructions = 0;\n\n'
+     '    u64 rrInstructions = 0;\n'
+     '    // Stage 1d, the native 6510: instructions run by the generated code (rr_native/RRNative.inc) instead of Peddle. Off until the host turns it on.\n'
+     '    bool rrNative = false;\n'
+     '    u64 rrNativeInstructions = 0;\n'
+     '    u64 rrFrameTarget = 0;     // the frame rrRunFrame runs to, for the fetch that waits for RDY (it ends the frame there, as the loop does)\n'
+     '    bool rrNativeInstruction();\n\n'
      'private:\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
@@ -165,8 +171,11 @@ EDITS = [
      '        }\n'
      '    }\n'
      '    if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n}\n\n'
+     '#include "rr_native/RRNative.inc"\n\n'
      'void\nC64::rrRunFrame(u64 target)\n{\n'
+     '    rrFrameTarget = target;\n'
      '    while (frame < target || !cpu.inFetchPhase()) {\n'
+     '        if (rrNative && cpu.inFetchPhase() && rrNativeInstruction()) continue;\n'
      '        rrBefore();\n'
      '        bool rrFetch = cpu.inFetchPhase();\n'
      '        cpu.execute<CPURevision::MOS_6510>();\n'
@@ -297,6 +306,7 @@ def stage(clone: Path, out: Path) -> str:
     """Write the adapted core into `out` (only what changed) and return its digest."""
     files = adapt(read_clone(clone))
     files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
+    files['rr_native/RRNative.inc'] = c64_cpu_forms.source().encode('utf-8')
     out.mkdir(parents=True, exist_ok=True)
     for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
         path.unlink()
@@ -321,6 +331,7 @@ def adaptation_digest() -> str:
     for rows in (EDITS, CUTS):
         for row in rows:
             value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
+    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8'))
     for path in sorted(STUBS.iterdir()):
         value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
     for name in ('CMakeLists.txt', 'folders.cmake'):

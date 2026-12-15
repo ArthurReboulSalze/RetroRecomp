@@ -306,9 +306,9 @@ static int run_headless(const Headless *run) {
    if (run->report) {
       FILE *r = open_utf8(run->report, L"wb");
       if (!r) { fail("Cannot write the report"); return 1; }
-      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":0,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
+      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":0,\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
                  "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"disk_writes\":%u}\n",
-              n, error ? "true" : "false", error ? error : "", (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+              n, error ? "true" : "false", error ? error : "", (unsigned long long)rr_c64_native(session), (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
               (unsigned long long)rr_c64_jams(session), rr_c64_writes_count(session));
@@ -359,7 +359,7 @@ int main(int argc, char **argv) {
 #endif
    RrC64Disk disks[RR_C64_MAX_DISKS];
    RrC64Game game;
-   bool headless = false, started = false, power_on_asked = false;
+   bool headless = false, started = false, power_on_asked = false, native_cpu = false;
    char error[256], *base;
    int i, result;
    memset(&game, 0, sizeof game);
@@ -374,6 +374,8 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--state-load-start")) run.load_start = true;
       else if (!strcmp(a, "--bare-frames")) run.bare = true;
       else if (!strcmp(a, "--power-on")) power_on_asked = true;        /* play: with the load of the first program */
+      else if (!strcmp(a, "--native-cpu")) native_cpu = true;          /* the 6510 on the generated code (stage 1d); --peddle-cpu: Peddle alone */
+      else if (!strcmp(a, "--peddle-cpu")) native_cpu = false;
 #ifdef RR_C64_LINKED
       else if (!strcmp(a, "--from-started")) started = true;           /* a headless run: without it */
 #endif
@@ -381,7 +383,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--ntsc")) game.ntsc = 1;
 #endif
       else if (!strcmp(a, "--help")) {
-         puts("Retro-Recomp Commodore 64 player\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
+         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, or on Peddle alone)\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
               "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
               "--state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
@@ -446,6 +448,7 @@ int main(int argc, char **argv) {
    if (!headless) snprintf(writes_path, sizeof writes_path, "%s/disk-writes.bin", game_dir);
    if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
    if (!(session = rr_c64_open(&game, error, sizeof error))) { fail(error); return 1; }
+   rr_c64_set_native(session, native_cpu);
    if (headless ? started : !power_on_asked) started = from_started();
    if (headless && started != rr_c64_frame_number(session) > 0) { fail("The start state was refused"); return 1; }
    if (!headless) keep_power_on();                  /* before the game's own writes come back: a restart gives them back itself */

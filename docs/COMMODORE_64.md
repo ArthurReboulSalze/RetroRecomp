@@ -111,7 +111,7 @@ process. They are the converter's own format and may be refused after an update,
 | Measure | Today |
 |---|---|
 | Native code | **0 %.** The 6510 and the drive's 6502 both run on the core's interpreter (Peddle), counted apart in every report, per CPU. |
-| CPU fidelity | Peddle's. Not measured by us yet. |
+| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, option `--native-cpu`, off by default) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and its traces equal Peddle's on three games and a program; it is reported as `fast_interpreted`, never as native, until a table of seen addresses exists. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
 | Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. |
 | Gameplay validation | None. A conversion plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
 | Physical latency | Not measured. |
