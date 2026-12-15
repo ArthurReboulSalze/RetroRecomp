@@ -1,0 +1,327 @@
+"""Build Retro-Anvil's release archives (docs/BUILDING.md#retro-anvil), the recipe the converter's pins come from.
+
+    linux    (on Linux x86-64, in WSL Debian 13 for the release): retro-anvil-<kit>-linux-x86_64.tar.xz
+             python3 tools/retro_anvil.py linux --sdl <SDL source at core.SDL_REV> --cache <download folder> --out <folder>
+    windows  (on Windows, with the portable llvm-mingw installed): retro-anvil-sdl-<kit>-windows-x86_64.zip
+             python tools/retro_anvil.py windows --sdl <SDL source at core.SDL_REV> --out <folder>
+
+Every upstream archive is pinned below by size and SHA-256 (official sources only: ziglang.org, Kitware's and ninja-build's
+GitHub releases) and checked before use. SDL is configured and compiled by the converter's own `core.ensure_sdl`, with the
+kit's compiler, so the prebuilt library is the one a conversion would build for the same `platforms.sdl_install_key`.
+The archives are written in a fixed order with fixed owners and times (SOURCE_DATE_EPOCH), so the same inputs give the
+same bytes; the manifest records what went in, including the Debian header packages SDL was configured against.
+After a build, copy the printed size and SHA-256 into retrorecomp/anvil.py.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import lzma
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from retrorecomp import anvil  # noqa: E402
+
+EPOCH = 1797292800                      # 15 December 2026 00:00 UTC: every file of the archives carries this time
+ZIG = ('https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz', 57411036,
+       '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
+CMAKE = ('https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-linux-x86_64.tar.gz', 64865570,
+         'e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb')
+NINJA = ('https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip', 134040,
+         '5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6')
+# The Debian packages whose headers SDL is configured against and whose X11 headers a game includes (recorded, with their
+# versions, in the manifest; their copyright files go into licenses/).
+HEADER_PACKAGES = ('libx11-dev', 'x11proto-dev', 'libxext-dev', 'libxi-dev', 'libxfixes-dev', 'libxrandr-dev',
+                   'libxcursor-dev', 'libxinerama-dev', 'libxss-dev', 'libxrender-dev', 'libwayland-dev', 'wayland-protocols',
+                   'libxkbcommon-dev', 'libasound2-dev', 'libpulse-dev', 'libudev-dev', 'libdbus-1-dev', 'libdrm-dev',
+                   'libgbm-dev', 'libegl-dev', 'libgles-dev', 'libgl-dev')
+X11_HEADER_PACKAGES = ('libx11-dev', 'x11proto-dev', 'libxext-dev', 'libxi-dev', 'libxfixes-dev', 'libxrandr-dev',
+                       'libxcursor-dev', 'libxinerama-dev', 'libxss-dev', 'libxrender-dev')
+
+
+def fetch(pin: tuple, cache: Path) -> Path:
+    url, size, digest = pin
+    target = cache / url.rsplit('/', 1)[1]
+    if not target.is_file() or target.stat().st_size != size:
+        cache.mkdir(parents=True, exist_ok=True)
+        print(f'download {url} ({size} bytes)')
+        request = urllib.request.Request(url, headers={'User-Agent': 'Retro-Anvil recipe'})
+        with urllib.request.urlopen(request, timeout=120) as response, target.open('wb') as out:
+            shutil.copyfileobj(response, out, 1 << 20)
+    found = hashlib.sha256(target.read_bytes()).hexdigest()
+    if target.stat().st_size != size or found != digest:
+        raise SystemExit(f'{target.name}: size or SHA-256 differs from the pin ({found})')
+    return target
+
+
+def unpack_tar(archive: Path, destination: Path, keep=lambda name: True) -> None:
+    """Below the archive's single top folder."""
+    with tarfile.open(archive) as package:
+        for member in package.getmembers():
+            name = member.name.split('/', 1)[1] if '/' in member.name else ''
+            if not name or not keep(name):
+                continue
+            member.name = name
+            package.extract(member, destination, filter='data')
+
+
+# --------------------------------------------------------------------------- the programs of bin/
+
+def wrapper(tool: str) -> str:
+    """A compiler wrapper. The kit's number and Zig's version are written in it: ccache keys an object by the compiler's
+    bytes (CCACHE_COMPILERCHECK=content), so another kit never reuses this one's objects."""
+    return f'''#!/bin/sh
+# {anvil.NAME} {anvil.KIT}, zig {anvil.ZIG_VERSION}: {tool} for {anvil.ZIG_TARGET}, CPU {anvil.ZIG_CPU}.
+here=$(dirname "$(readlink -f "$0")")
+: "${{ZIG_GLOBAL_CACHE_DIR:=$here/../zig-cache}}"
+export ZIG_GLOBAL_CACHE_DIR
+exec "$here/../zig/zig" {tool} -target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} "$@"
+'''
+
+
+TOOL = '''#!/bin/sh
+# {name} {kit}, zig {zig}: `{tool}` through zig.
+here=$(dirname "$(readlink -f "$0")")
+: "${{ZIG_GLOBAL_CACHE_DIR:=$here/../zig-cache}}"
+export ZIG_GLOBAL_CACHE_DIR
+exec "$here/../zig/zig" {tool} "$@"
+'''
+
+# strip as binutils is called by the converter and CMake: `strip [--strip-all|-s] [-o out] file...`, through zig objcopy.
+STRIP = '''#!/bin/sh
+# {name} {kit}, zig {zig}: strip through `zig objcopy --strip-all`.
+here=$(dirname "$(readlink -f "$0")")
+: "${{ZIG_GLOBAL_CACHE_DIR:=$here/../zig-cache}}"
+export ZIG_GLOBAL_CACHE_DIR
+out=""
+files=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -o*) out="${{1#-o}}"; shift ;;
+    -s|--strip-all|--strip-unneeded|-g|--strip-debug) shift ;;
+    -*) shift ;;
+    *) files="$files
+$1"; shift ;;
+  esac
+done
+status=0
+printf '%s\\n' "$files" | while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  target="${{out:-$file}}"
+  "$here/../zig/zig" objcopy --strip-all "$file" "$target.anvil-strip" && mv -f "$target.anvil-strip" "$target" || exit 1
+done || status=1
+exit $status
+'''
+
+PKG_CONFIG = '''#!/bin/sh
+# {name} {kit}: no system package is used by the kit; the converter only checks that pkg-config exists.
+case "$1" in
+  --version) echo "0.29.2" ; exit 0 ;;
+esac
+echo "{name}: pkg-config finds no system package (the kit carries what a conversion needs)" >&2
+exit 1
+'''
+
+
+def write_programs(kit: Path) -> None:
+    bin_folder = kit / 'bin'
+    bin_folder.mkdir(parents=True, exist_ok=True)
+    values = dict(name=anvil.NAME, kit=anvil.KIT, zig=anvil.ZIG_VERSION)
+    texts = {'cc': wrapper('cc'), 'c++': wrapper('c++'), 'ar': TOOL.format(tool='ar', **values),
+             'ranlib': TOOL.format(tool='ranlib', **values), 'strip': STRIP.format(**values),
+             'pkg-config': PKG_CONFIG.format(**values)}
+    for name, text in texts.items():
+        (bin_folder / name).write_text(text, encoding='utf-8', newline='\n')
+    for name, target in (('cmake', '../cmake/bin/cmake'), ('ninja', '../ninja/ninja')):
+        link = bin_folder / name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(target)
+    anvil.write_git_front(kit)
+    for path in [*bin_folder.iterdir(), kit / anvil.GIT_FRONT / 'git']:
+        if not path.is_symlink():
+            path.chmod(0o755)
+
+
+# --------------------------------------------------------------------------- SDL2 with the converter's own build
+
+def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tuple[Path, str]:
+    """core.ensure_sdl with the kit as the active toolchain; (install prefix, its sdl_install_key)."""
+    from retrorecomp import core, platforms, toolchain
+    toolchain.tools_directory = lambda: kit_parent
+    toolchain.active = lambda: kind
+    if kind == toolchain.ANVIL:
+        anvil.prepare_path()
+        toolchain.select = lambda: toolchain.Selection(toolchain.ANVIL, anvil.cmake(), 'Ninja')
+        cmake = anvil.cmake()
+    else:
+        cmake = toolchain.select().cmake
+    source = work / 'SDL'
+    if source.exists():
+        shutil.rmtree(source)
+    shutil.copytree(sdl_source, source, ignore=shutil.ignore_patterns('.git', 'build*', 'install*'))
+    key = platforms.sdl_install_key()
+    prefix = work / 'install'
+    core.ensure_sdl(cmake, 'Ninja', source, prefix, work / 'sdl.log', emit=print)
+    (prefix / platforms.SDL_INSTALL_MARKER).unlink()
+    (prefix / anvil.SDL_MANIFEST).write_text(json.dumps({'sdl_install_key': key, 'sdl_revision': core.SDL_REV}, indent=1),
+                                             encoding='utf-8')
+    shutil.copyfile(source / 'LICENSE.txt', prefix / 'LICENSE-SDL2.txt')
+    # The pkg-config file names its own folder instead of the recipe's (scummvm_build reads its Libs.private).
+    for pc in (prefix / 'lib' / 'pkgconfig').glob('*.pc'):
+        lines = pc.read_text(encoding='utf-8').splitlines()
+        pc.write_text('\n'.join('prefix=${pcfiledir}/../..' if line.startswith('prefix=') else line for line in lines) + '\n',
+                      encoding='utf-8', newline='\n')
+    return prefix, key
+
+
+def debian_versions(packages) -> dict:
+    result = subprocess.run(['dpkg-query', '-W', '-f', '${Package} ${Version}\\n', *packages], capture_output=True, text=True)
+    return dict(line.split(' ', 1) for line in result.stdout.splitlines() if ' ' in line)
+
+
+def copy_x11_headers(destination: Path, licenses: Path) -> None:
+    """The X11 headers a game includes (SDL_syswm.h, the two-mice code's XInput2), from the packages that own them."""
+    result = subprocess.run(['dpkg-query', '-L', *X11_HEADER_PACKAGES], capture_output=True, text=True, check=True)
+    for line in sorted(set(result.stdout.splitlines())):
+        path = Path(line)
+        if line.startswith('/usr/include/X11/') and path.is_file():
+            target = destination / path.relative_to('/usr/include')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    for package in X11_HEADER_PACKAGES:
+        copyright_file = Path('/usr/share/doc') / package / 'copyright'
+        if copyright_file.is_file():
+            shutil.copyfile(copyright_file, licenses / f'{package}.copyright')
+
+
+# --------------------------------------------------------------------------- deterministic archives
+
+def _normalised(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    info.uid = info.gid = 0
+    info.uname = info.gname = ''
+    info.mtime = EPOCH
+    if info.isfile():
+        info.mode = 0o755 if info.mode & 0o111 else 0o644
+    elif info.isdir():
+        info.mode = 0o755
+    return info
+
+
+def pack_tar_xz(folder: Path, top: str, target: Path) -> None:
+    entries = sorted(folder.rglob('*'), key=lambda path: path.relative_to(folder).as_posix())
+    with lzma.open(target, 'wb', preset=9 | lzma.PRESET_EXTREME) as stream, \
+            tarfile.open(fileobj=stream, mode='w', format=tarfile.PAX_FORMAT) as archive:
+        archive.addfile(_normalised(archive.gettarinfo(str(folder), top)))
+        for path in entries:
+            info = _normalised(archive.gettarinfo(str(path), f'{top}/{path.relative_to(folder).as_posix()}'))
+            if info.isfile():
+                with path.open('rb') as data:
+                    archive.addfile(info, data)
+            else:
+                archive.addfile(info)
+
+
+def pack_zip(folder: Path, target: Path) -> None:
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in sorted(folder.rglob('*'), key=lambda item: item.relative_to(folder).as_posix()):
+            if path.is_file():
+                info = zipfile.ZipInfo(path.relative_to(folder).as_posix(), date_time=(2026, 12, 15, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, path.read_bytes())
+
+
+def describe(target: Path) -> dict:
+    return {'file': target.name, 'bytes': target.stat().st_size, 'sha256': hashlib.sha256(target.read_bytes()).hexdigest()}
+
+
+# --------------------------------------------------------------------------- the two recipes
+
+def linux(arguments) -> dict:
+    from retrorecomp import toolchain
+    work = arguments.out / 'work-linux'
+    shutil.rmtree(work, ignore_errors=True)
+    kit_parent = work / 'tools'
+    kit = kit_parent / f'retro-anvil-{anvil.KIT}'
+    licenses = kit / 'licenses'
+    licenses.mkdir(parents=True)
+    zig, cmake, ninja = (fetch(pin, arguments.cache) for pin in (ZIG, CMAKE, NINJA))
+    unpack_tar(zig, kit / 'zig')
+    unpack_tar(cmake, kit / 'cmake', keep=lambda name: not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
+                                                                             'share/bash-completion', 'share/aclocal'))
+               and '/Help/' not in name
+               and name not in ('bin/cmake-gui', 'bin/ccmake', 'bin/cpack', 'bin/ctest'))
+    with zipfile.ZipFile(ninja) as package:
+        (kit / 'ninja').mkdir()
+        (kit / 'ninja' / 'ninja').write_bytes(package.read('ninja'))
+    (kit / 'ninja' / 'ninja').chmod(0o755)
+    shutil.copyfile(kit / 'zig' / 'LICENSE', licenses / 'zig.LICENSE')
+    shutil.copyfile(kit / 'cmake' / 'doc' / 'cmake-4.4' / 'Copyright.txt' if (kit / 'cmake/doc').exists()
+                    else next((kit / 'cmake').rglob('Copyright.txt')), licenses / 'cmake.Copyright.txt')
+    (licenses / 'ninja.COPYING').write_text('Ninja is licensed under the Apache License, Version 2.0: '
+                                            'https://github.com/ninja-build/ninja/blob/v1.13.2/COPYING\n', encoding='utf-8')
+    write_programs(kit)
+    manifest = {'kit': anvil.KIT, 'name': anvil.NAME, 'glibc': anvil.GLIBC, 'zig_target': anvil.ZIG_TARGET,
+                'zig_cpu': anvil.ZIG_CPU, 'zig': anvil.ZIG_VERSION, 'cmake': anvil.CMAKE_VERSION, 'ninja': anvil.NINJA_VERSION,
+                'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA)}}
+    (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
+    prefix, key = build_sdl(kit_parent, toolchain.ANVIL, arguments.sdl, work / 'sdl')
+    shutil.copytree(prefix, kit / 'sdl', symlinks=True)
+    shutil.copyfile(prefix / 'LICENSE-SDL2.txt', licenses / 'SDL2.LICENSE.txt')
+    copy_x11_headers(kit / 'sdl' / 'include', licenses)
+    manifest.update(sdl_install_key=key, header_packages=debian_versions(HEADER_PACKAGES))
+    (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
+    if not anvil.installed(kit):
+        raise SystemExit('the kit is incomplete: ' + ', '.join(name for name in anvil.LINUX_PROGRAMS if not (kit / name).exists()))
+    from retrorecomp.updater import _verify_linux_kit
+    _verify_linux_kit(kit)
+    shutil.rmtree(kit / 'zig-cache', ignore_errors=True)        # made by the check; each installation makes its own
+    target = arguments.out / anvil.LINUX_ASSET
+    pack_tar_xz(kit, f'retro-anvil-{anvil.KIT}', target)
+    installed = sum(path.stat().st_size for path in kit.rglob('*') if path.is_file() and not path.is_symlink())
+    return {**describe(target), 'installed_bytes': installed, 'sdl_install_key': key}
+
+
+def windows(arguments) -> dict:
+    from retrorecomp import toolchain
+    if not toolchain.portable_installed():
+        raise SystemExit('the portable llvm-mingw, CMake and Ninja must be installed (the converter installs them)')
+    work = arguments.out / 'work-windows'
+    shutil.rmtree(work, ignore_errors=True)
+    prefix, key = build_sdl(toolchain.tools_directory(), toolchain.LLVM, arguments.sdl, work)
+    target = arguments.out / anvil.WINDOWS_SDL_ASSET
+    pack_zip(prefix, target)
+    return {**describe(target), 'sdl_install_key': key}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('system', choices=('linux', 'windows'))
+    parser.add_argument('--sdl', type=Path, required=True, help='the SDL2 source tree at core.SDL_REV')
+    parser.add_argument('--cache', type=Path, default=Path('.build/retro-anvil/downloads'))
+    parser.add_argument('--out', type=Path, default=Path('.build/retro-anvil/out'))
+    arguments = parser.parse_args()
+    arguments.out = arguments.out.resolve()
+    arguments.out.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault('SOURCE_DATE_EPOCH', str(EPOCH))
+    result = (linux if arguments.system == 'linux' else windows)(arguments)
+    print(json.dumps(result, indent=1))
+    (arguments.out / f'{arguments.system}.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

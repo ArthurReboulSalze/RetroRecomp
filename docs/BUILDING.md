@@ -121,6 +121,57 @@ Matching those checks does not establish full-game coverage, physical hardware
 fidelity or measured controller/audio latency. The current development host is
 Debian 13/glibc 2.41; older distributions require separate build/compatibility work.
 
+## Retro-Anvil
+
+Retro-Anvil is the converter's own build kit (1.15.2): what compiles a game, pinned, kept in `datas/tools` beside the
+converter, installed without administrator rights or sudo (`retrorecomp/anvil.py`, a build input).
+
+| | Windows x64 | Linux x86-64 |
+|---|---|---|
+| Compiler | llvm-mingw 20261006 (clang, lld, `windres`, UCRT) | Zig 0.17.1 (`zig cc` / `zig c++`: clang, lld, libc++), aimed at `x86_64-linux-gnu.2.28`, CPU `baseline` |
+| CMake, Ninja | 4.4.4, 1.13.2 | 4.4.4, 1.13.2 |
+| SDL2 | prebuilt static 2.32.10 (`core.SDL_REV`), same compiler and settings as the converter's own build | prebuilt static 2.32.10, X11, Wayland, ALSA, PulseAudio, KMSDRM, Vulkan, udev, D-Bus loaded when a game starts (`SDL_*_SHARED`) |
+| Also | MinGit, when git is missing | the X11 headers a game includes (Xlib, XInput2, Xfixes, xorgproto), `pkg-config`, `cc` `c++` `ar` `ranlib` `strip` wrappers, a `git` front |
+| Fetched as | the upstream archives (llvm-mingw, CMake, Ninja), plus `retro-anvil-sdl-1-windows-x86_64.zip` from the release | one archive, `retro-anvil-1-linux-x86_64.tar.xz`, from the release |
+| Compiled-code cache | ccache 4.14.3 from ccache's release | ccache 4.14.3 (static build) from ccache's release |
+
+Every archive is pinned by size and SHA-256 in `anvil.py`, `toolchain.py` and `object_store.py`; an unpacked kit is moved into
+place only after it has compiled and run a C and a C++ program (on Linux through CMake and Ninja, linked with its SDL2).
+`RETRO_RECOMP_ANVIL_ARCHIVE=<file>` installs from a local copy instead of the download (the release check, offline use).
+
+**Why glibc 2.28.** A game built on a recent system with its gcc asks for that system's glibc (2.41 on Debian 13) and does not
+start on an older one. Zig carries the headers and symbol lists of every glibc, so the kit aims at a fixed one: 2.28, the floor
+of manylinux_2_28 (RHEL 8, Debian 10) and of the Steam Linux Runtime 2 « soldier »; SteamOS 3, Bazzite and the Steam Linux
+Runtime 3 « sniper » (2.31) are above it. Lower gains nothing (the converter itself needs 2.38, [LINUX.md](LINUX.md)) and takes
+functions the engines use (`memfd_create` 2.27, `getrandom` 2.25). The CPU is plain x86-64, as with gcc: Zig's own default
+would be the converting PC's processor.
+
+**Which compiler builds.** Windows: Retro-Anvil, or Visual Studio when asked for by name (`RETRO_RECOMP_TOOLCHAIN=msvc`).
+Linux: Retro-Anvil when it is installed, for every player; the system's compiler and packages when the kit cannot be fetched
+(offline, an ARM computer) or when asked for by name (`RETRO_RECOMP_TOOLCHAIN=system`); `RETRO_RECOMP_TOOLCHAIN=anvil` refuses to
+fall back. Each one keeps its own build folders (`-llvm`, `-anvil` suffixes) and its own SDL install key.
+
+**The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL; when the SDL of the current settings
+(`sdl_install_key`: revision, flags, toolchain) is missing and the kit holds one built for exactly that key, it is copied there
+with its marker written last, and nothing configures or compiles SDL. Measured before (15 December 2026, development timings on
+a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llvm-mingw, 72 s and 9 s with Debian's gcc, out of
+about 162 s for a first Master System conversion on Windows. Two builds of the Windows library from two folders differ only in
+each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`).
+
+**The git front.** A Linux system without git (SteamOS) gets the kit's `git` on PATH: a short script that hands the command to
+the converter (`RetroRecomp.py _anvil-git`, `retrorecomp/anvil_git.py`). It carries out only what the converter's modules
+use (clone, fetch, checkout, rev-parse, status, cat-file, submodule update, ls-tree, clean, apply; `tests/test_anvil_git.py`
+fails when a module starts using another) and serves each pinned commit from GitHub's archive of it, without history (SDL:
+about 9 MB instead of 160 MB). `assets/anvil-sources.json` records, for each pinned commit and its submodules, the digest of the
+tree `git archive` gives (paths, links, executable bits, bytes): an archive that gives another tree is refused and nothing is
+changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it again after a pin moves. A checkout git made
+is handed to the system's git unchanged. `git apply` of the front applies text patches exactly as git does (checked on the ten
+ScummVM patches: the same 33 files).
+
+**Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
+the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
+They take a few seconds each.
+
 ## Windows x64 prerequisites
 
 **Packaged converter:** before the first conversion, Retro-Recomp checks for
@@ -488,7 +539,8 @@ objects and profiles go first so that `.build/object-store` stays under that siz
 of it, the profiles under 5 %); « Clear the cache » empties it. Turned off, the launcher stays and `CCACHE_DISABLE` is
 set: CMake records the launcher in every folder it configures, shared helpers included, so a folder never points at a
 missing program. `RETRO_RECOMP_OBJECT_STORE=0` turns it off for one process; a test run has it off unless its test sets
-`RETRO_RECOMP_OBJECT_STORE=1`. Linux builds go without it for now (no pinned Linux archive yet). The cache changes how
+`RETRO_RECOMP_OBJECT_STORE=1`. Linux builds use it with [Retro-Anvil](#retro-anvil) since 1.15.2 (the static ccache of the same
+version, from ccache's release); with the system's gcc they go without it. The cache changes how
 long a build takes, never what it builds: like `core_budget`, `object_store` is hashed by no stamp.
 
 ## Pinned game dependencies

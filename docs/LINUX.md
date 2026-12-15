@@ -54,7 +54,16 @@ game, the game is published unpacked rather than failing the conversion; the
 conversion log and the report say so. UPX 5.2.1 did this with the 78 MB Metal
 Slug 3; with 5.3.0 (1.6.2) it is published packed, 45 MB.
 
-Conversion still requires the native build tools: `build-essential`, `cmake`,
+**Converting needs no system package since 1.15.2.** Before the first conversion the converter offers
+[Retro-Anvil](BUILDING.md#retro-anvil), its own build kit: one archive of about 100 MB, unpacked beside the
+converter without sudo, with Zig (the compiler, aimed at glibc 2.28), CMake, Ninja, a prebuilt SDL2 and the
+headers a game needs, and a `git` of its own for a system that has none. Games converted with it run on any
+x86-64 Linux with glibc 2.28 or newer. This is what lets SteamOS, Bazzite and other systems whose packages
+cannot be installed convert games (GitHub issue 18); the first Steam Deck witness will come from a player.
+
+**When the kit cannot be downloaded** (offline, an ARM computer, or `RETRO_RECOMP_TOOLCHAIN=system`), the
+system's own build tools are used, as before 1.15.2:
+`build-essential`, `cmake`,
 `ninja-build`, `git`, `pkg-config`, `curl` and the SDL2 development dependencies
 (X11, Wayland, ALSA, PulseAudio, udev, OpenGL/EGL/GLES, DRM/GBM, D-Bus), and
 `libxkbcommon-x11`, which the window itself loads on X11 (see below). On
@@ -101,9 +110,9 @@ The message is written in the terminal, and shown on the desktop when `zenity`, 
 and prints the command; run it in a terminal inside the container, with `sudo`,
 then convert again.
 
-**Bazzite and other image-based Fedora systems** (rpm-ostree, `/usr` read-only):
-`dnf install` does not work on the system itself, so the converter does not try:
-it names the command and asks for a container. Install the packages in a
+**Bazzite and other image-based Fedora systems** (rpm-ostree, `/usr` read-only) need nothing of this with
+Retro-Anvil. Without it (the kit not downloaded), `dnf install` does not work on the system itself, so the
+converter does not try: it names the command and asks for a container. Install the packages in a
 `toolbox` or `distrobox` container (`toolbox create`, `toolbox enter`, then the
 command above) and run Retro-Recomp from inside it. We have not tested Bazzite
 ourselves; a player reports that Retro-Recomp works well on it, with screenshots

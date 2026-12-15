@@ -238,14 +238,14 @@ behind, first open **Options > Disk space** in Retro-Recomp and use
 **Remove build tools and caches** (see below), then remove the package; your
 games, settings and discoveries stay in `~/.local/opt/Retro-Recomp`.
 
-**Fedora and relatives (Rocky, Alma; Bazzite):** use the `.tar.gz` or the per-user
-`.run` installer below. Converting needs build packages; Retro-Recomp checks them
-with `rpm -q` and, with your consent, installs the missing ones through
-`pkexec dnf install`. To do it yourself, the command is in
-[LINUX.md](LINUX.md). On **Bazzite**, an image-based system
-where `dnf install` does not apply to the system, install them in a toolbox or
-distrobox container and run Retro-Recomp there. We have not tested Bazzite
-ourselves; a player reports that it works well (December 2026).
+**Fedora and relatives (Rocky, Alma; Bazzite), SteamOS:** use the `.tar.gz` or the per-user
+`.run` installer below. Since 1.15.2 converting needs no system package: the first conversion
+downloads [Retro-Anvil](BUILDING.md#retro-anvil), the converter's own build kit (about 100 MB,
+no password), into the installation folder. This is what makes image-based systems such as
+**Bazzite** and **SteamOS** convert without a container. If the kit cannot be downloaded, the
+system's own build packages are used when they are all there ([LINUX.md](LINUX.md) names them).
+We have not tested Bazzite or a Steam Deck ourselves; a player reports that Bazzite works well
+(December 2026).
 
 **Any distribution (per-user `.run` installer):** download
 `Retro-Recomp-<version>-linux-x86_64-install.run` from the same release. Browsers
@@ -299,7 +299,7 @@ Close the converter and any conversions before installation or uninstall.
 Whatever the installer, **Options > Disk space** has a second action,
 **Remove build tools and caches (size)**, after the removal of leftover
 per-game build folders. It asks for confirmation, then removes `datas/tools`
-(portable compiler, CMake, Ninja and Git on Windows), `.deps` (engine sources,
+(Retro-Anvil: the compiler, CMake, Ninja, SDL2, and Git on Windows), `.deps` (engine sources,
 SDL2, translators) and `.build` (shared caches, leftover projects) from the
 installation folder, and keeps games, settings, discoveries and covers. It is
 the way to free this space before removing the Debian package, and it is
