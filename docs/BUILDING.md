@@ -28,7 +28,7 @@ libxmp); `--device` also checks playback, mute and shutdown.
 
 ## Linux x86-64
 
-The first Linux package has bounded witnesses for all seven consoles on
+The first Linux package has bounded witnesses for all seven machines on
 Debian 13 x86-64: Master System, Game Gear, Game Boy, NES, Mega Drive, Super
 Nintendo and Neo Geo. Native/reference checks, language persistence and selected
 fresh-process state checks pass; this does not qualify every cartridge. This is
@@ -76,7 +76,7 @@ only the chosen rows. Other recovered rows remain available after closing.
 Remove/Clear retires them. Small checkpoint files stay in the converter's private
 `datas/pending-batches`; they contain paths and progress, never ROM copies.
 
-Linux games request VSync by default, keeping the console's clock limiter; since
+Linux games request VSync by default, keeping the machine's clock limiter; since
 1.7.7 the options page's **Sync to display** row may lock a game to the screen's
 refresh or turn VSync off (Free, Variable refresh), as on Windows
 ([HOST_KIT.md](HOST_KIT.md#d30), D30). `SDL_RENDER_VSYNC=0` is an explicit
@@ -130,7 +130,7 @@ administrator rights: a portable MinGit (40 MB), and the build tools, pinned and
 SHA-256-checked: llvm-mingw 20261006 (clang and lld with the MinGW-w64 headers
 and `windres`, UCRT variant), CMake 4.4.4 and Ninja 1.13.2. The download is about
 245 MB and 380 MB are installed once the unused parts (32-bit and ARM targets,
-Python, debugger) are left out. Every console uses the same tools, and none needs
+Python, debugger) are left out. Every machine uses the same tools, and none needs
 Rust any more (Super Mario World uses the generic SNES analysis since 1.4.1).
 Games built this way need Windows 10 or later (UCRT). Nobody needs Visual Studio:
 since 1.7.8 the converter builds only with these tools, even when Visual Studio is
@@ -169,8 +169,8 @@ and SDL2 and do not need a development environment to play.
 The converter bundles UPX 5.3.0 and compacts each validated game executable
 before replacing the previous export, then has UPX test it. On Windows
 (`assets/tools/upx.exe`, `-9 --compress-resources=0 --compress-icons=0`; `--lzma` from 1.6.7 to 1.8.x) every
-console is packed; resources stay readable. On Linux x86-64
-(`assets/tools/upx-amd64_linux`, `-9`) every console is packed too, the X68000
+machine is packed; resources stay readable. On Linux x86-64
+(`assets/tools/upx-amd64_linux`, `-9`) every machine is packed too, the X68000
 included. Both
 binaries are the unmodified official builds of the v5.3.0 release, checked by
 SHA-256 before each use (`retrorecomp/packing.py`): the Linux one is `upx` from
@@ -178,7 +178,7 @@ SHA-256 before each use (`retrorecomp/packing.py`): the Linux one is `upx` from
 `79cea8a50b6fa102d10c7b79a419cd77dead3cc2d78661de2dc5e5815dc505c1`, binary
 `39bbf81cb4c56ce3e2e13a1755a31ec4970e33f061db8e214e9fac59354fc9aa`). Each
 converter carries only its own packer. Neo Geo and CPS-1 replay their routes
-on the packed executable; the other consoles validate the build before packing.
+on the packed executable; the other machines validate the build before packing.
 UPX restores the same program in memory at start-up: Linux games still find
 their folder through `/proc/self/exe`, and the Neo Geo MVS/AES switch re-runs
 the same file. No game reads its own file: an X68000 game's disks, IPL and font
@@ -236,7 +236,7 @@ The UPX license and packed-executable exception are in
 
 ### Linux game compression
 
-Measured on the Debian 13 build machine (4 cores), one game per console, quick
+Measured on the Debian 13 build machine (4 cores), one game per machine, quick
 scan level, 25 October 2026. Each game was converted by the commit before this
 change (uncompressed) and again by this change (compressed, full conversion).
 `upx -d` of every compressed game gives back, byte for byte, the uncompressed
@@ -247,7 +247,7 @@ longer depends on any path). Start-up is the time from
 launch to the first visible window under Xvfb, median of 7 runs with a warm
 file cache; it includes SDL start-up and is not a latency measurement.
 
-| Console | Game | Uncompressed | Compressed | Ratio | Start-up, uncompressed → compressed |
+| Machine | Game | Uncompressed | Compressed | Ratio | Start-up, uncompressed → compressed |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Master System | Alex Kidd in Miracle World | 5,954,280 | 1,890,160 | 0.32 | 235 → 208 ms |
 | Game Gear | Sonic The Hedgehog | 8,401,680 | 2,637,684 | 0.31 | 223 → 207 ms |
@@ -323,7 +323,7 @@ compressed copy is put back and replayed once more on the first route that faile
 
 A file that has not passed every route is never published. Nothing changes when the file was not compressed (the option
 Compress games is off, or UPX already left the build as it was), or when the player stops the conversion. The mechanism
-is shared by every console that replays a compressed copy (not the Super Nintendo); the Neo Geo
+is shared by every machine that replays a compressed copy (not the Super Nintendo); the Neo Geo
 `native-validation.json` reads `validated_candidate: unpacked` with the reason. A genuine native mismatch costs one more
 replay of every route before the conversion is refused.
 
@@ -367,8 +367,8 @@ The packaged converter creates `Games` beside its executable. Automatic
 identification routes supported ROMs into one subfolder per machine
 (`Master System`, `CPS-1`, `Philips CD-i`...); unknown formats are reported and skipped. `--output`
 selects another Games root, and `--system ID` (`convert --help` lists the ids) resolves ambiguous
-`.bin`/`.rom` dumps when their console is known to the user. The GUI offers
-the same Automatic/manual console selector and an opt-in custom export folder.
+`.bin`/`.rom` dumps when their machine is known to the user. The GUI offers
+the same Automatic/manual machine selector and an opt-in custom export folder.
 The supported Neo Geo `ng` profile also detects multi-region cartridge ZIPs and `.neo`
 containers. In **Options → Neo Geo**, select a BIOS ZIP and use **Check BIOS**.
 The current MVS Europe scope verifies `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and
@@ -392,23 +392,23 @@ once per changed set, not repeatedly for an identical file.
 Merged ZIP revisions are selected only through matching program/component
 CRCs; an unresolved revision is reported, never guessed from a different game.
 Batch conversion runs an automatic number of games at once by default, for any
-mix of supported consoles (**Processor and memory**, above). Set **Concurrent
+mix of supported machines (**Processor and memory**, above). Set **Concurrent
 games** in the window or use `batch --jobs N` (0, the default: automatic).
 `--jobs 1` runs sequentially. Stopping waits for
 already active games and leaves the rest of the queue untouched.
 Each machine's page of **Options** also has its own **Concurrent games** field
 (for example 8 for Master System, 2 for Neo Geo, 1 for X68000). Empty follows
-the shared value, which stays the default and the overall limit: a console never
+the shared value, which stays the default and the overall limit: a machine never
 runs more games at once than the shared value. The window applies it by cutting
-the queue: consoles set below the shared value each run as their own group, all
+the queue: machines set below the shared value each run as their own group, all
 the other rows stay together with the shared value (with nothing set, the queue
 is one group, as before). Groups run side by side while their workers fit in the
 shared value (a group waits for room, the first that fits starts), each through
 the usual batch, with the queue's order inside a group, one cancel, one
-progress bar and one end summary and announcement. The console's number also
-sets how many compiler tasks each of its games gets, so a heavy console set to 1
+progress bar and one end summary and announcement. The machine's number also
+sets how many compiler tasks each of its games gets, so a heavy machine set to 1
 or 2 compiles with a larger share. Reconvert from the collection follows the
-same per-console numbers. The command line keeps a single `--jobs`.
+same per-machine numbers. The command line keeps a single `--jobs`.
 **Overwrite existing executables** is enabled by default; disable it to keep already
 exported games when running a large batch. Distinct ROM bytes with the same
 base title receive region/revision labels from filenames when available, or
@@ -422,7 +422,7 @@ instruction-by-instruction play comparisons, including varied input, to the
 mandatory boot CPU check.
 For a faster standard validation, uncheck it under Options → Game Boy or pass
 `--no-gb-deep-validation` to `convert` or `batch`. Native discovery is the same
-in both modes; other consoles ignore this setting. The conversion log and
+in both modes; other machines ignore this setting. The conversion log and
 report show timings and validation scope.
 
 Game Boy's optimized C generation and reuse of byte-identical generated files
@@ -445,7 +445,7 @@ upgrade or reconversion needs nothing from the removed folder; it only rebuilds
 from scratch, without the incremental build an earlier folder allowed.
 **Options › Disk space** measures the folders left by earlier versions
 or by failed and stopped conversions, and removes them after a confirmation.
-Only folders named like one game's project are counted (per console, by the
+Only folders named like one game's project are counted (per machine, by the
 ROM identity in the name); links are not followed, and a folder used within the
 last hour, or locked by a running CPS-1 or X68000 conversion, is kept.
 `--keep-build` on `convert` and `batch` (or `RETRO_RECOMP_KEEP_BUILD=1`) keeps

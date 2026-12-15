@@ -16,7 +16,7 @@ This page says who does what and how a change travels from an idea to a release.
     ColecoVision; Mega Drive and Mega-CD; 32X; PC Engine; MSX; Amstrad CPC; ZX Spectrum; Amiga; Atari ST; X68000; Neo Geo;
     CPS-1, CPS-1.5 and CPS-2; the Konami boards; System 16 and 18; System 24, X Board and Y Board; System 32; CD-i;
     PlayStation; Nintendo 64; Saturn; Commodore 64; ScummVM. Some of these machines are still in development or waiting: the
-    [README](../README.md#console-support) gives each one's status.
+    [README](../README.md#machines) gives each one's status.
   - **Across machines:** the interface (the converter's window and the in-game menu), multiplayer, shaders, peripherals (light
     guns, wheels, gyro and touchpad aiming), hacks (ROM patches), performance and comparisons, documentation, upstream (fixes
     offered back to the projects Retro-Recomp builds on), the website, Discord, covers, and an adviser that reads everything and

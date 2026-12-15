@@ -42,7 +42,7 @@ conversion checked, the interpreter's share included.
 
 ![Compiled Games in English, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
 
-Compiled Games, in English, filtered to one console: each game's scan level, the version that built it,
+Compiled Games, in English, filtered to one machine: each game's scan level, the version that built it,
 its saved hints and its fallback status, and the chosen game's cover and card. The gold handle beside them makes them narrower; the one
 under the list opens the multiplayer pane ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)).
 

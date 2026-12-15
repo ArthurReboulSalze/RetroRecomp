@@ -52,7 +52,7 @@ unchecked one is named after the file it is for (« 36.11f.ips »); the new set 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
 `inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
-(`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a console folder keeps the language its
+(`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a machine folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
 Each game converted (by `convert`, `batch` or the window) also leaves what it said in
 `datas/logs/conversions/<title>-<date>.log`, with its outcome and, for a failure, the error's trace (the newest 20 are kept,
@@ -86,7 +86,7 @@ retro-recomp play GAME [--system ID] [--profile | --no-profile] [--headless] [--
 `GAME` is an executable path or a title (whole, or a part that only one game has; otherwise the command lists the matches and
 refuses). The game starts on its custom-settings profile when its switch is on (the line ticked, or « Settings: This game » chosen
 in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-profile` refuses it (the game is told to use the
-console's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
+machine's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
 sound. `--timeout` stops the game after that many seconds (exit code 124).
@@ -129,8 +129,8 @@ unpacking, installing), with its figures: on stdout, or on stderr under `--json`
 retro-recomp profile GAME enable|disable|reset|show [--system ID]
 ```
 
-Per-game custom settings. `enable` makes the profile from the console's settings (once) and ticks the line; `disable` unticks it
-and keeps the profile; `reset` copies the console's settings again over the profile; `show` changes nothing. Exports made by 1.10.0
+Per-game custom settings. `enable` makes the profile from the machine's settings (once) and ticks the line; `disable` unticks it
+and keeps the profile; `reset` copies the machine's settings again over the profile; `show` changes nothing. Exports made by 1.10.0
 or before cannot use profiles: the command refuses (exit 5).
 
 ### doctor

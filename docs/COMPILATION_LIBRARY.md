@@ -83,7 +83,7 @@ tree of 1.6.2 listed those of 1.6.1 ([UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTOR
 two per console (the Windows converter's and the Linux converter's), for the Master System, Game Gear, Game Boy and NES
 only ([below](#release-162-entries-29-october-2026-windows-and-linux);
 [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#exports-of-162-in-163), with the evidence and what it does not prove); the tree of 1.6.4 lists none,
-because 1.6.4 is a structural release that reconverts every console ([below](#release-163-entries-29-october-2026-windows-and-linux);
+because 1.6.4 is a structural release that reconverts every machine ([below](#release-163-entries-29-october-2026-windows-and-linux);
 [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)); and each release after replaces the entries, proving each one build-only with a
 real receipt of a real export. A player coming from an older release
 reconverts. The rest of this section, and the entries sections below, are the dated record of how the lists of 1.4.1,
@@ -1449,7 +1449,7 @@ without adding observations or changing other records. The snapshot remains 955 
 including 52 Mega Drive revisions, at 7,755,201 compressed bytes. These counts
 describe reusable observations, not complete compatibility or gameplay coverage.
 
-RetroRecomp keeps useful discoveries for each console and exact cartridge
+RetroRecomp keeps useful discoveries for each machine and exact cartridge
 revision. Converting more cartridges can expose new compiler or runtime cases;
 those findings help us improve the shared source code. Conversion itself does
 not automatically rewrite the compiler, and a finite catalogue does not make
@@ -1469,7 +1469,7 @@ their compiled code and do not need this base, this library or learning logs
 to play. Without any base and without a connection, the converter discovers
 everything itself, as before, and says so.
 
-Each record is bound to the console, full ROM SHA256, byte size and compiler
+Each record is bound to the machine, full ROM SHA256, byte size and compiler
 engine revision. A different cartridge revision or engine cannot reuse it.
 Missing, invalid or incompatible records leave normal discovery and validation
 enabled. Local observations remain available alongside the base.
@@ -1482,7 +1482,7 @@ The base contains numeric instruction addresses, bank identifiers, hashes
 and offsets into the user's own ROM. It contains no ROM bytes, copied audio
 drivers, artwork, executable code, credentials, titles or machine paths.
 
-| Console | Reusable information |
+| Machine | Reusable information |
 | --- | --- |
 | Master System / Game Gear | Verified banked instruction entries and ROM offsets for guarded RAM patterns |
 | Game Boy | Observed ROM instruction entries by bank |
@@ -2016,7 +2016,7 @@ Once a game is reconverted, its observations are consumed and it shares
 qualified hints instead, never both for the same discoveries.
 
 Only those games need their ROM; they are found like for Reconvert, from
-remembered paths and then each console's ROM folder in Options. Each game's
+remembered paths and then each machine's ROM folder in Options. Each game's
 result is cached in `datas/knowledge/discoveries-cache.json.gz` under its
 files' sizes and dates, the compiler, the converter version and the ROM
 folders, so a later export only revisits games that changed (on a 1,068-game
@@ -2042,7 +2042,7 @@ Atari ST, PlayStation, [MSX2+](MSX.md#9-the-msx2-msx2plus), [Game Boy Color](GAM
 not help them, or the maintainer judged the gain too small.
 
 **Import shared discoveries** first checks the chosen file. It validates the
-whole file: unknown keys, paths, non-numeric values, unknown consoles,
+whole file: unknown keys, paths, non-numeric values, unknown machines,
 oversized files or unprintable titles reject it. It then counts the hints and
 observations that are neither bundled, local nor already imported. With none,
 nothing is imported; otherwise the same card shows the count and asks before
@@ -2058,7 +2058,7 @@ never modified.
 At conversion time, the bundled record for the exact ROM SHA256, byte size and
 compiler revision is merged with the imported record for the same ROM SHA256
 and byte size, whatever compiler revision found it: engine revisions are
-expected to change rarely per console, and an imported hint only guides
+expected to change rarely per machine, and an imported hint only guides
 discovery. Hints may still be wrong for another revision, so errors are
 handled. Every conversion runs the native/reference validation gate and
 reports any remaining interpreter fallback. A conversion that fails while the
@@ -2173,7 +2173,7 @@ New shared paths also change the game's knowledge stamp, so an export made
 without them is converted again.
 
 The quick path rule: when the best scan level received for a ROM is at least
-the level chosen for its console (each console page of Options), and the
+the level chosen for its machine (each machine's page of Options), and the
 imported banks hold its shared paths, the conversion skips discovery. It runs
 the quick level from those paths (one pass, capped frames, no long routes),
 like an upgrade of the player shell. When the shared level is lower, discovery
@@ -2212,7 +2212,7 @@ equipped name style (gold, gold to amber, sparkling gold with a slow shimmer
 that stops while the window is hidden), the pin beside the title, the
 portrait frame (drawn larger than the portrait)
 and the header theme (classic, neon, night, gold). The leaderboard shows
-name styles, the console badge shown (one, the site's `RR_SHOP_BADGES`;
+name styles, the machine badge shown (one, the site's `RR_SHOP_BADGES`;
 `online.SHOP_BADGES`), pins and titles. The public catalog
 (`GET shop`, `datas/shop-catalog.json`) is refreshed at most every 30 minutes
 (`SHOP_REFRESH`) and frame pictures are downloaded once
@@ -2256,7 +2256,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 - **Compiled Games** shows each game's level as stars (Standard, Extended,
   Thorough, read from its report), offers **Go further: Extended / Thorough**
   in the right-click menu (a discovery at that level) and a **Games to
-  explore** filter: the games of the shared consoles nobody finished at the
+  explore** filter: the games of the shared machines nobody finished at the
   Thorough level yet (`GET explored`, cached 30 minutes and asked again while
   the filter stays shown). Thorough from a Standard game shows Extended plus
   Thorough coins, since the service adds up the levels passed; 20 and 40
@@ -2655,12 +2655,12 @@ generated code. The global Mega Drive and SNES campaigns remain paused.
    Exact copies wait for the current conversion of that ROM without blocking
    unrelated games from using free workers. A failed first copy still allows
    a later identical input to retry; successful copies are deduplicated by
-   console and exact ROM identity.
+   machine and exact ROM identity.
 3. Inspect new fallback sites or disagreements, fix the shared compiler/runtime
    where appropriate, and run meaningful checks for that change. Record native
    coverage, CPU agreement, hardware fidelity, gameplay and physical latency
    separately. Gameplay and listening checks belong to the user unless requested.
-   Maintain a private register by console and full ROM SHA-256 of conversion
+   Maintain a private register by machine and full ROM SHA-256 of conversion
    failures and fallback still present in the final probes. Separate main and
    audio CPU counters, retain error messages and diagnostic paths, and keep
    rejected cartridge formats separate from compiler failures. Preserve resolved
@@ -2675,7 +2675,7 @@ generated code. The global Mega Drive and SNES campaigns remain paused.
    Repeat `--rom-dir` for additional local input directories. Report the compressed
    size and omitted observations. Do not copy the private library wholesale.
 
-   When refreshing one console, preserve the existing qualified snapshot with
+   When refreshing one machine, preserve the existing qualified snapshot with
    `--base`, especially if old game reports have been deleted:
 
    ```powershell
@@ -2686,7 +2686,7 @@ generated code. The global Mega Drive and SNES campaigns remain paused.
    unchanged unless the current conversion evidence qualifies a replacement.
    The summary distinguishes retained records, newly qualified identities and
    refreshed identities. A failed new conversion cannot replace a base record.
-   Runtime hints remain bound to the exact console, ROM hash, size and engine.
+   Runtime hints remain bound to the exact machine, ROM hash, size and engine.
 5. Build the converter with `tools/package.ps1`; audit the embedded snapshot and
    exact source/resources with `tools/prepare_publication.py`. Record the results
    and remaining limitations in `docs/PROJECT_STATE.md`. Publication needs an
@@ -2695,7 +2695,7 @@ generated code. The global Mega Drive and SNES campaigns remain paused.
 Refresh and embed the snapshot after new qualified discoveries, so the next
 converter build shares those hints. New and refreshed records require source
 ROMs in the supplied directories and successful qualification. Existing
-qualified base records can be retained without rebuilding other consoles. It does
+qualified base records can be retained without rebuilding other machines. It does
 not claim compatibility with every revision or every possible gameplay path.
 Updating the converter does not change existing game executables; runtime
 changes require regenerating the affected games.

@@ -161,7 +161,7 @@ pinned fmgen) was allocated from the heap without being cleared, fmgen's constru
 operators and channels untouched, and the serializer saved them, so a window of about 1.7 KB of the OPM section held
 leftovers of the process's heap, pieces of its environment text among them (the `PATH`). The chip's storage is now zeroed
 when it is allocated (`tools/x68000_base74.py`, `adapt_fmg_wrap`); the layout and the size of the state do not change, and
-the X68000 state key moves (X68000 states are refused between releases, as the tables below show). The other consoles' state
+the X68000 state key moves (X68000 states are refused between releases, as the tables below show). The other machines' state
 writers were read for the same pattern ([UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#x68000-exports-in-163-host-kit-phase-3)).
 
 ## Validation and limits
@@ -175,7 +175,7 @@ execution after loading and preservation of diagnostic counters.
 These tests validate serialization and continuation in the present runtime.
 They do not establish original-hardware fidelity, physical input latency or
 gameplay correctness for every game. The current mode-4, mapper and
-peripheral limitations still apply. Future consoles need their own complete
+peripheral limitations still apply. Future machines need their own complete
 machine state and model identifiers before supporting these shortcuts.
 
 ## Mega Drive and Super Nintendo

@@ -52,10 +52,10 @@ replace an older icon. Explicitly selected images retain priority.
 ## Source order
 
 1. An explicitly selected image.
-2. A reviewed online reference for the exact console and ROM identity or full
+2. A reviewed online reference for the exact machine and ROM identity or full
    edition name, reusing its cached download whenever available.
 3. Previously validated online covers in the converter's `datas/BoxArt/<console>`,
-   matching the console, ROM identity and requested style.
+   matching the machine, ROM identity and requested style.
 4. Configured services: ScreenScraper, TheGamesDB, then IGDB. Each machine's
    platform on each service comes from its profile (`catalogues`), checked
    against the service's own platform list.
@@ -65,16 +65,16 @@ replace an older icon. Explicitly selected images retain priority.
 6. For the arcade boards (Capcom's, the Neo Geo, Sega's and Konami's), ArcadeItalia's public
    MAME database: the set's flyer, then its parent's. It comes after the Libretro
    boxes, so a home box (the Neo Geo's AES boxes) is never replaced by a flyer.
-7. Matching local artwork in the console's BoxArt directory, if online boxes
+7. Matching local artwork in the machine's BoxArt directory, if online boxes
    are unavailable.
-8. If no usable box art exists, the matching console's `Named_Titles` image,
+8. If no usable box art exists, the matching machine's `Named_Titles` image,
    then its `Named_Snaps` image. No API credentials are needed for these sources.
 
 Configured APIs select only box/front-cover media. Fan art, logos, cartridge
 images, back covers and mixed-media compositions are excluded from API searches.
 Public title screens and in-game images are used only after cover sources fail;
 the log and icon report identify them as fallback images, not box art.
-The console is checked in the service response as well as the request. Title
+The machine is checked in the service response as well as the request. Title
 matching preserves sequel numbers: a similarly named sequel is not a cover
 match. Ambiguous game identities or unidentified front-cover editions are
 skipped rather than selecting the first search result.
@@ -109,7 +109,7 @@ Equally plausible different titles are skipped. Region and
 edition preferences apply only after choosing the game. TheGamesDB and IGDB can
 try up to three search strings after a miss, including verified aliases, subtitles
 and Roman/digit variants; successful first lookups make no additional requests.
-Console filters, front-only media selection and the existing cache rules remain
+Machine filters, front-only media selection and the existing cache rules remain
 in force. These relaxed rules apply only to artwork, never ROM identification,
 duplicate detection or compilation knowledge.
 
@@ -129,7 +129,7 @@ the converter. A small `Saved` record associates each ROM's SHA-256 with its ima
 using relative paths. Regeneration reuses the validated image before browsing local
 collections or making any network request, even after a ROM rename, a new export
 folder, a converter restart or changes to API credentials. Moving the app together
-with `datas` preserves the cache. Conversions share this behavior across all consoles.
+with `datas` preserves the cache. Conversions share this behavior across all machines.
 
 Changing the box-style preference looks for the saved version of that style first.
 If it is missing, an online search can fetch it; switching back reuses the earlier
@@ -153,13 +153,13 @@ To request artwork again, remove that game's cached image and its `Saved` record
 
 `assets/cover-references.json` supplies small, reviewed corrections when an
 automatic search misses a subtitle, regional alias or homebrew cover. It contains
-**public HTTPS links and metadata only**: console, exact ROM SHA-256 identities,
+**public HTTPS links and metadata only**: machine, exact ROM SHA-256 identities,
 full edition names, image style and source page. No cover bitmap, ROM data,
 credential or local filesystem path is included in this file or bundled with
 the converter. The publication audit enforces this restricted schema.
 
 Before adding a reference, retrieve the actual image into a private review/cache
-directory, confirm its console and edition, and have its appearance reviewed.
+directory, confirm its machine and edition, and have its appearance reviewed.
 Use a real front image by default; do not invent a box spine or substitute a
 game screenshot for an approved cover. Rejected candidates stay outside the
 shared references. The initial references use the Libretro Master System front
@@ -175,17 +175,17 @@ metadata revision. Regeneration, ROM renaming and other revisions with an exact
 listed name reuse it without another download. A changed reference requests its
 new image; an explicit user-selected image keeps priority. Offline mode never
 contacts reference hosts. An unavailable reference falls through to the regular
-sources and does not prevent conversion. This mechanism is shared by all consoles.
+sources and does not prevent conversion. This mechanism is shared by all machines.
 
 ## Official service access
 
 | Source | Access needed | Artwork used |
 | --- | --- | --- |
 | [ScreenScraper](https://www.screenscraper.fr/webapi2.php) | Developer ID and developer password; optional user name/password | Front covers by default; optional real 3D boxes with a front fallback; region preference follows the ROM name |
-| [TheGamesDB](https://api.thegamesdb.net/key.php) | TheGamesDB API key, shown on that page once signed in on thegamesdb.net; the site's login is never entered in the converter | Front box art for the matching console and an unambiguous title |
+| [TheGamesDB](https://api.thegamesdb.net/key.php) | TheGamesDB API key, shown on that page once signed in on thegamesdb.net; the site's login is never entered in the converter | Front box art for the matching machine and an unambiguous title |
 | [IGDB](https://api-docs.igdb.com/#account-creation) | Client ID and Client Secret of an application registered on the [Twitch developer console](https://dev.twitch.tv/console); no login or password | Platform-filtered front covers |
 | [ArcadeItalia](https://adb.arcadeitalia.net/service_scraper.php) | Nothing: its MAME API is public | The flyer of an arcade board's MAME set (Capcom's, the Neo Geo, Sega's and Konami's), asked by the set's own name, then its parent's; its placeholder (MAME's logo, sent for a set without a flyer) is refused |
-| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub (raw files, and its API for the catalogues: 60 requests an hour without an account) |
+| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Machine-specific front box art; title screen or game image as last resort; GitHub (raw files, and its API for the catalogues: 60 requests an hour without an account) |
 
 Ordinary website accounts alone do not supply the developer access needed by
 the first three APIs. The options page links to each service's access
@@ -226,7 +226,7 @@ The Libretro catalogue uses the GitHub tree API rather than a directory listing
 limited to 1,000 files: the repository's root, then the category's own folder (a
 recursive tree of a large repository, the PlayStation's, is refused). A complete,
 filtered catalogue is cached for seven days; truncated responses are rejected.
-Each console uses its own repository and cache. When GitHub refuses the API for its
+Each machine uses its own repository and cache. When GitHub refuses the API for its
 hourly limit, the converter remembers it until the reset time GitHub gives: no
 catalogue is asked again until then, exact file names still are, the conversion log
 says until when, and the front-end says « search again after HH:MM ».
@@ -408,8 +408,8 @@ or publication resources. Authenticated request URLs and raw API error responses
 are not logged. In the packaged Windows transport, private request details are
 sent to curl through stdin rather than command-line arguments.
 
-ScreenScraper receives the ROM filename, console ID, size, CRC32 and SHA-1 for
-identification. Other cover sources receive the game name and console. ROM bytes
+ScreenScraper receives the ROM filename, machine ID, size, CRC32 and SHA-1 for
+identification. Other cover sources receive the game name and machine. ROM bytes
 and local paths are never uploaded.
 
 Each cached image has a `.png.json` sidecar with provider, public source page,
@@ -421,7 +421,7 @@ read-only. None of these downloads or private settings belongs in a release.
 ## Verification
 
 Unit tests use authored image fixtures and simulated API replies to check exact
-console/title matching, media filters, private transport, encrypted storage,
+machine/title matching, media filters, private transport, encrypted storage,
 provider failures, offline caches and the 3D icon resource pipeline. The GUI
 initialization check covers the four service panels in English and French.
 
@@ -462,7 +462,7 @@ the other 39 game exports were untouched. Front-mode fixtures also reject a
 known 3D cache after a failed refresh, including metadata written by the older
 policy, and reject a provider returning a 3D image for a front request.
 
-Persistent-cache fixtures exercise all six consoles with authored ROM/image data:
+Persistent-cache fixtures exercise all six machines with authored ROM/image data:
 regeneration after ROM rename with network and directory browsing blocked, relative
 paths after moving the cache, image corruption recovery, legacy SMS migration and
 face/3D reuse. No commercial ROM or cover is included in these fixtures.

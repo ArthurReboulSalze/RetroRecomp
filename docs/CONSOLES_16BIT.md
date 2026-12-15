@@ -90,7 +90,7 @@ the title screen. Lightgun games keep their authored mouse routes instead.
 Standard is the default. The longer levels increase conversion time and
 broaden tested coverage; they cannot explore every level or certify independent
 hardware accuracy. On the command line, `--scan-level quick|standard|extended|thorough`
-applies to every console of a `convert` or `batch` run; `--md-advanced-scan`
+applies to every machine of a `convert` or `batch` run; `--md-advanced-scan`
 still means thorough. The report records the level under `advanced_scan.level`.
 
 The Mega Drive authored replays (varied input, early start, menu and dialogue) and the cold-library measurements are in
@@ -115,7 +115,7 @@ development tools to run.
 Generated-source analysis is cached for the exact ROM, pinned engine/game
 profile, adapter revision and verified observations. Changes to that identity
 invalidate the cache. Both conversions use
-the existing batch queue, clean filenames, per-console folders, atomic
+the existing batch queue, clean filenames, per-machine folders, atomic
 replacement, Windows metadata, cover icons and executable compression.
 The packaged converter fingerprints embedded bytecode when Python source files
 are absent. Temporary extraction paths are excluded from those fingerprints,
@@ -136,4 +136,4 @@ MIT licence does not replace them. See [Genesis notices](../licenses/segagenesis
 | Super Nintendo dated evidence (PAL timing, the 65816 adapter, SPC700 recompilation, shared comparison limits, scan scenarios) | [SNES_LOG.md](SNES_LOG.md) |
 | The processors | [CPU_68000.md](CPU_68000.md), [CPU_Z80.md](CPU_Z80.md), [CPU_65816_SPC700.md](CPU_65816_SPC700.md) |
 | Light guns (Menacer, Justifier, Super Scope) | [GUNS_16BIT.md](GUNS_16BIT.md) |
-| Compatibility and evidence per console | [COMPATIBILITY.md](COMPATIBILITY.md) |
+| Compatibility and evidence per machine | [COMPATIBILITY.md](COMPATIBILITY.md) |

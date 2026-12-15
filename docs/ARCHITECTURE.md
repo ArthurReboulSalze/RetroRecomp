@@ -15,17 +15,17 @@ The Neo Geo and the arcade boards share the corrected 68000 generator helpers
 and stack/exception helpers of the Mega Drive, behind explicit board interfaces ([CPU_68000.md](CPU_68000.md#used-by)).
 
 The converter combines its local observations with the compressed, ROM-free
-snapshot embedded in `Retro-Recomp.exe`. Records are bound to the console,
+snapshot embedded in `Retro-Recomp.exe`. Records are bound to the machine,
 exact ROM SHA256, byte size and engine revision. Numeric hints and ROM offsets
 do not bypass validation or live-memory guards. See the
 [compilation library](COMPILATION_LIBRARY.md) for its schema and refresh workflow.
 
-`retrorecomp/systems` registers a console profile before a ROM reaches the batch
+`retrorecomp/systems` registers a machine profile before a ROM reaches the batch
 compiler. The Master System profile owns `.sms` identification, its PAL/NTSC
-default, output category and backend adapter. New console modules must supply
+default, output category and backend adapter. New machine modules must supply
 their own parser, runtime and timing vocabulary. A video mode belongs to its
-console profile, never to a global PAL/NTSC switch. See
-[console profiles](SYSTEM_PROFILES.md).
+machine profile, never to a global PAL/NTSC switch. See
+[machine profiles](SYSTEM_PROFILES.md).
 
 Game Gear shares the Sega Z80 toolchain with its own VDP/control profile.
 Original Game Boy uses a separate pinned SM83 recompiler and runtime; its
@@ -58,7 +58,7 @@ Generated games share the RetroRecomp SDL menu canvas in `native/retro_menu.c`:
 the 256 × 192 layout, pixel font and blue/fuchsia frame are independent of the
 console CPU backend. The adapters of the host kit (`native/hostkit/adapters/rrhk_sms.c`
 for the Master System and Game Gear, `rrhk_nes.c`, `rrhk_x68k.inc`, `rrhk_gb.inc` for the Game Boy, and the 16-bit ones) supply their
-own actions and labels to that canvas: since 1.6.3 every console's player shell is the kit's. Game Boy builds copy the kit and its
+own actions and labels to that canvas: since 1.6.3 every machine's player shell is the kit's. Game Boy builds copy the kit and its
 adapter into each generated project's private runtime, where the patched `platform_sdl.cpp` includes the adapter; the pinned upstream checkout is
 untouched. Future compiler adapters can reuse the canvas rather than exposing
 an imported runtime's settings panel.
@@ -322,7 +322,7 @@ and button tracks its own simulated-time phase, without modifying cartridge
 instructions or pacing the CPU with the host display.
 
 Generated `.rc` resources also include Windows VERSIONINFO independently of
-cover availability. Game title, console, controls and generator version use
+cover availability. Game title, machine, controls and generator version use
 standard description/product/version fields; the Shell chooses which fields
 appear in its Details pane. No custom property handler or sidecar is required.
 
@@ -367,7 +367,7 @@ the dependency itself is unchanged. See [game-state format and limits](GAME_STAT
 | Area | Files |
 | --- | --- |
 | Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` |
-| Console profiles | `retrorecomp/systems/__init__.py`, `retrorecomp/systems/master_system.py` |
+| Machine profiles | `retrorecomp/systems/__init__.py`, `retrorecomp/systems/master_system.py` |
 | Conversion and CPU adaptations | `retrorecomp/core.py`, `retrorecomp/cpu.py`, `native/banked_*` |
 | Learning and file identity | `retrorecomp/library.py`, `native/learning.c`, `native/manifest.inc` |
 | Inputs and presentation | `native/hostkit/shell/rrhk_*.c` (shared), `native/hostkit/adapters/rrhk_sms.c` |

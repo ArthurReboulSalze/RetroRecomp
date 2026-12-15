@@ -290,7 +290,7 @@ def registry_problems(profile: SystemProfile) -> list[str]:
     names = status_lint.ALIASES.get(system, (profile.name,))
     pattern = re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(name) for name in names) + r')(?!\w)')
     if not pattern.search(status_lint.readme_section(_text('README.md'))):
-        add('README.md "Console support" does not name the console')
+        add('README.md "Machines" does not name the console')
     if not pattern.search(_text('docs/COMPATIBILITY.md')):
         add('docs/COMPATIBILITY.md does not name the console')
     matrix = _qualification_matrix()

@@ -54,7 +54,7 @@ only, on Windows, and it says nothing of native code, CPU or hardware fidelity, 
 
 ## Measured on 6 November 2026 — 1.6.9 against 1.7.0 (CPS-1, CPS-2, X68000)
 
-Only the machines whose game code moved in 1.7.0 beyond the lines every console shares were measured: the CPS-1 and CPS-2
+Only the machines whose game code moved in 1.7.0 beyond the lines every machine shares were measured: the CPS-1 and CPS-2
 (the board, the EEPROM writer, QSound) and the X68000. The other nine machines of 1.6.9 only share the recorder and freshness lines,
 which run once per recorded miss and never in the frame loop. Same method as below: one pinned core of a Ryzen 9 3900X, best of
 five, A and B interleaved after one dropped warm-up each, headless from boot with the machine's play route (the CPS boards: the
@@ -421,7 +421,7 @@ limits selected by the player, PCM samples and filter results.
 
 These are software cost reductions. They do not increase emulated CPU speed,
 skip frames or samples, simplify an audio filter, or introduce an approximation
-to the console state. They complement the existing xBR cache and Mega Drive
+to the machine state. They complement the existing xBR cache and Mega Drive
 CPU/bus optimizations.
 
 ## Reproducible checks

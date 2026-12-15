@@ -13,13 +13,13 @@ one command; [How to record a review](#how-to-record-a-review) says what to upda
 
 The list is declared in [`retrorecomp/upstreams.py`](../retrorecomp/upstreams.py), one entry per machine plus a
 shared list (SDL, the toolchain, the independent CPU vectors). An upstream used by several machines is defined once
-and appears once here, with all its consoles. The revisions themselves are never copied into that file: each entry
+and appears once here, with all its machines. The revisions themselves are never copied into that file: each entry
 says where the code holds its pin, and the tool and the tests read it from there. A new machine declares its
 upstreams in the same change as its profile ([NEW_MACHINE.md](NEW_MACHINE.md)), and adds its rows to the two tables
 below. `tests/test_upstreams.py` fails when a machine has no declaration, when a declared pin cannot be read, and
 when a pin or a repository is missing from this page.
 
-Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
+Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
 `ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `a1200` Amiga 1200, `atarist` Atari ST, `psx` PlayStation, `n64` Nintendo 64, `msx`, `msx2` and `msx2plus` the MSX family, `zxs` ZX Spectrum, `cpc` Amstrad CPC,
 `sg1000` SG-1000, `coleco` ColecoVision, `pcecd` PC Engine CD, `megacd` Mega-CD, `s32x` Sega 32X, `cdi` Philips CD-i, `sys16` Sega System 16, `sys18` Sega System 18, `sys24` Sega System 24, `sys32` Sega System 32,
 `xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `scummvm` adventures, `saturn` Sega Saturn (in development).
@@ -27,7 +27,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The pins
 
-| Upstream | Consoles | Pin | Full revision | Pinned in |
+| Upstream | Machines | Pin | Full revision | Pinned in |
 |---|---|---|---|---|
 | [mstan/smsggrecomp](https://github.com/mstan/smsggrecomp) | sms, gg, msx, msx2, msx2plus, zxs, sg1000, coleco, cpc | `224d5bb` | `224d5bb2c150a2c295033d35dec629ef9ee42940` | `core.ENGINE_REV` |
 | [mstan/z80-recomp-core](https://github.com/mstan/z80-recomp-core) (submodule) | sms, gg, md, msx, msx2, msx2plus, zxs, sg1000, coleco, cpc | `0e6606a` | `0e6606a41245d54c5fd0c3dc322ef9d6890d3923` | submodule `external/z80-recomp-core` of smsggrecomp and segagenesisrecomp |
@@ -130,7 +130,7 @@ Licence summaries are those of [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.m
 | [digital-sound-antiques/emu2413](https://github.com/digital-sound-antiques/emu2413) | The YM2413 (OPLL) of MSX-MUSIC, built into every MSX2+ (1.7.6), and into an MSX or MSX2 game whose cartridge looks for it | MIT ([emu2413.md](../licenses/emu2413.md)) | `emu2413.c` and `emu2413.h` v1.6.4, vendored unmodified in `native/msx_machine/emu2413/` with `revision.json` (the commit and the SHA-256 of each file; the NES engine vendors its own copy, v1.5.9, for its VRC7); compiled into such a game, one sample every 72 cycles at its own rate | Pinned 14 November 2026; bumped to v1.6.4 on 28 November 2026 (branch `develop`; its `OPLL_save_state` is a raw copy of the struct with its pointers, so the field-by-field `msx_opll_state.inc` stays). Keep the files unchanged; a bump replaces them and `revision.json` together, regenerates `msx_opll_state.inc` (tests/test_msx_music.py) and runs `msx_music_checks` (`tools/msx_reference.py`): the quiet step of `msx_music.c` leans on emu2413's internals (1.9.0). |
 | [fuse-emulator/fuse](https://github.com/fuse-emulator/fuse) | The Amstrad ZX Spectrum 48K and 128K ROMs a converted snapshot runs on (ZX Spectrum) | Amstrad copyright, distribution allowed for emulators with no charge for the ROM code (Cliff Lawson, 31 August 1999; [zx-spectrum-roms.md](../licenses/zx-spectrum-roms.md)); the ROM files are not under Fuse's GPL (`roms/README.copyright`) | `roms/48.rom`, `roms/128-0.rom` and `roms/128-1.rom` only, fetched on first use and checked by size and SHA-256 (their SHA-1 agree with MAME's `spectrum` and `spec128`); no Fuse code is read, built or linked, and nothing of it is in this repository | Pinned 21 November 2026 on the maintainer's choice of the same day (route A, the ROMs fetched under the 1999 permission, the player's own ROM as an option). The ROM files have not changed in years: a bump only if they do. Keep. |
 | [ColinPitrat/caprice32](https://github.com/ColinPitrat/caprice32) | The Amstrad CPC 6128 system ROM and AMSDOS a converted disk game runs on (Amstrad CPC) | Amstrad copyright, distribution allowed for emulators with no charge for the ROM code (Cliff Lawson, 1999); Locomotive BASIC is not named in it ([amstrad-cpc-roms.md](../licenses/amstrad-cpc-roms.md)); the ROM files are not Caprice32's code | `rom/cpc6128.rom` and `rom/amsdos.rom` only, fetched on first use and checked by size, Git blob SHA-1, MAME 0.289's SHA-1 and SHA-256; no Caprice32 code is read, built or linked, and nothing of it is in this repository | Pinned 21 November 2026 on the maintainer's choice of the same day (the firmware fetched under the 1999 permission, the player's own ROMs as an option). A bump only if the ROM files change. Keep. |
-| [libsdl-org/SDL](https://github.com/libsdl-org/SDL) | Window, audio and input library | zlib | The SDL2 library built from source and linked into the games | Moved from release 2.32.8 to the release 2.32.10 commit in 1.6.4 (36 commits, modest fixes: Switch Pro stick calibration and sensor coefficients, Pipewire device formats on Linux). Moves every console's game stamp. The newest SDL2 release; the branch is 88 commits ahead with unreleased work, not followed. Keep. |
+| [libsdl-org/SDL](https://github.com/libsdl-org/SDL) | Window, audio and input library | zlib | The SDL2 library built from source and linked into the games | Moved from release 2.32.8 to the release 2.32.10 commit in 1.6.4 (36 commits, modest fixes: Switch Pro stick calibration and sensor coefficients, Pipewire device formats on Linux). Moves every machine's game stamp. The newest SDL2 release; the branch is 88 commits ahead with unreleased work, not followed. Keep. |
 | [mstorsjo/llvm-mingw](https://github.com/mstorsjo/llvm-mingw) | Portable Windows C toolchain | Apache-2.0 with LLVM exceptions; permissive runtime licences | Release archive checked by SHA-256 | `20261020` (LLVM 23.1.4) exists. Corrective. Keep. |
 | [Kitware/CMake](https://github.com/Kitware/CMake) | Build generator | BSD-3-Clause | Release archive checked by SHA-256 | 4.4.5 exists. Corrective. Keep. |
 | [ninja-build/ninja](https://github.com/ninja-build/ninja) | Build tool | Apache-2.0 | Release archive checked by SHA-256 | Current. |
@@ -213,20 +213,20 @@ What to read next, in this order:
 1. The list of upstream commits since the pin (the second command). Read the messages and the changed files, not
    only the count.
 2. Which of those commits change a function we compile, or one that our adapters patch. Most commits on the engines
-   are other consoles, tools or documentation.
+   are other machines, tools or documentation.
 3. A fix we want: take it as our own patch (next section) unless the change is too big to rewrite.
 4. A change that forces a bump: measure the cost with the anchor method before deciding.
 5. A licence change: read the new licence file first. Nothing moves until it is understood.
 
 ## Decision rule
 
-**Moving a pin.** Our base of qualified paths is keyed by the pinned upstream revision of each console. Bumping a pin
-therefore makes that console's qualified paths in the base lapse. A bump also means: repair the anchors that break
-(see the anchor method), run a requalification campaign for the console, and expect the quick-state key to move
+**Moving a pin.** Our base of qualified paths is keyed by the pinned upstream revision of each machine. Bumping a pin
+therefore makes that machine's qualified paths in the base lapse. A bump also means: repair the anchors that break
+(see the anchor method), run a requalification campaign for the machine, and expect the quick-state key to move
 often, since the runtime state structures belong to the upstream. Do it for a reason (a feature we need, a defect we
-cannot patch), for one console at a time, and not in the same release as another structural change.
+cannot patch), for one machine at a time, and not in the same release as another structural change.
 
-**Carrying a fix as our own patch.** The pin stays, so the base stays. Only the game stamp of the consoles whose
+**Carrying a fix as our own patch.** The pin stays, so the base stays. Only the game stamp of the machines whose
 generated code changes moves, with a note in [UPGRADES.md](UPGRADES.md) ("Exports of the previous release in the
 new one"). The patch lives in the adapter function that already rewrites that upstream file, uses the strict helper
 (`replace` or `replace_once`, which raise when the upstream text is not found, never a bare `str.replace`), and has
@@ -234,7 +234,7 @@ a unit test that the patched text contains the fix exactly once.
 
 **Why a code-generation patch is honest.** The pinned revision keeps naming the upstream code we started from, and
 the fix is visible in our repository as a change to an adapter that is an input of the game stamp. When the patch
-changes the generated code, the game stamp of the consoles concerned moves, so an export of the previous release is
+changes the generated code, the game stamp of the machines concerned moves, so an export of the previous release is
 recognised as outdated and is rebuilt from its learned paths; nothing keeps running with the old code under a stamp
 that claims the new one. The fix is a statement about CPU fidelity only. It says nothing about hardware fidelity,
 gameplay validation or physical latency, which stay separate measures ([STANDARDS.md](STANDARDS.md), rule 8).
@@ -274,7 +274,7 @@ from the number of commits.
    output is a silent break: compare with the control.
 4. **Keep a control.** Do the same replay at the pinned revision. It must pass with zero breaks and produce
    byte-identical output to the real pipeline; otherwise the replay itself is wrong.
-5. **Read the result as a cost, not a verdict.** A count of broken anchors, which console they belong to, and
+5. **Read the result as a cost, not a verdict.** A count of broken anchors, which machine they belong to, and
    whether a repaired anchor changes generated code (so the game stamp, and the qualified paths, go with it).
    The 29 October 2026 review measured it this way: 6 broken anchors for a Mega Drive bump (two of them in the
    68000 helpers shared by Neo Geo and CPS-1), 1 for a Super Nintendo bump, and 18 for a NES bump to the first
@@ -288,7 +288,7 @@ exported upstream trees with `python -I`, so that a file of the export cannot sh
 Release 1.6.8 moves the Super Nintendo's engine from `a00df26` to `fb8cf15` (4 November 2026, 275 commits, the tip of `main` that day). The
 reasons are the November bus fixes (the HDMA slot before the first visible line, the single owner of the RDNMI edge, no synthetic
 HVBJOY clocks for independently clocked reads, the mosaic spans bounded), the DSP-1 chosen at build time (`SNESRECOMP_DSP1_IMPL`), and the
-work upstream did on its own speed items, which we had listed as deferred. The rules of this page apply: one console at a time, the anchors
+work upstream did on its own speed items, which we had listed as deferred. The rules of this page apply: one machine at a time, the anchors
 repaired, the qualified paths of the base lapse with the pin ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)), a requalification
 on the panel ([UPGRADES.md](UPGRADES.md)).
 
@@ -315,9 +315,9 @@ on the panel ([UPGRADES.md](UPGRADES.md)).
 Three defects found by the review are repaired as patches on the current pins, without changing any pinned
 revision. They are rewritten from the processor manuals. They are CPU fidelity fixes only.
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
-| 68000: `ROXL`/`ROXR` with a register count of zero (modulo 64) must copy X into C, and `ASL.L` by 31 must compute the overflow mask without a 32-bit shift | md, ng, cps1, x68 | `m68000.py` (`adapt_semantics`) | those four consoles |
+| 68000: `ROXL`/`ROXR` with a register count of zero (modulo 64) must copy X into C, and `ASL.L` by 31 must compute the overflow mask without a 32-bit shift | md, ng, cps1, x68 | `m68000.py` (`adapt_semantics`) | those four machines |
 | 65816: `BRK` in native mode takes 8 cycles (7 in emulation mode) because the program bank is pushed (the `BRK` part is retired in 1.6.8: upstream counts it; the `COP` part stays); `COP` follows the mode (in emulation mode no bank pushed, 7 cycles, vector $FFF4) | snes | `snes_codegen.py` (`read_core`) | snes |
 | Z80: a direct call to a paged address must go through the dispatch that checks the bank in place (the "functions" engine only; the default "banked" engine is not affected, and no game is known to trigger it) | sms, gg | `core.py` (`patched_generator_source`) | sms, gg |
 
@@ -334,7 +334,7 @@ fixes only; they change the share of native code only where a game stopped at th
 so that more of it is reached and compiled. Interpreter fallback stays counted per CPU. The last row is a Game Boy fix
 for code a game runs from its RAM, described after the table.
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | Z80 HALT in the generated function: the interrupt that ends it pushes the address after the HALT (the runner pushed the HALT's own address), and a handler that drops the halted frame (SP above its value at the HALT) now ends the function, as a call site already does, instead of letting the next `RET` unwind the whole C stack and end the run | sms, gg ("functions" engine only) | `core.py` (`patched_generator_source`) | sms, gg |
 | Z80 interrupt acceptance in the runner of the "functions" engine: /INT is sampled at one instruction boundary and accepted at the next (including the boundary after the handler's own `RET`), as the reference CPU and the banked engine do, instead of at the boundary where the VDP made it visible, one instruction earlier (another pushed address, other registers seen by the handler, another cycle count in a polling loop); a VDP port access that raises or clears /INT brings the next sync to the next instruction instead of the next scanline; and a `RET` that unwinds every generated frame (a game that reloads SP and returns into its main code) continues at the address it popped instead of ending the run | sms, gg ("functions" engine only) | `core.py` (`prepare_functions_irq`, applied to the pinned `runner/glue.c`) | sms, gg |
@@ -426,7 +426,7 @@ concern our host.
 
 And two 68000 fixes for the Mega Drive:
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | 68000: a register-count shift or rotate (`Dx,Dy`) is charged `6 + 2n` clocks (byte, word) or `8 + 2n` (long), `n` the count modulo 64, instead of the pinned estimate for a count of four. Written from the Motorola manual; the other three 68000 machines already charged this time | md | `megadrive_codegen.py` (`adapt_shift_timing`; `m68000.py` untouched) | md, cps1 and x68 (the module is in their stamp groups; their output is unchanged) |
 | 68000: the supervisor `RESET` instruction is executed (program counter and 132 clocks) instead of halting as unimplemented; on the Mega Drive its output reaches only the cartridge port | md | `megadrive_codegen.py` (`adapt_reset`; `m68000.py` untouched) | md, cps1 and x68 (the module is in their stamp groups; their output is unchanged) |
@@ -450,7 +450,7 @@ after it, same empty library) give identical generated sources, reports and evid
 bank; 874 files compared; both trees stopped at the same point, the then 120-second limit of the UPX packing of the large executable under load, after the checks; the limit grows with the file since 1.6.5) and Balloon Fight as a control (mapper 0; 400). The only file that differs in
 each is the patched `hw_mapper.c` (and the new check file). The gain is not measured yet.
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | MMC1: a PPU A12 change rebuilds the bank tables only when CHR registers 0 and 1 differ in bits 2-4 in 4 KiB mode | nes | `nes_machine.py` (`_mmc1_a12`, applied to the staged `hw_mapper.c`) | nes |
 
@@ -460,7 +460,7 @@ iNES 1.0 header declares 32 KiB, so a board with more than 64 KiB of CHR ROM (SK
 (seen on Zelda II). Only CHR ROM up to 64 KiB takes that bit now (`nes_machine._mmc1_ram_bank`); proof: the geometry cases of
 `tools/nes_mmc1_selftest.py`. A candidate to offer upstream.
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | MMC1: CHR ROM larger than 64 KiB never selects a work RAM bank | nes | `nes_machine.py` (`_mmc1_ram_bank`, applied to the staged `hw_mapper.c`) | nes |
 
@@ -478,7 +478,7 @@ rule was then checked against the vectors, which are the only authority this pag
 matching clocks from 51,200 to 51,328; only the X and Y flags of `SCF`/`CCF` remain) and `tests/test_z80_fixes.py` (each replacement
 applies once, a changed pin fails).
 
-| Fix | Consoles | Our file | Game stamps that move |
+| Fix | Machines | Our file | Game stamps that move |
 |---|---|---|---|
 | WZ of `LD IX/IY,(nn)` and `LD (nn),IX/IY` is the address plus one; `JP (IX/IY)` leaves WZ alone, like `JP (HL)` | ng, cps1 | `neogeo_z80.py` (`FIXES`) | ng, cps1 |
 | `IN r,(C)`: WZ is BC plus one and X and Y follow the value read | ng, cps1 | same | ng, cps1 |
@@ -506,7 +506,7 @@ instruction and leaves 18 vectors different instead of 68, but only because it f
 for the documented `SCF` and `CCF` it is worse (18 vectors against 11 with X and Y of A alone, which are right whenever the previous instruction
 changed the flags). The Q latch itself would be exact but is not carried (a store per instruction, a field in the saved state).
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | 68000 decoding rules the pinned decoder (68010/68020-aware) does not apply: `MOVEC`, `BKPT` and a non-control addressing mode of `JMP`, `JSR`, `LEA`, `PEA` are the illegal instruction (390 words); `$xxFF` branches are one word with the displacement -1 | md, ng, cps1, x68 | `native/md_exception_decode.h` (read by the offline decoding tools of the four; the X68000 length table too), written from the Motorola manual | md, ng, cps1, x68 |
 
@@ -520,7 +520,7 @@ with two reads in one C expression, so their order is not defined; the Master Sy
 are already two ordered reads (`megadrive_z80_timing.py`), the pinned `runner/z80_recomp.c` is copied into the project but not in its
 sources, and `GENESIS_Z80_RECOMP` is never defined. Nothing to patch; `tests/test_megadrive.py` fails if the build starts compiling it.
 
-| Fix | Consoles | Our file | Game stamp that moves |
+| Fix | Machines | Our file | Game stamp that moves |
 |---|---|---|---|
 | NES PAL: /NMI is sampled at tick 6 of the 16-tick CPU cycle, not 5 (the 2A07's M2 stays low 6.5 master clocks against the 2A03's 4.5, and both lines are polled during phi2; the IRQ sample was already moved by the same two clocks). Derived from the NESdev duty cycle and checked against the later PAL commit of the pinned upstream without copying it; no console measurement. Three PAL games give identical frame, audio and state evidence; the authored vblank sweep detects the NMI one cycle later in 2 of 16 cases | nes | `nes_machine.py` (`_machine`, `_pal_ticks`) | nes |
 
@@ -744,7 +744,7 @@ After running the check, in one change:
 2. Update the line "Last full review" at the top with the date, and the last column of the second table with the
    date's verdict for each upstream: keep, patch, bump, or new finding. Put the ahead count in the verdict.
 3. If a pin moved, change it in the code first, then both tables here (short and full hash); the test fails until
-   they agree. Add the bump to the release notes and, if the qualified paths of a console lapse, to
+   they agree. Add the bump to the release notes and, if the qualified paths of a machine lapse, to
    [COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md).
 4. A fix taken as our patch goes in "Fixes carried as our own patches" and in [UPGRADES.md](UPGRADES.md); a decision to
    wait goes in "Deferred" with its trigger.

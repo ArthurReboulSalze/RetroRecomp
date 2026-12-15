@@ -4,12 +4,12 @@ This pass follows the development after 1.1.2. It does not publish a release,
 scan a game collection, or change the qualified knowledge snapshot. Tests use
 authored data and compiler fixtures; there are no new commercial-game runs.
 
-## Findings by console
+## Findings by machine
 
 | Profile | Review and changes |
 | --- | --- |
 | Master System | Existing exact-cartridge learning and guarded entries retained. Shared export naming now terminates for colliding long titles; ownership recovery uses bounded buffers. No additional CPU, audio or video shortcut introduced. |
-| Game Gear | Same shared fixes as Master System, with its own console namespace preserved. The preceding qualified Game Gear observations are unchanged. |
+| Game Gear | Same shared fixes as Master System, with its own machine namespace preserved. The preceding qualified Game Gear observations are unchanged. |
 | Game Boy | Concurrent learning writes merge under an OS lock. A checked backup preserves the previous trace if the manifest commit is interrupted; it is removed after a successful commit. Repeated observations do not rewrite the trace. No individual cartridge debugging or SM83 translation change. |
 | NES | ROM entries and guarded RAM variants are merged with the latest library under a lock, then replaced atomically. A finishing conversion no longer overwrites discoveries made by another conversion. Source/checksum reads use bounded buffers. |
 | Mega Drive | Adapter fingerprints use canonical code content in both source and packaged runs. Temporary paths and differences in constant sharing cannot invalidate identical generated-code caches. The prior invalid-bank feedback bound remains. Further Sonic performance work stays paused. |

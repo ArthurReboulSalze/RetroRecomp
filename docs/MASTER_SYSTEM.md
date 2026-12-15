@@ -27,7 +27,7 @@ establish hardware fidelity, complete gameplay or physical latency.
 | Firmware | None. No BIOS is read or needed |
 | Video timing | `ntsc` (262 lines, about 3.580 MHz) or `pal` (313 lines, about 3.547 MHz), chosen per ROM (see below) |
 | Players | Two pads; a Light Phaser on port 1 for the games of an explicit catalogue |
-| Library | The compilation library of the Master System sits directly in `datas/library` (the other consoles have a subfolder) |
+| Library | The compilation library of the Master System sits directly in `datas/library` (the other machines have a subfolder) |
 | Linux | The same sources build a Linux x86-64 game ([LINUX.md](LINUX.md)); `tools/linux_sms_selftest.py` is the bounded native check |
 
 **Video standard.** The cartridge header region says Japan or export, not 50 or 60 Hz, so it is never used for timing. A
@@ -36,7 +36,7 @@ converter list, on the command line (`--video-standard`) or in a profile (`[vide
 SHA-256 and survives a new engine revision. See [SYSTEM_PROFILES.md](SYSTEM_PROFILES.md) and [VIDEO.md](VIDEO.md).
 
 **Scan levels.** Standard runs the "demo" and "play" scripted routes; Extended adds one reproducible pseudo-random route of
-18,000 frames, Thorough two (same rule as the other consoles, `retrorecomp/scan_levels.py`). Routes press host pad input only
+18,000 frames, Thorough two (same rule as the other machines, `retrorecomp/scan_levels.py`). Routes press host pad input only
 and are compared with the reference CPU before anything is learned.
 
 **Start state.** A game starts with the stack pointer at `$DFF0`, where the console's boot ROM leaves it, and AF at `$FFFF`. Until 1.12.1 the stack started at `$FFFF`: a game that calls a
@@ -122,7 +122,7 @@ not repeat them.
 | Area | Files |
 |---|---|
 | Profile | `retrorecomp/systems/master_system.py` (identity, header detection `sega_profile`, PAL/NTSC default, `convert_checked`), shared with `systems/game_gear.py` |
-| Converter | `retrorecomp/core.py`: `read_rom`, `convert`, `prepare_runtime`, `patched_generator_source`, `prepare_reference_irq`, `prepare_functions_irq`, `probe`, `default_config`, `ENGINE_REV`. The SDL pin, toolchain and dependency helpers in the same file belong to every console. `retrorecomp/cpu.py` (CPU corrections), `retrorecomp/validation.py`, `profiles/example.sms.toml` (an example profile), `assets/profiles/` (a known-game profile) |
+| Converter | `retrorecomp/core.py`: `read_rom`, `convert`, `prepare_runtime`, `patched_generator_source`, `prepare_reference_irq`, `prepare_functions_irq`, `probe`, `default_config`, `ENGINE_REV`. The SDL pin, toolchain and dependency helpers in the same file belong to every machine. `retrorecomp/cpu.py` (CPU corrections), `retrorecomp/validation.py`, `profiles/example.sms.toml` (an example profile), `assets/profiles/` (a known-game profile) |
 | Paths | `PathSpec` of the profile: section `z80/sms`, shapes `sega5` (a ROM entry: PC, three bank numbers and a checksum; up to 65,536) and `window4` (four-byte RAM patterns; up to 4,096 per ROM), through `retrorecomp/path_profiles.py` |
 | Native, engine side | `native/banked_runtime.inc`, `banked_emitter.inc`, `banked_dispatch.c`, `banked_vectors.c`, `banked_cpu_checks.c`, `gamestate.inc`/`.h`, `video_mode4.inc`, `video_frame.h`, `psg_runs.inc`, `psg_state.inc`, `lightphaser.c`/`.h`, `sms_sprite_probe.c`, `audio_output.inc` |
 | Host kit adapter | `native/hostkit/adapters/rrhk_sms.c`, one adapter for both Sega consoles (`RETRO_GAME_GEAR` builds the Game Gear). It keeps: the action table, the French legacy preference keys, the guest-driven pad refresh, the Light Phaser mapping, the sprite-flicker option (F5), the Pause menu text, the picture crop and placement rule, and the quick-state requests ([HOST_KIT.md](HOST_KIT.md#phase-4-the-master-system-and-the-game-gear-163)) |

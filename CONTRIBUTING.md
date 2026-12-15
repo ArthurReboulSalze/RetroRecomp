@@ -36,7 +36,7 @@ server, or the converter's **Report a problem** button. Attach the game's conver
 (`conversion-report.json`, under `datas/reports/` beside the converter), **never a ROM, a BIOS or a
 converted game**, on GitHub or on Discord.
 
-For bug reports, include the version, operating system, console, ROM hash and
+For bug reports, include the version, operating system, machine, ROM hash and
 steps to reproduce. Remove personal paths from logs. Do not upload commercial
 ROMs, generated game executables, cover image files or box art; none belongs in
 this repository. Screenshots of Retro-Recomp's own interface are the one

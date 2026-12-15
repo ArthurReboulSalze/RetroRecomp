@@ -190,7 +190,7 @@ libretro-shaped machines provide a core and a short action table only
 ### 2.4 Sticks, the graphics page, larger pictures, rumble and discs (1.7.0)
 
 What the PlayStation needs (spec of 6 November 2026), written for every machine. Every field below is **off when an
-adapter leaves it out** (0, `false`, `NULL`): none of today's adapters declares one, and the eleven consoles behave as
+adapter leaves it out** (0, `false`, `NULL`): none of today's adapters declares one, and the eleven machines behave as
 before (same F3, same menus, same input, same pictures; measured in
 [UPGRADES.md](UPGRADES.md#host-kit-analog-sticks-rumble-the-3d-graphics-page-larger-pictures-and-disc-change-170)). The kit reaches each new path only through its
 field, so a machine that declares none of them pays no new per-frame cost (no allocation, no extra loop).
@@ -377,13 +377,13 @@ X68000 too, without asking again**.
   honesty line identical for all families; fallback always shown per CPU and
   per cartridge device.
 * **D9 — F2 gamepad capture takes the selected player's pad only** (28 October
-  2026, Arthur), for every console: a press on another connected pad is ignored
+  2026, Arthur), for every machine: a press on another connected pad is ignored
   while a row waits for a control.
-* **D10 — One autofire notice** (28 October 2026, Arthur), for every console:
+* **D10 — One autofire notice** (28 October 2026, Arthur), for every machine:
   F6 shows a short pop-up, "Autofire ON" / "Autofire OFF", about 1.8 s like the
   shell's other notices, from the shared eight-language catalogue.
 * <a id="d11"></a>**D11 — Pad slot policy: Automatic by default, a Gamepad row per player** (28 October 2026, Arthur), for every
-  console. By default pads go to players in plug order, the first free player. On each player's gamepad page of F2 a
+  machine. By default pads go to players in plug order, the first free player. On each player's gamepad page of F2 a
   "Gamepad" row cycles Automatic, each connected controller (by its SDL name, numbered when two share a name) and
   None. Choosing a controller pins it to that player and takes it from the player that holds it, who falls back to
   Automatic among the remaining pads; None leaves that player without a pad (the keyboard still works, so player 1 on
@@ -410,10 +410,10 @@ X68000 too, without asking again**.
   of waiting silently (Esc still leaves). Keyboard and pad keep working together, and the stick, autofire and pointer
   rules are unchanged. This policy replaces the SMS/GG first-player toggle and pad swap, which went away when SMS/GG moved to the kit (phase 4, 1.6.3).
 
-* <a id="d12"></a>**D12 — The Game Boy's former sound and speed controls, on every console** (29 October 2026, maintainer: "same rules on
+* <a id="d12"></a>**D12 — The Game Boy's former sound and speed controls, on every machine** (29 October 2026, maintainer: "same rules on
   every machine" means harmonising up, never removing a feature; this settles open question 10). Phase 5 had retired five things the
   upstream Game Boy shell offered behind keys no page listed; they are kit features, with their former keys and behaviour, on the nine
-  consoles:
+  machines:
   * **Fast-forward**: **Tab held** or the **right trigger** (player 1's pad since 1.6.9, any player's pad before, D13; past the stick threshold, D1): 250% of the machine's
     speed. **Maximum speed**: **backquote** (`SDL_SCANCODE_GRAVE`) or the **left trigger** toggles 500% until pressed again. Both ran at
     those ratios upstream (`GB_FAST_FORWARD_SPEED_PERCENT` 250, `GB_MAX_SHORTCUT_SPEED_PERCENT` 500), and the maximum wins over the hold.
@@ -427,7 +427,7 @@ X68000 too, without asking again**.
   * **Mute**: **M** toggles, kept. **Volume**: 0 to 200% (100% is the machine's sound as it is), a row of the options page. **Output
     device**: a row of the options page, the system default or one of the devices SDL lists (the upstream panel's combo); a device
     that cannot be opened falls back to the default with a line on stderr, and a device unplugged while in use (SDL's
-    `SDL_AUDIODEVICEREMOVED`) is replaced by the default, **on every console**: the machines that own their device say which one it is
+    `SDL_AUDIODEVICEREMOVED`) is replaced by the default, **on every machine**: the machines that own their device say which one it is
     (`RrhkMachine.audio_device_id`: the Master System and Game Gear output, the Mega Drive engine's `rr_md_audio_device_id`). A kit
     device that is gone (a queue closed after a failed push, a ring that could not open) is opened again through the opening path
     when another device is chosen. The cycle lists at most 32 devices (the rest of SDL's list is not offered). A choice **applies even
@@ -439,7 +439,7 @@ X68000 too, without asking again**.
     remain), and a Tab pressed in a menu does not start a hold. A key that is part of the Quit or Restart combination (keyboard) is not a sound key
     either, as it is not the Pause key. Plugging or unplugging a pad ends a fast-forward held with a trigger (the slots are dealt again). The computers keep their **F5** fast loading (held: unthrottled, silent, about
     ten pictures a second with a moving « Fast loading » notice, never in a match); in game-shortcut mode the X68000's keyboard is not passed to the guest, so the three
-    keys are free there. Documented in the F1 help of every console (one line) and in [CONTROLS.md](CONTROLS.md#speed-and-sound).
+    keys are free there. Documented in the F1 help of every machine (one line) and in [CONTROLS.md](CONTROLS.md#speed-and-sound).
   * **Where**: one sound stage, `rrhk_options_audio` (volume, mute, hold, then the audio filter), which every output already called
     for the audio filter: the kit's ring (NES, Game Boy), the kit's queue (Super Nintendo, Neo Geo, CPS-1, X68000), the Master System
     and Game Gear output (`audio_output.inc`) and, since 1.6.3, the Mega Drive engine's callback (`megadrive_audio.py`; this also makes
@@ -450,7 +450,7 @@ X68000 too, without asking again**.
     where they are absent.
   * **Not restored**: the upstream speed slider (10 to 500%, not kept between runs), the audio latency setting and the second binding
     of each button: it needs a second key and button per action in the contract (`RrhkAction`, the binding pages and the preferences),
-    which is a contract change and a divergence of its own; it stays retired, and no other console has it.
+    which is a contract change and a divergence of its own; it stays retired, and no other machine has it.
 
 * <a id="d13"></a>**D13 — Nothing in the kit blocks a third or fourth player** (1.6.9, lead; the rule of D9 applied to play). The kit
   carries `RRHK_MAX_PLAYERS` 4 players; a machine exposes as many as its adapter's `players()` says (today the CPS-1 boards, up
@@ -460,7 +460,7 @@ X68000 too, without asking again**.
     (`rrhk_options.c` hides the other pads' buttons from the two checks of `game_options.h`, which is left unchanged because the
     Mega Drive and Super Nintendo quick-state keys hash it; `rrhk_events.c` for the triggers). On an arcade board
     Start+Coin is every player's normal play: before 1.6.9 any player's Start+Coin held one second restarted the game for everyone.
-    This holds on two-player consoles too: player 2's Start+Select no longer restarts. Player 1 without a pad has no gamepad
+    This holds on two-player machines too: player 2's Start+Select no longer restarts. Player 1 without a pad has no gamepad
     combination; the keyboard combinations, Shift+F1, Esc, Tab and backquote remain. A trigger held on the pad player 1 had
     is forgotten when player 1 changes pads (hot-plug, the Gamepad row).
   * **Default pad buttons for every player**: a player whose pad column the adapter leaves empty (every entry 0, SDL's A) gets
@@ -631,14 +631,14 @@ X68000 too, without asking again**.
   former default on that layout (`RrhkAction.former_letter`) moves by itself; a key the player chose stays, and a default a
   saved key uses is dropped, never shared. The kit's players 3 and 4 move to I K J L + U O N and G B V H + C X 9.
 
-* <a id="d27"></a>**D27 — A 16:9 screen format for the games' own widescreen mode; scanlines per console line** (owner's
+* <a id="d27"></a>**D27 — A 16:9 screen format for the games' own widescreen mode; scanlines per line of the machine** (owner's
   decisions of 15 November 2026, 1.7.6). A machine whose games may draw an anamorphic widescreen picture (squeezed by their own
   16:9 option: the Nintendo 64's GoldenEye or Banjo-Tooie, some PlayStation games) declares `RrhkMachine.widescreen`; its
   options page then has a "Screen format: 4:3 / 16:9" row (default 4:3), kept per game (`[<Console>.Widescreen]`, one key per
   game title), and at 16:9 the kit shows the picture 16 wide for 9 high (`rrhk_game_rect`, from `raster_height`). Only the
   displayed rectangle changes: the machine, its picture, the menus and the notices are untouched, and the filters and scanlines
   follow the rectangle; a letterboxed "16:9" (black bands drawn by the game) needs nothing and gains nothing. The scanlines are
-  drawn one per line of the console (`raster_height`), no longer one per row of a raised internal resolution (`visible_height`):
+  drawn one per line of the machine (`raster_height`), no longer one per row of a raised internal resolution (`visible_height`):
   a 240-line game shown at 2x or 4x keeps 240 visible dark lines (the PlayStation specialist's finding). Since 1.11.1 (the
   owner's decision of 30 November 2026, D35 « The 3D machines ») a picture of more than 300 lines gets no dark lines, as the
   CRT looks' beams: interlaced and high-resolution modes had bands too fine for the screen, beating against its rows.
@@ -766,7 +766,7 @@ X68000 too, without asking again**.
   are drawn with SDL_Renderer only (`native/scanlines.h` for the overlays' values, `native/scanline_sdl.h` `rr_look_draw` for
   the drawing), on every driver, from the picture the kit already uploads:
   * **CRT**: the picture with sharp lines and a soft horizontal blend, a brightness boost (x1.45, clipped) for what the mask and
-    the gaps take, one Gaussian beam per console line (`raster_height`, as the scanlines since D27; no gaps below two output rows
+    the gaps take, one Gaussian beam per line of the machine (`raster_height`, as the scanlines since D27; no gaps below two output rows
     a line nor above 300 lines a frame: interlaced TV modes, 31 kHz monitors and the ST's mono screen had too fine lines), a glow
     (an eighth-size copy stretched back and added), a vignette and rounded corners, then flat or through crt-lottes' curve (a
     48 x 36 grid of triangles, `SDL_RenderGeometry`, placed by solving the warp backwards), then the phosphor mask in screen
@@ -889,7 +889,7 @@ X68000 too, without asking again**.
       `SDL_RenderPresent`; none presents, swaps or flushes the GPU. Frame cost only; physical latency is not measured.
   * **The 3D machines** (owner's decisions of 30 November 2026, after a player's remark that the looks did not suit the
     PlayStation and the Nintendo 64; study `.build/next-version/looks-3d-study.md`, not public). A machine with a graphics
-    page (D14) draws its picture at an internal resolution (1x to 8x the console's rows):
+    page (D14) draws its picture at an internal resolution (1x to 8x the machine's rows):
     * **Filters offered** (`rrhk_filter_offered`): sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth
       are pixel-art filters and are not offered there; a saved one reads as sharp pixels, the file untouched until the
       Filter row changes. The LCD screen stays a handheld's. The 2D machines' F3 cycle is unchanged.
@@ -898,12 +898,12 @@ X68000 too, without asking again**.
       pictures, the X68000's high resolution, Amiga interlace, the Atari ST's mono screen and ScummVM's 640 x 480 games are
       shown plain with that filter; the graphics page's Filter row says « (not at this size) ». Up to 300 lines every row is
       as before (`crt_look_checks.c` keeps the old values).
-    * **The CRT pass keeps the internal resolution.** Until 1.11.0 the pass rebuilt every picture on the console's grid (its
+    * **The CRT pass keeps the internal resolution.** Until 1.11.0 the pass rebuilt every picture on the machine's grid (its
       lines, and the columns each line's share of the rows gave) and read the texture once per grid cell: at 4x it showed one
       drawn pixel in sixteen, at 8x one in sixty-four, so a raised resolution looked worse than 1x under the look, and stage 1
       (which keeps the picture) did not match it. Now, on a machine with a graphics page whose picture has two rows a line or
       more (`rrhk_crt_pass_detail`, set by `rrhk_video.c`), the pass reads the picture at each output pixel's own position
-      with the picture's own columns (never more than the output has), and lays CRTS' beam profile (one beam per console
+      with the picture's own columns (never more than the output has), and lays CRTS' beam profile (one beam per machine
       line), the mask, the tone map and the curve over it (`rr_more.w`, the detail switch). At 1x, and on every 2D machine
       (their interlaced or high-resolution modes included: the rule is the graphics page's), the pass is unchanged, the same
       picture to the byte. ScummVM's `rr-crt.c` never sets the switch. Check (`crt_shader_selftest`, `CRT_PROBE_SCALE=4`):
@@ -912,21 +912,21 @@ X68000 too, without asking again**.
       so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
     * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
       ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
-      the picture is first reduced to the console's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
+      the picture is first reduced to the machine's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
       texture of exactly the picture's size, `GenerateMips`, `SampleLevel` at level n; OpenGL: `GL_GENERATE_MIPMAP`, the LOD
-      pinned at n; stage 1: `rr_look_reduce`, render targets halved with linear scaling), then drawn by CRTS on the console's
+      pinned at n; stage 1: `rr_look_reduce`, render targets halved with linear scaling), then drawn by CRTS on the machine's
       grid as a 2D machine's picture: a television picture, the internal resolution acting as anti-aliasing. Kept in
       `[<Console>.Video] crt_picture` (0, 1; an unknown value is 0); Restore defaults puts 0; a game's profile keeps its own
       (D36). At 1x both values are the same picture to the byte. A driver that makes no mip levels keeps the internal
       resolution for the run and says so once on stderr. Test switch `RETRORECOMP_HOST_TEST_CRT_PICTURE`. Check
       (`crt_shader_selftest`, 4x, flat soft): a band lit one pixel in four of the drawn picture comes out a quarter lit
-      (59.3 on the card, 58.5 in stage 1, on Direct3D 11, OpenGL and Direct3D 12; picking one texel per console pixel would
+      (59.3 on the card, 58.5 in stage 1, on Direct3D 11, OpenGL and Direct3D 12; picking one texel per machine pixel would
       show it black), the one-pixel stripes are averaged (contrast 0.0000 on the card, 0.009 in stage 1), the brightness
       stays within 10 % of the internal resolution's; at 1x the row changes no byte.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base
-  file**, shared by every game of the console folder). Retro-Recomp's launch names one, and since 3 December 2026 the game
+  file**, shared by every game of the machine folder). Retro-Recomp's launch names one, and since 3 December 2026 the game
   follows its own switch too (below, « The switch in the game »); the shell resolves it
   (`rrhk_settings_path`, `native/hostkit/shell/rrhk_input.c`), the one resolver of the kit; `game_options.h` takes both paths
   from it (`rr_options_init_in`).
@@ -953,7 +953,7 @@ X68000 too, without asking again**.
     switches) takes effect at the next restart, as when it is changed by hand. A switch made under the variable wins over it
     for the rest of the process (a restart from the menu included); the converter no longer sets the variable once the
     header says 0.
-    `RETRO_RECOMP_SETTINGS_SHARED=1` (`play --no-profile`) asks for the console's settings whatever the header says.
+    `RETRO_RECOMP_SETTINGS_SHARED=1` (`play --no-profile`) asks for the machine's settings whatever the header says.
   * **With a profile** every setting is read from it and written to it: bindings, F2 and F-key choices, video (filter,
     display mode, CRT and LCD styles, sync, graphics page, widescreen), pointer, autofire, rumble, dead zones, start help, turn
     badge, the options of `game_options.h` (sound filter, volume, mute, the Quit, Restart, quick-state, speed and Options
@@ -961,7 +961,7 @@ X68000 too, without asking again**.
     Boy palette, sprite option, computers' autofire). A machine's former file (`legacy_ini`, the former Game Boy file) is
     never read for a profile game.
   * **Base-only keys**, never read from nor written to a profile (a stray copy in a profile is ignored and kept):
-    `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
+    `[Interface] language` (the converter keeps every machine folder's language), `[<Console>.Gamepad.PlayerN] device` and
     `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
     nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
     the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) , `[Mice]` (the two-gun games' mice, D37), `[Wheel.<device>]` (D40), `[LightGun]` (a gun's border, D41, and the shot's flash, D64), `[Interface] screen_rate` and `screen_rate_seen` (Real full screen, D54) and `[Manettes] pad_light` (D61). They are read through `rrhk_base_read_file` (the
@@ -981,7 +981,7 @@ X68000 too, without asking again**.
     `datas/games/<machine>-<identity>/` (the computers' `player.cfg` with the window size and the keyboard's owner, the CPC's
     `sound.cfg`, the Amiga's `port1.cfg` and `cpu.cfg`, the X68000's `media-session.bin`, quick states, disk copies, saves)
     stays there whether a profile is used or not, and « Reset custom settings » leaves it alone: it is this game's already,
-    and the reset brings back the console's settings, which have no such keys.
+    and the reset brings back the machine's settings, which have no such keys.
   * **Migration**: an older profile follows section 4's rules: a key it lacks takes the kit's default (not the base file's
     value), an old key is read when the new one is missing, an unknown key is kept, a write touches only its own key.
   * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
@@ -1184,8 +1184,8 @@ X68000 too, without asking again**.
     « while a gun aims ».
   * **An X11 device that gives positions without their limits** moves by their difference, as a mouse: where it points is not known.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
-  * **Set up once, for every console**: before Retro-Recomp starts a game, its console's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it
-    lacks from the other consoles of the same Export folder (`retrorecomp/device_settings.py`; the latest written wins, nothing is replaced). A game
+  * **Set up once, for every machine**: before Retro-Recomp starts a game, its machine's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it
+    lacks from the other machines of the same Export folder (`retrorecomp/device_settings.py`; the latest written wins, nothing is replaced). A game
     started by hand reads its own file only.
   * Self-test: `tools/hostkit_guns_selftest.py` (cases `absolute` and `border`). No real gun has been tried.
 * <a id="d42"></a>**D42 — « Move it here? », and the hold times said** (a player's requests, GitHub issues 6 and 8, accepted by Arthur on 2 and 3 December 2026).
@@ -1378,7 +1378,7 @@ X68000 too, without asking again**.
   reads which special control (a column of the lists, the front-end's « Light Gun » category), is `retrorecomp/special_controls.py`.
 * <a id="d51"></a>**D51 — A machine's own stick dead zone** (the System 24 / X / Y Board specialist's proposal for P1, 6 December 2026).
   The F2 « Stick dead zone » row starts at `RrhkMachine.stick_deadzone` (percent, 0 to 30) instead of 0, and Delete and Restore defaults
-  give that value back; a value the player chose is kept as before. The consoles leave it at 0, the raw sticks: their games have their own
+  give that value back; a value the player chose is kept as before. The other machines leave it at 0, the raw sticks: their games have their own
   dead zone. The arcade player declares MAME 0.289's default, 15 %, for a set with analogue controls (`rrhk_arcade.c`): a cabinet has no
   dead zone of its own, so a pad's stick that drifts would steer a wheel or a yoke, and while it is not 0 the arcade core ignores the
   d-pad. Self-test: `tools/hostkit_capabilities_selftest.py`. Not tried with a real drifting stick.
@@ -1809,7 +1809,7 @@ X68000 too, without asking again**.
     a size framed in full screen would cut the picture in a window of its shape. `[<Console>.Video] fit_width` and `fit_height` (full
     screen; a file with one pair is read as its), `fit_window_width` and `fit_window_height`, written once, when the direction is let
     go or the bar left; an unknown value is 100. While held, an overlay of the picture's size is made again at most every 300 ms.
-    One value for every game of the console, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;
+    One value for every game of the machine, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;
   * **Frame on this screen** measures the black borders of the picture shown now, once (`rrhk_fit_measure`, on the machine's own
     pixels), and sets both values alike: no distortion. The smaller border of each axis counts for both its sides, so nothing lit is
     cut, and the picture never passes the screen. Nothing to gain: 100 %, so a size that cut the picture is put right. A black screen
@@ -1838,7 +1838,7 @@ X68000 too, without asking again**.
   F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
   Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
   a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › General for its front-end and its converted-games list, and
-  copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
+  copies it into every machine folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
     (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
@@ -1871,15 +1871,15 @@ section 8.
 | --- | --- | --- | --- |
 | 1 | Stick dead zone 12000 (SMS/GG, X68000) vs 16000 (NES, 16-bit); GB threshold upstream, unknown | 16000 for all (D1). The single kit threshold removes the GB fork | `host-divergences.md:12-22`; `hosts.md:127` |
 | 2 | `rr_autofire` (SMS/GG, GB, NES, 16-bit) vs unconditional parity pulse with global clears (X68000) | `rr_autofire` semantics on every FACE-group action, per button, each new press starts on, guest frames (D4). **Applied to the X68000 in phase 3** (decided 28 October 2026, "same rules on every machine", maintainer, which settles open question 5): both game buttons are FACE actions, the key or mouse button bound to one of them is that button and is released with it, the unconditional pulse is gone | `host-divergences.md:24-34`; `hosts.md:128,230` |
-| 3 | F2 gamepad capture: selected-player guard (SMS/GG, 16-bit) vs any connected pad (NES, X68000); GB unknown | **Decided on 28 October 2026 (Arthur, D9)**: the selected player's pad only, for every console. The kit shell applies one guard; the `capture_any_pad` setting is gone. The same rule covers the gamepad Quit/Restart combinations of F2 (1.6.3: the kit sets `capture_guard`/`capture_from` in `game_options.h` from the selected player's pad; same rules on every machine, Arthur, 28 October 2026). Applied to the consoles on the kit (Mega Drive, SNES, Neo Geo, CPS-1, NES: the NES changed; the X68000 took any connected pad before phase 3, and SMS/GG applied it to their combinations in phase 4: they already guarded the button bindings); applied to the Game Boy in phase 5 | `host-divergences.md:36-46` |
+| 3 | F2 gamepad capture: selected-player guard (SMS/GG, 16-bit) vs any connected pad (NES, X68000); GB unknown | **Decided on 28 October 2026 (Arthur, D9)**: the selected player's pad only, for every machine. The kit shell applies one guard; the `capture_any_pad` setting is gone. The same rule covers the gamepad Quit/Restart combinations of F2 (1.6.3: the kit sets `capture_guard`/`capture_from` in `game_options.h` from the selected player's pad; same rules on every machine, Arthur, 28 October 2026). Applied to the machines on the kit (Mega Drive, SNES, Neo Geo, CPS-1, NES: the NES changed; the X68000 took any connected pad before phase 3, and SMS/GG applied it to their combinations in phase 4: they already guarded the button bindings); applied to the Game Boy in phase 5 | `host-divergences.md:36-46` |
 | 4 | Audio open flags and sample counts differ per family | One callback-ring output (D5) with one open-flag policy (format change allowed with retry, as SMS/GG/NES/GB today) and one requested period, fixed when the output is unified and re-measured before adoption; device negotiation changes land outside "unchanged" phases | `host-divergences.md:48-61`; `hosts.md:307-308,487-489` |
 | 5 | Callback ring (SMS, GB, NES, MD runtime) vs `SDL_QueueAudio` push (SNES, NG, CPS-1, X68000) | Callback ring for all (D5). Machine source rates and channel layouts stay machine-specific | `host-divergences.md:63-68`; `hosts.md:131,187-191` |
 | 6 | D3D11 driver hint, joystick thread, per-monitor DPI, renderer info line only on SMS/GG | The SMS/GG Windows set for every family (D3); POSIX keeps the vsync hint. **Applied in phase 4** (`rrhk_main.c`: the hints before `SDL_Init`, the renderer line after the renderer is made) | `host-divergences.md:70-81`; `hosts.md:132` |
 | 7 | Vsync: X68000 always requests it; others not on Windows, hint on POSIX | Within the single SMS/GG hint set (see row 4 sources): not requested on Windows, actual renderer state printed; POSIX hint kept; the X68000 always-on exception disappears; re-measured before adoption | `host-divergences.md:83-93`; `hosts.md:133,307-308` |
 | 8 | Window position/size remembered only by SMS/GG, session-scope, not ini-persisted | Remembered for every family on Windows (D3), adopting the SMS/GG mechanism (restore at startup and when returning from fullscreen, save at shutdown). Persisting across runs is not claimed (open question 7) | `host-divergences.md:95-107`; `hosts.md:134,309` |
 | 9 | Windowed scaling: integer+centred (SMS/GG) vs stretch/fit (NES, 16-bit, X68000); GB integer path patched upstream | Integer scale, centred, for all in windowed mode (D2); stretch only in a declared fullscreen mode. **Opening window = the largest integer multiple of the machine's native picture that fits the usable display area** (at most 85% of `SDL_GetDisplayUsableBounds`, at least 1x; a remembered window rectangle (D3) wins); a machine whose opening size is already an exact multiple of its picture keeps it | `host-divergences.md:109-120`; `hosts.md:135` |
-| 10 | Pad slot policy: slot memory + swap + first-player preference (SMS) vs first free slot (others); GB policy upstream | **Decided on 28 October 2026 (Arthur, D11)**: Automatic (first free player, plug order) stays the default, and each player's gamepad page of F2 gets a "Gamepad" row (Automatic, each connected controller, None) that pins a controller to that player or leaves the player without one; kept per player as `device` and `name` in the gamepad section of the preferences. The kit owns hot-plug and slot assignment (`hosts.md:312`); the SMS/GG first-player toggle and pad swap were replaced by this row when SMS/GG migrated (phase 4: they are no longer machine capabilities). Applied to the consoles on the kit (Mega Drive, SNES, Neo Geo, CPS-1, NES, X68000, and since phase 4 SMS/GG); applied to the Game Boy in phase 5 | `host-divergences.md:122-132` |
-| 11 | Autofire feedback: SMS/GG toast, 16-bit/GB status lines, X68000 "Rapid fire", NES silent | **Decided on 28 October 2026 (Arthur, D10)**: one short shared pop-up on every console, "Autofire ON" / "Autofire OFF" (about 1.8 s), the two catalogue entries that already exist in the eight languages (`assets/locales/*.json`, section `runtime`; games draw the five Latin ones). F6 is the shell's key on every kit console, the NES included. Applied to the consoles on the kit (the X68000's "Rapid fire" retired in phase 3, the SMS/GG toast with its "Tir auto" wording in phase 4); Applied to the Game Boy in phase 5 (its status line retired) | `host-divergences.md:134-144`; `hosts.md:137,315-316` |
+| 10 | Pad slot policy: slot memory + swap + first-player preference (SMS) vs first free slot (others); GB policy upstream | **Decided on 28 October 2026 (Arthur, D11)**: Automatic (first free player, plug order) stays the default, and each player's gamepad page of F2 gets a "Gamepad" row (Automatic, each connected controller, None) that pins a controller to that player or leaves the player without one; kept per player as `device` and `name` in the gamepad section of the preferences. The kit owns hot-plug and slot assignment (`hosts.md:312`); the SMS/GG first-player toggle and pad swap were replaced by this row when SMS/GG migrated (phase 4: they are no longer machine capabilities). Applied to the machines on the kit (Mega Drive, SNES, Neo Geo, CPS-1, NES, X68000, and since phase 4 SMS/GG); applied to the Game Boy in phase 5 | `host-divergences.md:122-132` |
+| 11 | Autofire feedback: SMS/GG toast, 16-bit/GB status lines, X68000 "Rapid fire", NES silent | **Decided on 28 October 2026 (Arthur, D10)**: one short shared pop-up on every machine, "Autofire ON" / "Autofire OFF" (about 1.8 s), the two catalogue entries that already exist in the eight languages (`assets/locales/*.json`, section `runtime`; games draw the five Latin ones). F6 is the shell's key on every kit machine, the NES included. Applied to the machines on the kit (the X68000's "Rapid fire" retired in phase 3, the SMS/GG toast with its "Tir auto" wording in phase 4); Applied to the Game Boy in phase 5 (its status line retired) | `host-divergences.md:134-144`; `hosts.md:137,315-316` |
 | 12 | F8/F9: deferred to a safe CPU/state boundary (SMS/GG, 16-bit) vs executed from the event path (GB, NES, X68000 next frame) | Always deferred to a safe frame/CPU boundary (D6): the kit requests the operation and services it after `state_ready()` / the machine's safe boundary; GB, NES and X68000 stop executing it from the event path | `host-divergences.md:146-156`; `hosts.md:138,273-274` |
 | 13 | Gun pages: `[LightPhaser]` 1..5 default 1; `[NES.Zapper]` 1..8 default 3; `[<Console>.Gun]` 1..12 default 3 + SNES turbo | One gun/pointer page, one mapping and one reticle in the kit, with per-machine size ranges and rows; ranges stay as today; sections rename to `[<Console>.Pointer]` through the mapping | `host-divergences.md:158-168`; `hosts.md:139,172-174,331`; `ini-migration.md:208-212,302-306` |
 | 14 | Preference layouts: French sections/keys (SMS/GG), numeric English (NES, 16-bit), `[X68000] p0_key0`, flat GB file | English sections and keys for all (D7), per section 4; old keys read when the new one is absent; nothing deleted | `host-divergences.md:170-178`; `hosts.md:140`; `ini-migration.md:174-240` |
@@ -1890,7 +1890,7 @@ section 8.
 | 19 | At least eight distinct ini writer paths | One kit ini layer: table-driven readers/writers; a write touches only the key being set and never deletes other sections; POSIX keeps lock-and-rename | `host-divergences.md:227-245`; `hosts.md:145`; `ini-migration.md:13-14,360-362` |
 | 20 | Dead second renderer block in the X68000 shell, unreachable | Removed when the X68000 shell moves; zero behaviour change, covered by the unchanged proof | `host-divergences.md:247-257`; `hosts.md:146` |
 | 21 | Help language lookup: inline `TR(en,fr)` pairs (SMS/GG), `tr()`+`rr_tr()` mix (NES, 16-bit), catalogue only (X68000, GB partly) | One lookup: the shared catalogue for everything; the inline pairs retire; rendered help must stay pixel-identical per language (EN, FR, IT, ES, DE) | `host-divergences.md:259-274`; `hosts.md:147,315-316,490-495` |
-| 22 | Fast-forward, maximum speed, mute, volume and output device: the Game Boy upstream shell only (behind keys no page listed), none elsewhere | **Decided on 29 October 2026 (maintainer, D12)**: kit features with the Game Boy's former keys and behaviour on every console; see D12 above, and the measurements in "Sound and speed controls: A/B" after phase 5 | `docs/CONTROLS.md` |
+| 22 | Fast-forward, maximum speed, mute, volume and output device: the Game Boy upstream shell only (behind keys no page listed), none elsewhere | **Decided on 29 October 2026 (maintainer, D12)**: kit features with the Game Boy's former keys and behaviour on every machine; see D12 above, and the measurements in "Sound and speed controls: A/B" after phase 5 | `docs/CONTROLS.md` |
 
 ## 4. Preferences: one English layout, old keys still read
 
@@ -1957,7 +1957,7 @@ fkeys_machine=0            ; only computer-like F-key machines, e.g. X68000
 `NeoGeo`, `CPS1`, `X68000`, `GameBoy`; player numbering stays 1-based, and
 `[CPS1.Dips.<set>] DSWA/DSWB/DSWC` keeps its schema-name sections
 (`ini-migration.md:224-226`). Bindings use one English action name per action
-per console, numeric values everywhere (`ini-migration.md:228-240`).
+per machine, numeric values everywhere (`ini-migration.md:228-240`).
 
 Migration rules (`ini-migration.md:342-358`):
 
@@ -2048,8 +2048,8 @@ Phase 4 (1.6.3) adds the Master System and the Game Gear to the owners of the sh
 `retrorecomp.hostkit`; `rrhk_sms.c` is a host file owned by both (one adapter, `RETRO_GAME_GEAR` chooses the console). They
 compile the kit from the common runtime folder: `core.prepare_native_source` (`sega8_conversion.prepare_native_source` since
 stamp algorithm v3, owned by the Master System and the Game Gear only) stages it beside `native/CMakeLists.txt`
-(`hostkit.stage(native_source, "sms")`), the one converter edit, game role, owned then by every console like the rest of
-`core.py`. `native/host.c`, `controls.c/.h` and `ui.c/.h` are removed from the host stamp of every console (they were owned
+(`hostkit.stage(native_source, "sms")`), the one converter edit, game role, owned then by every machine like the rest of
+`core.py`. `native/host.c`, `controls.c/.h` and `ui.c/.h` are removed from the host stamp of every machine (they were owned
 by all of them). See [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#master-system-and-game-gear-exports-in-163-host-kit-phase-4).
 
 Phase 5 (1.6.3) adds the Game Boy to the owners of the shell files, of `console16_video.h` and of `retrorecomp.hostkit`; the
@@ -2061,13 +2061,13 @@ moves once). `gb_menu.inc`, `gb_audio_output.inc`, `gb_input_refresh.inc` and `g
 
 Status after phase 1: the stamp inputs are explicit lists, so every kit file is
 listed in `retrorecomp/stamp_inputs.py` (host role, owned by Mega Drive, SNES,
-Neo Geo and CPS-1; each adapter by its own console) and `retrorecomp/hostkit.py`
+Neo Geo and CPS-1; each adapter by its own machine) and `retrorecomp/hostkit.py`
 is a host module. The kit files live in `native/hostkit/{shell,adapters}/` with
 unique `rrhk_` names (several engines own files called `audio.c` or `menu.c`
 and a project builds one object per name). The staging code that copies host
 files into a project belongs to the game-role modules `console16.py`,
 `cps1_build.py` and `neogeo_build.py`; calling `hostkit.stage()` changed those
-three modules once, which moves the game stamp of the four consoles once, and
+three modules once, which moves the game stamp of the four machines once, and
 every later kit edit is host-only (`tests/test_compilation_inputs.py`). Phase 3 (1.6.3) adds the X68000 to the owners
 of the shell files and of `console16_video.h`; its adapter `rrhk_x68k.inc` is a host file owned by the X68000 alone and
 replaces `player_ui.inc`; the X68000 compiles the kit from the tree and has no staging call, but `reference_host.c` and
@@ -2143,7 +2143,7 @@ against new executable B (kit build), same game, same inputs
   directories and scoping; a test fails if a game-role file changes during
   phases 1-5.
 
-One or two test games per console (including a gun game for the pointer path,
+One or two test games per machine (including a gun game for the pointer path,
 an MVS and an AES Neo Geo, a two-player and a four-player CPS-1 game, a Zapper
 game, an X68000 keyboard game, a mouse game and a two-disk game, a Light Phaser
 game, a palette game); outputs under `.build/`, nothing placed in Export
@@ -2166,9 +2166,9 @@ claims "unchanged" (`hosts.md:487-489,546-548`).
 ### Phase 2: the NES (1.6.2)
 
 `nes_host_ui.c` (511 lines) and `nes_audio_output.inc` (150) are gone. The NES runs the same shell as the 16-bit
-consoles with `native/hostkit/adapters/rrhk_nes.c` (the action table, the F5 sprite-flicker option, the Zapper hook, the
+machines with `native/hostkit/adapters/rrhk_nes.c` (the action table, the F5 sprite-flicker option, the Zapper hook, the
 runner's `cyc_sdl_main` entry) and one new shell file, `rrhk_ring.c`, the callback-ring sound output of the NES host
-moved unchanged in its logic (`RRHK_AUDIO_RING`, selected by the adapter; the 16-bit consoles keep the queue model).
+moved unchanged in its logic (`RRHK_AUDIO_RING`, selected by the adapter; the 16-bit machines keep the queue model).
 The runner's quick-state functions (`rr_nes_state_*`, `nes_state.c`) are called as they were: the state file, its magic,
 its ABI key and the datas path are untouched, so exports and quick states of 1.6.0 and 1.6.1 carry over. Staging goes
 through `hostkit.stage(project, 'nes')`, called once from `nes_runtime.py` (the one converter edit; it moves the NES game
@@ -2186,7 +2186,7 @@ Divergences, for this family:
 | --- | --- |
 | 1 stick 16000 | decided (D1); the NES already used it, nothing changed |
 | 2 autofire | decided (D4); the NES already used `rr_autofire` on A and B per guest frame; nothing changed |
-| 3 F2 pad capture | decided 28 October 2026 (D9), applied after phase 2: the NES takes the selected player's pad only, like the 16-bit consoles (it took any connected pad in phase 2); the `capture_any_pad` setting is removed |
+| 3 F2 pad capture | decided 28 October 2026 (D9), applied after phase 2: the NES takes the selected player's pad only, like the 16-bit machines (it took any connected pad in phase 2); the `capture_any_pad` setting is removed |
 | 4 audio open flags and period | **pending** with the unified output: the NES keeps its flags (format change allowed with retry) and its 256-sample request |
 | 5 callback ring | decided (D5); the NES already had it, and the kit now owns it (`rrhk_ring.c`); the 16-bit queue model is not moved in this phase |
 | 6, 7, 8, 9 Windows set, vsync, window rectangle, integer scaling | decided (D2, D3) but they needed the SMS/GG mechanism: **applied in phase 4** (see below), not in phase 2. The NES keeps its fit/integer rule, except that Pixel mode in a window smaller than 256 x 240 now fits the picture instead of cropping it (the kit's rectangle function) |
@@ -2239,7 +2239,7 @@ each language, F6 with the help open, 2,373 iterations): on the NES the old host
 and the new one keeps "Press a control..." until the selected player's own pad is pressed (both preferences files differ
 by exactly that binding); the notice reads "Autofire ON / OFF", "Fuoco automatico ON", "Dauerfeuer AUS", and so on. On the
 Mega Drive both scripts are **identical** (pictures, states, preferences, logs): its guard and its notice text were
-already these. Not run: the consoles of the kit other than these two (same shell code), Linux.
+already these. Not run: the machines of the kit other than these two (same shell code), Linux.
 
 Not covered by this battery (as for phase 1): menus driven by a pad, hot unplug, mouse clicks on option rows, F9 with no
 state or a failed save, audio open failures, a NES game with PAL timing or an expansion-audio mapper, Linux.
@@ -2247,7 +2247,7 @@ state or a failed save, audio open failures, a NES game with PAL timing or an ex
 ### Phase 3: the X68000 (1.6.3)
 
 `player_ui.inc` (383 lines) and the window, picture, sound and pad code of `reference_host.c` are gone. The X68000 runs
-the shell of the other consoles with `native/hostkit/adapters/rrhk_x68k.inc`, an adapter that `reference_host.c`
+the shell of the other machines with `native/hostkit/adapters/rrhk_x68k.inc`, an adapter that `reference_host.c`
 includes (one translation unit, like the old `player_ui.inc`: the frontend owns the libretro core, the disks and the
 quick-state envelope, and a separate file would have needed a dozen of its statics exported). The kit's loop calls the
 adapter's `run_frame`, which hands the pad words to the core's input callback and runs `host_frame()`, the body of the old
@@ -2270,7 +2270,7 @@ Settings the kit gained for this family (each one a named per-machine field, non
 14 and 15 being "later": `[X68000] filter`, `display_mode`, `autofire`, `guest_keyboard` (until 1.6.8; since 1.6.9 the keyboard's
 owner is kept per game in `player.cfg` and chosen from an F2 row, [UPGRADES.md](UPGRADES.md)), `p<player>_key<n>`,
 `p<player>_pad<n>`, `[X68000.Options] fkeys_machine`), `bindings_clearable` (Delete clears a binding: the old page had
-it; the other consoles are not given it by this phase; since 1.7.6 every machine clears, [D28](#d28), and the field is gone), `audio_rate` for the queue model (44,100 Hz stereo), `audio_chunked`
+it; the other machines are not given it by this phase; since 1.7.6 every machine clears, [D28](#d28), and the field is gone), `audio_rate` for the queue model (44,100 Hz stereo), `audio_chunked`
 (more than one buffer of sound per frame), `machine_fkeys`, and the hooks `event`, `keyboard_pad`, `action_held`,
 `fast_forward`, `game_rect`, `help_rows`.
 
@@ -2282,7 +2282,7 @@ Divergences, for this family:
 | 2 autofire | decided (D4) and settled for this machine on 28 October 2026 ("same rules on every machine", maintainer; open question 5): `rr_autofire` per button on both game buttons (they are FACE actions; the old pulse touched Button A only), each new press starts on, guest frames; the key bound to a button is that button (the key the guest reads is released with it), a mouse button of a mouse game is Button A / Button B (it is held into the same autofire state); the unconditional parity pulse, the global clears and the separate mouse pulse are gone; Ctrl+Alt+F is the same toggle as F6 |
 | 3 F2 pad capture | decided (D9), applied: it took any connected pad |
 | 4 audio open flags and period | **pending**: opened as before (44,100 Hz, stereo, 512 samples, no format change); the start reserve is the kit's queue model's (one frame plus one period plus the adaptive cushion; the old host added 10 ms and counted the frame at 55 Hz): 5,740 bytes queued when the device starts instead of 8,608 on the Columns script |
-| 5 callback ring | decided (D5) but not applied to any 16-bit console either: the X68000 shares the kit's queue output (audio filter, cushion, wait for room) |
+| 5 callback ring | decided (D5) but not applied to any 16-bit machine either: the X68000 shares the kit's queue output (audio filter, cushion, wait for room) |
 | 6, 8 Windows set, window rectangle | decided (D3), **applied in phase 4** (the SMS/GG mechanism); the X68000 also keeps the width and height it keeps in `player.cfg` across runs |
 | 7 vsync | decided, applied by the kit's renderer: not requested on Windows (it was always requested), POSIX hint kept. Not measured on a real display: the A/B runs use a virtual clock |
 | 9 integer scaling | decided (D2), **applied in phase 4**: the placement is still the X68000's own (aspect-correct fit in Fit mode); the window and Pixel mode are the largest whole multiple of the picture's pixel grid (the window was the aspect-correct fit in phase 3, where the four display modes were measured identical) |
@@ -2299,7 +2299,7 @@ Divergences, for this family:
 | 21 help language lookup | decided: the kit's lines come from the catalogue; the X68000's own lines had no translation before and have none now (English in every language) |
 
 Also differing from the old X68000 host, with no decision on file: opposite directions cancel (the kit's pad word, on
-every console), F2 has five pages (a keyboard and a gamepad page per player, then the options) instead of three, F3 shows
+every machine), F2 has five pages (a keyboard and a gamepad page per player, then the options) instead of three, F3 shows
 the name of the filter for 1.8 s and F4 shows nothing (the old host showed the display mode for 3.5 s and nothing for F3),
 every notice is the kit's status line (1.8 s) instead of the old box (3.5 s), the options page, help page, pause word and
 binding pages are the kit's drawing, and the picture is converted into a fixed 800 x 600 buffer that the kit uploads whole.
@@ -2336,7 +2336,7 @@ for its first frame):
 * ROM-free: `tests/test_x68000_controls.py` rebuilt on the kit (60 checks of the input callbacks with virtual controllers,
   40 of the computer's events and menus on a real software renderer, 7 of a fresh process).
 
-Not rerun for this phase: the other consoles of the kit than the Mega Drive (same shell code; the NES ring output and the
+Not rerun for this phase: the other machines of the kit than the Mega Drive (same shell code; the NES ring output and the
 Zapper page are untouched), and the NES in particular. Not covered, as for the other phases: a mouse game (the mouse profile is the same code; Columns does not read the mouse), a
 two-disk game, fast loading held during a real load, audio open failures, Linux (the same sources, not built there in this
 phase), and a timing measurement on a real display (vsync and the audio start reserve changed).
@@ -2378,8 +2378,8 @@ Divergences, for this family:
 | 3 F2 pad capture | decided (D9), applied to the Quit and Restart combinations (the button bindings already took the selected player's pad only) |
 | 4 audio open flags and period | **pending**: the stereo ring opens as before (48,000 Hz, 256 samples, format and frequency change allowed) |
 | 5 callback ring | decided (D5): it was one; see above for the two implementations |
-| 6, 7, 8 Windows set, vsync, window rectangle | decided (D3), **applied to every kit console** in this phase: the hints of the Master System host (render scale, XInput, per-monitor DPI — on a Windows display scaled above 100 % a kit window is no longer enlarged by Windows, so it opens physically smaller than in 1.6.2 at the same integer scale, a visible change on every kit console, Direct3D 11 and the joystick thread on Windows, the vsync hint elsewhere) before `SDL_Init`, the renderer line on stderr, the window position and size kept when going fullscreen and back and across a restart of the guest. F4 from Pixel to Fit no longer calls `SDL_SetWindowFullscreen` (it was a no-op). Not persisted across runs (open question 7). Not measured on a real display |
-| 9 integer scaling | decided (D2), **applied to every kit console** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (since [D63](#d63) the window is sized to a whole multiple of the picture, so it fills it) (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other console, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
+| 6, 7, 8 Windows set, vsync, window rectangle | decided (D3), **applied to every kit machine** in this phase: the hints of the Master System host (render scale, XInput, per-monitor DPI — on a Windows display scaled above 100 % a kit window is no longer enlarged by Windows, so it opens physically smaller than in 1.6.2 at the same integer scale, a visible change on every kit machine, Direct3D 11 and the joystick thread on Windows, the vsync hint elsewhere) before `SDL_Init`, the renderer line on stderr, the window position and size kept when going fullscreen and back and across a restart of the guest. F4 from Pixel to Fit no longer calls `SDL_SetWindowFullscreen` (it was a no-op). Not persisted across runs (open question 7). Not measured on a real display |
+| 9 integer scaling | decided (D2), **applied to every kit machine** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (since [D63](#d63) the window is sized to a whole multiple of the picture, so it fills it) (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other machine, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
 | 10 pad slots | decided (D11), applied: Automatic by default and a Gamepad row per player; the first-player preference (`[Manettes] premier_joueur`) is ignored and the C swap is gone |
 | 11 autofire notice | decided (D10), applied: "Autofire ON" / "Autofire OFF" from the catalogue; the "Tir auto" toast retires |
 | 12 F8/F9 deferred | decided (D6): the Master System already asked the guest for a state at a safe boundary; the kit now owns the request and its notices (they say "Quick state saved / loaded", and one message for a state that cannot be loaded) |
@@ -2445,7 +2445,7 @@ there, and nothing was built on Linux in this phase).
 `gb_menu.inc` (345 lines), `gb_audio_output.inc` (73), `gb_input_refresh.inc` (45) and `gameboy_timing.py` are gone, and the
 patched `platform_sdl.cpp` of the pinned runtime (4,209 lines upstream, with some eighty text patches on top of it in 1.6.2) is now about 1,100 lines: its
 window, ImGui settings panel, bindings, controller handling, preferences file, sound device and pacing are cut out
-(`gameboy_host.kit_platform`: named cuts, each failing if the pinned file moved) and the Game Boy runs the shell of the other consoles
+(`gameboy_host.kit_platform`: named cuts, each failing if the pinned file moved) and the Game Boy runs the shell of the other machines
 with `native/hostkit/adapters/rrhk_gb.inc`, which the patched platform file includes (one translation unit, like the X68000: the adapter
 sees the runtime's statics and types). What stays upstream's, and is not the player's business: the input scripts and their recording,
 the screenshots of selected frames, the battery, clock and state files (atomic writes, injected faults), the display palette of a
@@ -2480,7 +2480,7 @@ Divergences, for this family:
 | 2 autofire | decided (D4): the Game Boy already used `rr_autofire` on A and B by guest frame (cycles / 70,224); the kit's rule is the same (the register sequences of a script with F6, held keys and buttons are identical). **Opposite directions now cancel in the pad word** (they were both sent to the cartridge) |
 | 3 F2 pad capture | decided (D9), applied: the Game Boy took any connected pad; it takes the selected player's pad only, in the bindings and in the quit and restart combinations |
 | 4 audio open flags and period | **pending**: the ring opens as before (44,100 Hz, 256 samples, format and sample-count change allowed, 10 ms margin); the NES keeps its 30 ms |
-| 5 callback ring | decided (D5): it was one, its own; it is now the kit's ring (`rrhk_ring.c`, extended to stereo). Differences: 8,192 frames instead of 16,384, the backlog trimmed at the kit's limit, no volume, mute or output-device choice in this phase (D12 gives them back to every console), no audio statistics. The Master System and Game Gear stereo ring is the one duplicate left |
+| 5 callback ring | decided (D5): it was one, its own; it is now the kit's ring (`rrhk_ring.c`, extended to stereo). Differences: 8,192 frames instead of 16,384, the backlog trimmed at the kit's limit, no volume, mute or output-device choice in this phase (D12 gives them back to every machine), no audio statistics. The Master System and Game Gear stereo ring is the one duplicate left |
 | 6, 7, 8 Windows set, vsync, window rectangle | decided (D3): the Game Boy already had the Direct3D 11 hint and the joystick thread; the vsync hint, the renderer line and the window position and size kept across fullscreen toggles are new for it |
 | 9 integer scaling | decided (D2): the window opens at 5x (800 x 720), an exact multiple, as before; whole pixels, centred, Fit stretches; **below 1x the picture now fits the window instead of being cropped to 1x**; Scale2x keeps its even rule (`even_scale2x`) |
 | 10 pad slots | decided (D11), applied: the Game Boy opened the first controller it found; Automatic by default and a Gamepad row (`[GameBoy.Gamepad.Player1] device`, `name`); one player |
@@ -2495,10 +2495,10 @@ Divergences, for this family:
 | 21 help language lookup | decided: the catalogue; the F2, help and pause pages are the kit's drawing |
 
 **Retired, by "same rules on every machine"** (the upstream shell had them behind default keys that no page or document listed, and no other
-console has them): the fast-forward key (Tab, the right trigger) and the maximum-speed toggle (backquote, the left trigger), the mute key
+machine has them): the fast-forward key (Tab, the right trigger) and the maximum-speed toggle (backquote, the left trigger), the mute key
 (M) with the volume and the output-device choice of the upstream settings panel, the slots of the upstream state keys (F8/F9 use slot 1
 only, as the Game Boy already did), the second keyboard and gamepad binding of each action (the right and left shoulders were also A
-and B) and the ImGui overlay and panel. The fast-forward, maximum-speed, mute, volume and output-device features **came back the same day as kit features of every console (D12)**: see D12 in section 3. The second binding of each action stays retired.
+and B) and the ImGui overlay and panel. The fast-forward, maximum-speed, mute, volume and output-device features **came back the same day as kit features of every machine (D12)**: see D12 in section 3. The second binding of each action stays retired.
 ImGui is still compiled into the runtime library of the project, where nothing calls it any more; its notice stays in the game's legal text.
 
 Measurements (Windows, llvm-mingw, offscreen SDL, virtual clock and modelled audio device, `tools/hostkit_ab.py build-gb`): the project of
@@ -2535,7 +2535,7 @@ every slice (`G` lines).
   **identical** (pictures, window log, states, preferences, pad words).
 * ROM-free: `tools/gameboy_latency_selftest.py` (the adapter against authored pads, clock, scripts, menu and APU samples),
   `tools/gameboy_display_selftest.py` (settings and files), `tools/nes_audio_selftest.py` (the ring, now with a stereo case),
-  `tools/autofire_selftest.py` and `tools/start_select_selftest.py` (the Game Boy is now one of the kit consoles there; the second needs
+  `tools/autofire_selftest.py` and `tools/start_select_selftest.py` (the Game Boy is now one of the kit machines there; the second needs
   `RETRO_RECOMP_TOOLCHAIN=msvc`, the llvm-mingw linker not finding the Visual Studio SDL), `tools/gameboy_boundary_selftest.py`,
   `gameboy_hardware_selftest.py` and `gameboy_ram_selftest.py`, all passing; two real conversions (Kirby's Block Ball, Super Mario Land)
   with the tree validate their exports as before. The adapter also builds with the Visual Studio toolchain (`tools/gameboy_latency_selftest.py` under
@@ -2599,16 +2599,16 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
    already 16000, the capture took any pad, the sound was already a callback ring, the window rectangle was not kept
    and the placement was integer; see the table of "Phase 5".~~
 2. ~~**F2 capture rule** for all families~~ **Settled on 28 October 2026
-   (Arthur): the selected player's pad only**, for every console (D9). On the
+   (Arthur): the selected player's pad only**, for every machine (D9). On the
    kit it is applied, SMS/GG and the X68000 included (phases 3 and 4); Game Boy takes it when it migrates.
 3. ~~**Base pad-slot policy** (first free vs slot memory)~~ **Settled on 28
    October 2026 (Arthur)**: Automatic by default plus a Gamepad row per player
    (D11); the SMS swap and first-player preference are replaced by it when
    SMS/GG migrates (`hosts.md:175-178`).
 4. **Autofire notice wording and diagnostic tag**: the wording is **settled on
-   28 October 2026 (Arthur)**: one short shared pop-up on every console,
+   28 October 2026 (Arthur)**: one short shared pop-up on every machine,
    "Autofire ON" / "Autofire OFF" from the catalogue (D10), applied on the kit
-   consoles and taken by the X68000 (phase 3) and SMS/GG (phase 4); Game Boy takes it when it migrates. The
+   machines and taken by the X68000 (phase 3) and SMS/GG (phase 4); Game Boy takes it when it migrates. The
    diagnostic tag is **settled on 3 December 2026** (divergence 18).
 5. ~~**X68000 autofire aliases**: what guest-keyboard keys and mouse buttons do
    once autofire follows `rr_autofire` semantics (`host-divergences.md:32`).~~
@@ -2625,9 +2625,9 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
 9. **Product docs to update when the kit lands**: `docs/UPGRADES.md` (shell
    table), `docs/CONTROLS.md`, `docs/COMPILATION_LIBRARY.md`, and the local
    `PROJECT_STATE.md` (`hosts.md:549-551`).
-10. ~~**Fast-forward and mute on every console**~~ **Settled on 29 October 2026 (maintainer, D12)**: the Game Boy's fast-forward (Tab held,
+10. ~~**Fast-forward and mute on every machine**~~ **Settled on 29 October 2026 (maintainer, D12)**: the Game Boy's fast-forward (Tab held,
     right trigger), maximum-speed toggle (backquote, left trigger), mute (M), volume and output-device choice are kit features of every
-    console, with the Game Boy's former keys and behaviour. The second binding of each action stays retired (it is a contract change).
+    machine, with the Game Boy's former keys and behaviour. The second binding of each action stays retired (it is a contract change).
 11. ~~**Waiting for the next move of the catalogue or the shell**~~ **Done for the release after 1.12.1**, whose host stamps all move: the adapters' rows and
     the Amiga's table are in the catalogue, `rrhk_text.h` is gone, and the keypad's and the chat's release rule are one shell function,
     `rrhk_pad_released(player)`.

@@ -322,7 +322,7 @@ For the release that ships the machine (and every release after it):
   file and read what it prints.
 - [ ] **Credits** « Made by Retro-Recomp »: one short line per major piece of our own work, `label: body`, in eight
   languages, every character in the font subsets (STANDARDS rule 13).
-- [ ] **README**: the version badge and the machine counts, a short « New in » paragraph, the machine's row (the console
+- [ ] **README**: the version badge and the machine counts, a short « New in » paragraph, the machine's row (the machines'
   table is written by `tools/qualification_gauges.py --write`), the multiplayer table. It stays general.
 - [ ] **QUALIFICATION**: the matrix in letters, then `qualification_gauges.py --write` and `--check`.
 - [ ] **Stamps of the release**: `python -B tools/release_stamps.py --write` on the tree that is published, then `--check`.
@@ -425,9 +425,9 @@ tab note; the README, COMPATIBILITY and the interface strings are linted against
 test and the Neo Geo and CPS-1 report writers (`EXPERIMENTAL_PROFILES` exists but nothing in production uses it); everything
 else is a literal: the X68000 writer and the Atari ST writer, the options notes in eight languages, the prose.
 
-**What `release_check` and the campaign expect.** Today they do not read the status: every console is checked the same
+**What `release_check` and the campaign expect.** Today they do not read the status: every machine is checked the same
 way, `--require-packed` and `--require-states` come from two lists in `tools/campaign.py` (`REQUIRE_PACKED`, `REQUIRE_STATES`),
-and a console with no ROM folder makes `campaign.py select` exit 2. The convention to apply until that is data: for an
+and a machine with no ROM folder makes `campaign.py select` exit 2. The convention to apply until that is data: for an
 experimental machine run the campaign with `--consoles <id>` and read the verdicts and the five measures as information;
 for a supported one every gate of `release_check.py` must pass at the release level (fallback limit 0 or listed per
 cartridge, native/reference agreement, packed replay and fresh-process states where the report carries them).
@@ -485,7 +485,7 @@ moves no stamp. Gate: G1.
 extensions come from `profile.extensions` (`ROM_CANDIDATE_EXTENSIONS` is derived; only a foreign format the converter does
 not read goes into `FOREIGN_EXTENSIONS` of the registry). A distinctive extension needs nothing else; an ambiguous one
 (`.bin`, `.rom`, `.zip`) needs `Identify(path_order=..., content_order=...)` and the hooks `identify_path` /
-`identify_content`, with an order that steals no existing console (the registry refuses a clash). A machine read from
+`identify_content`, with an order that steals no existing machine (the registry refuses a clash). A machine read from
 ZIPs with a cartridge extension declares its size limit on its profile (`archived_rom_limits`). Test it with a synthetic file built
 in the test (never a ROM).
 
@@ -515,7 +515,7 @@ fidelity, gameplay and latency stay five objects. Gate: G2.
 **8. Fingerprints.** `stamp_inputs.INPUTS`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
 only edit; an unlisted file is ignored, a listed missing one is an error, and `tests/test_stamp_inputs.py` fails for a tracked
 file nobody listed). Its profile module, its host adapter, the 68000 / 16-bit-host / host-kit families and the shell every
-console links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
+machine links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
 `megadrive_z80`, `neogeo_build`, `neogeo_native`, `md_prefetch`, `guns16`, `z80_main`) are named in `stamp_groups`; a new file several
 machines will share is a new `shares:<group>` key. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
 stamp. Roles: host (player shell), build (toolchain), game (everything else, the safe default). Text types are listed in
@@ -524,7 +524,7 @@ stamp. Roles: host (player shell), build (toolchain), game (everything else, the
 **9. `release_check`.** Nothing to add: `CONSOLES` and `READERS` follow the profiles, and a writer needs no shape reader of its
 own (`read_schema2_shape` reads `report_schema.read_report`). Gates G3 to G6.
 
-**10. Campaign.** `tools/campaign.py` derives its consoles, folders, extensions, firmware options and the `--require-*` gates
+**10. Campaign.** `tools/campaign.py` derives its machines, folders, extensions, firmware options and the `--require-*` gates
 from the profiles (a share that names its folders differently is told in `SHARE_FOLDERS`); a list in
 `tools/campaign-risk-cases.json` is optional while the machine is experimental. `tools/std_baseline.py` and
 `tools/status_lint.py` read the profiles. Gates G9, G12.
@@ -541,10 +541,10 @@ artwork or the memory window with a reason in `DECLINED` of `tests/test_machine_
 Russian text to be in `assets/font-coverage.json` (a new character means rebuilding the font subsets with fontTools; the dry run
 reworded instead). The games themselves speak five languages ([LANGUAGES.md](LANGUAGES.md)).
 
-**13. Documents.** README (tagline, badge, count; its "Console support" table is written by `tools/qualification_gauges.py --write`,
+**13. Documents.** README (tagline, badge, count; its "Machines" table is written by `tools/qualification_gauges.py --write`,
 and a machine still in development has a row in its "In development" table instead), COMPATIBILITY, SYSTEM_PROFILES, STANDARDS (count),
 AGENTS_GUIDE (count), UPGRADES (kit row), CONTROLS, ROADMAP, MULTIPLAYER (step 3), QUALIFICATION (a column of the matrix in letters, `?` for what is not measured, and a row in its
-"Console | Page" table), the machine's own page. Prose that counts consoles ("nine") is
+"Machine | Page" table), the machine's own page. Prose that counts machines ("nine") is
 hand-written in about ten places.
 
 **14. Licences and credits.** `licenses/<engine>.md` for every component compiled into its games, declared on the profile
@@ -595,7 +595,7 @@ cases, no failed gate. Synthetic profiles prove each gap is found.
 ## What stays scattered
 
 What a new machine still edits by hand, measured on 29 October 2026 (the 30 places above), and what is left in the code that
-names consoles. The first rows stay on purpose; the others have a remedy if they start to cost.
+names machines. The first rows stay on purpose; the others have a remedy if they start to cost.
 
 | Place | Why it stays, or the remedy |
 |---|---|
@@ -613,7 +613,7 @@ names consoles. The first rows stay on purpose; the others have a remedy if they
 Removed since 27 October (1.6.3 and 1.6.4): the detection chain and the extension tables, the path tables and the map
 shapes, the shared-knowledge lists, the report shapes and writer branches, the two copies of the stamp ownership, the host-kit
 adapter list, the random-route pad tables, the firmware lists of the command line, the preferences and the window, the
-generic options tab, the verification tools' console lists and gates, the catalogue tables, the report `status` literal, and
+generic options tab, the verification tools' machine lists and gates, the catalogue tables, the report `status` literal, and
 the tests that pinned the list of nine.
 
 ## Background: the dry run behind the registration steps

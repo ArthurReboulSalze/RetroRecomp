@@ -1,13 +1,13 @@
 # Controls
 
-The shortcut table below applies to the console profiles in the current build,
+The shortcut table below applies to the machine profiles in the current build,
 including the Sharp X68000.
-Console-specific F5 functions and cartridge buttons are described below.
+Machine-specific F5 functions and cartridge buttons are described below.
 Keyboard labels use the active Windows layout: pressing W on an AZERTY
 keyboard displays W in F2. Unsaved letter defaults also follow that layout.
 Saved mappings keep their physical key positions; changing the UI language
 does not change the keyboard layout or overwrite custom controls.
-On every console, F2 gathers all settings on pages, including the gun page of
+On every machine, F2 gathers all settings on pages, including the gun page of
 recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 [F2 settings pages](#f2-settings-pages), [NES controls](NES.md) and
 [16-bit gun controls](GUNS_16BIT.md).
@@ -29,13 +29,13 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F9 | Load that state, including after quitting/restarting |
 | Gamepad | Since 1.7.5, **Quick save** and **Quick load** can be bound on player 1's gamepad page (F2): held 0.25 s saves, held 0.5 s loads (0.5 s and 1 s until 1.15), once per hold; unassigned by default |
 | Gamepad | **Picture** and **Display**, what F3 and F4 do, can be bound on player 1's gamepad page too: Picture at the press (the next look), Display held 0.25 s (the next display mode); unassigned by default |
-| Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every console |
+| Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every machine |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
 | F11 | Neo Geo: switch arcade MVS / console AES and restart (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
 | F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the key does nothing, F1 shows it dim and F2 has no row for it (the same on the Game Boy Advance, the PC Engine CD and the Sega 32X) ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
-| Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every console since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
+| Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every machine since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
 | ` (backquote) / left trigger | Toggle the maximum speed, 5 times (see below); the trigger of player 1's controller. It is the key under Esc on a French keyboard (²): the game shows « Sous Echap » |
 | M | Mute or unmute the sound |
 | Esc | Close a menu. In play: asks **Quit? No / Yes** (1.7.4) before the game closes. The last tile of F2, **Quit the game**, asks the same question (the last row of the options page from 1.7.6 to 1.8.0) |
@@ -45,7 +45,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 Ctrl+F2 opens the menu (so does F12), Ctrl+F8 saves. The ZX Spectrum, which has no function key, keeps the table as it is
 ([the details](#computer-function-keys-the-computers)).
 
-On every console whose controller has a **Start** button (Game Gear, Game Boy,
+On every machine whose controller has a **Start** button (Game Gear, Game Boy,
 NES, Mega Drive, SNES, Neo Geo, CPS-1), the default keyboard layout is the
 same since 1.5.0: **Enter** is Start and **Shift** is Select (the coin on
 arcade boards; Mode on a six-button Mega Drive pad). Either Shift works: a
@@ -59,7 +59,7 @@ NES, Mega Drive, Super Nintendo (L and R on F and T), Game Boy Advance, Neo Geo,
 joystick: keys at the same place on QWERTY and AZERTY. The PlayStation and the Nintendo 64 keep their keys. A key you chose in
 F2 stays; one still on the former default (W X C, A S D) moves by itself.
 
-Every console uses the same two system shortcuts: **F1** opens help and
+Every machine uses the same two system shortcuts: **F1** opens help and
 **Shift+F1** restarts the game. The help shows F1 to F12 at once (a dim key
 does nothing on this machine), then, lower on the same page: this machine's own
 keys, the gamepad's combinations, and this game's controls as you set them, the
@@ -79,7 +79,7 @@ page turns these plates off, for every game of the folder.
 Since 1.6.9 both are watched on **player 1's controller only**, like the
 triggers' speed controls: on an arcade board Start+Coin is every player's
 normal play, and another player holding it no longer restarts the game for
-everyone. This holds on every console: on a two-player console too, player 2
+everyone. This holds on every machine: on a two-player machine too, player 2
 holding Start+Select (or L3+R3) no longer restarts (or quits) the game; only
 player 1's controller does. Player 1 playing on the keyboard has the keyboard
 combinations, Shift+F1 and Esc.
@@ -319,14 +319,14 @@ mouse do not reach the game.
 
 ## Speed and sound
 
-Since 1.6.3 every console has the speed and sound controls that only the Game Boy player had before 1.6.3 (the keys are
+Since 1.6.3 every machine has the speed and sound controls that only the Game Boy player had before 1.6.3 (the keys are
 the Game Boy's own):
 
 - **Tab, held**, or the **right trigger** of player 1's controller (since 1.6.9; any player's before): fast-forward at 250% of the
   machine's speed. It lasts as long as the key is down.
 - **` (the backquote key, left of 1 on a US keyboard, below Esc on many others)**, or the **left trigger** of player 1's controller: toggles the maximum
   speed, 500%, until pressed again (shown in the options page and by a short notice). If both are active the maximum speed wins.
-- **M**: mutes and unmutes the sound (a short notice); the choice is kept for this console.
+- **M**: mutes and unmutes the sound (a short notice); the choice is kept for this machine.
 - **Backspace, held**: rewinds, where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). The row is there on the NES, the Super Nintendo, the Mega Drive, the
   PC Engine, the CPS-1 and the CPS-2, and reads « Not with this game » for a game that writes its save memory all the time. A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
@@ -357,7 +357,7 @@ first:
 
 - **Analog sticks**: the sticks go to the game as sticks, so the left stick no longer moves the four directions (the d-pad
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
-  gives the default back: 0% (the raw stick) on the consoles, 15% on an arcade board with a wheel, a flight stick or another analogue control. Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
+  gives the default back: 0% (the raw stick) on the consoles and computers, 15% on an arcade board with a wheel, a flight stick or another analogue control. Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
 - **More controls**: a pad of up to twenty controls (eighteen on a PlayStation). A control page of F2 then shows fourteen rows at
   a time and scrolls with Up/Down (small arrows at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
@@ -378,7 +378,7 @@ first:
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
-  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
+  the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.
   Esc, B or F3 closes it; the game waits meanwhile. Kept under `[<Console>.Video]`.
 - **Change disc**: a control of the F2 pages like the others (its default key is the machine's); in play it takes the next
@@ -389,7 +389,7 @@ first:
 A row of the options page on every machine, kept for each machine (`[<Console>.Video] sync`):
 
 - **Auto** (the default): the game measures your screen's refresh when it opens. When its own rate is within 1 % of it (most
-  consoles on a 60 Hz screen: 59.92 Hz, 60.10 Hz), it is **locked** to the screen: each of its frames is shown for exactly one
+  machines on a 60 Hz screen: 59.92 Hz, 60.10 Hz), it is **locked** to the screen: each of its frames is shown for exactly one
   refresh, with no periodic hitch. It then runs at the screen's rate, 60.00 Hz instead of 59.92 (0.13 % faster), and its sound
   is resampled by the same fraction so it stays in step. Otherwise (a 144 Hz screen, a 50 Hz PAL game on a 60 Hz screen) it
   runs on its own clock as before 1.7.7. The row shows **Auto (locked)** or **Auto (free)**.
@@ -405,7 +405,7 @@ other speeds are never locked. None of this is a latency figure: physical latenc
 
 ## F2 settings pages
 
-F2 gathers every setting in one place, on every console. It opens a **menu of tiles**, on the first one: the arrows (or the D-pad) choose a tile, **Enter**
+F2 gathers every setting in one place, on every machine. It opens a **menu of tiles**, on the first one: the arrows (or the D-pad) choose a tile, **Enter**
 (or A) opens it, **Esc** (or B) comes back to the tiles and then to the game, and F2 closes everything at once. The tiles, in this order (1.15.0):
 
 - **Controls**, a second set of tiles: each player's **keyboard** then **gamepad** page; the **Wheel and pedals** page where a wheel makes sense
@@ -435,7 +435,7 @@ longer one (a PlayStation's or a Nintendo 64's gamepad page) scrolls with the
 selected row, a small arrow saying that more lies above or below.
 The game stays paused while F2 is open.
 
-**Settings: Shared / This game** (the first row of Misc, 1.15.0; not in a match). **Shared**: the game uses the settings of all the games of its console. **This game**: it has
+**Settings: Shared / This game** (the first row of Misc, 1.15.0; not in a match). **Shared**: the game uses the settings of all the games of its machine. **This game**: it has
 settings of its own, a copy of the shared ones the first time, and what you change in the game's menus then changes this game only. It is the same choice as « Custom settings »
 in the converter's list ([HOST_KIT D36](HOST_KIT.md#d36)).
 
@@ -472,7 +472,7 @@ combination already has F10 keeps it: Screenshot then starts without a key.
 
 ### Wheels and pedals
 
-A wheel set up in one game is known by the games of every other console of the same folder, when Retro-Recomp starts them; a console where you set it up
+A wheel set up in one game is known by the games of every other machine of the same folder, when Retro-Recomp starts them; a machine where you set it up
 again keeps its own.
 
 The tile shows in an arcade game driven with a wheel, and on the Mega Drive, the Super Nintendo, the PlayStation and the Nintendo 64 while a steering wheel is plugged in
@@ -501,7 +501,7 @@ turn stays small; **Threshold**: all or nothing), the buttons the pedals press, 
 ### Real light guns
 
 A light gun that acts as a mouse (OpenFIRE, GUN4IR, Sinden with its own software) aims the games that have a gun page. Nobody has tried one
-with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each console's page.
+with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each machine's page.
 
 - **Crosshair:** the first row of the gun page: **Cross**, **Dot** or **Hidden** (a real gun needs none, and some games draw their own).
 - **Shot flash** (1.15.0): most gun games flash the screen white or black at each shot, that is how they see where the gun points. **Hidden**, the
@@ -525,7 +525,7 @@ game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad
 
 - **Gyro sensitivity** (Off, 1 to 10; Off): turn the pad left and right or tilt it to a side to move across, tilt it up and down to move down. A higher
   value needs less tilt: at 5, 15 degrees cross the picture's height, and a degree moves as far across as down on the screen, on every machine and
-  screen. The crosshair glides between the console's pixels; the game still gets whole pixels. It adds to the stick: the gyro for the fine aim, the
+  screen. The crosshair glides between the machine's pixels; the game still gets whole pixels. It adds to the stick: the gyro for the fine aim, the
   stick for the long way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
   **Gyro vertical** inverts the tilt. **Recentre** (guns) gives a button that puts the crosshair in the middle. Put the pad down a second: it
   calibrates itself (a gyro drifts a little). In a game whose gun is an option, turning the gyro on turns the pad's aim on; turning it off gives it back.
@@ -625,7 +625,7 @@ pages.
   gently reduce high frequencies at the final PCM output. Off bypasses sample
   processing byte for byte. They add no audio queue or lookahead; physical
   latency and personal listening preferences still require real-device tests.
-  They do not replace each console's existing chip behavior or resampling.
+  They do not replace each machine's existing chip behavior or resampling.
 - **Quit (keyboard page / gamepad page):** select the row, release the activation button,
   press a single key or button, or the desired combination together, then
   release it. Keyboard combinations accept up to three keys. Each controller
@@ -640,7 +640,7 @@ pages.
 - **Quick save and Quick load (gamepad page, 1.7.5):** assigned the same way, buttons only (the
   keyboard page shows F8 and F9, which stay the keys). L2 and R2 count as buttons here, alone or with others, as in
   Quit and Restart; a trigger used by one of these combinations no longer changes the speed. Since 1.7.5 a game control
-  can also be bound to L2 or R2 on every console's gamepad page (before, on the PlayStation and the Nintendo 64 only). Unassigned by default. In play, held a quarter of a second
+  can also be bound to L2 or R2 on every machine's gamepad page (before, on the PlayStation and the Nintendo 64 only). Unassigned by default. In play, held a quarter of a second
   the Quick save combination saves the quick state, held half a second the Quick load combination loads it,
   once per hold, as F8 and F9 do; inside a menu they do nothing. Their rows say the time, and a hold let go too soon is told once in play
   (unless the game uses one of these buttons itself).
@@ -664,7 +664,7 @@ pages.
   otherwise retain their usual behavior. Focus loss or disconnect cancels an
   incomplete hold.
 
-Settings are saved by console in `datas/Retro-Recomp.ini`, alongside the games,
+Settings are saved by machine in `datas/Retro-Recomp.ini`, alongside the games,
 on Windows and Linux. Existing game executables must be regenerated; updating
 the converter does not modify games already exported.
 
@@ -726,7 +726,7 @@ default since 1.0.2; the last F5 choice is remembered under `NeoGeo.Runtime/enha
 `datas/Retro-Recomp.ini`. F1 help shows the active setting. Quick states retain their
 saved machine mode, so loading an older standard state returns to standard mode;
 press F5 after F9 to compare the same scene in enhanced mode. This is an optional
-change to the console's original limits, qualified on the documented Metal Slug 3
+change to the machine's original limits, qualified on the documented Metal Slug 3
 paths rather than every game.
 
 <a id="game-boy-defaults"></a>
@@ -736,7 +736,7 @@ Game Boy has one player and no gun. Arrows move, **S/D** are A/B,
 These letter bindings follow the active keyboard layout. On a controller, the
 D-pad/left stick moves, the two primary face buttons are A/B, Start and
 Back are cartridge Start/Select, and the Guide button opens F2, which pauses. Since
-1.6.3 Game Boy runs the same player shell as every other console (the host kit):
+1.6.3 Game Boy runs the same player shell as every other machine (the host kit):
 F2 has the keyboard and gamepad pages of player 1 with the Quit and Restart
 combinations and the Gamepad row, then the options; the Pause/Menu action
 (P; no controller button by default) is a row of the page like the Game Gear's. F3 cycles every
@@ -749,7 +749,7 @@ and F8/F9 use one quick state, taken between two frames. P pauses, F2 maps contr
 and Shift+F1 restarts. Enter selects a binding inside F2. Escape closes a menu or quits.
 Fallback stays visible in the window title and pause menu, with no overlay
 in fullscreen. Tab, the backquote key, M, the triggers, the volume and the output device
-are the shell's, as on every console (see [Speed and sound](#speed-and-sound));
+are the shell's, as on every machine (see [Speed and sound](#speed-and-sound));
 the second binding of each button (the shoulders) no longer exists.
 
 <a id="master-system-defaults"></a>
@@ -765,13 +765,13 @@ Master System defaults:
 Start/Menu is configurable on both keyboard and gamepad pages. A key or
 button used for gameplay that is bound to it swaps with it (since 1.6.9;
 before, both actions kept it). Like every other
-console, the Master System restarts with Shift+F1 or the held restart
+machine, the Master System restarts with Shift+F1 or the held restart
 combination (Start+Select by default); it has no separate Select/Reset row.
 Earlier `select` entries for either player are ignored without rewriting the
 INI. J2 binding details appear only on its mapping page.
 
 Since 1.6.3 the Master System and the Game Gear run on the common host kit, with the same pad rules as the other
-consoles: controllers go to players in plug order (Automatic), and each player's Gamepad row in F2 can pin a
+machines: controllers go to players in plug order (Automatic), and each player's Gamepad row in F2 can pin a
 controller to that player or leave the player on the keyboard (None); a controller plugged in during play goes to the player
 it left or to the first free one, and while a pinned controller is missing another one stands in until it returns
 ([D11](HOST_KIT.md#d11), 27 November 2026); the first-player preference and the C swap of earlier
@@ -815,7 +815,7 @@ and mapper counters/latches are unchanged: extra patterns are read from the
 mapped CHR window without a bus access. MMC5 keeps the original limit. The
 choice is saved in `[NES.Video] reduce_sprite_flicker`; off by default.
 
-All console menus share the converter's identity: near-black panels, gold
+The menus of every machine share the converter's identity: near-black panels, gold
 lettering and its brown-gold selection, defined once in `native/retro_menu.h`
 (colours only, no new asset in games). Menu text uses the public-domain X.Org
 Misc Fixed 10x20 bitmap (3.8 KB in each game), drawn for the window's scale by
@@ -835,13 +835,13 @@ The fit mode also supports all filters and mouse aiming, including HiDPI and
 the automatically cropped left hardware border.
 
 The last F4 mode and F3 filter are saved when changed and restored on the next
-launch. Settings are shared by games of the same console. Master System,
+launch. Settings are shared by games of the same machine. Master System,
 Game Gear, NES, Mega Drive and SNES use distinct video sections in their shared
 `datas/Retro-Recomp.ini` (Game Boy since 1.6.3, `[GameBoy.Video]`, with its
 monochrome/green palette; the `datas/Retro-Recomp-GameBoy.ini` of earlier releases is only read). Reading settings creates no folders or files.
 Older Sega `[Video] filtre` entries remain readable until an explicit change.
 
-Scanlines use one gap per original console raster row. Fractional fullscreen
+Scanlines use one gap per raster row of the original machine. Fractional fullscreen
 scaling integrates partial opacity, keeping the bands proportional to the
 image instead of snapping them to uneven thicknesses. Below 2× resolution the
 mask is omitted to preserve game detail. Window status text always uses English
@@ -857,7 +857,7 @@ F6 autofire is off by default. It pulses held, mapped fire/face buttons from
 X68000 (since 1.6.3) both game buttons pulse, a key or a mouse button bound to
 one of them is that button, and Ctrl+Alt+F is the same switch as F6. A new
 press fires immediately. Each pulse is one guest frame pressed and one released:
-about 30 pulses per second on 60 Hz consoles, 25 in PAL, and 29.6 on Neo Geo.
+about 30 pulses per second on 60 Hz machines, 25 in PAL, and 29.6 on Neo Geo.
 This replaces the earlier 40 Hz timer, whose pulses could be missed by games
 sampling once per frame. Repeated reads within a frame stay stable; pausing
 freezes the phase. Directions, Start/Select/Coin and mouse gun triggers are not

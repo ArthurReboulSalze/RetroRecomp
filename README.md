@@ -74,7 +74,7 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 | Question | Go to |
 | --- | --- |
 | What do players ask most? | [FAQ, short answers](docs/FAQ.md#questions) |
-| Which machines are supported? | [Table of the machines](#console-support) |
+| Which machines are supported? | [Table of the machines](#machines) |
 | What does each machine take, and what are its limits? | [One page per machine](docs/INDEX.md#machines) |
 | Which games fail? | [The list](docs/KNOWN_FAILURES.md#the-list) |
 | Which file do I download? | [Table of the files](docs/INSTALLING.md#which-file-do-i-download) · [Linux](docs/INSTALLING.md#linux-x86-64) |
@@ -103,7 +103,7 @@ starts by itself. There is no emulator to set up and no FPGA to buy.
 On most machines, RetroRecomp [translates the game's own code to C](docs/ARCHITECTURE.md#offline-conversion) and compiles it on your PC. Code it hasn't seen
 runs in an [interpreter](docs/ARCHITECTURE.md#runtime-and-fallback), and the game's report counts it. A few machines keep a complete emulator core inside the
 game, with native code for the main CPU only. They have an asterisk in the
-[table](#console-support) ([how they work](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)).
+[table](#machines) ([how they work](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)).
 
 Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick saves and
 [CRT or LCD looks](docs/VIDEO.md#crt-and-lcd-looks). You can also play from a
@@ -123,7 +123,7 @@ More to watch: [under the hood](https://retro-recomp.com/#video-architecture) an
 2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the list on **Machine: auto**.
    No ROM and no box art comes with RetroRecomp.
 3. **Press Convert.** The first time, it offers to install the build tools it needs. Say yes. Your games land in
-   **Games**, one folder per console.
+   **Games**, one folder per machine.
 
 Some machines need a file of your own, such as a BIOS: [the list](docs/INSTALLING.md#files-some-machines-need-from-you).
 More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/INSTALLING.md#linux-x86-64), [keys](docs/CONTROLS.md#keys-of-every-game).
@@ -136,7 +136,9 @@ Play with friends on every supported machine except ScummVM. One player hosts a 
 [Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
 Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
 
-## Console support
+<a id="console-support"></a>
+
+## Machines
 
 32 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
@@ -232,7 +234,7 @@ Come and talk on [Discord](https://discord.gg/VZeJYfNZgz). Found a bug? Use **Re
 
 Created and integrated by [Arthur Reboul Salze](https://github.com/ArthurReboulSalze). The Master System and Game Gear
 engine is [mstan/smsggrecomp](https://github.com/mstan/smsggrecomp). The app's **Credits** page links the independent
-projects behind each console.
+projects behind each machine.
 
 Original RetroRecomp contributions use the [MIT license](LICENSE). Imported
 components retain their own terms, including noncommercial restrictions;

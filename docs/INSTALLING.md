@@ -28,7 +28,7 @@ alert.
 ## Your first game
 
 1. Start Retro-Recomp.
-2. Add your ROMs or folders (you can drop them on the window), leave console
+2. Add your ROMs or folders (you can drop them on the window), leave machine
    detection on **Machine: auto**, and press Convert. Some machines need one extra
    file of your own: see
    [Files some machines need from you](#files-some-machines-need-from-you).
@@ -44,7 +44,7 @@ alert.
    rights; a few packages on Debian and Ubuntu), because every game is compiled
    on your computer. Accept, and wait a few minutes once. See
    [BUILDING.md](BUILDING.md).
-4. Open the finished games in their console folders under **Games**, beside the
+4. Open the finished games in their machine folders under **Games**, beside the
    application. The **Compiled Games** page lists them too
    ([COMPILED_GAMES.md](COMPILED_GAMES.md)); the keys are in
    [CONTROLS.md](CONTROLS.md).
@@ -334,9 +334,9 @@ and compiler caches can be removed with it, when you ask). Back them up if neede
 
 An existing portable installation is not imported automatically. You can keep
 using it, or close both copies and copy its `datas` and `Games` into the new
-installation before first use. Leave your ROMs where they are. Set per-console
+installation before first use. Leave your ROMs where they are. Set per-machine
 ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game on the
-machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks for the console's ROM folder and
+machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks for the machine's ROM folder and
 remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.

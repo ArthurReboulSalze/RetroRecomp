@@ -7,9 +7,9 @@ from tools.status_lint import main, readme_section, sentence_status
 
 
 CONSISTENT_README = """# Demo
-## Console support
+## Machines
 
-| Console | Current status |
+| Machine | Current status |
 | --- | --- |
 | Master System | Supported; two players |
 | Super Nintendo | Supported standard cartridges |
@@ -17,9 +17,9 @@ CONSISTENT_README = """# Demo
 """
 
 CONTRADICTING_README = """# Demo
-## Console support
+## Machines
 
-| Console | Current status |
+| Machine | Current status |
 | --- | --- |
 | Capcom CPS-1 | Supported; arcade boards |
 """

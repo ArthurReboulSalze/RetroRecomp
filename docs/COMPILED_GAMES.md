@@ -9,7 +9,7 @@ uses the same small SDL2 controller bridge on Windows and Linux. This requires
 no additional Python package or controller remapping in the converter.
 
 The collection is restored from `datas/compiled-games.json` beside Retro-Recomp.
-It keeps export paths, exact console/cartridge identities, source paths and
+It keeps export paths, exact machine/cartridge identities, source paths and
 favorites. No executable or ROM scan is needed at startup. An explicit scan
 updates the collection and removes entries whose files are confirmed missing.
 Unavailable drives or unreadable folders stay listed so an offline library is
@@ -28,18 +28,18 @@ Two existing exports in separate folders remain separate collection entries.
 
 ## Front-end (1.8.0)
 
-The **Front-end** tile, in the band at the top of the window, shows the same compiled games as a wall of box art, one console at a time, each
+The **Front-end** tile, in the band at the top of the window, shows the same compiled games as a wall of box art, one machine at a time, each
 game's name under its cover, made to be used from the sofa with a gamepad (keyboard and mouse work too):
 
 | Gamepad | Keyboard | What it does |
 | --- | --- | --- |
-| LB / RB | Shift+Tab / Tab, or Ctrl+Left / Ctrl+Right | Previous / next console (the current one stays in the middle of the top strip) |
+| LB / RB | Shift+Tab / Tab, or Ctrl+Left / Ctrl+Right | Previous / next machine (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
 | Y (when let go) | Space or the Menu key | Actions: play or host the game, multiplayer, sort, favourite, open the folder, reconvert, choose, search or remove the box art, delete the game |
 | X (when let go) | F11 | Full screen / window (the button at the right of the strip does the same) |
-| X and Y together | A right click on any console of the strip | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
-| R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
+| X and Y together | A right click on any machine of the strip | The list of machines: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
+| R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per machine) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | Back (View) | Ctrl+F or F3 | Search a title |
 | | A letter | The next game whose title starts with it |
@@ -47,10 +47,10 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | Start | Shift+F10 | Actions, as Y |
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
-console. The front-end opens on your favourites the first time, then where you left it. The strip is its first
+machine. The front-end opens on your favourites the first time, then where you left it. The strip is its first
 line, in the window as in full screen, and the gold cross at its left closes it.
 
-The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
+The star shows your favourites and the magnifier searches a title, over every machine; an on-screen keyboard lets you type with
 the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
 game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
@@ -147,9 +147,9 @@ on their own and then return to the top.
 
 ## Finding a source again
 
-Options includes a ROM folder for each console, on both Windows and Linux.
+Options includes a ROM folder for each machine, on both Windows and Linux.
 Reconvert tries remembered paths, other known copies and then that folder and
-its subfolders. ZIPs use the same console reader as conversion; names only order
+its subfolders. ZIPs use the same machine reader as conversion; names only order
 the search. The exact normalized cartridge identity must match. Neo Geo sets
 are revalidated with their parent-set context. The search runs in a worker and
 does not write beside ROMs. `datas/rom-index.json` caches unchanged candidates;
@@ -159,13 +159,13 @@ When no source is found, Reconvert takes the original back from the converted ga
 ([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
 
 When Reconvert still finds no source for some games, it no longer asks for each
-ROM file in turn. It asks once per console for the **folder** that holds that
-console's ROMs, then searches it (subfolders and ZIPs included, up to twelve
-levels) for every missing ROM of that console in the selection at once, by the
+ROM file in turn. It asks once per machine for the **folder** that holds that
+machine's ROMs, then searches it (subfolders and ZIPs included, up to twelve
+levels) for every missing ROM of that machine in the selection at once, by the
 same exact identity as above. The folder opens on the one saved in Options when
 it exists, and a folder that found at least one ROM is saved there as the
-console's ROM folder, so the next lookup needs no question. ROMs still missing
-after the search get one more question for that console: **Yes** picks another
+machine's ROM folder, so the next lookup needs no question. ROMs still missing
+after the search get one more question for that machine: **Yes** picks another
 folder (searched the same way), **No** skips those games, **Cancel** stops the
 reconversion. After that second search, ROMs still missing are skipped and
 listed in the log; the other games are reconverted. Cancelling the first folder
@@ -193,7 +193,7 @@ after choosing it.
 
 A cover reaches the executable without a reconversion (Arthur's rule: a game is
 never converted again only for its cover): **Choose cover**, and **Apply the
-front-end covers to the games** (right-click a game, a selection or a console's
+front-end covers to the games** (right-click a game, a selection or a machine's
 shelf in the front-end, or games in this list) rewrite only the icon, as
 [BOXART.md](BOXART.md#applying-a-cover-to-an-exported-game) describes. A
 confirmation says how many games change and how many are left as they are
@@ -207,7 +207,7 @@ game at a time and can stop after the current request. Opening the collection,
 selecting a game or scanning executables never searches online for metadata.
 
 Configured IGDB or TheGamesDB accounts can supply descriptions. Otherwise a
-public Wikidata search restricts matches to the console and offers ambiguous
+public Wikidata search restricts matches to the machine and offers ambiguous
 results for selection. Wikipedia's TextExtracts API can supply a short existing
 introduction in the requested language, or English when available. No generated
 or machine-translated synopsis is used. Descriptions are capped at 850 characters;

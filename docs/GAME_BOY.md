@@ -222,7 +222,7 @@ mappings remain available.
 - **F6** toggles fast autofire for held gamepad A/B; **F7** switches the menu language; **F8 / F9** save and load one quick state
   (taken between two frames).
 - The fast-forward (Tab held, right trigger), maximum-speed (backquote, left trigger) and mute (M) keys, the volume and the
-  output-device choice of the former player came back in 1.6.3 as features of the shell, on every console
+  output-device choice of the former player came back in 1.6.3 as features of the shell, on every machine
   ([CONTROLS.md](CONTROLS.md#speed-and-sound)). The settings of a 1.6.2 export (`audio.muted`, `audio.volume_percent`,
   `audio.device_name` of `Retro-Recomp-GameBoy.ini`) are read where the new keys are absent.
 
@@ -237,8 +237,8 @@ directory (the imported ImGui panel is no longer used since 1.6.3). Converter ob
 **Options → Game Boy** has **Deep Game Boy validation (slow)** (on by default, since v0.15.0: previous preferences saved the old
 unchecked default automatically, so that value migrated once, and a user who unchecks it afterward keeps that choice) and the
 **Discovery scan** level. From the command line, `--no-gb-deep-validation` opts out for `convert` or `batch` (ignored for other
-consoles). **Frames per test** controls the coverage probes, not the deep CPU comparison budget. Passes and frames can be set per
-console; empty fields follow the shared values.
+machines). **Frames per test** controls the coverage probes, not the deep CPU comparison budget. Passes and frames can be set per
+machine; empty fields follow the shared values.
 
 **Scan levels** set how long discovery runs. *Standard* (boot, two play runs and the varied replay, with deep validation) is the
 default. *Extended* adds one reproducible pseudo-random route of 18,000 frames seeded from the exact ROM, written in the host's
@@ -367,7 +367,7 @@ leaves out. A tool or a report field named here exists in the tree of this page.
   verdict (gate G5), and each probe keeps a liveness record from the per-frame trace `--frame-trace` (gate G8), refused when the
   `varied` route never changes its picture: [UPGRADES.md](UPGRADES.md), `tests/test_gameboy_delivery.py`.
 - **Sharing rule.** Only exact-ROM observations backed by successful CPU qualification are promoted into the ROM-free compilation
-  snapshot; previous console records are kept; source ROMs and private RAM dumps are never part of it
+  snapshot; previous machine records are kept; source ROMs and private RAM dumps are never part of it
   ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)). The observations stay local in `Export/datas/library/gb`.
 - **Authored fixtures** (no ROM): 5,777 CPU/memory/timing checks for the first guarded helper, **47,104** comparisons for the
   bank-boundary operands (conditional calls and jumps, several bank selections, flags and PPU phases), **28,277** for the added

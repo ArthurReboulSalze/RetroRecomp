@@ -1,6 +1,6 @@
 # Qualification record
 
-Per-console qualification record for Retro-Recomp. The rules every change
+Per-machine qualification record for Retro-Recomp. The rules every change
 follows and the "supported" checklist are defined in
 [STANDARDS.md](STANDARDS.md#supported-checklist); the gates G1-G16 below are
 short names for that checklist, numbered by the 27 October 2026 pipeline
@@ -121,7 +121,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 <details>
 <summary>The matrix in letters: the source that the tools read</summary>
 
-`Y` met, `P` partial, `N` no, `?` unknown, `-` not applicable. Consoles:
+`Y` met, `P` partial, `N` no, `?` unknown, `-` not applicable. Machines:
 sms = Master System, gg = Game Gear, gb = Game Boy, nes = Nintendo NES,
 md = Mega Drive, snes = Super Nintendo, ng = Neo Geo, cps1 = Capcom CPS-1,
 x68 = Sharp X68000, cps2 = Capcom CPS-2, pce = PC Engine / TurboGrafx-16, gba = Game Boy Advance, amiga = Commodore Amiga, atarist = Atari ST, n64 = Nintendo 64,
@@ -146,7 +146,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
 | G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | - | - | - | - | - | ? |
 
-The page of each console, which the README links its line to (a console of the matrix needs one):
+The page of each machine, which the README links its line to (a machine of the matrix needs one):
 
 | Console | Page |
 |---|---|
@@ -219,7 +219,7 @@ The page of each console, which the README links its line to (a console of the m
   to the end of each route; nothing else is asked. **G12 `P`**: eight games, seven more only interpreted, 18 not tried. **G15 `P`**: the limits are on the page; no game was played. **G10 and G11**: directed answers of the manuals and of
   the references only, no vectors, no other implementation, no hardware.
 - SG-1000 and ColecoVision (27 November 2026; branch `spec/sg1000-coleco-supported`): **both leave the experimental status** (`supported`), on the owner's G14 of the same day and his word that they leave it in this release; G1 and G15 move from `P` to `Y`. **G1**: the two profiles say `supported` (listed to players, `linux = 'witnessed'` on the WSL witness of 22 November below), and the machine pages, MULTIPLAYER, ROADMAP, SYSTEM_PROFILES, the interface notes in the eight languages and the converter's own delivery notes say the same; the README, COMPATIBILITY, INDEX, release notes and credits are the documentation specialist's, and `tools/status_lint.py` is the check that they agree. **G15**: the two machine pages, their rows on the shared pages and the interface notes were read for « exact », « accurate », « perfect », latency and hardware claims: none. **G11 stays `P`** (MAME comparisons only, no hardware), **G7** and **G16** stay `-` (`DECLINED['path_sharing']`, with its reason). No other cell moved, and no panel was converted again for the flip: G2 to G13 are the readings of 22 November on `08196a91`. **G13 witnessed again** the same day on the release candidate's tree (`738e8075`, with F5 and the F3 looks): Flicky, Congo Bongo, Donkey Kong and Bump 'N' Jump converted by one script on Windows and on Debian 13 in WSL, empty scratch libraries: 146 values a game of the final checks (picture, RAM, VRAM and sound hashes, the frame trace, the native steps, the route script) and the snapshot digests of two probes each are equal, native equals the reference with 0 interpreted steps on both routes. Headless: no window, look or F5 on a Linux screen. Not claimed: hardware fidelity, gameplay beyond the games the owner tried, physical latency.
-- SG-1000, ColecoVision, Amstrad CPC and Game Boy Color (27 November 2026; branch `spec/docs-g14-27nov`): **G14 moves from `?` to `Y`** on the owner's play test of the games delivered in `Export\Games` (three per console, the owner-acceptance table below): « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » His remarks of the same day were handled before it: the Game Boy Color's sound stays as it is, on his word; Flicky and Bump 'N' Jump show the same picture in MAME, and an F5 sprite flicker reduction was added (off by default, [CONTROLS.md](CONTROLS.md)). A play impression, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. **The four stay experimental**: no profile moves to `supported` here and G1 stays `P`; the flip comes with the release, on his word. **The ZX Spectrum's G14 stays `?`**: he held it back because Arkanoid's paddle still moves faster to the right than to the left on his pad.
+- SG-1000, ColecoVision, Amstrad CPC and Game Boy Color (27 November 2026; branch `spec/docs-g14-27nov`): **G14 moves from `?` to `Y`** on the owner's play test of the games delivered in `Export\Games` (three per machine, the owner-acceptance table below): « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » His remarks of the same day were handled before it: the Game Boy Color's sound stays as it is, on his word; Flicky and Bump 'N' Jump show the same picture in MAME, and an F5 sprite flicker reduction was added (off by default, [CONTROLS.md](CONTROLS.md)). A play impression, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. **The four stay experimental**: no profile moves to `supported` here and G1 stays `P`; the flip comes with the release, on his word. **The ZX Spectrum's G14 stays `?`**: he held it back because Arkanoid's paddle still moves faster to the right than to the left on his pad.
 - Konami 68000 and Konami GX400 (3 December 2026; converted on commit `f9e39755`, again on `bb17f9ad` with the corrected long routes, the three GX400 sets with a wheel on main `f27bca80`, Windows, scratch libraries; the specialist's reading, the lead merges and the owner may take any of it back):
   **G3 to G6, G8 to G10, G12 and G13 move to `Y` on both; G2, G11 and G15 to `P` on both, G7 to `P` on the Konami 68000 and to `-` on the GX400 (no memory of these boards is kept); G1 stays `P`; G14 and G16 stay `?`.** The evidence is in
   [KONAMI.md](KONAMI.md) and [KONAMI_GX400.md](KONAMI_GX400.md). **G3, G4, G5 `Y`**: nine sets and eleven, one or more of each board type, at the extended level: 0 interpreted instructions of the 68000 and of the Z80 on three routes each (3,600, 3,600 and 18,000
@@ -962,7 +962,7 @@ The page of each console, which the README links its line to (a console of the m
   19 route rows ([NEOGEO_LOG.md](NEOGEO_LOG.md#cross-os-witness-on-debian-three-sets--3-november-2026)). Three sets of the 134 identities; interactive play
   on Linux is not witnessed.
 - Master System, Game Gear, Game Boy and Super Nintendo (5 November 2026): G14 moved from `?` to `Y` on the owner's play test of
-  two games per console converted with the tree of `main` at `491e845` (owner-acceptance table). Two games per console are a play test,
+  two games per machine converted with the tree of `main` at `491e845` (owner-acceptance table). Two games per machine are a play test,
   not a campaign: no claim of gameplay beyond them, and nothing about hardware fidelity or latency.
 
 ## Shared evidence helper: G5 and G8 (`retrorecomp/delivery_evidence.py`)
@@ -1281,7 +1281,7 @@ Nothing here says hardware fidelity, gameplay coverage or physical latency: the 
 | G2 Report | Y | The six gaps of the 4 November row are closed (writer `retrorecomp/console16.py`, commit `50ce0d5f`; reader `retrorecomp/report_schema.py`). Read through `read_report` on a Sonic The Hedgehog 2 conversion of this tree: `honesty.independent_cpu_oracle` is `False` and `honesty.universal_zero_fallback_claim` is `False` (both read `None` before) and `qualification_scope` is written; `validation.cpu_fidelity.scenarios[]` carry the route hashes, 16 digests per route (cpu, ram, vram, cram, vsram, vdp_register, frame, sequence, fm, psg, z80_cpu, z80_ram, ym_timer, cpu_prefetch, cartridge_state, sram); `states` has its schema (`RR16ST1-MD-11`), the machine and the ROM identity; `saves` has `ordinary_saves` with its `supported`, `reason`, `scope` and `path`; `runtime.input_players` is 2, with the pad and the gun; the main CPU has its `mode`, `reported_label` and interpreted share; `build` has the executable size, the engine and SDL revisions and the phase times. The Super Nintendo, whose G2 was `Y` on the same writer, reads the same fields | Three fields stay empty, on purpose. `states.fresh_process_verified` and `states.validation` are written only when a conversion chains routes; the fresh-process proof of the states is `tools/console16_state_selftest.py` (G6). `saves.validation` stays empty: the proof of the cartridge memory is `tools/megadrive_save_selftest.py` (G7). The main CPU's `cycles` stay empty (the 68000 is counted in instructions, not cycles) and `build.compiler_signature` too (no 16-bit writer computes one). Read on one conversion, not on every cartridge of the panel |
 | G10 CPU vectors | Y | 2,895 of 2,895 vectors of the 85 instruction groups agree on every check, on the native steps and on the reference path (was 2,873 of 2,895 on 4 November): since 1.7.4 the 22 decimal vectors (`ABCD`, `SBCD`, `NBCD` on operands that are not digits) follow Moira, result and all five flags, on the four 68000 machines (commit `b63a9d11`; the CPS-1, CPS-2, Neo Geo and X68000 game stamps move with it). With the 2,171 prefetch vectors, the 864 exception vectors and the 834 shift vectors, all of which agree, and the Z80 vectors. For the forms no vector holds, an independent model: Moira (MIT, the 68000 of vAmiga) made 3,744 vectors (seed 174) of `ADDI`, `SUBI`, `ANDI`, `ORI`, `EORI` `.L` and `CMPI` `.B`, `.W`, `.L` on every memory mode, and of the decimal instructions, replayed through the native steps and the reference: registers, SR, PC, prefetch queue, memory and total clocks agree on every vector. Exhaustive decimal check, every operand pair with X and Z, 1,050,624 states: 0 differences (`tools/megadrive_moira_vectors.py`, `native/md_bcd_checks.c`; commit `4d024c4d`, evidence only, no stamp) | The oracles are MAME and Moira, not silicon. The bus differs on two families, listed and not changed: Moira writes the high word of a long read-modify-write first where the MAME vectors write the low word first (672 vectors, `ADDI.L` and `SUBI.L`), and on 16 forms with no MAME vector (the long immediates and `CMPI` on `-(An)` and `(d8,An,Xn)`) the first read comes two clocks later than Moira's, with the same total clocks and the same data. Odd-address and bus errors, `TAS`, `TRAPV` and the interrupt pins stay outside the fixtures. Agreement with a model is not agreement with a console |
 | G13 Cross-OS | Y | Windows (llvm-mingw) and a Debian 13 PC (system GCC) converted eight cartridges from the same tree (`b63a9d11`, the decimal rule in), at the extended level, an empty library and no shared base, and `tools/megadrive_cross_os.py compare` finds **46 routes of 46 identical** on every field of `final_checks` (picture, frame sequence, CPU and prefetch, VDP, RAM, Z80 and YM hashes, native and interpreted counters, timing misses): the attract run of 12,000 frames, the play route of 3,600, the authored routes (6,000, 1,800 and 6,000 frames) and the pseudo-random route of 18,000 frames, on every game but the gun cartridge. The eight, one per risk (Arthur's rule of 13 November: 7 to 8 games a panel): Super Street Fighter II (the Sega 512 KiB bank mapper, 5 MiB, where the static discovery stands aside), NBA Jam - Tournament Edition (the Acclaim serial EEPROM), Gunstar Heroes (a heavy Z80 driver), Sonic The Hedgehog 2 (interlace and the split screen), the Menacer 6-Game Cartridge (the gun: its own authored routes, no pseudo-random route, 4 routes), Castlevania - The New Generation (PAL), Phantasy Star IV (battery SRAM) and Ecco the Dolphin (68000 code run from work RAM); every route ran no interpreter on both systems. Before: three games, six routes | Eight of 24 + 8 cartridges, chosen by risk; the quick states across the two systems, the window and interactive play on Linux are not witnessed; the Windows and Debian builds came from the tree before the merge of the new in-game interface (`df9e1668`), which moves the host stamp only (no game stamp), so the routes are those of the same game code |
-| G15 Honesty | Y | Audit of 13 November 2026, by the method of the SNES and PC Engine rows: the README, [COMPATIBILITY.md](COMPATIBILITY.md), the `MEGADRIVE*.md` pages, [CPU_68000.md](CPU_68000.md), [CPU_Z80.md](CPU_Z80.md), [GUNS_16BIT.md](GUNS_16BIT.md), [CONSOLES_16BIT.md](CONSOLES_16BIT.md), the Mega Drive rows of this page, the 1.6.x and 1.7.x notes and [UPGRADES.md](UPGRADES.md), the interface strings in the eight languages (a word search for exact, perfect, accurate, faithful, identical, zero latency, 100 %, complete and their translations, then a read of each hit, about 486), the exported game's menu and strings, the conversion log lines and the report writer. No claim of exact hardware, complete gameplay, a full catalogue, zero latency or zero fallback was left without its scope. Found and fixed (commits `658dfb03` and `50ce0d5f`): the report did not state `independent_cpu_oracle` false, `universal_zero_fallback_claim` false and a scope; `native_percentage` was the main CPU's alone beside a hybrid sound CPU without saying so; `audio_cpu` took the last route; "completed its finite qualification" on three pages; a stale "audio CPUs remain interpreted" in [GUNS_16BIT.md](GUNS_16BIT.md); the sound-CPU fallback line lacked the word "fallback" in Japanese and Russian; the Thorough level was named "complete" in Japanese; the window's fallback line now says tested routes and hardware unverified | `MEGADRIVE_LOG.md` was searched and its hit passages read, not read in full. The exported game's F1 line "Sound CPU: native code" is a per-session counter: changing it is a host-kit change, not made (it would move the host stamp of every host-kit console). No one read an exported game in its window for this gate |
+| G15 Honesty | Y | Audit of 13 November 2026, by the method of the SNES and PC Engine rows: the README, [COMPATIBILITY.md](COMPATIBILITY.md), the `MEGADRIVE*.md` pages, [CPU_68000.md](CPU_68000.md), [CPU_Z80.md](CPU_Z80.md), [GUNS_16BIT.md](GUNS_16BIT.md), [CONSOLES_16BIT.md](CONSOLES_16BIT.md), the Mega Drive rows of this page, the 1.6.x and 1.7.x notes and [UPGRADES.md](UPGRADES.md), the interface strings in the eight languages (a word search for exact, perfect, accurate, faithful, identical, zero latency, 100 %, complete and their translations, then a read of each hit, about 486), the exported game's menu and strings, the conversion log lines and the report writer. No claim of exact hardware, complete gameplay, a full catalogue, zero latency or zero fallback was left without its scope. Found and fixed (commits `658dfb03` and `50ce0d5f`): the report did not state `independent_cpu_oracle` false, `universal_zero_fallback_claim` false and a scope; `native_percentage` was the main CPU's alone beside a hybrid sound CPU without saying so; `audio_cpu` took the last route; "completed its finite qualification" on three pages; a stale "audio CPUs remain interpreted" in [GUNS_16BIT.md](GUNS_16BIT.md); the sound-CPU fallback line lacked the word "fallback" in Japanese and Russian; the Thorough level was named "complete" in Japanese; the window's fallback line now says tested routes and hardware unverified | `MEGADRIVE_LOG.md` was searched and its hit passages read, not read in full. The exported game's F1 line "Sound CPU: native code" is a per-session counter: changing it is a host-kit change, not made (it would move the host stamp of every host-kit machine). No one read an exported game in its window for this gate |
 
 ## PC Engine: evidence behind its column (5 November 2026)
 
@@ -1415,7 +1415,7 @@ Then three checks:
 Known limits to keep in mind: no 64DD, Transfer Pak or VRU; the boot code and the rarest code run interpreted, counted; frame pacing is
 uneven in Ocarina of Time and not yet timed again; F-Zero X's two remarks are an open item. Keep the five measures apart when you judge.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 15 November 2026 | Nintendo 64 | The eight exports of this checklist | « Je viens de tester la Nintendo 64 et la PlayStation sur plusieurs jeux. Donc, le comportement du jeu en lui-même, ça me paraît plutôt solide et plutôt réactif. Je n'ai pas eu de bug graphique. » | F-Zero X: « non, non, ça vibre pas. […] c'est le jeu, donc j'ai pas de problème avec F-Zero. Ça marche très bien. » Asked about the sharing: « Ça me paraît bien faible pour partager les chemins. Si on a que 10% de gain max, […] on va sortir Nintendo de l'expérimental, mais on va pas partager les chemins. » |
 
@@ -1471,7 +1471,7 @@ as at 2 MiB.
 **Result (Debian, same day).** 20 of the 21 convert and are delivered with the same CPU, RAM, picture and PCM hashes as Windows on every
 route. The 21st, Choujin, was refused on Debian at the replay of its compressed copy: the UPX-compressed program stops at start (SIGTRAP) with
 `-9`, `-1` and `--lzma`, although `upx -t` passes and the program UPX unpacks from it is byte for byte the one that was validated and runs. Converted on
-Debian with `--no-compress` it gives the same hashes as Windows. This is the packing step shared by every console, not the X68000
+Debian with `--no-compress` it gives the same hashes as Windows. This is the packing step shared by every machine, not the X68000
 ([KNOWN_FAILURES.md](KNOWN_FAILURES.md)). With the shared fallback of 1.6.7 (main at 1aa7ddd, 3 November 2026) the same conversion on Debian succeeds:
 the journal says the compressed copy failed its replay and the unpacked build is replayed instead, `native_validation.packed_reference_match` is true,
 `packing.packed` is false with `unpacked_reason` ("... twice ..."), and the published file has the SHA-256 of the validated build; a witness game of the
@@ -1502,7 +1502,7 @@ disk requests late in a game, a game that saves on purpose, interactive play wit
 Owner play tests (gate G14), one row per test. The table starts empty; the
 owner fills it in.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 |  |  |  |  |  |
 | 13 December 2026 | Philips CD-i | Hotel Mario (France) and Lemmings (Europe), delivered in `Export\Games\Philips CD-i` | Arthur: « c'est le oui final de la G14 » (both perfect on pad, stick and mouse) | Played the weekend of 12 and 13 December 2026. |
@@ -1628,7 +1628,7 @@ Known, not a failure: on Another World's code-wheel screen a left click, **C** o
 screen and locks the game until it is restarted ([AMIGA.md](AMIGA.md#4-known-limits)); Pinball Dreams' other three tables run partly on the
 interpreter, as the window title says once you reach them. A state saved before 1.7.4 is refused, as between any two builds.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 14 November 2026 | Commodore Amiga | Lotus 2, Another World (FR), Monkey Island 2, Lemmings (Image), Pinball Dreams (NTSC), Panza Kick Boxing (FR) | « je te valide bien que tous ces jeux marchent parfaitement. »; asked whether to take the Amiga out of the experimental status: « Oui, sors-le » | the exit from the experimental status (the owner-acceptance table) |
 
@@ -1651,7 +1651,7 @@ on, F9 goes back; your fast left/right test (an impression, not a measure).
 | Chaos Engine | 2D action | the first level, both characters |
 | All New World of Lemmings | the Kickstart 3.1 asked in the slave's code | it starts, then a level |
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 16 November 2026 | Commodore Amiga 1200 | Slam Tilt, Pinball Illusions, Alien Breed 3D, Fears, Banshee, Super Stardust, Chaos Engine, All New World of Lemmings | « Je viens de tester les huit jeux Amiga 1200, ça marche impeccable, tu peux le sortir de l'expérimental. » | Exit decided (G14) |
 
@@ -1691,7 +1691,7 @@ Then three checks on the machine itself, each on one game of your choice:
 3. **A multi-disk set from a folder.** Add one disk of a numbered set (for example Metal Sight, disk 1 of 5) to the queue: the five disks
    must join as one game. A set named with a gap (disk 3 missing) is queued with the disks found and the gap is reported in the log.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | (to fill) | Sharp X68000 | (to fill) | (to fill) | (to fill) |
 
@@ -1732,7 +1732,7 @@ controller); the Famicom Disk System is not supported; no Dendy timing (NTSC and
 the hardware against authored fixtures, not against a reference console, and a good feel here is neither an exact fidelity nor a
 latency measure.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | (to fill) | Nintendo NES | (to fill) | (to fill) | (to fill) |
 
@@ -1767,7 +1767,7 @@ Known limits to keep in mind while you play: the STE, the Mega STE, the TT, the 
 cannot keep that write; Metro-Cross, Pharaoh III and Trinity do not run as they should (listed in KNOWN_FAILURES.md). Keep the five measures apart when you judge: the CPU is Hatari's,
 checked against an independent corpus and the hardware against authored programs, not against a real ST, and a good feel here is neither an exact fidelity nor a latency measure.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 14 November 2026 | Atari ST | Bomb Jack, Turrican II, Operation Stealth, The Lurking Horror, Kick Off 2, Lethal Xcess, Battle Probe | « Ok, donc Atari ça marche, nickel, j'ai testé les jeux. »; asked whether to take the Atari ST out of the experimental status: « Oui, sors-le » | the exit from the experimental status (the owner-acceptance table) |
 
@@ -1805,7 +1805,7 @@ battery memory are not converted; the V9938's command timing is approximated. Ke
 checked against our own reference interpreter and independent vectors, the hardware against our reading of the documents and a few
 openMSX comparisons, not against a real MSX, and a good feel here is neither an exact fidelity nor a latency measure.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 14 November 2026 | MSX, MSX2 | Knightmare, Salamander, Dragon Slayer II - Xanadu (MSX), Metal Gear, Space Manbow, Aleste (MSX2) | « Donc, je viens de tester les jeux MSX1 et MSX2, ça marche impeccable. Tu peux les sortir de l'expérimental. » | the exit from the experimental status (the owner-acceptance table) |
 
@@ -1844,7 +1844,7 @@ approximated; MSX-MUSIC's level was set against openMSX on one authored cartridg
 the CPU is checked against our own reference interpreter and independent vectors, the hardware against our reading of the documents and a
 few openMSX comparisons, not against a real MSX2+, and a good feel here is neither an exact fidelity nor a latency measure.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 14 November 2026 | MSX2+ | Family Stadium Professional Baseball, The Goonies R Good Enough, Dragon Slayer II - Xanadu, Laydock 2 - Last Attack, F-1 Spirit 3D Special, Xak III - The Tower of Gazzel | « Ok, je viens de tester MSX2, donc c'est ok, ça marche. » (the MSX2+ games), then « Oui, sors-le » | the exit from the experimental status (the owner-acceptance table) |
 
@@ -1866,7 +1866,7 @@ complete gameplay or latency; a tick means "it looked and sounded right to you i
 Known limits to keep in mind while you play: the converter checked the first minutes and long runs of four of these cartridges by authored routes, not a level won; the comparison is with the engine's own interpreter, not with a real console;
 the cartridge sensors and the e-Reader are not converted, and the link cable plays in a multiplayer match only. Keep the five measures apart when you judge: a good feel here is neither an exact fidelity nor a latency measure.
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 14 November 2026 | Game Boy Advance | Golden Sun, Mario Kart Super Circuit, The Minish Cap, Crazy Taxi: Catch a Ride, F-Zero: Maximum Velocity, Pokémon Emerald | « Moi, je viens de tester les jeux Game Boy Advance. Donc ça marche parfaitement. Ils se comportent de manière parfaite. »; asked whether to take the Game Boy Advance out of the experimental status: « Oui, sors-la » | the exit from the experimental status (the owner-acceptance table) |
 
@@ -1888,34 +1888,34 @@ Known limits: routes saw the first minutes, not a level won; the drive was compa
 
 ### Owner acceptance: the Sega X Board and the Sega Y Board (13 December 2026)
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 12 and 13 December 2026 | Sega X Board | After Burner II, Super Monaco GP, the files delivered in `Export\Games\Sega X Board` on 7 December | Arthur: « c'est le oui final de la G14 » (all found perfect; Super Monaco GP on triggers or buttons) | A play impression, not a measure. |
 | 12 and 13 December 2026 | Sega Y Board | Power Drift, Galaxy Force 2, the files delivered in `Export\Games\Sega Y Board` on 7 December | Arthur: « c'est le oui final de la G14 » (all found perfect, one remark: Galaxy Force 2 slower on the D-pad than on the stick, answered the same day) | A play impression, not a measure. |
 
 ### Owner acceptance: the Sega System 16 and the Sega System 18 (13 December 2026)
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 12 and 13 December 2026 | Sega System 16 | Aurail, Wonder Boy III - Monster Lair, Golden Axe | Arthur: « les trois marchent parfaitement », « c'est le oui final de la G14 » | A play impression, not a measure: no claim of hardware fidelity, of gameplay beyond the games tried, or of latency. |
 | 12 and 13 December 2026 | Sega System 18 | Shadow Dancer, Michael Jackson's Moonwalker, D. D. Crew | Arthur: « les trois marchent parfaitement, je valide aussi », « c'est le oui final de la G14 » | A play impression, not a measure. |
 
 ### Owner acceptance: the Mega-CD (13 December 2026)
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 13 December 2026 | Mega-CD | Sonic CD, Final Fight CD, Silpheed, Lunar: Eternal Blue, Mad Dog McCree II, the files delivered in `Export\Games\Mega-CD` that day | Arthur: « je valide, ça marche nickel » | A play impression, not a measure: no claim of hardware fidelity, of gameplay beyond the games tried, or of latency. |
 
 ### Owner acceptance: the Konami 68000 and the Konami GX400 (13 December 2026)
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 7 December 2026, then 13 December 2026 | Konami 68000 | Run and Gun, X-Men, Turtles in Time, the files delivered in `Export\Games\Konami` | Arthur: « Konami, les cinq jeux marchent parfaitement » | A play impression, not a measure: no claim of hardware fidelity, of gameplay beyond the games tried, or of latency. |
 | 7 December 2026, then 13 December 2026 | Konami GX400 | Salamander; Gradius on 13 December 2026 | Arthur: « Konami, les cinq jeux marchent parfaitement » | A play impression, not a measure. |
 
 ### Owner acceptance: the Sega System 24 (13 December 2026)
 
-| Date | Console | Games tried | Verdict | Notes |
+| Date | Machine | Games tried | Verdict | Notes |
 |---|---|---|---|---|
 | 12 and 13 December 2026 | Sega System 24 | Hot Rod and Bonanza Bros. with a PS4 pad, the files delivered in `Export\Games\Sega System 24` on 7 December | Arthur: « c'est le oui final de la G14 » (all found perfect; the cross button and the triggers work) | A play impression, not a measure: no claim of hardware fidelity, of gameplay beyond the games tried, or of latency. |
 
@@ -2024,7 +2024,7 @@ figure below was read from the game's own conversion report (`datas/reports/<gam
 - the routes played, named and timed in frames as the report gives them;
 - what the main CPU and the sound CPU ran on the interpreter fallback, counted in the report's own unit.
 
-| Console | Game | Converted from | Level | Routes played (frames) | Main CPU on the interpreter | Sound CPU on the interpreter | Note |
+| Machine | Game | Converted from | Level | Routes played (frames) | Main CPU on the interpreter | Sound CPU on the interpreter | Note |
 |---|---|---|---|---|---|---|---|
 | Master System | Alex Kidd in Miracle World | `1b8312fb` | quick | demo 1,800; play 1,800 | 0 calls, 0 cycles | no sound CPU | |
 | Master System | Phantasy Star | `1b8312fb` | standard | demo 3,600; play 3,600 | 0 calls, 0 cycles | no sound CPU | battery save |
@@ -2131,7 +2131,7 @@ The next version's tree was tested in WSL2 on the owner's Windows PC, on Debian 
 ## Running the verification campaign
 
 `tools/campaign.py` is a developer tool: it prepares and runs the pre-release
-check on a sample of each console, with the verdicts of
+check on a sample of each machine, with the verdicts of
 `tools/release_check.py`. It is not in the converter or in any release
 archive, reads the ROM folders without writing to them, and keeps every
 output under `.build/campaign-<version>/`. Run it on the Windows build PC with
@@ -2140,17 +2140,17 @@ from a checkout); it does not replace the owner's play tests (G14).
 
 1. **Select.** `python tools/campaign.py select --roms-root <folder with one
    ROM folder per console> --version 1.6.0` (or set `RETRO_RECOMP_ROMS`; no
-   private path is written in the tool). Per console, `--count` games (10 by
+   private path is written in the tool). Per machine, `--count` games (10 by
    default): half drawn at random with `--seed` (the same folder, seed and
    risk file always give the same games), half from the risk cases of
    `tools/campaign-risk-cases.json` (titles and the reason each one is hard,
    from this repository's documents; edit the file to change them). With
    `--random N`, every risk case found is taken plus exactly N random games;
    the 1.6.0 campaign uses `--random 2` with four or five risk cases a
-   console, seven games at most (Arthur, 27 October 2026). Each file
+   machine, seven games at most (Arthur, 27 October 2026). Each file
    is read by the converter's own detector before it is kept. The result,
    `selection.json`, holds paths and SHA-256 only. `--hermes N` marks N games
-   per console for the Linux sample.
+   per machine for the Linux sample.
 2. **Run.** `python tools/campaign.py run <converter> --version 1.6.0 --jobs 4
    --level standard`. Up to 8 conversions run at once inside one batch per
    chunk of games (`--chunk`, default twice `--jobs`); one verdict file and one
@@ -2163,7 +2163,7 @@ from a checkout); it does not replace the owner's play tests (G14).
    again there with its own ROM root and the same seed, then `run --subset
    hermes` with the Linux converter.
 3. **Report.** `python tools/campaign.py report --version 1.6.0` writes
-   `summary.md` and `summary.json`: per console and game, the verdict, the
+   `summary.md` and `summary.json`: per machine and game, the verdict, the
    scan level, the conversion time, the interpreter fallback per CPU and per
    cartridge device (read through `retrorecomp/report_schema.py`; "not
    measured" stays "not measured"), and the five measures separately with the

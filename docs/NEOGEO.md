@@ -83,7 +83,7 @@ watchdog time stay on the master clocks. Two sound commands sent less than 12 ms
 `retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
-unless `--enhanced` is given. It is a deliberate extension of the console's
+unless `--enhanced` is given. It is a deliberate extension of the machine's
 limits, qualified on tested paths, and claims neither original electrical timing
 nor physical latency. Why it exists: crowded scenes (Metal Slug 3) exceed the
 sprite limit and repeat frames at original clocks, which is not evidence of a
