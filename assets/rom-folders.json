@@ -56,6 +56,7 @@
     "msx2": {"batocera": ["msx2"], "retropie": ["msx2", "msx"], "retrobat": ["msx2"]},
     "msx2plus": {"batocera": ["msx2+"], "retropie": ["msx"], "retrobat": ["msx2+"]},
     "zxs": {"batocera": ["zxspectrum"], "retropie": ["zxspectrum"], "retrobat": ["zxspectrum"]},
+    "c64": {"batocera": ["c64"], "retropie": ["c64"], "retrobat": ["c64"]},
     "cpc": {"batocera": ["amstradcpc"], "retropie": ["amstradcpc"], "retrobat": ["amstradcpc"]},
     "x68": {"batocera": ["x68000"], "retropie": ["x68000"], "retrobat": ["x68000"]},
     "amiga": {"batocera": ["amiga500", "amiga600"], "retropie": ["amiga", "amiga600"], "retrobat": ["amiga500"]},

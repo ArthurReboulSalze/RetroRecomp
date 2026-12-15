@@ -225,7 +225,7 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
 list, multiplayer and an optimisation pass. Work on eight of the nine lines started in December 2026, side by side. **Seven
-of them are done and come with 1.15.0.** The Saturn and the Commodore 64 are still to come: no installation offers them, and no date is promised.
+of them are done and come with 1.15.0.** The Saturn is still to come: no installation offers it, and no date is promised. The Commodore 64 is planned as an experimental machine in 1.15.2.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
@@ -244,7 +244,7 @@ hardware).
 The Multi 32 was taken off the list on 3 December 2026: another processor (V70), another sound chip and two screens at once, for 11 sets.
 Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its experimental profile joined the registry on 13 December 2026
-(developer-only, in no installation): disks of the 1541 drive with the player's own ROMs ([COMMODORE_64.md](COMMODORE_64.md)); it comes after 1.15.0, and no date is promised.
+(developer-only until then): disks of the 1541 drive and single programs with the player's own ROMs ([COMMODORE_64.md](COMMODORE_64.md)); it is planned as an experimental machine in 1.15.2 (the owner's decision of 15 December 2026).
 Work on the Sega Saturn started in December 2026, on a native route. A first game runs in our own tests. The
 Saturn is not in 1.15.0 nor in any installation, and no date is promised.
 Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence

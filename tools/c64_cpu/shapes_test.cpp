@@ -59,6 +59,16 @@ int main() {
     CHECK(t.classify(0xC005, 0x4C, m) == OBSERVED, "a change of banking makes the page be checked again, and it still holds");
     m.kind = 1;
 
+    // a program that patches a few of its own opcodes is still the same program: nine places, one patched
+    Table p;
+    Mem q;
+    for (int i = 0; i < 9; i++) q.ram[0x3000 + i * 2] = 0xEA;       // nine NOPs, one every other byte
+    for (int i = 0; i < 9; i++) p.record((uint16_t)(0x3000 + i * 2), 0xEA, q);
+    q.ram[0x3004] = 0xE8; p.dirty[0x30] = 1;                       // one of them patched to INX
+    CHECK(p.classify(0x3000, 0xEA, q) == OBSERVED, "one place in eight patched: still the program the run taught");
+    q.ram[0x3006] = 0xE8; p.dirty[0x30] = 1;
+    CHECK(p.classify(0x3000, 0xEA, q) == REUSED, "two patched in nine: another program");
+
     // eight generations at most: the ninth is dropped, counted
     Table full;
     Mem n;

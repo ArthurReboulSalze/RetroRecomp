@@ -429,6 +429,7 @@ C64::rrNativeInstruction()
 
         // An opcode the generator does not write (BRK, the JAMs, the unstable ones): Peddle takes it from the second cycle, the same steps as the loop.
         cpu.next = Peddle::actionFunc[op];
+        rrPeddleOps[op]++;
         do {
             rrBefore();
             cpu.execute<CPURevision::MOS_6510>();

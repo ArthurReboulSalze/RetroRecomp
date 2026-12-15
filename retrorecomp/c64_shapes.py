@@ -7,7 +7,8 @@ is the opcode fetched live through the current banking; the operands are always 
 
 A 64 KiB program memory is rewritten by every load, so an address and an opcode alone would claim code the conversion never saw (a level loaded where another
 ran, which agrees in one byte out of four). Each 256-byte page therefore keeps up to eight *generations*: the opcodes seen together while the page held one
-program. The instruction counts as native only when memory still holds one of the generations the opcode belongs to; otherwise it counts as
+program. The instruction counts as native only when memory still holds one of the generations the opcode belongs to (the same program: up to one place in
+eight may differ, since code patches its own opcodes); otherwise it counts as
 `native_reused` and stays out of the native share. A write to an address of the table marks its page to be checked again at the next instruction that needs it.
 
 The KERNAL and BASIC are counted apart (`rom_native`, `rom_interpreted`): they run fifty times a second whatever the game is, and would flatter the figure.
@@ -229,10 +230,15 @@ private:
         if (!dirty[page] && valid[page] && src[page] == source) return;
         uint8_t m = 0;
         for (unsigned g = 0; g < ngen[page]; g++) {
-            bool ok = true;
-            for (const Entry &e : gens[page][g])
-                if (mem.peek((uint16_t)(page << 8 | e.off)) != e.op) { ok = false; break; }
-            if (ok) m |= (uint8_t)(1u << g);
+            // The same program, not the same bytes: code patches a few of its own opcodes (an INC made a DEC, a branch flipped), so a generation still holds
+            // while at most one place in eight differs; an address that holds several opcodes in it holds if memory has any of them.
+            uint8_t state[256] = {};                    // 0 not in the generation, 1 differs, 2 holds
+            unsigned places = 0, differ = 0;
+            for (const Entry &e : gens[page][g]) {
+                if (!state[e.off]) { state[e.off] = 1; places++; differ++; }
+                if (state[e.off] == 1 && mem.peek((uint16_t)(page << 8 | e.off)) == e.op) { state[e.off] = 2; differ--; }
+            }
+            if (differ * 8 <= places) m |= (uint8_t)(1u << g);
         }
         mask[page] = m; valid[page] = 1; dirty[page] = 0; src[page] = source;
     }

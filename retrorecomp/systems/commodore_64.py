@@ -5,7 +5,8 @@ files of one folder), or a single program (.prg, .t64) put on a one-disk D64 bui
 drive's. They are recognised by their content (retrorecomp/c64_firmware.py); none is shipped or fetched, and no free replacement runs
 enough games. The whole drive is emulated, so a game's own fast loader and protection run.
 
-Nothing is native yet: the 6510 and the drive's 6502 run on the core's interpreter, counted apart in every report.
+The 6510 runs on generated code (retrorecomp/c64_cpu_forms.py), equal to Peddle's frame by frame; only what the main route taught counts as native
+(retrorecomp/c64_shapes.py); the drive's 6502 runs on Peddle. Every report counts each apart.
 Not yet: tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
 """
 from __future__ import annotations
@@ -33,9 +34,9 @@ class Commodore64Profile(SystemProfile):
     video_modes = ('pal', 'ntsc')
     status = 'experimental'
     linux = 'pending'
-    developer_only = True
+    developer_only = False
     scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) and single programs (.prg, .t64) with the player's own ROMs; "
-                  'in development: no installation offers it yet')
+                  'experimental: the 6510 runs on generated code, counted native only where a route taught it')
     cpus = (Cpu('6502', 'main', 'instructions'),)
     media_kinds = ('disk',)
     # The player's own ROMs, all four needed. Not part of the request signature; the identity of the files used is (request_identity).

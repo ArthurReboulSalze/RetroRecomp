@@ -1,10 +1,10 @@
 # Commodore 64
 
-**Status: experimental and developer-only (in development since 3 December 2026).** The profile `c64` converts Commodore 64 games that
-come on the disks of a 1541 drive (D64 and G64 images) with the player's own four ROMs. No installation offers it yet: a development
-tree converts it, the packaged converter does not list it. Nothing is native yet, so the page below says what is built and what is
-left out, and the five measures stay apart ([section 5](#5-the-five-measures)). « Experimental » is the project's written checklist
-([QUALIFICATION.md](QUALIFICATION.md)): its whole column is still `?`. The profile is `retrorecomp/systems/commodore_64.py`.
+**Status: experimental (in development since 3 December 2026; offered from 1.15.2, if the owner keeps it in that release).** The profile `c64`
+converts Commodore 64 games that come on the disks of a 1541 drive (D64 and G64 images), or single programs (`.prg`, `.t64`), with the player's
+own four ROMs. The 6510 runs on code generated from our own cycle tables, equal to Peddle's frame by frame; what the report counts as native is
+smaller than what that code runs, and the page says by how much ([section 5](#5-the-five-measures)). « Experimental » is the project's written
+checklist ([QUALIFICATION.md](QUALIFICATION.md)): its whole column is still `?`. The profile is `retrorecomp/systems/commodore_64.py`.
 
 ## 1. Scope
 
@@ -110,8 +110,8 @@ process. They are the converter's own format and may be refused after an update,
 
 | Measure | Today |
 |---|---|
-| Native code | **0 %.** The 6510 and the drive's 6502 both run on the core's interpreter (Peddle), counted apart in every report, per CPU. |
-| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, option `--native-cpu`, off by default) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and its traces equal Peddle's on three games and a program; it is reported as `fast_interpreted`, never as native, until a table of seen addresses exists. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
+| Native code | **Counted from a table of shapes, game code only.** The 6510 runs on generated code (`retrorecomp/c64_cpu_forms.py`); an instruction counts as native only when the main route taught that address and opcode (`native_observed`) or a walk through the code it left in memory reached it (`native_swept`), and the memory still holds the program that taught it (`native_reused` does not count). The KERNAL and BASIC are counted apart (`rom_native`). The main route's figure is near 100 % by construction: the one to quote is a route that taught nothing (`explore`). The drive's 6502 stays on Peddle, counted per CPU. Details and what the figure does not say: `retrorecomp/c64_shapes.py`, the report's `native_shapes.means`. |
+| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, the default; `--peddle-cpu` runs Peddle alone, and every reference run is Peddle's) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and its traces equal Peddle's on three games and a program; it is reported as `fast_interpreted`, never as native, until a table of seen addresses exists. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
 | Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. |
 | Gameplay validation | None. A conversion plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
 | Physical latency | Not measured. |
@@ -127,7 +127,7 @@ game with its reference run on the same core: it proves neither the core nor the
   stops until a reset. The session counts the JAMs it ran and the report gives the number.
 - Single programs, tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
-- Nothing is learned from a game yet: no path is recorded or shared, and the multiplayer session exists natively but is not proved yet.
+- Nothing is learned from a play yet: the table of shapes is the main route's, no path is recorded or shared, and the multiplayer session exists natively but is not proved yet.
 - The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
 
 ## 7. Where it is

@@ -101,7 +101,8 @@ def route_counts(result: dict, taught: bool) -> dict:
     others = result['native_reused'] + result['fast_interpreted'] + result['interpreted']
     total = native + others
     return {'native_entries': native, 'native_observed': result['native_observed'], 'native_swept': result['native_swept'], 'native_reused': result['native_reused'],
-            'rom_native': result['rom_native'], 'rom_interpreted': result['rom_interpreted'], 'fast_interpreted_opcodes': result['fast_interpreted'],
+            'rom_native': result['rom_native'], 'rom_interpreted': result['rom_interpreted'], 'peddle_interrupt_entries': result['peddle_entries'],
+            'peddle_flagged_instructions': result['peddle_flagged'], 'peddle_opcodes': result['peddle_opcodes'], 'fast_interpreted_opcodes': result['fast_interpreted'],
             'interpreted_opcodes': result['interpreted'], 'translated': native + result['native_reused'] + result['rom_native'], 'peddle_specialised': 0,
             'game_instructions': total, 'native_percent': round(100.0 * native / total, 2) if total else 0.0,
             'interpreter_percent': round(100.0 * (1 - native / total), 2) if total else 100.0, 'taught_the_table': taught}

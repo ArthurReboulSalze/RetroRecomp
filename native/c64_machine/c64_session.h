@@ -96,6 +96,8 @@ void rr_c64_shapes_teach(RrC64Session *s, int on);
 size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out);
 int rr_c64_shapes_load(RrC64Session *s, const void *data, size_t size);
 void rr_c64_shapes_counts(const RrC64Session *s, uint64_t out[6]);
+/* What stayed on Peddle while the generated code runs: out[0] interrupt entries, out[1] instructions taken with a flag pending, ops[op] the opcodes it does not write. */
+void rr_c64_peddle_counts(const RrC64Session *s, uint64_t out[2], uint64_t ops[256]);
 
 /* Evidence of the last frame for a trace (no clock, nothing of the host). */
 typedef struct RrC64FrameInfo {
