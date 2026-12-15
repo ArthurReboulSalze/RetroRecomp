@@ -324,6 +324,9 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     if kind == toolchain.ANVIL:
         anvil.prepare_path()
         os.environ['RETRO_ANVIL_SYSTEM_HEADERS'] = '1'
+        # CMake learns the multiarch library folder from gcc's implicit link folders, not from Zig: SDL's checks for X11 and ALSA
+        # find their libraries there (SDL loads them when a game starts; nothing links them).
+        os.environ['CMAKE_LIBRARY_PATH'] = '/usr/lib/x86_64-linux-gnu'
         toolchain.select = lambda: toolchain.Selection(toolchain.ANVIL, anvil.cmake(), 'Ninja')
         cmake = anvil.cmake()
     else:
@@ -338,6 +341,7 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     prefix = work / 'install'
     core.ensure_sdl(cmake, 'Ninja', source, prefix, work / 'sdl.log', emit=print)
     os.environ.pop('RETRO_ANVIL_SYSTEM_HEADERS', None)
+    os.environ.pop('CMAKE_LIBRARY_PATH', None)
     (prefix / platforms.SDL_INSTALL_MARKER).unlink()
     if kind == toolchain.ANVIL:
         # The prebuilt SDL2 loads every display and sound back end the build system has headers for: a missing one would be a
