@@ -457,6 +457,7 @@
     "invalid_limits": "Elige 1–10 pasadas, 1–10000 fotogramas y un número de juegos simultáneos de la lista.",
     "need_output": "Elige la carpeta de juegos.",
     "starting": "Convirtiendo {count} ROMs…",
+    "games_converting": "Conversión: {done} de {total}",
     "batch_running": "{completed}/{total} completados · {active} en curso",
     "stopping": "Deteniendo: las conversiones en curso se interrumpen; las exportaciones anteriores se conservan.",
     "fatal": "El lote se interrumpió: {error}",

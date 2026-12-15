@@ -457,6 +457,7 @@
     "invalid_limits": "回数1～10、フレーム1～10000、同時ゲーム数は一覧から指定してください。",
     "need_output": "ゲームフォルダーを選択してください。",
     "starting": "ROMを{count}本変換中…",
+    "games_converting": "変換中: {done} / {total}",
     "batch_running": "完了{completed}/{total} · 処理中{active}",
     "stopping": "停止中：進行中の変換を中断しています。以前の出力は保持されます。",
     "fatal": "一括変換を中断しました：{error}",

@@ -1611,6 +1611,7 @@ STRINGS = {
     'invalid_limits': ('Choose 1–10 passes, 1–10000 frames and a number of concurrent games from the list.', 'Choisis 1 à 10 passes, 1 à 10000 images et un nombre de jeux simultanés dans la liste.'),
     'need_output': ('Choose the games folder.', 'Choisis le dossier des jeux.'),
     'starting': ('Converting {count} ROMs…', 'Conversion de {count} ROMs…'),
+    'games_converting': ('Converting: {done} of {total}', 'Conversion : {done} sur {total}'),
     'batch_running': ('{completed}/{total} complete · {active} running', '{completed}/{total} terminés · {active} en cours'),
     'stopping': ('Stopping: the running conversions are interrupted; earlier exports are kept.', 'Arrêt : les conversions en cours sont interrompues ; les exports précédents sont conservés.'),
     'fatal': ('The batch was interrupted: {error}', 'Le lot a été interrompu : {error}'),

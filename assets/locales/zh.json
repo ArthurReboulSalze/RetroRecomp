@@ -457,6 +457,7 @@
     "invalid_limits": "请选择 1–10 次、1–10000 帧，并从列表中选择同时转换的游戏数。",
     "need_output": "请选择游戏文件夹。",
     "starting": "正在转换 {count} 个 ROM…",
+    "games_converting": "转换中：{done} / {total}",
     "batch_running": "已完成 {completed}/{total} · 正在处理 {active} 个",
     "stopping": "正在停止：中断进行中的转换；之前的导出保留。",
     "fatal": "批量转换已中断：{error}",

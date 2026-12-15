@@ -457,6 +457,7 @@
     "invalid_limits": "Wähle 1–10 Durchläufe, 1–10000 Bilder und eine Zahl paralleler Spiele aus der Liste.",
     "need_output": "Wähle den Spieleordner.",
     "starting": "{count} ROMs werden konvertiert…",
+    "games_converting": "Konvertierung: {done} von {total}",
     "batch_running": "{completed}/{total} fertig · {active} aktiv",
     "stopping": "Stopp: laufende Konvertierungen werden abgebrochen; frühere Exporte bleiben erhalten.",
     "fatal": "Stapel unterbrochen: {error}",

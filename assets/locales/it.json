@@ -457,6 +457,7 @@
     "invalid_limits": "Scegli 1–10 passaggi, 1–10000 frame e un numero di giochi simultanei dall’elenco.",
     "need_output": "Scegli la cartella dei giochi.",
     "starting": "Conversione di {count} ROM…",
+    "games_converting": "Conversione: {done} di {total}",
     "batch_running": "{completed}/{total} completati · {active} in corso",
     "stopping": "Arresto: le conversioni in corso vengono interrotte; le esportazioni precedenti sono conservate.",
     "fatal": "Il lotto è stato interrotto: {error}",

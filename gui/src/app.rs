@@ -209,6 +209,8 @@ pub struct Ui {
     pub convert_play: Option<(Btn, Instant)>,
     /// The queue's card is shown (progress.rs): what it says is not said again in words. Decided at each layout.
     pub carded: std::cell::Cell<bool>,
+    /// The last status key written to the log (status_to_log): a step's moving figures are not written again.
+    pub logged_status: String,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -235,7 +237,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -261,7 +263,10 @@ impl Ui {
         let (key, values) = &self.status;
         // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
         let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
-        let text = if key == "batch_running" || key == "summary" && carded {
+        // While the card shows, its panel says only what needs the player there (a fatal error, a stop on its way): the other sentences
+        // go to the log as they come (set_status, preparation), never twice on screen (Arthur, 15 December 2026).
+        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait");
+        let text = if key == "batch_running" || card_says {
             String::new()
         } else {
             let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
@@ -291,6 +296,7 @@ impl Ui {
             self.before_prep = None;
             if !self.stopping {
                 self.status = ("base_updated".into(), json_args(figures));
+                self.status_to_log(true);
             }
             return;
         }
@@ -300,11 +306,31 @@ impl Ui {
                 self.before_prep = Some(self.status.clone());
             }
             self.status = (key, json_args(figures));
+            self.status_to_log(true);
         }
     }
 
     pub(crate) fn set_status(&mut self, key: &str, values: Vec<(&str, Arg)>) {
         self.status = (key.to_string(), values.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
+        self.status_to_log(true);
+    }
+
+    /// A status sentence also goes to the log: the card's panel no longer shows most of them. An import's or a preparation's step is
+    /// written once, when it starts, not at each file. The hint « Add ROMs » and the batch's own lines (running, the summary the
+    /// services log) stay out of it.
+    fn status_to_log(&mut self, fresh: bool) {
+        let (key, values) = &self.status;
+        let moving = key.starts_with("import_") || key.starts_with("prep_");      // one line per step, not per file
+        if !fresh || matches!(key.as_str(), "ready" | "batch_running" | "summary") || (moving && self.logged_status == *key) {
+            return;
+        }
+        self.logged_status = key.clone();
+        let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+        let line = self.strings.f(key, &values);
+        if !line.trim().is_empty() {
+            self.log.push(&line);
+            self.games.log_line(&line);         // the foot of Compiled Games shows it too: no card there
+        }
     }
 
     pub fn detail_text(&self) -> String {
@@ -714,7 +740,6 @@ impl App {
                 } else {
                     let count = rows.len();
                     self.add_rows(rows);
-                    self.ui.log.push(&self.ui.strings.f("queue_restored", &[("count", count.into())]));
                     self.ui.set_status("queue_restored", vec![("count", count.into())]);
                 }
             }

@@ -488,6 +488,23 @@ pub fn card_info(ui: &Ui) -> String {
     lines.join("\n")
 }
 
+/// The status line: the page's own, and while a line converts from here (no card on this page) how far it is and the time left.
+fn foot_status(ui: &Ui) -> String {
+    let own = ui.games.status_text(&ui.strings);
+    if !(ui.converting && !ui.queue_converting()) || ui.counts.2 == 0 {
+        return own;
+    }
+    let mut parts = vec![ui.strings.f("games_converting", &[("done", ui.counts.1.into()), ("total", ui.counts.2.into())])];
+    let clock = ui.clock_line();
+    if !clock.is_empty() {
+        parts.push(clock.to_string());
+    }
+    if !own.is_empty() {
+        parts.push(own);
+    }
+    parts.join("  ·  ")
+}
+
 /// The status line's circle turns: a job of this page, or a line that converts.
 fn status_turns(ui: &Ui) -> bool {
     ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
@@ -523,7 +540,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
     // --- the foot, from the bottom: the status line, the converter's last lines, the hint
     let status_room = area.w - s.px(22.0);
-    let mut status_lines = text.wrap(&games.status_text(&ui.strings), status_room, field);
+    let mut status_lines = text.wrap(&foot_status(ui), status_room, field);
     if status_lines.len() > 2 {
         status_lines.truncate(2);
         let last = status_lines.pop().unwrap_or_default();
