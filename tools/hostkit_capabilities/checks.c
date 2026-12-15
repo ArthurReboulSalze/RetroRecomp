@@ -4060,6 +4060,7 @@ static void lit_box(int left, int top, int right, int bottom) {     /* the plain
 }
 static void fit_to(int selected) { for (int i = 0; i < 7 && rrhk_fit_selected() != selected && rrhk_fit_selected() != 4 && rrhk_fit_selected() != 5; ++i) rrhk_fit_key(SDL_SCANCODE_DOWN); }
 static int fit_frames;
+static SDL_Scancode kept_key;
 static void fit_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
@@ -4268,8 +4269,57 @@ static void fit_script(void) {
         if (++fit_frames == 2) { hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); }
         if (fit_frames < 5) { --step; break; }
         CHECK(ui->menu == RRHK_MENU_QUIT);
-        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); key(SDL_SCANCODE_ESCAPE); rrhk_combo_clear(0, false); break;
-    case 47: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); key(SDL_SCANCODE_ESCAPE); rrhk_combo_clear(0, false); fit_frames = 0; break;
+    case 47:    /* third review, 2: Quit on Ctrl + Shift + Q, Restart on Ctrl + Q: the longer one asks, and no restart waits behind it */
+        if (++fit_frames < 8) { --step; break; }
+        CHECK(ui->menu == 0);
+        CHECK(rr_ini_set(L"Test3D.Options", L"quit_key0", L"224", ui->ini_file) && rr_ini_set(L"Test3D.Options", L"quit_key1", L"225", ui->ini_file) &&
+              rr_ini_set(L"Test3D.Options", L"quit_key2", L"20", ui->ini_file) && rr_ini_set(L"Test3D.Options", L"restart_key0", L"224", ui->ini_file) &&
+              rr_ini_set(L"Test3D.Options", L"restart_key1", L"20", ui->ini_file));
+        rrhk_options_reload(ui->machine->ini_section);
+        resets_mark = resets;
+        hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_LSHIFT, true); hold_key(SDL_SCANCODE_Q, true); fit_frames = 0; break;
+    case 48:
+        if (++fit_frames < 5) { --step; break; }
+        CHECK(ui->menu == RRHK_MENU_QUIT && resets == resets_mark);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LSHIFT, false); hold_key(SDL_SCANCODE_LCTRL, false); key(SDL_SCANCODE_ESCAPE); fit_frames = 0; break;
+    case 49:
+        if (++fit_frames < 5) { --step; break; }
+        CHECK(ui->menu == 0 && resets == resets_mark);
+        hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); fit_frames = 0; break;
+    case 50:    /* Ctrl + Q alone restarts, once (the positive control); then, 4, Quit on Ctrl + F12 while a computer has the whole keyboard */
+        if (++fit_frames < 5) { --step; break; }
+        CHECK(ui->menu == 0 && resets == resets_mark + 1);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false);
+        rrhk_combo_clear(1, false);
+        CHECK(rr_ini_set(L"Test3D.Options", L"quit_key1", L"69", ui->ini_file) && rr_ini_set(L"Test3D.Options", L"quit_key2", L"0", ui->ini_file));
+        rrhk_options_reload(ui->machine->ini_section);
+        ((RrhkMachine *)ui->machine)->keyboard_pad = never; fit_frames = 0; break;
+    case 51:
+        if (++fit_frames == 2) { hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_F12, true); }
+        if (fit_frames < 6) { --step; break; }
+        CHECK(ui->menu == RRHK_MENU_QUIT);
+        hold_key(SDL_SCANCODE_F12, false); hold_key(SDL_SCANCODE_LCTRL, false); key(SDL_SCANCODE_ESCAPE);
+        ((RrhkMachine *)ui->machine)->keyboard_pad = NULL; rrhk_combo_clear(0, false); fit_frames = 0; break;
+    case 52:    /* a Ctrl that plays the game (the Spectrum's Fire is Right Ctrl) is refused at the capture */
+        if (++fit_frames < 5) { --step; break; }
+        CHECK(ui->menu == 0);
+        kept_key = ui->keys[0][A_CROSS]; ui->keys[0][A_CROSS] = SDL_SCANCODE_LCTRL;
+        rrhk_combo_start(0, false);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); hold_key(SDL_SCANCODE_Q, false);
+        hold_key(SDL_SCANCODE_LCTRL, false); fit_frames = 0; break;
+    case 53:
+        if (++fit_frames < 4) { --step; break; }
+        CHECK(!rrhk_combo_set(0, false) && !rrhk_combo_busy() && !strcmp(ui->status, "Reserved key or config unavailable"));
+        ui->keys[0][A_CROSS] = kept_key;       /* given back: the same keys are taken (the positive control) */
+        rrhk_combo_start(0, false);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); hold_key(SDL_SCANCODE_Q, false);
+        hold_key(SDL_SCANCODE_LCTRL, false); fit_frames = 0; break;
+    case 54:
+        if (++fit_frames < 4) { --step; break; }
+        CHECK(rrhk_combo_set(0, false) && !rrhk_combo_busy() && ui->menu == 0);
+        rrhk_combo_clear(0, false); break;
+    case 55: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
         CHECK(ui->menu == 0);
         rrhk_fit_set(133, 120); lit_box(0, 0, 0, 0); rrhk_fit_open();
         fit_to(4); rrhk_fit_key(SDL_SCANCODE_RETURN);

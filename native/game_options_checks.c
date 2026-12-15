@@ -188,6 +188,61 @@ static void nested(void) {
 /* Arthur, 15 December 2026: the look (F3) and the display mode (F4) on the pad. Unassigned at first, F3 and F4 fixed on the keyboard; once
  * bound, the look acts at the press (he walks several in a row), once per press; the display mode after a quarter of a second, once per
  * hold; let go sooner, nothing. */
+/* The third review of 15 December 2026: one press that completes several keyboard combinations is the longest one's; a press is for its own
+ * frame, never kept; Ctrl + F1 to F12 stay the kit's on a computer that has the keyboard; a Ctrl, Alt or Shift of the game is refused. */
+static bool third_keyboard(int index,const SDL_Scancode *keys,int count) {      /* as F2's keyboard page: a start, the keys, all let go */
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(index,false);key(SDL_SCANCODE_RETURN,0);
+    for(int i=0;i<count;++i)key(keys[i],1);
+    for(int i=count-1;i>=0;--i)key(keys[i],0);
+    rr_options_quit(0);rr_options_restart(0);                                    /* a frame between */
+    return rr_options.combo[index].key[0]!=0;
+}
+static bool third_taken(const int keys[3]) {for(int i=0;i<3;++i)if(keys[i]==SDL_SCANCODE_RCTRL)return true;return false;}
+static bool pressed_used(int code) {                                             /* what the host is told of this press */
+    SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;e.key.keysym.scancode=(SDL_Scancode)code;return rr_options_event(&e,&menu,false);
+}
+static void third(void) {
+    static const SDL_Scancode ctrl_q[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_Q},ctrl_shift_q[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_Q},
+        ctrl_f12[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_F12},ctrl_f8[]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_F8},right[]={SDL_SCANCODE_RCTRL,SDL_SCANCODE_Q};
+    rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
+    now_ms=500000;menu=0;
+    /* 2. Quit on Ctrl + Shift + Q, Restart on Ctrl + Q: the longer asks, and no restart waits behind it; the shorter alone restarts */
+    assert(third_keyboard(RR_COMBO_QUIT,ctrl_shift_q,3) && third_keyboard(RR_COMBO_RESTART,ctrl_q,2));
+    key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_LSHIFT,1);key(SDL_SCANCODE_Q,1);assert(rr_options_quit(0));
+    for(int i=0;i<4;++i){now_ms+=16;assert(!rr_options_restart(0) && !rr_options_quit(0));}
+    key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LSHIFT,0);key(SDL_SCANCODE_Q,1);assert(!rr_options_quit(0) && rr_options_restart(0) && !rr_options_restart(0));
+    key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LCTRL,0);
+    /* the other way round: Restart the longer one */
+    rr_combo_clear(0,false);rr_combo_clear(1,false);
+    assert(third_keyboard(RR_COMBO_RESTART,ctrl_shift_q,3) && third_keyboard(RR_COMBO_QUIT,ctrl_q,2));
+    key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_LSHIFT,1);key(SDL_SCANCODE_Q,1);assert(!rr_options_quit(0) && rr_options_restart(0));
+    key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LSHIFT,0);key(SDL_SCANCODE_LCTRL,0);assert(!rr_options_quit(0) && !rr_options_restart(0));
+    /* 3. a pad button held since a menu or a capture (suppressed): Quit asks at once, and nothing is left for the release */
+    button(8,SDL_CONTROLLER_BUTTON_Y,1);rr_options.suppressed=1;
+    key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_Q,1);assert(rr_options_quit(0) && !rr_options_quit(0));
+    key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LCTRL,0);button(8,SDL_CONTROLLER_BUTTON_Y,0);
+    for(int i=0;i<4;++i){now_ms+=500;assert(!rr_options_quit(0) && !rr_options_restart(0));}
+    /* the press and the window lost in one batch, then the window back: the press is gone */
+    key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_Q,1);
+    SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
+    e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);
+    assert(!rr_options_quit(0));now_ms+=1000;assert(!rr_options_quit(0));key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LCTRL,0);
+    /* 4. the computer has the keyboard: Ctrl + F12 asks, Ctrl + Q does not; with Alt (AltGr is Ctrl + Alt) not either */
+    assert(third_keyboard(RR_COMBO_RESTART,ctrl_f12,2));rr_options.keyboard_guest=true;
+    key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_F12,1);assert(rr_options_restart(0));key(SDL_SCANCODE_F12,0);
+    key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_F12,1);assert(!rr_options_restart(0));key(SDL_SCANCODE_F12,0);key(SDL_SCANCODE_RALT,0);
+    key(SDL_SCANCODE_Q,1);assert(!rr_options_quit(0));key(SDL_SCANCODE_Q,0);key(SDL_SCANCODE_LCTRL,0);rr_options.keyboard_guest=false;
+    /* the key that completes it is the combination's, the key alone the host's (F8 saves, Ctrl + F12 is the fallback hints') */
+    assert(third_keyboard(RR_COMBO_QUIT,ctrl_f8,2));
+    assert(!pressed_used(SDL_SCANCODE_F8));key(SDL_SCANCODE_F8,0);assert(!rr_options_quit(0));
+    key(SDL_SCANCODE_LCTRL,1);assert(pressed_used(SDL_SCANCODE_F8));assert(rr_options_quit(0));key(SDL_SCANCODE_F8,0);key(SDL_SCANCODE_LCTRL,0);
+    /* a Ctrl of the game (the Spectrum's Fire is Right Ctrl): refused, the row stays as it was; the other Ctrl is taken */
+    static const RrComboHost host={0,NULL,NULL,NULL,third_taken};
+    rr_options.host=&host;rr_combo_clear(0,false);
+    assert(!third_keyboard(RR_COMBO_QUIT,right,2) && !strcmp(rr_options.status,"Reserved key or config unavailable"));
+    assert(third_keyboard(RR_COMBO_QUIT,ctrl_q,2));
+    rr_options.host=NULL;rr_combo_clear(0,false);rr_combo_clear(1,false);
+}
 /* The review of 15 December 2026. 1: a keyboard Quit or Restart never acts while a menu is open, nor when the menu closes with its key still
  * down; alone, a key the menus use is refused. 2: a key still down when the window comes back acts only once it was let go. 3: a held row
  * inside a longer one acts at its release (held its time) or after the longer row's hold, never before the longer one is complete. */
@@ -779,7 +834,7 @@ int main(void) {
     SDL_SetMainReady();assert(SDL_Init(0)==0);
     pads(); /* Tk has no SDL video window: exercise exactly that lifetime. */
     assert(SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0);
-    sound();sound_controls();chords();nested();views();review();pages();rows_survive_copy();computer_keys();profiles();
+    sound();sound_controls();chords();nested();views();review();third();pages();rows_survive_copy();computer_keys();profiles();
     SDL_Window *win=SDL_CreateWindow("Options fixture",0,0,768,576,SDL_WINDOW_HIDDEN);assert(win);
     SDL_Renderer *ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);assert(ren);assert(rr_menu_init(ren));
     SDL_Surface *image=SDL_CreateRGBSurfaceWithFormat(0,768,576,32,SDL_PIXELFORMAT_ARGB8888);assert(image);

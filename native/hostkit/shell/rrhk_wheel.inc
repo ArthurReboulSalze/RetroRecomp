@@ -242,6 +242,22 @@ static bool wheel_trigger(int p, int side) {
             wheels[p].role[r].axis == bind.value.axis) return true;
     return false;
 }
+/* A learned pedal (`role`) that is one of the pad's own triggers. */
+static bool role_on_pad_trigger(int p, int role) {
+    if (p < 0 || p >= RRHK_MAX_PLAYERS || !rrhk.pads[p] || !wheel_live(p, role)) return false;
+    for (int side = 0; side < 2; ++side) {
+        const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(rrhk.pads[p],
+            side ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+        if (bind.bindType == SDL_CONTROLLER_BINDTYPE_AXIS && wheels[p].role[role].stick == SDL_GameControllerGetJoystick(rrhk.pads[p]) &&
+            wheels[p].role[role].axis == bind.value.axis) return true;
+    }
+    return false;
+}
+/* A pedal's value now: a pad trigger still pulled from « Fit the picture » is no pedal until let go (third review of 15 December 2026, 1),
+ * each pedal on its own (a learned trigger brake leaves a real wheel's accelerator alone). */
+static int pedal_now(int p, int role) {
+    return rrhk_fit_kept(p) && role_on_pad_trigger(p, role) ? 0 : wheel_pedal(p, role);
+}
 static bool wheel_button(int p, int button) {
     return (button == (int)RRHK_PAD_RIGHT_TRIGGER && wheel_trigger(p, 0)) || (button == (int)RRHK_PAD_LEFT_TRIGGER && wheel_trigger(p, 1));
 }
@@ -285,7 +301,7 @@ static bool wheel_pressed(int p, int action) {
     Wheel *w = &wheels[p];
     if (!w->on || wheel_pedals_to(w) != PEDALS_BUTTONS) return false;
     for (int k = 0; k < 2; ++k) if (wheel_action[k] == action && wheel_live(p, WHEEL_ACCELERATOR + k)) {
-        const int value = wheel_pedal(p, WHEEL_ACCELERATOR + k);
+        const int value = pedal_now(p, WHEEL_ACCELERATOR + k);
         if ((w->down[k] = value > (w->down[k] ? PEDAL_BUTTON / 2 : PEDAL_BUTTON))) return true;
     }
     return false;
@@ -324,11 +340,10 @@ static void wheel_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
         axes[RRHK_AXIS_LX] = (int16_t)(m->digital_pad && m->digital_pad(rrhk_session_on ? rrhk_session_own_port() : p) ?
                                        32767 * wheel_digital(p, frame) : wheel_steer(p));
     const bool pedals = wheel_live(p, WHEEL_ACCELERATOR) || wheel_live(p, WHEEL_BRAKE);
-    int accelerator = wheel_pedal(p, WHEEL_ACCELERATOR), brake = wheel_pedal(p, WHEEL_BRAKE);
-    /* the bar of « Fit the picture » left with a trigger still pulled: a pad's trigger is no pedal until let go (second review of
-     * 15 December 2026, 3), learned as a pedal or the cabinet's by default */
+    /* the bar of « Fit the picture » left with a trigger still pulled: a pad's trigger is no pedal until let go (second and third reviews
+     * of 15 December 2026), learned as a pedal (pedal_now, each on its own) or the cabinet's by default */
+    const int accelerator = pedal_now(p, WHEEL_ACCELERATOR), brake = pedal_now(p, WHEEL_BRAKE);
     const bool kept = rrhk_fit_kept(p);
-    if (kept && (wheel_trigger(p, 0) || wheel_trigger(p, 1))) accelerator = brake = 0;
     if (m->pedals && !pedals) { pedals_of_stick(axes); if (!kept) pedals_of_triggers(p, axes); }
     else if (m->pedals) { axes[RRHK_AXIS_RX] = (int16_t)accelerator; axes[RRHK_AXIS_RY] = (int16_t)brake; }
     else if (pedals && wheel_pedals_to(&wheels[p]) == PEDALS_STICK) axes[RRHK_AXIS_RY] = (int16_t)(brake - accelerator);

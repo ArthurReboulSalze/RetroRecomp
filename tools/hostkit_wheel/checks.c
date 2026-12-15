@@ -335,6 +335,13 @@ static void trigger_script(void) {
         CHECK(word == B_ONE && rrhk_trigger_bound(0) && rrhk_trigger_bound(1));
         axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); axis(PAD, 0, 32767); ++step; break;
     case 5: if (held_for(4)) { CHECK(word == (B_ONE | B_TWO | B_RIGHT) && !rrhk_ui()->max_speed && !rrhk_ui()->fast_hold); ++step; } break;
+    /* third review of 15 December 2026, 1: « Fit the picture » left with the learned accelerator (R2) still pulled: no Button 1 until it is
+     * let go; pulled again in play, Button 1 (the positive control) */
+    case 6: if (held_for(4)) { axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); axis(PAD, 0, 0); rrhk.menu = RRHK_MENU_FIT; ++step; } break;
+    case 7: if (held_for(4)) { rrhk.menu = 0; ++step; } break;
+    case 8: if (held_for(4)) { CHECK(rrhk_fit_kept(0) && !(word & B_ONE)); axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); ++step; } break;
+    case 9: if (held_for(4)) { CHECK(!rrhk_fit_kept(0) && !(word & B_ONE)); axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); ++step; } break;
+    case 10: if (held_for(4)) { CHECK(word & B_ONE); axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); ++step; } break;
     default: break;
     }
 }
@@ -394,7 +401,7 @@ const RrhkMachine *rrhk_adapter(void) { return &machine; }
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     kind = argc > 1 ? argv[1] : "digital";
-    const int steps = !strcmp(kind, "digital") ? 23 : !strcmp(kind, "again") ? 5 : !strcmp(kind, "combined") ? 15 : !strcmp(kind, "damaged") || !strcmp(kind, "script") ? 2 : !strcmp(kind, "sticks") ? 14 : 6;
+    const int steps = !strcmp(kind, "digital") ? 23 : !strcmp(kind, "again") ? 5 : !strcmp(kind, "combined") ? 15 : !strcmp(kind, "damaged") || !strcmp(kind, "script") ? 2 : !strcmp(kind, "sticks") ? 14 : 11;
     if (!strcmp(kind, "script")) { machine.analog_sticks = 2; machine.pedals = true; }
     if (!strcmp(kind, "sticks")) { machine.analog_sticks = 2; machine.digital_pad = digital_pad; }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */

@@ -103,7 +103,7 @@ void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
-    /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart, every key is the guest's */
+    /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart but on Ctrl + F1 to F12, every other key is the guest's */
     rr_options.keyboard_guest = rrhk.machine && rrhk.machine->keyboard_pad && !rrhk.machine->keyboard_pad();
     const bool used = rr_options_event(event, menu, binding_capture);
     rrhk_options_notice();
@@ -122,7 +122,22 @@ bool rrhk_options_component(int key, int button) { return rr_options_component(k
 static const char *action_label(int row) { return rrhk.machine->actions[row].name; }
 static Uint32 action_pad(int player, int row) { return rrhk_action_pad(player, row); }
 static bool action_set(int player, int row, Uint32 pad) { return rrhk_action_set_pad(player, row, pad); }
-static RrComboHost combo_host = {0, action_pad, action_label, action_set};
+/* Keyboard Quit and Restart act at the press: not with a Ctrl, Alt or Shift that is a control of the game (of any player), nor, on a
+ * computer whose F1 to F10 may be the machine's, with Alt + one of them (the machine takes it before the kit sees it). */
+static bool keys_taken(const int keys[3]) {
+    const RrhkMachine *m = rrhk.machine;
+    bool ctrl = false, alt = false, fkey = false;
+    for (int i = 0; i < 3; ++i) {
+        const int key = keys[i];
+        ctrl |= key == SDL_SCANCODE_LCTRL || key == SDL_SCANCODE_RCTRL;
+        alt |= key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT;
+        fkey |= key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12;
+        if (key && rr_modifier_key(key))
+            for (int p = 0; p < m->table_players; ++p) for (int a = 0; a < m->action_count; ++a) if ((int)rrhk.keys[p][a] == key) return true;
+    }
+    return m->machine_fkeys > 0 && alt && fkey && !ctrl;
+}
+static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken};
 bool rrhk_pad_mask(int p, unsigned *held) {
     *held = 0;
     if (!rr_options.focused || p < 0 || p >= RRHK_MAX_PLAYERS || !rrhk.pads[p]) return false;

@@ -1724,12 +1724,15 @@ X68000 too, without asking again**.
     `RR_COMBO_SAVE_MS`, `RR_COMBO_LOAD_MS`, `RR_COMBO_VIEW_MS` in `game_options.h`). A keyboard combination never waits (« surtout pas »): one the
     player bound to Quit or Restart acts at its press (`rr_combo_hold_ms`: no hold when the keyboard holds it). The hints say so on each
     page: « Hold 0.5 s: restart » on the gamepad page, « Press: restart » on the keyboard page; F1 no longer writes « (hold) » after a
-    keyboard combination. The two reviews of the same day settled the keyboard's rule: Quit and Restart act on the KEYDOWN, not a repeat,
+    keyboard combination. The reviews of the same day settled the keyboard's rule: Quit and Restart act on the KEYDOWN, not a repeat,
     that completes the combination with its other keys held, never polled (`rr_options_event`); never while a kit menu is open (tested
     on the event, before it closes anything: « Quit? » answers with its own keys), never while a computer has the whole keyboard (as
-    Screenshot), and not in the 300 ms after the window comes back (`RR_FOCUS_QUIET_MS`: SDL forgets what is held, a key still down
+    Screenshot: Ctrl + F1 to F12, without Alt, stay the kit's), and not in the 300 ms after the window comes back (`RR_FOCUS_QUIET_MS`: SDL forgets what is held, a key still down
     comes again as a new press). They hold Ctrl or Alt and a key: a plain key, Shift + a key, modifiers alone, Alt+Enter and Alt+F4 are
-    refused at the capture (`rr_quit_keys_refused`). A 1.15.0 entry without Ctrl or Alt (a key alone was legal with its half-second hold)
+    refused at the capture (`rr_quit_keys_refused`), and so is a Ctrl, Alt or Shift that is a control of the game (the Spectrum's Fire is
+    Right Ctrl; `RrComboHost.keys_taken`). One press that completes several keyboard combinations is the longest one's (D44), and it is for
+    its own frame: both rows are read at every frame, nothing is kept for later. A function key, P or another kit key that is part of one
+    stays the kit's when it is pressed alone (Quit on Ctrl + F8 leaves F8 its quick save). A 1.15.0 entry without Ctrl or Alt (a key alone was legal with its half-second hold)
     is put aside at start, written unassigned and said once (« Keyboard Quit and Restart need Ctrl or Alt: unassigned »). A held
     row inside a longer combination of the pad (Quick save Select + LB, Quick load Select + LB + RB) acts when it is let go, if it was held
     its time, or once held as long as the longer row's hold; never while the longer one may still be completed (`late`).
@@ -1754,7 +1757,8 @@ X68000 too, without asking again**.
     the dead zone, up to 60 % a second; `rrhk_fit_tick`, read once a loop); the values are written once they are let go. A line of the
     bar says so when player 1 has a pad. None of it reaches the game: a menu is open, the machine waits, a match pauses, and R2 and L2
     are no speed controls behind a menu; the bar left with the right stick or a trigger still pushed, that pad's right stick, L2 and R2
-    are kept from the game and from the speed combinations until each is back under its dead zone (`rrhk_fit_kept`).
+    are kept from the game, its pedals (a trigger learned as one included, each on its own) and the speed combinations until each is back
+    under its dead zone (`rrhk_fit_kept`).
   * **The tiles.** Two lines of five are shown and the rest scrolls with ^ and v at the right edge (D31); the fullest case, a host in a
     match with shared controls and a machine with its own page, is 12 tiles, three lines of four (D31's balance), ^ and v small at the right edge, nothing cut: pictures in
     `.build/feedback/mockups/ingame-dec15/`.

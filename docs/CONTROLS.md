@@ -67,7 +67,7 @@ keyboard and the gamepad side by side. Up/Down or the wheel scroll, Left/Right g
 from one section to the next, Page Up/Down a screen; the D-pad does the same.
 On a controller, **Start+Select (Back)** held for half a second restarts and
 **L3+R3** held for half a second quits (one second until 1.15); both can be changed or cleared at the
-bottom of player 1's F2 gamepad page (keyboard combinations: keyboard page, where a combination holds Ctrl or Alt and a key and acts at its press, never held, never in a menu nor while a computer has the whole keyboard; a key alone set in 1.15.0 is put aside once, with a notice).
+bottom of player 1's F2 gamepad page (keyboard combinations: keyboard page, where a combination holds Ctrl or Alt and a key, not a Ctrl or Alt that plays the game, and acts at its press, never held, never in a menu nor, but for Ctrl + F1 to F12, while a computer has the whole keyboard; a key alone set in 1.15.0 is put aside once, with a notice).
 Since 1.7.4 quitting asks first: **L3+R3** held, like **Esc** in
 play, opens **Quit? No / Yes** in the game's own menu (No is selected; A or
 Enter answers, B or Esc cancels). When a game opens, a plate at the bottom of

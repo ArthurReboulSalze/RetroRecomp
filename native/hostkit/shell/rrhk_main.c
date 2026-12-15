@@ -617,13 +617,14 @@ static bool begin_frame(RrhkRun *r) {
     rrhk_poll_events(r);
     refresh_follow(r);        /* D54: after F4 or the row, before the frame */
     /* 1.7.4: the Quit combination asks "Quit?" like Esc, once per hold (a hidden-window test run stops as before). */
-    const bool quit_held = rrhk_options_quit(rrhk.menu);
+    /* both are read at every frame: a Restart met while Quit acts is lost, never kept for later */
+    const bool quit_held = rrhk_options_quit(rrhk.menu), restart = rrhk_options_restart(rrhk.menu);
     if (quit_held && !quit_asked) {
         quit_asked = true;
         if (r->test_frames) r->running = false; else rrhk_quit_ask();
     } else if (!quit_held) {
         quit_asked = false;
-        if (rrhk_options_restart(rrhk.menu) || rrhk_hub_take_restart()) {
+        if (restart || rrhk_hub_take_restart()) {
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
             if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
