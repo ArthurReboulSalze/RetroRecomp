@@ -189,15 +189,17 @@ def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
     build = work / 'compiler-rt-build'
     shutil.rmtree(build, ignore_errors=True)
     tools = kit / 'bin'
+    # No debug information and no folder of this machine in the objects: two builds in two folders give the same archive.
+    fixed = f'-g0 -fomit-frame-pointer -ffile-prefix-map={work.as_posix()}=work'
     # The wrappers would add the builtins being built to these links: CMake's own checks compile with the bare compiler.
     configure = [str(tools / 'cmake'), '-S', str(source / 'compiler-rt'), '-B', str(build), '-G', 'Ninja',
                  '-DCMAKE_BUILD_TYPE=Release', f'-DCMAKE_MAKE_PROGRAM={(tools / "ninja").as_posix()}',
                  f'-DCMAKE_C_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_C_COMPILER_ARG1=cc',
                  f'-DCMAKE_CXX_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_CXX_COMPILER_ARG1=c++',
                  f'-DCMAKE_ASM_COMPILER={(kit / "zig" / "zig").as_posix()}', '-DCMAKE_ASM_COMPILER_ARG1=cc',
-                 f'-DCMAKE_C_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
-                 f'-DCMAKE_CXX_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
-                 f'-DCMAKE_ASM_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU}',
+                 f'-DCMAKE_C_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} {fixed}',
+                 f'-DCMAKE_CXX_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} {fixed}',
+                 f'-DCMAKE_ASM_FLAGS=-target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} {fixed}',
                  f'-DCMAKE_AR={(tools / "ar").as_posix()}', f'-DCMAKE_RANLIB={(tools / "ranlib").as_posix()}',
                  '-DCMAKE_C_COMPILER_TARGET=x86_64-linux-gnu', '-DCMAKE_CXX_COMPILER_TARGET=x86_64-linux-gnu',
                  '-DCMAKE_ASM_COMPILER_TARGET=x86_64-linux-gnu',
@@ -206,7 +208,7 @@ def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
                  '-DCOMPILER_RT_BUILD_MEMPROF=OFF', '-DCOMPILER_RT_BUILD_ORC=OFF', '-DCOMPILER_RT_BUILD_CTX_PROFILE=OFF',
                  '-DCOMPILER_RT_BUILD_GWP_ASAN=OFF', '-DCOMPILER_RT_INCLUDE_TESTS=OFF', '-DCOMPILER_RT_USE_LIBCXX=OFF',
                  '-DCOMPILER_RT_BUILTINS_HIDE_SYMBOLS=ON', '-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF',
-                 f'-DCMAKE_C_FLAGS_RELEASE=-O2 -ffile-prefix-map={source.as_posix()}=llvm-project']
+                 '-DCMAKE_C_FLAGS_RELEASE=-O2']
     env = {**os.environ, 'ZIG_GLOBAL_CACHE_DIR': str(kit / 'zig-cache')}
     for command in (configure, [str(tools / 'cmake'), '--build', str(build)]):
         result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
