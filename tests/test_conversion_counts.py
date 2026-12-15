@@ -138,11 +138,11 @@ class CountedTests(Base):
         self.tick([game('n64', 1), game('n64', 1, 'A copy elsewhere')])
         self.assertEqual(self.sent()[-1][2], {'counts': {'n64': 1}})
         # repeated: nothing changed, nothing sent
-        self.assertEqual(counts.deliver([game('n64', 1)], now=NOW + 9999), ('nothing', None))
-        self.assertEqual(counts.deliver([], now=NOW + 9999), ('nothing', None))
+        self.assertEqual(counts.deliver([game('n64', 1)], now=NOW + counts.SPACING + 1), ('nothing', None))
+        self.assertEqual(counts.deliver([], now=NOW + counts.SPACING + 1), ('nothing', None))
         self.assertEqual(self.sent(), [])
         # the first game was deleted from the library: it stays counted beside the new one
-        self.assertEqual(counts.deliver([game('n64', 2)], now=NOW + 9999)[0], 'sent')
+        self.assertEqual(counts.deliver([game('n64', 2)], now=NOW + counts.SPACING + 1)[0], 'sent')
         self.assertEqual(self.sent(), [('POST', '', {'counts': {'n64': 2}})])
 
     def test_a_patched_copy_is_a_game_like_another(self):
