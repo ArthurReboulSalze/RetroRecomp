@@ -163,6 +163,8 @@ pub enum Target {
     VideoField,
     VideoInfo,
     Heading(usize),
+    /// The edge after a caption (columns.rs): dragged, it resizes the two columns.
+    HeadingEdge(usize),
     Row(usize),
     TableEmpty,
     EmptyState,
@@ -187,6 +189,7 @@ pub enum Target {
     GFavorites,
     GSearch,
     GHeading(usize),
+    GHeadingEdge(usize),
     GRow(usize),
     GEmpty,
     GBar,
@@ -520,7 +523,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.table_bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(ROW);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = columns(l.heading.w, s);
+    l.columns = columns(&ui.queue_widths, l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(l.body);
     }
@@ -531,8 +534,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l
 }
 
-fn columns(room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let design: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, if *column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 })).collect();
+/// The least width of a queue column, in design pixels.
+pub fn least_width(column: Column) -> f32 {
+    if column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 }
+}
+
+fn columns(own: &[f32], room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
+    let list: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, least_width(*column))).collect();
+    let design = crate::columns::design(own, &list);
     COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
@@ -632,6 +641,10 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         return Some(Target::Info);
     }
     if l.heading.contains(x, y) {
+        let placed: Vec<(i32, i32)> = l.columns.iter().map(|&(_, at, w)| (at, w)).collect();
+        if let Some(edge) = crate::columns::edge_at(&placed, l.heading.x, x, crate::columns::near(l.heading.h)) {
+            return Some(Target::HeadingEdge(edge));
+        }
         let column = l.columns.iter().position(|&(_, at, w)| x >= l.heading.x + at && x < l.heading.x + at + w)?;
         return Some(Target::Heading(column));
     }

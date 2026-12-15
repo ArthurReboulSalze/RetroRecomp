@@ -48,6 +48,10 @@ pub enum Action {
     OpenGameFolder,
     OpenConversionLog,
     RemoveSelected,
+    /// Games already compiled that a scan added: left out of the list (the question's No), or kept (its Yes, which joins a
+    /// running line).
+    LeaveCompiled(Vec<String>),
+    KeepCompiled(Vec<String>),
     Clear,
     SelectAll,
     StopNow,
@@ -102,6 +106,7 @@ pub(crate) enum Pending {
     Ignore,
 }
 
+#[derive(Clone)]
 pub(crate) enum Drag {
     /// The handle of the log, the cover or the multiplayer pane (grip.rs).
     Grip(crate::grip::Held),
@@ -114,6 +119,8 @@ pub(crate) enum Drag {
     WallThumb(i32),
     /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
     WallGrab(crate::wall_app::Grab),
+    /// The edge between two captions of a list (columns.rs).
+    Columns(crate::columns::Held),
 }
 
 /// The queue as it was before the console field changed: each game by its file and variant, with its video choice, its
@@ -148,6 +155,8 @@ pub struct Ui {
     pub counts: (usize, usize, usize),
     pub scanning: Option<(usize, usize, usize)>,
     pub log_share: f32,
+    /// The queue's column widths the player set (columns.rs), in design pixels; empty: as designed.
+    pub queue_widths: Vec<f32>,
     /// The log folded away: its handle alone, at the bottom edge.
     pub log_hidden: bool,
     pub tip: usize,
@@ -231,7 +240,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, log_share: 0.5, log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, log_share: 0.5, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -490,6 +499,8 @@ pub struct App {
     pub(crate) mouse: (i32, i32),
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
+    /// The last press on a list's column edge, for its double click (columns.rs).
+    pub(crate) columns_click: Option<((bool, usize), Instant)>,
     pub(crate) hover_since: Option<Instant>,
     /// When the next frame of what moves by itself is due (next_wake).
     anim_next: Option<Instant>,
@@ -556,7 +567,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -827,6 +838,8 @@ impl App {
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
+            ui.queue_widths = answer.get("queue_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
+            ui.games.widths = answer.get("games_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
@@ -1025,6 +1038,7 @@ impl App {
         self.ui.scanning = None;
         self.ask_estimate(false);
         let added = std::mem::take(&mut self.scan_added);
+        let quiet_or_reload = self.scan_quiet || self.reload.is_some();
         if let Some((remembered, status)) = self.reload.take() {
             // a game of an archive the player had removed from the list stays out
             let keys: HashSet<String> = self.ui.queue.rows.iter()
@@ -1037,8 +1051,15 @@ impl App {
         } else if !self.scan_quiet {
             self.ui.set_status("drop_added", vec![("count", added.len().into())]);
         }
-        // a path given again joins a running line, unless it is already waiting or converting there (gui_queue.already_queued)
-        let mut join = added;
+        // games already compiled in the games folder: asked once whether they stay for a reconversion (gui_collection.offer_compiled,
+        // missed since the Rust window: a player's remark of 15 December 2026); a running line takes them only if they stay
+        let compiled: Vec<String> = if quiet_or_reload { Vec::new() } else {
+            added.iter().filter(|key| self.ui.queue.get(key).is_some_and(|row| !row.result.is_null() && row.error.is_none())).cloned().collect()
+        };
+        let mut join: Vec<String> = added.into_iter().filter(|key| !compiled.contains(key)).collect();
+        if !compiled.is_empty() {
+            self.offer_compiled(compiled);
+        }
         if self.ui.converting {
             let again: HashSet<&str> = again.iter().map(|path| path.str()).collect();
             let duplicate = self.ui.tr("duplicate");
@@ -1064,6 +1085,20 @@ impl App {
             let (paths, quiet) = self.waiting_scans.remove(0);
             self.scan(paths, quiet);
         }
+    }
+
+    /// Asked once per addition: games whose export is already in the games folder stay for a reconversion (Yes) or leave the list
+    /// (No, the default and Escape): their executables are never touched.
+    fn offer_compiled(&mut self, keys: Vec<String>) {
+        let ui = &self.ui;
+        let titles: Vec<String> = keys.iter().filter_map(|key| ui.queue.get(key)).take(3).map(|row| row.title.clone()).collect();
+        let examples = titles.join(", ") + if keys.len() > 3 { "…" } else { "" };
+        let message = ui.strings.f("already_compiled", &[("count", keys.len().into()), ("examples", Arg::S(examples))]);
+        let choices = vec![
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::KeepCompiled(keys.clone()) },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::LeaveCompiled(keys.clone()) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::LeaveCompiled(keys))));
     }
 
     // --- actions ----------------------------------------------------------------------------------------------------------
@@ -1172,6 +1207,19 @@ impl App {
             Action::OpenConversionLog => {
                 if let Some(key) = self.ui.queue.selected_keys().first().cloned() {
                     self.request("open", obj([("key", key.into()), ("what", "conversion_log".into())]), Pending::Ignore);
+                }
+            }
+            Action::LeaveCompiled(keys) => {
+                let count = keys.len();
+                self.request("remove", obj([("keys", keys.clone().into())]), Pending::Ignore);
+                self.ui.queue.remove(&keys.into_iter().collect());
+                let line = self.ui.strings.f("already_compiled_left_out", &[("count", count.into())]);
+                self.ui.log.push(&line);
+                self.ask_estimate(false);
+            }
+            Action::KeepCompiled(keys) => {
+                if self.ui.converting && !self.ui.stopping {
+                    self.convert(keys, false);
                 }
             }
             Action::RemoveSelected => {
@@ -1446,11 +1494,14 @@ impl App {
         if let Some(Drag::WallGrab(held)) = self.drag {
             self.drag = Some(Drag::WallGrab(self.wall_grab_moved(held, x, y)));
         }
+        if let Some(Drag::Columns(held)) = self.drag.clone() {
+            self.columns_moved(&held, x);
+        }
         if let Some(drag) = &mut self.drag {
             let l = &self.layout;
             match drag {
                 Drag::LogSelect => self.log_drag(x, y),
-                Drag::Grip(_) | Drag::WallGrab(_) => {}
+                Drag::Grip(_) | Drag::WallGrab(_) | Drag::Columns(_) => {}
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1584,6 +1635,7 @@ impl App {
                 Some(Target::Grip(crate::grip::Grip::Card)) if self.ui.games.card_closed => CursorIcon::Pointer,
                 Some(Target::Grip(crate::grip::Grip::Card)) => CursorIcon::EwResize,
                 Some(Target::Grip(_)) => CursorIcon::NsResize,
+                Some(Target::HeadingEdge(_) | Target::GHeadingEdge(_)) => CursorIcon::EwResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
@@ -1807,6 +1859,7 @@ impl App {
                 }
             }
             Target::Heading(index) => self.sort_by(index),
+            Target::HeadingEdge(edge) => self.columns_pressed(false, edge, self.mouse.0),
             Target::Row(index) => self.click_row(index),
             Target::TableEmpty => self.ui.queue.selected.clear(),
             Target::EmptyState => self.open_picker(false),
@@ -1848,6 +1901,9 @@ impl App {
         if let Some(Drag::WallGrab(held)) = self.drag {
             self.drag = None;
             self.wall_grab_released(held);
+        }
+        if let Some(Drag::Columns(held)) = self.drag.take() {
+            self.columns_released(&held);
         }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;

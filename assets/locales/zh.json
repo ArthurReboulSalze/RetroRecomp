@@ -974,6 +974,8 @@
     "reports_sent": "已发送报告: {count}",
     "reports_kept": "保存在此电脑上: {count}。将在之后启动时自动发送（每天最多 30 份）。",
     "report_mark": "R: 已报告",
+    "already_compiled": "已编译（{count} 个）：{examples}\n\n要重新转换吗？\n\n是：保留在列表中并重新转换。\n否：从列表中移除；现有的可执行文件保持不变。",
+    "already_compiled_left_out": "已从列表中排除 {count} 个已编译的游戏。",
     "kept_reports_sent": "保存在这台电脑上的报告已发送：{ids}。",
     "kept_reports_refused": "保存在这台电脑上、被服务器拒绝的报告：{count}。",
     "online_report_too_large": "此报告过大，服务器无法接收。",

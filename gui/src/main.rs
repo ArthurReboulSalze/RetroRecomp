@@ -9,6 +9,7 @@ mod band;
 mod band_motion;
 mod board;
 mod bridge;
+mod columns;
 mod covers;
 mod credits;
 mod extras;

@@ -1537,6 +1537,8 @@ STRINGS = {
     'reports_sent': ('Reports sent: {count}. Thank you!', 'Signalements envoyés : {count}. Merci !'),
     'reports_kept': ('Kept on this PC: {count}. They leave by themselves at the next starts (thirty a day at most).', 'Gardés sur ce PC : {count}. Ils partiront tout seuls aux prochains démarrages (trente par jour au plus).'),
     'report_mark': ('R: already reported', 'R : déjà signalé'),
+    'already_compiled': ('Already compiled ({count}): {examples}\n\nReconvert them?\n\nYes: they stay in the list and are converted again.\nNo: they are removed from the list; their current executables are not touched.', 'Déjà compilés ({count}) : {examples}\n\nLes reconvertir ?\n\nOui : ils restent dans la liste et seront reconvertis.\nNon : ils sont retirés de la liste ; leurs exécutables actuels ne changent pas.'),
+    'already_compiled_left_out': ('{count} already compiled games left out of the list.', '{count} jeux déjà compilés laissés hors de la liste.'),
     'kept_reports_sent': ('Problem reports kept on this PC, now sent: {ids}.', 'Signalements gardés sur ce PC, maintenant envoyés : {ids}.'),
     'kept_reports_refused': ('Problem reports kept on this PC that the server refused: {count}.', 'Signalements gardés sur ce PC que le serveur a refusés : {count}.'),
     'online_report_too_large': ('This report is too large for the server.', 'Ce signalement est trop gros pour le serveur.'),

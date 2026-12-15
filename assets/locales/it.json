@@ -974,6 +974,8 @@
     "reports_sent": "Segnalazioni inviate: {count}. Grazie!",
     "reports_kept": "Tenute su questo PC: {count}. Partiranno da sole ai prossimi avvii (trenta al giorno al massimo).",
     "report_mark": "R: già segnalato",
+    "already_compiled": "Già compilati ({count}): {examples}\n\nRiconvertirli?\n\nSì: restano nell'elenco e vengono convertiti di nuovo.\nNo: vengono tolti dall'elenco; i loro eseguibili attuali non cambiano.",
+    "already_compiled_left_out": "{count} giochi già compilati esclusi dall'elenco.",
     "kept_reports_sent": "Segnalazioni conservate su questo PC, ora inviate: {ids}.",
     "kept_reports_refused": "Segnalazioni conservate su questo PC che il server ha rifiutato: {count}.",
     "online_report_too_large": "Questa segnalazione è troppo grande per il server.",

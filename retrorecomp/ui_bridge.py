@@ -89,6 +89,11 @@ def read_ahead(files, prepare, skipped, cancel):
             future.cancel()
 
 
+def columns(value) -> list:
+    """A list's column widths as the window saved them (gui/src/columns.rs): numbers only, at most a dozen."""
+    return [float(width) for width in value[:12] if type(width) in (int, float) and 0 < width < 5000] if isinstance(value, list) else []
+
+
 def interface_strings(language: str) -> dict:
     """Every string of the interface in `language`, as templates ({name} fields left for the window to fill), English where
     the language's catalog has no entry (i18n.tr's own rule)."""
@@ -336,6 +341,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'card_closed': self.saved.get('card_closed') is True,
                 'multi_height': multi if isinstance(multi, (int, float)) and 100 <= multi <= 4000 else 0,
                 'multi_open': self.saved.get('multi_open') is True,
+                'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
                 'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),

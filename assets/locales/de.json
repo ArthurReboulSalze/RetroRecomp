@@ -974,6 +974,8 @@
     "reports_sent": "Gesendete Berichte: {count}. Danke!",
     "reports_kept": "Auf diesem PC behalten: {count}. Sie gehen bei den nächsten Starts von selbst ab (höchstens dreißig am Tag).",
     "report_mark": "R: schon gemeldet",
+    "already_compiled": "Bereits kompiliert ({count}): {examples}\n\nNeu konvertieren?\n\nJa: Sie bleiben in der Liste und werden neu konvertiert.\nNein: Sie werden aus der Liste entfernt; ihre vorhandenen Programme bleiben unverändert.",
+    "already_compiled_left_out": "{count} bereits kompilierte Spiele aus der Liste gelassen.",
     "kept_reports_sent": "Auf diesem PC aufbewahrte Berichte, jetzt gesendet: {ids}.",
     "kept_reports_refused": "Auf diesem PC aufbewahrte Berichte, die der Server abgelehnt hat: {count}.",
     "online_report_too_large": "Diese Meldung ist für den Server zu groß.",

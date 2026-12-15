@@ -193,6 +193,8 @@ pub struct Games {
     pub card: Card,
     /// The cover's pane: its width in units of 1x (0: the usual one) and whether it is closed, its tab alone at the right edge.
     pub card_width: f32,
+    /// The list's column widths the player set (columns.rs), in design pixels; empty: as designed.
+    pub widths: Vec<f32>,
     pub card_closed: bool,
     pub info: Option<InfoRun>,
     /// A `games` request is on its way (and another one is wanted after it).
@@ -571,7 +573,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(24.0);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let design: Vec<(f32, bool, f32)> = GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect();
+    let list: Vec<(f32, bool, f32)> = GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect();
+    let design = crate::columns::design(&games.widths, &list);
     l.columns = GCOLUMNS.iter().zip(column_widths(&design, l.heading.w, s)).map(|(&(column, ..), (at, w))| (column, at, w)).collect();
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
@@ -642,6 +645,10 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
         return Some(Target::GSearch);
     }
     if l.heading.contains(x, y) {
+        let placed: Vec<(i32, i32)> = l.columns.iter().map(|&(_, at, w)| (at, w)).collect();
+        if let Some(edge) = crate::columns::edge_at(&placed, l.heading.x, x, crate::columns::near(l.heading.h)) {
+            return Some(Target::GHeadingEdge(edge));
+        }
         let column = l.columns.iter().position(|&(_, at, w)| x >= l.heading.x + at && x < l.heading.x + at + w)?;
         return Some(Target::GHeading(column));
     }

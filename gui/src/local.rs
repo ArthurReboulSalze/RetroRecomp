@@ -81,6 +81,9 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "card_width", Json::Num(saved.get("card_width").opt_num().unwrap_or(0.0)));
     set(&mut answer, "card_closed", matches!(saved.get("card_closed"), Json::Bool(true)).into());
     set(&mut answer, "multi_height", Json::Num(saved.get("multi_height").opt_num().unwrap_or(0.0)));
+    for key in ["queue_columns", "games_columns"] {
+        set(&mut answer, key, saved.get(key).clone());
+    }
     set(&mut answer, "multi_open", matches!(saved.get("multi_open"), Json::Bool(true)).into());
     let mode = saved.get("system_mode").opt_str().unwrap_or("auto");
     let known = mode == "auto" || answer.get("systems").arr().iter().any(|system| system.get("id").str() == mode);

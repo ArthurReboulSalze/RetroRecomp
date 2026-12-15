@@ -1018,6 +1018,7 @@ impl App {
                     edit.place(&search, &search, x - l.search.x - s.px(6.0), text, crate::text::Style::ui(s.pt(9.0)), shift);
                 }
             }
+            Target::GHeadingEdge(edge) if !right => self.columns_pressed(true, edge, x),
             Target::GHeading(index) if !right => {
                 let column = l.columns[index].0;
                 let games = &mut self.ui.games;

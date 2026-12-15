@@ -974,6 +974,8 @@
     "reports_sent": "Informes enviados: {count}. Gracias.",
     "reports_kept": "Guardados en este PC: {count}. Saldrán solos en los próximos inicios (treinta al día como mucho).",
     "report_mark": "R: ya informado",
+    "already_compiled": "Ya compilados ({count}): {examples}\n\n¿Reconvertirlos?\n\nSí: se quedan en la lista y se convierten de nuevo.\nNo: se quitan de la lista; sus ejecutables actuales no cambian.",
+    "already_compiled_left_out": "{count} juegos ya compilados excluidos de la lista.",
     "kept_reports_sent": "Informes guardados en este PC, ya enviados: {ids}.",
     "kept_reports_refused": "Informes guardados en este PC que el servidor rechazó: {count}.",
     "online_report_too_large": "Este informe es demasiado grande para el servidor.",

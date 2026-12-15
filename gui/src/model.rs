@@ -183,6 +183,10 @@ impl Queue {
         self.selection().into_iter().map(|row| row.key.clone()).collect()
     }
 
+    pub fn get(&self, key: &str) -> Option<&Row> {
+        self.rows.iter().find(|row| row.key == key)
+    }
+
     pub fn failed_keys(&self) -> Vec<String> {
         self.rows.iter().filter(|row| row.status == "error" || row.status == "stopped").map(|row| row.key.clone()).collect()
     }

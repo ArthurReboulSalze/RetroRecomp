@@ -974,6 +974,8 @@
     "reports_sent": "送信した報告: {count}",
     "reports_kept": "この PC に保存: {count}。次回以降の起動時に自動で送信します（1日30件まで）。",
     "report_mark": "R: 報告済み",
+    "already_compiled": "コンパイル済み（{count} 本）：{examples}\n\n再変換しますか？\n\nはい：リストに残し、もう一度変換します。\nいいえ：リストから外します。今の実行ファイルはそのままです。",
+    "already_compiled_left_out": "コンパイル済みの {count} 本をリストから除外しました。",
     "kept_reports_sent": "この PC に保存していた報告を送信しました：{ids}。",
     "kept_reports_refused": "この PC に保存していた報告のうち、サーバーが拒否したもの：{count}。",
     "online_report_too_large": "この報告はサーバーに送るには大きすぎます。",
