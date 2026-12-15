@@ -427,10 +427,9 @@ pub struct GamesLayout {
     pub card_buttons: Vec<(CardBtn, Rect)>,
     pub status: Rect,
     pub status_lines: Vec<String>,
-    pub detail: Vec<String>,
+    /// Which foot lines are the converter's own (drawn in the log's type).
+    pub foot_mono: Vec<bool>,
     pub detail_y: i32,
-    pub log_y: i32,
-    pub log_shown: bool,
 }
 
 /// What the list keeps beside the cover, and the width the multiplayer pane is at ease in: while it is open the cover gives way.
@@ -488,21 +487,43 @@ pub fn card_info(ui: &Ui) -> String {
     lines.join("\n")
 }
 
-/// The status line: the page's own, and while a line converts from here (no card on this page) how far it is and the time left.
-fn foot_status(ui: &Ui) -> String {
-    let own = ui.games.status_text(&ui.strings);
+/// A line converting from this page (no card here): how far it is and the time left, in one line like the card's.
+fn converting_line(ui: &Ui) -> Option<String> {
     if !(ui.converting && !ui.queue_converting()) || ui.counts.2 == 0 {
-        return own;
+        return None;
     }
-    let mut parts = vec![ui.strings.f("games_converting", &[("done", ui.counts.1.into()), ("total", ui.counts.2.into())])];
+    let (done, total) = (ui.counts.1, ui.counts.2);
+    let mut parts = vec![ui.strings.f("games_converting", &[("done", done.into()), ("total", total.into())]),
+                         format!("{} %", done * 100 / total.max(1))];
     let clock = ui.clock_line();
     if !clock.is_empty() {
         parts.push(clock.to_string());
     }
-    if !own.is_empty() {
-        parts.push(own);
+    Some(parts.join("  ·  "))
+}
+
+/// The foot's lines, two at most (each drawn on one line): the first says what matters most (a running line's progress, else the page's
+/// note, else the chosen game or the hint), the second adds what the first did not (the converter's last line, else the chosen game).
+/// `true`: the converter's own words.
+fn foot_lines(ui: &Ui) -> Vec<(String, bool)> {
+    let games = &ui.games;
+    let status = games.status_text(&ui.strings).replace('\n', "  ·  ");
+    let chosen = games.chosen().len() == 1;
+    let detail = games.detail(&ui.strings).replace('\n', "  ·  ");
+    let last = games.log.back().cloned();
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    if let Some(progress) = converting_line(ui) {
+        lines.push((progress, false));
+        lines.extend(last.map(|line| (line, true)).or_else(|| (!status.is_empty()).then(|| (status.clone(), false))));
+    } else if !status.is_empty() {
+        lines.push((status, false));
+        lines.extend(last.map(|line| (line, true)).or_else(|| chosen.then(|| (detail.clone(), false))));
+    } else if !games.shown.is_empty() {
+        lines.push((detail, false));
+        lines.extend(last.map(|line| (line, true)));
     }
-    parts.join("  ·  ")
+    lines.truncate(2);
+    lines
 }
 
 /// The status line's circle turns: a job of this page, or a line that converts.
@@ -538,34 +559,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let summary_room = (right - x - least - s.px(12.0)).clamp(0, summary_w);
     l.search = Rect::new(x, area.y, (right - x - if summary_room > 0 { summary_room + s.px(12.0) } else { 0 }).max(s.px(60.0)), field_h);
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
-    // --- the foot, from the bottom: the status line, the converter's last lines, the hint
+    // --- the foot: two small lines at most, each on one line (Arthur, 15 December 2026)
     let status_room = area.w - s.px(22.0);
-    let mut status_lines = text.wrap(&foot_status(ui), status_room, field);
-    if status_lines.len() > 2 {
-        status_lines.truncate(2);
-        let last = status_lines.pop().unwrap_or_default();
-        status_lines.push(text.elide(&format!("{last} …"), status_room, field));
-    }
-    let line = text.line_height(field);
-    status_lines.retain(|line| !line.is_empty());
-    let status_h = (status_lines.len() as i32).max(status_turns(ui) as i32) * line;
-    l.status = Rect::new(area.x, area.bottom() - status_h, area.w, status_h);
-    l.status_lines = status_lines;
-    let mut y = l.status.y;
+    let foot = foot_lines(ui);
     let mono = Style::mono(s.pt(8.0));
-    let mono_line = text.line_height(mono);
-    // with the pane open in a low window, the list and the pane take the room of the converter's last lines
-    l.log_shown = !games.log.is_empty() && !(ui.multi.open && area.h < s.px(440.0));
-    if l.log_shown {
-        y -= s.px(4.0) + games.log.len() as i32 * mono_line;
-        l.log_y = y;
-    }
-    let mut detail = text.wrap(&games.detail(&ui.strings), area.w, field);
-    detail.truncate(2);
-    y -= detail.len() as i32 * line;
-    l.detail = detail;
-    l.detail_y = y;
-    let body_bottom = y - s.px(10.0);
+    let line = text.line_height(small).max(text.line_height(mono));
+    l.status_lines = foot.iter().map(|(words, own)| text.elide(words, status_room, if *own { mono } else { small })).collect();
+    l.foot_mono = foot.iter().map(|(_, own)| *own).collect();
+    let status_h = l.status_lines.len() as i32 * line;
+    l.status = Rect::new(area.x, area.bottom() - status_h, area.w, status_h);
+    l.detail_y = l.status.y;
+    let body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
     // --- the list and the card side by side
     let top = area.y + field_h + s.px(8.0);
     let height = (body_bottom - top).max(s.px(80.0));
@@ -725,31 +729,16 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         crate::mp_pane::paint(ui, l.multi, p);
     }
     paint_card(ui, l, p);
-    // the foot
-    let line = p.text.line_height(field);
-    let mut y = l.detail_y;
-    for text in &l.detail {
-        p.text.draw(p.c, text, l.status.x, y, field, pal.muted);
-        y += line;
-    }
-    if l.log_shown {
-        let mono = Style::mono(p.s.pt(8.0));
-        let mono_line = p.text.line_height(mono);
-        let mut y = l.log_y;
-        for text in &ui.games.log {
-            let shown = p.text.elide(text, l.status.w, mono);
-            p.text.draw(p.c, &shown, l.status.x, y, mono, pal.muted);
-            y += mono_line;
-        }
-    }
-    let radius = p.px(7.0) as f32;
-    let centre = (l.status.x + p.px(7.0), l.status.y + line / 2);
-    if status_turns(ui) {
-        p.spinner(centre, radius - p.s.0, ui.spin, pal.gold);
+    // the foot: two small lines at most; the circle turns before the first while this page works
+    let small = Style::ui(p.s.pt(8.0));
+    let mono = Style::mono(p.s.pt(8.0));
+    let line = p.text.line_height(small).max(p.text.line_height(mono));
+    if status_turns(ui) && !l.status_lines.is_empty() {
+        p.spinner((l.status.x + p.px(7.0), l.status.y + line / 2), p.px(6.0) as f32 - p.s.0, ui.spin, pal.gold);
     }
     let mut y = l.status.y;
-    for text in &l.status_lines {
-        p.text.draw(p.c, text, l.status.x + p.px(22.0), y, field, pal.muted);
+    for (text, own) in l.status_lines.iter().zip(&l.foot_mono) {
+        p.text.draw(p.c, text, l.status.x + p.px(22.0), y, if *own { mono } else { small }, pal.muted);
         y += line;
     }
 }
@@ -990,7 +979,16 @@ mod tests {
         ui.games.shown = vec![0];
         assert_eq!((ui.games.status_text(&ui.strings), ui.games.count_text(&ui.strings)), (String::new(), "games_count_one".into()));
         let l = crate::view::layout(&ui, &mut text, Scale(1.0), (1120, 940)).games.unwrap();
-        assert!(l.status.h == 0 && l.status_lines.is_empty() && l.table.bottom() > nothing.table.bottom(), "the list takes the line");
+        // no note: the foot's one line is the chosen game, or the hint; never more than two small lines (Arthur, 15 December 2026)
+        assert_eq!(l.status_lines.len(), 1);
+        assert!(l.table.bottom() >= nothing.table.bottom(), "the list keeps its room");
+        for _ in 0..4 {
+            ui.games.log_line("[sms] Wonder Boy : Converted (98 % native)");
+        }
+        ui.games.note = Some("a note long enough to wrap twice or more at this width ".repeat(8));
+        let busy = crate::view::layout(&ui, &mut text, Scale(1.0), (1120, 940)).games.unwrap();
+        assert_eq!((busy.status_lines.len(), busy.foot_mono.clone()), (2, vec![false, true]), "the note on one line, the converter's last line");
+        ui.games.log.clear();
         ui.games.note = Some("a passing note".into());
         assert_eq!(ui.games.count_text(&ui.strings), "games_count_one", "a note never hides the count");
         assert_eq!(crate::view::layout(&ui, &mut text, Scale(1.0), (1120, 940)).games.unwrap().status_lines, ["a passing note"]);

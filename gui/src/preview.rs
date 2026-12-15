@@ -144,7 +144,7 @@ fn preview() {
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
-             ("games-narrow", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
+             ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
              ("pane-join", 1120, 940, 1.0, false), ("pane-nearby", 1120, 940, 1.0, false), ("pane-online", 1120, 940, 1.0, false),
              ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 760, 940, 1.0, false),
@@ -293,6 +293,11 @@ fn preview() {
         ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
         ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
         ui.games.card_closed = name.starts_with("games-closed") || name == "pane-closed";
+        if name == "games-converting" {
+            // a reconversion started from Compiled Games: the foot's two lines, progress then the converter's last line
+            (ui.converting, ui.games.reconverting, ui.counts) = (true, true, (1, 3, 12));
+            ui.extras.clock_line = "Time left: ~4–6 min".into();
+        }
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
                 {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
