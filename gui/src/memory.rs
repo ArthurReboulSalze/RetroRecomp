@@ -524,6 +524,15 @@ impl App {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_press_outside_the_window_closes_it() {
+        let mut memory = Memory::default();
+        assert!(matches!(memory.click(5, 5), Ask::Nothing), "never drawn: nothing to miss");
+        memory.frame = Rect::new(100, 100, 300, 200);
+        assert!(matches!(memory.click(5, 5), Ask::Close));
+        assert!(matches!(memory.click(150, 150), Ask::Nothing));
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("retro-recomp-memory-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);

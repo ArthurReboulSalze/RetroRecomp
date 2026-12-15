@@ -192,6 +192,8 @@ impl App {
                 act
             }
             Panel::Progress(progress) => progress.hits.at(x, y),
+            // the sheet keeps what it set as it went (« Save »); a name being typed is set first, as by any press
+            Panel::Roms(roms) if roms.hits.outside(x, y) && roms.drag_free() => Some(XAct::RomsSave),
             Panel::Roms(roms) => roms.press(x, y),
         };
         if let Some(Panel::Roms(_)) = self.ui.extras.panels.last() {

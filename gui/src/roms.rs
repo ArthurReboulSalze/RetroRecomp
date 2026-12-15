@@ -204,6 +204,11 @@ impl Roms {
         self.drag = None;
     }
 
+    /// No scrollbar held: a press outside the card is a press of its own, not the end of a drag.
+    pub fn drag_free(&self) -> bool {
+        self.drag.is_none()
+    }
+
     pub fn moved(&mut self, x: i32, y: i32) -> bool {
         if let Some(grip) = self.drag {
             let (_, height) = thumb(self.bar, 0.0, self.view.h as f32, self.content as f32);
