@@ -791,7 +791,7 @@
     "options_cdi_note": "Philips CD-i：ディスク（CHD、CUE/BIN）。自分のプレイヤー ROM（CD-i 220 F2 または 200）が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。",
     "cdi_player_rom": "Philips CD-i ROM（ファイル、ZIP またはフォルダー）",
     "options_megacd": "Mega-CD",
-    "options_megacd_note": "Mega-CD / Sega CD：全地域のディスク（CHD、CUE/BIN、ISO）。ディスクの地域に合ったご自身のBIOSが必要です（ハッシュで確認、同梱はしません）。日本のディスクにはメガCD2のBIOS（2.00以降）が必要です。ディスクはゲームに入ります。",
+    "options_megacd_note": "Mega-CD / Sega CD：全地域のディスク（CHD、CUE/BIN、ISO）。ディスクの地域に合ったご自身のBIOSが必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに入ります。",
     "megacd_bios": "Mega-CD BIOS（ファイルまたはフォルダ）",
     "scan_note_megacd": "推奨：標準。操作なしでディスクを起動し、続いてタイトルでStartを押して移動するルートを実行し、各ルートを新たなインタープリター実行と比較します。上のレベルは長いルートを追加します。",
     "options_pcecd": "PC Engine CD",

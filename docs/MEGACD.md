@@ -31,7 +31,7 @@ Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc,
 
 **Known limits** (13 December 2026).
 
-- A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later); with a first-model Japanese BIOS alone it is refused with that sentence (§4).
+- A Japanese disc takes a Mega-CD 2 BIOS (2.00 or later) or a first-model one seen starting discs, the 1.00P, 1.11 or 1.00c (it starts the disc from its control panel: press A on CD-ROM); another first-model Japanese BIOS alone is refused with a sentence (§4).
 - Corpse Killer plays with pads only: its gun is held back (§4, light guns).
 - A route goes as far as it goes: a game played further meets code no run observed, which the game runs on its counted interpreter, on any of the three processors. On some discs that is most of the instructions until the disc is converted again with what play recorded (§4, F12).
 - Nobody has listened to the sound against a console, no route reaches the end of a game, and the speed has not been measured on a quiet PC.
@@ -137,7 +137,7 @@ the first two. What the captures show of the route that plays (looked at; nobody
 | Silpheed (US) | extended | **no play**: its title. With four slower presses of Start the interpreting machine starts the game and plays stage 1: the route is the limit |
 | Sonic CD (Europe) | extended | the first zone |
 | Final Fight CD (Europe) | standard | the first street |
-| Final Fight CD (Japan) | standard, quick | **no play** on the BIOS 1.00P and 1.11 (the stated limit below); starts with a Mega-CD 2 JP BIOS (2.11) |
+| Final Fight CD (Japan) | standard, quick | first stage on the BIOS 1.00P through its control panel (15 December 2026, below); starts with a Mega-CD 2 JP BIOS (2.11) |
 
 The two European ones were made before the YM2612's timers were corrected at 50 Hz (below), then **converted again with the correction** (6c29e63c, same day, same levels: Sonic CD 32,400 frames, Final Fight CD 14,400): nothing
 interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. **Reaching play, counted (7 December 2026):** 8 of the 11 discs of the panel reach play by themselves. AH-3 Thunderstrike (its pilot's notebook), Lunar: Eternal Blue (its save slots) and Silpheed (its title) stop at a menu or title on today's 7,200-frame walk too (`megacd_routes.walk`). What they would run beyond is not converted ahead: it stays counted interpreter fallback in play, as on every machine. **Reviewed routes (13 December 2026).** These three discs now have their way into play written down by disc identity (`megacd_routes.REVIEWED`), played after the others: AH-3 Thunderstrike flies and fires in its first mission, Silpheed plays stage 1 (both from the standard level), Lunar: Eternal Blue reaches the first dungeon (39,000 frames, from the extended level: at the standard one it took a conversion to 44 minutes). Converted with them on Windows, nothing is interpreted on the routes played and every route equals its reference. A game played further still meets code no run observed.
@@ -159,7 +159,25 @@ made with a software model (MAME), not silicon.
 a track jump before each seek, the engine moved the head turn by turn (1.1 s) and then counted the same distance again in the seek, and the game's script read a time of before the jump. The jump now
 moves nothing, as in ares and Genesis Plus GX. Every frame of the native run had been equal to the interpreted one: that comparison cannot see a fault both share.
 
-**Japanese discs need a Mega-CD 2 BIOS: a stated limit** (7 December 2026). With the first Mega-CD's Japanese BIOS, the 1.00P (the
+**The first model's Japanese BIOS: the VRAM fill** (15 December 2026). The cause of the limit below is found, and the 1.00P now starts
+Japanese discs from its control panel. When the panel opens, the BIOS clears the whole VRAM with a 64 KiB fill and waits on the VDP's
+busy flag, then writes its first mailbox word into word RAM (`$200400`, at `$3F5E`), after a wait on `$A12003` bit 0. On a console the
+fill takes about a frame (204 bytes a line with the display off, in H40): meanwhile the CD unit finishes its graphics operation and
+returns word RAM, the wait holds until the CD unit has switched word RAM to 1M mode, and the word lands in the main CPU's bank, clean.
+The engine's VDP, like MAME's, ended the fill at once: the word was written while the CD unit still held word RAM in 2M mode and was
+lost, the bank kept a word of the title picture (`8888`), its high bits never cleared, and the panel read a key held forever. Genesis
+Plus GX, run as a black box (the libretro core, nothing of it read or copied), keeps the word clean whatever the frame of the press;
+MAME shows the cursor when only the fill's duration is added (a Lua tap on the status port). The fill now takes its time in the engine
+(`megacd_patches.FILL`: 17 bytes in a displayed line, 204 in the blanking or with the display off, in H40; 15 and 166 in H32, the
+per-frame totals of the MegaDrive wiki's VDP page; the plain Mega Drive's own VDP already times its fills, `native/md_vdp_dma.inc`); its
+bytes still land at once, and the 68000 is not halted, as on the console. The fill that ends at once stays the reference build
+(`RR_MEGACD_INSTANT_FILL=1`); the five US discs of the panel gave the same picture and sound at every one of 3,600 frames with both. The
+files seen starting discs are listed (`megacd_bios.PANEL_STARTS`): with the 1.00P, Final Fight CD (Japan) reaches its first stage through
+the panel (press A on CD-ROM), AX-101 its cockpit, Battle Fantasy a fight and Aisle Lord its first room; the 1.11 and the 1.00c start
+Final Fight CD (Japan) to its introduction. A Mega-CD 2 BIOS stays preferred when both are given (it starts the disc from its title); another first-model
+file keeps the sentence below until it has been run.
+
+**Japanese discs need a Mega-CD 2 BIOS: a stated limit** (7 December 2026; lifted for the 1.00P, 1.11 and 1.00c on 15 December, above). With the first Mega-CD's Japanese BIOS, the 1.00P (the
 file RetroArch asks for) and the 1.11, the title comes, then Start opens the control panel. That is normal on this console, but here
 the panel has no hand-shaped cursor and takes no button. The disc is not the cause: the CD unit takes it as a game (header,
 zone and security block pass). The same happens on four Japanese discs (Final Fight CD, AX-101, Aisle Lord, Battle Fantasy):
@@ -359,7 +377,7 @@ middle value of the three. **No real console was measured and nobody has listene
 | Profile, disc and BIOS identification, report skeleton | done (stage 1a) |
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US and European discs |
-| A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS, the first model is a stated limit (above) |
+| A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS or the first model's 1.00P, 1.11 or 1.00c (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
 | Each sound source compared with MAME; proportions chosen | done; the owner heard the discs played (7 December 2026), no console was measured |
 | Quick states, multiplayer snapshot and digest, six-button pad | done; matches run automatically, none played by people |
@@ -377,7 +395,7 @@ latency: not measured.
 A Mega-CD disc that you own, with your own BIOS of its zone, becomes one Windows or Linux program that holds the disc. The conversion translates what its routes
 reach of both 68000 and of the Z80, and compares every route with a fully interpreted run. It does not promise more than that. Known limits:
 
-- **The BIOS is yours and is needed.** It must be of the disc's zone; it is never downloaded or supplied. **A Japanese disc needs a Mega-CD 2 BIOS** (2.00 or later).
+- **The BIOS is yours and is needed.** It must be of the disc's zone; it is never downloaded or supplied. **A Japanese disc needs a Mega-CD 2 BIOS** (2.00 or later) **or the first model's 1.00P, 1.11 or 1.00c**, which start it from their control panel (press A on CD-ROM).
 - **Code the routes never reached** is interpreted and counted when you play it, on any of the three processors. F12 records it, and converting again translates
   it. On some discs that is most of the instructions until then.
 - **Not converted:** the RAM cartridge, a Mega Drive cartridge played with a disc, CD+G, the mouse, 32X discs, changing discs during play. Corpse Killer plays

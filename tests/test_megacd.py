@@ -125,21 +125,26 @@ class BiosTests(Discs):
         with self.assertRaisesRegex(megacd_bios.BiosError, '131072'):
             megacd_bios.identify(short)
 
-    def test_a_japanese_disc_takes_a_mega_cd_2_bios_and_a_first_model_one_alone_is_refused_plainly(self):
-        # 7 December 2026: the first Mega-CD's Japanese BIOS (1.00p, 1.11) leaves its control panel without input, in the engine and in
-        # MAME; the Mega-CD 2 generation (the Aiwa 2.11) starts Japanese discs from its title.
+    def test_a_japanese_disc_prefers_a_mega_cd_2_bios_and_a_first_model_one_starts_it_only_when_seen_doing_so(self):
+        # 7 December 2026: the first Mega-CD's Japanese BIOS left its control panel without input; 15 December: the panel waits for a VRAM fill,
+        # which now takes its time, and the 1.00p starts Japanese discs. A first-model file not seen doing so keeps the plain refusal.
         def jp(version, checked, name):
             data = hashlib.sha256(name.encode()).digest() * (megacd_bios.BIOS_BYTES // 32)
             (self.root / name).write_bytes(data)
             return megacd_bios.KnownBios(hashlib.sha1(data).hexdigest(), version, 'jp', checked)
-        first, second = jp('1.00p', 'gate', 'a_first.bin'), jp('2.11', 'untried', 'b_second.bin')
+        first, second = jp('1.11', 'untried', 'a_first.bin'), jp('2.11', 'untried', 'b_second.bin')
+        seen = jp('1.00p', 'gate', 'c_seen.bin')
         disc = self.disc('JP', 0xa1)
-        with self.known(first, second):
+        with self.known(first, second, seen), mock.patch.object(megacd_bios, 'PANEL_STARTS', frozenset({seen.sha1})):
+            # Both generations at hand: the Mega-CD 2 BIOS, which starts discs from its title.
             self.assertEqual(megacd.bios_for(megacd.read_input(disc), self.root).known, second)
-        (self.root / 'b_second.bin').unlink()
-        with self.known(first, second):
-            with self.assertRaisesRegex(ConversionError, r'a_first\.bin, 1\.00p\): Japanese discs need a Mega-CD 2 BIOS \(2\.00 or later\)\.$'):
+            (self.root / 'b_second.bin').unlink()
+            # A first-model file seen starting discs is taken before one that was not.
+            self.assertEqual(megacd.bios_for(megacd.read_input(disc), self.root).known, seen)
+            (self.root / 'c_seen.bin').unlink()
+            with self.assertRaisesRegex(ConversionError, r'a_first\.bin, 1\.11\): Japanese discs need a Mega-CD 2 BIOS \(2\.00 or later\)\.$'):
                 megacd.bios_for(megacd.read_input(disc), self.root)
+        self.assertIn('4846f448160059a7da0215a5df12ca160f26dd69', megacd_bios.PANEL_STARTS)   # the player's 1.00p (bios_CD_J.bin)
         self.assertEqual(megacd_bios.BY_SHA1['219d284dcf63ce366a4dc6d1ff767a0d2eea283d'].checked, 'gate')
         # Shown in the player's language: the sentence is one of i18n's log sentences.
         from retrorecomp import i18n

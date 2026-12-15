@@ -1,8 +1,8 @@
 {
- "revision": 3,
+ "revision": 4,
  "digest_changes_without_a_new_revision": {},
  "sources": {
   "retrorecomp/megacd_build.py": "557c0b9ac184da1ecf90660829a4eb747317afc3bfd3178f1a097869b70bb4b8",
-  "retrorecomp/megacd_patches.py": "da690c935faece0a1145f4f8b2bca0906219a0634d05d5d9a24082e8277ab84c"
+  "retrorecomp/megacd_patches.py": "7f895c73a80eae1cd791f4ce095ca8fc5844a9a46f111337104aa89905e1d7fb"
  }
 }

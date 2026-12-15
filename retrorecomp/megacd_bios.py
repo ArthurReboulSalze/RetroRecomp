@@ -107,14 +107,29 @@ def candidates(option) -> list[Bios]:
     return found
 
 
+# The first Mega-CD's Japanese BIOS files seen starting Japanese discs from their control panel (docs/MEGACD.md, 15 December 2026): the panel
+# waits for a VRAM fill before its first word in word RAM, and the fill now takes its time (megacd_patches.FILL). The others stay refused.
+PANEL_STARTS = frozenset({
+    '4846f448160059a7da0215a5df12ca160f26dd69',   # 1.00p: Final Fight CD, AX-101, Aisle Lord, Battle Fantasy (Japan)
+    '204758d5a64c24e96e1a9fe6bd82e1878fef7ade',   # 1.11: Final Fight CD (Japan) to its introduction
+    'f30d109d1c2f7c9feaf38600c65834261db73d1f',   # 1.00c: Final Fight CD (Japan) to its introduction
+})
+
+
 def first_model(bios: Bios) -> bool:
-    """A Japanese BIOS of the first Mega-CD (1.xx): its control panel takes no input in this engine nor in MAME 0.289, so it starts no
-    Japanese disc (docs/MEGACD.md, 7 December 2026); the Mega-CD 2 generation (2.00 and later) starts them from its title."""
+    """A Japanese BIOS of the first Mega-CD (1.xx); the Mega-CD 2 generation (2.00 and later) starts Japanese discs from its title."""
     return bios.region == 'jp' and not bios.known.version.startswith('2')
 
 
+def refused(bios: Bios) -> bool:
+    """A first-model Japanese BIOS not seen starting a disc: its control panel took no input in the engine (7 December 2026), so it is refused
+    with a sentence rather than given a game that stops at its panel."""
+    return first_model(bios) and bios.known.sha1 not in PANEL_STARTS
+
+
 def choose(option, region: str) -> Bios | None:
-    """The BIOS of this zone among those the option names: for a Japanese disc a Mega-CD 2 BIOS first, then one the engine booted, else
-    the first of the table. None when there is none."""
+    """The BIOS of this zone among those the option names: for a Japanese disc a Mega-CD 2 BIOS first (it starts discs from its title, the
+    first model from its control panel), then one the engine booted, else the first of the table. None when there is none."""
     of_zone = [bios for bios in candidates(option) if bios.region == region]
-    return min(of_zone, key=lambda bios: (first_model(bios), bios.known.checked != 'gate', KNOWN.index(bios.known)), default=None)
+    return min(of_zone, key=lambda bios: (refused(bios), first_model(bios), bios.known.checked != 'gate', KNOWN.index(bios.known)),
+               default=None)

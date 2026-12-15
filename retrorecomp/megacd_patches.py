@@ -17,6 +17,7 @@ from .m68000_state_rules import RULES
 CD = 'runner/cd/'
 OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
+VDP_H = 'external/segagenesisrecomp/runner/video/genesis_vdp.h'
 BUS = 'external/segagenesisrecomp/runner/video/genesis_bus.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
@@ -28,6 +29,8 @@ FINAL_FIGHT_EU = 'Final Fight CD (Europe, BIOS 1.00): the introduction stayed bl
 MADDOG = 'Mad Dog McCree: waits for a place in the line on the H counter, which only knew 0 and 128, before it writes its colours'
 GUN = 'the light guns of port 2 (native/gun16.c): nothing in a game without one'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
+FILL = ('Japanese BIOS 1.00 (first Mega-CD): its control panel clears the VRAM with a 64 KiB fill and waits on the busy flag before its first word in '
+        'word RAM; the fill ended at once, the word landed before the CD unit switched to 1M mode, and the panel took no button')
 DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
 FIFTH = 'the six-button pad gave its extra buttons and terminator past the fourth pulse: a game took that for no controller'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
@@ -223,6 +226,25 @@ PATCHES = (
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)', 1, TABLES),
+
+    # A VRAM fill takes time: 17 bytes in a displayed line, 204 in the blanking or with the display off (H40), 15 and 166 (H32): the per-frame totals of
+    # the MegaDrive wiki's VDP page (3808 / 7752 and 3360 / 6308 bytes at 60 Hz). The 68000 is not halted; the status says busy until the last byte.
+    # The bytes still land at once (the picture of a fill under display is not modelled); the counter sits in the structure's padding, its size unchanged.
+    # The fill that ends at once stays the reference: compile with RR_MEGACD_INSTANT_FILL=1 (the engine as pinned, byte for byte in its behaviour).
+    (VDP_H, '    uint8_t  dma_fill_pending;\n',
+     '    uint8_t  dma_fill_pending;\n    uint32_t rr_fill_left;                     /* Retro-Recomp: bytes a VRAM fill still writes (busy) */\n', 1, FILL),
+    (VDP, '    uint32_t len = dma_length(v);\n    uint8_t fill = (uint8_t)(value >> 8);\n',
+     '    uint32_t len = dma_length(v);\n    uint8_t fill = (uint8_t)(value >> 8);\n#if !RR_MEGACD_INSTANT_FILL\n    v->rr_fill_left = len;\n    v->dma_active = 1;\n#endif\n', 1, FILL),
+    (VDP, '    v->dma_fill_pending = 0;\n    s_pending_68k_stall = 0;\n',
+     '    v->dma_fill_pending = 0;\n    v->rr_fill_left = 0;\n    s_pending_68k_stall = 0;\n', 1, FILL),
+    (VDP, '    v->scanline = (uint16_t)line;\n\n',
+     '    v->scanline = (uint16_t)line;\n'
+     '    if (v->rr_fill_left) {\n'
+     '        unsigned blank = line >= active_h || !MODE2_DISPLAY_ON(v);\n'
+     '        uint32_t step = MODE4_H40(v) ? (blank ? 204u : 17u) : (blank ? 166u : 15u);\n'
+     '        v->rr_fill_left = v->rr_fill_left > step ? v->rr_fill_left - step : 0;\n'
+     '        if (!v->rr_fill_left) v->dma_active = 0;\n'
+     '    }\n\n', 1, FILL),
 
     # A data word sent under a read or undefined command changes no memory (ares and MAME drop it); the address still steps, as in ares.
     (VDP, '        default:              vram_write_word(v, v->address, value); break;\n', '        default:              break;\n', 1, DROPPED),
