@@ -233,7 +233,7 @@ divide-by-8 counter that a write to $C001 restarts, without the MMC3's filter; b
 tick by tick clock. The model follows krikzz's published measurements (also Mesen2's); no comparison with hardware was
 made here.
 
-**MMC6 and wired mirroring (mapper 4, submappers 1 and 2; next release).** MMC6 (StarTropics, StarTropics II) has 1 KiB of
+**MMC6 and wired mirroring (mapper 4, submappers 1 and 2; 1.15.1).** MMC6 (StarTropics, StarTropics II) has 1 KiB of
 work RAM at $7000-$73FF, mirrored up to $7FFF, in two halves of 512 bytes: $8000 bit 5 is the master enable, $A001 bits 5 and 4
 enable the read and the write of the first half, bits 7 and 6 those of the second; a write needs its half readable, neither half
 readable leaves the bus open, one readable makes the other read zero (nesdev wiki). The interrupt counter is the MMC3's.

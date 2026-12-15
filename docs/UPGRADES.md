@@ -7,7 +7,8 @@ rebuilt from the paths already learned, without replaying the exploration
 routes. Anything that can change which code a game runs, how it is translated
 or how it is validated still triggers a full conversion.
 
-Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150) says what to do: every game is converted once more.
+Coming from 1.15.0? [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151) says what to do: six machines' games are converted again,
+the others are upgraded. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
@@ -184,7 +185,59 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Amiga: players' reports, debugging aids, the DOS error, a 24-bit Kickstart window (next release)
+## Exports of 1.15.0 in 1.15.1
+
+**Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the
+32X, the Mega-CD, the NES, the Amiga and the Amiga 1200: an export of 1.15.0 of one of them is converted again in full by the next
+batch, and what it had already learned is kept and used. Every other machine moves its host stamp only (the in-game menus, below): its
+exports are **upgraded**, rebuilt from the paths they already learned, never explored again (`tests/stamp_moves.json`, release 1.15.1).
+
+- **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
+- **Quick states** (F8) are tied to the build that wrote them: one made by 1.15.0 may be refused cleanly. Save inside the game first.
+- **Multiplayer:** a room takes games and converters of the same release only. Update every PC, then convert or upgrade the game on each.
+- **An export you do not convert again keeps working as it is**, with the faults of its release.
+
+The sections below say what changed. Each one names the stamps that its change moves **alone**.
+
+## Mega Drive: a header that names nothing usable is a note, not a refusal (1.15.1)
+
+Three player reports (a Double Dragon and a Final Fight port, a Street Fighter II hack) were refused at the header. A console never
+reads the RAM and region fields of the cartridge header: they are a note for people and tools. A **cartridge RAM declaration that
+cannot be mapped** (reversed or above 64 KiB, wrong byte lanes, a type that is not listed) is now ignored, with the reason, the header
+numbers and « no cartridge save » in the report's limitations (`megadrive_sram.layout`, key `declared_and_ignored`; the engine already
+mapped nothing for it). A **region field nothing recognises** converts as NTSC 60 Hz on an overseas console, or at the standard the player
+picks, and the report says so; a recognised region behaves as before. A bad reset vector is still refused (an odd or out-of-ROM entry
+stops a real 68000 too), and the message now carries the vector and the size. A game that converted before is converted the same: only
+cartridges that were refused change. `megadrive.py` and `megadrive_sram.py` move the **Mega Drive and 32X game stamps**; no other machine's.
+
+## Mega-CD: a VRAM fill takes its time; Japanese discs on the first model's BIOS (1.15.1)
+
+Hardware fidelity gained: the VDP's VRAM fill no longer ends at once. It writes 17 bytes in a displayed line and 204 in the blanking or
+with the display off (H40; 15 and 166 in H32: the per-frame totals of the MegaDrive wiki's VDP page), and the status says busy until it
+ends, as on the console; the 68000 is not halted. A game that waits for a fill now waits as long as on a console, so its frames can come a
+little later than before; the five US discs of the Mega-CD panel (Sonic CD, Final Fight CD, Silpheed, Lunar: Eternal Blue, Mad Dog
+McCree II) gave the same picture and sound at every one of 3,600 frames with and without it. The fill that ends at once stays the reference build (`RR_MEGACD_INSTANT_FILL=1`). The first Mega-CD's Japanese BIOS (1.00P, 1.11, 1.00c) waits for such a
+fill when its control panel opens: its panel now takes the pad, and Japanese discs start from it (press A on CD-ROM). The converter takes
+these files for a Japanese disc; a Mega-CD 2 BIOS stays preferred when both are given ([MEGACD.md](MEGACD.md)).
+
+**Moves:** the Mega-CD game stamp (`retrorecomp/megacd_patches.py`, the engine's VDP); no host stamp and no other machine. A game
+converted before keeps its export until it is converted again.
+
+## NES: MMC6, wired mirroring, still games and clear refusals (1.15.1)
+
+Players' reports of 15 December 2026. Mapper 4 submapper 1 (MMC6, StarTropics II) and submapper 2 (mirroring wired on the board)
+are accepted; a game whose main route shows one still picture is delivered, and said, when the reference interpreter shows the same
+picture over the whole route (it was refused as stuck); a board the engine refuses is told as a sentence, with the header's numbers
+for a refused combination, in place of the engine's line. Nothing changes for a game that converts today: the MMC6 and mirroring
+code runs only for those two submappers, and the refusal paths only on a failure.
+
+- **Stamps:** the NES game stamp and the NES state key move (`nes_machine.py`, `nes_codegen.py`, `nes.py`, the self-test source
+  `native/nes_ppu_checks.c`); no other machine's. `nes_refusal.py` is a judge, in no stamp.
+- **Checked:** `tools/nes_ppu_selftest.py --irq` (NTSC and PAL) for the MMC6 window and the wired mirroring; StarTropics II rebuilt
+  from the exact image of a report converts, 0 interpreted ROM cycles, reference comparison passed; per-frame hashes of Super Mario
+  Bros. 3, Kirby's Adventure and Mega Man 2 identical with the previous revision.
+
+## Amiga: players' reports, debugging aids, the DOS error, a 24-bit Kickstart window (1.15.1)
 
 Players' reports on 1.15.0 and 1.12.1 ([AMIGA.md](AMIGA.md#4-known-limits)):
 - `PL_BKPT` in a slave's patch list leaves memory alone, as WHDLoad does without a freezer, and `PL_BELL` is skipped without its colour
@@ -203,18 +256,37 @@ Players' reports on 1.15.0 and 1.12.1 ([AMIGA.md](AMIGA.md#4-known-limits)):
 `retrorecomp/amiga_conversion.py`); no host stamp and no other machine. A game converted before keeps its export until it is converted
 again.
 
-## Mega-CD: a VRAM fill takes its time; Japanese discs on the first model's BIOS (next release)
+## In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale (1.15.1)
 
-Hardware fidelity gained: the VDP's VRAM fill no longer ends at once. It writes 17 bytes in a displayed line and 204 in the blanking or
-with the display off (H40; 15 and 166 in H32: the per-frame totals of the MegaDrive wiki's VDP page), and the status says busy until it
-ends, as on the console; the 68000 is not halted. A game that waits for a fill now waits as long as on a console, so its frames can come a
-little later than before; the five US discs of the Mega-CD panel (Sonic CD, Final Fight CD, Silpheed, Lunar: Eternal Blue, Mad Dog
-McCree II) gave the same picture and sound at every one of 3,600 frames with and without it. The fill that ends at once stays the reference build (`RR_MEGACD_INSTANT_FILL=1`). The first Mega-CD's Japanese BIOS (1.00P, 1.11, 1.00c) waits for such a
-fill when its control panel opens: its panel now takes the pad, and Japanese discs start from it (press A on CD-ROM). The converter takes
-these files for a Japanese disc; a Mega-CD 2 BIOS stays preferred when both are given ([MEGACD.md](MEGACD.md)).
+The pad's combinations are held less (Quit, Restart and Quick load half a second, Quick save a quarter), a keyboard combination acts at its
+press, two rows put F3's look and F4's display mode on the pad, F3 walks the looks on the PlayStation and the Nintendo 64 too, the F1 page
+lists the pad's combinations only and its Left/Right turn the F2 pages, the Display tile opens « Fit the picture », which gains a Scale row
+and the pad's direct controls ([HOST_KIT D67](HOST_KIT.md#d67)). The preferences keep their entries; `look_pad` and `display_pad` are new and
+empty at first.
 
-**Moves:** the Mega-CD game stamp (`retrorecomp/megacd_patches.py`, the engine's VDP); no host stamp and no other machine. A game
-converted before keeps its export until it is converted again.
+**Moves:** the **host stamp of every machine of the kit** (`native/game_options.h`, `native/runtime_catalog.inc` and the kit's shell, the
+whole `SHELL_FAMILY`: all but Adventure); no game stamp. An export is **upgraded**, never converted again.
+
+## Frame the picture in one press, kept per game (1.15.1)
+
+Ctrl+F4 (Ctrl+Shift+F4 on a computer whose F keys are its own, Ctrl+Alt+C on the ZX Spectrum), a Frame row on the pad and Y on the
+Display tile frame the picture at once; the framing is that game's own, in `[<Console>.Frame]` of the base file, for the display mode
+it was made in, also in a multiplayer match, on each PC for itself ([HOST_KIT D68](HOST_KIT.md#d68)). Quit, Restart and Screenshot can no longer be put on
+those keys. No existing setting changes; a game nobody framed looks as before.
+
+**Moves:** the **host stamp of every machine of the kit** (the kit's shell, `native/game_options.h`, `native/runtime_catalog.inc`,
+`native/platform_io.c`: Linux deletes a key as Windows does); no game stamp. An export is **upgraded**.
+
+## The converter's window: systems by family, and what each BIOS field holds (1.15.1)
+
+The machines are called systems, not consoles, in the eight languages: the list holds arcade boards and computers too (a player's
+remark of 15 December 2026). Every list of systems (the system menu, Compiled Games' filter, the Options pages, the memory view, the
+front-end) shows them by family, each under its heading: home consoles, handhelds, arcade, computers and adventure, then by name;
+the README's table is cut the same way. The front-end adds one shelf per family when the games span several. Each BIOS field of
+Options says what it holds: the PlayStation's and the Mega-CD's zone by zone (« needs 2.00 or later » only for a first-model Japanese
+file the discs refuse: a 1.00p, 1.11 or 1.00c is named as it is), the others the image found. « Find firmware in a folder » gathers
+images it finds one per folder (a folder per zone) into one folder of the converter. All of it is interface: no stamp moves, no export
+is converted again.
 
 ## Exports of 1.12.1 in 1.15.0
 
@@ -234,37 +306,6 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
-
-## The converter's window: systems by family, and what each BIOS field holds (after 1.15.0)
-
-The machines are called systems, not consoles, in the eight languages: the list holds arcade boards and computers too (a player's
-remark of 15 December 2026). Every list of systems (the system menu, Compiled Games' filter, the Options pages, the memory view, the
-front-end) shows them by family, each under its heading: home consoles, handhelds, arcade, computers and adventure, then by name;
-the README's table is cut the same way. The front-end adds one shelf per family when the games span several. Each BIOS field of
-Options says what it holds: the PlayStation's and the Mega-CD's zone by zone (« Japan: 1.00p, needs 2.00 or later »), the others the
-image found. « Find firmware in a folder » gathers images it finds one per folder (a folder per zone) into one folder of the
-converter. All of it is interface: no stamp moves, no export is converted again.
-
-## Frame the picture in one press, kept per game (after 1.15.0)
-
-Ctrl+F4 (Ctrl+Shift+F4 on a computer whose F keys are its own, Ctrl+Alt+C on the ZX Spectrum), a Frame row on the pad and Y on the
-Display tile frame the picture at once; the framing is that game's own, in `[<Console>.Frame]` of the base file, for the display mode
-it was made in, also in a multiplayer match, on each PC for itself ([HOST_KIT D68](HOST_KIT.md#d68)). Quit, Restart and Screenshot can no longer be put on
-those keys. No existing setting changes; a game nobody framed looks as before.
-
-**Moves:** the **host stamp of every machine of the kit** (the kit's shell, `native/game_options.h`, `native/runtime_catalog.inc`,
-`native/platform_io.c`: Linux deletes a key as Windows does); no game stamp. An export is **upgraded**.
-
-## In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale (after 1.15.0)
-
-The pad's combinations are held less (Quit, Restart and Quick load half a second, Quick save a quarter), a keyboard combination acts at its
-press, two rows put F3's look and F4's display mode on the pad, F3 walks the looks on the PlayStation and the Nintendo 64 too, the F1 page
-lists the pad's combinations only and its Left/Right turn the F2 pages, the Display tile opens « Fit the picture », which gains a Scale row
-and the pad's direct controls ([HOST_KIT D67](HOST_KIT.md#d67)). The preferences keep their entries; `look_pad` and `display_pad` are new and
-empty at first.
-
-**Moves:** the **host stamp of every machine of the kit** (`native/game_options.h`, `native/runtime_catalog.inc` and the kit's shell, the
-whole `SHELL_FAMILY`: all but Adventure); no game stamp. An export is **upgraded**, never converted again.
 
 ## Nine machines: a game already converted is left as it is (1.15.0)
 
@@ -299,17 +340,6 @@ the 68000 executes the first word of the image (`NEG.W A6`, not an instruction),
 pushes and starts at vector 4. The converter now accepts exactly that start (`megadrive.illegal_start`) and leaves the machine in the same
 state, in the native game and in its reference. Every other bad vector is still refused. `megadrive.py` and `megadrive_bus.py` move the
 **Mega Drive and 32X game stamps**; the other games start as before.
-
-## Mega Drive: a header that names nothing usable is a note, not a refusal (next release)
-
-Three player reports (a Double Dragon and a Final Fight port, a Street Fighter II hack) were refused at the header. A console never
-reads the RAM and region fields of the cartridge header: they are a note for people and tools. A **cartridge RAM declaration that
-cannot be mapped** (reversed or above 64 KiB, wrong byte lanes, a type that is not listed) is now ignored, with the reason, the header
-numbers and « no cartridge save » in the report's limitations (`megadrive_sram.layout`, key `declared_and_ignored`; the engine already
-mapped nothing for it). A **region field nothing recognises** converts as NTSC 60 Hz on an overseas console, or at the standard the player
-picks, and the report says so; a recognised region behaves as before. A bad reset vector is still refused (an odd or out-of-ROM entry
-stops a real 68000 too), and the message now carries the vector and the size. A game that converted before is converted the same: only
-cartridges that were refused change. `megadrive.py` and `megadrive_sram.py` move the **Mega Drive and 32X game stamps**; no other machine's.
 
 ## System 16 and System 18: a multiplayer room matches the games (1.15.0)
 
@@ -1125,20 +1155,6 @@ a PC in use, for development only: about 45 % less time per frame on the two MMC
 
 Games whose header says mapper 4, submapper 3 (Acclaim's MC-ACC, for instance the two WWF cartridges players reported) were
 refused; they now convert. The NES game stamp moves once with the entry above, no other machine's.
-
-## NES: MMC6, wired mirroring, still games and clear refusals (next release)
-
-Players' reports of 15 December 2026. Mapper 4 submapper 1 (MMC6, StarTropics II) and submapper 2 (mirroring wired on the board)
-are accepted; a game whose main route shows one still picture is delivered, and said, when the reference interpreter shows the same
-picture over the whole route (it was refused as stuck); a board the engine refuses is told as a sentence, with the header's numbers
-for a refused combination, in place of the engine's line. Nothing changes for a game that converts today: the MMC6 and mirroring
-code runs only for those two submappers, and the refusal paths only on a failure.
-
-- **Stamps:** the NES game stamp and the NES state key move (`nes_machine.py`, `nes_codegen.py`, `nes.py`, the self-test source
-  `native/nes_ppu_checks.c`); no other machine's. `nes_refusal.py` is a judge, in no stamp.
-- **Checked:** `tools/nes_ppu_selftest.py --irq` (NTSC and PAL) for the MMC6 window and the wired mirroring; StarTropics II rebuilt
-  from the exact image of a report converts, 0 interpreted ROM cycles, reference comparison passed; per-frame hashes of Super Mario
-  Bros. 3, Kirby's Adventure and Mega Man 2 identical with the previous revision.
 
 ## NES: a snapshot that goes to another process (1.15.0)
 
