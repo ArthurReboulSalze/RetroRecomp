@@ -78,7 +78,7 @@ pub fn span(low: f64, high: f64) -> String {
     let bottom = (low.min(high) / 60.0 / least as f64).floor() as i64 * least;
     let top = ((high / 60.0 / most as f64).ceil() as i64 * most).max(1);
     if bottom <= 0 || bottom >= top {
-        return format!("≤ {}", short(top));
+        return format!("< {}", short(top));
     }
     match (bottom >= 600, top < 60) {
         (true, _) => format!("{}–{} h", bottom / 60, top / 60),
@@ -210,7 +210,8 @@ pub fn paint(ui: &Ui, card: &Card, hover: bool, p: &mut Paint) {
                 let label = p.text.elide(&ui.strings.t("panel_time"), card.info.x - left - p.px(4.0), style);
                 p.text.draw(p.c, &label, left, top, style, pal.muted);
                 p.note_mark(card.info, hover);
-                let words = format!("~ {}", span(ui.extras.times.low, ui.extras.times.high));
+                let words = span(ui.extras.times.low, ui.extras.times.high);
+                let words = if words.starts_with('<') { words } else { format!("~ {words}") };
                 p.text.draw(p.c, &words, left, top + line + p.px(1.0), bold, pal.gold);
             }
             Part::Elapsed => {
@@ -241,7 +242,7 @@ mod tests {
         assert_eq!(span(120.5 * 3600.0, 154.5 * 3600.0), "120–155 h");
         assert_eq!(span(12.0 * 60.0, 25.5 * 60.0), "10–30 min");
         assert_eq!(span(50.0 * 60.0, 131.0 * 60.0), "50 min – 2 h 20");
-        assert_eq!(span(20.0, 80.0), "≤ 2 min");
+        assert_eq!(span(20.0, 80.0), "< 2 min");
         assert_eq!(span(9.5 * 3600.0, 12.2 * 3600.0), "9 h 30 – 13 h");
     }
 }

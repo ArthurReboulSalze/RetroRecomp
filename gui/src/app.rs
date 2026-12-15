@@ -196,6 +196,8 @@ pub struct Ui {
     /// The band's tile (or its switch) the Tab key is on.
     pub band_focus: Option<Btn>,
     pub band_motion: crate::band_motion::Motion,
+    /// Convert all or Convert under the pointer: its picture plays once, since when.
+    pub convert_play: Option<(Btn, Instant)>,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -222,7 +224,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -2274,6 +2276,9 @@ impl App {
                 moving(20);
             }
         }
+        if let Some(since) = self.convert_tick() {
+            moving(if since < crate::band_motion::PLAY { 16 } else { 50 });
+        }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
             moving(50);
         }
@@ -2337,6 +2342,21 @@ impl App {
             }
         }
         wake
+    }
+
+    /// The play of Convert all's or Convert's picture: how long it has run, None once its last frame was drawn.
+    fn convert_tick(&mut self) -> Option<Duration> {
+        let lit = match self.ui.hover {
+            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) => Some(btn),
+            _ => None,
+        };
+        match (lit, self.ui.convert_play) {
+            (Some(btn), played) if played.is_none_or(|(before, _)| before != btn) => self.ui.convert_play = Some((btn, Instant::now())),
+            // left early, the play ends by itself; entered again later, it plays again
+            (None, Some((_, since))) if since.elapsed() >= crate::band_motion::PLAY => self.ui.convert_play = None,
+            _ => {}
+        }
+        self.ui.convert_play.map(|(_, since)| since.elapsed()).filter(|since| *since < crate::band_motion::PLAY + Duration::from_millis(60))
     }
 
     /// The whole text of the cell under the pointer when the list shows it cut (« … »): a row's hint.

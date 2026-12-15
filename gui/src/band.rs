@@ -394,6 +394,7 @@ fn separator(slant: i32, h: i32, room: i32, thick: f32, ink: Rgb) -> Image {
 pub fn design(icon: Icon) -> (f64, f64) {
     match icon {
         Icon::TileRecomp => (48.0, 39.0),
+        Icon::RecompOne => (27.0, 23.0),
         Icon::TilePlay => (47.0, 33.0),
         Icon::TileFrontEnd => (59.0, 39.0),
         Icon::TileMulti => (53.0, 38.0),
@@ -405,6 +406,7 @@ pub fn design(icon: Icon) -> (f64, f64) {
 pub fn draw(icon: Icon, p: &mut Pic, pose: Option<&Pose>) {
     match icon {
         Icon::TileRecomp => recomp(p, pose),
+        Icon::RecompOne => recomp_one(p, pose),
         Icon::TilePlay => play(p, pose),
         Icon::TileFrontEnd => front_end(p, pose),
         Icon::TileMulti => multi(p, pose),
@@ -595,11 +597,7 @@ fn recomp(p: &mut Pic, pose: Option<&Pose>) {
     // the light goes round with the arrows: the cartridge, then the chip; a cell of nothing between them and the arrows
     let (cartridge, chip) = (Tone::from(ink(pose, 0.0, 0.45)), Tone::from(ink(pose, 0.36, 0.86)));
     let mut front = Cells::new(48, 39);
-    front.rect(0, 10, 20, 27, Some(cartridge));
-    for (x, y) in [(0, 10), (19, 10), (0, 26), (19, 26)] {
-        front.set(x, y, None);
-    }
-    front.rect(3, 27, 17, 30, Some(cartridge));
+    cartridge_body(&mut front, 10, cartridge);
     for at in [0, 3, 6, 9] {
         front.rect(32 + at, 11, 34 + at, 14, Some(chip));
         front.rect(32 + at, 28, 34 + at, 31, Some(chip));
@@ -611,17 +609,7 @@ fn recomp(p: &mut Pic, pose: Option<&Pose>) {
         front.set(x, y, None);
     }
     all.over(&front, 0, 0, true);
-    // the cartridge: its ridged side, its label, its connector
-    for y in [12, 14, 16, 18, 20, 22, 24] {
-        all.rect(2, y, 5, y + 1, None);
-    }
-    all.rect(6, 10, 7, 27, None);
-    all.rect(9, 12, 18, 22, None);
-    all.rect(10, 13, 17, 21, Some(touched(pose).into()));
-    all.rect(12, 24, 15, 25, None);
-    for x in [5, 8, 11, 14] {
-        all.rect(x, 28, x + 1, 30, None);
-    }
+    cartridge_face(&mut all, 10, touched(pose).into());
     // the chip: its frame, its die
     all.rect(31, 15, 43, 27, None);
     all.rect(33, 17, 41, 25, Some(touched(pose).into()));
@@ -629,6 +617,51 @@ fn recomp(p: &mut Pic, pose: Option<&Pose>) {
     all.rows(38, 0, &GEAR[turned], Tone::Ink);
     all.rows(1, 32, &SMALL_GEAR[turned], Tone::Ink);
     all.emit(p);
+}
+
+/// The cartridge's shape, its top at `y`.
+fn cartridge_body(cells: &mut Cells, y: i32, tone: Tone) {
+    cells.rect(0, y, 20, y + 17, Some(tone));
+    for (x, row) in [(0, 0), (19, 0), (0, 16), (19, 16)] {
+        cells.set(x, y + row, None);
+    }
+    cells.rect(3, y + 17, 17, y + 20, Some(tone));
+}
+
+/// What is cut in it: its ridged side, its label, its connector.
+fn cartridge_face(cells: &mut Cells, y: i32, label: Tone) {
+    for row in [2, 4, 6, 8, 10, 12, 14] {
+        cells.rect(2, y + row, 5, y + row + 1, None);
+    }
+    cells.rect(6, y, 7, y + 17, None);
+    cells.rect(9, y + 2, 18, y + 12, None);
+    cells.rect(10, y + 3, 17, y + 11, Some(label));
+    cells.rect(12, y + 14, 15, y + 15, None);
+    for x in [5, 8, 11, 14] {
+        cells.rect(x, y + 18, x + 1, y + 20, None);
+    }
+}
+
+/// One game to convert (the panel's Convert, Arthur, 15 December 2026): the same cartridge alone, the same gear at its corner.
+/// Played, the light passes over it and the gear turns by one tooth.
+fn recomp_one(p: &mut Pic, pose: Option<&Pose>) {
+    let mut all = Cells::new(27, 23);
+    cartridge_body(&mut all, 0, ink(pose, 0.0, 0.6).into());
+    cartridge_face(&mut all, 0, touched(pose).into());
+    let turned = usize::from((0.25..0.75).contains(&smooth(pose.map_or(1.0, |pose| pose.time))));
+    let mut gear = Cells::new(9, 9);
+    gear.rows(0, 0, &GEAR[turned], Tone::Ink);
+    all.over(&gear, 17, 13, true);
+    all.emit(p);
+}
+
+/// The picture of Convert all or Convert: the band's drawing in the button's own colours, its play under the pointer (`time`, 1 at
+/// rest) and nothing of the tile's gold.
+pub fn button_picture(icon: Icon, size: i32, time: f64, enabled: bool, p: &mut Paint) -> Image {
+    let pal = p.pal;
+    let (ink, touch) = if enabled { (pal.gold, pal.text) } else { (pal.disabled, pal.disabled) };
+    let pose = Pose { time, before: ink, after: ink, light: pal.text, behind: pal.button, touch };
+    posed(icon, size, 0, &pose)
 }
 
 /// A gamepad and the same, smaller: each row's first and last cell of its left half (38 x 24, and 25 x 16).

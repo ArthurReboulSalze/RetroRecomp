@@ -1054,7 +1054,7 @@
     "panel_failed": "エラー",
     "panel_left": "待機中",
     "panel_time": "残り時間",
-    "panel_elapsed": "経過時間",
+    "panel_elapsed": "実行時間",
     "converting_elapsed": "変換中… {elapsed}（通常 {typical}）",
     "converting_clock": "変換中… {elapsed}",
     "stop_elapsed": "実行時間 {elapsed}。基準PC（{reference}）では、このバッチは通常 {span}、これまでの最長のゲームは {longest} でした。長い段階があるのは正常で、変換が止まっているわけではありません。",

@@ -118,8 +118,8 @@ impl Btn {
             Btn::Options => Icon::Options,
             Btn::Knowledge => Icon::BookIn,
             Btn::Discord => return None,
-            Btn::ConvertAll => Icon::ConvertAll,
-            Btn::Convert => Icon::ConvertOne,
+            Btn::ConvertAll => Icon::TileRecomp,
+            Btn::Convert => Icon::RecompOne,
             Btn::Pause if paused => Icon::Resume,
             Btn::Pause => Icon::Pause,
             Btn::Stop => Icon::Stop,
@@ -144,8 +144,8 @@ impl Btn {
     /// The picture's design size.
     fn picture(self) -> f32 {
         match self {
-            Btn::ConvertAll => 38.0,
-            Btn::Convert => 30.0,
+            Btn::ConvertAll => 48.0,        // a cell a pixel, as in the band
+            Btn::Convert => 27.0,
             Btn::Pause | Btn::Stop | Btn::Retry => 26.0,
             _ => 22.0,
         }
@@ -817,7 +817,10 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
         let size = size.min(rect.h - line - p.px(10.0)).max(p.px(12.0));
         let picture_h = (size as f64 * icon.design().1 / icon.design().0).round() as i32;
         let top = rect.y + (rect.h - picture_h - p.px(4.0) - line) / 2;
-        p.hero_icon(icon, colour, size, (cx, top + picture_h / 2));
+        let time = ui.convert_play.filter(|(played, _)| *played == btn && enabled)
+            .map_or(1.0, |(_, since)| (since.elapsed().as_secs_f64() / crate::band_motion::PLAY.as_secs_f64()).min(1.0));
+        let picture = crate::band::button_picture(icon, size, time, enabled, p);
+        p.c.image(&picture, cx - picture.width as i32 / 2, top);
         let ink = if enabled { pal.text } else { pal.disabled };
         p.text_centred(Rect::new(rect.x + p.px(4.0), top + picture_h + p.px(4.0), rect.w - p.px(8.0), line), &word, style, ink);
     } else {
