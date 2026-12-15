@@ -196,18 +196,19 @@ class ChoiceTests(unittest.TestCase):
 class RequestTests(unittest.TestCase):
     """A core in development has its own request, unit and knowledge part; the primary core's is today's."""
 
-    def parts(self, options, system='gb'):
+    def parts(self, options, system='gb', resolve=True):
         from retrorecomp import freshness
         item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
         settings = {'use_cover': False, 'passes': 3, 'frames': 1200, **options}
-        machine_cores.resolve(system, settings)
+        if resolve:
+            machine_cores.resolve(system, settings)
         return freshness.request_parts(item, settings)
 
     def test_banked_games_keep_their_request_and_functions_games_move_once(self):
         for system in ('sms', 'gg'):
             with self.subTest(system):
-                with patch.dict(machine_cores.CORES, clear=True):
-                    before = {backend: self.parts({'backend': backend} if backend else {}, system)
+                with patch.dict(machine_cores.CORES, clear=True):     # before the cores: the request as the batch gave it
+                    before = {backend: self.parts({'backend': backend} if backend else {}, system, resolve=False)
                               for backend in ('', 'banked', 'functions')}
                 self.assertEqual(self.parts({}, system), before[''])
                 self.assertEqual(self.parts({'backend': 'banked'}, system), before['banked'])
@@ -216,6 +217,21 @@ class RequestTests(unittest.TestCase):
                 self.assertNotEqual(functions['game'], before['functions']['game'])
                 self.assertEqual(self.parts({f'{system}_core': 'functions'}, system), functions)
                 self.assertEqual(self.parts({'backend': 'banked', f'{system}_core': 'functions'}, system), functions)
+
+    def test_backend_is_in_no_other_machine_s_request(self):
+        # 1.15.2: only the Master System and the Game Gear read `backend` (a mode of their build); every other machine's request
+        # is the same with or without it, whatever its value.
+        for system in ('md', 'nes', 'gb', 'snes', 'msx', 'psx'):
+            with self.subTest(system):
+                plain = self.parts({}, system)
+                for backend in ('banked', 'functions'):
+                    self.assertEqual(self.parts({'backend': backend}, system), plain)
+                settings = {'backend': 'functions'}
+                machine_cores.resolve(system, settings)
+                self.assertEqual(settings, {})
+        for system in ('sms', 'gg'):
+            with self.subTest(system):
+                self.assertNotEqual(self.parts({'backend': 'functions'}, system)['game'], self.parts({}, system)['game'])
 
     def test_the_former_switch_still_chooses_the_engine(self):
         settings = {'backend': 'functions', 'gg_core': 'banked'}
