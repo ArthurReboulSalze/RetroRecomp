@@ -116,6 +116,23 @@ static void files_and_disks(void) {
     regs[0] = 6; regs[1] = 10; regs[8] = 0x2200; regs[9] = 0x5000;          /* SaveFileOffset */
     CHECK(rr_resload_call(&r, 0x38, regs) == RR_RESLOAD_RETURN && regs[0] == 0xFFFFFFFFu);
     CHECK(!strcmp(saved_name, "highs") && saved_offset == 10 && saved_size == 6 && !saved_whole && !memcmp(saved_bytes, "SCORES", 6));
+    /* WHDLTAG_IOERR_GET: every call but Control sets or resets the DOS error; GetFileSize of a missing file leaves « not found »,
+       which tells it from an empty file (Treasure Trap makes its save disk only then). */
+    const uint32_t tags = 0x5800;
+    put32(tags, 0x8800000Eu); put32(tags + 4, 0xAAAAAAAAu); put32(tags + 8, 0);
+    regs[8] = 0x2100;
+    CHECK(rr_resload_call(&r, 0x24, regs) == RR_RESLOAD_RETURN && regs[0] == 0);
+    regs[8] = tags;
+    CHECK(rr_resload_call(&r, 0x34, regs) == RR_RESLOAD_RETURN && get32(tags + 4) == RR_DOS_OBJECT_NOT_FOUND);
+    CHECK(rr_resload_call(&r, 0x34, regs) == RR_RESLOAD_RETURN && get32(tags + 4) == RR_DOS_OBJECT_NOT_FOUND);   /* Control keeps it */
+    regs[8] = 0x2000;
+    CHECK(rr_resload_call(&r, 0x24, regs) == RR_RESLOAD_RETURN && regs[0] == sizeof file_main - 1);
+    regs[8] = tags;
+    CHECK(rr_resload_call(&r, 0x34, regs) == RR_RESLOAD_RETURN && get32(tags + 4) == 0);
+    regs[8] = 0x2100;
+    CHECK(rr_resload_call(&r, 0x08, regs) == RR_RESLOAD_RETURN && r.io_error == RR_DOS_OBJECT_NOT_FOUND);   /* a failed load */
+    regs[8] = 0x2000; regs[9] = 0x3000;
+    CHECK(rr_resload_call(&r, 0x08, regs) == RR_RESLOAD_RETURN && r.io_error == 0);                         /* then a good one */
 }
 
 static void crc_and_control(void) {
@@ -278,11 +295,14 @@ static void patches(void) {
     CHECK(mem[D + 0xA6] == 0x77);
     CHECK(get16(D + 0xB0) == 0x4E71 && get16(D + 0xB2) == 0x6000 && get16(D + 0xB4) == 8);
     CHECK(get16(D + 0xA8) == 0x5555 && get32(D + 0xAC) == L + 0x190);
-    /* an unbalanced list and a debugging command are refused */
+    /* an unbalanced list is refused */
     p = 0x11000; W(0x4000 | 28); W(0);
     CHECK(rr_resload_patch(&r, 0x11000, D) == RR_RESLOAD_REFUSED);
-    p = 0x11100; CMD(26, 0); W(0);
-    CHECK(rr_resload_patch(&r, 0x11100, D) == RR_RESLOAD_REFUSED && strstr(r.message, "PL_BKPT"));
+    /* the debugging aids leave memory alone (WHDLoad without a freezer) and the list goes on past PL_BELL's time word */
+    put16(D + 0xC0, 0x1111); put16(D + 0xC2, 0x2222);
+    p = 0x11100; CMD(26, 0xC0); CMD(27, 0xC2); W(50); CMD(7, 0xC4); W(0x3333); W(0);
+    CHECK(rr_resload_patch(&r, 0x11100, D) == RR_RESLOAD_RETURN);
+    CHECK(get16(D + 0xC0) == 0x1111 && get16(D + 0xC2) == 0x2222 && get16(D + 0xC4) == 0x3333);
 }
 
 /* Two segments as LoadSeg leaves them: [size][next BPTR][data]; offsets run across both. */

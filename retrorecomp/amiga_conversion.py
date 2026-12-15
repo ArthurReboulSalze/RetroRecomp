@@ -435,17 +435,28 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
 
 
 def read_observations(path: Path, system: str = 'amiga') -> list[tuple[int, str]]:
-    """The (pc, words) of an observation file, every one checked against the Amiga's apertures."""
+    """The (pc, words) of an observation file, every one checked against the Amiga's apertures; one window kept per instruction.
+
+    The player records 12 bytes at each pc (14 on the A1200), more than most instructions: the words after one are data or the next instruction, and the
+    generator cuts them off (`amiga_codegen.write_steps`, `sweep`: only the instruction and its opcode count). So windows that start with the
+    same instruction are one sample here (the lowest window kept), and the bound counts instructions. Armageddon Man (player's report 293,
+    1.15.0): a `move.w` and an `rts` before a buffer its game rewrites gave 1,058,476 windows on one route for 1,248 addresses."""
     observed = get_profile(system).observed_code
-    samples = set()
+    from .m68k_media_knowledge import exact
+    isa = MODELS[system].isa
+    samples: dict[tuple[int, str], str] = {}
     for line in path.read_text(encoding='ascii').splitlines():
         pc, words = line.split()
         pc = int(pc, 16)
         observed.check_sample(pc, words)
-        samples.add((pc, words))
+        # A window shorter than its instruction stays a sample of its own (the generator leaves it interpreted).
+        key = (pc, exact(words, isa) or words)
+        kept = samples.get(key)
+        if kept is None or words < kept:
+            samples[key] = words
         if len(samples) > 1048576:
             raise ConversionError('Amiga instruction observation bound exceeded.')
-    return sorted(samples)
+    return sorted((pc, words) for (pc, _), words in samples.items())
 
 
 # The Kickstart code a game runs: its addresses only (never a byte) are kept, in the private memory beside the observations of
@@ -577,6 +588,19 @@ def generate(project: Path, samples: list, table: Path, images: list = (), repor
     steps = amiga_codegen.write_steps(project, samples, observed=observed, swept=swept, shapes=amiga_codegen.blit_shapes(reports), learned=learned,
                                       walked=walked)
     return {**steps, 'opcode_table_sha256': file_sha256(table), 'sweep_cut': cut}
+
+
+def no_picture_hint(source, model: Model) -> str:
+    """What the message of a conversion without a picture suggests: the other Amiga. On the Amiga 500, some installs need a faster processor.
+    On the Amiga 1200, an install whose slave asks for neither a 68020 nor AGA (`amiga.slave_wants_a1200`) was sent there by its folder or by
+    the player, and may play on the Amiga 500: Alpha-1 (player's report 295, 1.15.0), one archive in both folders, plays there and stays
+    black here."""
+    if model is A500:
+        return ' Some installs need a faster processor: try it as an Amiga 1200 game.'
+    from .amiga import slave_wants_a1200
+    if not slave_wants_a1200(source.path, source.slave_path):
+        return ' Its slave asks for neither a 68020 nor AGA: try it as an Amiga 500 game.'
+    return ''
 
 
 # ---------------------------------------------------------------------------------------------------------- replays
@@ -1043,10 +1067,10 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     more |= observed
                     more_kick |= observed_kick
             if not results['main']['nonblack_frames']:
-                raise ConversionError('Amiga validation did not produce a usable picture.' +
-                                      (' Some installs need a faster processor: try it as an Amiga 1200 game.' if model is A500 else ''))
+                raise ConversionError('Amiga validation did not produce a usable picture.' + no_picture_hint(source, model))
             interpreted = sum(result['interpreted'] for result in results.values())
-            if not interpreted or not ((exact_pairs(more - samples, model.isa) - received_ram) or (more_kick - kick_observed)):
+            # New code is a new instruction: a window whose words after the instruction changed adds nothing to generate.
+            if not interpreted or not ((exact_pairs(more, model.isa) - exact_pairs(samples, model.isa) - received_ram) or (more_kick - kick_observed)):
                 break
             emit(f'Amiga: {interpreted} instructions still interpreted; extending the native coverage.')
             samples |= more

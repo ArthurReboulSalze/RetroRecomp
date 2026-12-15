@@ -184,6 +184,25 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Amiga: players' reports, debugging aids, the DOS error, a 24-bit Kickstart window (next release)
+
+Players' reports on 1.15.0 and 1.12.1 ([AMIGA.md](AMIGA.md#4-known-limits)):
+- `PL_BKPT` in a slave's patch list leaves memory alone, as WHDLoad does without a freezer, and `PL_BELL` is skipped without its colour
+  cycle; both stopped the install before (Ambermoon (DE)).
+- The bound of an observation file counts instructions, not 12-byte windows: windows that differ only after their instruction are one
+  sample, and a pass ends when no new instruction was seen (Armageddon Man was refused). The generated steps stay the same byte for byte
+  (checked on Ambermoon (DE)).
+- Every resload call but `resload_Control` sets or resets the DOS error that `WHDLTAG_IOERR_GET` reads, and `resload_GetFileSize` of a
+  missing file leaves « object not found » (Treasure Trap now makes its save disk).
+- The Kickstart is told by the 24-bit address the bus sees: code whose pc has a top byte set is no longer taken for the Kickstart, and no
+  longer stops the conversion on « Unsupported Kickstart address » (Roadwar Europa). It stays interpreted and counted.
+- ExpMem starts filled with `$DDDDDDDD`, as WHDLoad fills it, instead of `$CCCCCCCC`.
+- A conversion without a picture on the Amiga 1200 names the Amiga 500 when its slave asks for neither a 68020 nor AGA (Alpha-1).
+
+**Moves:** the Amiga and Amiga 1200 game stamps (`native/amiga_whdload/rr_resload.c`, `native/amiga_machine/amiga_session.cpp`,
+`retrorecomp/amiga_conversion.py`); no host stamp and no other machine. A game converted before keeps its export until it is converted
+again.
+
 ## Exports of 1.12.1 in 1.15.0
 
 **Every game is converted again, once, in full.** 1.15.0 is a structural release, as 1.6.4 was: the game stamp and the host stamp of every machine

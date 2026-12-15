@@ -408,13 +408,18 @@ static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
     S->interpreted_count++;
     // The Kickstart's own code (the window, or its copy in ExpMem) is counted apart. Its bytes are the player's: what is observed
     // here stays in the conversion's private work folder, where the image itself is, and only the addresses are remembered.
-    if (in_kickstart(pc)) {
+    // Judged on the address the bus sees: the 68000 and the 68EC020 drive 24 address lines, so a pc whose top byte is set (a program
+    // that jumped through a wrong pointer and runs through memory) is not the Kickstart's unless its low 24 bits are. Before, every such
+    // pc counted as Kickstart and its address made the conversion stop on « Unsupported Kickstart address » (players' reports of 1.12.1:
+    // Berlin 1948, Racter and five more), hiding the game's own crash.
+    const uint32_t bus = pc & 0xFFFFFFu;
+    if (in_kickstart(bus)) {
         S->kick_interpreted++;
-        if (S->observing && pc >= kick_low()) {
+        if (S->observing && bus >= kick_low()) {
             char hex[33];
-            int length = (int)std::min<uint32_t>(S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12, 0x1000000u - pc) & ~1;
-            for (int i = 0; i < length; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, pc + (uint32_t)i));
-            S->kick_observed.insert({pc, hex});
+            int length = (int)std::min<uint32_t>(S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12, 0x1000000u - bus) & ~1;
+            for (int i = 0; i < length; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, bus + (uint32_t)i));
+            S->kick_observed.insert({bus, hex});
         }
         return false;
     }
@@ -540,10 +545,11 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
         if (S->amiga->ramExpansion.getBaseAddr() != FAST_BASE) return fail(error, error_size, "The fast RAM board could not be configured.");
     }
 
-    // BaseMem and ExpMem filled as WHDLoad does ($CCCCCCCC, or 0 with WHDLF_ClearMem), $0 = 0, $4 = $F0000001.
-    uint32_t fill = (flags & 0x1000) ? 0 : 0xCCCCCCCCu;
-    for (uint32_t a = 0; a < base_mem; a += 4) poke32(a, fill);
-    for (uint32_t a = 0; a < exp_size; a += 4) poke32(exp_base + a, fill);
+    // BaseMem and ExpMem filled as WHDLoad does: BaseMem with $CCCCCCCC and ExpMem with $DDDDDDDD (its autodoc, WHDLF_ClearMem; both were
+    // $CCCCCCCC until the next release), or 0 with WHDLF_ClearMem; $0 = 0, $4 = $F0000001.
+    const bool clear = (flags & 0x1000) != 0;
+    for (uint32_t a = 0; a < base_mem; a += 4) poke32(a, clear ? 0 : 0xCCCCCCCCu);
+    for (uint32_t a = 0; a < exp_size; a += 4) poke32(exp_base + a, clear ? 0 : 0xDDDDDDDDu);
     poke32(0, 0);
     poke32(4, 0xF0000001u);
     for (size_t i = 0; i < n; i++) poke(nullptr, slave_area + (uint32_t)i, slave[i]);
