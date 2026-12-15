@@ -180,11 +180,17 @@ class ChoiceTests(unittest.TestCase):
                              ('gb_core', 'choice', ('alpha', 'beta'), None, True, 'option_core'))
             self.assertIn(('gb', 'gb_core'), {(profile.id, key.name) for profile, key in console_options('choice')})
             from retrorecomp.ui_bridge_options import OptionsServices
-            page = OptionsServices.machine_page(SimpleNamespace(), get_profile('gb'), {}, ())
+            page = OptionsServices.machine_page(SimpleNamespace(tr=str.upper), get_profile('gb'), {}, ())
             entry = next(entry for entry in page['options'] if entry['name'] == 'gb_core')
-            self.assertEqual(entry['choices'], [{'value': 'alpha', 'key': None, 'text': 'Alpha'},
-                                                {'value': 'beta', 'key': None, 'text': 'Beta'}])
+            self.assertEqual(entry['choices'], [{'value': 'alpha', 'key': None, 'text': 'Alpha · OPTION_CORE_RECOMMENDED'},
+                                                {'value': 'beta', 'key': None, 'text': 'Beta · OPTION_CORE_EXPERIMENTAL'}])
             self.assertTrue(entry['label_key'])
+
+    def test_the_master_system_s_cores_by_arthur_s_names(self):
+        from retrorecomp.systems import get_profile
+        self.assertEqual([(core.label, core.status) for core in machine_cores.cores('sms')],
+                         [('RR-Banked', 'supported'), ('Functions (smsggrecomp, mstan)', 'experimental')])
+        self.assertEqual(machine_cores.option_key(get_profile('gg')).hint, 'option_core_hint_sega8')
 
 
 class RequestTests(unittest.TestCase):
@@ -231,6 +237,34 @@ class RequestTests(unittest.TestCase):
             beta = self.parts({'gb_core': 'beta'})
             self.assertNotEqual(beta['game'], today['game'])     # its own unit (host and build stamps are the unit's too)
             self.assertNotEqual(beta['request'], today['request'])
+
+
+class OtherMachinesTests(unittest.TestCase):
+    """Choosing « Functions » for the Master System changes nothing for any other machine: a Mega Drive, a NES, and a Game Gear
+    left on RR-Banked keep their request, stamps and identity byte for byte (the lead's check, 15 December 2026). The batch
+    resolves the core on its own copy of the run's options (`settings = dict(options)`), never in the saved preferences."""
+
+    def item(self, system):
+        return SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
+
+    def outcome(self, system, preferences):
+        from retrorecomp import freshness, simulation_identity as identity
+        from retrorecomp.systems import drop_foreign_options, get_profile
+        settings = dict(preferences)                    # what the batch does for each game
+        drop_foreign_options(system, settings)
+        machine_cores.resolve(system, settings)
+        unit = machine_cores.unit(system, settings)
+        return (freshness.request_parts(self.item(system), settings), inputs.role_stamps(system, unit),
+                identity.run_options(get_profile(system), settings), identity.engine_pins(system, unit))
+
+    def test_the_master_system_s_choice_moves_no_other_machine(self):
+        run = {'use_cover': False, 'passes': 3, 'frames': 1200, 'backend': 'banked'}
+        before = {system: self.outcome(system, run) for system in ('md', 'nes', 'gg')}
+        chosen = {**run, 'sms_core': 'functions'}
+        after = {system: self.outcome(system, chosen) for system in ('md', 'nes', 'gg')}
+        self.assertEqual(after, before)
+        self.assertEqual(chosen, {**run, 'sms_core': 'functions'})                  # the preferences are left as they were
+        self.assertNotEqual(self.outcome('sms', chosen)[0], self.outcome('sms', run)[0])
 
 
 class IdentityTests(unittest.TestCase):

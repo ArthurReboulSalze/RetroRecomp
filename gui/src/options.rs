@@ -52,7 +52,6 @@ pub struct Machine {
     pub family: String,
     pub tab: String,
     pub note: String,
-    pub extended: bool,
     pub scan: bool,
     pub options: Vec<Opt>,
 }
@@ -222,7 +221,7 @@ impl Options {
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
             id: machine.get("id").str().to_string(), family: machine.get("family").str().to_string(), tab: machine.get("tab").str().to_string(),
-            note: machine.get("note").str().to_string(), extended: machine.get("extended").bool(), scan: machine.get("scan").bool(),
+            note: machine.get("note").str().to_string(), scan: machine.get("scan").bool(),
             options: machine.get("options").arr().iter().map(|entry| {
                 let kind = match entry.get("kind").str() {
                     "path" => OptKind::Path,
@@ -853,9 +852,6 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         }
         f.end();
     }
-    if machine.extended {
-        f.check("extended", t("extended"), free, tip(&ui.strings, "tip_extended"), None, 0.0);
-    }
     let label = |option: &Opt| if option.label_key { t(&option.label) } else { option.label.clone() };
     for option in machine.options.iter().filter(|option| option.kind == OptKind::Flag) {
         f.check(&option.name, label(option), free, tip(&ui.strings, &option.hint), None, 0.0);
@@ -1062,7 +1058,7 @@ mod tests {
         "max_jobs":4,"automatic_jobs":2,"tools_space":true,"account":{"available":false,"email":null},
         "covers":{"providers":[{"id":"igdb","name":"IGDB","fields":[{"name":"client_id","secret":false},{"name":"client_secret","secret":true}]}],
                   "credential_error":false},
-        "machines":[{"id":"ng","tab":"options_ng","note":"options_ng_note","extended":false,"scan":true,"options":[
+        "machines":[{"id":"ng","tab":"options_ng","note":"options_ng_note","scan":true,"options":[
             {"kind":"path","name":"ng_bios","label":"A firmware whose label is long enough to wrap in a narrow column","label_key":false,
              "hint":"","folder":true,"check":true,"title":"label","patterns":["*.zip"],"status":"No BIOS selected."},
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},

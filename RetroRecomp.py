@@ -109,7 +109,9 @@ def add_machine_options(command, *, developer: bool | None = None) -> None:
     for profile, key in console_options('path', 'choice'):
         if developer is not None and profile.developer_only != developer:
             continue
-        help_text = _PATH_HELP.get(key.name, f'{profile.name}: {key.label or key.name}.')
+        from retrorecomp.i18n import STRINGS
+        words = STRINGS[key.label][0] if key.label in STRINGS else key.label or key.name     # an interface key: its English words
+        help_text = _PATH_HELP.get(key.name, f'{profile.name}: {words}.')
         if key.kind == 'path':
             command.add_argument(_option_flag(key), type=Path, help=help_text)
         else:

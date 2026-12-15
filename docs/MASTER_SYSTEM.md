@@ -76,9 +76,10 @@ Both engines read the same ROM and share the VDP, PSG, memory and input runtime.
   engine: a divergence fails the conversion and the previous export stays.
 
 Since 1.15.2 the two engines are the two **cores** of the Master System and of the Game Gear (`retrorecomp/machine_cores.py`):
-the **Core** choice on each machine's options page picks « Banked » (the primary core, the default) or « Functions », and
-`--sms-core` / `--gg-core` on the command line. Where no core was chosen, the former switch decides (the saved « extended »
-setting, `--backend`; `--backend banked` is the default). A game converted with « Functions » has stamps of its own
+the **Core** choice on each machine's options page picks « RR-Banked » (the primary core, recommended, the default) or
+« Functions (smsggrecomp, mstan) » (experimental, kept as the reference), and
+`--sms-core` / `--gg-core` on the command line. The checkbox **Extended native coverage - Sega profiles** is gone; where no
+core was chosen yet, its saved value decides once (and `--backend`; `--backend banked` is the default). A game converted with « Functions » has stamps of its own
 (`sms/functions`, `gg/functions`). From an empty learning state the functions engine passes its reference check on the 15 games of the 1.6.4 batch (1.6.6; 9 in
 1.6.4, 12 in 1.6.5). That is the project's own reference on the routes run, not a claim for any other game; a game that fails keeps converting
 with the banked engine. The last pass of each of the 15 games is at 5 % interpreter (cycles) or less.

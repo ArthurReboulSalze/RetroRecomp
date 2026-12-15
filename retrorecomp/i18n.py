@@ -329,6 +329,12 @@ STRINGS = {
     'option_core': ('Core', 'Cœur'),
     'option_core_hint': ("The engine that converts this machine's games. Changing it converts them again.",
                          'Le moteur qui convertit les jeux de cette machine. En changer les reconvertit.'),
+    'option_core_hint_sega8': ("RR-Banked: code from every ROM bank, quick states. Functions: mstan's original engine, kept as the "
+                               'reference. Changing it converts the games again.',
+                               "RR-Banked : le code de toutes les banques ROM, sauvegardes rapides. Functions : le moteur d'origine de "
+                               'mstan, gardé comme référence. En changer reconvertit les jeux.'),
+    'option_core_recommended': ('recommended', 'recommandé'),
+    'option_core_experimental': ('experimental', 'expérimental'),
     'mp_value_auto': ('Auto', 'Auto'),
     'mp_option_differs_host': ('{option}: {here} here, {there} on the host', "{option} : {here} ici, {there} chez l'hôte"),
     'mp_option_differs_guest': ('{option}: {here} here, {there} for {name}', '{option} : {here} ici, {there} chez {name}'),
@@ -1411,7 +1417,6 @@ STRINGS = {
     'overwrite': ('Overwrite existing executables', 'Écraser les exécutables existants'),
     'icon_tags': ('Automatic tags', 'Tags automatiques'),
     'online': ('Prefer online box art', 'Privilégier les jaquettes en ligne'),
-    'extended': ('Extended native coverage · Sega profiles', 'Couverture native étendue · profils Sega'),
     'passes': ('Maximum passes', 'Passes maximum'),
     'frames': ('Frames per test', 'Images par test'),
     'gb_deep_validation': ('Deep Game Boy validation (slow)', 'Validation Game Boy approfondie (lente)'),
@@ -1673,7 +1678,6 @@ STRINGS = {
     'machine_icon_always': ('Always use the machine’s icon', 'Toujours l’icône de la machine'),
     'tip_machine_icon_always': ('Exported games take their machine’s icon, never a cover. Off: the cover, and the machine’s icon only when none is found. For games already converted: Apply the front-end covers.', 'Les jeux exportés prennent l’icône de leur machine, jamais la jaquette. Décoché : la jaquette, et l’icône de la machine seulement si aucune n’est trouvée. Pour les jeux déjà convertis : Appliquer les jaquettes du front-end.'),
     'tip_online': ('Try configured services, then GitHub and the Libretro thumbnail server. Prefer real box art; use a title screen or game image if none exists. Downloads stay in datas/BoxArt. ROM bytes are never uploaded.', 'Essaie les services configurés, puis GitHub et le serveur de vignettes Libretro. Privilégie les vraies jaquettes ; utilise un écran titre ou une image du jeu à défaut. Cache dans datas/BoxArt. Les octets de la ROM ne sont jamais envoyés.'),
-    'tip_extended': ('Enabled by default for Master System and Game Gear Sega-mapper ROMs. It prepares additional native ROM paths and guarded RAM variants. Game Boy uses a separate SM83 compiler that scans its ROM banks regardless of this switch. Fallback remains counted; no setting certifies complete gameplay or hardware accuracy.', 'Activée par défaut pour les ROMs Master System et Game Gear à mapper Sega. Elle prépare davantage de chemins ROM natifs et de variantes RAM vérifiées. La Game Boy utilise son propre compilateur SM83 qui parcourt les banques ROM indépendamment de ce bouton. Le secours reste compté ; aucun réglage ne certifie le jeu complet ni le matériel.'),
     'tip_passes': ('Maximum compile → test → learn cycles. Stops early at zero fallback on the tested scenarios or when no new variants are found. These tests do not explore every level.', 'Maximum de cycles compilation → test → apprentissage. Arrêt anticipé à zéro secours sur les scénarios testés ou sans nouvelles variantes. Ces tests n’explorent pas tous les niveaux.'),
     'tip_frames': ('Length of each automated scenario, in video frames. More frames test a longer run and increase conversion time. This does not change game speed.', 'Durée de chaque scénario automatique, en images vidéo. Plus d’images teste un parcours plus long et prolonge la conversion. Cela ne change pas la vitesse du jeu.'),
     'tip_jobs': ('Games converted at once, across all system profiles. Automatic takes one per processor core, within the memory; the list goes up to what this PC can run. A system tab can set a lower number for its own games. More at once use more processor and memory; each game keeps its own reports and executable.', 'Jeux convertis à la fois, tous systèmes confondus. « Automatique » en prend un par cœur du processeur, dans la limite de la mémoire ; la liste monte jusqu’à ce que ce PC peut faire tourner. L’onglet d’un système peut fixer un nombre plus bas pour ses jeux. Plus de jeux à la fois prennent plus de processeur et de mémoire ; chaque jeu garde ses rapports et son exécutable.'),

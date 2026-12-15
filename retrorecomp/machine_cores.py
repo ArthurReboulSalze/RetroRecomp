@@ -28,12 +28,19 @@ STATUSES = ('supported', 'experimental')
 # The interface strings of the choice (i18n.STRINGS): its label and its tooltip. A core's own label is its name, never translated.
 LABEL_KEY = 'option_core'
 HINT_KEY = 'option_core_hint'
+# The words after a core's name in the choice: the primary is recommended, an experimental core says so.
+RECOMMENDED_KEY = 'option_core_recommended'
+EXPERIMENTAL_KEY = 'option_core_experimental'
+# A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
+HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8'}
 
 
 @dataclass(frozen=True)
 class Core:
     """One core of a machine. `id`: lowercase letters, digits and '-' (it names the stamp unit and the option's value);
-    `label`: its name as players read it (« Beetle PSX »); `status`: 'supported' or 'experimental'; `developer_only`: offered
+    `label`: its name as players read it, never translated: a core of our own starts with « RR- » (« RR-Banked »), a core
+    from another project keeps its own name and says whose it is (« Functions (smsggrecomp, mstan) », Arthur's rule of 15
+    December 2026); `origin`: '' for our own, else that project and its author as the label says them (« smsggrecomp, mstan »); `status`: 'supported' or 'experimental'; `developer_only`: offered
     only where this installation carries its files, as a developer-only machine (`available`, 'module:function' returning a
     bool); `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
     (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
@@ -48,12 +55,15 @@ class Core:
     upstreams: tuple[str, ...] = ()
     available: str = ''
     backend: str = ''
+    origin: str = ''
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
 # file (core.patched_generator_source: the pinned « functions » generator with our banked emitter appended). Banked is the
 # primary core, the default since the « extended » switch; « functions » games have stamps of their own.
-SEGA8 = (Core('banked', 'Banked', backend='banked'), Core('functions', 'Functions', backend='functions'))
+# « Functions » is kept as the reference engine and the example of a second core, experimental.
+SEGA8 = (Core('banked', 'RR-Banked', backend='banked'),
+         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend='functions', origin='smsggrecomp, mstan'))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8}
 
 
@@ -105,7 +115,7 @@ def option_key(profile):
         return None
     from .systems import OptionKey
     # No default: a request that names no core takes the one of its `backend` setting, else the primary (`chosen`).
-    return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINT_KEY,
+    return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINTS.get(profile.id, HINT_KEY),
                      choices=tuple(core.id for core in choices), default=None, changes_run=True)
 
 
@@ -115,9 +125,14 @@ def option_keys(profile) -> tuple:
     return profile.option_keys + ((key,) if key is not None else ())
 
 
-def label(system: str, core_id: str) -> str:
-    """A core's name as players read it, '' for a core the machine does not declare."""
-    return next((core.label for core in cores(system) if core.id == core_id), '')
+def label(system: str, core_id: str, tr=None) -> str:
+    """A core's name as players read it, '' for a core the machine does not declare. With `tr` (an interface key to its words),
+    followed by « recommended » for the primary core and « experimental » for an experimental one."""
+    core = next((core for core in cores(system) if core.id == core_id), None)
+    if core is None:
+        return ''
+    note = (RECOMMENDED_KEY if core == primary(system) else EXPERIMENTAL_KEY if core.status == 'experimental' else '')
+    return f'{core.label} · {tr(note)}' if tr and note else core.label
 
 
 def chosen(system: str, options: dict) -> Core | None:

@@ -192,12 +192,14 @@ mechanism **moves no published stamp** (none in `tests/stamp_moves.json`): a mac
 requests and identities it has today; only the games converted with another core have stamps of their own (unit
 `machine/<core>`).
 
-**Master System and Game Gear:** their two engines are now two cores, « Banked » (primary, the default) and « Functions ».
+**Master System and Game Gear:** their two engines are now two cores, « RR-Banked » (primary, recommended, the default) and
+« Functions (smsggrecomp, mstan) » (experimental, kept as the reference engine and the example of a second core).
 Games converted with the banked engine are **untouched** (same request, same stamps, same identity). Games converted with the
 functions engine (the « extended » box unchecked, or `--backend functions`) are **converted again once** with the same engine:
 they now have stamps of their own (`sms/functions`, `gg/functions`), new keys that were never published, so nothing is listed
-in `tests/stamp_moves.json`. The « extended » box gives way to the **Core** choice on each machine's page; a player who had
-unchecked it keeps « Functions » there. The library shows a Master System or Game Gear export of 1.15.1 without a compatible
+in `tests/stamp_moves.json`. The checkbox **Extended native coverage - Sega profiles** is gone: the **Core** choice on each
+machine's page replaces it, and its saved value is read once and carried over (a player who had unchecked it finds « Functions »
+chosen on both pages). The saved value itself is left as it was, so no other machine's request moves. The library shows a Master System or Game Gear export of 1.15.1 without a compatible
 version until 1.15.2's stamps are recorded (the « functions » unit was not in 1.15.1's table: never more than proved). Choosing another core on a machine's Options page converts its games again with that
 core (and choosing the primary one back converts them again too: one export per game). When a new core becomes the primary, the former
 primary's games are converted again, once.

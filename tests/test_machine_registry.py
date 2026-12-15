@@ -193,6 +193,11 @@ def core_problems(profile: SystemProfile) -> list[str]:
     for core in declared:
         if core.status not in machine_cores.STATUSES or not core.label:
             add(f'cores: {core.id} needs a label and a status among {machine_cores.STATUSES}')
+        # Arthur, 15 December 2026: a core of our own is « RR-<name> »; another project's keeps its name and says whose it is.
+        elif not core.origin and not core.label.startswith('RR-'):
+            add(f'cores: {core.id} is our own: its label starts with « RR- »')
+        elif core.origin and (core.label.startswith('RR-') or not core.label.endswith(f'({core.origin})')):
+            add(f'cores: {core.id} comes from {core.origin}: its label keeps its own name and ends with « ({core.origin}) »')
         if core.developer_only and (not core.available or ':' not in core.available):
             add(f'cores: {core.id} is developer only and names no availability check (\'module:function\')')
         if set(core.upstreams) - known or set(core.upstreams) - machine:
@@ -205,7 +210,8 @@ def core_problems(profile: SystemProfile) -> list[str]:
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')
-    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY):
+    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY,
+                *([machine_cores.HINTS[profile.id]] if profile.id in machine_cores.HINTS else [])):
         if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
             add(f'cores: i18n has no {key!r} in every language')
     return problems
@@ -579,18 +585,20 @@ class DetectionOfGapsTests(unittest.TestCase):
         from retrorecomp.machine_cores import Core
         from retrorecomp.systems import get_profile
         profile, owned = get_profile('gb'), {(stamp_inputs.unit_owner('gb', 'beta'),): ('docs/NEW_MACHINE.md',)}
-        good = (Core('alpha', 'Alpha'), Core('beta', 'Beta', status='experimental'))
+        good = (Core('alpha', 'RR-Alpha'), Core('beta', 'Beta (betarecomp, someone)', status='experimental', origin='betarecomp, someone'))
         with patch.dict(machine_cores.CORES, {'gb': good}), patch.dict(stamp_inputs.INPUTS, owned):
             self.assertEqual(core_problems(profile), [])
         cases = {
             'owns no input in stamp_inputs.INPUTS': (good, {}),
-            'all of them or none': ((Core('alpha', 'Alpha', backend='banked'), good[1]), owned),
+            'all of them or none': ((Core('alpha', 'RR-Alpha', backend='banked'), good[1]), owned),
+            'starts with « RR- »': ((Core('alpha', 'Alpha'), good[1]), owned),
+            'ends with « (betarecomp, someone) »': ((good[0], Core('beta', 'Beta', origin='betarecomp, someone')), owned),
             'two cores or none': (good[:1], owned),
-            'unique, lowercase': ((good[0], Core('Beta', 'Beta')), owned),
-            'the primary core (the first)': ((Core('alpha', 'Alpha', status='experimental'), good[1]), owned),
-            'names no availability check': ((good[0], Core('beta', 'Beta', developer_only=True)), owned),
-            'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'Beta', upstreams=('no-such-upstream',))), owned),
-            'path sections': ((good[0], Core('beta', 'Beta', sections=(('mips', 'nowhere'),))), owned),
+            'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
+            'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),
+            'names no availability check': ((good[0], Core('beta', 'RR-Beta', developer_only=True)), owned),
+            'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'RR-Beta', upstreams=('no-such-upstream',))), owned),
+            'path sections': ((good[0], Core('beta', 'RR-Beta', sections=(('mips', 'nowhere'),))), owned),
         }
         for expected, (declared, files) in cases.items():
             with self.subTest(expected), patch.dict(machine_cores.CORES, {'gb': declared}), patch.dict(stamp_inputs.INPUTS, files):
