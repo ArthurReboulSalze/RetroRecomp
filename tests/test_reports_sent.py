@@ -67,6 +67,10 @@ class Calls(Base):
             host.saved['reports_checked'] -= 86401
             host.refresh_reported()
             self.assertEqual(asked.call_count, 2)
+            host.saved['reports_checked'] -= 86401
+            host.saved['reports_site_answers'] = True
+            host.refresh_reported()
+            self.assertEqual(asked.call_count, 2, 'a site that answers « known » is never asked for the list')
 
 
 class Grouped(Base):

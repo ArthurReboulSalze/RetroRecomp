@@ -409,6 +409,7 @@ class ExtrasServices:
             return {'error': self.tr('report_failed', error=self.service_problem(error)), 'signed_out': signed_out}
         text = self.tr('report_sent', id=identifier)
         self.log(text)
+        self.note_site_knows()
         self.note_reported(key, context.get('game'))
         threading.Thread(target=self.send_kept_reports, daemon=True, name='retro-recomp-kept-reports').start()
         return {'id': identifier, 'text': text}
@@ -434,6 +435,10 @@ class ExtrasServices:
             if key is not None:
                 self.tell_reported()
 
+    def note_site_knows(self):
+        if online.site_knows() and not self.saved.get('reports_site_answers'):
+            self.set_preferences({'reports_site_answers': True})
+
     def refresh_reported(self):
         """The account's reports as the site lists them (a worker's call): those sent from another PC or before this version. One
         call a day at most, and only while the queue holds a game that failed (Arthur, 15 December 2026: as few calls to the site as
@@ -443,7 +448,8 @@ class ExtrasServices:
             failed = any(result.get('status') == 'error' for result in self.results.values())
             last = self.saved.get('reports_checked')
             due = not isinstance(last, (int, float)) or not 0 <= time.time() - last < 86400
-            if failed and due and SENDING_AVAILABLE and online.account():
+            # a site that finds duplicates itself says so in each answer: its list is never read again for the marks
+            if failed and due and not self.saved.get('reports_site_answers') and SENDING_AVAILABLE and online.account():
                 self.set_preferences({'reports_checked': time.time()})
                 reports_sent.merge(online.my_reports())
                 self.tell_reported()
@@ -500,6 +506,7 @@ class ExtrasServices:
                 kept += 1
             reports_sent.note(context['game']['system'], context['game'].get('identity'), context['game'].get('title'))
         self.tell_reported()
+        self.note_site_knows()
         lines = [self.tr('reports_sent', count=sent)] if sent else []
         if kept:
             lines.append(self.tr('reports_kept', count=kept))
