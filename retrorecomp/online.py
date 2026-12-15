@@ -62,4 +62,4 @@ from .online_reports import (  # noqa: F401
     REPORT_ERROR_LIMIT, REPORT_LOG_LIMIT, REPORT_FIELDS_LIMIT, REPORT_MESSAGE_LIMIT, REPORT_BODY_LIMIT, REPORT_PACK,
     REPORT_KINDS, REPORT_FIELDS, REPORT_ROM_FIELDS, REPORT_BULKY, _EMAIL, _DRIVE_PATH, _UNC_PATH, _POSIX_PATH,
     _PATH_END, _root_pattern, _user_names, _generic_path, Scrubber, scrub, _head, _tail, _json_size, report_fields,
-    report_platform, build_report, send_report, post_report)
+    report_platform, build_report, send_report, post_report, my_reports, site_knows)

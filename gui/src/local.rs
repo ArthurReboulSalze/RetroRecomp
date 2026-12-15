@@ -66,6 +66,14 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     if let Some(theme) = saved.get("theme").opt_str().filter(|theme| !theme.is_empty()) {
         set(&mut answer, "theme", theme.into());
     }
+    // gui_common.random_theme: on until the player chose a theme
+    let first = matches!(saved.get("theme").opt_str(), None | Some("" | crate::theme::DEFAULT));
+    let random = match saved.get("theme_random") {
+        Json::Bool(chosen) => *chosen,
+        _ => first,
+    };
+    set(&mut answer, "theme_random", random.into());
+    set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
     set(&mut answer, "rounded_corners", (!matches!(saved.get("rounded_corners"), Json::Bool(false))).into());
     let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(0.5);
     set(&mut answer, "log_split", Json::Num(split));
@@ -380,6 +388,7 @@ mod tests {
             "card_width":250,"card_closed":true,"system_mode":"nes","start_front_end":true}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!(answer.get("theme").str(), "dark");
+        assert!(!answer.get("theme_random").bool(), "a theme chosen before the random mode stays");
         assert!(!answer.get("rounded_corners").bool());
         assert_eq!(answer.get("log_split").num(), 0.5, "out of range: the default");
         assert_eq!((answer.get("card_width").num(), answer.get("card_closed").bool()), (250.0, true));
@@ -387,6 +396,10 @@ mod tests {
         assert!(answer.get("start_front_end").bool());
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"system_mode":"gone"}"#).unwrap();
         assert_eq!(start_answer(&data, 1.0).unwrap().get("system_mode").str(), "auto");
+        assert!(start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "no theme chosen: another at each start");
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":false,"theme_last":"lava"}"#).unwrap();
+        let answer = start_answer(&data, 1.0).unwrap();
+        assert_eq!((answer.get("theme_random").bool(), answer.get("theme_last").str()), (false, "lava"));
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"de"}"#).unwrap();
         assert!(start_answer(&data, 1.0).is_none(), "another language: its strings are not these");
         assert!(start_answer(&data, 2.0).is_none(), "another protocol");

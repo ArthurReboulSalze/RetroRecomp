@@ -14,6 +14,7 @@ use crate::json::{obj, Json};
 use crate::overlay::{Dropdown, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Look, Paint, State};
 use std::collections::{BTreeSet, HashMap};
+use std::time::Instant;
 use winit::keyboard::{Key, NamedKey};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,9 +68,26 @@ pub struct Roms {
     content: i32,
     drag: Option<i32>,
     pub hits: Hits,
+    /// The gleam that runs once over a « Recomp » button: whose, since when (under the pointer, then at the press).
+    gleam: Option<(String, Instant)>,
+    /// Games joined the queue from here: the sheet closed, the queue shows.
+    joined: bool,
 }
 
+/// How long the gleam takes to cross the button, and how often it is drawn.
+const GLEAM: f32 = 0.45;
+const GLEAM_MS: u64 = 20;
+
 impl Roms {
+    /// The period of what moves, while something does.
+    pub fn moving(&self) -> Option<u64> {
+        self.gleam.as_ref().filter(|(_, since)| since.elapsed().as_secs_f32() < GLEAM).map(|_| GLEAM_MS)
+    }
+
+    fn gleam_on(&mut self, id: &str) {
+        self.gleam = Some((id.to_string(), Instant::now()));
+    }
+
     /// The converter's state, after the opening or a change.
     pub fn take(&mut self, answer: &Json) {
         self.root = answer.get("root").str().to_string();
@@ -186,6 +204,11 @@ impl Roms {
         self.drag = None;
     }
 
+    /// No scrollbar held: a press outside the card is a press of its own, not the end of a drag.
+    pub fn drag_free(&self) -> bool {
+        self.drag.is_none()
+    }
+
     pub fn moved(&mut self, x: i32, y: i32) -> bool {
         if let Some(grip) = self.drag {
             let (_, height) = thumb(self.bar, 0.0, self.view.h as f32, self.content as f32);
@@ -194,7 +217,12 @@ impl Roms {
             self.scroll = scroll.clamp(0, self.most());
             return true;
         }
-        self.hits.moved(x, y)
+        let before = self.hits.hover.clone();
+        let changed = self.hits.moved(x, y);
+        if let Some(XAct::RomsAdd(id)) = self.hits.hover.clone().filter(|act| before.as_ref() != Some(act)) {
+            self.gleam_on(&id);
+        }
+        changed
     }
 
     /// The hint of what is under the pointer.
@@ -267,7 +295,8 @@ impl Roms {
         let folder_x = p.px(220.0);
         let bar_w = p.px(12.0);
         let browse_w = p.text.width(&browse, body) + p.px(18.0);
-        let add_w = p.px(32.0);
+        let recomp = t("roms_recomp");
+        let add_w = p.text.width(&recomp, p.bold(9.0)) + p.px(46.0);
         let right = inner.right() - bar_w - p.px(6.0);
         let buttons_x = right - add_w - p.px(6.0) - browse_w;
         let state_w = p.px(96.0);
@@ -326,9 +355,14 @@ impl Roms {
                 button(&mut p, &mut rows, rect, &browse, XAct::RomsBrowse(machine.id.clone()), false, !self.root_ok);
                 let add = Rect::new(right - add_w, cell.y, add_w, control);
                 let (act, enabled) = (XAct::RomsAdd(machine.id.clone()), machine.exists && may_add);
-                p.button_face(add, Look::Plain, State { hover: rows.is(&act), disabled: !enabled, ..State::default() });
-                let icon = p.px(18.0);
-                p.icon(Icon::AddRoms, if enabled { pal.text } else { pal.disabled }, icon, false, add.centre());
+                p.button_face(add, Look::Primary, State { hover: rows.is(&act), disabled: !enabled, ..State::default() });
+                if let Some((_, since)) = self.gleam.as_ref().filter(|(id, _)| enabled && *id == machine.id) {
+                    gleam(p.c, add, since.elapsed().as_secs_f32() / GLEAM, pal.gold_hover);
+                }
+                let ink = if enabled { pal.gold_text } else { pal.disabled };
+                let icon = p.px(16.0);
+                p.icon(Icon::AddRoms, ink, icon, false, (add.x + p.px(10.0) + icon / 2, add.centre().1));
+                p.text_left(Rect::new(add.x + p.px(32.0), add.y, add.w - p.px(34.0), add.h), &recomp, p.bold(9.0), ink);
                 if enabled {
                     rows.push(add, act);
                 }
@@ -365,6 +399,25 @@ impl Roms {
     }
 }
 
+/// A slanted band of light crossing a gold button from left to right, `at` from 0 to 1.
+fn gleam(c: &mut crate::gfx::Canvas, rect: Rect, at: f32, gold: crate::theme::Rgb) {
+    if !(0.0..1.0).contains(&at) {
+        return;
+    }
+    let inner = rect.inset(2, 2);
+    let band = (inner.h as f32 * 0.9) as i32;
+    let start = inner.x - band - inner.h / 2 + ((inner.w + 2 * band + inner.h) as f32 * at) as i32;
+    for row in 0..inner.h {
+        let x = start + (inner.h - row) / 2;
+        for (part, strength) in [(0, 0.35), (1, 0.7), (2, 0.35)] {
+            let piece = Rect::new(x + part * band / 3, inner.y + row, band / 3, 1).intersect(inner);
+            if !piece.is_empty() {
+                c.fill(piece, crate::theme::mix(gold, 0xffffff, strength));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 impl Roms {
     /// A name under the fingers, for the pictures (preview.rs).
@@ -386,6 +439,9 @@ impl App {
     }
 
     fn roms_close(&mut self) {
+        if self.roms().is_some_and(|roms| roms.joined) {
+            self.ui.games.open = false;         // asked from the Play view too: the games added are in the queue
+        }
         self.ui.extras.panels.retain(|panel| !matches!(panel, Panel::Roms(_)));
         self.ui.tooltip = None;
     }
@@ -500,6 +556,9 @@ impl App {
             XAct::RomsFolder(index) => self.roms_folder(index),
             XAct::RomsAdd(id) => {
                 if self.ui.may_add() {
+                    if let Some(roms) = self.roms() {
+                        roms.gleam_on(&id);
+                    }
                     self.x_request("rom_library_add", obj([("system", id.clone().into())]), XPending::RomsAdd(id));
                 }
             }
@@ -575,6 +634,7 @@ impl App {
         let note = self.ui.tr(if answer.get("count").num() > 0.0 { "roms_added" } else { "roms_no_games" });
         if let Some(roms) = self.roms() {
             roms.notes.insert(id, note);
+            roms.joined |= answer.get("count").num() > 0.0;
         }
     }
 

@@ -170,7 +170,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # uploads, the paths received and the problem reports.
                                'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports', 'conversion_counts',
                                # How the converter's own requests to the service are opened and tried again.
-                               'service_link', 'report_queue',
+                               'service_link', 'report_queue', 'reports_sent',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
                                'tls_roots',
                                # Removes build folders once a game is published;
@@ -208,6 +208,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # A disc's digest, computed by several threads and remembered between scans: the same value as psx_disc's own (a test compares
+    # them). It says which disc a file is; it puts nothing into a game.
+    'disc_digests',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',
@@ -671,6 +674,7 @@ INPUTS = _resolve({
         'retrorecomp.nes_catalog',
         'retrorecomp.nes_checks',
         'retrorecomp.nes_codegen',
+        'retrorecomp.nes_refusal',
         'retrorecomp.nes_machine',
         'retrorecomp.nes_optimization',
         'retrorecomp.nes_ram',

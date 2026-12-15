@@ -92,8 +92,6 @@ pub(crate) enum Pending {
     Estimate(String),
     Paste,
     Discoveries,
-    /// The conversion counts' box: what the converter kept.
-    Counts,
     SpaceFree(String),
     Games(crate::games_app::GPending),
     Account(crate::account_app::APending),
@@ -114,6 +112,8 @@ pub(crate) enum Drag {
     GamesThumb(i32),
     BoardThumb(i32),
     WallThumb(i32),
+    /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
+    WallGrab(crate::wall_app::Grab),
 }
 
 /// The queue as it was before the console field changed: each game by its file and variant, with its video choice, its
@@ -124,6 +124,8 @@ type Remembered = HashMap<(String, String), (Option<String>, String, bool)>;
 pub struct Ui {
     pub strings: Strings,
     pub pal: Palette,
+    /// The theme shown (theme.rs), its name; empty until the first hello.
+    pub theme: String,
     pub systems: HashMap<String, System>,
     pub system_order: Vec<String>,
     pub languages: Vec<(String, String)>,
@@ -194,6 +196,10 @@ pub struct Ui {
     /// The band's tile (or its switch) the Tab key is on.
     pub band_focus: Option<Btn>,
     pub band_motion: crate::band_motion::Motion,
+    /// Convert all or Convert under the pointer: its picture plays once, since when.
+    pub convert_play: Option<(Btn, Instant)>,
+    /// The queue's card is shown (progress.rs): what it says is not said again in words. Decided at each layout.
+    pub carded: std::cell::Cell<bool>,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -220,8 +226,8 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), portrait_since: None, names: Default::default(),
+            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
@@ -245,13 +251,14 @@ impl Ui {
     pub fn status_text(&self) -> String {
         let (key, values) = &self.status;
         // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
-        let text = if key == "batch_running" {
+        let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
+        let text = if key == "batch_running" || key == "summary" && carded {
             String::new()
         } else {
             let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
             self.strings.f(key, &values)
         };
-        match (text.is_empty(), self.clock_line()) {
+        match (text.is_empty(), if carded { "" } else { self.clock_line() }) {
             (_, "") => text,
             (true, line) => line.to_string(),
             (false, line) => format!("{text}\n{line}"),
@@ -296,12 +303,7 @@ impl Ui {
         if let [row] = selection[..] {
             return RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
         }
-        // the whole queue's estimate under the shared settings' line (gui_queue.selection_changed)
-        if self.extras.estimate.is_empty() || self.busy() {
-            self.tr("shared")
-        } else {
-            format!("{}\n{}", self.tr("shared"), self.extras.estimate)
-        }
+        if self.queue.rows.is_empty() { self.tr("shared") } else { String::new() }
     }
 
     pub fn pill_text(&self) -> Option<String> {
@@ -314,7 +316,10 @@ impl Ui {
             parts.push(self.tr(if self.held { "paused_word" } else { "pausing_word" }));
         }
         parts.push(self.strings.f("queue_indicator", &[("running", running.into()), ("done", done.into()), ("total", total.into())]));
-        Some(parts.join(" · "))
+        let words = parts.join(" · ");
+        // how many are done is the card's, under it
+        let done = words.rfind(" · ").filter(|_| self.carded.get() && !self.games.reconverting);
+        Some(done.map_or(words.clone(), |at| words[..at].to_string()))
     }
 
     pub fn count_text(&self) -> String {
@@ -355,7 +360,7 @@ impl Ui {
             return false;
         }
         match btn {
-            Btn::OpenFolder | Btn::Discord | Btn::Queue | Btn::Library => true,
+            Btn::RomFolders | Btn::OpenFolder | Btn::Discord | Btn::Queue | Btn::Library => true,
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
@@ -444,6 +449,8 @@ impl Ui {
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             Target::Info if elided => info.to_string(),
+            // what the time left is worth: the reference PC, the other players' paths, the running line's own words
+            Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };
         (!text.trim().is_empty()).then_some(text)
@@ -567,6 +574,7 @@ impl App {
                 // drawn at once from what the converter left last time; its hello, below, comes a moment later
                 if let Some(answer) = crate::local::start_answer(&crate::local::data_folder(&root), PROTOCOL) {
                     app.hello(&answer);
+                    app.start_theme(&answer, true);
                     app.early = true;
                     app.front_end_at_start = answer.get("start_front_end").bool().then(|| answer.get("start_front_end_fullscreen").bool());
                 }
@@ -666,6 +674,7 @@ impl App {
                 }
                 let early = std::mem::take(&mut self.early);
                 self.hello(&answer);
+                self.start_theme(&answer, false);
                 self.request("restore", Json::Obj(Vec::new()), Pending::Restore);
                 // Options › « Start in Front-end mode », and « …in full screen » (an early start entered it already)
                 if !early && answer.get("start_front_end").bool() {
@@ -778,7 +787,7 @@ impl App {
                     }
                 }
             }
-            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::Counts | Pending::SpaceFree(_) => {
+            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::SpaceFree(_) => {
                 self.options_answer(pending, &answer, error);
             }
             Pending::Games(pending) => self.games_answer(pending, &answer, error),
@@ -810,7 +819,6 @@ impl App {
             ui.systems.insert(system.id.clone(), system);
         }
         ui.system_mode = answer.get("system_mode").str().to_string();
-        ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
         let split = answer.get("log_split").opt_num().unwrap_or(0.5);
         if !ui.ready {      // an early start's window may have been pulled and folded since
@@ -1075,6 +1083,7 @@ impl App {
                     Btn::AddRoms => self.open_picker(false),
                     Btn::AddFolder => self.open_picker(true),
                     Btn::Clear => self.act(Action::Clear, event_loop),
+                    Btn::RomFolders => self.roms_open(),
                     Btn::OpenFolder => self.request("open", obj([("what", "output".into())]), Pending::Ignore),
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
@@ -1330,8 +1339,15 @@ impl App {
         if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
             items.push(command(ui.tr("retry"), ui.may_add(), Action::Retry));
         }
-        let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
-        items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
+        let failed: Vec<String> = selection.iter().filter(|row| row.status == "error").map(|row| row.key.clone()).collect();
+        if failed.len() > 1 {
+            // several at once, without a message (Arthur, 15 December 2026)
+            let words = ui.strings.f("reports_send", &[("count", failed.len().into())]);
+            items.push(command(words, ui.sending_available, Action::Extra(crate::extras::XAct::ReportRows(failed))));
+        } else {
+            let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
+            items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
+        }
         items.push(Item::Separator);
         items.push(command(ui.tr("cover_into_exe"), selection.iter().any(|row| row.error.is_none()), Action::Games(crate::games_app::GAct::QueueCovers)));
         items.push(command(ui.tr("auto_cover"), free, Action::AutoCover));
@@ -1427,11 +1443,14 @@ impl App {
         if let Some(Drag::Grip(held)) = self.drag {
             self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
         }
+        if let Some(Drag::WallGrab(held)) = self.drag {
+            self.drag = Some(Drag::WallGrab(self.wall_grab_moved(held, x, y)));
+        }
         if let Some(drag) = &mut self.drag {
             let l = &self.layout;
             match drag {
                 Drag::LogSelect => self.log_drag(x, y),
-                Drag::Grip(_) => {}
+                Drag::Grip(_) | Drag::WallGrab(_) => {}
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1588,7 +1607,7 @@ impl App {
 
     /// Hit-tests come from the layout of the size, scale and views the pointer is over now: after a resize, a scale change or a switch to
     /// full screen, the paint that rebuilds the layout may not have run yet, and a click would reach the previous window's buttons.
-    fn fresh_layout(&mut self) {
+    pub(crate) fn fresh_layout(&mut self) {
         let (Some(window), Some(text)) = (&self.window, &mut self.text) else { return };
         let size = window.inner_size();
         let dimensions = (size.width as i32, size.height as i32);
@@ -1712,6 +1731,8 @@ impl App {
                         }
                     }
                 }
+                // held on the covers or the strip: a drag scrolls them, a click answers when it is let go
+                (MouseButton::Left, _) if self.wall_grabbed(target, (x, y)) => {}
                 (MouseButton::Left | MouseButton::Right, Some(Target::Wall(hit))) => {
                     let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
                     self.wall_press(hit, button == MouseButton::Right, control, shift);
@@ -1823,6 +1844,10 @@ impl App {
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(Drag::Grip(held)) = self.drag {
             self.grip_released(held);
+        }
+        if let Some(Drag::WallGrab(held)) = self.drag {
+            self.drag = None;
+            self.wall_grab_released(held);
         }
         if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
             self.ui.log.selection = None;
@@ -2253,6 +2278,9 @@ impl App {
                 moving(20);
             }
         }
+        if let Some(since) = self.convert_tick() {
+            moving(if since < crate::band_motion::PLAY { 16 } else { 50 });
+        }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
             moving(50);
         }
@@ -2318,6 +2346,21 @@ impl App {
         wake
     }
 
+    /// The play of Convert all's or Convert's picture: how long it has run, None once its last frame was drawn.
+    fn convert_tick(&mut self) -> Option<Duration> {
+        let lit = match self.ui.hover {
+            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) => Some(btn),
+            _ => None,
+        };
+        match (lit, self.ui.convert_play) {
+            (Some(btn), played) if played.is_none_or(|(before, _)| before != btn) => self.ui.convert_play = Some((btn, Instant::now())),
+            // left early, the play ends by itself; entered again later, it plays again
+            (None, Some((_, since))) if since.elapsed() >= crate::band_motion::PLAY => self.ui.convert_play = None,
+            _ => {}
+        }
+        self.ui.convert_play.map(|(_, since)| since.elapsed()).filter(|since| *since < crate::band_motion::PLAY + Duration::from_millis(60))
+    }
+
     /// The whole text of the cell under the pointer when the list shows it cut (« … »): a row's hint.
     fn cut_cell(&mut self, index: usize) -> Option<String> {
         let text = self.text.as_mut()?;
@@ -2325,6 +2368,9 @@ impl App {
         let x = self.mouse.0 - l.heading.x;
         let &(column, _, width) = l.columns.iter().find(|&&(_, at, w)| x >= at && x < at + w)?;
         let rows = &self.ui.queue.rows;
+        if column == crate::model::Column::Report {
+            return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
+        }
         let value = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems }.column(rows.get(index)?, column, rows);
         let room = width - 2 * Scale(self.scale).px(8.0);
         (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)
@@ -2419,7 +2465,10 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::CloseRequested => self.close_window(event_loop),
             WindowEvent::RedrawRequested => self.paint(),
             WindowEvent::Resized(_) => self.redraw(),
-            WindowEvent::Focused(focused) if !focused || !self.ui.ready => self.ui.wall.focused_window = focused,
+            WindowEvent::Focused(focused) if !focused || !self.ui.ready => {
+                self.ui.wall.focused_window = focused;
+                self.wall_grab_dropped();       // its release may never come here
+            }
             WindowEvent::Focused(true) if self.ui.ready => {
                 self.ui.wall.focused_window = true;
                 // games played or converted elsewhere meanwhile: what changed is read again, at most every 20 s

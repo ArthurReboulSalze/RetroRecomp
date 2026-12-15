@@ -21,7 +21,7 @@ from . import online
 from .paths import data_directory
 
 FOLDER = 'reports-to-send'
-KEEP_FILES = 20
+KEEP_FILES = 200            # a grouped send past the service's daily limit (30) leaves over the next days
 KEEP_DAYS = 30
 _SENDING = threading.Lock()     # two workers of one converter never read the same files at once
 

@@ -13,10 +13,10 @@ const BADGE: Rgb = 0xe5484d;
 pub enum Icon {
     // the main pictures of a row, each with its own design size
     AddRoms,
-    ConvertAll,
-    ConvertOne,
     // the toolbars' pictograms, 24 px designs
     Folder,
+    /// The ROM folders sheet: the folder of « Open folder » with ROM written on it.
+    RomFolder,
     AddRomFolder,
     Clear,
     NewPaths,
@@ -43,6 +43,8 @@ pub enum Icon {
     Gamepad,
     // the header band's four tiles and its radio sign (band.rs)
     TileRecomp,
+    /// Its cartridge alone: the panel's Convert.
+    RecompOne,
     TilePlay,
     TileFrontEnd,
     TileMulti,
@@ -53,10 +55,9 @@ impl Icon {
     /// The design's width and height in design pixels.
     pub fn design(self) -> (f64, f64) {
         match self {
-            Icon::ConvertAll | Icon::ConvertOne => (32.0, 32.0),
             Icon::Gamepad => (50.0, 32.0),
             Icon::Star | Icon::StarOutline | Icon::Loupe => (16.0, 16.0),
-            Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::design(self),
+            Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::design(self),
             _ => (24.0, 24.0),
         }
     }
@@ -64,32 +65,34 @@ impl Icon {
 
 #[derive(Default)]
 pub struct Icons {
-    cache: HashMap<(Icon, Rgb, u32, bool, Option<u32>), Image>,
+    cache: HashMap<(Icon, Rgb, u32, bool), Image>,
 }
 
 impl Icons {
     /// `icon` in `colour`, `size` real pixels wide (its height follows its design), with the red notification dot when
-    /// `badge`. `strokes`, the screen's scale in hundredths, keeps a main picture's outlines at their design width times that
-    /// scale however large the picture is drawn (gui_icons' design_strokes: Convert keeps the weight it had at 32 px);
-    /// None scales them with the picture.
-    pub fn get(&mut self, icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -> &Image {
-        self.cache.entry((icon, colour, size, badge, strokes)).or_insert_with(|| draw(icon, colour, size, badge, strokes))
+    /// `badge`.
+    pub fn get(&mut self, icon: Icon, colour: Rgb, size: u32, badge: bool) -> &Image {
+        self.cache.entry((icon, colour, size, badge)).or_insert_with(|| draw(icon, colour, size, badge))
     }
 }
 
-fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -> Image {
+fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
     let (width, height) = icon.design();
     let scale = size as f64 / width;
     let real_height = (height * scale).round().max(1.0) as usize;
     let mut p = Pic::new(size.max(1) as usize, real_height, colour, scale);
-    if let Some(strokes) = strokes {
-        p.stroke_scale = strokes as f64 / 100.0;
-    }
     match icon {
         Icon::AddRoms => add_roms(&mut p),
-        Icon::ConvertAll => convert_all(&mut p),
-        Icon::ConvertOne => cartridge_at(&mut p, 8.0, 2.0, 24.0, 29.0, (0.0, 0.0), 0.0, true),
         Icon::Folder => folder(&mut p),
+        Icon::RomFolder => {
+            folder(&mut p);
+            for (row, line) in ["111.111.1...1", "1.1.1.1.11.11", "11..1.1.1.1.1", "1.1.1.1.1...1", "1.1.111.1...1"].iter().enumerate() {
+                for (column, _) in line.bytes().enumerate().filter(|(_, cell)| *cell == b'1') {
+                    let (x, y) = (5.5 + column as f64, 11.5 + row as f64);
+                    p.rect(x, y, x + 1.0, y + 1.0, 0.0, Fill::Ink);
+                }
+            }
+        }
         Icon::AddRomFolder => {
             folder_with_plus(&mut p);
             p.polygon(&[(7.0, 10.0), (13.0, 10.0), (15.0, 12.0), (15.0, 17.0), (7.0, 17.0)], &[0.5], Fill::Ink);
@@ -187,7 +190,7 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             let reach = 5.0 * 0.5f64.sqrt() - 0.3;
             p.line(6.0 + reach, 6.0 + reach, 14.0, 14.0, 2.0, 1);
         }
-        Icon::TileRecomp | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p, None),
+        Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p, None),
         Icon::Gamepad => {
             p.outline(&[(0.0, 0.0), (50.0, 0.0), (50.0, 32.0), (34.0, 32.0), (34.0, 20.0), (16.0, 20.0), (16.0, 32.0), (0.0, 32.0)],
                       3.0, &[7.0, 7.0, 6.0, 6.0, 3.0, 3.0, 6.0, 6.0], Fill::Ink);
@@ -241,33 +244,6 @@ fn teeth(p: &mut Pic, cx: f64, cy: f64, inner: f64, outer: f64, half: f64, count
     }
 }
 
-fn turned(points: &[(f64, f64)], centre: (f64, f64), degrees: f64) -> Vec<(f64, f64)> {
-    let (cosine, sine) = (degrees.to_radians().cos(), degrees.to_radians().sin());
-    let r = |v: f64| (v * 1e4).round() / 1e4;
-    points.iter().map(|&(x, y)| (r(centre.0 + (x - centre.0) * cosine - (y - centre.1) * sine),
-                                 r(centre.1 + (x - centre.0) * sine + (y - centre.1) * cosine))).collect()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn cartridge_at(p: &mut Pic, left: f64, top: f64, right: f64, bottom: f64, centre: (f64, f64), degrees: f64, window: bool) {
-    let shape = |x1: f64, y1: f64, x2: f64, y2: f64| turned(&[(x1, y1), (x2, y1), (x2, y2), (x1, y2)], centre, degrees);
-    p.polygon(&shape(left - 1.0, top - 1.0, right + 1.0, bottom + 1.0), &[3.0], Fill::Erase);
-    p.outline(&shape(left, top, right, bottom), 2.0, &[3.0], Fill::Ink);
-    if window {
-        p.outline(&shape(left + 3.5, top + 4.0, right - 3.5, top + 10.0), 2.0, &[1.0], Fill::Ink);
-    }
-    for x in [left + 3.0, left + 6.5] {
-        p.polygon(&shape(x, bottom - 8.0, x + 2.0, bottom - 3.0), &[], Fill::Ink);
-    }
-}
-
-fn convert_all(p: &mut Pic) {
-    let pivot = (16.0, 34.0);
-    cartridge_at(p, 9.5, 8.0, 21.5, 29.0, pivot, -26.0, false);
-    cartridge_at(p, 9.5, 8.0, 21.5, 29.0, pivot, 26.0, false);
-    cartridge_at(p, 9.5, 5.0, 21.5, 29.0, pivot, 0.0, true);
-}
-
 /// A five-pointed star filling the picture, its shoulders on the pixel grid (gui_icons._star_points), in design units.
 fn star_points(p: &Pic) -> Vec<(f64, f64)> {
     let degree = std::f64::consts::PI / 180.0;
@@ -305,18 +281,18 @@ mod tests {
     fn straight_edges_stay_sharp_and_every_picture_has_ink() {
         let mut icons = Icons::default();
         // the stop square: 5..19 of 24 at 100 %, its straight sides cover whole pixels
-        let stop = icons.get(Icon::Stop, 0xffffff, 24, false, None).clone();
+        let stop = icons.get(Icon::Stop, 0xffffff, 24, false).clone();
         assert_eq!(stop.pixels[12 * 24 + 4] >> 24, 0);
         assert_eq!(stop.pixels[12 * 24 + 5] >> 24, 255);
         assert_eq!(stop.pixels[12 * 24 + 18] >> 24, 255);
         assert_eq!(stop.pixels[12 * 24 + 19] >> 24, 0);
-        for icon in [Icon::AddRoms, Icon::ConvertAll, Icon::ConvertOne, Icon::Folder, Icon::AddRomFolder, Icon::Clear,
+        for icon in [Icon::AddRoms, Icon::Folder, Icon::RomFolder, Icon::AddRomFolder, Icon::Clear,
                      Icon::NewPaths, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
                      Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed,
-                     Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Play, Icon::Refresh,
+                     Icon::TileRecomp, Icon::RecompOne, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Play, Icon::Refresh,
                      Icon::AddExeFolder, Icon::Star, Icon::StarOutline, Icon::Loupe] {
             for size in [18, 24, 37] {
-                let image = icons.get(icon, 0xd4a737, size, true, None);
+                let image = icons.get(icon, 0xd4a737, size, true);
                 assert!(image.pixels.iter().any(|pixel| pixel >> 24 == 255), "{icon:?} {size}");
             }
         }
@@ -330,15 +306,8 @@ mod tests {
     fn the_star_outline_keeps_its_thin_stroke_at_every_size() {
         // 1.5 real pixels at 24 (1.5 x) and at 32 (2 x): the outline grows with the perimeter alone (4 / 3); a 2 px stroke
         // at 24 would leave the two nearly the same
-        let (small, large) = (draw(Icon::StarOutline, 0xffffff, 24, false, None), draw(Icon::StarOutline, 0xffffff, 32, false, None));
+        let (small, large) = (draw(Icon::StarOutline, 0xffffff, 24, false), draw(Icon::StarOutline, 0xffffff, 32, false));
         let ratio = coverage(&large) as f64 / coverage(&small) as f64;
         assert!(ratio > 1.2, "{ratio}");
-    }
-
-    #[test]
-    fn convert_keeps_its_outlines_at_the_screen_scale() {
-        let scaled = coverage(&draw(Icon::ConvertOne, 0xffffff, 64, false, None));
-        let kept = coverage(&draw(Icon::ConvertOne, 0xffffff, 64, false, Some(100)));
-        assert!(kept < scaled);
     }
 }

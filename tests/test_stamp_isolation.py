@@ -108,7 +108,8 @@ ALLOWED_IMPORTS = {
 NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/amiga_bus.cpp'),
                        ('retrorecomp.amiga_knowledge', 'native/amiga_machine/amiga_bus.h'),
                        # The converter's own CHD reader, built with the converter's toolchain for the converter (NOT_INPUTS says why).
-                       ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c')}
+                       ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c'),
+                       ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c')}
 
 
 # A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
@@ -671,7 +672,7 @@ class JudgeModuleTests(unittest.TestCase):
         # the machines' own stamped code (tests/test_game_rows.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered',
-                                                     'machine_icon_pins', 'request_rows'})
+                                                     'machine_icon_pins', 'request_rows', 'disc_digests'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:

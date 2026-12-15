@@ -12,13 +12,23 @@ pub enum Column {
     Video,
     Size,
     Cover,
+    /// « R »: already reported to the maintainer (thin, Arthur, 15 December 2026).
+    Report,
     Status,
 }
 
-pub const COLUMNS: [Column; 6] = [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Status];
+pub const COLUMNS: [Column; 7] = [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Report, Column::Status];
+
+/// The « R » column's width, and its least.
+pub const REPORT_WIDTH: f32 = 28.0;
 
 impl Column {
-    /// The caption's key (None: « ROM », the same in every language) and the design width (gui.py's table).
+    /// What a caption without a key says, the same in every language.
+    pub fn letters(self) -> &'static str {
+        if self == Column::Report { "R" } else { "ROM" }
+    }
+
+    /// The caption's key (None: `letters`) and the design width (gui.py's table).
     pub fn caption(self) -> (Option<&'static str>, i32, bool) {
         match self {
             Column::Title => (Some("game"), 350, true),
@@ -26,6 +36,7 @@ impl Column {
             Column::Video => (Some("video_timing"), 132, false),
             Column::Size => (None, 70, false),
             Column::Cover => (Some("cover"), 100, false),
+            Column::Report => (None, REPORT_WIDTH as i32, false),
             Column::Status => (Some("conversion"), 210, true),
         }
     }
@@ -66,6 +77,8 @@ pub struct Row {
     pub result: Json,
     /// While it converts: its clock against its usual time (the converter's `clock` events).
     pub clock: String,
+    /// Already reported (retrorecomp/reports_sent.py): « sent », « old » (with an earlier version), or empty.
+    pub reported: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,6 +108,7 @@ impl Row {
             status: value.get("status").str().to_string(),
             result: value.get("result").clone(),
             clock: String::new(),
+            reported: value.get("reported").str().to_string(),
         }
     }
 
@@ -331,6 +345,7 @@ impl RowTexts<'_> {
             Column::Video => self.video(row),
             Column::Size => self.size(row),
             Column::Cover => self.cover(row),
+            Column::Report => if row.reported.is_empty() { String::new() } else { "R".into() },
             Column::Status => self.status(row, rows),
         }
     }
@@ -411,7 +426,7 @@ mod tests {
     fn row(key: &str, title: &str, size: u64) -> Row {
         Row { key: key.into(), path: format!("/roms/{title}.sms"), title: title.into(), system: "sms".into(), size, error: None,
               refusal: None, video_hint: Some("ntsc".into()), standard_override: None, sha256: String::new(), variant: String::new(), cover: false,
-              status: "waiting".into(), result: Json::Null, clock: String::new() }
+              status: "waiting".into(), result: Json::Null, clock: String::new(), reported: String::new() }
     }
 
     #[test]

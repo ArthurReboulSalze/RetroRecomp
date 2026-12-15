@@ -353,6 +353,11 @@ impl Memory {
         }
     }
 
+    /// A press on the dimmed window around the card, which closes it (as Help and the credits).
+    fn outside(&self, x: i32, y: i32) -> bool {
+        !self.frame.is_empty() && !self.frame.contains(x, y)
+    }
+
     fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         [(self.field, Hit::Field), (self.rescan, Hit::Rescan), (self.open, Hit::Open), (self.close, Hit::Close), (self.bar, Hit::Bar)]
             .into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, hit)| hit)
@@ -385,6 +390,7 @@ impl Memory {
                 }
                 Ask::Redraw
             }
+            None if self.outside(x, y) => Ask::Close,
             _ => Ask::Nothing,
         }
     }
@@ -517,6 +523,15 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_outside_the_window_closes_it() {
+        let mut memory = Memory::default();
+        assert!(matches!(memory.click(5, 5), Ask::Nothing), "never drawn: nothing to miss");
+        memory.frame = Rect::new(100, 100, 300, 200);
+        assert!(matches!(memory.click(5, 5), Ask::Close));
+        assert!(matches!(memory.click(150, 150), Ask::Nothing));
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("retro-recomp-memory-{name}-{}", std::process::id()));

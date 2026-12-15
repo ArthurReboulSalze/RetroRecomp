@@ -91,7 +91,11 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
-                         'theme')
+                         'theme', 'theme_random', 'theme_last',
+                         # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
+                         'counts_told', 'counts_chosen',
+                         # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
+                         'reports_checked', 'reports_site_answers')
 
 # What a run reads besides the machines' own options; output, jobs and use_shared_base are taken out before.
 CONVERSION_KEYS = frozenset(('language', 'backend', 'console_scan', 'passes', 'frames', 'use_cover', 'online_cover', 'icon_tags',
@@ -111,6 +115,13 @@ def run_options(preferences: dict) -> dict:
 # the same name. Options › « Save and restart Retro-Recomp » is enabled once one of them differs from the value the window
 # started with (restart_needed). Rounded corners are not here: they apply at once (gui_options.apply_rounded_corners).
 RESTART_OPTIONS = ('theme',)
+
+
+def random_theme(saved: dict) -> bool:
+    """Whether the window takes another theme at each start (Arthur, 15 December 2026): on until the player chose one. Options saves
+    the first theme too, so a file that names it is no choice. The window reads the preferences the same way (gui/src/local.rs)."""
+    chosen = saved.get('theme_random')
+    return chosen if isinstance(chosen, bool) else (saved.get('theme') or 'retro') == 'retro'
 
 
 def restart_needed(started: dict, current: dict) -> bool:

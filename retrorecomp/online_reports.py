@@ -227,6 +227,23 @@ def send_report(kind: str, *, game: dict | None = None, error: str | None = None
                                     language=language, roots=roots))
 
 
+def my_reports() -> list:
+    """The signed-in account's latest reports, newest first: machine, title and status of each (`GET reports`)."""
+    current = account()
+    if not current:
+        return []
+    answer = _call('GET', 'reports', token=current['token'], timeout=20)[1]
+    return [report for report in answer.get('reports') or [] if isinstance(report, dict)]
+
+
+_SITE_KNOWS = []       # the site answered `known` once in this process: it finds duplicates itself (15 December 2026)
+
+
+def site_knows() -> bool:
+    """Whether the site says, in its answer to a report, that the game was already reported (then no list is read for the R marks)."""
+    return bool(_SITE_KNOWS)
+
+
 def post_report(body: dict) -> int:
     """Post a body `build_report` made, now or kept since (report_queue); the id and the errors of `send_report`."""
     current = account()
@@ -239,6 +256,8 @@ def post_report(body: dict) -> int:
             _save_account(None)   # revoked or deleted elsewhere: sign in again
         raise
     identifier = answer.get('id')
+    if 'known' in answer and not _SITE_KNOWS:
+        _SITE_KNOWS.append(True)
     if type(identifier) is not int:
         raise ServiceError(200, 'bad_answer')
     return identifier

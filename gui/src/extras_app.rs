@@ -50,6 +50,9 @@ pub struct Extras {
     pub tools_ready: bool,
     /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
     pub clock_line: String,
+    /// What the left panel shows of them (progress.rs), and when the estimate was last asked.
+    pub times: crate::progress::Times,
+    pub estimate_asked: Option<std::time::Instant>,
     pub clock_stop: String,
     /// The whole queue's estimate, said when no single row is chosen; asked again when it may have changed.
     pub estimate: String,
@@ -75,6 +78,9 @@ pub(crate) enum XPending {
     ToolsInstall(Vec<String>),
     ReportPreview,
     ReportSend,
+    /// How many of these rows' reports would leave.
+    ReportsCount(Vec<String>),
+    ReportsSent,
     Estimate(Vec<String>),
     PatchSuggest,
     PatchApply,
@@ -186,6 +192,8 @@ impl App {
                 act
             }
             Panel::Progress(progress) => progress.hits.at(x, y),
+            // the sheet keeps what it set as it went (« Save »); a name being typed is set first, as by any press
+            Panel::Roms(roms) if roms.hits.outside(x, y) && roms.drag_free() => Some(XAct::RomsSave),
             Panel::Roms(roms) => roms.press(x, y),
         };
         if let Some(Panel::Roms(_)) = self.ui.extras.panels.last() {
@@ -298,6 +306,8 @@ impl App {
             XAct::Faq => self.request("open_faq", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::Report => self.report(None, None),
             XAct::ReportRow(key) => self.report(Some(key), None),
+            XAct::ReportRows(keys) => self.reports_count(keys),
+            XAct::ReportRowsSend(keys) => self.reports_send(keys),
             XAct::ReportGame(game) => self.report(None, Some(game)),
             XAct::Notices => {
                 let bundle = self.assets.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -407,9 +417,16 @@ impl App {
                     .unwrap_or_else(|| answer.get("text").str().to_string());
                 self.message(text);
             }
+            XPending::ReportsCount(keys) => self.reports_ask(keys, answer, error),
+            XPending::ReportsSent => {
+                let text = error.unwrap_or_else(|| answer.get("text").str().to_string());
+                self.message(text);
+            }
             XPending::Estimate(keys) => {
                 if error.is_none() && keys == self.ui.extras.estimate_keys {
                     self.ui.extras.estimate = answer.get("text").str().to_string();
+                    let times = &mut self.ui.extras.times;
+                    (times.low, times.high) = (answer.get("low").num(), answer.get("high").num());
                 }
             }
             XPending::PatchSuggest => self.patch_suggested(answer),
@@ -471,12 +488,24 @@ impl App {
             "clock" => {
                 self.ui.extras.clock_line = event.get("line").str().to_string();
                 self.ui.extras.clock_stop = event.get("stop").str().to_string();
+                self.ui.extras.times.elapsed = event.get("elapsed").str().to_string();
+                // the time left follows the games done, once a minute
+                if self.ui.converting && self.ui.extras.estimate_asked.is_none_or(|asked| asked.elapsed().as_secs() >= 60) {
+                    self.ask_estimate(false);
+                }
                 let rows: HashMap<&str, &str> = event.get("rows").obj().iter().map(|(key, text)| (key.as_str(), text.str())).collect();
                 for row in self.ui.queue.rows.iter_mut() {
                     row.clock = rows.get(row.key.as_str()).map_or(String::new(), |text| text.to_string());
                 }
             }
             "estimate_stale" => self.ask_estimate(true),
+            "reported" => {
+                for (key, mark) in event.get("rows").obj() {
+                    if let Some(row) = self.ui.queue.get_mut(key) {
+                        row.reported = mark.str().to_string();
+                    }
+                }
+            }
             "tools_progress" => {
                 let strings = &self.ui.strings;
                 if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
@@ -773,6 +802,50 @@ impl App {
         self.x_request("report_preview", Json::Obj(fields), XPending::ReportPreview);
     }
 
+    /// Several failed games chosen: what would leave, before anything does.
+    fn reports_count(&mut self, keys: Vec<String>) {
+        if !self.ui.player.signed {
+            self.account_act(crate::account_app::AAct::Sign);
+            return;
+        }
+        let asked = Json::Arr(keys.iter().map(|key| key.clone().into()).collect());
+        self.x_request("reports_send", obj([("keys", asked)]), XPending::ReportsCount(keys));
+    }
+
+    fn reports_ask(&mut self, keys: Vec<String>, answer: &Json, error: Option<String>) {
+        if let Some(error) = error {
+            self.message(error);
+            return;
+        }
+        let ui = &self.ui;
+        let count = |key: &str| answer.get(key).num();
+        let mut lines = vec![if count("send") > 0.0 { ui.strings.f("reports_confirm", &[("count", Arg::N(count("send")))]) } else { ui.tr("reports_none") }];
+        for (key, words) in [("known", "reports_known"), ("unsupported", "reports_unsupported")] {
+            if count(key) > 0.0 {
+                lines.push(ui.strings.f(words, &[("count", Arg::N(count(key)))]));
+            }
+        }
+        let text = lines.join("\n\n");
+        if count("send") == 0.0 {
+            self.message(text);
+            return;
+        }
+        let choices = vec![
+            Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::Extra(XAct::ReportRowsSend(keys)) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), text, choices, Action::None)));
+    }
+
+    fn reports_send(&mut self, keys: Vec<String>) {
+        let logs: Vec<(String, Json)> = keys.iter().filter_map(|key| {
+            let title = self.ui.queue.rows.iter().find(|row| row.key == *key)?.title.clone();
+            Some((key.clone(), self.session_log_for(&title).into()))
+        }).collect();
+        let asked = Json::Arr(keys.into_iter().map(Json::from).collect());
+        self.x_request("reports_send", obj([("keys", asked), ("logs", Json::Obj(logs)), ("confirmed", true.into())]), XPending::ReportsSent);
+    }
+
     /// The log lines of this session that name the game, else the last hundred.
     fn session_log_for(&self, title: &str) -> String {
         let lines = &self.ui.log.lines;
@@ -824,13 +897,17 @@ impl App {
 
     /// The queue's estimate, asked again when its games changed (or `again`: what a first conversion needs changed).
     pub(crate) fn ask_estimate(&mut self, again: bool) {
-        let keys: Vec<String> = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+        // what is left to convert: the estimate is the time that remains
+        let keys: Vec<String> = self.ui.queue.rows.iter().filter(|row| matches!(row.status.as_str(), "waiting" | "converting" | "stopped"))
+            .map(|row| row.key.clone()).collect();
+        self.ui.extras.estimate_asked = Some(std::time::Instant::now());
         if !again && keys == self.ui.extras.estimate_keys {
             return;
         }
         self.ui.extras.estimate_keys = keys.clone();
         if keys.is_empty() {
             self.ui.extras.estimate.clear();
+            (self.ui.extras.times.low, self.ui.extras.times.high) = (0.0, 0.0);
             return;
         }
         self.x_request("estimate", obj([("keys", keys.clone().into())]), XPending::Estimate(keys));
@@ -1018,6 +1095,7 @@ fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {
     match top {
         Some(Panel::Credits(_)) if seen => Some(crate::credits::FRAME_MS),
         Some(Panel::Progress(progress)) if seen && progress.share.is_none() => Some(40),
+        Some(Panel::Roms(roms)) if seen => roms.moving(),
         _ => None,
     }
 }

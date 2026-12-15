@@ -25,8 +25,15 @@ const PORTRAIT: [f32; 3] = [36.0, 30.0, 30.0];
 const GAP: f32 = 6.0;
 const FRAMED_BOX: f32 = 1.4;
 /// The steps' heights at 96 dpi; above the tallest: name, badge, crown, portrait.
-const STEP: [f32; 3] = [134.0, 112.0, 96.0];
-const ABOVE: f32 = 114.0 + 2.0 * (36.0 - 20.0);
+const STEP: [f32; 3] = [98.0, 80.0, 66.0];
+/// What stands over a step, from its top: a gap, the points, the title, the badge and the name (the site's order, Arthur, 15 December 2026).
+const UNDER: f32 = 8.0 + POINTS + TITLE + BADGE + NAME;
+const POINTS: f32 = 19.0;
+const TITLE: f32 = 18.0;
+const BADGE: f32 = 23.0;
+const NAME: f32 = 20.0;
+/// The crown over a portrait, its gap included.
+const CROWN: f32 = 20.0;
 const RISE: f32 = 0.6;
 const DELAY: [f32; 3] = [0.36, 0.18, 0.0];
 const ROW: f32 = 32.0;
@@ -246,7 +253,7 @@ impl Board {
     fn above(&self) -> f32 {
         let framed = self.entries.iter().take(3).enumerate().filter(|(_, entry)| self.frame_of(entry).is_some())
             .map(|(index, _)| 2.0 * ((PORTRAIT[index] * FRAMED_BOX).round() - PORTRAIT[index])).fold(0.0, f32::max);
-        ABOVE + 14.0 + framed
+        UNDER + GAP + 2.0 * PORTRAIT[0] + CROWN + framed
     }
 
     /// The podium's height in `room`, the ranking keeping at least its heading, four rows and its foot: the steps get
@@ -375,7 +382,7 @@ impl Board {
             return;
         }
         let elapsed = self.opened.elapsed().as_secs_f32();
-        let step = p.px(178.0).min(area.w / 3);
+        let step = p.px(196.0).min(area.w / 3);
         let left = area.x + (area.w - 3 * step) / 2;
         let base = area.bottom() - p.px(4.0);
         let card = pal.card;
@@ -394,41 +401,45 @@ impl Board {
             p.c.round_rect(rect, radius, medal);
             p.c.round_rect(rect.inset(1, 1), (radius - 1).max(0), mix(card, medal, 0.10));
             p.c.round_rect(Rect::new(x0, top, x1 - x0, p.px(8.0).min(height)), p.px(4.0).min(height / 2), medal);
-            let number = Style::bold(p.s.pt(18.0));
+            // the place, at the top of its step (on one too short for the gems, in its middle)
+            let gems = height >= p.px(58.0);
+            let number = Style::bold(p.s.pt(15.0));
             let digits = place.to_string();
-            let w = p.text.width(&digits, number);
-            let h = p.text.line_height(number);
-            if height > h {
-                p.text.draw(p.c, &digits, middle - w / 2, base - p.px(2.0) - h, number, mix(medal, card, 0.45));
+            let (w, h) = (p.text.width(&digits, number), p.text.line_height(number));
+            let bar = p.px(8.0);
+            let number_y = if gems { top + bar + p.px(2.0) } else { top + bar + (height - bar - h) / 2 };
+            if height >= h + bar {
+                p.text.draw(p.c, &digits, middle - w / 2, number_y, number, medal);
             }
             if place > self.entries.len() || progress < 0.2 {
                 continue;
             }
             let entry = &self.entries[place - 1];
-            if height > p.px(52.0) {
+            if gems {
+                // the three gems as one centred group, whatever their figures' widths
                 let gem_font = Style::bold(p.s.pt(8.0));
-                for (column, gem) in (-1..=1).zip(0..3) {
-                    let centre = middle + column * p.px(48.0);
-                    let gy = top + p.px(24.0);
+                let words: Vec<String> = (0..3).map(|gem| compact_number(entry.counts[gem], language, 1_000)).collect();
+                let (size, beside, between) = (p.px(15.0), p.px(4.0), p.px(12.0));
+                let widths: Vec<i32> = words.iter().map(|word| size + beside + p.text.width(word, gem_font)).collect();
+                let (gy, lh) = (number_y + h + p.px(10.0), p.text.line_height(gem_font));
+                let mut x = middle - (widths.iter().sum::<i32>() + 2 * between) / 2;
+                for gem in 0..3 {
                     if let Some(Some(picture)) = self.gems.get(gem) {
-                        let size = p.px(15.0);
-                        let scaled = crate::png::resize(picture, size as usize, size as usize);
-                        p.c.image(&scaled, centre - p.px(10.0) - size / 2, gy - size / 2);
+                        p.c.image(&crate::png::resize(picture, size as usize, size as usize), x, gy - size / 2);
                     }
-                    let text = compact_number(entry.counts[gem], language, 1_000);
-                    let lh = p.text.line_height(gem_font);
-                    p.text.draw(p.c, &text, centre + p.px(1.0), gy - lh / 2, gem_font, pal.text);
+                    p.text.draw(p.c, &words[gem], x + size + beside, gy - lh / 2, gem_font, pal.text);
+                    x += widths[gem] + between;
                 }
-                let points = format!("{} pts", compact_number(entry.total, language, 100_000));
-                let style = Style::bold(p.s.pt(11.0));
-                let (w, lh) = (p.text.width(&points, style), p.text.line_height(style));
-                p.text.draw(p.c, &points, middle - w / 2, top + p.px(48.0) - lh / 2, style, medal);
             }
-            // standing on the step: the portrait, its crown, the badge (pin and title) and the name above
+            // over the step, from the top: the crown, the portrait, the name, the badge, the pin and title, the points
             let radius = p.px(PORTRAIT[place - 1]);
             let framed = self.frame_of(entry).is_some();
             let outer = if framed { (radius as f32 * FRAMED_BOX).round() as i32 } else { radius };
-            let centre_y = top - p.px(GAP) - outer;
+            // a line this player has nothing for leaves no hole: what stands over it comes down
+            let title = title_in(&entry.title, language);
+            let (badge, titled) = (!entry.looks.badges.is_empty(), !title.is_empty() || entry.looks.pin.is_some());
+            let under = UNDER - if badge { 0.0 } else { BADGE } - if titled { 0.0 } else { TITLE };
+            let centre_y = top - p.px(under + GAP) - outer;
             let face_size = 2 * radius;
             let key = (format!("{}:{}", entry.portrait.as_deref().unwrap_or(""), place), face_size);
             if !self.drawn.contains_key(&key) {
@@ -463,33 +474,34 @@ impl Board {
                 }
             }
             self.spots.push((place, Rect::new(x0, area.y, x1 - x0, top - area.y)));
-            let crown_base = top - p.px(GAP + 4.0) - 2 * outer;
-            crown(p, middle, crown_base, place, medal);
-            // the line above the crown: the badge, the pin and the title; the name above it
-            let inner = x1 - x0 - p.px(12.0);
-            let line_y = crown_base - p.px(28.0);
-            let (title_font, badge_font, name_font) = (p.ui(8.0), Style::bold(p.s.pt(7.0)), Style::bold(p.s.pt(10.0)));
-            let title = title_in(&entry.title, language);
+            crown(p, middle, centre_y - outer - p.px(4.0), place, medal);
+            let inner = x1 - x0 - p.px(8.0);
+            let (title_font, badge_font, name_font) = (p.ui(8.5), Style::bold(p.s.pt(7.0)), Style::bold(p.s.pt(11.0)));
             let looks = &entry.looks;
-            let parts = if looks.badges.is_empty() { 0 } else { badges_width(p.text, &looks.badges, badge_font, p.s.0) };
+            let points = format!("{} pts", compact_number(entry.total, language, 100_000));
+            let points_font = Style::bold(p.s.pt(10.0));
+            let points_y = top - p.px(8.0 + POINTS / 2.0);
+            let (w, lh) = (p.text.width(&points, points_font), p.text.line_height(points_font));
+            p.text.draw(p.c, &points, middle - w / 2, points_y - lh / 2, points_font, pal.gold);
             let pin_room = if looks.pin.is_some() { p.px(PIN_SIZE + 4.0) } else { 0 };
-            let shown = if title.is_empty() { String::new() } else { p.text.elide(&title, (inner - parts - pin_room - p.px(8.0)).max(0), title_font) };
-            let gap = if parts > 0 && (pin_room > 0 || !shown.is_empty()) { p.px(6.0) } else { 0 };
-            let total = parts + gap + pin_room + p.text.width(&shown, title_font);
-            let mut x = middle - total / 2;
-            if parts > 0 {
-                draw_badges(p, x, line_y, &looks.badges, &looks.top, badge_font);
-                x += parts + gap;
+            let name_y = top - p.px(under - NAME / 2.0);
+            let mut line_y = name_y + p.px(NAME / 2.0);
+            if badge {
+                let w = badges_width(p.text, &looks.badges, badge_font, p.s.0);
+                draw_badges(p, middle - w / 2, line_y + p.px(BADGE / 2.0 + 1.0), &looks.badges, &looks.top, badge_font);
+                line_y += p.px(BADGE);
             }
-            if let Some(pin) = &looks.pin {
-                draw_pin(p.c, x, line_y - p.px(PIN_SIZE) / 2, pin, p.s.0, pal.card);
-                x += pin_room;
-            }
-            if !shown.is_empty() {
+            if titled {
+                let shown = if title.is_empty() { String::new() } else { p.text.elide(&title, (inner - pin_room).max(0), title_font) };
+                let total = pin_room + p.text.width(&shown, title_font);
+                let (mut x, y) = (middle - total / 2, line_y + p.px(TITLE / 2.0 + 1.0));
+                if let Some(pin) = &looks.pin {
+                    draw_pin(p.c, x, y - p.px(PIN_SIZE) / 2, pin, p.s.0, pal.card);
+                    x += pin_room;
+                }
                 let lh = p.text.line_height(title_font);
-                p.text.draw(p.c, &shown, x, line_y - lh / 2, title_font, pal.muted);
+                p.text.draw(p.c, &shown, x, y - lh / 2, title_font, mix(pal.muted, pal.gold, 0.45));
             }
-            let name_y = if parts > 0 || pin_room > 0 || !shown.is_empty() { line_y - p.px(19.0) } else { line_y };
             let name = if entry.name.is_empty() { strings.t("leaderboard_anonymous") } else { entry.name.clone() };
             let name = p.text.elide(&name, inner, name_font);
             let (w, lh) = (p.text.width(&name, name_font), p.text.line_height(name_font));
@@ -733,7 +745,7 @@ impl Board {
                 self.rules_open = false;
                 Ask::Redraw
             }
-            _ if !self.frame.contains(x, y) => Ask::Nothing,
+            _ if !self.frame.is_empty() && !self.frame.contains(x, y) => Ask::Close,      // as Help, the credits and Game memory
             _ => Ask::Nothing,
         }
     }

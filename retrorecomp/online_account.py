@@ -180,6 +180,8 @@ def sign_out() -> None:
     """Forget the token here; revoking it on the server is best effort."""
     from . import report_queue
     report_queue.clear()        # they would leave under the next account
+    from . import reports_sent
+    reports_sent.clear()
     current = account()
     if current:
         try:

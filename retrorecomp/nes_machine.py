@@ -566,6 +566,54 @@ def _mcacc(source: str) -> str:
         '        if (hw_cart.mapper == 4 && hw_cart.info.submapper == 3) hw_cart.m.latch = 0;\n')
 
 
+def _mmc6_and_wired_mirroring(source: str) -> str:
+    """Mapper 4 submappers 1 (MMC6) and 2 (MMC3C with the mirroring wired on the board).
+
+    MMC6 (StarTropics, StarTropics II): 1 KiB of work RAM at $7000-$73FF, mirrored up to $7FFF, in two halves of 512 bytes.
+    $8000 bit 5 is the master enable; $A001 bit 5/4 enable the read/write of the first half ($7000-$71FF), bit 7/6 those of
+    the second ($7200-$73FF); a write needs its half readable. A $8000 write that clears bit 5 clears $A001. Neither half
+    readable: the bus is open; one readable: the other half reads zero (nesdev wiki, MMC6). $6000-$6FFF has no RAM. The
+    interrupt counter is the MMC3C's. Submapper 2: $A000 does not switch the mirroring, the header's wiring stays."""
+    source = replace_once(source, 'static void mmc3_write(uint16_t addr, uint8_t value)\n{\n',
+        'static bool mmc6_board(void) { return hw_cart.mapper == 4 && hw_cart.info.submapper == 1; }\n'
+        '/* -1: the bus is open; 0: reads zero; 1: reads the RAM. *write: whether a write lands. */\n'
+        'static int mmc6_ram(uint16_t addr, bool *write)\n'
+        '{\n'
+        '    const unsigned p = hw_cart.m.ram_protect, half = (addr >> 9) & 1;\n'
+        '    const bool read = (p & (half ? 0x80u : 0x20u)) != 0, any = (p & 0xA0u) != 0;\n'
+        '    if (write) *write = (hw_cart.m.bank_select & 0x20) && read && (p & (half ? 0x40u : 0x10u));\n'
+        '    if (!(hw_cart.m.bank_select & 0x20) || !any) return -1;\n'
+        '    return read ? 1 : 0;\n'
+        '}\n\n'
+        'static void mmc3_write(uint16_t addr, uint8_t value)\n{\n')
+    source = replace_once(source, '        hw_cart.m.bank_select = value;\n        mmc3_apply();\n',
+        '        hw_cart.m.bank_select = value;\n'
+        '        if (mmc6_board() && !(value & 0x20)) hw_cart.m.ram_protect = 0;\n'
+        '        mmc3_apply();\n')
+    source = replace_once(source, '        if (hw_cart.mapper != 118)\n',
+        '        if (hw_cart.mapper != 118 && !(hw_cart.mapper == 4 && hw_cart.info.submapper == 2))\n')
+    source = replace_once(source, '    mmc3_apply();\n    hw_cart.mirroring = HW_MIRROR_VERTICAL;\n}',
+        '    mmc3_apply();\n    hw_cart.mirroring = hw_cart.mapper == 4 && hw_cart.info.submapper == 2 ?\n'
+        '        (hw_cart.info.vertical ? HW_MIRROR_VERTICAL : HW_MIRROR_HORIZONTAL) : HW_MIRROR_VERTICAL;\n}')
+    source = replace_once(source,
+        '    if (addr >= 0x6000 && addr < 0x8000) {\n        if (hw_cart.has_wram && hw_cart.wram_writable)',
+        '    if (mmc6_board() && addr >= 0x6000 && addr < 0x8000) {\n'
+        '        bool lands = false;\n'
+        '        if (addr >= 0x7000) { mmc6_ram(addr, &lands); if (lands) hw_cart.wram[addr & 0x3FF] = value; }\n'
+        '        return;\n'
+        '    }\n'
+        '    if (addr >= 0x6000 && addr < 0x8000) {\n        if (hw_cart.has_wram && hw_cart.wram_writable)')
+    return replace_once(source,
+        '    if (addr >= 0x6000 && addr < 0x8000 && hw_cart.has_wram && hw_cart.wram_readable) {',
+        '    if (mmc6_board() && addr >= 0x6000 && addr < 0x8000) {\n'
+        '        const int state = addr >= 0x7000 ? mmc6_ram(addr, NULL) : -1;\n'
+        '        if (state < 0) return false;\n'
+        '        *value = state ? hw_cart.wram[addr & 0x3FF] : 0;\n'
+        '        return true;\n'
+        '    }\n'
+        '    if (addr >= 0x6000 && addr < 0x8000 && hw_cart.has_wram && hw_cart.wram_readable) {')
+
+
 def _mmc1_ram_bank(source: str) -> str:
     """MMC1: with CHR ROM, the CHR register bits are that ROM's address lines, not the work RAM bank.
 
@@ -683,7 +731,7 @@ static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
                     '        if (hue > 13) level = 1;')
                 data = text.encode('utf-8')
             elif name == 'runner/cyc/hw_mapper.c':
-                data = _mcacc(_mmc1_ram_bank(data.decode('utf-8'))).encode('utf-8')
+                data = _mmc6_and_wired_mirroring(_mcacc(_mmc1_ram_bank(data.decode('utf-8')))).encode('utf-8')
                 if fast_mmc1:
                     data = _mmc1_a12(data.decode('utf-8')).encode('utf-8')
                 if fast_ppu:

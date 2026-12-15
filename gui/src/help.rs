@@ -13,7 +13,7 @@ use winit::keyboard::{Key, NamedKey};
 
 /// Each step and the buttons it names, as in the window: Add ROMs, Convert all (gold), the band's Play and Front-end, New
 /// paths, Knowledge.
-const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::ConvertAll, true)], &[(Icon::TilePlay, true), (Icon::TileFrontEnd, true)],
+const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::TileRecomp, true)], &[(Icon::TilePlay, true), (Icon::TileFrontEnd, true)],
                                      &[(Icon::NewPaths, false)], &[(Icon::BookIn, false)]];
 /// The keys every game shares (the host kit's own): caps as on the keyboard, never translated.
 const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"), ("Home", "help_key_pad"), ("F3", "help_key_filters"),

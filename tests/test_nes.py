@@ -314,7 +314,7 @@ class NesProfileTests(unittest.TestCase):
         fallback = '    default: return c->submapper == 0;'
         self.assertEqual(patched_cart_header(refusal + '\n' + fallback),
                          'if (c->console || (c->nes2 && c->timing == 3)) return false;\n'
-                         '    case 4: return c->submapper == 0 || c->submapper == 3;\n' + fallback)
+                         '    case 4: return c->submapper <= 3;\n' + fallback)
         with self.assertRaises(ConversionError):
             patched_cart_header('a header that no longer has the refusal')
 

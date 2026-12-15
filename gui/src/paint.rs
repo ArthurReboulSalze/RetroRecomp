@@ -94,17 +94,7 @@ impl Paint<'_, '_> {
     }
 
     pub fn icon(&mut self, icon: Icon, colour: Rgb, size: i32, badge: bool, centre: (i32, i32)) {
-        self.icon_with(icon, colour, size, badge, None, centre);
-    }
-
-    /// A main picture (Convert all, Convert) whose outlines keep their design width at the screen's scale, however large it is.
-    pub fn hero_icon(&mut self, icon: Icon, colour: Rgb, size: i32, centre: (i32, i32)) {
-        let strokes = (self.s.0 * 100.0).round() as u32;
-        self.icon_with(icon, colour, size, false, Some(strokes), centre);
-    }
-
-    fn icon_with(&mut self, icon: Icon, colour: Rgb, size: i32, badge: bool, strokes: Option<u32>, centre: (i32, i32)) {
-        let image = self.icons.get(icon, colour, size.max(1) as u32, badge, strokes);
+        let image = self.icons.get(icon, colour, size.max(1) as u32, badge);
         let (x, y) = (centre.0 - image.width as i32 / 2, centre.1 - image.height as i32 / 2);
         let image: &Image = image;
         self.c.image(image, x, y);

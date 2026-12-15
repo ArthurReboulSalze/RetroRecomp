@@ -96,8 +96,6 @@ pub enum Act {
     AccountSite,
     AccountShop,
     AccountItems,
-    /// The « yes » of unticking the conversion counts.
-    CountsOff,
 }
 
 #[derive(Clone, Debug)]
@@ -688,6 +686,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     let names: Vec<String> = crate::theme::names().map(str::to_string).collect();
     let (themes, chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
     f.line(vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))]);
+    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
     f.end();
 }
 
@@ -759,7 +758,6 @@ fn second(ui: &Ui, f: &mut Flow) {
                     Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
         f.space(4.0);
         f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
-        f.check("conversion_counts", t("send_counts"), free, None, Some(t("send_counts_note")), 0.0);
     }
     f.end();
     // disk space

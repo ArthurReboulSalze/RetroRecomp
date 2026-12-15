@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import core_budget
-from .gui_common import PROFILES, SENDING_AVAILABLE
+from .gui_common import PROFILES, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import console_options, games_root, load_preferences, save_preferences
@@ -53,6 +53,7 @@ class OptionsServices:
         values['force'] = False
         values['object_store_gb'] = str(object_store.settings(saved)['gb'])
         values['theme'] = str(saved.get('theme') or 'retro')
+        values['theme_random'] = random_theme(saved)
         values['front_end_menu'] = 'list' if saved.get('front_end_menu') == 'list' else 'wheel'
         light = saved.get('pad_light')
         values['pad_light'] = light if light in PAD_LIGHTS else 'orange'
@@ -93,12 +94,9 @@ class OptionsServices:
             for field in fields:
                 values[f'cover/{provider}/{field}'] = covers['accounts'][provider][field]
         account = None
-        values['conversion_counts'] = False
         if SENDING_AVAILABLE:
-            from . import conversion_counts
             from .online_account import account as signed_in
             account = signed_in()
-            values['conversion_counts'] = conversion_counts.ticked()     # per account, not a preference: never saved here
         return {
             'values': values, 'default_output': str(games_root()),
             'machines': [self.machine_page(profile, values, CONSOLES) for profile in PROFILES],
@@ -186,7 +184,7 @@ class OptionsServices:
         size = _text(values.get('object_store_gb')).strip()
         prefs['object_store_gb'] = int(size) if size.isdigit() and int(size) >= 1 else object_store.DEFAULT_GB
         theme = _text(values.get('theme')) or 'retro'
-        prefs['theme'] = theme
+        prefs['theme'], prefs['theme_random'] = theme, flag('theme_random')
         prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
         prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
         scan, console_jobs = {}, {}
@@ -228,6 +226,7 @@ class OptionsServices:
             raise ValueError(self.tr('cover_unlock_failed')) from None
         save_preferences(prefs)
         self.saved = prefs
+        self.sending_chosen(saved.get('send_after_batch', True) is not False, prefs['send_after_batch'])
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
             threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()
         # the other channel: what the last look offered is forgotten, the window looks again

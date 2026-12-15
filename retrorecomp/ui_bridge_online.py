@@ -204,8 +204,7 @@ class OnlineServices:
         except (online.ServiceError, online.ServiceConnectionError) as error:
             return {'message': self.online_message(error)}
         self.log(self.tr('signin_done', email=data['email']))
-        self.tell_counts_box()              # this account's own tick, for an Options page already open
-        self.send_counts()                  # and what it still owes the site (a withdrawal above all)
+        self.send_counts()                  # and the number of games recompiled (or a withdrawal still owed)
         # No pseudonym is asked with the code: a new account, or one whose name the server generated, is asked once after.
         return {'signed': True, 'ask_pseudonym': data.get('pseudonym_chosen') is False}
 
@@ -231,6 +230,7 @@ class OnlineServices:
             traceback.print_exc()
         with self.knowledge_lock:
             online.sign_out()
+        self.tell_reported()                # the marks were the account's
         self.log(self.tr('signed_out'))
         return self.player_view(None)
 
@@ -474,28 +474,41 @@ class OnlineServices:
                 self.deferred_counts = None
         self.knowledge_cancel.set()
 
-    # --- the conversion counts (conversion_counts.py): a number per machine, once the box is ticked ---------------------
-    def op_conversion_counts(self, on):
-        """The box of Options > Account, ticked or unticked (the window asked before unticking). The site is told in a worker."""
-        if SENDING_AVAILABLE:
-            conversion_counts.set_consent(bool(on))
+    # --- the conversion counts (conversion_counts.py): a number per machine, with the discoveries ---------------------------
+    def sending_chosen(self, before, after):
+        """« Send my new discoveries and the number of games » was saved in Options: turned on by the player's own hand, it also
+        asks again for an account whose numbers were erased on the site. Turned off, nothing leaves; what left stays there."""
+        if SENDING_AVAILABLE and after and not before:
+            # signed out, the choice waits for the next account that signs in
+            self.set_preferences({'counts_told': True, 'counts_chosen': not conversion_counts.set_consent(True)})
             self.send_counts()
-        return {'on': SENDING_AVAILABLE and conversion_counts.ticked()}
 
-    def tell_counts_box(self):
-        self.channel.event('conversion_counts', on=conversion_counts.ticked())
+    def counts_go(self):
+        """Whether the numbers may leave now: the one sending option is on, and the player was told. An account of before this
+        (1.15.0 had a box of its own, off at first) is told in the log once, and nothing leaves until the next batch or start."""
+        if conversion_counts.owes_withdrawal():
+            return True                         # an erasure asked in 1.15.0 always goes
+        if self.saved.get('send_after_batch', True) is False:
+            return False
+        if self.saved.get('counts_chosen'):
+            self.set_preferences({'counts_chosen': not conversion_counts.set_consent(True)})
+        if conversion_counts.known():
+            return True                         # its answer is kept: yes, or no (erased on the site, or the box unticked in 1.15.0)
+        if not self.saved.get('counts_told'):
+            self.set_preferences({'counts_told': True})
+            self.log(self.tr('counts_told'))
+            return False
+        return conversion_counts.set_consent(True)
 
     def send_counts(self):
-        """Tell the site what it is owed, in a worker and without a word: nothing without an account or a ticked box."""
-        if not SENDING_AVAILABLE or not online.account():
+        """Tell the site what it is owed, in a worker and without a word: nothing without an account or with the sends off."""
+        if not SENDING_AVAILABLE or not online.account() or not self.counts_go():
             return
         games = self.compiled_inventory.snapshot()
 
         def worker():
             try:
-                outcome, wait = conversion_counts.deliver(games)
-                if outcome == 'withdrawn':
-                    self.tell_counts_box()
+                _outcome, wait = conversion_counts.deliver(games)
             except Exception:
                 traceback.print_exc()           # never the player's log: the next batch or start tries again
                 return

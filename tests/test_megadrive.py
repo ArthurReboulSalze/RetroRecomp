@@ -24,6 +24,7 @@ class MegaDriveMemoryTests(unittest.TestCase):
         data = bytearray(range(256)) * 16
         for offset, value in ((0, 0xffc000), (4, 0x200), (0x70, 0x220), (0x78, 0x240)):
             data[offset:offset + 4] = value.to_bytes(4, 'big')
+        data[0x1f0:0x1f3] = b'JUE'     # a header that names its regions: nothing here is about the region note
         self.rom = SimpleNamespace(data=data, sha256=hashlib.sha256(data).hexdigest())
         profiles = patch.dict(megadrive.PROFILES, {self.rom.sha256:
             {'id': 'authored', 'title': 'Authored test', 'prefix': 'game', 'sonic': False}})
@@ -112,6 +113,7 @@ class MegaDriveMemoryTests(unittest.TestCase):
         with self.assertRaises(ConversionError):megadrive.validate_cartridge(self.rom)
         self.rom.sha256 = '0' * 64
         self.rom.title = 'Renamed cartridge'
+        self.rom.data[0x1f0:0x1f3] = b'JUE'
         self.assertEqual(megadrive.profile_for(self.rom)['limitations'], [])
 
     def test_parallel_sram_patch_overrides_original_sega_eeprom_identity(self):

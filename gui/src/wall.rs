@@ -289,6 +289,8 @@ pub fn menu_fade(distance: f32, half: usize) -> f32 {
 pub struct Glide {
     from: f32,
     since: Option<Instant>,
+    /// Held there by the pointer (the strip dragged): it glides from this place once let go.
+    held: Option<f32>,
 }
 
 impl Glide {
@@ -296,14 +298,25 @@ impl Glide {
         self.from = distance + self.offset(now);
         self.since = Some(now);
     }
+    pub fn hold(&mut self, at: f32) {
+        (self.held, self.since) = (Some(at), None);
+    }
+    pub fn let_go(&mut self, now: Instant) {
+        if let Some(at) = self.held.take() {
+            self.start(at, now);
+        }
+    }
     pub fn offset(&self, now: Instant) -> f32 {
+        if let Some(at) = self.held {
+            return at;
+        }
         let Some(since) = self.since else { return 0.0 };
         let steps = (now.saturating_duration_since(since).as_secs_f32() / 0.016).floor();
         let value = self.from * 0.55f32.powf(steps);
         if value.abs() < 1.5 { 0.0 } else { value }
     }
     pub fn moving(&self, now: Instant) -> bool {
-        self.offset(now) != 0.0
+        self.held.is_none() && self.offset(now) != 0.0
     }
 }
 
@@ -717,6 +730,18 @@ mod tests {
         assert_eq!(search(list.iter().enumerate(), "POKEMON"), vec![0]);
         assert_eq!(search(list.iter().enumerate(), "mario land"), vec![1]);
         assert!(search(list.iter().enumerate(), "  ").is_empty());
+    }
+
+    #[test]
+    fn a_strip_held_stays_where_it_is_and_glides_home_once_let_go() {
+        let now = Instant::now();
+        let mut strip = Glide::default();
+        strip.hold(40.0);
+        assert_eq!((strip.offset(now), strip.moving(now)), (40.0, false), "held: nothing to animate");
+        strip.let_go(now);
+        assert_eq!(strip.offset(now), 40.0);
+        assert!(strip.moving(now));
+        assert_eq!(strip.offset(now + std::time::Duration::from_secs(1)), 0.0);
     }
 
     #[test]

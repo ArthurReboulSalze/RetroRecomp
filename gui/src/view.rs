@@ -37,6 +37,8 @@ pub enum Btn {
     AddRoms,
     AddFolder,
     Clear,
+    /// The ROM folders sheet (roms.rs), in both views.
+    RomFolders,
     OpenFolder,
     NewPaths,
     FrontEnd,
@@ -73,6 +75,7 @@ impl Btn {
             Btn::AddRoms => (Some("add_roms"), "tip_add_roms"),
             Btn::AddFolder => (Some("add_folder"), "tip_add_folder"),
             Btn::Clear => (Some("clear"), "tip_clear"),
+            Btn::RomFolders => (Some("roms_title"), "tip_rom_folders"),
             Btn::OpenFolder => (Some("open_folder"), "tip_open_folder"),
             Btn::NewPaths => (None, "tip_recompile_new_paths"),
             Btn::FrontEnd => (Some("front_end"), "tip_front_end"),
@@ -105,6 +108,7 @@ impl Btn {
             Btn::AddRoms => Icon::AddRoms,
             Btn::AddFolder => Icon::AddRomFolder,
             Btn::Clear => Icon::Clear,
+            Btn::RomFolders => Icon::RomFolder,
             Btn::OpenFolder => Icon::Folder,
             Btn::NewPaths => Icon::NewPaths,
             Btn::Report => Icon::Report,
@@ -114,8 +118,8 @@ impl Btn {
             Btn::Options => Icon::Options,
             Btn::Knowledge => Icon::BookIn,
             Btn::Discord => return None,
-            Btn::ConvertAll => Icon::ConvertAll,
-            Btn::Convert => Icon::ConvertOne,
+            Btn::ConvertAll => Icon::TileRecomp,
+            Btn::Convert => Icon::RecompOne,
             Btn::Pause if paused => Icon::Resume,
             Btn::Pause => Icon::Pause,
             Btn::Stop => Icon::Stop,
@@ -140,8 +144,8 @@ impl Btn {
     /// The picture's design size.
     fn picture(self) -> f32 {
         match self {
-            Btn::ConvertAll => 38.0,
-            Btn::Convert => 30.0,
+            Btn::ConvertAll => 48.0,        // a cell a pixel, as in the band
+            Btn::Convert => 27.0,
             Btn::Pause | Btn::Stop | Btn::Retry => 26.0,
             _ => 22.0,
         }
@@ -169,6 +173,8 @@ pub enum Target {
     LogBar,
     TipArrow,
     Info,
+    /// The « i » of the time left (progress.rs).
+    TimeInfo,
     /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
     Opt(usize, usize),
     /// The scrollbar of a column of Options.
@@ -218,6 +224,8 @@ pub struct Layout {
     pub buttons: Vec<(Btn, Rect)>,
     pub panel: Rect,
     pub pill: Option<Rect>,
+    /// The queue at a glance (progress.rs).
+    pub progress: Option<crate::progress::Card>,
     pub info: Rect,
     pub info_lines: Vec<String>,
     pub info_elided: bool,
@@ -374,6 +382,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         place(&mut l, Btn::AddFolder, &mut x, square, gap);
         place(&mut l, Btn::Clear, &mut x, square, gap);
     }
+    place(&mut l, Btn::RomFolders, &mut x, square, gap);
     place(&mut l, Btn::OpenFolder, &mut x, square, gap);
     place(&mut l, Btn::NewPaths, &mut x, square, gap);
     let mut right_x = width - edge;
@@ -445,7 +454,18 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
     l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
     let foot_y = l.language_field.y;
-    let info = info_text(ui);
+    ui.carded.set(!ui.queue.rows.is_empty());
+    let mut info = info_text(ui);
+    let spoken = if info.trim().is_empty() { 0 } else { line + s.px(8.0) };         // a status keeps its first line at least
+    let gap = s.px(if l.pill.is_some() { 6.0 } else { 12.0 });
+    l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - spoken - y - gap);
+    match &l.progress {
+        Some(card) => y = card.rect.bottom(),
+        None => {
+            ui.carded.set(false);
+            info = info_text(ui);
+        }
+    }
     let info_top = y + s.px(8.0);
     let mut lines = text.wrap(&info, panel_w - 2, style);
     let tip_text = ui.strings.t(&format!("daily_tip_{}", ui.tip + 1));
@@ -512,7 +532,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
 }
 
 fn columns(room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let design: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, 60.0)).collect();
+    let design: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, if *column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 })).collect();
     COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
@@ -604,6 +624,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     }
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
+    }
+    if l.progress.as_ref().is_some_and(|card| !card.info.is_empty() && card.info.inset(-4, -4).contains(x, y)) {
+        return Some(Target::TimeInfo);
     }
     if l.info.contains(x, y) {
         return Some(Target::Info);
@@ -799,7 +822,10 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
         let size = size.min(rect.h - line - p.px(10.0)).max(p.px(12.0));
         let picture_h = (size as f64 * icon.design().1 / icon.design().0).round() as i32;
         let top = rect.y + (rect.h - picture_h - p.px(4.0) - line) / 2;
-        p.hero_icon(icon, colour, size, (cx, top + picture_h / 2));
+        let time = ui.convert_play.filter(|(played, _)| *played == btn && enabled)
+            .map_or(1.0, |(_, since)| (since.elapsed().as_secs_f64() / crate::band_motion::PLAY.as_secs_f64()).min(1.0));
+        let picture = crate::band::button_picture(icon, size, time, enabled, p);
+        p.c.image(&picture, cx - picture.width as i32 / 2, top);
         let ink = if enabled { pal.text } else { pal.disabled };
         p.text_centred(Rect::new(rect.x + p.px(4.0), top + picture_h + p.px(4.0), rect.w - p.px(8.0), line), &word, style, ink);
     } else {
@@ -824,6 +850,9 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
         }
         let x = centre.0 + radius + p.px(6.0);
         p.text_left(Rect::new(x, rect.y, rect.right() - x - p.px(6.0), rect.h), &text, style, pal.text);
+    }
+    if let Some(card) = &l.progress {
+        crate::progress::paint(ui, card, ui.hover == Some(Target::TimeInfo), p);
     }
     let mut y = l.info.y;
     for text in &l.info_lines {
@@ -869,7 +898,7 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
     p.c.fill(l.table.inset(1, 1), pal.field);
     // the captions
     let captions: Vec<(String, i32, i32)> = l.columns.iter()
-        .map(|&(column, at, w)| (column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_else(|| "ROM".to_string()), at, w)).collect();
+        .map(|&(column, at, w)| (column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_else(|| column.letters().to_string()), at, w)).collect();
     let hovered = match ui.hover { Some(Target::Heading(index)) => Some(index), _ => None };
     let sorted = ui.queue.sort.and_then(|(column, reverse)| l.columns.iter().position(|(c, _, _)| *c == column).map(|at| (at, reverse)));
     paint_heading(p, l.heading, l.table_bar, &captions, hovered, sorted);
@@ -902,6 +931,14 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
             };
             let ink = if row.status == "converting" { pal.gold } else { ink };
             for &(column, at, w) in &l.columns {
+                if column == Column::Report {
+                    // the thin mark, in the middle of its column: gold, or muted when it was sent with an earlier version
+                    if !row.reported.is_empty() {
+                        let bold = paint.bold(9.0);
+                        paint.text_centred(Rect::new(rect.x + at, rect.y, w, rect.h), "R", bold, if row.reported == "sent" { pal.gold } else { pal.muted });
+                    }
+                    continue;
+                }
                 let mut value = texts.column(row, column, rows);
                 // a console's name too long for its column: its short one, the menus' own, rather than a cut one
                 if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {
@@ -1118,7 +1155,7 @@ mod tests {
             let s = Scale(scale);
             let l = layout(&ui(), &mut text, s, (1100, 800));
             let gap = s.px(BAR_GAP);
-            for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::OpenFolder, Btn::NewPaths][..],
+            for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::RomFolders, Btn::OpenFolder, Btn::NewPaths][..],
                           &[Btn::Discord, Btn::Knowledge, Btn::Options, Btn::Update, Btn::Help][..]] {
                 assert!(gaps(&l, group).iter().all(|&g| g == gap), "{group:?} at {scale}: {:?} instead of {gap}", gaps(&l, group));
             }
@@ -1482,7 +1519,7 @@ mod tests {
         options.options_open = true;
         let open = layout(&options, &mut text, Scale(1.0), (1100, 800)).buttons;
         let kinds = |buttons: &Vec<(Btn, crate::gfx::Rect)>| buttons.iter().map(|(btn, rect)| (*btn, *rect)).collect::<Vec<_>>();
-        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::OpenFolder | Btn::NewPaths)) {
+        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::RomFolders | Btn::OpenFolder | Btn::NewPaths)) {
             assert_eq!(kinds(&open).iter().find(|(b, _)| *b == btn).map(|(_, r)| *r), Some(rect), "{btn:?} keeps its place");
         }
         assert!(!options.enabled(Btn::AddRoms) && !options.enabled(Btn::AddFolder) && !options.enabled(Btn::Clear), "greyed, they act on the queue");

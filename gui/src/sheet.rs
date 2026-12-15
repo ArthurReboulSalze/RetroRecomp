@@ -72,6 +72,8 @@ pub struct Sheet {
     check_rect: Rect,
     button_rects: Vec<Rect>,
     last_click: Option<(usize, Instant)>,
+    /// The card as last drawn: a press outside it is Escape (Arthur, 15 December 2026, as Help and the credits).
+    frame: Rect,
 }
 
 const MOST_ROWS: usize = 8;
@@ -83,7 +85,7 @@ impl Sheet {
             title, message, headings: Vec::new(), rows, pick: false, selected: None, notes: Vec::new(), check: None,
             after: Vec::new(), buttons, escape, need: Need::Nothing, focus, first: 0, shown: 0, hover: None,
             rows_rect: Rect::default(), row_h: 1, bar: Rect::default(), check_rect: Rect::default(), button_rects: Vec::new(),
-            last_click: None,
+            last_click: None, frame: Rect::default(),
         }
     }
 
@@ -138,6 +140,7 @@ impl Sheet {
         self.first = self.first.min(self.rows.len().saturating_sub(self.shown));
         let height = (fixed + self.shown as i32 * self.row_h).min(window.1 - p.px(8.0));
         let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
+        self.frame = frame;
         p.c.fill(frame, pal.gold);
         p.c.fill(frame.inset(1, 1), pal.background);
         let x = frame.x + pad_x;
@@ -329,6 +332,7 @@ impl Sheet {
                 }
                 Outcome::Redraw
             }
+            None if !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Act(self.escape.clone()),
             None => Outcome::Nothing,
         }
     }
@@ -359,5 +363,19 @@ impl Sheet {
             }
             _ => Outcome::Nothing,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_outside_the_card_is_escape_and_one_inside_is_not() {
+        let mut sheet = Sheet::new("T".into(), String::new(), Vec::new(), Vec::new(), Action::RemoveSelected);
+        assert!(matches!(sheet.click(5, 5), Outcome::Nothing), "never drawn: nothing to miss");
+        sheet.frame = Rect::new(100, 100, 200, 150);
+        assert!(matches!(sheet.click(5, 5), Outcome::Act(Action::RemoveSelected)));
+        assert!(matches!(sheet.click(150, 150), Outcome::Nothing), "inside, on nothing");
     }
 }

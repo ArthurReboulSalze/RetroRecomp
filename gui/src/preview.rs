@@ -168,7 +168,8 @@ fn preview() {
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
-             ("board-looks-hidpi", 2240, 1880, 2.0, false)];
+             ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
+             ("queue-stopped", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
@@ -199,6 +200,22 @@ fn preview() {
         ui.covers = None;
         ui.board = None;
         ui.memory = None;
+        if name.starts_with("queue-") {
+            // a whole collection, part of it done (Arthur's batch of 15 December 2026)
+            ui.queue.selected.clear();
+            ui.queue.rows = [("created", 407), ("duplicate", 7), ("error", 17), ("converting", 2), ("waiting", 4388)].iter().flat_map(|(status, count)| {
+                let result = if *status == "error" { r#"{"status":"error","message":"the picture never changed"}"# } else { "" };
+                (0..*count).map(move |index| row(&format!("{status}{index}"), &format!("Game {index}"), "nes", status, result))
+            }).collect();
+            ui.queue.rows.rotate_left(405);
+            for (index, row) in ui.queue.rows.iter_mut().enumerate().filter(|(_, row)| row.status == "error") {
+                row.reported = ["sent", "", "old"][index % 3].into();
+            }
+            ui.converting = name != "queue-stopped";
+            ui.counts = (2, 431, 4821);
+            ui.extras.times = crate::progress::Times { low: 120.5 * 3600.0, high: 154.5 * 3600.0, elapsed: "11:42:08".into() };
+            ui.set_status("summary", Vec::new());
+        }
         if name.starts_with("signed") || name.starts_with("board") {
             signed_in(&mut ui);
             // the shop's three name styles with its two portrait animations, half played

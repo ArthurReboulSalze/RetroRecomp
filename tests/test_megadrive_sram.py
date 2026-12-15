@@ -1,7 +1,6 @@
 """Cartridge RAM capability checks with authored headers."""
 from types import SimpleNamespace
 import unittest
-from retrorecomp.core import ConversionError
 from retrorecomp.megadrive_sram import layout
 
 
@@ -30,12 +29,23 @@ class CartridgeRamTests(unittest.TestCase):
         self.assertEqual(layout(rom(end=0x200001))['bytes'],1)
         self.assertEqual(layout(rom(end=0x21ffff))['bytes'],65536)
 
-    def test_invalid_geometry_is_explained_before_building(self):
+    def test_an_unusable_declaration_is_ignored_and_reported_not_refused(self):
+        # A console never reads these header fields (a port and a hack with a copied or garbled
+        # header). What cannot be mapped is dropped with the reason; the engine (gbus_sram_setup) maps nothing for it.
         for cartridge in (rom(start=0x200000),rom(end=0x203ffe),rom(end=0x220001),
                           rom(end=0x1fffff),rom(end=0x400001),rom(0xe0,0x200001),
-                          rom(0xe8),rom(device=0x30)):
+                          rom(0xe8),rom(device=0x30),rom(0x00,0,0),rom(0xff,0xffffffff,0xffffffff)):
             with self.subTest(header=cartridge.data[0x1b0:0x1bc].hex()):
-                with self.assertRaises(ConversionError):layout(cartridge)
+                actual=layout(cartridge)
+                self.assertEqual({key:actual[key] for key in ('kind','bytes','battery')},{'kind':'none','bytes':0,'battery':False})
+                note=actual['declared_and_ignored']
+                self.assertEqual(note['start'],int.from_bytes(cartridge.data[0x1b4:0x1b8],'big'))
+                self.assertTrue(note['reason'])
+
+    def test_a_usable_or_absent_declaration_carries_no_note(self):
+        self.assertNotIn('declared_and_ignored',layout(rom()))
+        plain=SimpleNamespace(data=bytearray(0x100000))
+        self.assertEqual(layout(plain),{'kind':'none','bytes':0,'battery':False})
 
     def test_eeprom_is_not_parallel_ram(self):
         actual=layout(rom(0xe8,end=0x200001,device=0x40))
