@@ -62,7 +62,27 @@ static double fit_speed(int value, int dead) {
     const double part = (double)(SDL_min(push, 32767) - dead) / (32767 - dead);
     return (value < 0 ? -1 : 1) * part * part * FIT_RATE;
 }
+/* The bar left with the right stick or a trigger still pushed (review of 15 December 2026, 4): that pad's right stick, L2 and R2 are kept
+ * from the game and from the speed combinations until each is back under its dead zone. */
+static bool fit_kept[RRHK_MAX_PLAYERS], fit_was_open;
+static bool fit_pushed(int p) {
+    SDL_GameController *pad = rrhk.pads[p];
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
+    return SDL_abs(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)) > FIT_STICK_DEAD ||
+           SDL_abs(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY)) > FIT_STICK_DEAD ||
+           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > FIT_TRIGGER_DEAD ||
+           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > FIT_TRIGGER_DEAD;
+}
+bool rrhk_fit_kept(int p) {
+    if (p < 0 || p >= RRHK_MAX_PLAYERS || !fit_kept[p]) return false;
+    if (!fit_pushed(p)) fit_kept[p] = false;
+    return fit_kept[p];
+}
 void rrhk_fit_tick(Uint64 now) {
+    if (rrhk.menu != RRHK_MENU_FIT && fit_was_open)
+        for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) fit_kept[p] = fit_pushed(p);
+    fit_was_open = rrhk.menu == RRHK_MENU_FIT;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_fit_kept(p);
     if (rrhk.menu != RRHK_MENU_FIT) { fit_analog = false; fit_tick_at = 0; fit_acc_w = fit_acc_h = 0; return; }
     const double seconds = fit_tick_at && now > fit_tick_at ? SDL_min(now - fit_tick_at, 100) / 1000.0 : 0;
     fit_tick_at = now;

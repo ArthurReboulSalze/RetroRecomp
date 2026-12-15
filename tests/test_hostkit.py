@@ -74,6 +74,15 @@ class ContentTests(unittest.TestCase):
             includes = 'game_options.h' in path.read_text(encoding='utf-8')
             self.assertEqual(includes, path.name == 'rrhk_options.c', path.name)
 
+    def test_a_failed_look_ends_the_game_through_the_stop(self):
+        """Review of 15 December 2026, 5: the pad's Picture combination, like F3, leaves the end to the loop's stop path, which writes the
+        « Resume last session » state first; it never returns from the frame on its own."""
+        main = (KIT / 'shell/rrhk_main.c').read_text(encoding='utf-8')
+        line = next(text for text in main.splitlines() if 'rrhk_next_look(r)' in text)
+        self.assertIn('r->running = false', line)
+        self.assertNotIn('return', line)
+        self.assertLess(main.index('rrhk_next_look(r)'), main.index('if (!r->running && !resume_hold_stop(r)) return false;'))
+
     def test_the_shell_knows_no_machine(self):
         for path in (KIT / 'shell').glob('*.c'):
             # console16_video.h is the geometry helper (rr16_video_rect) the headless runs share; no machine in it.

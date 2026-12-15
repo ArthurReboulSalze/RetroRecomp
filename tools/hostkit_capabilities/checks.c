@@ -4209,7 +4209,30 @@ static void fit_script(void) {
     case 32: CHECK(ui->menu == RRHK_MENU_FIT); key(SDL_SCANCODE_F2); break;                                 /* F2 closes everything at once */
     case 33: CHECK(ui->menu == 0); hub_to("options"); key(SDL_SCANCODE_SPACE); break;
     case 34: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;                            /* another tile: Space does nothing */
-    case 35: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
+    case 35:    /* review of 15 December 2026, 4: the bar left with R2 and the right stick still pushed: neither reaches play until let go */
+        CHECK(ui->menu == 0);
+        ui->buttons[0][A_R2] = RRHK_PAD_RIGHT_TRIGGER;
+        rrhk_fit_open(); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); axis(SDL_CONTROLLER_AXIS_RIGHTX, 32767); fit_frames = 0; break;
+    case 36:
+        if (++fit_frames < 3) { --step; break; }
+        CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_analog());
+        rrhk_fit_set(100, 100); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); fit_frames = 0; break;      /* to its row, then to the game */
+    case 37: {
+        if (++fit_frames < 3) { --step; break; }
+        int16_t axes[RRHK_AXES];
+        CHECK(ui->menu == 0 && rrhk_fit_kept(0) && !ui->fast_hold);
+        CHECK(rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] == 0 && !(rrhk_local_pad_word(0, frames) & R2_BIT));
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); axis(SDL_CONTROLLER_AXIS_RIGHTX, 0); fit_frames = 0; break; }
+    case 38:    /* let go: the game's again */
+        if (++fit_frames < 3) { --step; break; }
+        CHECK(!rrhk_fit_kept(0));
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); axis(SDL_CONTROLLER_AXIS_RIGHTX, 32767); fit_frames = 0; break;
+    case 39: {  /* the positive control: pushed again in play, the game has them */
+        if (++fit_frames < 3) { --step; break; }
+        int16_t axes[RRHK_AXES];
+        CHECK(!rrhk_fit_kept(0) && rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] > 0 && (rrhk_local_pad_word(0, frames) & R2_BIT));
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); axis(SDL_CONTROLLER_AXIS_RIGHTX, 0); break; }
+    case 40: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
         CHECK(ui->menu == 0);
         rrhk_fit_set(133, 120); lit_box(0, 0, 0, 0); rrhk_fit_open();
         fit_to(4); rrhk_fit_key(SDL_SCANCODE_RETURN);

@@ -454,6 +454,7 @@ void rrhk_fit_draw(SDL_Renderer *renderer);
 int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 scale, 4 frame, 5 reset (the self-tests) */
 void rrhk_fit_tick(Uint64 now);              /* events.c, once a loop: the pad's right stick and triggers on the bar */
 bool rrhk_fit_analog(void);                  /* the stick or a trigger moves a value now (the save waits) */
+bool rrhk_fit_kept(int p);                   /* the bar was left with p's right stick or a trigger pushed: kept from the game until let go */
 
 /* menu.c */
 int rrhk_page_rows(void);

@@ -641,7 +641,7 @@ static bool begin_frame(RrhkRun *r) {
     if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_toggle_autofire();      /* D44: as F6 */
     /* Arthur, 15 December 2026: F3's look (a press) and F4's display mode (held a quarter of a second) on the pad, in play */
     const bool look = rrhk_options_look(rrhk.menu), display = rrhk_options_display(rrhk.menu);
-    if (look && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_next_look(r)) { r->running = false; return false; }
+    if (look && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_next_look(r)) r->running = false;     /* ended below, as F3 ends it */
     if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);

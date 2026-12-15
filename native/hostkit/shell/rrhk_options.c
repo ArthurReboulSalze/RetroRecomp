@@ -94,6 +94,8 @@ void rrhk_options_reload(const wchar_t *console) {
     rr_options.menu_wait = kept.menu_wait; rr_options.menu_from = kept.menu_from;
     rr_options.host = kept.host; rr_options.host_player = kept.host_player; rr_options.chat = kept.chat;
     rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
+    rr_options.focus_came_back = kept.focus_came_back;
+    memcpy(rr_options.up_since_focus, kept.up_since_focus, sizeof rr_options.up_since_focus);
     rr_options.renderer = kept.renderer;
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
 }

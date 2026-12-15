@@ -875,6 +875,10 @@ bool rrhk_pad_released(int p) {
  * stick direction. */
 static bool pad_held(int p, SDL_GameController *pad, SDL_GameControllerButton button) {
     if (!pad || button < 0 || rrhk_options_hidden(p, button)) return false;   /* 1.9.0: the Options press stays the menu's; D44 */
+    /* the triggers and the right stick still pushed from « Fit the picture » are not the game's until let go (review of 15 December 2026, 4) */
+    if ((button == RRHK_PAD_LEFT_TRIGGER || button == RRHK_PAD_RIGHT_TRIGGER || (RRHK_PAD_IS_STICK(button) &&
+         (stick_dirs[button - (int)RRHK_PAD_LSTICK_UP].axis == SDL_CONTROLLER_AXIS_RIGHTX ||
+          stick_dirs[button - (int)RRHK_PAD_LSTICK_UP].axis == SDL_CONTROLLER_AXIS_RIGHTY))) && rrhk_fit_kept(p)) return false;
     if (button < SDL_CONTROLLER_BUTTON_MAX) return SDL_GameControllerGetButton(pad, button) != 0;
     if (RRHK_PAD_IS_STICK(button)) return stick_held(p, pad, button);
     if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;
@@ -1062,6 +1066,7 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = symmetric(SDL_GameControllerGetAxis(pad, source[i]));
     dead_zone(&axes[RRHK_AXIS_LX], &axes[RRHK_AXIS_LY], rrhk.deadzone[p]);
     dead_zone(&axes[RRHK_AXIS_RX], &axes[RRHK_AXIS_RY], rrhk.deadzone[p]);
+    if (rrhk_fit_kept(p)) axes[RRHK_AXIS_RX] = axes[RRHK_AXIS_RY] = 0;     /* still pushed from « Fit the picture » */
     wheel_axes(p, frame, axes);
     return true;
 }

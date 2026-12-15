@@ -1724,7 +1724,12 @@ X68000 too, without asking again**.
     `RR_COMBO_SAVE_MS`, `RR_COMBO_LOAD_MS`, `RR_COMBO_VIEW_MS` in `game_options.h`). A keyboard combination never waits (« surtout pas »): one the
     player bound to Quit or Restart acts at its press (`rr_combo_hold_ms`: no hold when the keyboard holds it). The hints say so on each
     page: « Hold 0.5 s: restart » on the gamepad page, « Press: restart » on the keyboard page; F1 no longer writes « (hold) » after a
-    keyboard combination.
+    keyboard combination. The review of the same day: a keyboard Quit or Restart does nothing while a menu is open, nor when the menu
+    closes with its keys still down, nor before its keys were seen going up after the window came back (SDL forgets what is held and a
+    key still down comes again as a new press); alone, a key the menus use (Enter, Esc, the arrows, Space, Tab, Backspace, Delete, Home,
+    End, Page Up/Down, - and =) or a function key is refused for them (`rr_menu_key_taken`, as `rr_shot_key_taken` for Screenshot). A held
+    row inside a longer combination of the pad (Quick save Select + LB, Quick load Select + LB + RB) acts when it is let go, if it was held
+    its time, or once held as long as the longer row's hold; never while the longer one may still be completed (`late`).
   * **The look and the display mode on the pad.** Two rows join player 1's combinations, after Rewind: **Picture** (what F3 does, the next
     look) and **Display** (what F4 does, the next display mode). Unassigned at first (`look_pad`, `display_pad` in `[<Console>.Options]`), F3 and
     F4 fixed on the keyboard page; once bound, in play, **Picture acts at the press** (Arthur, after trying it the same day: he walks several
@@ -1745,7 +1750,8 @@ X68000 too, without asking again**.
     the width (left, right) and the height (up, down), L2 and R2 the scale, faster the further they are pushed (the square of the push past
     the dead zone, up to 60 % a second; `rrhk_fit_tick`, read once a loop); the values are written once they are let go. A line of the
     bar says so when player 1 has a pad. None of it reaches the game: a menu is open, the machine waits, a match pauses, and R2 and L2
-    are no speed controls behind a menu.
+    are no speed controls behind a menu; the bar left with the right stick or a trigger still pushed, that pad's right stick, L2 and R2
+    are kept from the game and from the speed combinations until each is back under its dead zone (`rrhk_fit_kept`).
   * **The tiles.** Two lines of five are shown and the rest scrolls with ^ and v at the right edge (D31); the fullest case, a host in a
     match with shared controls and a machine with its own page, is 12 tiles, three lines of four (D31's balance), ^ and v small at the right edge, nothing cut: pictures in
     `.build/feedback/mockups/ingame-dec15/`.
