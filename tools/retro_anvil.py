@@ -46,6 +46,9 @@ NINJA = ('https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-l
 LLVM_SOURCE = ('https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz', 167061596,
                '922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888')
 BUILTINS = 'libclang_rt.builtins-x86_64.a'
+# Zig's clang keeps frame pointers and writes debug information unless told otherwise; gcc at -O2/-O3 on x86-64 does neither.
+# Given first, so that a project's own -g or -fno-omit-frame-pointer still wins.
+DEFAULT_FLAGS = '-fomit-frame-pointer -g0'
 PROFILE = 'libclang_rt.profile-x86_64.a'
 # The Debian packages whose headers SDL is configured against and whose X11 headers a game includes (recorded, with their
 # versions, in the manifest; their copyright files go into licenses/).
@@ -112,7 +115,7 @@ if [ $link = 1 ]; then
   [ $profile = 1 ] && set -- "$@" "$here/../lib/{PROFILE}"
   set -- "$@" "$here/../lib/{BUILTINS}"
 fi
-exec "$here/../zig/zig" {tool} -target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} "$@"
+exec "$here/../zig/zig" {tool} -target {anvil.ZIG_TARGET} -mcpu={anvil.ZIG_CPU} {DEFAULT_FLAGS} "$@"
 '''
 
 
