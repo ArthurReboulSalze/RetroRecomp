@@ -617,13 +617,14 @@ static bool begin_frame(RrhkRun *r) {
     rrhk_poll_events(r);
     refresh_follow(r);        /* D54: after F4 or the row, before the frame */
     /* 1.7.4: the Quit combination asks "Quit?" like Esc, once per hold (a hidden-window test run stops as before). */
-    const bool quit_held = rrhk_options_quit(rrhk.menu);
+    /* both are read at every frame: a Restart met while Quit acts is lost, never kept for later */
+    const bool quit_held = rrhk_options_quit(rrhk.menu), restart = rrhk_options_restart(rrhk.menu);
     if (quit_held && !quit_asked) {
         quit_asked = true;
         if (r->test_frames) r->running = false; else rrhk_quit_ask();
     } else if (!quit_held) {
         quit_asked = false;
-        if (rrhk_options_restart(rrhk.menu) || rrhk_hub_take_restart()) {
+        if (restart || rrhk_hub_take_restart()) {
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
             if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
@@ -639,6 +640,10 @@ static bool begin_frame(RrhkRun *r) {
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
     if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking() && !resume.closing) shot.wanted = true;
     if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_toggle_autofire();      /* D44: as F6 */
+    /* Arthur, 15 December 2026: F3's look (a press) and F4's display mode (held a quarter of a second) on the pad, in play */
+    const bool look = rrhk_options_look(rrhk.menu), display = rrhk_options_display(rrhk.menu);
+    if (look && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_next_look(r)) r->running = false;     /* ended below, as F3 ends it */
+    if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;

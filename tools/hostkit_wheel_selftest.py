@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'digital': 1200, 'damaged': 60, 'again': 120, 'combined': 600, 'sticks': 700, 'trigger': 400, 'script': 60}      # frames a case may run
+FRAMES = {'digital': 1200, 'damaged': 60, 'again': 120, 'combined': 600, 'sticks': 700, 'trigger': 520, 'script': 60}      # frames a case may run
 KEPT = ('damaged', 'again')      # start with the preferences of the case « digital »
 def ready() -> str | None:
     """Why the check cannot run here (no compiler, no SDL build), or None."""
@@ -122,6 +122,7 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
             expect(name, '[Wheel.' in settings and 'steer' in settings, 'the set-up is kept in the base file')
         elif name == 'trigger':
             expect(name, '[host] wheel and pedals of player 1: accelerator brake' in text, 'two pedals without a wheel')
+            expect(name, report.get('step', 0) >= 11, f'the learned trigger pedal after « Fit the picture » was reached (step {report.get("step")})')
     return not failures, {'failures': failures, 'cases': results}
 
 

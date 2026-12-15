@@ -18,8 +18,8 @@
 #define RR_CONTROLS_MENU 2
 #define RR_GUN_MENU 4
 typedef struct { int controls, gun; } RrPages;
-/* Controller defaults: hold Start+Select (Back) one second to restart the
- * console, L3+R3 one second to quit. Both can be changed or cleared. */
+/* Controller defaults: hold Start+Select (Back) half a second to restart the
+ * console, L3+R3 half a second to quit. Both can be changed or cleared. */
 #define RR_OPTIONS_RESTART_PAD ((1u << SDL_CONTROLLER_BUTTON_START) | (1u << SDL_CONTROLLER_BUTTON_BACK))
 #define RR_OPTIONS_QUIT_PAD ((1u << SDL_CONTROLLER_BUTTON_LEFTSTICK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSTICK))
 /* 1.9.0: the pad's Options action, the Guide button by default: it opens and closes the F2 menu of tiles, as F2 does. */
@@ -29,7 +29,9 @@ typedef struct { int controls, gun; } RrPages;
 /* The host's combinations, one table (1.7.5): Quit and Restart (keys or buttons), Quick save and Quick load (buttons only, F8 and
  * F9 stay their keys; unassigned by default, so that no game saves or loads by accident). Each fires after its hold: Quit while
  * it is held, the others once per hold. The quick ones' holds are the owner's choice (14 November 2026): a stray save destroys
- * the one quick slot as surely as a stray load, so both need a hold, and the load the longer one. */
+ * the one quick slot as surely as a stray load, so both need a hold, and the load the longer one. Arthur, 15 December 2026: the
+ * holds are shorter (Quit, Restart and Quick load 0.5 s, Quick save 0.25 s) and they are the pad's only: a keyboard combination
+ * acts at its press (« surtout pas » a hold on the keyboard). */
 /* A trigger read as a button (L2, R2), the one reading of the kit: pressed past the stick threshold of decision D1, released
  * only under half of it, so that a half-pulled trigger does not flicker (1.7.5). In a combination mask the two triggers are
  * bits 24 and 25, past SDL's buttons; these numbers are kept in the preferences and never change. */
@@ -44,12 +46,14 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
  * L2 and R2 are free for the game. */
 /* 1.9.0: Options, last (the stored entries and the capture ids of the others do not move): a press of its buttons opens the F2
  * tiles, F2 itself on the keyboard. It replaces the Guide button's fixed opening of the options page. */
-#define RR_COMBO_ROWS 10
+#define RR_COMBO_ROWS 12
 enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS,
        RR_COMBO_SHOT,        /* Screenshot (issue 7), after Options: a press; F10 unless the player moved it, no pad button by default */
        RR_COMBO_FIRE,        /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
-       RR_COMBO_REWIND };    /* Rewind (D53, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
+       RR_COMBO_REWIND,      /* Rewind (D53, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
                              * where the kit offers it (rrhk_rewind_offered) */
+       RR_COMBO_LOOK,        /* Arthur, 15 December 2026: what F3 does (the next look), on the pad: a press (he walks several looks in a row) */
+       RR_COMBO_MODE };      /* and F4 (the next display mode), held a quarter of a second; no pad button by default, F3 and F4 fixed on the keyboard */
 /* D44: the host's own actions outside this table (Pause/Menu, Change disc, the keypad...), one set per player, take combinations too.
  * The host describes them; RR_COMBO_HOST + row names one where a row of this table is named (RR_COMBO_ROWS is the chat). */
 #define RR_COMBO_HOST (RR_COMBO_ROWS + 1)
@@ -58,29 +62,36 @@ typedef struct {
     Uint32 (*pad)(int player, int row);                  /* its buttons, 0: none, or no such action */
     const char *(*label)(int row);                       /* English, for rr_tr */
     bool (*set)(int player, int row, Uint32 pad);        /* keeps it; 0 clears it; false: it could not be written */
+    bool (*keys_taken)(const int keys[3]);               /* the game has one of these keys: no keyboard Quit or Restart on them; NULL: never */
 } RrComboHost;
-#define RR_COMBO_SAVE_MS 500
-#define RR_COMBO_LOAD_MS 1000
+#define RR_COMBO_HOLD_MS 500     /* Quit, Restart */
+#define RR_COMBO_SAVE_MS 250
+#define RR_COMBO_LOAD_MS 500
+#define RR_COMBO_VIEW_MS 250     /* the display mode (F4); the look (F3) is a press */
 #define RR_COMBO_BRUSH_MS 60     /* a shorter press is a brush, not a hold let go too soon */
+#define RR_FOCUS_QUIET_MS 300    /* after the window comes back, no keyboard Quit or Restart (second review of 15 December 2026) */
 /* blocked: a longer combination around this one was held whole, this one does nothing until it is let go (D44); waiting: a press inside a
  * longer combination, which acts when it is let go. */
-typedef struct { int key[3], pad, held, fired, blocked, waiting; Uint64 hold; } RrCombo;
+/* late: a held row inside a longer combination of the pad, which acts when it is let go (held its time) or after the longer row's hold
+ * (review of 15 December 2026, 3). */
+typedef struct { int key[3], pad, held, fired, blocked, waiting, late; Uint64 hold; } RrCombo;
 static const struct {
     const wchar_t *keys[3];      /* the keyboard entries; NULL: the row's key is fixed (fixed_key) */
     const wchar_t *pad;          /* the gamepad entry */
     unsigned pad_default;        /* a missing gamepad entry; a stored 0 is an explicitly cleared one */
     SDL_Scancode fixed_key;
-    Uint64 hold_ms;
+    Uint64 hold_ms;              /* the pad's hold; a keyboard combination never waits (Arthur, 15 December 2026) */
     const char *label, *hint, *fixed_hint;
     SDL_Scancode key_default;    /* the key of a row that can be moved, when its entries are missing (a stored 0: cleared) */
+    const char *key_hint;        /* the keyboard page's hint of a row whose keys can be moved, NULL: hint */
 } rr_combo_info[RR_COMBO_ROWS] = {
-    {{L"quit_key0", L"quit_key1", L"quit_key2"}, L"quit_pad", RR_OPTIONS_QUIT_PAD, SDL_SCANCODE_UNKNOWN, 1000,
-     "Quit", "Hold quit combo for 1 second", NULL},
-    {{L"restart_key0", L"restart_key1", L"restart_key2"}, L"restart_pad", RR_OPTIONS_RESTART_PAD, SDL_SCANCODE_UNKNOWN, 1000,
-     "Restart", "Hold restart combo for 1 second", NULL},
-    {{NULL, NULL, NULL}, L"quick_save_pad", 0, SDL_SCANCODE_F8, RR_COMBO_SAVE_MS, "Quick save", "Hold 0.5 s: quick save",
+    {{L"quit_key0", L"quit_key1", L"quit_key2"}, L"quit_pad", RR_OPTIONS_QUIT_PAD, SDL_SCANCODE_UNKNOWN, RR_COMBO_HOLD_MS,
+     "Quit", "Hold 0.5 s: quit", NULL, SDL_SCANCODE_UNKNOWN, "Press: quit"},
+    {{L"restart_key0", L"restart_key1", L"restart_key2"}, L"restart_pad", RR_OPTIONS_RESTART_PAD, SDL_SCANCODE_UNKNOWN, RR_COMBO_HOLD_MS,
+     "Restart", "Hold 0.5 s: restart", NULL, SDL_SCANCODE_UNKNOWN, "Press: restart"},
+    {{NULL, NULL, NULL}, L"quick_save_pad", 0, SDL_SCANCODE_F8, RR_COMBO_SAVE_MS, "Quick save", "Hold 0.25 s: quick save",
      "F8 and F9: fixed keys"},
-    {{NULL, NULL, NULL}, L"quick_load_pad", 0, SDL_SCANCODE_F9, RR_COMBO_LOAD_MS, "Quick load", "Hold 1 s: quick load",
+    {{NULL, NULL, NULL}, L"quick_load_pad", 0, SDL_SCANCODE_F9, RR_COMBO_LOAD_MS, "Quick load", "Hold 0.5 s: quick load",
      "F8 and F9: fixed keys"},
     {{NULL, NULL, NULL}, L"fast_forward_pad", RR_PAD_R2, SDL_SCANCODE_TAB, 0, "Fast forward", "Hold: fast forward",
      "Fixed key"},
@@ -91,7 +102,11 @@ static const struct {
     {{L"screenshot_key0", L"screenshot_key1", L"screenshot_key2"}, L"screenshot_pad", 0, SDL_SCANCODE_UNKNOWN, 0, "Screenshot",
      "Press: screenshot", NULL, SDL_SCANCODE_F10},
     {{NULL, NULL, NULL}, L"autofire_pad", 0, SDL_SCANCODE_F6, 0, "Autofire", "Press: autofire on/off", "F6: fixed key"},
-    {{NULL, NULL, NULL}, L"rewind_pad", 0, SDL_SCANCODE_BACKSPACE, 0, "Rewind", "Hold: rewind", "Backspace: fixed key"}};
+    {{NULL, NULL, NULL}, L"rewind_pad", 0, SDL_SCANCODE_BACKSPACE, 0, "Rewind", "Hold: rewind", "Backspace: fixed key"},
+    {{NULL, NULL, NULL}, L"look_pad", 0, SDL_SCANCODE_F3, 0, "Picture", "Press: next look", "Fixed key"},
+    {{NULL, NULL, NULL}, L"display_pad", 0, SDL_SCANCODE_F4, RR_COMBO_VIEW_MS, "Display", "Hold 0.25 s: next display mode", "Fixed key"}};
+/* The hold a combination needs from who holds it (rr_combo_source: 1 the keyboard): never on the keyboard. */
+static Uint64 rr_combo_hold_ms(int index, int source) {return source == 1 ? 0 : rr_combo_info[index].hold_ms;}
 static struct {
     /* file: where the options are read and written, the machine's datas/Retro-Recomp.ini or the game's profile (docs/HOST_KIT.md
      * D36); base: always datas/Retro-Recomp.ini, which keeps the base-only audio_device. Without a profile they are the same. */
@@ -134,6 +149,13 @@ static struct {
     int move_to;
     bool move_gamepad;
     int let_go;         /* 1 + the row whose combination was let go before its hold was over (issue 8); the host reads it and clears it */
+    /* Keyboard Quit and Restart (second review of 15 December 2026): they act on the KEYDOWN that completes them, never polled; not in
+     * the RR_FOCUS_QUIET_MS after the window comes back (SDL forgot what was held: a key still down comes again as a new press), nor
+     * while the computer has the keyboard (keyboard_guest, set by the host). */
+    int keyed;          /* 1 + the row (Quit or Restart) pressed on the keyboard, for this frame's polls; 0: none */
+    Uint64 focus_at;
+    bool keyboard_guest;
+    bool old_keys;      /* a saved keyboard Quit or Restart without Ctrl or Alt (1.15.0's) was put aside at start: said once at the next event */
     SDL_Renderer *renderer;
 } rr_options;
 static RrAudioFilter rr_options_dsp;
@@ -141,8 +163,8 @@ static int rr_options_audio_epoch;
 #define RR_HOST_AUDIO_FILTER rr_options_audio
 #define RR_HOST_AUDIO_RESET rr_options_audio_reset
 
-/* One key or a combination (up to three keys); the one-second hold guards
- * a stray press. Duplicates and out-of-range entries are ignored. */
+/* One key or a combination (up to three keys), acting at its press (15 December 2026; a hold
+ * guarded it until then). Duplicates and out-of-range entries are ignored. */
 static void rr_options_load_keys(const wchar_t *const entries[3], int out[3]) {
     int count = 0;
     for (int i = 0; i < 3; ++i) {
@@ -161,6 +183,9 @@ static int rr_options_load_pad(const wchar_t *entry, unsigned fallback) {
 
 /* file and base: the paths the host kit resolved (D36: the game's profile and datas/Retro-Recomp.ini, or the base file twice);
  * NULL builds the base file from the executable's folder, as before 1.11. ready and base_ready: the kit's write-ready steps. */
+static bool rr_quit_keys_refused(const int *keys, int count);
+static int rr_key_count(const int keys[3]);
+static bool rr_options_store(const wchar_t *entry, int value);
 static void rr_options_init_in(const wchar_t *console, const wchar_t *file, const wchar_t *base,
                                bool (*ready)(void), bool (*base_ready)(void)) {
     memset(&rr_options, 0, sizeof rr_options);
@@ -193,6 +218,15 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
             rr_options.combo[c].key[0] = key;
         }
         rr_options.combo[c].pad = rr_options_load_pad(rr_combo_info[c].pad, rr_combo_info[c].pad_default);
+        /* 1.15.0 held them half a second, so a key alone was allowed; they act at the press now and need Ctrl or Alt: an entry without
+         * one is put aside (unassigned), written so, never kept as it was, and said once */
+        if ((c == RR_COMBO_QUIT || c == RR_COMBO_RESTART) && rr_key_count(rr_options.combo[c].key) &&
+            rr_quit_keys_refused(rr_options.combo[c].key, 3)) {
+            memset(rr_options.combo[c].key, 0, sizeof rr_options.combo[c].key);
+            for (int i = 0; i < 3; ++i) rr_options_store(rr_combo_info[c].keys[i], 0);
+            rr_options.old_keys = true;
+            rr_options.status[0] = 0;
+        }
     }
 }
 static void rr_options_init(const wchar_t *console) { rr_options_init_in(console, NULL, NULL, NULL, NULL); }
@@ -328,12 +362,22 @@ static bool rr_options_any_down(void) {
     return false;
 }
 
-/* Keys of either binding, and buttons of the quit binding, take priority
- * over host shortcuts. Restart buttons (Start/Select by default) keep their
- * cartridge and pause roles until the hold completes. */
+/* `key` completes this keyboard combination: one of its keys, the others held. How many keys it has, 0: no. */
+static int rr_keys_complete(const RrCombo *combo, int key) {
+    int count = 0;
+    bool mine = false;
+    for (int i = 0; i < 3; ++i) if (combo->key[i]) {
+        ++count;
+        if (combo->key[i] == key) mine = true;
+        else if (!rr_options.down[combo->key[i]]) return 0;
+    }
+    return mine ? count : 0;
+}
+/* A key that completes Quit or Restart, and the buttons of the quit binding, take priority over host shortcuts (the key alone stays the
+ * host's: with Quit on Ctrl + F8, F8 saves). Restart buttons (Start/Select by default) keep their cartridge and pause roles until the hold
+ * completes. */
 static bool rr_options_component(int key, int button) {
-    for (int i = 0; i < 3; ++i)
-        if (key && (rr_options.combo[RR_COMBO_QUIT].key[i] == key || rr_options.combo[RR_COMBO_RESTART].key[i] == key)) return true;
+    if (key && (rr_keys_complete(&rr_options.combo[RR_COMBO_QUIT], key) || rr_keys_complete(&rr_options.combo[RR_COMBO_RESTART], key))) return true;
     if (key && rr_options.combo[RR_COMBO_SHOT].key[0] == key && !rr_options.combo[RR_COMBO_SHOT].key[1]) return true;
     return button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && (rr_options.combo[RR_COMBO_QUIT].pad & (1u << button)) != 0;
 }
@@ -376,7 +420,7 @@ static void rr_options_observe(const SDL_Event *e) {
         for (int c = 0; c < RR_COMBO_ROWS; ++c) rr_options.combo[c].waiting = 0;
         rr_options.menu_wait = 0;
     } else if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-        rr_options.capture = 0;
+        rr_options.capture = rr_options.keyed = 0;
         rr_options.focused = 0; rr_options.suppressed = 1;
         memset(rr_options.down, 0, sizeof rr_options.down);
         for (int i = 0; i < 4; ++i) rr_options.pads[i].mask = 0;
@@ -384,6 +428,7 @@ static void rr_options_observe(const SDL_Event *e) {
         rr_options.menu_wait = 0;
     } else if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
         rr_options.focused = 1;
+        rr_options.focus_at = SDL_GetTicks64();
     }
 }
 
@@ -446,10 +491,39 @@ static bool rr_shot_key_taken(const int *keys, int count) {
     return count == 1 && ((keys[0] >= SDL_SCANCODE_F1 && keys[0] <= SDL_SCANCODE_F12 && keys[0] != SDL_SCANCODE_F10) ||
                           keys[0] == SDL_SCANCODE_TAB || keys[0] == SDL_SCANCODE_GRAVE);
 }
+/* Keyboard Quit and Restart act at the press (15 December 2026), so they hold Ctrl or Alt and one key more (second review of the same day):
+ * a plain key, Shift + a key or a modifier alone is refused, and the window's own chords too (Alt+Enter: full screen, Alt+F4: the close). */
+static bool rr_modifier_key(int key) {
+    return key == SDL_SCANCODE_LCTRL || key == SDL_SCANCODE_RCTRL || key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT ||
+           key == SDL_SCANCODE_LSHIFT || key == SDL_SCANCODE_RSHIFT || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI;
+}
+static bool rr_quit_keys_refused(const int *keys, int count) {
+    bool chord = false, other = false, alt = false, enter = false, f4 = false;
+    for (int i = 0; i < count && i < 3; ++i) {
+        const int key = keys[i];
+        if (!key) continue;
+        if (key == SDL_SCANCODE_LCTRL || key == SDL_SCANCODE_RCTRL || key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT) chord = true;
+        if (key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT) alt = true;
+        if (!rr_modifier_key(key)) other = true;
+        if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) enter = true;
+        if (key == SDL_SCANCODE_F4) f4 = true;
+    }
+    return !chord || !other || (alt && (enter || f4));
+}
+static int rr_key_count(const int keys[3]) { int n = 0; for (int i = 0; i < 3; ++i) n += keys[i] != 0; return n; }
 static void rr_options_capture_done(void) {
     const int index = (rr_options.capture - 1) / 2;
     const bool gamepad = rr_options.capture % 2 == 0;
-    if (index == RR_COMBO_SHOT && !gamepad && rr_shot_key_taken(rr_options.pending_key, rr_options.count)) {
+    if (((index == RR_COMBO_SHOT && rr_shot_key_taken(rr_options.pending_key, rr_options.count)) ||
+         ((index == RR_COMBO_QUIT || index == RR_COMBO_RESTART) && rr_quit_keys_refused(rr_options.pending_key, rr_options.count))) && !gamepad) {
+        snprintf(rr_options.status, sizeof rr_options.status, "%s",
+                 rr_tr(index == RR_COMBO_SHOT ? "Reserved key or config unavailable" : "Ctrl or Alt with a key"));
+        rr_options.notice = 1; rr_options.capture = 0; rr_options.suppressed = 1;
+        return;
+    }
+    /* a Ctrl or an Alt that plays the game (the Spectrum's Fire is Right Ctrl) would quit or restart in play (third review) */
+    if ((index == RR_COMBO_QUIT || index == RR_COMBO_RESTART) && !gamepad && rr_options.count && rr_options.host && rr_options.host->keys_taken &&
+        rr_options.host->keys_taken(rr_options.pending_key)) {
         snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Reserved key or config unavailable"));
         rr_options.notice = 1; rr_options.capture = 0; rr_options.suppressed = 1;
         return;
@@ -586,7 +660,8 @@ static const char *rr_combo_hint(int index, bool gamepad) {
     if (rr_options.move_to) return rr_tr("Enter / A: move it here | Esc / B: keep");
     if (rr_options.capture) return rr_tr("Esc: cancel binding");
     if (index >= RR_COMBO_HOST) return "";
-    return rr_tr(rr_combo_fixed(index, gamepad) ? rr_combo_info[index].fixed_hint : rr_combo_info[index].hint);
+    if (rr_combo_fixed(index, gamepad)) return rr_tr(rr_combo_info[index].fixed_hint);
+    return rr_tr(!gamepad && rr_combo_info[index].key_hint ? rr_combo_info[index].key_hint : rr_combo_info[index].hint);
 }
 
 /* The options page: the function-key settings, the audio filter and, on
@@ -722,6 +797,11 @@ static void rr_options_menu_press(Uint32 pad) {
  * priority. The Options combination (Guide by default, 1.9.0) asks the host to open or close its F2 tiles (menu_request). */
 static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture) {
     rr_options.trigger_press = 0;
+    if (rr_options.old_keys) {          /* said once, in the player's language (read by now) */
+        rr_options.old_keys = false;
+        snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Keyboard Quit and Restart need Ctrl or Alt: unassigned"));
+        rr_options.notice = 1;
+    }
     rr_options_observe(e);
     if (binding_capture) rr_options.suppressed = 1;
     if (e->type == SDL_QUIT) return false;
@@ -749,6 +829,24 @@ static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture
             if ((e->type == SDL_CONTROLLERBUTTONUP && e->cbutton.which == rr_options.menu_from) ||
                 (e->type == SDL_CONTROLLERAXISMOTION && e->caxis.which == rr_options.menu_from)) return true;
         }
+    }
+    /* Keyboard Quit and Restart (second review of 15 December 2026): at the KEYDOWN, not a repeat, that completes the combination with its
+     * other keys held; never while a kit menu is open (tested before this event closes anything: « Quit? » answers with its own keys), nor
+     * while the computer has the keyboard, nor in the quiet time after the window came back. */
+    if (key && !binding_capture && !rr_options.capture && !(menu && *menu) && rr_options.focused &&
+        (!rr_options.focus_at || SDL_GetTicks64() - rr_options.focus_at >= RR_FOCUS_QUIET_MS)) {
+        /* one press completes several: the longest alone (D44's rule; third review, 2), Quit first of two alike (it asks) */
+        static const int rows[] = {RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SHOT};
+        int row = -1, most = 0;
+        for (int i = 0; i < 3; ++i) {
+            const int count = rr_keys_complete(&rr_options.combo[rows[i]], key);
+            if (count > most) {most = count; row = rows[i];}
+        }
+        /* Ctrl + F1 to F12 stay the kit's while the computer has the rest of the keyboard, as for Screenshot (third review, 4) */
+        const Uint8 *down = rr_options.down;
+        const bool ours = !rr_options.keyboard_guest || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 &&
+            (down[SDL_SCANCODE_LCTRL] || down[SDL_SCANCODE_RCTRL]) && !down[SDL_SCANCODE_LALT] && !down[SDL_SCANCODE_RALT]);
+        if (ours && (row == RR_COMBO_QUIT || row == RR_COMBO_RESTART)) rr_options.keyed = row + 1;
     }
     if (rr_options.capture) {
         if (key == SDL_SCANCODE_ESCAPE) {rr_options.capture = 0; return true;}
@@ -793,7 +891,8 @@ static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture
 
 /* Who holds a whole combination now: 1 the keyboard, 2 + n the n-th pad seen, 0 nobody. */
 static int rr_combo_source(const RrCombo *combo) {
-    bool down = combo->key[0] != 0;
+    /* keyboard Quit and Restart are never polled: they act at their KEYDOWN (rr_options_event) */
+    bool down = combo->key[0] != 0 && combo != &rr_options.combo[RR_COMBO_QUIT] && combo != &rr_options.combo[RR_COMBO_RESTART];
     for (int i = 0; i < 3; ++i) if (combo->key[i] && !rr_options.down[combo->key[i]]) down = false;
     int source = down ? 1 : 0;
     for (int i = 0; i < 4; ++i)
@@ -809,9 +908,26 @@ static int rr_combo_live(RrCombo *combo) {
     return combo->blocked ? 0 : source;
 }
 
+/* The longest hold of a row that holds `pad` and more buttons (Quit, Restart, the quick ones...), 0: none, or only presses. */
+static Uint64 rr_pad_longer_hold(Uint32 pad) {
+    Uint64 most = 0;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) {
+        const Uint32 other = (Uint32)rr_options.combo[c].pad;
+        if (pad && other != pad && (other & pad) == pad && rr_combo_info[c].hold_ms > most) most = rr_combo_info[c].hold_ms;
+    }
+    return most;
+}
+/* A keyboard Quit or Restart pressed since the last frame: read first, and gone whatever becomes of it (third review, 2 and 3). The host
+ * polls both at every frame, so that a press never waits for a later one. */
+static bool rr_options_keyed(int index) {
+    if (rr_options.keyed != index + 1) return false;
+    rr_options.keyed = 0;
+    return rr_options.focused && !rr_options.capture;
+}
 static bool rr_options_quit(int menu) {
     (void)menu;
     RrCombo *quit = &rr_options.combo[RR_COMBO_QUIT];
+    if (rr_options_keyed(RR_COMBO_QUIT)) return true;
     if (!rr_options.focused || rr_options.capture || rr_options.suppressed) {
         quit->held = 0;
         if (!rr_options_any_down()) rr_options.suppressed = 0;
@@ -820,29 +936,43 @@ static bool rr_options_quit(int menu) {
     const int source = rr_combo_live(quit);
     if (!source) {quit->held = 0; return false;}
     if (quit->held != source) {quit->held = source; quit->hold = SDL_GetTicks64();}
-    return SDL_GetTicks64() - quit->hold >= rr_combo_info[RR_COMBO_QUIT].hold_ms;
+    /* inside a longer combination of the pad: not before that row's hold (review, 3) */
+    const Uint64 longer = source >= 2 ? rr_pad_longer_hold((Uint32)quit->pad) : 0;
+    const Uint64 hold = rr_combo_hold_ms(RR_COMBO_QUIT, source);
+    return SDL_GetTicks64() - quit->hold >= (longer > hold ? longer : hold);
 }
 
-/* Restart, Quick save, Quick load: each fires once after its hold of the whole combination, then re-arms only when it is
- * released. Hosts poll them every frame. A press (no hold) inside a longer combination of the pad fires when it is let go (D44). */
+/* Restart, Quick save, Quick load (and the look and the display mode): each fires once after its hold of the whole combination (the
+ * pad's; at the press on the keyboard), then re-arms only when it is released. Hosts poll them every frame. A press (no hold) inside a longer combination of the pad fires when it is let go (D44). */
 static bool rr_options_fired(int index) {
     RrCombo *combo = &rr_options.combo[index];
-    if (!rr_options.focused || rr_options.capture) {combo->held = combo->waiting = 0; return false;}
+    if (rr_options_keyed(index)) return true;        /* Restart on the keyboard */
+    if (!rr_options.focused || rr_options.capture) {combo->held = combo->waiting = combo->late = 0; return false;}
     if (rr_options.suppressed && !rr_options_any_down()) rr_options.suppressed = 0;
     const int source = rr_combo_live(combo);
     if (!source) {
-        const bool tap = combo->waiting && !combo->blocked;
-        if (combo->held && !combo->fired && !combo->blocked && SDL_GetTicks64() - combo->hold >= RR_COMBO_BRUSH_MS) rr_options.let_go = index + 1;
-        combo->held = combo->waiting = 0;
+        const Uint64 held_for = SDL_GetTicks64() - combo->hold;
+        /* a press inside a longer combination acts when it is let go; a held one too, if it was held its time (review, 3) */
+        const bool tap = !combo->blocked && !combo->fired && combo->held &&
+                         (combo->waiting || (combo->late && held_for >= rr_combo_info[index].hold_ms));
+        if (combo->held && !combo->fired && !combo->blocked && !tap && held_for >= RR_COMBO_BRUSH_MS) rr_options.let_go = index + 1;
+        combo->held = combo->waiting = combo->late = 0;
         return tap;
     }
     /* A combination still held after a binding capture or a menu never fires. */
-    if (rr_options.suppressed) {combo->held = source; combo->fired = 1; combo->waiting = 0; return false;}
+    if (rr_options.suppressed) {combo->held = source; combo->fired = 1; combo->waiting = combo->late = 0; return false;}
     if (combo->held != source) {
+        const bool inside = source >= 2 && rr_pad_longer(0, (Uint32)combo->pad, 0, false);
         combo->held = source; combo->hold = SDL_GetTicks64();
-        combo->fired = combo->waiting = !rr_combo_info[index].hold_ms && source >= 2 && rr_pad_longer(0, (Uint32)combo->pad, 0, false);
+        combo->fired = 0;
+        combo->waiting = !rr_combo_hold_ms(index, source) && inside;
+        combo->late = rr_combo_hold_ms(index, source) && inside;
     }
-    if (combo->fired || SDL_GetTicks64() - combo->hold < rr_combo_info[index].hold_ms) return false;
+    if (combo->fired || combo->waiting) return false;
+    /* held inside a longer combination: at the release (above), or once it was held as long as the longer row's hold, if that row is held */
+    const Uint64 hold = rr_combo_hold_ms(index, source), longer = combo->late ? rr_pad_longer_hold((Uint32)combo->pad) : 0;
+    if (combo->late && !longer) return false;
+    if (SDL_GetTicks64() - combo->hold < (longer > hold ? longer : hold)) return false;
     combo->fired = 1;
     return true;
 }
@@ -851,6 +981,8 @@ static bool rr_options_quick_save(int menu) {(void)menu; return rr_options_fired
 static bool rr_options_quick_load(int menu) {(void)menu; return rr_options_fired(RR_COMBO_LOAD);}
 static bool rr_options_screenshot(int menu) {(void)menu; return rr_options_fired(RR_COMBO_SHOT);}
 static bool rr_options_autofire(int menu) {(void)menu; return rr_options_fired(RR_COMBO_FIRE);}
+static bool rr_options_look(int menu) {(void)menu; return rr_options_fired(RR_COMBO_LOOK);}
+static bool rr_options_display(int menu) {(void)menu; return rr_options_fired(RR_COMBO_MODE);}
 /* 1.7.6: Max speed toggles on the press (no hold); Fast forward lasts while the whole combination is held. */
 static bool rr_options_max_speed(int menu) {(void)menu; return rr_options_fired(RR_COMBO_MAX);}
 static bool rr_options_fast_forward(int menu) {

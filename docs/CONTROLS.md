@@ -18,7 +18,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Key | Action |
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**; in multiplayer the host's only) |
-| F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart**, **Help** (the page of F1) and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65): its width and height, and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
+| F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart**, **Help** (the page of F1) and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65; also Space, or the pad's X, on the Display tile): its width and height, a **Scale** that moves both at the same shape (on the pad: the right stick for the width and the height, L2/R2 for the scale), and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
 | F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
@@ -27,7 +27,8 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F7 | Next menu language: EN → FR → IT → ES → DE |
 | F8 | Save/replace the game's quick state |
 | F9 | Load that state, including after quitting/restarting |
-| Gamepad | Since 1.7.5, **Quick save** and **Quick load** can be bound on player 1's gamepad page (F2): held 0.5 s saves, held 1 s loads, once per hold; unassigned by default |
+| Gamepad | Since 1.7.5, **Quick save** and **Quick load** can be bound on player 1's gamepad page (F2): held 0.25 s saves, held 0.5 s loads (0.5 s and 1 s until 1.15), once per hold; unassigned by default |
+| Gamepad | **Picture** and **Display**, what F3 and F4 do, can be bound on player 1's gamepad page too: Picture at the press (the next look), Display held 0.25 s (the next display mode); unassigned by default |
 | Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every console |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
@@ -64,10 +65,10 @@ does nothing on this machine), then, lower on the same page: this machine's own
 keys, the gamepad's combinations, and this game's controls as you set them, the
 keyboard and the gamepad side by side. Up/Down or the wheel scroll, Left/Right go
 from one section to the next, Page Up/Down a screen; the D-pad does the same.
-On a controller, **Start+Select (Back)** held for one second restarts and
-**L3+R3** held for one second quits; both can be changed or cleared at the
-bottom of player 1's F2 gamepad page (keyboard combinations: keyboard page).
-Since 1.7.4 quitting asks first: **L3+R3** held for one second, like **Esc** in
+On a controller, **Start+Select (Back)** held for half a second restarts and
+**L3+R3** held for half a second quits (one second until 1.15); both can be changed or cleared at the
+bottom of player 1's F2 gamepad page (keyboard combinations: keyboard page, where a combination holds Ctrl or Alt and a key, not a Ctrl or Alt that plays the game, and acts at its press, never held, never in a menu nor, but for Ctrl + F1 to F12, while a computer has the whole keyboard; a key alone set in 1.15.0 is put aside once, with a notice).
+Since 1.7.4 quitting asks first: **L3+R3** held, like **Esc** in
 play, opens **Quit? No / Yes** in the game's own menu (No is selected; A or
 Enter answers, B or Esc cancels). When a game opens, a plate at the bottom of
 the picture recalls F1, F2 and Esc for a few seconds, with these two
@@ -374,7 +375,7 @@ first:
   front-end and its games. The colour stays once the game closes (the pad keeps it until it is switched off or another program
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
-- **F3, the Graphics part of the options**: F3 opens the options list on it (since 1.15.0; before, a page of its own).
+- **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
@@ -412,7 +413,7 @@ F2 gathers every setting in one place, on every console. It opens a **menu of ti
   colour, the shot's flash, Super Scope turbo, the pad's aim and buttons, the border of a real gun with a camera ([Real light guns](#real-light-guns)), a pad's gyro and
   touchpad ([below](#a-pads-gyro-and-touchpad)). A game with a mouse has a page **Pointer** instead, with the gyro and touchpad rows, when player 1's pad has one of them. Player 1's
   pages end with the combinations: Quit, Restart and the others.
-- **Display**: each press goes to the next window or full-screen mode, as F4 does.
+- **Display**: each press goes to the next window or full-screen mode, as F4 does; Space, or the pad's X, opens **Fit the picture** there (its line under the tiles says so), and Esc or B comes back.
 - **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the screen format, Sync to display,
   a machine's own picture rows. **Misc**: « Settings » (below), the language, autofire, a machine's own rows, vibration, the sound (on or off, volume, filter, output device), a
   computer's function keys, the pad's light, the start-up reminders, Resume last session, Rewind. **Optimisations**: Precision mode, the processor's speed or the
@@ -426,7 +427,7 @@ F2 gathers every setting in one place, on every console. It opens a **menu of ti
 - **Restart the game** (in a match, the host's only), **Help** (the page of F1), then **Quit the game**, always last.
 
 Inside a page, Left/Right, Tab/Shift+Tab and LB/RB go to the next page and wrap around: the players' pages, the wheel, the machine's pages (the gun's first, then the DIP
-switches), the options, then F1's help page (on that page Left/Right go from section to section: Tab and LB/RB turn the pages there). Small squares at the top right show how many pages there are: those up to the current page are filled, the
+switches), the options, then F1's help page (Left/Right turn the pages there too; its section tabs light up as it scrolls). Small squares at the top right show how many pages there are: those up to the current page are filled, the
 current one brightest. Up/Down choose a row; Enter/A binds a control or changes
 a value (+ next, - previous on gun and option rows). A held arrow, D-pad direction or left stick repeats, in every menu. Moving between control
 pages keeps the selected row. A control page shows fourteen rows at once; a
@@ -639,8 +640,8 @@ pages.
 - **Quick save and Quick load (gamepad page, 1.7.5):** assigned the same way, buttons only (the
   keyboard page shows F8 and F9, which stay the keys). L2 and R2 count as buttons here, alone or with others, as in
   Quit and Restart; a trigger used by one of these combinations no longer changes the speed. Since 1.7.5 a game control
-  can also be bound to L2 or R2 on every console's gamepad page (before, on the PlayStation and the Nintendo 64 only). Unassigned by default. In play, held half a second
-  the Quick save combination saves the quick state, held one second the Quick load combination loads it,
+  can also be bound to L2 or R2 on every console's gamepad page (before, on the PlayStation and the Nintendo 64 only). Unassigned by default. In play, held a quarter of a second
+  the Quick save combination saves the quick state, held half a second the Quick load combination loads it,
   once per hold, as F8 and F9 do; inside a menu they do nothing. Their rows say the time, and a hold let go too soon is told once in play
   (unless the game uses one of these buttons itself).
 - **Autofire (gamepad page):** a press switches it, as F6; no button by default.
@@ -657,7 +658,7 @@ pages.
   all its buttons are up. A single button given to the host and to the game does both. A gun's own buttons and the sticks are never kept back.
 - **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot, Autofire, Rewind, the rows of the
   line above): the page names that row and asks to move it here. Enter or A moves it and frees the other row; Esc, B or anything else changes nothing. Until 1.12.1 it was refused.
-- **Hold the key, button or combination for one second** to quit through the normal shutdown
+- **Hold the button or combination for half a second** (a key or a keyboard combination acts at its press) to quit through the normal shutdown
   path, preserving ordinary saves and shutdown-only fallback hints. Configured
   quit buttons take priority over host pause/reset shortcuts; cartridge inputs
   otherwise retain their usual behavior. Focus loss or disconnect cancels an
@@ -863,7 +864,7 @@ freezes the phase. Directions, Start/Select/Coin and mouse gun triggers are not
 pulsed. The game's own firing limits still apply.
 
 L3/R3 (stick clicks) have no default game binding and remain assignable to game
-actions through F2. Together, held for one second, they quit by default (game
+actions through F2. Together, held for half a second, they quit by default (game
 options). Existing explicitly saved bindings remain in effect. Use P to pause
 and Shift+F1 to restart.
 

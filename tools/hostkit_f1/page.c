@@ -125,17 +125,22 @@ static int list(void) {
         for (int i = 0; i < count; ++i)
             printf("%s\t%d\t%d\t%d\t%d\t%s\t%s\n", rr_language_code(n), rows[i].section, rows[i].key, rows[i].how, rows[i].action, rows[i].cap, rows[i].text);
         options(n);
-        for (int row = 0, last = -1, height, at, room; row < 256; ++row) {       /* every position */
+        /* every position, from the top; the tabs light up as the page scrolls (15 December 2026: no jump to a section), in order, the keys'
+         * first and this game's last */
+        rrhk_help_top();
+        int lit = 0;
+        for (int row = 0, last = -1, height, at, room; row < 256; ++row) {
             draw();
             if (rrhk_help_overflow(first, sizeof first) && !said) { said = true; fprintf(stderr, "FAIL %s: %s\n", rr_language_code(n), first); ++failures; }
+            if (rrhk_help_section() < lit) { fprintf(stderr, "FAIL %s: the tab lit goes back from %d to %d\n", rr_language_code(n), lit, rrhk_help_section()); ++failures; }
+            if (!row && rrhk_help_section()) { fprintf(stderr, "FAIL %s: the top lights section %d\n", rr_language_code(n), rrhk_help_section()); ++failures; }
+            lit = rrhk_help_section();
             rrhk_help_layout(&height, &at, &room);
             if (at == last) break;
             last = at;
             rrhk_help_scroll(1);
         }
-        for (int s = 0; s < 6; ++s) rrhk_help_jump(-1);
-        if (rrhk_help_section()) { fprintf(stderr, "FAIL the first section is not reached\n"); ++failures; }
-        for (int s = 1; s <= 3; ++s) { rrhk_help_jump(1); draw(); if (rrhk_help_section() != s) { fprintf(stderr, "FAIL section %d not reached\n", s); ++failures; } }
+        if (lit != 3) { fprintf(stderr, "FAIL %s: the end lights section %d\n", rr_language_code(n), lit); ++failures; }
         rrhk_help_top();
     }
     return failures ? 1 : 0;

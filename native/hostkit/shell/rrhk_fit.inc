@@ -5,8 +5,11 @@
  *   pictures (the machine's own) and the window's size (D63) do not. One pair for the window, one for full screen: the bar sets the one
  *   the player is in. Saved like the other display settings, shared or this game's (D36), once the direction is let go.
  * - « Frame on this screen » measures the black borders of the picture shown now, once, and sets both values alike (never under
- *   100, no distortion). Nothing moves by itself afterwards: there is no automatic mode, games change their borders. */
-enum { FIT_ROW_SCOPE, FIT_ROW_WIDTH, FIT_ROW_HEIGHT, FIT_ROW_BUTTONS, FIT_BAR_H = 82 };
+ *   100, no distortion). Nothing moves by itself afterwards: there is no automatic mode, games change their borders.
+ * - Arthur, 15 December 2026: a Scale row moves both at once and keeps their ratio; while the bar is open the pad sets them directly, the
+ *   right stick the width (left, right) and the height (up, down), L2 and R2 the scale, faster the further they are pushed. None of it
+ *   reaches the game: a menu is open, the machine waits (rrhk_main.c) and a match pauses. */
+enum { FIT_ROW_SCOPE, FIT_ROW_WIDTH, FIT_ROW_HEIGHT, FIT_ROW_SCALE, FIT_ROW_BUTTONS, FIT_BAR_H = 96 };
 static int fit_row, fit_button, fit_out_w, fit_out_h;    /* the output's size as last drawn: what « Frame » measures against */
 static char fit_note[96];                                /* what « Frame » or a failed save said, until the next key */
 
@@ -16,15 +19,97 @@ static int fit_first_row(void) { return rrhk_profile_switch_offered() ? FIT_ROW_
 /* From the « Fit the picture » row of the options (Graphics part): the menu that page was opened from is kept, so the page closes as
  * before once the bar went back to it. */
 void rrhk_fit_open(void) {
+    fit_from_hub = false;
     rrhk.menu = RRHK_MENU_FIT; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.on_title = false;
     fit_row = FIT_ROW_WIDTH; fit_button = 0; fit_note[0] = 0;
 }
 void rrhk_fit_close(void) {
+    if (fit_from_hub) { fit_from_hub = false; rrhk.menu = RRHK_MENU_HUB; return; }      /* the Display tile, still selected */
     const int row = rrhk_option_index(RRHK_KEY_FIT);         /* asked again: « Settings » may have changed the rows before it */
     rrhk.menu = RRHK_MENU_OPTIONS;
     if (row >= 0) rrhk_option_select(row);
 }
 int rrhk_fit_selected(void) { return fit_row == FIT_ROW_BUTTONS ? FIT_ROW_BUTTONS + fit_button : fit_row; }
+
+/* The scale: both values from one pair, the anchor, times one factor; every step is figured from the anchor, so rounding never drifts
+ * the ratio. A pair changed another way (a slider, Frame, Normal size, the other display mode) is the next anchor. The factor stops where
+ * either value meets RRHK_FIT_MIN or RRHK_FIT_MAX. `step`: in per cent of the larger value. */
+static int fit_anchor_w = 100, fit_anchor_h = 100, fit_made_w = -1, fit_made_h = -1;
+static double fit_factor = 1.0;
+static void fit_scale(double step) {
+    int wide, tall;
+    rrhk_fit_now(&wide, &tall);
+    if (wide != fit_made_w || tall != fit_made_h) { fit_anchor_w = wide; fit_anchor_h = tall; fit_factor = 1.0; }
+    const double w = fit_anchor_w, h = fit_anchor_h, big = w > h ? w : h;
+    const double low = SDL_max(RRHK_FIT_MIN / w, RRHK_FIT_MIN / h), high = SDL_min(RRHK_FIT_MAX / w, RRHK_FIT_MAX / h);
+    fit_factor = SDL_max(low, SDL_min(high, fit_factor + step / big));
+    fit_made_w = (int)SDL_floor(w * fit_factor + 0.5); fit_made_h = (int)SDL_floor(h * fit_factor + 0.5);
+    rrhk_fit_set(fit_made_w, fit_made_h);
+}
+/* The Scale row's figure: the mean of the two values (their own figures stand above it). */
+static int fit_scale_value(int wide, int tall) { return (wide + tall + 1) / 2; }
+
+/* The pad's direct controls, read once a loop (rrhk_events.c): each pad's right stick and triggers, the furthest one wins. The speed grows
+ * as the square of the push past the dead zone, up to FIT_RATE per cent a second: a light push sets one per cent at a time. */
+enum { FIT_STICK_DEAD = 8000, FIT_TRIGGER_DEAD = 3000, FIT_RATE = 60 };
+static double fit_acc_w, fit_acc_h;
+static Uint64 fit_tick_at;
+static bool fit_analog;
+bool rrhk_fit_analog(void) { return fit_analog; }
+static double fit_speed(int value, int dead) {
+    const int push = SDL_abs(value);
+    if (push <= dead) return 0;
+    const double part = (double)(SDL_min(push, 32767) - dead) / (32767 - dead);
+    return (value < 0 ? -1 : 1) * part * part * FIT_RATE;
+}
+/* The bar left with the right stick or a trigger still pushed (review of 15 December 2026, 4): that pad's right stick, L2 and R2 are kept
+ * from the game and from the speed combinations until each is back under its dead zone. */
+static bool fit_kept[RRHK_MAX_PLAYERS], fit_was_open;
+static bool fit_pushed(int p) {
+    SDL_GameController *pad = rrhk.pads[p];
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
+    return SDL_abs(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)) > FIT_STICK_DEAD ||
+           SDL_abs(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY)) > FIT_STICK_DEAD ||
+           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > FIT_TRIGGER_DEAD ||
+           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > FIT_TRIGGER_DEAD;
+}
+bool rrhk_fit_kept(int p) {
+    if (p < 0 || p >= RRHK_MAX_PLAYERS || !fit_kept[p]) return false;
+    if (!fit_pushed(p)) fit_kept[p] = false;
+    return fit_kept[p];
+}
+void rrhk_fit_tick(Uint64 now) {
+    if (rrhk.menu != RRHK_MENU_FIT && fit_was_open)
+        for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) fit_kept[p] = fit_pushed(p);
+    fit_was_open = rrhk.menu == RRHK_MENU_FIT;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_fit_kept(p);
+    if (rrhk.menu != RRHK_MENU_FIT) { fit_analog = false; fit_tick_at = 0; fit_acc_w = fit_acc_h = 0; return; }
+    const double seconds = fit_tick_at && now > fit_tick_at ? SDL_min(now - fit_tick_at, 100) / 1000.0 : 0;
+    fit_tick_at = now;
+    int x = 0, y = 0, scale = 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) {
+        SDL_GameController *pad = rrhk.pads[p];
+        if (!pad || !SDL_GameControllerGetAttached(pad)) continue;
+        const int px = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX), py = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY);
+        const int ps = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) - SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+        if (SDL_abs(px) > SDL_abs(x)) x = px;
+        if (SDL_abs(py) > SDL_abs(y)) y = py;
+        if (SDL_abs(ps) > SDL_abs(scale)) scale = ps;
+    }
+    const double dw = fit_speed(x, FIT_STICK_DEAD), dh = -fit_speed(y, FIT_STICK_DEAD), ds = fit_speed(scale, FIT_TRIGGER_DEAD);
+    fit_analog = dw != 0 || dh != 0 || ds != 0;
+    if (!fit_analog) { fit_acc_w = fit_acc_h = 0; return; }
+    fit_note[0] = 0;
+    fit_acc_w += dw * seconds; fit_acc_h += dh * seconds;
+    const int step_w = (int)fit_acc_w, step_h = (int)fit_acc_h;     /* whole per cents; the rest waits */
+    fit_acc_w -= step_w; fit_acc_h -= step_h;
+    if (step_w || step_h) {
+        int wide, tall;
+        rrhk_fit_now(&wide, &tall);
+        rrhk_fit_set(wide + step_w, tall + step_h);
+    }
+    if (ds != 0) fit_scale(ds * seconds);
+}
 
 bool rrhk_fit_key(SDL_Scancode key) {
     const int first = fit_first_row();
@@ -37,6 +122,7 @@ bool rrhk_fit_key(SDL_Scancode key) {
     if (key == SDL_SCANCODE_UP) fit_row = fit_row > first ? fit_row - 1 : FIT_ROW_BUTTONS;
     else if (key == SDL_SCANCODE_DOWN) fit_row = fit_row < FIT_ROW_BUTTONS ? fit_row + 1 : first;
     else if (fit_row == FIT_ROW_SCOPE) return step != 0 || enter;          /* rrhk_events.c switches the settings */
+    else if (fit_row == FIT_ROW_SCALE) { if (step) fit_scale(step); }
     else if (fit_row == FIT_ROW_BUTTONS) {
         if (step) fit_button = step > 0;
         else if (enter && fit_button) rrhk_fit_set(100, 100);
@@ -60,7 +146,7 @@ static void fit_text(SDL_Renderer *ren, int ox, int oy, int unit, int x, int y, 
     else rr_menu_text_plain(ren, ox, oy, unit, x, y, room, text, RR_MENU_HINT);
 }
 
-/* One value: its name, a bar with the 100 % mark, the figure. */
+/* One value: its name, a bar with the 100 % mark, the figure. The Scale row's is the mean of the two. */
 static void fit_slider(SDL_Renderer *ren, int ox, int oy, int unit, int y, const char *name, int value, bool selected) {
     enum { X = 84, LENGTH = 120, SPAN = RRHK_FIT_MAX - RRHK_FIT_MIN };
     if (selected) rr_menu_box(ren, ox, oy, unit, 10, y - 1, 236, 12, RR_MENU_SELECT, 255);
@@ -117,15 +203,18 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
     rrhk_fit_now(&wide, &tall);
     fit_slider(ren, ox, oy, unit, 19, "Width", wide, fit_row == FIT_ROW_WIDTH);
     fit_slider(ren, ox, oy, unit, 31, "Height", tall, fit_row == FIT_ROW_HEIGHT);
-    fit_button_draw(ren, ox, oy, unit, 14, 46, 138, "Frame on this screen", fit_row == FIT_ROW_BUTTONS && !fit_button);
-    fit_button_draw(ren, ox, oy, unit, 156, 46, 86, "Normal size", fit_row == FIT_ROW_BUTTONS && fit_button);
+    fit_slider(ren, ox, oy, unit, 43, "Scale", fit_scale_value(wide, tall), fit_row == FIT_ROW_SCALE);
+    fit_button_draw(ren, ox, oy, unit, 14, 58, 138, "Frame on this screen", fit_row == FIT_ROW_BUTTONS && !fit_button);
+    fit_button_draw(ren, ox, oy, unit, 156, 58, 86, "Normal size", fit_row == FIT_ROW_BUTTONS && fit_button);
     /* one line: a setting that could not be written, what was just said, else what the chosen row does */
     const bool told = rrhk.status[0] && (!rrhk.status_until || SDL_GetTicks64() < rrhk.status_until);
     const char *line = told ? rrhk.status : fit_note[0] ? fit_note :
         rr_tr(fit_row == FIT_ROW_SCOPE ? "All settings: shared, or this game's" :
+              fit_row == FIT_ROW_SCALE ? "Width and height together, same shape" :
               fit_row != FIT_ROW_BUTTONS ? "100 %: the picture as it was" :
               fit_button ? "Width and height back to 100 %" : "Drops the black borders, no distortion");
-    fit_text(ren, ox, oy, unit, 16, 59, 228, line, told || fit_note[0] != 0, false);
-    rr_menu_hints(ren, ox, oy, unit, 16, 70, 228, "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
+    fit_text(ren, ox, oy, unit, 16, 71, 228, line, told || fit_note[0] != 0, false);
+    rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] ? "R stick: width/height | L2/R2: scale" :
+                                                    "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }

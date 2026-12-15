@@ -3,7 +3,9 @@
  * One list of rows, gathered at each drawing from the one place each fact lives in: the kit's own keys here, the player's bindings and
  * combinations as they are now, and what a machine adds by its `help_rows` (a key of its own, a mouse, a note). Nothing is written
  * twice, and a machine that declares nothing has a correct page. Four sections: the function keys (the first screen, whole), the machine,
- * the gamepad, this game. The page scrolls by whole rows; the tabs at its top name the sections.
+ * the gamepad, this game. The page scrolls by whole rows; the tabs at its top name the sections and light up as it scrolls (Arthur,
+ * 15 December 2026: no jump to a section, Left and Right turn the F2 ring as on every page). The gamepad section holds the combinations
+ * alone; « This game » the keyboard's keys: the pad's own buttons are on the controls page already (the same day: « ça sert à rien »).
  *
  * Every text is measured, never squeezed: a row wider than the panel goes on a second line (help_place). */
 enum { HELP_KEYS, HELP_SECTIONS = RRHK_HELP_GAME + 1 };
@@ -25,7 +27,7 @@ struct RrhkHelp {
     int owns;
 };
 static struct RrhkHelp help;
-static int help_first, help_target = -1, help_signature;     /* the first line shown; the section asked by a jump, until a scroll */
+static int help_first, help_signature;     /* the first line shown */
 static int help_squeezed;
 static char help_squeezed_text[160];
 
@@ -161,8 +163,7 @@ static void help_kit_keys(RrhkHelp *h) {
     for (int n = 1; n <= 12; ++n) rrhk_help_fkey(h, n, 0, NULL, NULL);
     rrhk_help_fkey(h, 1, 0, "Help", NULL);
     rrhk_help_fkey(h, 2, 0, "Menu", NULL);
-    if (m->gfx_option_count > 0) rrhk_help_fkey(h, 3, 0, "Graphics", NULL);
-    else rrhk_help_fkey(h, 3, 0, "Picture", help_look());
+    rrhk_help_fkey(h, 3, 0, "Picture", help_look());       /* every machine, the 3D ones too (15 December 2026) */
     rrhk_help_fkey(h, 4, 0, "Display", NULL);
     rrhk_help_fkey(h, 6, 0, "Autofire", rrhk.autofire ? "ON" : "OFF");
     rrhk_help_fkey(h, 7, 0, "Language", NULL);
@@ -186,22 +187,23 @@ static void help_kit_keys(RrhkHelp *h) {
     if (menu_f12 && rrhk_hints_kept()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F12, RRHK_HELP_CTRL, "Fallback hints");
     if (shot_set && !shot_f10) rrhk_help_input(h, RRHK_HELP_MACHINE, shot, "Screenshot");
     if (rrhk_rewind_on() && help_kit_key(back)) rrhk_help_key(h, RRHK_HELP_MACHINE, back, ctrl | RRHK_HELP_HELD, "Rewind");
-    for (int i = 0; i <= 1; ++i) {       /* Quit and Restart, the keyboard combinations the player set in F2: none at first */
+    for (int i = 0; i <= 1; ++i) {       /* Quit and Restart, the keyboard combinations the player set in F2: none at first; at the press */
         char keys[64];
         if (!rrhk_combo_set(i, false) || (i == 1 && !rrhk_restart_offered())) continue;
         rrhk_combo_value(keys, sizeof keys, i, false);
         RrhkHelpRow *row = help_own_row(h, RRHK_HELP_MACHINE, rrhk_combo_label(i));
         if (!row) break;
         rr_menu_ascii_text(rr_tr(keys), row->cap, sizeof row->cap);
-        help_held(row, RRHK_HELP_HELD);
     }
     if (help_controls_on_keys()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, RRHK_HELP_ALT, "Fullscreen");
     rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_ESCAPE, 0, "Close / Quit");
 }
-/* Player 1's combinations as they are bound now; one that does nothing now (a trigger the game has, a pace in a match) is left out. */
+/* Player 1's combinations as they are bound now; one that does nothing now (a trigger the game has, a pace in a match) is left out. Then
+ * each player's control bound to a combination of buttons (D44): the one pad binding the page names (a plain button is on F2's page). */
 static void help_kit_pad(RrhkHelp *h) {
+    const RrhkMachine *m = rrhk.machine;
     enum { QUIT, RESTART, SAVE, LOAD, OPTIONS = 6 };
-    for (int i = 0; i <= RRHK_COMBO_REWIND; ++i) {
+    for (int i = 0; i < RRHK_COMBO_ALL; ++i) {
         if (!rrhk_combo_set(i, true)) continue;
         const bool pace = i == RRHK_COMBO_FAST || i == RRHK_COMBO_MAX || i == RRHK_COMBO_REWIND;
         if (pace && (rrhk_session_on || !rrhk_speed_free(i))) continue;
@@ -214,9 +216,20 @@ static void help_kit_pad(RrhkHelp *h) {
         RrhkHelpRow *row = help_own_row(h, RRHK_HELP_PAD, i == OPTIONS ? "Menu" : rrhk_combo_label(i));
         if (!row) return;
         rr_menu_ascii_text(value, row->cap, sizeof row->cap);
-        help_held(row, i <= LOAD || i == RRHK_COMBO_FAST || i == RRHK_COMBO_REWIND ? RRHK_HELP_HELD : 0);
+        help_held(row, i <= LOAD || i == RRHK_COMBO_FAST || i == RRHK_COMBO_REWIND || i == RRHK_COMBO_MODE ? RRHK_HELP_HELD : 0);
     }
     if (rrhk_chat_opens(true)) rrhk_help_input(h, RRHK_HELP_PAD, "R3 + Select", "Chat");
+    const int players = m->players ? m->players() : 1;
+    for (int p = 0; p < players && p < 2 && p < m->table_players; ++p)
+        for (int a = 0; a < m->action_count; ++a) {
+            if (!RRHK_PAD_IS_COMBO(rrhk.buttons[p][a])) continue;
+            if (a == m->host_media - 1 && (rrhk_session_on || !m->media_count || m->media_count() < 2)) continue;     /* Change disc */
+            char name[96], cap[80];
+            if (players > 1) snprintf(name, sizeof name, "%s (%s)", rr_tr(m->actions[a].name), rr_tr(p ? "P2" : "P1"));
+            else snprintf(name, sizeof name, "%s", rr_tr(m->actions[a].name));
+            rrhk_pad_names(cap, sizeof cap, rrhk_action_pad(p, a));
+            rrhk_help_input(h, RRHK_HELP_PAD, cap, name);
+        }
 }
 
 /* ---- this game: the bindings in force ---- */
@@ -263,15 +276,8 @@ static bool help_is_coin(const RrhkAction *action) {
     char letters[4];
     return rrhk_action_icon(action->name, letters) == RR_ICON_ROW_COIN;
 }
-static void help_pad_cap(char *out, size_t size, int player, int a) {
-    const SDL_GameControllerButton pad = rrhk.buttons[player][a];
-    const char *name = rrhk_pad_binding_name(pad);
-    char several[80];
-    if (RRHK_PAD_IS_COMBO(pad)) { rrhk_pad_names(several, sizeof several, rrhk_action_pad(player, a)); name = several; }
-    if (!name) name = rrhk.machine->actions[a].pad_label;
-    rr_menu_ascii_text(name ? rr_tr(name) : "", out, size);
-}
-/* One player's controls. The four directions on the four arrows and the whole D-pad are one row. */
+/* One player's controls on the keyboard: the four directions on the four arrows are one row. None while the keyboard does not play
+ * them (a computer's whole keyboard is the guest's). */
 static void help_controls_of(RrhkHelp *h, int player) {
     const RrhkMachine *m = rrhk.machine;
     static const SDL_Scancode arrows[4] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
@@ -279,16 +285,14 @@ static void help_controls_of(RrhkHelp *h, int player) {
     const bool keys_read = help_controls_on_keys();
     bool one = true, any = false, directions = false;
     for (int i = 0; i < 4 && one; ++i)
-        one = way[i] >= 0 && way[i] < m->action_count && rrhk.keys[player][way[i]] == arrows[i] &&
-              (int)rrhk.buttons[player][way[i]] == SDL_CONTROLLER_BUTTON_DPAD_UP + i;
-    for (int a = 0; a < m->action_count; ++a) any |= rrhk.keys[player][a] != SDL_SCANCODE_UNKNOWN || rrhk_pad_binding_name(rrhk.buttons[player][a]);
-    if (!any) return;
+        one = way[i] >= 0 && way[i] < m->action_count && rrhk.keys[player][way[i]] == arrows[i];
+    for (int a = 0; a < m->action_count; ++a) any |= rrhk.keys[player][a] != SDL_SCANCODE_UNKNOWN;
+    if (!any || !keys_read) return;
     HelpLine *head = help_line(h, HELP_ROW_HEAD, RRHK_HELP_GAME);
     char number[40];
     snprintf(number, sizeof number, rr_tr("Player %d"), player + 1);
     rr_menu_ascii_text(number, head->left.text, sizeof head->left.text);
     rr_menu_ascii_text(rr_tr("Keyboard"), head->left.cap, sizeof head->left.cap);
-    rr_menu_ascii_text(rr_tr("Gamepad"), head->right.cap, sizeof head->right.cap);
     for (int a = 0; a < m->action_count; ++a) {
         const bool way_row = a == way[0] || a == way[1] || a == way[2] || a == way[3];
         if (a == m->host_media - 1 && (rrhk_session_on || !m->media_count || m->media_count() < 2)) continue;        /* Change disc */
@@ -304,8 +308,7 @@ static void help_controls_of(RrhkHelp *h, int player) {
             directions = true;
             line.left.action = 0;
             rr_menu_ascii_text(rr_tr("Directions"), line.left.text, sizeof line.left.text);
-            if (keys_read) rr_menu_ascii_text(rr_tr("Arrows"), line.left.cap, sizeof line.left.cap);
-            rr_menu_ascii_text(rr_tr("D-pad"), line.right.cap, sizeof line.right.cap);
+            rr_menu_ascii_text(rr_tr("Arrows"), line.left.cap, sizeof line.left.cap);
         } else {
             /* on a computer, the key of the machine the control presses, when it presses one: « Start (SPACE) » */
             const char *usual = m->pad_default && !guest_key ? m->pad_default(player, a) : NULL;
@@ -315,13 +318,12 @@ static void help_controls_of(RrhkHelp *h, int player) {
             else if (guest_key || usual) snprintf(name, sizeof name, "%s (%s)", rr_tr(m->actions[a].name), guest_key ? presses : usual);
             else snprintf(name, sizeof name, "%s", rr_tr(m->actions[a].name));
             rr_menu_ascii_text(name, line.left.text, sizeof line.left.text);
-            if (keys_read && rrhk.keys[player][a] != SDL_SCANCODE_UNKNOWN) {
+            if (rrhk.keys[player][a] != SDL_SCANCODE_UNKNOWN) {
                 line.left.key = rrhk.keys[player][a];
                 help_key_name(line.left.cap, sizeof line.left.cap, line.left.key, 0);
             }
-            help_pad_cap(line.right.cap, sizeof line.right.cap, player, a);
         }
-        if (line.left.cap[0] || line.right.cap[0]) *help_line(h, HELP_ROW_CONTROL, RRHK_HELP_GAME) = line;
+        if (line.left.cap[0]) *help_line(h, HELP_ROW_CONTROL, RRHK_HELP_GAME) = line;
     }
 }
 
@@ -456,7 +458,6 @@ static int help_last_shown(const RrhkHelp *h) {
     return last;
 }
 static int help_section_now(const RrhkHelp *h) {
-    if (help_target >= 0) return help_target;
     if (!h->count) return HELP_KEYS;
     return help_first && help_first >= help_most(h) ? h->line[h->count - 1].section : h->line[help_first].section;
 }
@@ -464,7 +465,6 @@ static int help_section_now(const RrhkHelp *h) {
 /* ---- moving ---- */
 void rrhk_help_scroll(int lines) {
     const int most = help_most(&help);
-    help_target = -1;
     help_first += lines;
     if (help_first > most) help_first = most;
     if (help_first < 0) help_first = 0;
@@ -476,16 +476,7 @@ void rrhk_help_screen(int way) {
     while (to > 0 && help.line[help_first].y - help.line[to - 1].y <= help_room()) --to;
     rrhk_help_scroll(to - help_first);
 }
-void rrhk_help_jump(int way) {
-    const int most = help_most(&help), section = help_section_now(&help) + way;
-    for (int i = 0; i < help.count; ++i) {
-        if (help.line[i].kind != HELP_ROW_TITLE || help.line[i].section != section) continue;
-        help_first = i < most ? i : most;
-        help_target = section;
-        return;
-    }
-}
-void rrhk_help_top(void) { help_first = 0; help_target = -1; }
+void rrhk_help_top(void) { help_first = 0; }
 void rrhk_help_layout(int *height, int *first, int *room) {
     *height = help_height(&help); *first = help.count ? help.line[help_first].y : 0; *room = help_room();
 }
@@ -617,7 +608,7 @@ void rrhk_help_draw(const RrhkMenuCtx *c) {
         snprintf(text + 3, sizeof text - 3, rr_tr("Below: %s"), name);
         help_text(c, HELP_LEFT, HELP_MORE_Y, HELP_WIDTH, text, true);
     }
-    const char *foot = rr_tr("Arrows: scroll, sections | Esc: close");
+    const char *foot = rr_tr("Up/Down: scroll | </>: page | Esc: close");
     help_measure(foot, rr_menu_hints_width(foot), HELP_WIDTH);
     rr_menu_hints(HELP_AT, HELP_LEFT, HELP_FOOT_Y, HELP_WIDTH, foot, RR_MENU_HINT);
 }

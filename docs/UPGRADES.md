@@ -222,6 +222,17 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
 
+## In-game menus: shorter holds, F3 and F4 on the pad, the picture's scale (after 1.15.0)
+
+The pad's combinations are held less (Quit, Restart and Quick load half a second, Quick save a quarter), a keyboard combination acts at its
+press, two rows put F3's look and F4's display mode on the pad, F3 walks the looks on the PlayStation and the Nintendo 64 too, the F1 page
+lists the pad's combinations only and its Left/Right turn the F2 pages, the Display tile opens « Fit the picture », which gains a Scale row
+and the pad's direct controls ([HOST_KIT D67](HOST_KIT.md#d67)). The preferences keep their entries; `look_pad` and `display_pad` are new and
+empty at first.
+
+**Moves:** the **host stamp of every machine of the kit** (`native/game_options.h`, `native/runtime_catalog.inc` and the kit's shell, the
+whole `SHELL_FAMILY`: all but Adventure); no game stamp. An export is **upgraded**, never converted again.
+
 ## Nine machines: a game already converted is left as it is (1.15.0)
 
 Converting a folder again skips the games that are up to date. On the Game Boy Advance, the MSX, MSX2 and MSX2+, the ZX Spectrum, the
