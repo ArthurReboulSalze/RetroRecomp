@@ -168,6 +168,12 @@ changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it a
 is handed to the system's git unchanged. `git apply` of the front applies text patches exactly as git does (checked on the ten
 ScummVM patches: the same 33 files).
 
+**What a Linux game built with the kit is** (Alex Kidd, 15 December 2026): compiled by clang 22.1.8 (Zig 0.17.1), it asks for
+`GLIBC_2.27` at most and needs only `libc`, `libm`, `libpthread` and `libdl`; the same game built with Debian 13's gcc asked for
+`GLIBC_2.38`. Programs are linked stripped (`-Wl,--strip-all`, as Windows' `-s`): Zig's runtime carries debug sections, and
+`zig objcopy` cannot strip these programs afterwards, so the kit's `strip` has nothing left to do. Nothing of the converter
+reads a game's symbols.
+
 **Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
 the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
 They take a few seconds each.

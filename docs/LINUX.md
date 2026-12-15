@@ -55,7 +55,7 @@ conversion log and the report say so. UPX 5.2.1 did this with the 78 MB Metal
 Slug 3; with 5.3.0 (1.6.2) it is published packed, 45 MB.
 
 **Converting needs no system package since 1.15.2.** Before the first conversion the converter offers
-[Retro-Anvil](BUILDING.md#retro-anvil), its own build kit: one archive of about 100 MB, unpacked beside the
+[Retro-Anvil](BUILDING.md#retro-anvil), its own build kit: one archive of about 67 MB (560 MB once installed), unpacked beside the
 converter without sudo, with Zig (the compiler, aimed at glibc 2.28), CMake, Ninja, a prebuilt SDL2 and the
 headers a game needs, and a `git` of its own for a system that has none. Games converted with it run on any
 x86-64 Linux with glibc 2.28 or newer. This is what lets SteamOS, Bazzite and other systems whose packages

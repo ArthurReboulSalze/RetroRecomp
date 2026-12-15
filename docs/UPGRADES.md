@@ -191,7 +191,7 @@ The converter's own build tools take a name, **Retro-Anvil**, and Linux gets the
 other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#retro-anvil) says what the kit holds.
 
 - **Linux:** a conversion no longer needs gcc, CMake, Ninja, git or the SDL development packages of the system. The converter
-  downloads one pinned archive, about 100 MB, into its tools folder (no sudo) and compiles every game with **Zig aimed at glibc
+  downloads one pinned archive, about 67 MB (560 MB once installed), into its tools folder (no sudo) and compiles every game with **Zig aimed at glibc
   2.28**, with a prebuilt static SDL2 that loads X11, Wayland and the sound servers when the game starts. A game converted this
   way runs on any x86-64 Linux with glibc 2.28 or newer, not only on systems as recent as the one that converted it. The
   system's own tools are used only when the kit cannot be fetched (offline); the log says so.

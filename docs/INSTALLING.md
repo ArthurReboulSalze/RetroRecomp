@@ -240,8 +240,8 @@ games, settings and discoveries stay in `~/.local/opt/Retro-Recomp`.
 
 **Fedora and relatives (Rocky, Alma; Bazzite), SteamOS:** use the `.tar.gz` or the per-user
 `.run` installer below. Since 1.15.2 converting needs no system package: the first conversion
-downloads [Retro-Anvil](BUILDING.md#retro-anvil), the converter's own build kit (about 100 MB,
-no password), into the installation folder. This is what makes image-based systems such as
+downloads [Retro-Anvil](BUILDING.md#retro-anvil), the converter's own build kit (about 67 MB to
+download, 560 MB installed, no password), into the installation folder. This is what makes image-based systems such as
 **Bazzite** and **SteamOS** convert without a container. If the kit cannot be downloaded, the
 system's own build packages are used when they are all there ([LINUX.md](LINUX.md) names them).
 We have not tested Bazzite or a Steam Deck ourselves; a player reports that Bazzite works well
