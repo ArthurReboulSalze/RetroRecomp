@@ -1724,10 +1724,13 @@ X68000 too, without asking again**.
     `RR_COMBO_SAVE_MS`, `RR_COMBO_LOAD_MS`, `RR_COMBO_VIEW_MS` in `game_options.h`). A keyboard combination never waits (« surtout pas »): one the
     player bound to Quit or Restart acts at its press (`rr_combo_hold_ms`: no hold when the keyboard holds it). The hints say so on each
     page: « Hold 0.5 s: restart » on the gamepad page, « Press: restart » on the keyboard page; F1 no longer writes « (hold) » after a
-    keyboard combination. The review of the same day: a keyboard Quit or Restart does nothing while a menu is open, nor when the menu
-    closes with its keys still down, nor before its keys were seen going up after the window came back (SDL forgets what is held and a
-    key still down comes again as a new press); alone, a key the menus use (Enter, Esc, the arrows, Space, Tab, Backspace, Delete, Home,
-    End, Page Up/Down, - and =) or a function key is refused for them (`rr_menu_key_taken`, as `rr_shot_key_taken` for Screenshot). A held
+    keyboard combination. The two reviews of the same day settled the keyboard's rule: Quit and Restart act on the KEYDOWN, not a repeat,
+    that completes the combination with its other keys held, never polled (`rr_options_event`); never while a kit menu is open (tested
+    on the event, before it closes anything: « Quit? » answers with its own keys), never while a computer has the whole keyboard (as
+    Screenshot), and not in the 300 ms after the window comes back (`RR_FOCUS_QUIET_MS`: SDL forgets what is held, a key still down
+    comes again as a new press). They hold Ctrl or Alt and a key: a plain key, Shift + a key, modifiers alone, Alt+Enter and Alt+F4 are
+    refused at the capture (`rr_quit_keys_refused`). A 1.15.0 entry without Ctrl or Alt (a key alone was legal with its half-second hold)
+    is put aside at start, written unassigned and said once (« Keyboard Quit and Restart need Ctrl or Alt: unassigned »). A held
     row inside a longer combination of the pad (Quick save Select + LB, Quick load Select + LB + RB) acts when it is let go, if it was held
     its time, or once held as long as the longer row's hold; never while the longer one may still be completed (`late`).
   * **The look and the display mode on the pad.** Two rows join player 1's combinations, after Rewind: **Picture** (what F3 does, the next

@@ -2454,7 +2454,9 @@
     "%s: fit the picture": "%s: Bild anpassen",
     "Scale": "Skalierung",
     "Width and height together, same shape": "Breite und Höhe zusammen, gleiche Form",
-    "R stick: width/height | L2/R2: scale": "R-Stick: Breite/Höhe | L2/R2: Skalierung"
+    "R stick: width/height | L2/R2: scale": "R-Stick: Breite/Höhe | L2/R2: Skalierung",
+    "Ctrl or Alt with a key": "Strg oder Alt mit einer Taste",
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Beenden und Neustart per Tastatur: Strg oder Alt nötig, nicht belegt"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",

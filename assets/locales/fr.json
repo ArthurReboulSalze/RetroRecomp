@@ -759,7 +759,9 @@
     "%s: fit the picture": "%s : ajuster l’image",
     "Scale": "Échelle",
     "Width and height together, same shape": "Largeur et hauteur ensemble, même forme",
-    "R stick: width/height | L2/R2: scale": "Stick D : largeur/hauteur | L2/R2 : échelle"
+    "R stick: width/height | L2/R2: scale": "Stick D : largeur/hauteur | L2/R2 : échelle",
+    "Ctrl or Alt with a key": "Ctrl ou Alt avec une touche",
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Quitter et Redémarrer au clavier : Ctrl ou Alt requis, non attribués"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",

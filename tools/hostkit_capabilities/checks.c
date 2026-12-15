@@ -4232,7 +4232,43 @@ static void fit_script(void) {
         int16_t axes[RRHK_AXES];
         CHECK(!rrhk_fit_kept(0) && rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] > 0 && (rrhk_local_pad_word(0, frames) & R2_BIT));
         axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); axis(SDL_CONTROLLER_AXIS_RIGHTX, 0); break; }
-    case 40: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
+    case 40:    /* second review, 3: a pedal machine (D52: R2 the accelerator, as the right stick): the bar left with R2 pulled sends no pedal */
+        for (int a = 0; a < ACTIONS; ++a) if (ui->buttons[0][a] == RRHK_PAD_RIGHT_TRIGGER || ui->buttons[0][a] == RRHK_PAD_LEFT_TRIGGER)
+            ui->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
+        full.pedals = true;
+        rrhk_fit_open(); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); fit_frames = 0; break;
+    case 41:
+        if (++fit_frames < 3) { --step; break; }
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); fit_frames = 0; break;
+    case 42: {
+        if (++fit_frames < 3) { --step; break; }
+        int16_t axes[RRHK_AXES];
+        CHECK(ui->menu == 0 && rrhk_fit_kept(0) && rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] == 0 && axes[RRHK_AXIS_RY] == 0);
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); fit_frames = 0; break; }
+    case 43: {  /* let go, then pulled again in play: the accelerator (the positive control) */
+        if (++fit_frames == 3) axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
+        if (fit_frames < 6) { --step; break; }
+        int16_t axes[RRHK_AXES];
+        CHECK(!rrhk_fit_kept(0) && rrhk_local_pad_axes(0, frames, axes) && axes[RRHK_AXIS_RX] > 0);
+        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); full.pedals = false; ui->buttons[0][A_R2] = RRHK_PAD_RIGHT_TRIGGER; ui->buttons[0][A_L2] = RRHK_PAD_LEFT_TRIGGER;
+        /* second review, 4: a keyboard Quit on Ctrl + Q, captured as on F2's keyboard page */
+        rrhk_combo_start(0, false);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); hold_key(SDL_SCANCODE_Q, false);
+        hold_key(SDL_SCANCODE_LCTRL, false);
+        fit_frames = 0; break; }
+    case 44:    /* a computer with the whole keyboard (full typing): Ctrl + Q is the guest's, no « Quit? » */
+        CHECK(rrhk_combo_set(0, false) && !rrhk_combo_busy());
+        full.keyboard_pad = never; hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); break;
+    case 45:
+        if (++fit_frames < 3) { --step; break; }
+        CHECK(ui->menu == 0);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); full.keyboard_pad = NULL; fit_frames = 0; break;
+    case 46:    /* the keyboard the game's controls again: Ctrl + Q asks (the positive control); Esc answers */
+        if (++fit_frames == 2) { hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_Q, true); }
+        if (fit_frames < 5) { --step; break; }
+        CHECK(ui->menu == RRHK_MENU_QUIT);
+        hold_key(SDL_SCANCODE_Q, false); hold_key(SDL_SCANCODE_LCTRL, false); key(SDL_SCANCODE_ESCAPE); rrhk_combo_clear(0, false); break;
+    case 47: {  /* a size that cuts a full picture: « Frame » puts 100 % back; a black screen still changes nothing */
         CHECK(ui->menu == 0);
         rrhk_fit_set(133, 120); lit_box(0, 0, 0, 0); rrhk_fit_open();
         fit_to(4); rrhk_fit_key(SDL_SCANCODE_RETURN);

@@ -195,32 +195,65 @@ static void review(void) {
     enum {SEL=SDL_CONTROLLER_BUTTON_BACK,LB=SDL_CONTROLLER_BUTTON_LEFTSHOULDER,RB=SDL_CONTROLLER_BUTTON_RIGHTSHOULDER};
     rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
     now_ms=300000;
-    /* 1. capture: Enter, Home, End, F5 alone refused for Quit and Restart; Ctrl+Enter and a letter taken */
-    static const SDL_Scancode refused[]={SDL_SCANCODE_RETURN,SDL_SCANCODE_HOME,SDL_SCANCODE_END,SDL_SCANCODE_F5,SDL_SCANCODE_SPACE};
-    for(int row=0;row<2;++row) for(size_t i=0;i<sizeof refused/sizeof refused[0];++i) {
-        key(SDL_SCANCODE_RETURN,1);rr_combo_start(row,false);key(SDL_SCANCODE_RETURN,0);
-        key(refused[i],1);key(refused[i],0);
-        assert(!rr_options.capture && !rr_options.combo[row].key[0] && !strcmp(rr_options.status,"Reserved key or config unavailable"));
+    /* The second review (the same day): keyboard Quit and Restart act at the KEYDOWN that completes them, not a repeat, never polled; they
+     * hold Ctrl or Alt and a key; never in a menu, nor while the computer has the keyboard, nor in the 300 ms after the window comes back. */
+    static const SDL_Scancode refused[]={SDL_SCANCODE_RETURN,SDL_SCANCODE_HOME,SDL_SCANCODE_F5,SDL_SCANCODE_SPACE,SDL_SCANCODE_U};
+    for(int row=0;row<2;++row) {
+        for(size_t i=0;i<sizeof refused/sizeof refused[0];++i) {           /* a plain key */
+            key(SDL_SCANCODE_RETURN,1);rr_combo_start(row,false);key(SDL_SCANCODE_RETURN,0);
+            key(refused[i],1);key(refused[i],0);
+            assert(!rr_options.capture && !rr_options.combo[row].key[0] && !strcmp(rr_options.status,"Ctrl or Alt with a key"));
+        }
+        static const SDL_Scancode pairs[][2]={{SDL_SCANCODE_LSHIFT,SDL_SCANCODE_U},{SDL_SCANCODE_LCTRL,SDL_SCANCODE_LALT},
+                                              {SDL_SCANCODE_LALT,SDL_SCANCODE_RETURN},{SDL_SCANCODE_LALT,SDL_SCANCODE_F4}};
+        for(size_t i=0;i<sizeof pairs/sizeof pairs[0];++i) {               /* Shift + a key, modifiers alone, the window's own chords */
+            key(SDL_SCANCODE_RETURN,1);rr_combo_start(row,false);key(SDL_SCANCODE_RETURN,0);
+            key(pairs[i][0],1);key(pairs[i][1],1);key(pairs[i][1],0);key(pairs[i][0],0);
+            assert(!rr_options.capture && !rr_options.combo[row].key[0] && !strcmp(rr_options.status,"Ctrl or Alt with a key"));
+        }
     }
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
     key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_LCTRL,0);
     assert(rr_options.combo[0].key[0]==SDL_SCANCODE_LCTRL && rr_options.combo[0].key[1]==SDL_SCANCODE_RETURN);
-    key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_U,1);key(SDL_SCANCODE_U,0);
-    assert(rr_options.combo[1].key[0]==SDL_SCANCODE_U);
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_U,1);key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);
+    assert(rr_options.combo[1].key[0]==SDL_SCANCODE_RALT && rr_options.combo[1].key[1]==SDL_SCANCODE_U);
     assert(!rr_options_quit(0) && !rr_options_restart(0));
-    /* 1. in a menu: nothing; the menu closes with the keys still down: still nothing; let go and pressed again in play: it acts */
-    key(SDL_SCANCODE_U,1);assert(!rr_options_restart(RR_OPTIONS_MENU));assert(!rr_options_restart(0));key(SDL_SCANCODE_U,0);assert(!rr_options_restart(0));
-    key(SDL_SCANCODE_U,1);assert(rr_options_restart(0));key(SDL_SCANCODE_U,0);assert(!rr_options_restart(0));
+    /* at the KEYDOWN that completes it, once; a key repeat does nothing; the key held does nothing more */
+    menu=0;key(SDL_SCANCODE_RALT,1);assert(!rr_options_restart(0));key(SDL_SCANCODE_U,1);assert(rr_options_restart(0) && !rr_options_restart(0));
+    {SDL_Event again;memset(&again,0,sizeof again);again.type=SDL_KEYDOWN;again.key.repeat=1;again.key.keysym.scancode=SDL_SCANCODE_U;
+     rr_options_event(&again,&menu,false);assert(!rr_options_restart(0));}
+    key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);assert(!rr_options_restart(0));
+    /* never in a menu, tested on the event itself: Quit on Ctrl + Enter, « Quit? » opened, Enter answers No and closes it: not asked again */
     key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_RETURN,1);assert(rr_options_quit(0));                  /* « Quit? » opens */
-    assert(!rr_options_quit(RR_OPTIONS_MENU));key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_RETURN,1);   /* Enter answers in the menu */
-    assert(!rr_options_quit(RR_OPTIONS_MENU));assert(!rr_options_quit(0));                             /* closed by it: not again */
-    key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_LCTRL,0);assert(!rr_options_quit(0));
-    /* 2. the window comes back with U down (SDL forgot it): its first press is the one held across; once let go, the next acts */
+    key(SDL_SCANCODE_RETURN,0);menu=RR_OPTIONS_MENU;key(SDL_SCANCODE_RETURN,1);menu=0;                 /* Enter, in the menu, closes it */
+    assert(!rr_options_quit(0));key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_LCTRL,0);assert(!rr_options_quit(0));
+    menu=RR_OPTIONS_MENU;key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_U,1);menu=0;assert(!rr_options_restart(0));key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);
+    /* never while the computer has the keyboard (the host says it, as for Screenshot) */
+    rr_options.keyboard_guest=true;key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_U,1);assert(!rr_options_restart(0));key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);
+    rr_options.keyboard_guest=false;
+    /* the window comes back: nothing for 300 ms, a key held across included; then as ever */
     SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
-    assert(!rr_options_restart(0));
-    e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);assert(!rr_options_restart(0));
-    key(SDL_SCANCODE_U,1);assert(!rr_options_restart(0));now_ms+=500;assert(!rr_options_restart(0));key(SDL_SCANCODE_U,0);assert(!rr_options_restart(0));
-    key(SDL_SCANCODE_U,1);assert(rr_options_restart(0));key(SDL_SCANCODE_U,0);assert(!rr_options_restart(0));
+    e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);
+    key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_U,1);assert(!rr_options_restart(0));now_ms+=299;
+    {SDL_Event again;memset(&again,0,sizeof again);again.type=SDL_KEYDOWN;again.key.keysym.scancode=SDL_SCANCODE_U;
+     rr_options_event(&again,&menu,false);assert(!rr_options_restart(0));}                              /* SDL forgot it: a new KEYDOWN */
+    key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);now_ms+=1;
+    key(SDL_SCANCODE_RALT,1);key(SDL_SCANCODE_U,1);assert(rr_options_restart(0));key(SDL_SCANCODE_U,0);key(SDL_SCANCODE_RALT,0);
+    /* a 1.15.0 file: Quit on Space, Restart on Enter (legal then, held 0.5 s): put aside, written unassigned, said once at the first event */
+    rr_options_store(L"quit_key0",SDL_SCANCODE_SPACE);rr_options_store(L"quit_key1",0);rr_options_store(L"quit_key2",0);
+    rr_options_store(L"restart_key0",SDL_SCANCODE_RETURN);rr_options_store(L"restart_key1",0);rr_options_store(L"restart_key2",0);
+    rr_options_init(L"Fixture");
+    assert(!rr_options.combo[0].key[0] && !rr_options.combo[1].key[0] && rr_options.old_keys);
+    assert(rr_ini_int(L"Fixture.Options",L"quit_key0",-1,rr_options.file)==0 && rr_ini_int(L"Fixture.Options",L"restart_key0",-1,rr_options.file)==0);
+    key(SDL_SCANCODE_SPACE,1);assert(!rr_options_quit(0) && rr_options.notice && !strcmp(rr_options.status,"Keyboard Quit and Restart need Ctrl or Alt: unassigned"));
+    key(SDL_SCANCODE_SPACE,0);rr_options.notice=0;
+    rr_options_init(L"Fixture");assert(!rr_options.old_keys);
+    key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);assert(!rr_options.notice && !rr_options_restart(0));
+    /* a 1.15.0 entry that keeps the rule (Ctrl + Q) stays */
+    rr_options_store(L"quit_key0",SDL_SCANCODE_LCTRL);rr_options_store(L"quit_key1",SDL_SCANCODE_Q);rr_options_init(L"Fixture");
+    assert(rr_options.combo[0].key[0]==SDL_SCANCODE_LCTRL && rr_options.combo[0].key[1]==SDL_SCANCODE_Q && !rr_options.old_keys);
+    rr_combo_clear(0,false);
     /* 3. Quick save Select + LB (0.25 s) inside Quick load Select + LB + RB (0.5 s) */
     bind_pad(RR_COMBO_SAVE,SEL,LB);
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
@@ -362,20 +395,21 @@ static void chords(void) {
     memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
     rr_options_event(&e,&menu,false);assert(!rr_options_quit(menu));
     rr_options_init(L"Fixture");assert(rr_options.combo[0].pad);
-    /* A single key or button is a quit binding too: the key at its press, the button held half a second. */
+    /* A key with Alt (15 December 2026: Ctrl or Alt and a key) or a button alone is a quit binding too: the keys at the press, the button
+     * held half a second. */
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);assert(rr_options.capture);
-    key(SDL_SCANCODE_O,1);key(SDL_SCANCODE_O,0);
-    assert(!rr_options.capture && rr_options.combo[0].key[0]==SDL_SCANCODE_O && !rr_options.combo[0].key[1]);
+    key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_O,1);key(SDL_SCANCODE_O,0);key(SDL_SCANCODE_LALT,0);
+    assert(!rr_options.capture && rr_options.combo[0].key[0]==SDL_SCANCODE_LALT && rr_options.combo[0].key[1]==SDL_SCANCODE_O);
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(0,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
     assert(!rr_options.capture && rr_options.combo[0].pad==(1<<SDL_CONTROLLER_BUTTON_BACK));
     now_ms=7000;assert(!rr_options_quit(menu));
-    key(SDL_SCANCODE_O,1);assert(rr_options_quit(menu));
-    key(SDL_SCANCODE_O,0);assert(!rr_options_quit(menu));
+    key(SDL_SCANCODE_LALT,1);assert(!rr_options_quit(menu));key(SDL_SCANCODE_O,1);assert(rr_options_quit(menu));
+    key(SDL_SCANCODE_O,0);key(SDL_SCANCODE_LALT,0);assert(!rr_options_quit(menu));
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);now_ms=9000;assert(!rr_options_quit(menu));
     now_ms=9499;assert(!rr_options_quit(menu));now_ms=9500;assert(rr_options_quit(menu));button(8,SDL_CONTROLLER_BUTTON_BACK,0);
     rr_options_init(L"Fixture");
-    assert(rr_options.combo[0].key[0]==SDL_SCANCODE_O && rr_options.combo[0].pad==(1<<SDL_CONTROLLER_BUTTON_BACK));
+    assert(rr_options.combo[0].key[1]==SDL_SCANCODE_O && rr_options.combo[0].pad==(1<<SDL_CONTROLLER_BUTTON_BACK));
     /* Default restart: Start+Select held half a second, once per hold. */
     assert(rr_options.combo[1].pad==(int)RR_OPTIONS_RESTART_PAD);
     now_ms=20000;button(8,SDL_CONTROLLER_BUTTON_START,1);assert(!rr_options_restart(menu));
@@ -388,18 +422,19 @@ static void chords(void) {
     button(8,SDL_CONTROLLER_BUTTON_BACK,0);button(8,SDL_CONTROLLER_BUTTON_START,0);
     /* Restart rows bind like quit rows: a single key, persisted; X clears. */
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);
-    key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);assert(rr_options.combo[1].key[0]==SDL_SCANCODE_I&&!rr_options.combo[1].key[1]);
+    key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_LALT,0);assert(rr_options.combo[1].key[0]==SDL_SCANCODE_LALT&&rr_options.combo[1].key[1]==SDL_SCANCODE_I);
     rr_combo_clear(1,true);assert(!rr_options.combo[1].pad);
-    now_ms=30000;assert(!rr_options_restart(menu));key(SDL_SCANCODE_I,1);assert(rr_options_restart(menu));
+    now_ms=30000;assert(!rr_options_restart(menu));key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_I,1);assert(rr_options_restart(menu));
     now_ms=31000;assert(!rr_options_restart(menu));key(SDL_SCANCODE_I,0);assert(!rr_options_restart(menu));      /* once per press */
-    key(SDL_SCANCODE_I,1);assert(rr_options_restart(menu));key(SDL_SCANCODE_I,0);assert(!rr_options_restart(menu));
+    key(SDL_SCANCODE_I,1);assert(rr_options_restart(menu));key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_LALT,0);assert(!rr_options_restart(menu));
     assert(!strcmp(rr_combo_hint(RR_COMBO_RESTART,false),"Press: restart") && !strcmp(rr_combo_hint(RR_COMBO_RESTART,true),"Hold 0.5 s: restart") &&
            !strcmp(rr_combo_hint(RR_COMBO_QUIT,false),"Press: quit") && !strcmp(rr_combo_hint(RR_COMBO_QUIT,true),"Hold 0.5 s: quit"));
-    rr_options_init(L"Fixture");assert(rr_options.combo[1].key[0]==SDL_SCANCODE_I&&!rr_options.combo[1].pad);
+    rr_options_init(L"Fixture");assert(rr_options.combo[1].key[1]==SDL_SCANCODE_I&&!rr_options.combo[1].pad);
     /* Combination rows show the binding, Unassigned or the capture prompt;
      * Escape cancels a capture. */
     char value[80];
-    rr_combo_value(value,sizeof value,1,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_I)));
+    char want[80];snprintf(want,sizeof want,"%s + %s",rr_keyboard_name(SDL_SCANCODE_LALT),rr_keyboard_name(SDL_SCANCODE_I));
+    rr_combo_value(value,sizeof value,1,false);assert(!strcmp(value,want));
     rr_combo_value(value,sizeof value,1,true);assert(!strcmp(value,"Unassigned"));
     rr_combo_start(1,true);rr_combo_value(value,sizeof value,1,true);
     assert(rr_options.capture==4 && !strcmp(value,"Press combo, then release"));
@@ -432,17 +467,17 @@ static void chords(void) {
     assert(rr_ini_int(L"Fixture.Options",L"quit_pad",-1,rr_options.file)==0 &&
            rr_ini_int(L"Fixture.Options",L"quick_save_pad",-1,rr_options.file)==(1<<SDL_CONTROLLER_BUTTON_BACK));
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
-    key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);assert(rr_options.move_to==1 && !strcmp(rr_options.status,"Restart uses it: move it here?"));
+    key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_LALT,0);assert(rr_options.move_to==1 && !strcmp(rr_options.status,"Restart uses it: move it here?"));
     key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
-    assert(!rr_options.move_to && rr_options.combo[0].key[0]==SDL_SCANCODE_I && !rr_options.combo[1].key[0]);
+    assert(!rr_options.move_to && rr_options.combo[0].key[1]==SDL_SCANCODE_I && !rr_options.combo[1].key[0]);
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);
-    key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
-    assert(!rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_I);
+    key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_LALT,0);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!rr_options.combo[0].key[0] && rr_options.combo[1].key[1]==SDL_SCANCODE_I);
     /* The focus lost while the question waits: nothing moves. */
     key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
-    key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);assert(rr_options.move_to==1);
+    key(SDL_SCANCODE_LALT,1);key(SDL_SCANCODE_I,1);key(SDL_SCANCODE_I,0);key(SDL_SCANCODE_LALT,0);assert(rr_options.move_to==1);
     memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
-    assert(!rr_options.move_to && !rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_I);
+    assert(!rr_options.move_to && !rr_options.combo[0].key[0] && rr_options.combo[1].key[1]==SDL_SCANCODE_I);
     memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);
     rr_combo_clear(RR_COMBO_SAVE,true);assert(!rr_options_quick_save(menu));
     /* Back+LB saves after a quarter of a second, once per hold; Back+RB loads after half a second. */
@@ -703,10 +738,12 @@ static void profiles(void) {
     const size_t size=file_bytes(base,before,sizeof before);assert(size>0);
     rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
     assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10);      /* no entry: the default; not where Quit already has that key */
-    rr_ini_set(L"Fixture.Options",L"quit_key0",L"67",profile);assert(SDL_SCANCODE_F10==67);
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"224",profile);rr_ini_set(L"Fixture.Options",L"quit_key1",L"67",profile);
+    assert(SDL_SCANCODE_F10==67 && SDL_SCANCODE_LCTRL==224);         /* Quit on Ctrl + F10 (a key alone needs Ctrl or Alt since 15 December 2026) */
     rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
-    assert(rr_options.combo[0].key[0]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].key[0]);
-    rr_ini_set(L"Fixture.Options",L"quit_key0",L"0",profile);rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(rr_options.combo[0].key[1]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].key[0]);
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"0",profile);rr_ini_set(L"Fixture.Options",L"quit_key1",L"0",profile);
+    rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
     assert(!wcscmp(rr_options.file,profile) && !wcscmp(rr_options.base,base));
     assert(rr_options.combo[RR_COMBO_QUIT].pad==2 && SDL_AtomicGet(&rr_options.audio_mode)==2);
     /* an older profile: a key it lacks takes the default, not the base file's value */

@@ -324,8 +324,12 @@ static void wheel_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
         axes[RRHK_AXIS_LX] = (int16_t)(m->digital_pad && m->digital_pad(rrhk_session_on ? rrhk_session_own_port() : p) ?
                                        32767 * wheel_digital(p, frame) : wheel_steer(p));
     const bool pedals = wheel_live(p, WHEEL_ACCELERATOR) || wheel_live(p, WHEEL_BRAKE);
-    const int accelerator = wheel_pedal(p, WHEEL_ACCELERATOR), brake = wheel_pedal(p, WHEEL_BRAKE);
-    if (m->pedals && !pedals) { pedals_of_stick(axes); pedals_of_triggers(p, axes); }
+    int accelerator = wheel_pedal(p, WHEEL_ACCELERATOR), brake = wheel_pedal(p, WHEEL_BRAKE);
+    /* the bar of « Fit the picture » left with a trigger still pulled: a pad's trigger is no pedal until let go (second review of
+     * 15 December 2026, 3), learned as a pedal or the cabinet's by default */
+    const bool kept = rrhk_fit_kept(p);
+    if (kept && (wheel_trigger(p, 0) || wheel_trigger(p, 1))) accelerator = brake = 0;
+    if (m->pedals && !pedals) { pedals_of_stick(axes); if (!kept) pedals_of_triggers(p, axes); }
     else if (m->pedals) { axes[RRHK_AXIS_RX] = (int16_t)accelerator; axes[RRHK_AXIS_RY] = (int16_t)brake; }
     else if (pedals && wheel_pedals_to(&wheels[p]) == PEDALS_STICK) axes[RRHK_AXIS_RY] = (int16_t)(brake - accelerator);
 }

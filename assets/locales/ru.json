@@ -2454,7 +2454,9 @@
     "%s: fit the picture": "%s: подгонка изображения",
     "Scale": "Масштаб",
     "Width and height together, same shape": "Ширина и высота вместе, та же форма",
-    "R stick: width/height | L2/R2: scale": "Правый стик: ширина/высота | L2/R2: масштаб"
+    "R stick: width/height | L2/R2: scale": "Правый стик: ширина/высота | L2/R2: масштаб",
+    "Ctrl or Alt with a key": "Ctrl или Alt с клавишей",
+    "Keyboard Quit and Restart need Ctrl or Alt: unassigned": "Выход и перезапуск с клавиатуры: нужен Ctrl или Alt, не назначены"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",

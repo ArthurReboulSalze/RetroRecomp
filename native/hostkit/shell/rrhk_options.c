@@ -94,8 +94,8 @@ void rrhk_options_reload(const wchar_t *console) {
     rr_options.menu_wait = kept.menu_wait; rr_options.menu_from = kept.menu_from;
     rr_options.host = kept.host; rr_options.host_player = kept.host_player; rr_options.chat = kept.chat;
     rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
-    rr_options.focus_came_back = kept.focus_came_back;
-    memcpy(rr_options.up_since_focus, kept.up_since_focus, sizeof rr_options.up_since_focus);
+    rr_options.focus_at = kept.focus_at; rr_options.keyboard_guest = kept.keyboard_guest;
+    rr_options.old_keys = rr_options.old_keys || kept.old_keys;
     rr_options.renderer = kept.renderer;
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
 }
@@ -103,6 +103,8 @@ void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
+    /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart, every key is the guest's */
+    rr_options.keyboard_guest = rrhk.machine && rrhk.machine->keyboard_pad && !rrhk.machine->keyboard_pad();
     const bool used = rr_options_event(event, menu, binding_capture);
     rrhk_options_notice();
     /* 1.9.0: the Options combination (Guide by default) opens and closes the F2 tiles, as F2 does. */
