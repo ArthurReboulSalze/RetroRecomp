@@ -51,7 +51,8 @@ struct Reader {
     u64 number(int size) { auto *p = bytes(size_t(size)); u64 v = 0; if (p) for (int i = 0; i < size; i++) v |= u64(p[i]) << (8 * i); return v; }
 };
 
-constexpr char STATE_MAGIC[8] = { 'R', 'R', 'C', '6', '4', 'S', 'T', '1' };
+/* ST2: the disk in the drive is a delta against the image it started from (its half-tracks that differ), not a copy of the whole disk. ST1 states are refused. */
+constexpr char STATE_MAGIC[8] = { 'R', 'R', 'C', '6', '4', 'S', 'T', '2' };
 constexpr char WRITES_MAGIC[8] = { 'R', 'R', 'C', '6', '4', 'D', 'W', '1' };
 constexpr int HALFTRACKS = 84;
 static_assert(RR_C64_PICTURE_WIDTH == PAL::VISIBLE_PIXELS && RR_C64_PICTURE_WIDTH == NTSC::VISIBLE_PIXELS);
@@ -276,6 +277,12 @@ struct RrC64Session {
         info.samples = u32((sound.size() - before) / 2);
         info.pcm = mix(HASH_START, sound.data() + before, (sound.size() - before) * 2);
         for (size_t i = before; i < sound.size(); i++) if (std::abs(sound[i] - sound[before]) > 64) { info.audible = 1; break; }
+        registers();
+    }
+
+    /* The frame number and the 6510's registers as the machine has them now: after a frame, and after a load (a digest asked right after it is the state's). */
+    void registers()
+    {
         info.frame = u64(host.frame);
         info.pc = c64.cpu.getPC0(); info.a = c64.cpu.reg.a; info.x = c64.cpu.reg.x; info.y = c64.cpu.reg.y;
         info.sp = u8(c64.cpu.reg.sp); info.p = c64.cpu.getP();
@@ -321,6 +328,24 @@ struct RrC64Session {
         to.number(count, 4);
         to.bytes(tracks.out.data(), tracks.out.size());
         auto &machine = const_cast<C64 &>(c64);
+        // The disk in the drive: its half-tracks that differ from the image it started from, and the machine's state without it (the whole disk is most of a
+        // state, and a rollback saves and loads one every frame). A disk going out or in is kept whole by the core as before.
+        auto &drive = machine.drive8;
+        const bool lean = drive.hasDisk() && !drive.diskToInsert && host.disk >= 0 && host.disk < DISKS && pristine[host.disk];
+        to.number(lean ? 1 : 0, 1);
+        struct Lean {
+            Drive &drive;
+            ~Lean() { drive.rrLean = false; }
+        } held { drive };
+        if (lean) {
+            Writer delta; u32 changed = 0;
+            for (int ht = 1; ht <= HALFTRACKS; ht++)
+                if (!sameTrack(*drive.disk, *pristine[host.disk], ht)) { track(delta, host.disk, ht, *drive.disk); changed++; }
+            to.number(drive.disk->isModified() ? 1 : 0, 1);
+            to.number(changed, 4);
+            to.bytes(delta.out.data(), delta.out.size());
+            drive.rrLean = true;
+        }
         size_t size = size_t(machine.size()), at = to.out.size() + 8;
         to.number(size, 8);
         to.out.resize(at + size);
@@ -375,11 +400,36 @@ struct RrC64Session {
         std::vector<Track> out;
         if (!from.good || !waiting || count > u32(DISKS * HALFTRACKS) || then.disk < 0 || then.disk >= DISKS || !pristine[then.disk]) return false;
         if (!tracks(from, count, out)) return false;
+        const bool lean = from.number(1) == 1;
+        bool modified = false;
+        std::vector<Track> inDrive;
+        if (lean) {
+            modified = from.number(1) != 0;
+            u32 changed = u32(from.number(4));
+            if (!from.good || changed > u32(HALFTRACKS) || !tracks(from, changed, inDrive)) return false;
+            for (auto &t : inDrive) if (t.index != then.disk) return false;
+        }
         u64 bytes = from.number(8);
         if (!from.good || size_t(from.end - from.at) != bytes) return false;
 
+        struct Lean {
+            Drive &drive;
+            ~Lean() { drive.rrLean = false; }
+        } held { c64.drive8 };
+        c64.drive8.rrLean = lean;
         c64.load(from.at);
+        c64.drive8.rrLean = false;
         apply(out);
+        if (lean) {
+            auto disk = std::make_unique<FloppyDisk>();
+            *disk = *pristine[then.disk];
+            for (auto &t : inDrive) {
+                disk->length.halftrack[t.ht] = t.length;
+                memcpy(disk->data.halftrack[t.ht], t.data, sizeof disk->data.halftrack[t.ht]);
+            }
+            disk->setModified(modified);
+            c64.drive8.disk = std::move(disk);
+        }
         auto &stream = c64.sidBridge.sid[0].stream;
         stream.clear();
         for (u64 i = 0; i < samples; i++) stream.write(i16(waiting[2 * i] | waiting[2 * i + 1] << 8));
@@ -393,6 +443,7 @@ struct RrC64Session {
         c64.rrDispatch();
         sound.clear(); soundTaken = 0;
         wasTurning = c64.drive8.isRotating();
+        registers();
         return true;
     }
 };

@@ -87,7 +87,7 @@ static bool write_file(const char *path, const void *head, size_t head_size, con
 }
 
 /* ---- quick states: the build's key, then the session's own state (which names its game itself). 0: done ---- */
-static const char state_key[] = "RRC64-STATE-1 " RR_C64_STATE_ABI "\n";
+static const char state_key[] = "RRC64-STATE-2 " RR_C64_STATE_ABI "\n";
 
 static int state_save(const char *slot) {
    size_t bound = rr_c64_state_bound(session), size;
@@ -270,7 +270,7 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
-typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every; bool load_start, bare, state_bench; } Headless;
+typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every, rewind_frames; bool load_start, bare, state_bench; } Headless;
 
 /* The machine as it stands when the first program starts, for the exported game to start from (the session's own state, which names its game). */
 static bool write_started(const char *path) {
@@ -283,7 +283,7 @@ static bool write_started(const char *path) {
 
 static int run_headless(const Headless *run) {
    FILE *trace = run->trace ? open_utf8(run->trace, L"wb") : NULL;
-   unsigned nonblack = 0, audible = 0, n;
+   unsigned nonblack = 0, audible = 0, n, k;
    uint8_t *kept = NULL;
    size_t kept_bound = 0;
    /* --state-bench: what a frame, a save and a load of the whole state cost (the budget of a rollback), in microseconds, over the frames after the start */
@@ -333,7 +333,13 @@ static int run_headless(const Headless *run) {
       if (run->reload_every && i.frame % run->reload_every == 0) {      /* the check of the states: saved and loaded back on the way, the run must not change */
          size_t bound = rr_c64_state_bound(session), size;
          if (bound > kept_bound) { free(kept); kept = (uint8_t *)malloc(kept_bound = bound); }
-         if (!kept || !(size = rr_c64_state_save(session, kept, bound)) || !rr_c64_state_load(session, kept, size)) { error = "a state was refused"; break; }
+         if (!kept || !(size = rr_c64_state_save(session, kept, bound))) { error = "a state was refused"; break; }
+         for (k = 0; k < run->rewind_frames; k++) {         /* a rollback: the machine runs on, then goes back to the state and the run goes on from there */
+            int16_t lost[2 * 1024];
+            if (!scripted_inputs(rr_c64_frame_number(session)) || rr_c64_frame(session)) { error = "a frame after the state was refused"; break; }
+            while (rr_c64_audio(session, lost, 1024)) {}
+         }
+         if (error || !rr_c64_state_load(session, kept, size)) { error = error ? error : "a state was refused"; break; }
       }
    }
    free(kept);
@@ -465,6 +471,7 @@ int main(int argc, char **argv) {
          else if (!strcmp(a, "--state-slot")) slot = v;
          else if (!strcmp(a, "--state-save-at")) ok = number(v, MAX_FRAMES, &run.save_at);
          else if (!strcmp(a, "--state-reload-every")) ok = number(v, MAX_FRAMES, &run.reload_every);
+         else if (!strcmp(a, "--state-rewind")) ok = number(v, 64, &run.rewind_frames);       /* with --state-reload-every: run this many frames after each save, then go back to it */
          else if (!strcmp(a, "--disk-writes")) snprintf(writes_path, sizeof writes_path, "%s", v);
 #ifndef RR_C64_LINKED
          else if (!strcmp(a, "--kernal")) rom_paths[0] = v;

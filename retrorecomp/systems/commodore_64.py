@@ -54,11 +54,11 @@ class Commodore64Profile(SystemProfile):
     stamp_groups = ('hostkit_computer', 'conversion_gates')
     host_adapter = 'adapters/rrhk_c64.inc'
     # Multiplayer (docs/NEW_MACHINE.md step 3): two seats, the two control ports (player 1 in port 2, as in a game played alone), the host typing for everyone; the
-    # delay tier: the machine's whole state is about 970 KB (the inserted disk's tracks are most of it), too heavy to save and load several times in a frame.
-    # The disks the host's game wrote travel to the guests. Not proved yet: the session's proofs are step 3's evidence.
+    # rollback tier: the state carries the inserted disk as a delta against the image it started from (about 290 KB, a save or a load well under a millisecond
+    # on a development PC), the disks the host's game wrote travel to the guests. Two PCs on a network are not proved yet (docs/MULTIPLAYER.md).
     netplay_session = True
     netplay_seats = 2
-    netplay_rollback = False
+    netplay_rollback = True
     # The paths a conversion will learn (6510 code seen in the 64 KiB, kept as places in the disks and the ROMs); nothing is recorded yet.
     path_spec = PathSpec(order=38, sections=(('mos6502', 'c64'),),
                          source_bounds=(('disk', (174848, 1 << 20)), ('kernal', (8192, 8192)), ('basic', (8192, 8192))),

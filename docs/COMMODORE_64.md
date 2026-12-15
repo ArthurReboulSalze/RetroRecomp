@@ -104,7 +104,9 @@ and the game starts from its disks.
 one against the report's SHA-256, and converts from them ([UPGRADES.md](UPGRADES.md)). The ROMs are still asked for.
 
 **Quick states** (`quick.rrstate` beside the game, state family `c64`) restore the whole machine, the drive included, in a fresh
-process. They are the converter's own format and may be refused after an update, cleanly.
+process. They are the converter's own format and may be refused after an update, cleanly. The disk in the drive is stored as the half-tracks that differ from the image the
+game started from (a state is about 290 KB, not the 970 KB of the whole disk), under a versioned header (`RRC64ST2`): a state of another version, another game or another
+build is refused before anything changes, and a truncated or damaged one too.
 
 ## 5. The five measures
 
@@ -127,7 +129,7 @@ game with its reference run on the same core: it proves neither the core nor the
   stops until a reset. The session counts the JAMs it ran and the report gives the number.
 - Single programs, tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
-- Nothing is learned from a play yet: the table of shapes is the main route's, no path is recorded or shared, and the multiplayer session exists natively but is not proved yet.
+- Nothing is learned from a play yet: the table of shapes is the main route's, no path is recorded or shared, and the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved on one PC (Windows and Debian), not yet on two PCs over a network.
 - The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
 
 ## 7. Where it is

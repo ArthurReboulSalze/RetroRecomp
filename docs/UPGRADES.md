@@ -217,7 +217,8 @@ generated from our own tables (every opcode but the JAMs and the unstable ones; 
 counted), checked against Peddle at random RDY, IRQ and NMI, the published SingleStepTests vectors and an independent core; the exported
 game runs it by default and every conversion plays its routes on Peddle and on the generated code and compares them frame by frame.
 The report counts native code by a table of shapes (what the conversion taught plus what a walk of the code left in memory reaches),
-the KERNAL and BASIC apart, with a figure for a route that taught nothing. Two players (the two control ports) play on the delay tier;
+the KERNAL and BASIC apart, with a figure for a route that taught nothing. Two players (the two control ports) play on the rollback tier: the state (a quick state, a match's snapshot) carries the disk in the drive as
+its written half-tracks against the image it started from, about 290 KB instead of 970 KB, and its format is versioned (an older quick state is refused cleanly);
 the disks the host's game wrote travel to the guests. No installation had the machine before, so **no export and no published stamp
 moves**: only the Commodore 64's own files changed, and `tests/test_stamp_isolation.py` checks that no other machine's stamp moved.
 

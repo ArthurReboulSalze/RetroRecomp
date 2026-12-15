@@ -211,7 +211,10 @@ EDITS = [
     ('Peripherals/Drive/Drive.h', '    std::unique_ptr<FloppyDisk> diskToInsert;\n',
      '    std::unique_ptr<FloppyDisk> diskToInsert;\n\n'
      '    ' + OURS + 'the instructions this drive\'s 6502 ran. The host\'s counter: in no snapshot.\n'
-     '    u64 rrInstructions = 0;\n'),
+     '    u64 rrInstructions = 0;\n\n'
+     '    ' + OURS + 'a state that carries the disk apart (as a delta against the image it started from): the snapshot, its size and its checksum leave the\n'
+     '    // inserted disk out, and a load puts a blank one there for the host to fill. Set by the host around one save, one size or one load.\n'
+     '    bool rrLean = false;\n'),
     ('Peripherals/Drive/Drive.cpp', '            cpu.execute<CPURevision::MOS_6502>();\n',
      '            bool rrFetch = cpu.inFetchPhase();\n'
      '            cpu.execute<CPURevision::MOS_6502>();\n'
@@ -219,9 +222,13 @@ EDITS = [
     # A snapshot taken while a disk change is under way: the checksum covers the disk waiting to go in, but the snapshot did not carry it, so
     # the load was refused (SNAP_CORRUPTED). It carries it now.
     ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Add the ROM size\n',
-     '    if (hasDisk()) disk->serialize(worker);\n\n'
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n\n'
      '    ' + OURS + 'the disk waiting to go in.\n'
      '    worker.count += sizeof(bool);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Add the ROM size\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n',
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '        disk = std::make_unique<FloppyDisk>(worker);\n',
+     '        disk = rrLean ? std::make_unique<FloppyDisk>() : std::make_unique<FloppyDisk>(worker);\n'),
     ('Peripherals/Drive/DriveBase.cpp', '        disk = nullptr;\n    }\n\n    // Load the ROM if it is contained in the snapshot\n',
      '        disk = nullptr;\n    }\n\n'
      '    ' + OURS + 'the disk waiting to go in.\n'
@@ -229,7 +236,7 @@ EDITS = [
      '    diskToInsert = rrWaiting ? std::make_unique<FloppyDisk>(worker) : nullptr;\n\n'
      '    // Load the ROM if it is contained in the snapshot\n'),
     ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Save the ROM if applicable\n',
-     '    if (hasDisk()) disk->serialize(worker);\n\n'
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n\n'
      '    ' + OURS + 'the disk waiting to go in.\n'
      '    worker << bool(diskToInsert);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Save the ROM if applicable\n'),
 ]

@@ -192,7 +192,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.96 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Commodore 64](docs/COMMODORE_64.md) | experimental | `░░░░░` 0 % | Standard synchronised | not measured |
+| [Commodore 64](docs/COMMODORE_64.md) | experimental | `░░░░░` 0 % | Advanced rollback | not measured |
 | **Adventure** | | | | |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |

@@ -333,7 +333,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             'final_checks': rows, **delivered.report_fields(), 'liveness': liveness, 'route_warnings': warnings, 'scan_level': level,
             'game_states': {'supported': True, 'save_key': 'Ctrl+F8', 'load_key': 'Ctrl+F9', 'fresh_process_verified': True, 'slots': 1,
                             'compatibility': 'the exact game, ROMs and build that wrote the state; refused between builds',
-                            'schema': 'RRC64-STATE-1', 'machine': SYSTEM, 'rom_identity': source.sha256,
+                            'schema': 'RRC64-STATE-2', 'machine': SYSTEM, 'rom_identity': source.sha256,
                             'validation': {'process': 'fresh', 'compressed_copy': True, 'saved_at_frame': state_frame, 'continuation_frames': resumed['frames'],
                                            'continuation_matches': True, 'equal_frames': resumed['equal_frames'], 'differing_columns': [],
                                            'saving_leaves_the_timeline': True,
