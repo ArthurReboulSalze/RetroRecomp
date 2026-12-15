@@ -154,7 +154,7 @@ fn preview() {
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
-             ("wall-tv", 1920, 1080, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -326,7 +326,9 @@ fn preview() {
         let mut layout = view::layout(&ui, &mut text, s, (width, height));
         if let Some(wall) = &layout.wall {
             let grid = wall.grid;
-            fit_covers(&mut ui, &grid);
+            // « wall-resizing »: the pictures made for slots a third smaller, drawn scaled while those of the new size come
+            let made = if name == "wall-resizing" { crate::wall::Grid { cover_w: grid.cover_w * 2 / 3, cover_h: grid.cover_h * 2 / 3, ..grid } } else { grid };
+            fit_covers(&mut ui, &made);
             ui.wall.grid = grid;
             ui.wall.view_h = wall.wall.h;
             layout = view::layout(&ui, &mut text, s, (width, height));

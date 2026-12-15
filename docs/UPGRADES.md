@@ -210,6 +210,11 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
   again, once.
 
+**Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
+the data folder (`wall-covers/`, at most 256 MB, the least recently used out first) with the PNG each game's cover came from:
+a later opening, a resize or a change of covers per row reads them back instead of decoding them again, and a size change
+keeps the old pictures drawn, scaled, until the new ones come. The folder may be deleted at any time; it is made again.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

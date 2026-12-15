@@ -11,6 +11,7 @@ mod board;
 mod bridge;
 mod columns;
 mod covers;
+mod cover_cache;
 mod credits;
 mod extras;
 mod extras_app;

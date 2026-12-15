@@ -12,9 +12,11 @@ use crate::wall::{fit, icon_key, keyboard_move, played_key, step, type_key, Cove
                   FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
 use crate::view::Target;
 use crate::wall_draw::{entry_label, Tool, WHit};
-use std::collections::HashSet;
+use crate::cover_cache::{self, Disk};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winit::event_loop::EventLoopProxy;
 use winit::keyboard::{Key, NamedKey};
@@ -39,12 +41,16 @@ pub enum WPending {
 pub const CARTRIDGE: &str = "Retro-Recomp-cartridge.png";
 pub const ICON_SHARE: f32 = 0.86;
 
-/// A cover decoded off the window's thread, at its slot's size and the chosen size.
+/// A cover decoded off the window's thread, at its slot's size and the chosen size; or, first of all, the PNG each game's
+/// cover was read from at the last opening (cover_cache.rs).
 pub struct Decoded {
     pub key: String,
     pub cover: Option<Cover>,
     pub ratio: Option<f32>,
     pub generation: usize,
+    /// The PNG the cover was read from.
+    pub path: String,
+    pub remembered: Option<HashMap<String, String>>,
 }
 
 struct Job {
@@ -54,46 +60,154 @@ struct Job {
     /// The share of the slot the picture takes: a cover all of it, a machine's icon a little less.
     share: f32,
     generation: usize,
+    /// False: only made and kept on disk for later (the rest of the shelf), nothing sent to the window.
+    send: bool,
 }
 
-/// One thread reads the covers' PNG files and scales them; a job of an older size is skipped (the wall changed meanwhile).
+/// What the window gave the decoder: the covers on screen first, then the ones near them, then the rest of the shelf for the
+/// disk; and the PNG each game's cover is read from, to remember.
+#[derive(Default)]
+struct Queue {
+    urgent: VecDeque<Job>,
+    later: VecDeque<Job>,
+    paths: Vec<(String, Option<String>)>,
+    stop: bool,
+}
+
+/// One thread reads the covers' PNG files and scales them, or reads them scaled from the disk (cover_cache.rs); a job of an
+/// older size is skipped (the wall changed meanwhile). The window's thread only hands it jobs: it never waits on a file.
 pub struct Decoder {
-    jobs: mpsc::Sender<Job>,
+    shared: Arc<(Mutex<Queue>, Condvar)>,
     generation: Arc<AtomicUsize>,
+    /// The view the jobs behind the screen were planned for: (shelf, first and end of the tiles shown, size, generation, how
+    /// many covers' PNGs were known).
+    planned: Option<(String, usize, usize, (i32, i32), usize, usize)>,
+}
+
+impl Drop for Decoder {
+    fn drop(&mut self) {
+        let (queue, wake) = &*self.shared;
+        if let Ok(mut queue) = queue.lock() {
+            queue.stop = true;
+        }
+        wake.notify_all();
+    }
 }
 
 impl Decoder {
-    fn start(proxy: EventLoopProxy<UserEvent>) -> Decoder {
-        let (jobs, inbox) = mpsc::channel::<Job>();
+    fn start(proxy: EventLoopProxy<UserEvent>, folder: Option<PathBuf>) -> Decoder {
+        let shared = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
         let generation = Arc::new(AtomicUsize::new(0));
-        let current = generation.clone();
+        let (inbox, current) = (shared.clone(), generation.clone());
         std::thread::Builder::new().name("retro-recomp-covers".into()).spawn(move || {
-            while let Ok(job) = inbox.recv() {
-                if job.generation != current.load(Ordering::Relaxed) {
+            let mut disk = folder.map(|folder| Disk::open(folder, cover_cache::LIMIT));
+            let mut remembered = disk.as_ref().map(Disk::paths).unwrap_or_default();
+            let first = Decoded { key: String::new(), cover: None, ratio: None, generation: usize::MAX, path: String::new(),
+                                  remembered: Some(remembered.clone()) };
+            if proxy.send_event(UserEvent::Cover(Box::new(first))).is_err() {
+                return;
+            }
+            let mut dirty = false;
+            // the pictures made for the disk alone this run: not read again when the view is planned anew
+            let mut made: HashSet<(String, (i32, i32))> = HashSet::new();
+            loop {
+                let (queue, wake) = &*inbox;
+                let job = {
+                    let Ok(mut queue) = queue.lock() else { return };
+                    loop {
+                        for (key, path) in std::mem::take(&mut queue.paths) {
+                            dirty |= match path {
+                                Some(path) => remembered.insert(key, path.clone()).as_ref() != Some(&path),
+                                None => remembered.remove(&key).is_some(),
+                            };
+                        }
+                        if queue.stop {
+                            break None;
+                        }
+                        if let Some(job) = queue.urgent.pop_front().or_else(|| queue.later.pop_front()) {
+                            break Some(job);
+                        }
+                        if dirty {
+                            break None;
+                        }
+                        let Ok(waited) = wake.wait(queue) else { return };
+                        queue = waited;
+                    }
+                };
+                // the paths are written once the jobs are done, and at the end
+                if dirty && job.is_none() {
+                    if let Some(disk) = &disk {
+                        disk.save_paths(&remembered);
+                    }
+                    dirty = false;
+                }
+                let Some(job) = job else {
+                    if inbox.0.lock().map_or(true, |queue| queue.stop) {
+                        return;
+                    }
+                    continue;
+                };
+                if job.generation != current.load(Ordering::Relaxed) || !job.send && (disk.is_none() || made.contains(&(job.path.clone(), job.bound))) {
                     continue;
                 }
-                let image = std::fs::read(&job.path).ok().and_then(|file| crate::png::decode(&file));
-                let (cover, ratio) = match image {
-                    Some(image) if image.width > 0 && image.height > 0 => {
-                        let size = (image.width as i32, image.height as i32);
-                        let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
-                        let scaled = |bound: (i32, i32)| -> Image {
-                            let (w, h) = fit(size, ((bound.0 as f32 * job.share) as i32, (bound.1 as f32 * job.share) as i32));
-                            crate::png::resize(&image, w as usize, h as usize)
-                        };
-                        (Some(Cover { normal: scaled(job.bound), grown: scaled(grown), bound: job.bound }),
-                         Some(image.width as f32 / image.height as f32))
+                let (cover, ratio) = scaled(&job, disk.as_mut());
+                if cover.is_some() {
+                    made.insert((job.path.clone(), job.bound));
+                }
+                if job.send {
+                    let done = Decoded { key: job.key, cover, ratio, generation: job.generation, path: job.path, remembered: None };
+                    if proxy.send_event(UserEvent::Cover(Box::new(done))).is_err() {
+                        return;
                     }
-                    _ => (None, None),
-                };
-                let done = Decoded { key: job.key, cover, ratio, generation: job.generation };
-                if proxy.send_event(UserEvent::Cover(Box::new(done))).is_err() {
-                    return;
                 }
             }
         }).ok();
-        Decoder { jobs, generation }
+        Decoder { shared, generation, planned: None }
     }
+
+    /// The jobs still waiting behind the screen, taken back (the view changed): their keys.
+    fn withdraw(&self) -> Vec<String> {
+        let Ok(mut queue) = self.shared.0.lock() else { return Vec::new() };
+        queue.later.drain(..).filter(|job| job.send).map(|job| job.key).collect()
+    }
+
+    fn submit(&self, urgent: Vec<Job>, later: Vec<Job>) {
+        if let Ok(mut queue) = self.shared.0.lock() {
+            queue.urgent.extend(urgent);
+            queue.later.extend(later);
+        }
+        self.shared.1.notify_one();
+    }
+
+    /// The PNG a game's cover is read from now (None: it has none), for the next opening.
+    fn remember(&self, key: String, path: Option<String>) {
+        if let Ok(mut queue) = self.shared.0.lock() {
+            queue.paths.push((key, path));
+        }
+        self.shared.1.notify_one();
+    }
+}
+
+/// A job's pictures: from the disk when they were made before, else read from the PNG, scaled, and kept on the disk.
+fn scaled(job: &Job, mut disk: Option<&mut Disk>) -> (Option<Cover>, Option<f32>) {
+    let Some(file) = std::fs::read(&job.path).ok() else { return (None, None) };
+    let name = cover_cache::name(cover_cache::digest(&file), job.bound, job.share);
+    if let Some(kept) = disk.as_deref_mut().and_then(|disk| disk.read(&name)).and_then(|bytes| cover_cache::decode(&bytes, job.bound)) {
+        return (Some(kept.0), Some(kept.1));
+    }
+    let Some(image) = crate::png::decode(&file).filter(|image| image.width > 0 && image.height > 0) else { return (None, None) };
+    let size = (image.width as i32, image.height as i32);
+    let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
+    let scale = |bound: (i32, i32)| -> Image {
+        let (w, h) = fit(size, ((bound.0 as f32 * job.share) as i32, (bound.1 as f32 * job.share) as i32));
+        crate::png::resize(&image, w as usize, h as usize)
+    };
+    let cover = Cover { normal: scale(job.bound), grown: scale(grown), bound: job.bound };
+    let ratio = image.width as f32 / image.height as f32;
+    if let Some(disk) = disk {
+        disk.write(&name, &cover_cache::encode(&cover, ratio));
+    }
+    (Some(cover), Some(ratio))
 }
 
 /// What a left press holds in the front-end: the covers, or the strip of consoles.
@@ -812,22 +926,40 @@ impl App {
     /// A cover came back from the decoder.
     pub(crate) fn wall_decoded(&mut self, done: Decoded) {
         let Some(decoder) = &self.wall_decoder else { return };
+        let wall = &mut self.ui.wall;
+        if let Some(remembered) = done.remembered {
+            for (key, path) in remembered {
+                if !wall.covers.paths.contains_key(&key) {
+                    wall.covers.guesses.insert(key, path);
+                }
+            }
+            self.redraw();
+            return;
+        }
         if done.generation != decoder.generation.load(Ordering::Relaxed) {
             return;
         }
-        let wall = &mut self.ui.wall;
         wall.covers.decoding.remove(&done.key);
+        // read from the last opening's PNG, and the services have since given another: read again
+        if wall.covers.source(&done.key).is_some_and(|path| path != done.path) && !done.key.starts_with(&icon_key("")) {
+            return;
+        }
         if let Some(ratio) = done.ratio {
             wall.covers.ratios.insert(done.key.clone(), ratio);
         }
         match done.cover {
-            Some(cover) => wall.covers.keep(done.key, cover),
+            Some(cover) => {
+                wall.covers.keep(done.key.clone(), cover);
+                wall.covers.sources.insert(done.key, done.path);
+            }
             None => {
                 if let Some(system) = done.key.strip_prefix(&icon_key("")) {
                     let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
                     wall.covers.icons.insert(system.to_string(), Some(cartridge));
-                } else {
+                } else if wall.covers.paths.contains_key(&done.key) {
                     wall.covers.paths.insert(done.key, None);
+                } else {
+                    wall.covers.guesses.remove(&done.key);      // the last opening's PNG is gone: the services will say
                 }
             }
         }
@@ -856,7 +988,7 @@ impl App {
             let bound = (grid.cover_w, grid.cover_h);
             if grid != wall.grid {
                 if bound != (wall.grid.cover_w, wall.grid.cover_h) {
-                    wall.covers.resized(bound);
+                    wall.covers.resized();
                     if let Some(decoder) = &self.wall_decoder {
                         decoder.generation.fetch_add(1, Ordering::Relaxed);
                     }
@@ -938,28 +1070,66 @@ impl App {
             .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| game.system.clone()).collect();
         let unasked: Vec<String> = bare.iter().filter(|system| !wall.covers.icons.contains_key(*system)).cloned().collect();
         let icons: Vec<(String, String)> = bare.iter().filter_map(|system| wall.covers.icons.get(system).cloned().flatten().map(|path| (icon_key(system), path)))
-            .filter(|(key, _)| !wall.covers.images.contains_key(key) && !wall.covers.decoding.contains(key)).collect();
+            .filter(|(key, _)| !wall.covers.fresh(key, bound) && !wall.covers.decoding.contains(key)).collect();
         for system in unasked {
             self.ui.wall.covers.icons.insert(system.clone(), None);
             self.wall_request("wall_icon", obj([("system", system.clone().into())]), WPending::Icon(system));
         }
+        // the decoder starts with the front-end: its first word is the PNGs of the last opening's covers
+        if self.wall_decoder.is_none() {
+            let folder = crate::cover_cache::folder(self.root.as_deref().map(crate::local::data_folder).as_deref());
+            self.wall_decoder = Some(Decoder::start(self.proxy.clone(), folder));
+        }
+        // the covers on screen first; then, once the view changed, those near it kept in memory, and the rest of the shelf made
+        // for the disk only (cover_cache.rs)
+        let generation = self.wall_decoder.as_ref().map_or(0, |decoder| decoder.generation.load(Ordering::Relaxed));
+        let known = self.ui.wall.covers.paths.len() + self.ui.wall.covers.guesses.len();
+        let plan = (self.ui.wall.shelf_id().to_string(), visible.start, visible.end, bound, generation, known);
+        let replan = self.wall_decoder.as_ref().is_some_and(|decoder| decoder.planned.as_ref() != Some(&plan));
+        if replan {
+            if let Some(decoder) = &self.wall_decoder {
+                for key in decoder.withdraw() {
+                    self.ui.wall.covers.decoding.remove(&key);
+                }
+            }
+        }
         let (wall, list) = (&self.ui.wall, &self.ui.games.list);
-        let jobs: Vec<(String, String)> = visible.filter_map(|index| list.get(wall.games[index]))
-            .filter(|game| !wall.covers.images.contains_key(&game.key) && !wall.covers.decoding.contains(&game.key))
-            .filter_map(|game| wall.covers.paths.get(&game.key).cloned().flatten().map(|path| (game.key.clone(), path))).collect();
-        if jobs.is_empty() && icons.is_empty() {
+        let wanted = |at: usize| -> Option<(String, String)> {
+            let game = list.get(*wall.games.get(at)?)?;
+            if wall.covers.fresh(&game.key, bound) || wall.covers.decoding.contains(&game.key) {
+                return None;
+            }
+            wall.covers.source(&game.key).map(|path| (game.key.clone(), path))
+        };
+        let jobs: Vec<(String, String)> = visible.clone().filter_map(wanted).collect();
+        let (mut near, mut rest) = (Vec::new(), Vec::new());
+        if replan {
+            // a screen before, two after, as many as the memory keeps beside the screen's; the rest for the disk
+            let screen = visible.len().max(1);
+            let room = crate::wall::Covers::room(bound).saturating_sub(2 * screen);
+            let after = visible.end..wall.games.len();
+            let before = (0..visible.start).rev();
+            let order: Vec<usize> = after.clone().take(2 * screen).chain(before.clone().take(screen))
+                .chain(after.skip(2 * screen)).chain(before.skip(screen)).collect();
+            for (rank, at) in order.into_iter().enumerate() {
+                if let Some(job) = wanted(at) {
+                    if rank < room.min(3 * screen) { near.push(job) } else { rest.push(job) }
+                }
+            }
+        }
+        if jobs.is_empty() && icons.is_empty() && near.is_empty() && rest.is_empty() && !replan {
             return;
         }
-        if self.wall_decoder.is_none() {
-            self.wall_decoder = Some(Decoder::start(self.proxy.clone()));
-        }
-        let Some(decoder) = &self.wall_decoder else { return };
+        let Some(decoder) = &mut self.wall_decoder else { return };
+        decoder.planned = Some(plan);
         let generation = decoder.generation.load(Ordering::Relaxed);
-        let jobs = jobs.into_iter().map(|job| (job, 1.0)).chain(icons.into_iter().map(|job| (job, ICON_SHARE)));
-        for ((key, path), share) in jobs {
-            self.ui.wall.covers.decoding.insert(key.clone());
-            let _ = decoder.jobs.send(Job { key, path, bound, share, generation });
+        let job = |(key, path): (String, String), share: f32, send: bool| Job { key, path, bound, share, generation, send };
+        let urgent: Vec<Job> = jobs.into_iter().map(|pair| job(pair, 1.0, true)).chain(icons.into_iter().map(|pair| job(pair, ICON_SHARE, true))).collect();
+        let later: Vec<Job> = near.into_iter().map(|pair| job(pair, 1.0, true)).chain(rest.into_iter().map(|pair| job(pair, 1.0, false))).collect();
+        for job in urgent.iter().chain(&later).filter(|job| job.send) {
+            self.ui.wall.covers.decoding.insert(job.key.clone());
         }
+        decoder.submit(urgent, later);
     }
 
     // --- the services' answers and events -------------------------------------------------------------------------------
@@ -1087,10 +1257,20 @@ impl App {
                     self.find_covers(vec![key.clone()], None, String::new());
                 }
                 self.ui.wall.refreshing.remove(&key);
+                let covers = &mut self.ui.wall.covers;
                 if event.get("removed").bool() {
-                    self.ui.wall.covers.removed.insert(key.clone());
+                    covers.removed.insert(key.clone());
                 } else {
-                    self.ui.wall.covers.removed.remove(&key);
+                    covers.removed.remove(&key);
+                }
+                // the picture shown came from another PNG (the last opening's, or one since replaced): it is read again
+                if covers.sources.get(&key).is_some_and(|source| Some(source) != path.as_ref()) {
+                    covers.drop_image(&key);
+                }
+                if covers.guesses.remove(&key).as_ref() != path.as_ref() {
+                    if let Some(decoder) = &self.wall_decoder {
+                        decoder.remember(key.clone(), path.clone());
+                    }
                 }
                 self.ui.wall.covers.paths.insert(key, path);
             }
