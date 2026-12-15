@@ -102,6 +102,9 @@ static int c_key_at(int k, bool *shift) {
 static struct {
    bool port1;                   /* player 1 plays in control port 1 */
    bool effects_off;             /* a silent frame, or a guest in a match: the disk-writes file is not written */
+   bool save_put;                /* the host's written disks were given to this guest (session_save_put) */
+   bool save_kept;               /* the host's writes were too big for a match: its file stays as it is */
+   char commit_path[PATH_CAP + 8];      /* the host's disk-writes file, written back once at a clean end */
 } sa;
 
 static unsigned c_joystick(uint16_t pad) {
@@ -338,6 +341,62 @@ static uint64_t c_digest(void) {
 }
 static void c_side_effects(bool allowed) { sa.effects_off = !allowed; }
 
+/* The disks the host's game wrote (session ABI 8): the table of half-tracks that differ from the export's own disks, the same bytes as its disk-writes file. A guest
+ * plays on them in memory, and nobody writes the file during the match. 0: none, or more than a match can carry. */
+#define C_MAX_SAVE (2u * 1024u * 1024u)      /* RRHK_SESSION_MAX_SAVE of hostkit_session.h: the largest save image a match carries */
+static size_t c_session_save(void *out, size_t capacity) {
+   uint8_t *data = NULL;
+   size_t size = rr_c64_writes_serialize(session, &data);
+   if (!size || !data || size > C_MAX_SAVE || (out && size > capacity)) { free(data); return 0; }
+   if (out) memcpy(out, data, size);
+   free(data);
+   return size;
+}
+static bool c_session_save_put(const void *in, size_t size) {
+   if (!size || !machine_forget_writes() || rr_c64_writes_restore(session, (const uint8_t *)in, size)) return false;
+   sa.save_put = true;
+   return true;
+}
+/* A match ended cleanly: the host writes its file back, the disks as they are in memory now (a temporary file, then a rename; the file it replaces is kept as `.bak`).
+ * Nothing is written when the match played on the untouched disks because the saved ones were too big, or when nothing was written. */
+static bool c_session_save_commit(void) {
+   uint8_t *data = NULL, *previous;
+   uint32_t previous_size;
+   size_t size;
+   char backup[PATH_CAP + 16];
+   if (!sa.commit_path[0] || sa.save_kept) return false;
+   if (!rr_c64_writes_count(session)) return true;
+   if (!(size = rr_c64_writes_serialize(session, &data)) || !data) return false;
+   snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
+   if ((previous = read_file(sa.commit_path, &previous_size))) {      /* the file it replaces, kept */
+      bool kept = write_file(backup, "", 0, previous, previous_size);
+      free(previous);
+      if (!kept) { free(data); return false; }
+   }
+   {
+      bool ok = write_file(sa.commit_path, "", 0, data, size);
+      free(data);
+      return ok;
+   }
+}
+/* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its
+ * writes are more than a match can carry. Neither writes its file during the match. */
+extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
+static void c_session_begin(uint64_t clock) {
+   (void)clock;                              /* the machine has no clock of this PC's: its time-of-day clocks count the machine's own cycles */
+   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);
+   writes_path[0] = 0;
+   sa.save_kept = false;
+   if (rrhk_session_guest()) {
+      if (!sa.save_put) machine_forget_writes();                 /* a guest: the host had none */
+   } else if (rr_c64_writes_count(session) && !c_session_save(NULL, 0)) {
+      machine_forget_writes();
+      sa.save_kept = true;                                      /* its file is left as it is: the match played on the untouched disks */
+      player_notice("The saved disks are too big for a match: the game starts from its own disks");
+   }
+   sa.save_put = false;
+}
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -365,6 +424,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
       t->media_count = c_media_count; t->media_current = c_media_current; t->media_select = c_media_select;
       t->snap_bound = c_snap_bound; t->snap_save = c_snap_save; t->snap_load = c_snap_load; t->digest = c_digest; t->side_effects = c_side_effects;
+      t->session_save = c_session_save; t->session_save_put = c_session_save_put; t->session_save_commit = c_session_save_commit; t->session_begin = c_session_begin;
       t->session_keys = x_session_keys;
       c_usual_keys[0][C_KEY1] = c_usual_keys[1][C_KEY1] = SDL_SCANCODE_ESCAPE;      /* RUN/STOP */
       t->pad_key_defaults = &c_usual_keys[0][0];

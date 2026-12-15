@@ -155,6 +155,11 @@ static bool machine_restart(void) {
    return ok;
 }
 
+/* The machine as it first started, the disks as the export has them (what a guest plays on when the host has no writes, or too many for a match). */
+static bool machine_forget_writes(void) {
+   return power_on_size && rr_c64_state_load(session, power_on, power_on_size);
+}
+
 static void writes_tick(bool now);
 #include "hostkit/adapters/rrhk_c64.inc"
 
