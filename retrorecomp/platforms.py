@@ -70,7 +70,13 @@ def sdl_install_key() -> str:
     """What the static SDL2 is built with: revision (core.SDL_REV), build flags and toolchain."""
     from . import toolchain
     from .core import SDL_REV
-    return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={toolchain.active()}"
+    kind = toolchain.active()
+    if kind == toolchain.ANVIL:
+        # Retro-Anvil's prebuilt SDL2 comes with its kit: a new kit brings its own (other back ends, another compiler), so the
+        # SDL2 a previous kit put in place is never taken for it. The Windows and gcc keys are unchanged.
+        from .anvil import KIT
+        kind = f'{kind}-{KIT}'
+    return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={kind}"
 
 
 def _sdl_folder(kind: str) -> Path:
