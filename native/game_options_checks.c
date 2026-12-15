@@ -186,7 +186,8 @@ static void nested(void) {
     rr_remove(rr_options.file);
 }
 /* Arthur, 15 December 2026: the look (F3) and the display mode (F4) on the pad. Unassigned at first, F3 and F4 fixed on the keyboard; once
- * bound, each fires after a quarter of a second, once per hold; let go sooner, nothing. */
+ * bound, the look acts at the press (he walks several in a row), once per press; the display mode after a quarter of a second, once per
+ * hold; let go sooner, nothing. */
 static void views(void) {
     enum {SEL=SDL_CONTROLLER_BUTTON_BACK,X=SDL_CONTROLLER_BUTTON_X,Y=SDL_CONTROLLER_BUTTON_Y};
     rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
@@ -203,14 +204,21 @@ static void views(void) {
     assert(rr_ini_int(L"Fixture.Options",L"look_pad",-1,rr_options.file)==((1<<SEL)|(1<<X)) &&
            rr_ini_int(L"Fixture.Options",L"display_pad",-1,rr_options.file)==((1<<SEL)|(1<<Y)));
     assert(!rr_options_look(0) && !rr_options_display(0));
-    button(8,SEL,1);button(8,X,1);assert(!rr_options_look(0) && !rr_options_display(0));
-    now_ms+=249;assert(!rr_options_look(0));now_ms+=1;assert(rr_options_look(0) && !rr_options_display(0));
-    now_ms+=2000;assert(!rr_options_look(0));                            /* once per hold */
-    button(8,X,0);assert(!rr_options_look(0));
+    button(8,SEL,1);assert(!rr_options_look(0));button(8,X,1);assert(rr_options_look(0) && !rr_options_display(0));   /* at the press */
+    now_ms+=2000;assert(!rr_options_look(0));                            /* once per press */
+    button(8,X,0);assert(!rr_options_look(0));button(8,X,1);assert(rr_options_look(0));button(8,X,0);assert(!rr_options_look(0));   /* again at once */
     button(8,Y,1);assert(!rr_options_display(0));now_ms+=100;button(8,Y,0);assert(!rr_options_display(0));   /* let go sooner: nothing */
     button(8,Y,1);assert(!rr_options_display(0));now_ms+=250;assert(rr_options_display(0) && !rr_options_look(0));
     button(8,Y,0);button(8,SEL,0);assert(!rr_options_look(0) && !rr_options_display(0));
     rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_LOOK].pad==((1<<SEL)|(1<<X)));
+    /* the look on X alone, inside the display mode's Select + X: X acts when it is let go (D44's rule of a press); Select + X held is the
+     * display mode's alone */
+    bind_pad(RR_COMBO_LOOK,X,-1);bind_pad(RR_COMBO_MODE,SEL,X);
+    assert(rr_options.combo[RR_COMBO_LOOK].pad==(1<<X) && rr_options.combo[RR_COMBO_MODE].pad==((1<<SEL)|(1<<X)) && !rr_options.move_to);
+    assert(!rr_options_look(0) && !rr_options_display(0));
+    button(8,X,1);assert(!rr_options_look(0));now_ms+=100;assert(!rr_options_look(0));button(8,X,0);assert(rr_options_look(0) && !rr_options_look(0));
+    button(8,SEL,1);button(8,X,1);assert(!rr_options_look(0) && !rr_options_display(0));now_ms+=250;assert(rr_options_display(0) && !rr_options_look(0));
+    button(8,X,0);assert(!rr_options_look(0) && !rr_options_display(0));button(8,SEL,0);assert(!rr_options_look(0) && !rr_options_display(0));
     rr_combo_clear(RR_COMBO_LOOK,true);rr_combo_clear(RR_COMBO_MODE,true);
     rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_LOOK].pad && !rr_options.combo[RR_COMBO_MODE].pad);
     /* the keyboard's Quick save and Quick load stay F8 and F9 (fixed, the host's keys): no hold there either */
@@ -427,7 +435,7 @@ static void chords(void) {
            !strcmp(rr_combo_info[RR_COMBO_LOAD].hint,"Hold 0.5 s: quick load") && RR_COMBO_LOAD_MS==500 &&
            !strcmp(rr_combo_info[RR_COMBO_QUIT].hint,"Hold 0.5 s: quit") && rr_combo_info[RR_COMBO_QUIT].hold_ms==500 &&
            !strcmp(rr_combo_info[RR_COMBO_RESTART].hint,"Hold 0.5 s: restart") && rr_combo_info[RR_COMBO_RESTART].hold_ms==500 &&
-           !strcmp(rr_combo_info[RR_COMBO_LOOK].hint,"Hold 0.25 s: next look") && rr_combo_info[RR_COMBO_LOOK].hold_ms==250 &&
+           !strcmp(rr_combo_info[RR_COMBO_LOOK].hint,"Press: next look") && rr_combo_info[RR_COMBO_LOOK].hold_ms==0 &&
            !strcmp(rr_combo_info[RR_COMBO_MODE].hint,"Hold 0.25 s: next display mode") && rr_combo_info[RR_COMBO_MODE].hold_ms==250);      /* the hints say the real times */
     /* 1.7.5: L2 and R2 are axes in SDL: pulled past the threshold they are buttons, alone or in a combination, with a
      * hysteresis (released only under half the threshold). L2 alone loads; R2 + A saves. */

@@ -15,7 +15,7 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
 #define RRHK_COMBO_REWIND 9   /* D53: the tenth combination, after the nine every machine shows; only where rewind is offered */
-#define RRHK_COMBO_LOOK 10    /* 15 December 2026: what F3 and F4 do, on the pad (held 0.25 s), after Rewind; every machine shows them */
+#define RRHK_COMBO_LOOK 10    /* 15 December 2026: what F3 (a press) and F4 (held 0.25 s) do, on the pad, after Rewind; every machine shows them */
 #define RRHK_COMBO_MODE 11
 #define RRHK_COMBO_ALL 12     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
 int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
@@ -513,7 +513,7 @@ bool rrhk_options_quick_save(int menu);     /* 1.7.5: player 1's pad combination
 bool rrhk_options_quick_load(int menu);
 bool rrhk_options_component(int key, int button);   /* a key or button that belongs to a quit/restart combination being captured or held */
 bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, pressed once */
-bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look and F4's display mode on player 1's pad, held 0.25 s */
+bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look (a press) and F4's display mode (held 0.25 s) on player 1's pad */
 bool rrhk_options_display(int menu);
 /* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
  * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad

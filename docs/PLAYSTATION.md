@@ -82,8 +82,8 @@ compared with the figures of a machine whose game code is translated, and it say
   1.22 wide for 1 high for most games (the part of a 4:3 line the game draws), so a fullscreen picture keeps black bars at its
   sides. "4:3" fills a 4:3 area instead and stretches the picture about 9 % wider than the console's signal; "Uncorrected" shows
   square pixels. None of them changes a pixel of the picture or a check.
-- **The graphics card draws the picture** (1.7.7, the owner's decision of 15 November 2026: Beetle's Vulkan renderer). F3's first
-  row, **Renderer**, chooses between the graphics card (the default) and the CPU (Beetle's software renderer, the reference of the
+- **The graphics card draws the picture** (1.7.7, the owner's decision of 15 November 2026: Beetle's Vulkan renderer). The first
+  graphics row (F2, Options, Graphics; F3 opened these rows until 1.15, it walks the looks since HOST_KIT D67), **Renderer**, chooses between the graphics card (the default) and the CPU (Beetle's software renderer, the reference of the
   conversion's checks, which never open the card). With the card the machine stays the checked one: beside it the software
   renderer keeps its own copy of the console's VRAM at 1x, and on Ape Escape the RAM, the CPU state, the sound and that VRAM equal
   the CPU renderer's at 1x on every one of 3,300 frames, with the card drawing at 1x or at 8x; only the picture is the card's own.
@@ -92,7 +92,7 @@ compared with the figures of a machine whose game code is translated, and it say
   state (a state saved with one renderer loads with the other: checked both ways, 600 frames equal). The Vulkan headers come from
   Khronos, and the shader layout and the HDR pieces the renderer asks for are our own files ([licence](../licenses/beetle-psx.md)).
 - **Anti-aliasing and texture filtering** (1.7.7, on the owner's questions: « il me semble pas avoir vu d'options
-  d'anti-aliasing pour la PlayStation », then « juste au moins pouvoir activer ou pas le filtrage des textures »). Two F3 rows,
+  d'anti-aliasing pour la PlayStation », then « juste au moins pouvoir activer ou pas le filtrage des textures »). Two graphics rows,
   the graphics card only (marked « (GPU) »), both **Off** by default. « Anti-aliasing »: MSAA 2x, 4x or 8x (several samples per pixel on the
   polygons' edges, at the internal resolution), or Supersampling as on the Nintendo 64 (the owner, 16 November 2026: « quand on
   se met en mode 2x, il calcule en 4x et il donne scale en 2x, mais il descend pas à 1x »): the card draws at twice the internal
@@ -118,7 +118,7 @@ compared with the figures of a machine whose game code is translated, and it say
   14,000 frames, and Ape Escape changed twice in 3,300, keep the machine columns and the picture's size equal to the run without
   MSAA and its content over the whole width (each half's brightness, every 250 and 100 frames).
 - **Geometry precision (PGXP)** (1.7.7, on the owner's question: « Est-ce qu'on peut, nous aussi, utiliser comme Beetle PGXP ? »).
-  Two F3 rows: « Geometry precision (PGXP) » keeps the GTE's results with sub-pixel precision and carries them through memory to
+  Two graphics rows: « Geometry precision (PGXP) » keeps the GTE's results with sub-pixel precision and carries them through memory to
   the GPU, so 3D models stop wobbling (Beetle's "memory only" mode); « Perspective-correct textures » draws textures with
   perspective. Both are **On** by default for the player since the owner tried them (« C'est impeccable. Il faut l'activer par
   défaut »); a choice a player saved is kept, and a player who never touched the rows gets On. Perspective-correct textures need
@@ -128,7 +128,7 @@ compared with the figures of a machine whose game code is translated, and it say
   conversion's checks always run with both rows Off, and no fidelity is claimed for the run with them On. It still runs at 0 interpreted instructions (the native steps carry PGXP's own calls). Not
   offered: Beetle's "memory + CPU" mode (marked « Buggy » upstream), its PGXP primitive culling (known to lock some games) and its
   vertex cache; the core's game database still turns PGXP off for the games it knows break with it.
-- **F3** also has the internal resolution (1x, 2x, 4x, and 8x on the card only: asked for on the CPU it draws 4x and says so),
+- **The graphics rows** also have the internal resolution (1x, 2x, 4x, and 8x on the card only: asked for on the CPU it draws 4x and says so),
   dithering, aspect ratio and overscan crop. Dithering, aspect ratio and overscan crop change only the picture. On the CPU a
   raised internal resolution also changes the emulated drawing time, so the game runs slightly differently from the checked 1x
   (measured on Ape Escape: at 2x, RAM and CPU differ from frame 96 on); on the card it does not (the comparison above). The
@@ -140,7 +140,7 @@ compared with the figures of a machine whose game code is translated, and it say
   chooses Internal resolution (the default) or Console resolution, the picture first reduced to the console's lines.
 - **Screen format: 4:3 / 16:9** on the options page (since 1.7.6, kept per game): for a game that has its own widescreen option and
   draws a squeezed picture for a 16:9 television, 16:9 shows that picture 16 wide for 9 high. It changes only the rectangle the
-  picture is shown in (the Aspect ratio row of F3 is not read then); a game without such an option is simply stretched. Checked
+  picture is shown in (the Aspect ratio graphics row is not read then); a game without such an option is simply stretched. Checked
   on a game without a widescreen mode (a synthetic check: the saved choice gives a 1708 x 960 rectangle on a full-HD screen where
   4:3 gives 1228 x 960); no game's own widescreen mode has been tried.
 - **On the CPU renderer, a raised internal resolution has a real cost**: it works on one thread. In combat in Tobal No. 1 on
@@ -404,7 +404,7 @@ GPU programs drawing what a console drew, and shared paths.
 - **No card.** In WSL the only Vulkan device is Mesa's llvmpipe (a device emulated on the CPU): the game refuses it, draws with
   its own CPU renderer and says so, and its trace equals the CPU renderer's on every column, picture included (Ape Escape, 3,900
   frames). `RETRORECOMP_TEST_VULKAN=none|device` gives the same fallback on any computer.
-- **Switching in play.** Card to CPU and CPU to card from F3, while the machine waits in the menu, under each of the four filters,
+- **Switching in play.** Card to CPU and CPU to card from the graphics rows, while the machine waits in the menu, under each of the four filters,
   in a hidden window of the real Windows video driver (Direct3D 11): the game continues. The first 1.7.7 build closed there under
   xBR and Scale2x (the session opened again had no picture yet and those filters read it); the session now always gives a picture,
   the last one until the next frame (the owner's report of 15 November 2026: « dès que je switch de moteur […] le jeu se ferme
@@ -427,7 +427,7 @@ DualShock's own 8-bit precision), and the profile answers a session (`netplay_se
   replaces kept as `<card>.bak`; never after a desync, a refused boot or a lost connection, and never a guest's. No seat reads its
   card file again during the match; the host's restart carries the card as it is at that frame, the same on every seat, into the
   machine started again.
-- **The host's settings that change the run**, sent before frame 0; a guest's F3 refuses them during the match (« Set by the
+- **The host's settings that change the run**, sent before frame 0; a guest's graphics rows refuse them during the match (« Set by the
   host in multiplayer »), the host changes them (session ABI 9: its choice is kept as alone and not applied in this match; the kit
   sees its options differ before the next frame and the match starts again for everyone with them, its renderer included, a
   power-on as a restart): `pgxp` and `pgxp_texture` (the owner, 17 November 2026: PGXP is not turned off, the host sets it for everyone);

@@ -28,7 +28,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F8 | Save/replace the game's quick state |
 | F9 | Load that state, including after quitting/restarting |
 | Gamepad | Since 1.7.5, **Quick save** and **Quick load** can be bound on player 1's gamepad page (F2): held 0.25 s saves, held 0.5 s loads (0.5 s and 1 s until 1.15), once per hold; unassigned by default |
-| Gamepad | **Picture** and **Display**, what F3 and F4 do, can be bound on player 1's gamepad page too: held 0.25 s, the next look or the next display mode; unassigned by default |
+| Gamepad | **Picture** and **Display**, what F3 and F4 do, can be bound on player 1's gamepad page too: Picture at the press (the next look), Display held 0.25 s (the next display mode); unassigned by default |
 | Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every console |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |

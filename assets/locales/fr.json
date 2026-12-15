@@ -753,7 +753,7 @@
     "Press: restart": "Appui : redémarrer",
     "Hold 0.25 s: quick save": "Maintenir 0,25 s : sauvegarder",
     "Hold 0.5 s: quick load": "Maintenir 0,5 s : charger",
-    "Hold 0.25 s: next look": "Maintenir 0,25 s : filtre suivant",
+    "Press: next look": "Appui : filtre suivant",
     "Hold 0.25 s: next display mode": "Maintenir 0,25 s : affichage suivant",
     "Up/Down: scroll | </>: page | Esc: close": "Haut/Bas : défiler | </> : page | Échap : fermer",
     "%s: fit the picture": "%s : ajuster l’image",

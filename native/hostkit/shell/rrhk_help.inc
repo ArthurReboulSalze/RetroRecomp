@@ -216,7 +216,7 @@ static void help_kit_pad(RrhkHelp *h) {
         RrhkHelpRow *row = help_own_row(h, RRHK_HELP_PAD, i == OPTIONS ? "Menu" : rrhk_combo_label(i));
         if (!row) return;
         rr_menu_ascii_text(value, row->cap, sizeof row->cap);
-        help_held(row, i <= LOAD || i == RRHK_COMBO_FAST || i == RRHK_COMBO_REWIND || i >= RRHK_COMBO_LOOK ? RRHK_HELP_HELD : 0);
+        help_held(row, i <= LOAD || i == RRHK_COMBO_FAST || i == RRHK_COMBO_REWIND || i == RRHK_COMBO_MODE ? RRHK_HELP_HELD : 0);
     }
     if (rrhk_chat_opens(true)) rrhk_help_input(h, RRHK_HELP_PAD, "R3 + Select", "Chat");
     const int players = m->players ? m->players() : 1;

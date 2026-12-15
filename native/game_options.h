@@ -52,8 +52,8 @@ enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_F
        RR_COMBO_FIRE,        /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
        RR_COMBO_REWIND,      /* Rewind (D53, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
                              * where the kit offers it (rrhk_rewind_offered) */
-       RR_COMBO_LOOK,        /* Arthur, 15 December 2026: what F3 does (the next look) and F4 (the next display mode), on the pad, */
-       RR_COMBO_MODE };      /* held a quarter of a second; no pad button by default, F3 and F4 fixed on the keyboard */
+       RR_COMBO_LOOK,        /* Arthur, 15 December 2026: what F3 does (the next look), on the pad: a press (he walks several looks in a row) */
+       RR_COMBO_MODE };      /* and F4 (the next display mode), held a quarter of a second; no pad button by default, F3 and F4 fixed on the keyboard */
 /* D44: the host's own actions outside this table (Pause/Menu, Change disc, the keypad...), one set per player, take combinations too.
  * The host describes them; RR_COMBO_HOST + row names one where a row of this table is named (RR_COMBO_ROWS is the chat). */
 #define RR_COMBO_HOST (RR_COMBO_ROWS + 1)
@@ -66,7 +66,7 @@ typedef struct {
 #define RR_COMBO_HOLD_MS 500     /* Quit, Restart */
 #define RR_COMBO_SAVE_MS 250
 #define RR_COMBO_LOAD_MS 500
-#define RR_COMBO_VIEW_MS 250     /* the look (F3) and the display mode (F4) */
+#define RR_COMBO_VIEW_MS 250     /* the display mode (F4); the look (F3) is a press */
 #define RR_COMBO_BRUSH_MS 60     /* a shorter press is a brush, not a hold let go too soon */
 /* blocked: a longer combination around this one was held whole, this one does nothing until it is let go (D44); waiting: a press inside a
  * longer combination, which acts when it is let go. */
@@ -99,7 +99,7 @@ static const struct {
      "Press: screenshot", NULL, SDL_SCANCODE_F10},
     {{NULL, NULL, NULL}, L"autofire_pad", 0, SDL_SCANCODE_F6, 0, "Autofire", "Press: autofire on/off", "F6: fixed key"},
     {{NULL, NULL, NULL}, L"rewind_pad", 0, SDL_SCANCODE_BACKSPACE, 0, "Rewind", "Hold: rewind", "Backspace: fixed key"},
-    {{NULL, NULL, NULL}, L"look_pad", 0, SDL_SCANCODE_F3, RR_COMBO_VIEW_MS, "Picture", "Hold 0.25 s: next look", "Fixed key"},
+    {{NULL, NULL, NULL}, L"look_pad", 0, SDL_SCANCODE_F3, 0, "Picture", "Press: next look", "Fixed key"},
     {{NULL, NULL, NULL}, L"display_pad", 0, SDL_SCANCODE_F4, RR_COMBO_VIEW_MS, "Display", "Hold 0.25 s: next display mode", "Fixed key"}};
 /* The hold a combination needs from who holds it (rr_combo_source: 1 the keyboard): never on the keyboard. */
 static Uint64 rr_combo_hold_ms(int index, int source) {return source == 1 ? 0 : rr_combo_info[index].hold_ms;}

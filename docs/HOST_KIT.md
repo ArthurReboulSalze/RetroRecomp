@@ -1727,7 +1727,8 @@ X68000 too, without asking again**.
     keyboard combination.
   * **The look and the display mode on the pad.** Two rows join player 1's combinations, after Rewind: **Picture** (what F3 does, the next
     look) and **Display** (what F4 does, the next display mode). Unassigned at first (`look_pad`, `display_pad` in `[<Console>.Options]`), F3 and
-    F4 fixed on the keyboard page; once bound, held **0.25 s**, in play, once per hold. They are the table's rows 10 and 11, so the stored
+    F4 fixed on the keyboard page; once bound, in play, **Picture acts at the press** (Arthur, after trying it the same day: he walks several
+    looks in a row; a press inside a longer combination acts when it is let go, as Screenshot and Autofire) and **Display is held 0.25 s**, once per hold. They are the table's rows 10 and 11, so the stored
     entries and the capture ids of the others do not move; where Rewind is not offered the page skips its row (`rrhk_combo_at`).
   * **F3 walks the looks on every machine.** The PlayStation and the Nintendo 64 too (« like the others »): F3 no longer opens the options
     there ([D14](#d14)); their graphics options stay in F2, Options, Graphics, whose Filter row now wears its key, F3. F1 says « Picture ».
