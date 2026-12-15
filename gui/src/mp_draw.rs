@@ -1009,7 +1009,7 @@ pub fn online_rooms(mp: &Mp, words: &Words) -> Vec<usize> {
     shown
 }
 
-/// The consoles of the listed rooms, by name (the filter's list after « All consoles »).
+/// The consoles of the listed rooms, by name (the filter's list after « All systems »).
 pub fn online_consoles(mp: &Mp, words: &Words) -> Vec<String> {
     let mut names: Vec<String> = mp.online.rooms.iter().map(|room| words.console(&room.system)).collect();
     names.sort_by_key(|name| name.to_lowercase());

@@ -216,7 +216,7 @@ class ProfileTests(unittest.TestCase):
         moved = a1200 / path.name
         path.replace(moved)
         self.assertEqual(identify(moved).system, 'a1200')
-        # An archive with no slave at all may be another machine's: it stays « Unknown console ».
+        # An archive with no slave at all may be another machine's: it stays « Unknown system ».
         other = self.write(install(data=(('Game/ReadMe', b'text'),)), 'Other.lha')
         self.assertEqual((identify(other).system, identify(other).unknown), ('', True))
 
@@ -426,7 +426,7 @@ class SeveralGamesTests(unittest.TestCase):
 
 
     def test_a_refused_archive_of_several_slaves_says_so_in_its_row(self):
-        # Review L1: when no slave of several can be read as a game, the row named « Unknown console »; it names the Amiga.
+        # Review L1: when no slave of several can be read as a game, the row named « Unknown system »; it names the Amiga.
         from retrorecomp.batch import identify_all
         with patch('retrorecomp.amiga.variants', return_value=[]):
             (row,) = identify_all(self.path)
