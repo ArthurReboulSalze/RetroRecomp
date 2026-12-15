@@ -2,5 +2,17 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.0",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.1",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "NES: MC-ACC cartridges (mapper 4 submapper 3), MMC6 and wired-mirroring boards (submappers 1 and 2) are accepted, a still main route shared with the reference is delivered, an engine refusal is told as a sentence; the staged host files and the converter modules of the NES change",
+   "change": "docs/UPGRADES.md, NES: MMC6, wired mirroring, still games and clear refusals (next release); NES: MC-ACC cartridges"
+  }
+ ]
 }

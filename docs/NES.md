@@ -55,7 +55,7 @@ behaviour or zero latency is made.
 | Host | Window, audio, menus, quick states | The NES adapter of the shared [host kit](HOST_KIT.md) |
 
 Mappers named in this page with recorded evidence: 0 (NROM), 1 (MMC1/MMC1A),
-2 (UxROM), 3 (CNROM), 4 (MMC3, and MC-ACC, its submapper 3), 5 (MMC5), 7 (AxROM), 9 (MMC2), 11 (Color
+2 (UxROM), 3 (CNROM), 4 (MMC3, and its submappers 1 MMC6, 2 wired mirroring and 3 MC-ACC), 5 (MMC5), 7 (AxROM), 9 (MMC2), 11 (Color
 Dreams), 16, 21/22/23/25 (VRC2/VRC4), 26 (VRC6), 40, 66 (GxROM), 69 (FME-7),
 10 (MMC4), 19 (Namco 163), 64 (Tengen RAMBO-1), 71 (Camerica), 78, 80/207 (Taito X1-005), 82/552 (Taito X1-017),
 118 (TxSROM), 153 and 155.
@@ -232,6 +232,15 @@ the rest) are unchanged.
 divide-by-8 counter that a write to $C001 restarts, without the MMC3's filter; banking is the MMC3's. It stays on the
 tick by tick clock. The model follows krikzz's published measurements (also Mesen2's); no comparison with hardware was
 made here.
+
+**MMC6 and wired mirroring (mapper 4, submappers 1 and 2; next release).** MMC6 (StarTropics, StarTropics II) has 1 KiB of
+work RAM at $7000-$73FF, mirrored up to $7FFF, in two halves of 512 bytes: $8000 bit 5 is the master enable, $A001 bits 5 and 4
+enable the read and the write of the first half, bits 7 and 6 those of the second; a write needs its half readable, neither half
+readable leaves the bus open, one readable makes the other read zero (nesdev wiki). The interrupt counter is the MMC3's.
+Submapper 2 has its mirroring wired on the board: $A000 does not switch it, the header's stays. Both are checked by authored
+register programs on the reference and the fast machine (`tools/nes_ppu_selftest.py`, modes `mmc6` and `wired`), and StarTropics II
+(the exact image a player sent, rebuilt from a dump of the same payload) converts with 0 interpreted ROM cycles and passes the
+comparison with the reference interpreter; nobody has played it here. Submappers 4 (NEC's early counter) and 5 (T9552) stay refused.
 
 ### The reference machine: `--exact`
 
@@ -691,7 +700,16 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 
 ## 8. Known limits
 
-- Dendy timing is not supported; select NTSC or PAL.
+- Dendy timing is not supported; select NTSC or PAL. (It needs 312 lines at three dots per CPU cycle, which neither the NTSC nor
+  the PAL clock of this machine is, and an APU table nobody here has verified.)
+- Boards a player has met and this version does not run, said as a sentence by `retrorecomp/nes_refusal.py` (the engine's
+  « unsupported mapper N » or « unsupported cartridge metadata », with the header's own numbers for a refused combination):
+  mapper 15 (K-1029), 30 (UNROM 512), 37 (MMC3 with an outer register), 105 (Nintendo World Championships 1990), 188 (Bandai Karaoke
+  Studio), 268 (a large MMC3 multicart), 547 (no documentation), mapper 68 submapper 1 (Nantettatte!! Baseball's second ROM) and
+  mapper 4 submappers 4 and 5.
+- A game whose picture never changes on the main route is refused as stuck, unless the reference interpreter shows the same still
+  picture over the whole route (a Family BASIC cartridge waiting for its keyboard): then it is delivered and the log says it,
+  `still_picture` in the report's `final_checks`, and a route warning; nobody has played the game.
 - iNES mapper 6 (dumps made by a Front Fareast « Magic Card » copier, with a 512-byte trainer) is refused: « unsupported mapper 6 ». It is a
   copier's image, not the cartridge's board; a dump of the cartridge itself is the one to use.
 - Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
