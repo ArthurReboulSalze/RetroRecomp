@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .core import ConversionError
 from . import timings as stages
+from .state_envelope import damaged_states   # the damaged copies a game must refuse (one list, state_envelope.py)
 
 FRAMES = 3600                    # the batch's default route length (the profile's default_frames)
 LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'audible_frames',
@@ -34,21 +35,6 @@ DELIVERY_NOTE = ('a game executable is delivered (for its owner only: it holds t
                  'the gameplay or the latency')
 NATIVE_COUNTS = ('native_steps', 'halt_steps', 'fallback_steps', 'guarded_steps', 'fallback_cycles', 'fallback_at')   # the game's equal the check's
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
-
-
-def damaged_states(state: bytes) -> dict[str, bytes]:
-    """Damaged copies of a quick state (state_envelope.h: magic 0, schema 8, machine 12, identity 16, length 80, CRC 84; then the build
-    binding 88 and the payload), by what is wrong with them: the game must refuse every one (exit 4). The MSX's, the Amiga's and the
-    Nintendo 64's conversions each carry the same list; it is not lifted to conversion_gates here because that would move the stamps of
-    the other machines (a unification for a release of its own)."""
-    def flipped(offset: int) -> bytes:
-        data = bytearray(state)
-        data[offset] ^= 0x80
-        return bytes(data)
-    return {'empty': b'', 'header-cut': state[:40], 'one-byte-short': state[:-1], 'body-cut': state[:len(state) // 2],
-            'magic': flipped(0), 'schema': flipped(8), 'machine': flipped(12), 'identity': flipped(16), 'length': flipped(80),
-            'crc': flipped(84), 'binding': flipped(88), 'payload': flipped(len(state) - 1),
-            'not-a-state': b'not a state.' * 4096}
 
 
 def check_states(game: Path, folder: Path, name: str, frames: int, route_rest: list[str], expected: Path) -> dict:

@@ -2,10 +2,11 @@
 converter: the damaged copies of a state that a game must refuse. MIT, Retro-Recomp.
 
 The envelope: magic at 0, schema at 8, machine at 12, the identity (64 characters) at 16, the body's length at 80, its CRC-32 at 84,
-then the body at 88, whose first bytes are the build binding when the machine has one (state_file.h). The list below is the one the
-MSX, the SG-1000, the Amiga and the Nintendo 64 conversions each carry for their own states; the Amstrad CPC is its first user here.
-The others move onto it on their own branches (moving them would move their stamps), with the same labels, so their reports do not
-change. Game role, in the cpc group of retrorecomp/stamp_inputs.py until a second machine uses it.
+then the body at 88, whose first bytes are the build binding when the machine has one (state_file.h). The one list of the machines on
+this envelope: the Amstrad CPC and the ZX Spectrum, and since 1.15.2 the MSX, the SG-1000 and the ColecoVision, whose conversions
+each carried a copy with the same labels in the same order (their reports do not change). The Amiga, the Nintendo 64, the PC
+Engine, the CD-i and the Mega-CD have envelopes of their own, so lists of their own. Game role, in the group of these machines in
+retrorecomp/stamp_inputs.py.
 """
 from __future__ import annotations
 
