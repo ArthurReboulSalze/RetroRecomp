@@ -75,6 +75,7 @@ class LinuxKitTests(Scratch):
                               ('CMAKE_RANLIB', 'ranlib'), ('CMAKE_STRIP', 'strip'), ('CMAKE_MAKE_PROGRAM', 'ninja')):
             self.assertIn(f'-D{name}={(anvil.bin_directory() / program).as_posix()}', arguments)
         self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-Wl,--strip-all', arguments)
+        self.assertIn(f'-DCMAKE_C_COMPILER_AR={(anvil.bin_directory() / "ar").as_posix()}', arguments)      # LTO archives
         described = anvil.describe()
         self.assertEqual((described['glibc'], described['compiler']), (anvil.GLIBC, f'zig {anvil.ZIG_VERSION}'))
 

@@ -109,6 +109,10 @@ def cmake_arguments(tools: Path | None = None) -> list[str]:
             f'-DCMAKE_CXX_COMPILER={(tools / "c++").as_posix()}',
             f'-DCMAKE_AR={(tools / "ar").as_posix()}',
             f'-DCMAKE_RANLIB={(tools / "ranlib").as_posix()}',
+            # Link-time optimisation (CMake's INTERPROCEDURAL_OPTIMIZATION, the Neo Geo's hardware library) archives with
+            # CMAKE_<LANG>_COMPILER_AR, which CMake looks for as llvm-ar beside the compiler: the kit's ar is LLVM's (Zig's).
+            *(f'-DCMAKE_{language}_COMPILER_{tool.upper()}={(tools / tool).as_posix()}'
+              for language in ('C', 'CXX') for tool in ('ar', 'ranlib')),
             f'-DCMAKE_STRIP={(tools / "strip").as_posix()}',
             f'-DCMAKE_MAKE_PROGRAM={(tools / "ninja").as_posix()}',
             # Every program is linked stripped, as on Windows (-s): Zig's runtime (compiler-rt, the glibc stubs) carries debug
