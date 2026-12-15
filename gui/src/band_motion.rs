@@ -135,7 +135,11 @@ impl Motion {
     /// The bar of the page under tile `present`, or of the tile it is led to: where it is, in tiles from the first, and its
     /// length beside the one it has at rest (it stretches a little on its way).
     pub fn bar(&self, present: Option<usize>) -> Option<(f32, f32)> {
-        self.bar_at(self.marks.led.map(|(tile, _)| tile).or(present), self.now())
+        let wanted = self.marks.led.map(|(tile, _)| tile).or(present);
+        // a page changed and the next tick has not aimed there yet: the bar stays where it was, then slides (Arthur, 15 December
+        // 2026: a frame drawn in between showed the end of the move before the move)
+        let shown = if self.marks.aimed && wanted != self.marks.bar { self.marks.bar } else { wanted };
+        self.bar_at(shown, self.now())
     }
 
     fn bar_at(&self, present: Option<usize>, now: Instant) -> Option<(f32, f32)> {
@@ -152,6 +156,10 @@ impl Motion {
     /// before or past them on its way; None for one still in the bar, and for the three when none is out. Opened, the one that
     /// goes the farthest leaves first; folded, the nearest goes back first.
     pub fn strokes(&self, out: bool) -> Option<[Option<f32>; 3]> {
+        if self.marks.aimed && out != self.marks.strokes {
+            // the pane opened or folded and the next tick has not aimed yet: as they were, until their move starts
+            return (!out).then_some([Some(1.0); 3]);
+        }
         let passed = self.marks.turned.filter(|_| self.marks.strokes == out).map(|since| self.now().saturating_duration_since(since));
         let ways = [0u32, 1, 2].map(|index| {
             let Some(passed) = passed else { return out.then_some(1.0) };
@@ -365,6 +373,10 @@ mod tests {
         let (start, mut motion) = (Instant::now(), Motion::default());
         assert!(motion.strokes(false).is_none() && motion.strokes(true) == Some([Some(1.0); 3]), "never aimed: where they belong");
         motion.aim(Some(1), false, start);
+        motion.frozen = Some(start);
+        assert!(motion.strokes(true).is_none(), "opened, a frame drawn before the tick: none out yet, never all three at once");
+        assert_eq!(motion.bar(Some(2)).unwrap().0, 1.0, "another page before the tick: the bar where it was");
+        motion.frozen = None;
         motion.aim(Some(1), true, start);
         motion.frozen = Some(start);
         assert!(motion.strokes(true).is_none(), "all three still in the bar");

@@ -289,7 +289,8 @@ impl Prompt {
                 Outcome::Redraw
             }
             Some(Hit::Link) => Outcome::Stay(self.link.clone()),
-            None if !self.frame.contains(x, y) => Outcome::Nothing,
+            // around the card: as Escape, unless a request runs (its answer would find no card)
+            None if !self.busy && !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Stay(self.escape.clone()),
             None => Outcome::Nothing,
         }
     }

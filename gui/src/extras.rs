@@ -583,6 +583,7 @@ impl Notes {
         let pal = p.pal;
         let height = p.px(520.0);
         let rect = frame(p, size, 640.0, height, pal.panel);
+        self.hits.card = rect;
         let pad = p.px(18.0);
         let inner = rect.inset(pad, pad);
         let body = p.ui(10.0);
@@ -784,6 +785,7 @@ impl Report {
             height -= cut;
         }
         let rect = frame(p, size, 620.0, height, pal.panel);
+        self.hits.card = rect;
         let x = rect.x + pad;
         let mut y = rect.y + pad;
         p.text.draw(p.c, &strings.t("report_title").to_uppercase(), x, y, title, pal.gold);

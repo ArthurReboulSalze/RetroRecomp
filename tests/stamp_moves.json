@@ -25,6 +25,18 @@
    ],
    "why": "NES: MC-ACC cartridges (mapper 4 submapper 3), MMC6 and wired-mirroring boards (submappers 1 and 2) are accepted, a still main route shared with the reference is delivered, an engine refusal is told as a sentence; the staged host files and the converter modules of the NES change",
    "change": "docs/UPGRADES.md, NES: MMC6, wired mirroring, still games and clear refusals (next release); NES: MC-ACC cartridges"
+  },
+  {
+   "release": "1.15.1",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Players' reports of 15 December: the observation bound counts instructions, the debugging aids PL_BKPT and PL_BELL are no longer refused, every resload call sets the DOS error, the Kickstart is judged on the 24-bit address, ExpMem starts filled as WHDLoad fills it.",
+   "change": "docs/UPGRADES.md, Amiga: players' reports, debugging aids, the DOS error, a 24-bit Kickstart window"
   }
  ]
 }
