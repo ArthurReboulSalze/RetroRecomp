@@ -260,6 +260,14 @@ class PinnedSourcesTests(unittest.TestCase):
                     missing.append(f'{upstream.repo}: {module["path"]} {repo}@{module["revision"][:12]}')
         self.assertEqual(missing, [])
 
+    def test_the_submodules_the_engines_initialise_by_name_are_recorded(self):
+        """The Mega-CD and the Game Boy Advance initialise named submodules only (nested ones of the Mega-CD's Genesis engine,
+        such as rbengine or the shared cores, are never initialised, and need no record)."""
+        from retrorecomp import gba_engine, megacd_engine
+        recorded = {key.split('@', 1)[1] for key in self.sources['sources']}
+        wanted = [row[3] for row in megacd_engine.SUBMODULES] + [revision for _path, revision in gba_engine.SUBMODULES]
+        self.assertEqual([revision for revision in wanted if revision not in recorded], [])
+
     def test_sdl_has_the_description_its_library_carries(self):
         from retrorecomp import core
         entry = self.sources['sources'][f'libsdl-org/SDL@{core.SDL_REV}']

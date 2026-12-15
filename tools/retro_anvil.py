@@ -191,14 +191,21 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
 
 
 def debian_versions(packages) -> dict:
-    result = subprocess.run(['dpkg-query', '-W', '-f', '${Package} ${Version}\\n', *packages], capture_output=True, text=True)
-    return dict(line.split(' ', 1) for line in result.stdout.splitlines() if ' ' in line)
+    """{package: version}, or 'absent' for a package this system does not have."""
+    versions = {}
+    for package in packages:
+        result = subprocess.run(['dpkg-query', '-W', '-f', '${Version}', package], capture_output=True, text=True)
+        versions[package] = result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else 'absent'
+    return versions
 
 
 def copy_x11_headers(destination: Path, licenses: Path) -> None:
     """The X11 headers a game includes (SDL_syswm.h, the two-mice code's XInput2), from the packages that own them."""
-    result = subprocess.run(['dpkg-query', '-L', *X11_HEADER_PACKAGES], capture_output=True, text=True, check=True)
-    for line in sorted(set(result.stdout.splitlines())):
+    listed = []
+    for package in X11_HEADER_PACKAGES:                     # a package this system lacks is left out (the manifest says which)
+        result = subprocess.run(['dpkg-query', '-L', package], capture_output=True, text=True)
+        listed += result.stdout.splitlines() if result.returncode == 0 else []
+    for line in sorted(set(listed)):
         path = Path(line)
         if line.startswith('/usr/include/X11/') and path.is_file():
             target = destination / path.relative_to('/usr/include')
@@ -262,7 +269,7 @@ def linux(arguments) -> dict:
     licenses.mkdir(parents=True)
     zig, cmake, ninja = (fetch(pin, arguments.cache) for pin in (ZIG, CMAKE, NINJA))
     unpack_tar(zig, kit / 'zig')
-    unpack_tar(cmake, kit / 'cmake', keep=lambda name: not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
+    unpack_tar(cmake, kit / 'cmake', keep=lambda name: name.endswith('/Copyright.txt') or not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
                                                                              'share/bash-completion', 'share/aclocal'))
                and '/Help/' not in name
                and name not in ('bin/cmake-gui', 'bin/ccmake', 'bin/cpack', 'bin/ctest'))
@@ -271,8 +278,7 @@ def linux(arguments) -> dict:
         (kit / 'ninja' / 'ninja').write_bytes(package.read('ninja'))
     (kit / 'ninja' / 'ninja').chmod(0o755)
     shutil.copyfile(kit / 'zig' / 'LICENSE', licenses / 'zig.LICENSE')
-    shutil.copyfile(kit / 'cmake' / 'doc' / 'cmake-4.4' / 'Copyright.txt' if (kit / 'cmake/doc').exists()
-                    else next((kit / 'cmake').rglob('Copyright.txt')), licenses / 'cmake.Copyright.txt')
+    shutil.copyfile(next((kit / 'cmake' / 'doc').rglob('Copyright.txt')), licenses / 'cmake.Copyright.txt')
     (licenses / 'ninja.COPYING').write_text('Ninja is licensed under the Apache License, Version 2.0: '
                                             'https://github.com/ninja-build/ninja/blob/v1.13.2/COPYING\n', encoding='utf-8')
     write_programs(kit)

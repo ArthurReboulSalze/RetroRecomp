@@ -30,7 +30,10 @@ COMMIT = re.compile(r'[0-9a-f]{40}')
 
 
 def git(folder: Path, *arguments: str, binary: bool = False):
-    result = subprocess.run(['git', '-C', str(folder), *arguments], capture_output=True, check=True)
+    # No line-end conversion: GitHub makes its archives with git's defaults, and core.autocrlf (true on Windows) would turn
+    # LF into CRLF in `git archive` (measured: every digest differed).
+    result = subprocess.run(['git', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-C', str(folder), *arguments],
+                            capture_output=True, check=True)
     return result.stdout if binary else result.stdout.decode('utf-8')
 
 
