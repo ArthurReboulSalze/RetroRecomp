@@ -48,9 +48,10 @@ pub enum XAct {
     /// « Restart to update » once the software update is downloaded, or Later (strip.rs).
     UpdateRestart,
     UpdateLater,
-    // the ROM folders sheet (roms.rs): the main folder, a model, its « i », a machine's list, its name typed, an entry of that
+    // the ROM folders sheet (roms.rs): the main folder, opening it in the file manager, a model, its « i », a machine's list, its name typed, an entry of that
     // list, a machine's games, the missing folders, the BIOS box and search, Save, Cancel
     RomsRoot,
+    RomsOpen,
     RomsModel(String),
     RomsInfo,
     RomsBrowse(String),
