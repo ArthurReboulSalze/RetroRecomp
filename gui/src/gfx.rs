@@ -286,6 +286,24 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// `image` drawn at `width` x `height` from (x, y), each pixel the nearest of the picture's (a stand-in while the picture of
+    /// that size is made: the front-end's covers after a change of size).
+    pub fn image_scaled(&mut self, image: &Image, x: i32, y: i32, width: i32, height: i32) {
+        if image.width == 0 || image.height == 0 || width <= 0 || height <= 0 {
+            return;
+        }
+        let target = Rect::new(x, y, width, height).intersect(self.clip);
+        for row in target.y..target.bottom() {
+            let source_row = (((row - y) as usize * image.height) / height as usize).min(image.height - 1) * image.width;
+            let dst_row = (row * self.width) as usize;
+            for column in target.x..target.right() {
+                let source = image.pixels[source_row + (((column - x) as usize * image.width) / width as usize).min(image.width - 1)];
+                let index = dst_row + column as usize;
+                self.pixels[index] = blend_premultiplied(self.pixels[index], source);
+            }
+        }
+    }
+
     /// A coverage mask (one byte per pixel) in `colour`.
     pub fn mask(&mut self, mask: &[u8], width: usize, height: usize, x: i32, y: i32, colour: Rgb) {
         let target = Rect::new(x, y, width as i32, height as i32).intersect(self.clip);

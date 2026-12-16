@@ -270,10 +270,12 @@ class BridgeTest(unittest.TestCase):
         self.assertIn(self.window.ask('discoveries_clear')['key'], ('discoveries_cache_done', 'discoveries_cache_empty'))
         self.window.ask('space_measure')
         parts = {}
-        while len(parts) < 3:
+        while len(parts) < 4:
             event = self.window.wait_for('space', timeout=120)
             parts[event['part']] = event
         self.assertIn(parts['store']['phase'], ('measured', 'error'))
+        self.assertEqual(parts['boxart']['phase'], 'measured')
+        self.assertEqual(set(parts['boxart']) - {'ev', 'part', 'phase'}, {'used', 'thumbnail_each', 'cover_each', 'share'})
         self.assertIn(parts['tools']['phase'], ('measured', 'unavailable', 'error'))
         self.window.ask('space_cancel')
         self.assertEqual(self.window.ask('open_url', which='https://example.com'), {'re': self.window.number})

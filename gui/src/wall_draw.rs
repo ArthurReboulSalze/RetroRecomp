@@ -10,7 +10,7 @@ use crate::icons::Icon;
 use crate::paint::{Paint, Scale};
 use crate::text::{Style, Text};
 use crate::theme::{mix, Palette, Rgb};
-use crate::wall::{carousel, fit, grid, menu_fade, menu_rows, menu_slots, menu_window, Grid, FAVORITES, FOCUS_GROWTH, KEYBOARD,
+use crate::wall::{carousel, grid, menu_fade, menu_rows, menu_slots, menu_window, Grid, FAVORITES, FOCUS_GROWTH, KEYBOARD,
                   MAX_COLUMNS, MIN_COLUMNS, SCALE_TV, SEARCH};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -665,16 +665,23 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     let frame = match cover {
         Some(cover) => {
             let image = if focus { &cover.grown } else { &cover.normal };
-            let size = fit((image.width as i32, image.height as i32), (width, height));
-            let left = x + (width - size.0) / 2;
-            p.c.image(image, left, bottom - image.height as i32);
-            Rect::new(left, bottom - image.height as i32, image.width as i32, image.height as i32)
+            let (w, h) = drawn_size(cover, image, grid);
+            let left = x + (width - w) / 2;
+            if (w, h) == (image.width as i32, image.height as i32) {
+                p.c.image(image, left, bottom - h);
+            } else {
+                p.c.image_scaled(image, left, bottom - h, w, h);
+            }
+            Rect::new(left, bottom - h, w, h)
         }
         None => {
             let rect = Rect::new(x, y, width, height);
             if matches!(wall.covers.paths.get(&game.key), Some(None)) {
                 match wall.covers.images.get(&crate::wall::icon_key(&game.system)) {
-                    Some(icon) => stand_in(ui, z, p, game, if focus { &icon.grown } else { &icon.normal }, rect, focus, grid.title_lines > 0),
+                    Some(icon) => {
+                        let image = if focus { &icon.grown } else { &icon.normal };
+                        stand_in(ui, z, p, game, image, drawn_size(icon, image, grid), rect, focus, grid.title_lines > 0)
+                    }
                     None => placeholder(ui, z, p, game, rect, focus),
                 }
             } else {
@@ -716,14 +723,31 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     }
 }
 
+/// The size a cover's picture is drawn at: its own, or, made for slots of another size (the wall changed size, the new one is
+/// on its way), the same picture scaled as the slots were.
+pub fn drawn_size(cover: &crate::wall::Cover, image: &crate::gfx::Image, grid: &crate::wall::Grid) -> (i32, i32) {
+    let own = (image.width as i32, image.height as i32);
+    let (old, new) = (cover.bound, (grid.cover_w, grid.cover_h));
+    if old == new || old.0 <= 0 || old.1 <= 0 {
+        return own;
+    }
+    let factor = (new.0 as f32 / old.0 as f32).min(new.1 as f32 / old.1 as f32);
+    (((own.0 as f32 * factor).round() as i32).max(1), ((own.1 as f32 * factor).round() as i32).max(1))
+}
+
 /// A game without a cover: its machine's icon (the cartridge for a machine without one), with the machine's name above and
 /// « + Add a cover » under it where the slot leaves room; the title where no line under the slot says it.
-fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: &crate::gfx::Image, rect: Rect, focus: bool, titled: bool) {
+fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: &crate::gfx::Image, (w, h): (i32, i32), rect: Rect, focus: bool,
+            titled: bool) {
     let pal = p.pal;
     p.c.fill(rect, pal.subtle_border);
     p.c.fill(rect.inset(1, 1), pal.panel);
-    let (w, h) = (icon.width as i32, icon.height as i32); // made for the slot already (the decoder's share of it)
-    p.c.image(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
+    // made for the slot already (the decoder's share of it), or scaled from the last size while that one is made
+    if (w, h) == (icon.width as i32, icon.height as i32) {
+        p.c.image(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
+    } else {
+        p.c.image_scaled(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h);
+    }
     let small = z.ui(8.0);
     let line = p.text.line_height(small);
     let inner = rect.w - z.px(16.0);

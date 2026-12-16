@@ -28,8 +28,10 @@ pub const MIN_COLUMNS: usize = 4;
 pub const MAX_COLUMNS: usize = 12;
 /// The chosen cover grows a little, around the middle of its bottom edge.
 pub const FOCUS_GROWTH: f32 = 1.08;
-/// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's).
-const KEEP_BYTES: usize = 96 << 20;
+/// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's). A fixed
+/// bound of the window's memory, apart from the box-art cache of Options › Disk space, which bounds the files on disk
+/// (cover_cache.rs, box_art_cache.py).
+const MEMORY_BYTES: usize = 96 << 20;
 pub const MENU_SLOTS: usize = 7;
 pub const MAX_QUERY: usize = 40;
 /// The search's keyboard (gamepad, mouse): letters in order, digits, then space (two cells), delete and done.
@@ -492,6 +494,12 @@ pub struct Covers {
     pub asked: HashSet<String>,
     /// Given to the decoder for this bound and not back yet.
     pub decoding: HashSet<String>,
+    /// The PNG each game's cover was read from at the last opening (cover_cache.rs): read before the services say it anew.
+    pub guesses: HashMap<String, String>,
+    /// The PNG each picture kept was made from.
+    pub sources: HashMap<String, String>,
+    /// Games whose PNG could not be read once (removed from the box-art cache meanwhile): asked of the services again, once.
+    pub lost: HashSet<String>,
 }
 
 /// What a machine's icon is kept under among the covers' pictures: no game's key (a file's path) starts so.
@@ -505,10 +513,11 @@ impl Covers {
         self.bytes += (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
         self.images.insert(key.clone(), cover);
         self.used.push_back(key);
-        while self.bytes > KEEP_BYTES {
+        while self.bytes > MEMORY_BYTES {
             let Some(old) = self.used.pop_front() else { break };
             if let Some(cover) = self.images.remove(&old) {
                 self.bytes -= (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
+                self.sources.remove(&old);
             }
         }
     }
@@ -517,6 +526,47 @@ impl Covers {
             self.bytes -= (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
             self.used.retain(|used| used != key);
         }
+        self.sources.remove(key);
+    }
+    /// A picture made for this size is kept.
+    pub fn fresh(&self, key: &str, bound: (i32, i32)) -> bool {
+        self.images.get(key).is_some_and(|cover| cover.bound == bound)
+    }
+    /// The PNG to read a game's cover from: the one the services gave, else the one of the last opening while they have not
+    /// answered yet.
+    pub fn source(&self, key: &str) -> Option<String> {
+        match self.paths.get(key) {
+            Some(path) => path.clone(),
+            None => self.guesses.get(key).cloned(),
+        }
+    }
+    /// How many covers of this size the memory holds.
+    pub fn room(bound: (i32, i32)) -> usize {
+        let grown = bound.0 as f32 * bound.1 as f32 * FOCUS_GROWTH * FOCUS_GROWTH;
+        let each = ((bound.0 * bound.1).max(1) as f32 + grown) * 4.0;
+        (MEMORY_BYTES as f32 / each) as usize
+    }
+    /// A game's picture made from this PNG: kept, and a later loss of its PNG is asked of the services again.
+    pub fn loaded(&mut self, key: String, cover: Cover, path: String) {
+        self.lost.remove(&key);
+        self.keep(key.clone(), cover);
+        self.sources.insert(key, path);
+    }
+    /// A game's PNG gave no picture. The last opening's guess: forgotten, the services will say. A PNG the services gave that is
+    /// gone (their thumbnail removed by « Clear » or a smaller box-art cache): forgotten, once, and true: ask them again, they
+    /// make it anew. Otherwise the game has no cover.
+    pub fn unreadable(&mut self, key: &str, missing: bool) -> bool {
+        if !self.paths.contains_key(key) {
+            self.guesses.remove(key);
+            return false;
+        }
+        if missing && self.lost.insert(key.to_string()) {
+            self.paths.remove(key);
+            self.asked.remove(key);
+            return true;
+        }
+        self.paths.insert(key.to_string(), None);
+        false
     }
     /// Forget a game's cover entirely (a new one was given, or « Refresh »): it is read again.
     pub fn forget(&mut self, key: &str) {
@@ -526,16 +576,18 @@ impl Covers {
         self.ratios.remove(key);
         self.asked.remove(key);
         self.decoding.remove(key);
+        self.guesses.remove(key);
+        self.lost.remove(key);
     }
+    /// Everything read again (after a scan); the PNGs known so far are read first while the services answer.
     pub fn clear(&mut self) {
-        *self = Covers::default();
+        let mut guesses = std::mem::take(&mut self.guesses);
+        guesses.extend(self.paths.drain().filter_map(|(key, path)| path.map(|path| (key, path))));
+        *self = Covers { guesses, ..Covers::default() };
     }
-    /// The pictures of another size are no longer of use: they are made again at the new one.
-    pub fn resized(&mut self, bound: (i32, i32)) {
-        let stale: Vec<String> = self.images.iter().filter(|(_, cover)| cover.bound != bound).map(|(key, _)| key.clone()).collect();
-        for key in stale {
-            self.drop_image(&key);
-        }
+    /// The slots changed size: the pictures are made again at the new one, and the old ones stay drawn, scaled, until theirs
+    /// come (no empty slot meanwhile).
+    pub fn resized(&mut self) {
         self.decoding.clear();
     }
 }
@@ -735,6 +787,43 @@ mod tests {
 
     const WORDS: [&str; 4] = ["Favourites", "Search", "All machines", "Shoot"];
 
+    #[test]
+    fn a_thumbnail_removed_meanwhile_is_asked_again_once() {
+        let mut covers = Covers::default();
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        covers.asked.insert("/export/a".into());
+        // « Clear » removed the services' PNG: the path is forgotten and the services are asked again
+        assert!(covers.unreadable("/export/a", true));
+        assert!(!covers.paths.contains_key("/export/a") && !covers.asked.contains("/export/a"));
+        // they gave the same PNG and it is still not there: no cover, no third ask
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        assert!(!covers.unreadable("/export/a", true));
+        assert_eq!(covers.paths.get("/export/a"), Some(&None));
+        // once its picture loaded again, a later loss (« Clear » twice, a trim after the ask) is asked again too
+        let picture = || Cover { normal: Image { width: 1, height: 1, pixels: vec![0] }, grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) };
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        covers.loaded("/export/a".into(), picture(), "C:/datas/ui-thumbnails/a.png".into());
+        assert!(covers.unreadable("/export/a", true), "cleared again: asked again");
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        assert!(!covers.unreadable("/export/a", true), "still gone right after the ask: no cover");
+        // a PNG read but holding no picture: no cover; a guess of the last opening that is gone: the services will say
+        covers.paths.insert("/export/b".into(), Some("b.png".into()));
+        assert!(!covers.unreadable("/export/b", false));
+        assert_eq!(covers.paths.get("/export/b"), Some(&None));
+        covers.guesses.insert("/export/c".into(), "c.png".into());
+        assert!(!covers.unreadable("/export/c", true));
+        assert!(!covers.guesses.contains_key("/export/c") && !covers.paths.contains_key("/export/c"));
+        // a picture pushed out of memory forgets its source too
+        covers.sources.insert("/export/d".into(), "d.png".into());
+        covers.used.push_front("/export/d".into());       // the least recently used
+        covers.images.insert("/export/d".into(), Cover { normal: Image { width: 1, height: 1, pixels: vec![0] },
+                                                         grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) });
+        covers.bytes = MEMORY_BYTES;
+        covers.keep("/export/e".into(), Cover { normal: Image { width: 1, height: 1, pixels: vec![0] },
+                                                grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) });
+        assert!(!covers.images.contains_key("/export/d") && !covers.sources.contains_key("/export/d"));
+    }
+
     fn game(title: &str, system: &str, favorite: bool) -> Game {
         Game { key: format!("/{system}/{title}"), title: title.into(), system: system.into(), favorite, identity: "0".repeat(64),
                status: "covered".into(), ..Game::default() }
@@ -881,5 +970,41 @@ mod tests {
         assert_eq!(cell_aspect(&[]), DEFAULT_ASPECT);
         assert_eq!(cell_aspect(&[0.7, 0.7, 3.0]), 0.7);
         assert_eq!(cell_aspect(&[3.0, 3.0]), 1.45);
+    }
+
+    #[test]
+    fn a_change_of_size_keeps_the_pictures_drawn_scaled_until_theirs_come() {
+        let image = |w: usize, h: usize| Image { width: w, height: h, pixels: vec![0xff00_0000; w * h] };
+        let mut covers = Covers::default();
+        covers.keep("/export/a".into(), Cover { normal: image(100, 140), grown: image(108, 151), bound: (100, 140) });
+        covers.sources.insert("/export/a".into(), "a.png".into());
+        covers.decoding.insert("/export/b".into());
+        covers.resized();
+        assert!(covers.images.contains_key("/export/a"), "the old picture stays until the new one comes");
+        assert!(covers.fresh("/export/a", (100, 140)) && !covers.fresh("/export/a", (150, 210)), "so it is made again");
+        assert!(covers.decoding.is_empty(), "the jobs of the old size are asked again at the new one");
+        let grid = grid(1000, 0.7, 1.0, 16, Some(6));
+        let cover = &covers.images["/export/a"];
+        let factor = (grid.cover_w as f32 / 100.0).min(grid.cover_h as f32 / 140.0);
+        assert_eq!(crate::wall_draw::drawn_size(cover, &cover.normal, &grid),
+                   ((100.0 * factor).round() as i32, (140.0 * factor).round() as i32), "drawn at the slot's new size");
+        let made = Cover { normal: image(30, 40), grown: image(32, 43), bound: (grid.cover_w, grid.cover_h) };
+        assert_eq!(crate::wall_draw::drawn_size(&made, &made.normal, &grid), (30, 40), "a picture of the size is drawn as it is");
+        covers.keep("/export/a".into(), made);
+        assert_eq!(covers.images.len(), 1, "the new picture takes the old one's place");
+        assert!(covers.fresh("/export/a", (grid.cover_w, grid.cover_h)));
+    }
+
+    #[test]
+    fn a_scan_keeps_the_known_pngs_to_read_first() {
+        let mut covers = Covers::default();
+        covers.paths.insert("/export/a".into(), Some("a.png".into()));
+        covers.paths.insert("/export/b".into(), None);
+        covers.clear();
+        assert!(covers.paths.is_empty(), "the services are asked again");
+        assert_eq!(covers.source("/export/a").as_deref(), Some("a.png"), "read meanwhile from the PNG known");
+        assert_eq!(covers.source("/export/b"), None);
+        covers.paths.insert("/export/a".into(), None);
+        assert_eq!(covers.source("/export/a"), None, "the services' word wins");
     }
 }

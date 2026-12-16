@@ -70,6 +70,10 @@ impl App {
                 // « Wheel » or « Whole list » for the front-end's actions menu: the next menu follows it (it was read once, at
                 // the front-end's first opening, so both values drew the wheel until the next start: 9 Dec 2026)
                 self.ui.follow_options();
+                // a smaller box-art cache: the window's scaled covers over it go at once, on the decoder's thread
+                if let (Some(decoder), Ok(mb)) = (&self.wall_decoder, self.ui.options.text("box_art_cache_mb").trim().parse::<u64>()) {
+                    decoder.limit(mb);
+                }
                 self.ui.options_open = false;
                 self.ui.options.editing = None;
                 self.ui.options.picking = None;
@@ -439,7 +443,7 @@ impl App {
             Act::Action(system, name) => {
                 self.request("option_action", obj([("system", system.into()), ("name", name.into())]), Pending::Ignore);
             }
-            Act::FreeDisk | Act::RemoveTools | Act::ClearStore | Act::ClearDiscoveries => self.confirm(act),
+            Act::FreeDisk | Act::RemoveTools | Act::ClearStore | Act::ClearBoxArt | Act::ClearDiscoveries => self.confirm(act),
             Act::CoverLink(provider) => self.request("open_url", obj([("which", format!("cover:{provider}").into())]), Pending::Ignore),
             Act::AccountSign => self.account_act(crate::account_app::AAct::Sign),
             Act::AccountSite => self.account_act(crate::account_app::AAct::Site("/account")),
@@ -465,6 +469,7 @@ impl App {
                                                                    ("size", size(figure("disk", "removable_size")))]), true),
             Act::RemoveTools => (ui.strings.f("tools_space_confirm", &[("size", size(figure("tools", "size")))]), true),
             Act::ClearStore => (ui.strings.f("object_store_clear_confirm", &[("size", size(figure("store", "used")))]), false),
+            Act::ClearBoxArt => (ui.strings.f("box_art_cache_clear_confirm", &[("size", size(figure("boxart", "used")))]), false),
             _ => (ui.strings.t("discoveries_cache_confirm"), false),
         };
         let choices = vec![
@@ -482,6 +487,13 @@ impl App {
             Act::FreeDisk => "disk",
             Act::RemoveTools => "tools",
             Act::ClearStore => "store",
+            Act::ClearBoxArt => {
+                // the window's own scaled covers go on its decoder's thread; the pictures on screen stay until they are made again
+                if let Some(decoder) = &self.wall_decoder {
+                    decoder.clear();
+                }
+                "boxart"
+            }
             Act::ClearDiscoveries => {
                 self.request("discoveries_clear", Json::Obj(Vec::new()), Pending::Discoveries);
                 return;
@@ -489,7 +501,7 @@ impl App {
             _ => return,
         };
         // the line says what is happening until the converter's figures come
-        let phase = if part == "store" { "clearing" } else { "working" };
+        let phase = if matches!(part, "store" | "boxart") { "clearing" } else { "working" };
         self.ui.options.space.insert(part.into(), obj([("part", part.into()), ("phase", phase.into())]));
         self.ui.options.cleaning = true;
         self.request("space_free", obj([("part", part.into())]), Pending::SpaceFree(part.into()));

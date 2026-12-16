@@ -234,6 +234,20 @@ The « foil » bought name now darkens its deep band on a light page as it does 
 would otherwise swallow; on every preset it is the band of 1.15.1 (the light ones read it at 3.1:1 or more already;
 `the_foil_of_every_preset_is_what_it_was`).
 
+**Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
+the data folder (`wall-covers/`) with the PNG each game's cover came from: a later opening, a resize or a change of covers per
+row reads them back instead of decoding them again, and a size change keeps the old pictures drawn, scaled, until the new ones
+come. Two bounds, kept apart: **on disk**, **Options › Disk space › Box art cache** chooses one size for these files and the
+services' thumbnails (`ui-thumbnails/`, no longer a count of 400): 128 to 4,096 MB, 1,024 by default, 60 % for the thumbnails
+and 40 % for the scaled covers (about as many of each, some 2,400 covers at the default); full, the least recently used go first
+(the window's reads count as uses of a thumbnail too), and a smaller size trims both folders at once, off the window's thread.
+« Clear the cache » empties both; a thumbnail gone meanwhile is asked of the services again, which make it anew. **In memory**,
+the window keeps at most 96 MB of scaled covers (those on screen and the screens around them), whatever the setting. The rest
+of a shelf is written to disk only once a size has stayed 1.5 s (not for every size a resize goes through), and the services'
+answers plan the covers behind the screen again at most twice a second. Two windows open at once share the folders: each measures
+the folder again before trimming it and leaves a picture being written alone; the list of the games' PNGs (`paths.tsv`) is the
+last one written, and a stale line is corrected by the services' answer.
+
 ## The Commodore 64 (1.15.2)
 
 The Commodore 64 is offered as a **supported** machine, on the owner's play test of 16 December 2026, ([COMMODORE_64.md](COMMODORE_64.md)): VirtualC64's core with its 6510 on code

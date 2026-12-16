@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from . import core_budget, game_names, run_priority
+from . import box_art_cache, core_budget, game_names, run_priority
 from .compiled_games import Game, base_key, default_roots, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
@@ -28,9 +28,8 @@ from .platforms import target_id
 from .reconvert_run import ReconvertSide, reconvert_options
 from .systems import get_profile
 
-THUMBNAILS = 'ui-thumbnails'
+THUMBNAILS = box_art_cache.THUMBNAILS     # bounded by their bytes, the least recently used out (box_art_cache.py)
 THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
-THUMBNAILS_KEPT = 400
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
@@ -48,6 +47,10 @@ def thumbnail(payload: bytes | None) -> str | None:
     folder = data_directory() / THUMBNAILS
     path = folder / (hashlib.sha1(payload).hexdigest() + '.png')
     if path.is_file():
+        try:
+            os.utime(path)          # used: the last to go
+        except OSError:
+            pass
         return str(path)
     try:
         from io import BytesIO
@@ -56,15 +59,13 @@ def thumbnail(payload: bytes | None) -> str | None:
             image = source.convert('RGBA')
         image.thumbnail((THUMBNAIL_BOUND, THUMBNAIL_BOUND), Image.Resampling.LANCZOS)
         folder.mkdir(parents=True, exist_ok=True)
-        try:
-            pictures = sorted(folder.glob('*.png'), key=lambda item: item.stat().st_mtime)
-            for old in pictures[:max(0, len(pictures) - THUMBNAILS_KEPT)]:
-                old.unlink()
-        except OSError:
-            pass
         partial = path.with_suffix('.part')
         image.save(partial, format='PNG')
         os.replace(partial, path)
+        try:
+            box_art_cache.thumbnail_added(folder, path.stat().st_size)
+        except OSError:
+            pass
         return str(path)
     except (OSError, ValueError):
         return None

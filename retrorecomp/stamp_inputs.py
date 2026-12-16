@@ -69,6 +69,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
                                'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
+                               # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
+                               'box_art_cache',
                                'console_menu',
                                # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers
                                'native_dialog',
