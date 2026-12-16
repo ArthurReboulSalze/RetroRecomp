@@ -177,6 +177,25 @@ class Download(unittest.TestCase):
         self.assertFalse(owner.stop_update.is_set(), 'the closing flag, which the base updates obey, is left alone')
         self.assertFalse(owner.base_stop_asked())
 
+    def test_a_download_begun_while_the_window_closes_keeps_the_closing_flag(self):
+        # 1.15.2 coherence pass, #10: `stop_update` is the window closing; a download never clears it, so the base's updates and
+        # this download both still see it
+        owner = host()
+        owner.update_found = UPDATE
+        owner.stop_update.set()
+
+        def prepare(update, program, stopped, progress=None):
+            self.assertTrue(stopped(), 'the window is closing: the download stops at once')
+            return Path('job'), 'token'
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=prepare), \
+                patch('retrorecomp.updater.discard_update') as discard, patch('retrorecomp.updater.start_update_helper') as start:
+            self.assertEqual(owner.op_update_download(), {'started': False, 'cancelled': True})
+        start.assert_not_called()
+        discard.assert_called_once()
+        self.assertTrue(owner.stop_update.is_set())
+        self.assertTrue(owner.base_stop_asked())
+
     def test_a_second_download_removes_the_first_staged_one(self):
         owner = host()
         owner.update_found = UPDATE

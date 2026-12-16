@@ -89,13 +89,7 @@ class SharedBaseRun:
     PREP_LOGGED = 1.0
     # The steps of an update of the base (online.update_base: the Update button, Knowledge › Sync, a batch's preparation;
     # 2 December 2026: 30 silent seconds) come first.
-
-    # The steps of an update of the base (online.update_base: the Update button, Knowledge › Sync, a batch's preparation;
-    # 2 December 2026: 30 silent seconds) come first.
     PREP_STEPS = (*shared_batch.BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
-
-    # Where the base's update may stop: all its steps but its end, when the new base is already in use.
-
     # Where the base's update may stop: all its steps but its end, when the new base is already in use.
     STOPPING_STEPS = frozenset(shared_batch.BASE_STEPS) - {'base_done'}
 
