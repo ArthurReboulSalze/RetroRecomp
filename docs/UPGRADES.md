@@ -218,6 +218,9 @@ as `#RRGGBB`; the pair is written only once the custom theme is chosen or its co
 shows the default palette (`Palette::named` falls back to the first preset) and its Options list the first theme; an Options save
 there that leaves the theme alone keeps both keys, and one that picks a preset keeps the pair (the preferences are saved from a
 copy of the stored ones), so coming back to 1.15.2 finds the custom colours again.
+The « foil » bought name now darkens its deep band on a light page as it does its other colours, which a mid-grey custom page
+would otherwise swallow; on every preset it is the band of 1.15.1 (the light ones read it at 3.1:1 or more already;
+`the_foil_of_every_preset_is_what_it_was`).
 
 ## The Commodore 64 (1.15.2)
 

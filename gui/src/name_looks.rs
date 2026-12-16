@@ -502,6 +502,19 @@ mod tests {
     }
 
     #[test]
+    fn the_foil_of_every_preset_is_what_it_was() {
+        // the deep band is adapted for the custom theme's mid-grey pages only: on every preset, light or dark, it is the bought
+        // one, as in 1.15.1 (each preset surface's contrast with it is listed when it is not)
+        for theme in crate::theme::names() {
+            let pal = Palette::named(theme);
+            for (surface, behind) in [("header", pal.header), ("card", pal.card)] {
+                let over = look("foil").over(behind);
+                assert_eq!(over.colours[2], 0xa8740f, "{theme} {surface} {behind:06x}: {:.2}", Palette::contrast(0xa8740f, behind));
+            }
+        }
+    }
+
+    #[test]
     fn a_bought_name_reads_on_every_theme_and_stays_itself_on_the_dark_ones() {
         let pen = Pen { w: 120.0, h: 20.0, em: 15.0, unit: 1.0 };
         let themes = crate::theme::names().map(|theme| (theme.to_string(), Palette::named(theme))).chain(crate::theme::custom_samples());
