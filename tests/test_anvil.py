@@ -463,6 +463,61 @@ class GlibcCeilingTests(Scratch):
             self.assertEqual(scummvm_build._linux_linker_flags(''), '')
 
 
+class PlaceFolderTests(Scratch):
+    """anvil.place_folder: the one rule of every tools folder (kit, Windows tools and SDL2, ccache, MinGit, SDL2 installs)."""
+
+    def folder(self, name, done=True):
+        path = Path(self.directory.name) / name
+        (path / 'bin').mkdir(parents=True)
+        (path / 'bin' / 'tool').write_bytes(name.encode())
+        if done:
+            (path / 'done').write_text('1', encoding='utf-8')
+        return path
+
+    def test_a_complete_folder_is_kept_and_an_unfinished_one_replaced(self):
+        complete = lambda folder: (folder / 'done').is_file()
+        target = Path(self.directory.name) / 'target'
+        self.folder('target', done=False)
+        self.assertTrue(anvil.place_folder(self.folder('one'), target, complete))
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'one')
+        self.assertFalse(anvil.place_folder(self.folder('two'), target, complete))
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'one')              # kept
+        self.assertFalse((Path(self.directory.name) / 'two').exists())                # the staged copy removed
+        self.assertEqual(sorted(p.name for p in Path(self.directory.name).iterdir() if p.name != 'tools'),
+                         [anvil.PLACING_LOCK, 'target'])                              # nothing left aside
+
+    def test_two_processes_place_at_once_one_wins_and_nothing_is_nested(self):
+        import subprocess
+        import sys
+        child = r"""
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+from retrorecomp import anvil
+base, name = Path(sys.argv[1]), sys.argv[2]
+staged = base / name
+(staged / 'bin').mkdir(parents=True)
+(staged / 'bin' / 'tool').write_bytes(name.encode())
+(staged / 'done').write_text('1')
+(base / f'ready-{name}').write_text('1')
+while len(list(base.glob('ready-*'))) < 2:
+    time.sleep(0.01)
+print(anvil.place_folder(staged, base / 'target', lambda folder: (folder / 'done').is_file()))
+"""
+        base = Path(self.directory.name) / 'race'
+        base.mkdir()
+        root = str(Path(__file__).resolve().parents[1])
+        environment = {**os.environ, 'RETRO_RECOMP_DATA_DIR': str(Path(self.directory.name) / 'datas')}
+        runs = [subprocess.Popen([sys.executable, '-B', '-c', child, str(base), name, root], env=environment,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for name in ('a', 'b')]
+        outputs = [run.communicate(timeout=120)[0].strip() for run in runs]
+        self.assertEqual(sorted(outputs), ['False', 'True'], outputs)
+        target = base / 'target'
+        self.assertIn((target / 'bin' / 'tool').read_bytes(), (b'a', b'b'))
+        self.assertFalse((target / 'a').exists() or (target / 'b').exists())        # never moved into the other's folder
+        self.assertFalse([p.name for p in base.iterdir() if p.name in ('a', 'b') or '.old-' in p.name])
+
+
 class BatchSharedPiecesTests(unittest.TestCase):
     def items(self, *systems):
         from retrorecomp.batch import BatchItem

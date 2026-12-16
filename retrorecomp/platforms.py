@@ -117,15 +117,15 @@ def _move_earlier_install(prefix: Path) -> None:
             earlier.rename(claim)
         except OSError:
             return                                    # another process took it, or it cannot be moved: built if needed
+        from .anvil import place_folder
         try:
-            if sdl_install_current(prefix):
-                claim.rename(earlier)                 # another one is complete now: the earlier install goes back
-                return
-            if prefix.exists():
-                shutil.rmtree(prefix)
-            claim.rename(prefix)
+            if not place_folder(claim, prefix, sdl_install_current):
+                pass                                  # another one is complete: place_folder removed the claim
         except OSError:
-            pass
+            try:
+                claim.rename(earlier)                 # it could not be put in place: the earlier install goes back
+            except OSError:
+                pass
 
 
 def _process_running(pid: int) -> bool:
