@@ -84,6 +84,8 @@ class Game:
     # `datas/reports` folder): what was not read from the exe stays unknown. Written to the file only when True, like
     # custom_settings.
     rebuilt: bool = False
+    # Hardware the report says the game needs and is not emulated (its `missing_hardware`). Written only when it names some.
+    missing_hardware: list | None = None
 
     @property
     def key(self):
@@ -159,7 +161,7 @@ class Inventory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
-                           if key not in ('custom_settings', 'rebuilt') or value}
+                           if key not in ('custom_settings', 'rebuilt', 'missing_hardware') or value}
                           for game in self.games.values()]})
 
     def snapshot(self):
@@ -358,7 +360,14 @@ def game_from_report(path, folder=None, *, source=''):
                     ('windows-x86_64' if name.lower().endswith('.exe') else '')),
                 source or str(data.get('source_rom','')),
                 status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
-                level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')))
+                level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
+                missing_hardware=report_missing_hardware(data))
+
+
+def report_missing_hardware(data) -> list | None:
+    """The hardware a report says the game needs and is not emulated (ids of the `missing_<id>` strings); None: it names none."""
+    needed = data.get('missing_hardware')
+    return [value for value in needed if isinstance(value, str)] or None if isinstance(needed, list) else None
 
 
 def report_fallbacks(data) -> tuple[bool, bool]:
@@ -507,6 +516,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     if report:
         # A rebuilt report measured nothing: its level stays unknown, never « standard ».
         game.level = '' if report.get('rebuilt') else report_level(report)
+        game.missing_hardware = report_missing_hardware(report)
         if not report.get('rebuilt'):
             game.tested_fallback, game.tested_chip = report_fallbacks(report)
     receipt = report.get('export_receipt', {})

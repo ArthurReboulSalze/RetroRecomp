@@ -468,6 +468,8 @@
     "cdi_set": "Eine CD des Sets ist nicht lesbar",
     "audio_cd": "Audio-CD, kein Spiel · nicht konvertiert",
     "audio_cd_system": "Audio-CD",
+    "missing_digital_video": "braucht Digital Video",
+    "missing_digital_video_detail": "Digital-Video-Modul: noch nicht emuliert. Das Spiel kann an seinem eigenen Hinweis „kein Modul“ stehen bleiben oder ohne seine Filme laufen.",
     "cdi_set_why": "Dieses Spiel enthält {log} CDs: im Spiel mit „Disc wechseln“ (N) wechseln; ein Reset startet dann die eingelegte CD.",
     "cdi_dvc_why": "Dieses Spiel enthält MPEG-Video: Es braucht das Digital-Video-Modul, das nicht emuliert wird. Seine Filme oder das ganze Spiel laufen nicht.",
     "ipf_amiga": "Amiga-Diskette · nicht konvertiert",

@@ -468,6 +468,8 @@
     "cdi_set": "Un disco del conjunto no se puede leer",
     "audio_cd": "CD de audio, sin juego · no convertido",
     "audio_cd_system": "CD de audio",
+    "missing_digital_video": "requiere Digital Video",
+    "missing_digital_video_detail": "Cartucho Digital Video: aún no se emula. El juego puede detenerse en su propia pantalla «sin cartucho», o funcionar sin sus películas.",
     "cdi_set_why": "Este juego contiene {log} discos: cambia de disco durante el juego con «Cambiar disco» (N); un reinicio arranca el disco puesto.",
     "cdi_dvc_why": "Este juego contiene vídeo MPEG: necesita el cartucho Digital Video, que no se emula. Sus películas, o todo el juego, no funcionarán.",
     "ipf_amiga": "Disco de Amiga · no convertido",

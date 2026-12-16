@@ -467,6 +467,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
               'system': {'id': PHILIPS_CDI.id, 'name': PHILIPS_CDI.name, 'status': PHILIPS_CDI.status}, 'target': target_id(),
               'rom': item.metadata(), 'converted': True,
+              # What the game asks of the player's machine that is not emulated: the window says it on the game's row.
+              **({'missing_hardware': ['digital_video']} if video else {}),
               'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata(),
                        **({'digital_video_discs': video} if video else {}),
                        **({'set': {'discs': item.discs, 'members': [member.name for member in item.members], 'change_disc': bool(item.later),

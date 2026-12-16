@@ -53,6 +53,29 @@ class CompiledGamesTests(TestCase):
         self.assertEqual([asdict(g) for g in restored.snapshot()],[asdict(game)])
         self.assertEqual(restored.roots,self.inventory.roots)
 
+    def test_hardware_a_report_says_is_missing_stays_with_the_game_and_its_queue_row(self):
+        from types import SimpleNamespace
+        from retrorecomp.i18n import STRINGS
+        from retrorecomp.queue_import import prepare_item
+        game = game_from_report(self.report)
+        self.assertIsNone(game.missing_hardware)
+        self.inventory.remember(game)
+        self.inventory.save()
+        self.assertNotIn('missing_hardware', self.inventory.path.read_text(encoding='utf8'))   # read by the release before
+        self.data['missing_hardware'] = ['digital_video']
+        self.report.write_text(json.dumps(self.data), encoding='utf8')
+        game = game_from_report(self.report)
+        self.assertEqual(game.missing_hardware, ['digital_video'])
+        self.inventory.remember(game)
+        self.inventory.save()
+        self.assertEqual(Inventory(self.inventory.path).snapshot()[0].missing_hardware, ['digital_video'])
+        item = SimpleNamespace(system='sms', key='example', sha256=self.identity, video_hint='ntsc', skipped=False, unknown=False, error=None)
+        with patch('retrorecomp.queue_import.system_output', return_value=self.console):
+            result = prepare_item(item, False, self.root)['result']
+        self.assertEqual(result['missing_hardware'], ['digital_video'])
+        for key in ('missing_digital_video', 'missing_digital_video_detail'):
+            self.assertIn(key, STRINGS)
+
     def test_cartridge_chip_instructions_are_a_calm_status_never_hidden(self):
         # Main CPU clean, chip interpreted: « chip », not the red fallback and not silently clean. The CPUs still say « fallback ».
         for device, main, status in ((40_000_000, 0, 'chip'), (0, 0, 'no_hints'), (40_000_000, 3, 'fallback'), (0, 3, 'fallback')):
