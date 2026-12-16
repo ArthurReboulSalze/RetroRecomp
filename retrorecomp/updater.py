@@ -868,9 +868,17 @@ def install_git(progress) -> None:
                 if not (unpacked / member.filename).resolve().is_relative_to(unpacked.resolve()):
                     raise ToolInstallError('Git: unsafe archive member.')
             package.extractall(unpacked)
-        if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(unpacked), str(target))
+        # A marker naming the archive, so that place_folder keeps only a copy of exactly this one (an older one is replaced).
+        stamp = '.retro-recomp-mingit.json'
+        (unpacked / stamp).write_text(json.dumps({'sha256': MINGIT_SHA256}), encoding='utf-8')
+
+        def current(folder: Path) -> bool:
+            try:
+                return json.loads((folder / stamp).read_text(encoding='utf-8')).get('sha256') == MINGIT_SHA256
+            except (OSError, ValueError, AttributeError):
+                return False
+        from .anvil import place_folder
+        place_folder(unpacked, target, current)
     use_installed_tools()
 
 
@@ -969,12 +977,21 @@ def install_toolchain(progress) -> None:
             archive.unlink()
             (staged / folder / pins.STAMP).write_text(json.dumps({'version': version, 'sha256': sha256}), encoding='utf-8')
         _verify_toolchain(staged)
-        # The tools move to their final folder only once everything is checked.
+        # The tools move to their final folder only once everything is checked, each by anvil.place_folder (a lock across
+        # processes, a complete folder kept): the window and a command line may install at once.
+        from .anvil import place_folder
+        pinned = pins._pinned()
+
+        def current(folder: Path) -> bool:
+            version, marker = pinned[folder.name]
+            try:
+                stamp = json.loads((folder / pins.STAMP).read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                return False
+            return isinstance(stamp, dict) and stamp.get('version') == version and (folder / marker).is_file()
+
         for folder in ('llvm-mingw', 'cmake', 'ninja'):
-            target = tools / folder
-            if target.exists():
-                shutil.rmtree(target)
-            shutil.move(str(staged / folder), str(target))
+            place_folder(staged / folder, tools / folder, current)
     use_installed_tools()
     # The compiled-code cache and the prebuilt SDL2 come with the tools; without them the builds simply go without the cache
     # or compile SDL, so nothing that goes wrong with them (offline, a refused download) fails the tools' installation.
@@ -1026,13 +1043,9 @@ def install_object_store(progress) -> Path:
             raise ToolInstallError(f'{label}: unexpected program ({ran.stdout.strip()[:120]}).')
         (staged / pins.STAMP).write_text(json.dumps({'version': pins.CCACHE_VERSION, 'sha256': digest}),
                                          encoding='utf-8')
+        from .anvil import place_folder
         target = pins.tool_folder()
-        current = pins.executable()
-        if current is not None:
-            return current                   # another install put a current copy there meanwhile: never replaced
-        if target.exists():
-            shutil.rmtree(target)            # an unfinished or older copy
-        staged.rename(target)                # one rename (the same folder), never a move into a copy that came meanwhile
+        place_folder(staged, target, lambda folder: pins.executable() is not None)    # a current copy is never replaced
     return target / program
 
 
@@ -1188,11 +1201,7 @@ def _install_anvil_now(target: Path, progress, step) -> None:
         if step is not None:
             step('tools_step_check', name=label)
         _verify_linux_kit(staged)
-        if anvil.installed(target):
-            return                           # complete already (never deleted)
-        if target.exists():
-            shutil.rmtree(target)            # an unfinished folder (a stopped install of before)
-        staged.rename(target)                # the same folder: one rename, never a move into an existing kit
+        anvil.place_folder(staged, target, anvil.installed)     # a complete kit kept; an unfinished one replaced
 
 
 def install_kit_or_system(progress, step=None, use_kit: bool = True) -> tuple[str, dict, str]:
@@ -1238,9 +1247,8 @@ def install_windows_sdl(progress, step=None) -> Path | None:
         _unpack(archive, staged, lambda name: True, 'SDL2')
         if not (staged / anvil.SDL_MANIFEST).is_file() or not (staged / 'lib/libSDL2.a').is_file():
             raise ToolInstallError('SDL2: the archive is not Retro-Anvil\'s prebuilt SDL2.')
-        if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(staged), str(target))
+        complete = lambda folder: (folder / anvil.SDL_MANIFEST).is_file() and (folder / 'lib/libSDL2.a').is_file()
+        anvil.place_folder(staged, target, complete)            # a complete copy another process put there is kept
     return target
 
 

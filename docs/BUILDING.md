@@ -177,7 +177,12 @@ system has git, the front hands it a checkout git made, a new `git init` and any
 (a pin that moved before the file was written again: the checkout becomes a git repository of the same remote), with the
 `-c` options it was given; without git, that revision is refused and nothing is changed. `assets/anvil-sources.json` records, for each pinned commit and its submodules, the digest of the
 tree `git archive` gives (paths, links, executable bits, bytes): an archive that gives another tree is refused and nothing is
-changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it again after a pin moves. A checkout git made
+changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it again after a pin moves. `tools/retro_anvil_apply_check.py`, run where git
+is installed, applies every patch series the converter carries (ScummVM's, the Saturn's) with git and with the front on two copies
+of the pinned tree and compares them, tries the cases where a lenient `apply` would part from git (line ends, a missing last
+newline, git's rule that a hunk at line 1 matches at the start of the file and one with no trailing context at its end), and
+lists the pinned upstreams' `export-ignore` and `export-subst` attributes, which a GitHub archive follows (none on 16 December
+2026: the same trees, every case alike). A checkout git made
 is handed to the system's git unchanged. `git apply` of the front applies text patches exactly as git does (checked on the ten
 ScummVM patches: the same 33 files).
 

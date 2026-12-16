@@ -204,8 +204,8 @@ from unittest.mock import patch
 sys.path.insert(0, sys.argv[3])
 from retrorecomp import anvil, toolchain, updater
 tools, log = Path(sys.argv[1]), Path(sys.argv[2])
-def note(text):
-    with log.open('a', encoding='utf-8') as out:
+def note(text):                       # one file per process: two appends at once can lose a line on Windows
+    with (log / f'{os.getpid()}.txt').open('a', encoding='utf-8') as out:
         out.write(f'{os.getpid()} {text}\n')
 def archive(temp, *arguments, **options):
     note('download'); time.sleep(1.5); return Path(temp) / 'kit.tar.xz'
@@ -217,19 +217,20 @@ with patch.object(toolchain, 'tools_directory', return_value=tools), patch.objec
         patch.object(updater, 'unpack_kit', side_effect=unpack), patch.object(updater, '_verify_linux_kit'), \
         patch.object(updater, 'install_object_store'), patch.object(updater, 'use_installed_tools'):
     note('ready')                                     # both processes start the install together
-    while log.read_text(encoding='utf-8').count(' ready') < 2:
+    while len(list(log.glob('*.txt'))) < 2:
         time.sleep(0.02)
     updater.install_anvil(lambda *arguments: None)
 note('installed ' + str(anvil.installed(tools / f'retro-anvil-{anvil.KIT}')))
 """
-        log = Path(self.directory.name) / 'log.txt'
+        log = Path(self.directory.name) / 'log'
+        log.mkdir()
         root = str(Path(__file__).resolve().parents[1])
         environment = {**os.environ, 'RETRO_RECOMP_DATA_DIR': str(Path(self.directory.name) / 'datas')}
         runs = [subprocess.Popen([sys.executable, '-B', '-c', child, str(self.tools), str(log), root], env=environment,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(2)]
         outputs = [run.communicate(timeout=120)[0] for run in runs]
         self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
-        lines = log.read_text(encoding='utf-8').splitlines()
+        lines = [line for path in log.glob('*.txt') for line in path.read_text(encoding='utf-8').splitlines()]
         self.assertEqual(sum(line.endswith(' download') for line in lines), 1, lines)
         self.assertEqual(sum(line.endswith(' installed True') for line in lines), 2, lines)
         self.assertTrue(anvil.installed(self.tools / f'retro-anvil-{anvil.KIT}'))
@@ -461,6 +462,61 @@ class GlibcCeilingTests(Scratch):
         with patch.object(toolchain, 'active', return_value=toolchain.NATIVE):
             self.assertEqual(scummvm_build._anvil_arguments(), [])
             self.assertEqual(scummvm_build._linux_linker_flags(''), '')
+
+
+class PlaceFolderTests(Scratch):
+    """anvil.place_folder: the one rule of every tools folder (kit, Windows tools and SDL2, ccache, MinGit, SDL2 installs)."""
+
+    def folder(self, name, done=True):
+        path = Path(self.directory.name) / name
+        (path / 'bin').mkdir(parents=True)
+        (path / 'bin' / 'tool').write_bytes(name.encode())
+        if done:
+            (path / 'done').write_text('1', encoding='utf-8')
+        return path
+
+    def test_a_complete_folder_is_kept_and_an_unfinished_one_replaced(self):
+        complete = lambda folder: (folder / 'done').is_file()
+        target = Path(self.directory.name) / 'target'
+        self.folder('target', done=False)
+        self.assertTrue(anvil.place_folder(self.folder('one'), target, complete))
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'one')
+        self.assertFalse(anvil.place_folder(self.folder('two'), target, complete))
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'one')              # kept
+        self.assertFalse((Path(self.directory.name) / 'two').exists())                # the staged copy removed
+        self.assertEqual(sorted(p.name for p in Path(self.directory.name).iterdir() if p.name != 'tools'),
+                         [anvil.PLACING_LOCK, 'target'])                              # nothing left aside
+
+    def test_two_processes_place_at_once_one_wins_and_nothing_is_nested(self):
+        import subprocess
+        import sys
+        child = r"""
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+from retrorecomp import anvil
+base, name = Path(sys.argv[1]), sys.argv[2]
+staged = base / name
+(staged / 'bin').mkdir(parents=True)
+(staged / 'bin' / 'tool').write_bytes(name.encode())
+(staged / 'done').write_text('1')
+(base / f'ready-{name}').write_text('1')
+while len(list(base.glob('ready-*'))) < 2:
+    time.sleep(0.01)
+print(anvil.place_folder(staged, base / 'target', lambda folder: (folder / 'done').is_file()))
+"""
+        base = Path(self.directory.name) / 'race'
+        base.mkdir()
+        root = str(Path(__file__).resolve().parents[1])
+        environment = {**os.environ, 'RETRO_RECOMP_DATA_DIR': str(Path(self.directory.name) / 'datas')}
+        runs = [subprocess.Popen([sys.executable, '-B', '-c', child, str(base), name, root], env=environment,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for name in ('a', 'b')]
+        outputs = [run.communicate(timeout=120)[0].strip() for run in runs]
+        self.assertEqual(sorted(outputs), ['False', 'True'], outputs)
+        target = base / 'target'
+        self.assertIn((target / 'bin' / 'tool').read_bytes(), (b'a', b'b'))
+        self.assertFalse((target / 'a').exists() or (target / 'b').exists())        # never moved into the other's folder
+        self.assertFalse([p.name for p in base.iterdir() if p.name in ('a', 'b') or '.old-' in p.name])
 
 
 class BatchSharedPiecesTests(unittest.TestCase):

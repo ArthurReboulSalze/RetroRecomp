@@ -195,6 +195,36 @@ SDL_MANIFEST = 'retro-anvil-sdl.json'
 _SDL_LOCK = threading.Lock()
 
 
+# --------------------------------------------------------------------------- putting a tools folder in place
+
+PLACING_LOCK = '.placing'            # beside the folders: library.entry_lock's folder, one per parent folder
+PLACING_SECONDS = 600
+
+
+def place_folder(staged: Path, target: Path, complete) -> bool:
+    """Put `staged` (a finished folder beside `target`, on the same disk) at `target`: the one rule of every tools folder
+    the converter installs (the Linux kit, the Windows tools and prebuilt SDL2, ccache, an SDL2 install).
+
+    Under a lock across processes and threads (library.entry_lock in `<parent>/.placing`): when `complete(target)` says a
+    complete folder is there already (another process put it), it is kept and `staged` is removed (False). Otherwise an
+    unfinished folder at `target` is renamed aside first, `staged` renamed into place, and the old one removed (True). A
+    complete folder is never deleted, and nothing is ever moved into an existing folder."""
+    from .library import entry_lock
+    with entry_lock(target.parent / PLACING_LOCK, timeout=PLACING_SECONDS):
+        if complete(target):
+            shutil.rmtree(staged, ignore_errors=True)
+            return False
+        aside = None
+        if target.exists() or target.is_symlink():
+            aside = target.with_name(f'{target.name}.old-{os.getpid()}')
+            shutil.rmtree(aside, ignore_errors=True)
+            target.rename(aside)
+        staged.rename(target)
+    if aside is not None:
+        shutil.rmtree(aside, ignore_errors=True)
+    return True
+
+
 def place_sdl(source: Path, prefix: Path, key: str) -> bool:
     """Copy a prebuilt SDL2 (`source`: an install prefix whose SDL_MANIFEST names `key`) to `prefix` and write the
     install marker last, as a build would (platforms.sdl_install_current then finds it current). False, and nothing
@@ -206,14 +236,19 @@ def place_sdl(source: Path, prefix: Path, key: str) -> bool:
         return False
     if built_for != key:
         return False
+    def complete(folder: Path) -> bool:              # an install of exactly this key: its marker, written last, names it
+        try:
+            return (folder / SDL_INSTALL_MARKER).read_text(encoding='utf-8').strip() == key
+        except OSError:
+            return False
     staging = prefix.with_name(f'{prefix.name}.anvil-{os.getpid()}')
     shutil.rmtree(staging, ignore_errors=True)
+    prefix.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, staging, symlinks=True)
-    (staging / SDL_INSTALL_MARKER).unlink(missing_ok=True)
-    shutil.rmtree(prefix, ignore_errors=True)
-    staging.rename(prefix)
-    (prefix / SDL_INSTALL_MARKER).write_text(key + '\n', encoding='utf-8')
-    return True
+    # The marker is written in the copy, last: the folder arrives complete by one rename (place_folder), or not at all.
+    (staging / SDL_INSTALL_MARKER).write_text(key + '\n', encoding='utf-8')
+    place_folder(staging, prefix, complete)
+    return complete(prefix)
 
 
 def windows_sdl_directory() -> Path:

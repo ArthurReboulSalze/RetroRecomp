@@ -270,20 +270,41 @@ def _writable(function, path, _info):
     function(path)
 
 
-def fetch_archive(url: str, destination: Path, attempts: int = 3) -> None:
-    """Download `url` to `destination`; a refused or broken connection is tried again (a wrong tree never is)."""
+# The most an archive of one commit may weigh: far above any pinned source (VirtualC64, the largest measured, is 22 MB; ScummVM's
+# tree a few hundred MB at most), so that a wrong answer or an endless stream never fills the disk.
+MAX_ARCHIVE_BYTES = 1 << 30
+
+
+def fetch_archive(url: str, destination: Path, attempts: int = 3, limit: int = MAX_ARCHIVE_BYTES) -> None:
+    """Download `url` to `destination`; a refused or broken connection is tried again (a wrong tree never is). More than
+    `limit` bytes (announced or received) is refused and nothing is kept."""
     from . import __version__
     destination.parent.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(request, timeout=60) as response, destination.open('wb') as out:
-                shutil.copyfileobj(response, out, 1 << 20)
+                if int(response.headers.get('Content-Length') or 0) > limit:
+                    raise _TooLarge()
+                received = 0
+                while block := response.read(1 << 20):
+                    received += len(block)
+                    if received > limit:
+                        raise _TooLarge()
+                    out.write(block)
             return
+        except _TooLarge:
+            destination.unlink(missing_ok=True)
+            raise GitFrontError(f'Download refused: {url} is larger than {limit // 1048576} MB.') from None
         except (urllib.error.URLError, OSError) as error:
             if attempt == attempts - 1:
+                destination.unlink(missing_ok=True)
                 raise GitFrontError(f'Download failed: {url} ({getattr(error, "reason", error)}).') from error
             time.sleep(3 * (attempt + 1))
+
+
+class _TooLarge(Exception):
+    pass
 
 
 # --------------------------------------------------------------------------- the commands
@@ -537,7 +558,7 @@ def command_apply(checkout: Checkout, arguments: list[str], sources: dict, out) 
     patches = [Path(word) for word in positional if word != '--']
     for patch in patches:
         apply_patch(checkout.root, (patch if patch.is_absolute() else Path.cwd() / patch).read_bytes(),
-                    check=bool(options.get('--check')))
+                    check=bool(options.get('--check')), directory=str(options.get('--directory') or ''))
     return 0
 
 
@@ -614,7 +635,8 @@ _HUNK = re.compile(rb'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
 
 
 def parse_patch(data: bytes) -> list[dict]:
-    """The files of a `git diff` patch: {'old', 'new', 'hunks': [(old_start, [old lines], [new lines])]}, text only."""
+    """The files of a `git diff` patch: {'old', 'new', 'hunks': [(old_start, [old lines], [new lines], trailing)]}, text only;
+    `trailing`: the context lines after the hunk's last change (none: git makes the hunk match at the end of the file)."""
     files, current, hunk = [], None, None
     lines = data.splitlines(keepends=True)
     index = 0
@@ -633,7 +655,7 @@ def parse_patch(data: bytes) -> list[dict]:
         elif line.startswith((b'GIT binary patch', b'Binary files', b'rename ', b'copy ')):
             raise GitFrontError('apply: Retro-Anvil applies text patches only (no binary, rename or copy)')
         elif current is not None and (found := _HUNK.match(line)):
-            hunk = (int(found.group(1)), [], [])
+            hunk = [int(found.group(1)), [], [], 0]
             current['hunks'].append(hunk)
             old_left = int(found.group(2)) if found.group(2) is not None else 1
             new_left = int(found.group(4)) if found.group(4) is not None else 1
@@ -643,20 +665,23 @@ def parse_patch(data: bytes) -> list[dict]:
                 body = lines[index]
                 index += 1
                 if body.startswith(b'\\'):                       # "\ No newline at end of file": the last line has none
-                    for side in sides:
-                        side[-1] = side[-1].rstrip(b'\n').rstrip(b'\r')
+                    for side in sides:                          # (only its \n goes: a \r before it is part of the line, as in git)
+                        side[-1] = side[-1][:-1] if side[-1].endswith(b'\n') else side[-1]
                     continue
                 text = body[1:] if body[:1] in (b' ', b'-', b'+') else body
                 if body[:1] == b' ' or body in (b'\n', b'\r\n'):
                     sides = (hunk[1], hunk[2])
                     old_left -= 1
                     new_left -= 1
+                    hunk[3] += 1
                 elif body[:1] == b'-':
                     sides = (hunk[1],)
                     old_left -= 1
+                    hunk[3] = 0
                 elif body[:1] == b'+':
                     sides = (hunk[2],)
                     new_left -= 1
+                    hunk[3] = 0
                 else:
                     raise GitFrontError('apply: a damaged hunk')
                 for side in sides:
@@ -666,14 +691,14 @@ def parse_patch(data: bytes) -> list[dict]:
     return files
 
 
-def _ends(line: bytes) -> bytes:
-    return line.rstrip(b'\n')
-
-
-def apply_patch(root: Path, data: bytes, check: bool = False) -> None:
-    """Apply every file of the patch, or none: hunks must match exactly (at their line, or the nearest place)."""
+def apply_patch(root: Path, data: bytes, check: bool = False, directory: str = '') -> None:
+    """Apply every file of the patch, or none: hunks must match exactly, line ends included, as git's default (at their line,
+    or the nearest place). `directory`: git's --directory, put before every path of the patch."""
     results = {}
+    prefix = directory.strip('/')
     for item in parse_patch(data):
+        if prefix:
+            item = {**item, **{side: f'{prefix}/{item[side]}' for side in ('old', 'new') if item[side] is not None}}
         name = item['new'] or item['old']
         if name is None:
             raise GitFrontError('apply: a patch entry names no file')
@@ -688,9 +713,11 @@ def apply_patch(root: Path, data: bytes, check: bool = False) -> None:
                 raise GitFrontError(f'apply: {item["old"]} does not exist')
             lines = source.read_bytes().splitlines(keepends=True)
         offset = 0
-        for start, old, new in item['hunks']:
+        for start, old, new, trailing in item['hunks']:
             expected = max(0, start - 1 + offset) if old else max(0, start + offset)
-            position = _locate(lines, old, expected)
+            # git's rule (apply.c, match_beginning / match_end): a hunk at line 1 (or 0) must match at the start of the file,
+            # and one with no context after its last change at the end.
+            position = _locate(lines, old, expected, beginning=start <= 1, end=trailing == 0)
             if position is None:
                 raise GitFrontError(f'apply: patch does not apply to {name} (near line {start})')
             lines[position:position + len(old)] = new
@@ -707,13 +734,17 @@ def apply_patch(root: Path, data: bytes, check: bool = False) -> None:
         target.write_bytes(content)
 
 
-def _locate(lines: list[bytes], old: list[bytes], expected: int) -> int | None:
+def _locate(lines: list[bytes], old: list[bytes], expected: int, beginning: bool = False, end: bool = False) -> int | None:
+    if beginning or end:
+        places = {0} if beginning else set(range(len(lines) + 1))
+        if end:
+            places &= {len(lines) - len(old)}
+        return next((place for place in places if place >= 0 and lines[place:place + len(old)] == old), None)
     if not old:
         return min(expected, len(lines))
-    wanted = [_ends(line) for line in old]
     for distance in range(0, len(lines) + 1):
         for position in (expected - distance, expected + distance) if distance else (expected,):
-            if 0 <= position <= len(lines) - len(old) and [_ends(line) for line in lines[position:position + len(old)]] == wanted:
+            if 0 <= position <= len(lines) - len(old) and lines[position:position + len(old)] == old:
                 return position
     return None
 
@@ -772,6 +803,10 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
 
 
 def main(argv: list[str]) -> int:
+    # This process downloads by itself (the converter starts it for every git command of a conversion): it finds the system's
+    # certificates as the converter does (tls_roots: SteamOS and other systems where OpenSSL cannot find its own).
+    from . import tls_roots
+    tls_roots.ensure()
     try:
         return run(argv)
     except GitFrontError as error:

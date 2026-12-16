@@ -298,7 +298,7 @@ class GitFrontTests(unittest.TestCase):
         (self.base / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\n')
         (self.base / '.git').mkdir()
         (self.base / '.git' / anvil_git.STATE).write_text('{}', encoding='utf-8')
-        patch_text = (b'diff --git a/a.c b/a.c\nindex 1..2 100644\n--- a/a.c\n+++ b/a.c\n@@ -2,2 +2,3 @@\n two\n-three\n'
+        patch_text = (b'diff --git a/a.c b/a.c\nindex 1..2 100644\n--- a/a.c\n+++ b/a.c\n@@ -2,3 +2,4 @@\n two\n-three\n'
                       b'+THREE\n+3.5\n four\n'
                       b'diff --git a/new.h b/new.h\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/new.h\n'
                       b'@@ -0,0 +1,2 @@\n+#pragma once\n+int x;\n\\ No newline at end of file\n')
@@ -314,13 +314,29 @@ class GitFrontTests(unittest.TestCase):
             self.git('apply', str(self.base / 'bad.patch'))
         self.assertTrue((self.base / 'a.c').read_bytes().startswith(b'one\n'))   # the first file was not written either
 
-    def test_apply_finds_a_hunk_moved_by_a_few_lines(self):
+    def test_apply_finds_a_hunk_moved_by_a_few_lines_but_keeps_git_s_start_and_end_rules(self):
+        """As git's apply.c (match_beginning, match_end): a hunk is found a few lines away, except one at line 1, which must match
+        at the start of the file, and one with no context after its last change, which must match at its end
+        (tools/retro_anvil_apply_check.py compares these with git itself)."""
         (self.base / '.git').mkdir()
         (self.base / '.git' / anvil_git.STATE).write_text('{}', encoding='utf-8')
-        (self.base / 'f.c').write_bytes(b'extra\nextra\nalpha\nbeta\n')
-        (self.base / 'p.patch').write_bytes(b'diff --git a/f.c b/f.c\n--- a/f.c\n+++ b/f.c\n@@ -1,2 +1,2 @@\n alpha\n-beta\n+BETA\n')
+        (self.base / 'f.c').write_bytes(b'extra\nextra\nalpha\nbeta\ngamma\n')
+        (self.base / 'p.patch').write_bytes(b'diff --git a/f.c b/f.c\n--- a/f.c\n+++ b/f.c\n@@ -2,3 +2,3 @@\n alpha\n-beta\n+BETA\n'
+                                            b' gamma\n')
         self.git('apply', str(self.base / 'p.patch'))
-        self.assertEqual((self.base / 'f.c').read_bytes(), b'extra\nextra\nalpha\nBETA\n')
+        self.assertEqual((self.base / 'f.c').read_bytes(), b'extra\nextra\nalpha\nBETA\ngamma\n')
+        (self.base / 'q.patch').write_bytes(b'diff --git a/f.c b/f.c\n--- a/f.c\n+++ b/f.c\n@@ -1,2 +1,2 @@\n alpha\n-BETA\n+B\n'
+                                            b' gamma\n')
+        with self.assertRaises(GitFrontError):                      # at line 1, so at the start of the file: not there
+            self.git('apply', str(self.base / 'q.patch'))
+        (self.base / 'r.patch').write_bytes(b'diff --git a/f.c b/f.c\n--- a/f.c\n+++ b/f.c\n@@ -3,2 +3,2 @@\n extra\n-alpha\n+A\n')
+        with self.assertRaises(GitFrontError):                      # no context after the change, so at the end: not there
+            self.git('apply', str(self.base / 'r.patch'))
+        (self.base / 'sub').mkdir()
+        (self.base / 'sub' / 'g.c').write_bytes(b'one\ntwo\n')
+        (self.base / 's.patch').write_bytes(b'diff --git a/g.c b/g.c\n--- a/g.c\n+++ b/g.c\n@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n')
+        self.git('apply', '--directory=sub', str(self.base / 's.patch'))              # git's --directory (the Saturn's series)
+        self.assertEqual((self.base / 'sub' / 'g.c').read_bytes(), b'one\nTWO\n')
 
     # -- what the front does not do -------------------------------------------------------------------------------------
     def test_other_commands_and_other_hosts_need_the_systems_git(self):
@@ -335,6 +351,40 @@ class GitFrontTests(unittest.TestCase):
             self.git('-C', str(real), 'rev-parse', 'HEAD')
         handed.assert_called_once()
         self.assertEqual(handed.call_args.args[0], ['rev-parse', 'HEAD'])
+
+
+class DownloadTests(unittest.TestCase):
+    """The git front's own process: the system's certificates found as the converter finds them, and a cap on what it
+    downloads."""
+
+    def test_the_front_s_process_finds_the_system_s_certificates(self):
+        from retrorecomp import tls_roots
+        with patch.object(tls_roots, 'ensure') as ensured, patch('sys.stdout', io.StringIO()):
+            self.assertEqual(anvil_git.main(['--version']), 0)
+        ensured.assert_called_once_with()
+
+    def test_an_archive_above_the_cap_is_refused_and_nothing_is_kept(self):
+        class Response(io.BytesIO):
+            def __init__(self, data, announced=None):
+                super().__init__(data)
+                self.headers = {'Content-Length': str(len(data) if announced is None else announced)}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'a.tar.gz'
+            for response in (Response(b'x' * 10, announced=5000), Response(b'x' * 5000, announced=0)):
+                with patch('urllib.request.urlopen', return_value=response):
+                    with self.assertRaises(GitFrontError):
+                        anvil_git.fetch_archive('https://codeload.github.com/o/r/tar.gz/x', target, limit=1000)
+                self.assertFalse(target.exists())
+            with patch('urllib.request.urlopen', return_value=Response(b'y' * 900)):
+                anvil_git.fetch_archive('https://codeload.github.com/o/r/tar.gz/x', target, limit=1000)
+            self.assertEqual(target.read_bytes(), b'y' * 900)
 
 
 class PinnedSourcesTests(unittest.TestCase):
