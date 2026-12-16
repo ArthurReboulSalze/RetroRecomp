@@ -160,7 +160,8 @@ SAVED_THEMES_MOST = 40          # themes kept
 
 def saved_themes(saved: dict) -> list[dict]:
     """The player's named themes, as the Options page lists them: each {'name', 'colours'}, the names trimmed and unique (the first
-    kept), within the bounds; nothing when the value is not of this version (an older or later format is left as it is)."""
+    kept, names compared as the window compares them: str.lower, Rust's to_lowercase), within the bounds; nothing when the value is
+    not of this version. A format of another version is not read, and the window's next saved theme writes this one over it."""
     value = saved.get('theme_saved')
     if not isinstance(value, dict) or value.get('version') != SAVED_THEMES_VERSION or not isinstance(value.get('themes'), list):
         return []
@@ -170,8 +171,8 @@ def saved_themes(saved: dict) -> list[dict]:
             continue
         name = ' '.join(theme['name'].split())[:SAVED_THEME_NAME_MOST].strip()
         colours = custom_theme({'theme_custom': theme.get('colours')})
-        if name and colours and name.casefold() not in names and len(themes) < SAVED_THEMES_MOST:
-            names.add(name.casefold())
+        if name and colours and name.lower() not in names and len(themes) < SAVED_THEMES_MOST:
+            names.add(name.lower())
             themes.append({'name': name, 'colours': colours})
     return themes
 

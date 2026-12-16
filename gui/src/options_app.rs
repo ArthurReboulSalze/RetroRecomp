@@ -844,7 +844,15 @@ mod tests {
         let mut builder = winit::event_loop::EventLoop::<crate::app::UserEvent>::with_user_event();
         #[cfg(windows)]
         winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-        let Ok(event_loop) = builder.build() else { return };
+        // an event loop always builds on Windows; elsewhere a machine without a display (CI) has none, and the test says it skips
+        let event_loop = match builder.build() {
+            Ok(event_loop) => event_loop,
+            Err(error) if !cfg!(windows) => {
+                eprintln!("SKIPPED: no event loop here ({error}), the Options page was not driven");
+                return;
+            }
+            Err(error) => panic!("an event loop builds on Windows: {error}"),
+        };
         let mut app = App::bare(event_loop.create_proxy(), None);
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
