@@ -1027,9 +1027,12 @@ def install_object_store(progress) -> Path:
         (staged / pins.STAMP).write_text(json.dumps({'version': pins.CCACHE_VERSION, 'sha256': digest}),
                                          encoding='utf-8')
         target = pins.tool_folder()
+        current = pins.executable()
+        if current is not None:
+            return current                   # another install put a current copy there meanwhile: never replaced
         if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(staged), str(target))
+            shutil.rmtree(target)            # an unfinished or older copy
+        staged.rename(target)                # one rename (the same folder), never a move into a copy that came meanwhile
     return target / program
 
 
@@ -1136,19 +1139,32 @@ def install_anvil(progress, step=None) -> Path:
 
     One install at a time across processes (library.entry_lock beside the kit): a second one waits, then finds the kit the
     first one installed and returns it. A complete kit is never deleted: only an unfinished folder is replaced, by one rename."""
+    from contextlib import ExitStack
     from . import anvil
     from .library import entry_lock
     target = anvil.kit_directory()
-    if not anvil.installed():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with entry_lock(target.parent / 'retro-anvil-install', timeout=KIT_LOCK_SECONDS):
-            if not anvil.installed():
-                _install_anvil_now(target, progress, step)
-    use_installed_tools()
-    try:
-        install_object_store(progress)       # the compiled-code cache, from ccache's own release; optional like on Windows
-    except Exception:
-        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    folder = target.parent / 'retro-anvil-install'
+    with ExitStack() as held:
+        try:
+            held.enter_context(entry_lock(folder, timeout=0))
+        except TimeoutError:
+            # Another install of this computer holds it (a second command line, the window): say so, then wait for it.
+            if step is not None:
+                step('tools_step_waiting', name=anvil.NAME)
+            try:
+                held.enter_context(entry_lock(folder, timeout=KIT_LOCK_SECONDS))
+            except TimeoutError as error:
+                raise ToolInstallError(f'{anvil.NAME}: another install of the kit has been running on this computer for more '
+                                       f'than {KIT_LOCK_SECONDS // 60} minutes; it is left alone. Try again once it has '
+                                       'ended.') from error
+        if not anvil.installed():
+            _install_anvil_now(target, progress, step)
+        use_installed_tools()
+        try:
+            install_object_store(progress)   # the compiled-code cache, from ccache's own release; optional; under the same lock
+        except Exception:
+            pass
     return target
 
 

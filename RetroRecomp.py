@@ -553,9 +553,11 @@ def main() -> int:
                 emit_json(json.dumps({name: made[name] for name in ('system', 'rom_sha256', 'name', 'title', 'options', 'identity')}
                                  | {'recipe': str(args.output)}, indent=2, ensure_ascii=False))
             else:
-                if os.name != 'nt':                # the ROM read only where the kit can be needed
-                    from retrorecomp.batch import identify
-                    cli_commands.ensure_build_tools(args, items=[identify(Path(args.rom))])
+                if os.name != 'nt':
+                    # The recipe and the dump checked first (a wrong dump is refused before any download); the recipe names its
+                    # machine, and every machine compiles.
+                    netplay_recipe.check_recipe(netplay_recipe.read_recipe(args.recipe), Path(args.rom))
+                    cli_commands.ensure_build_tools(args)
                 answer = netplay_recipe.apply_recipe(args.recipe, args.rom, args.output, language=args.language,
                                                      compress=args.compress, emit=lambda line: print(line, file=sys.stderr))
                 emit_json(json.dumps(answer, indent=2, ensure_ascii=False))
@@ -750,9 +752,11 @@ def main() -> int:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
-                cli_commands.ensure_build_tools(args, items=items)
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 tell_unavailable_cores(args, items)
+                # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
+                # is decided inside the batch, by its judge, as the shared pieces are: a batch of current games still installs.
+                cli_commands.ensure_build_tools(args, items=items)
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
                 # The shared base, as the window applies it: its qualified paths let a known game take the
@@ -825,13 +829,13 @@ def main() -> int:
                     raise ValueError('--patch-name, --patch-system and --patch-on-file go with --patch.')
                 # A file that holds several games (an Amiga archive of two installs) converts each of them; --title names a lone game.
                 items = identify_all(args.rom, None if args.system == 'auto' else args.system)
-                cli_commands.ensure_build_tools(args, items=items)
                 for item in items:
                     if args.title and len(items) == 1:
                         item.title = args.title
                     item.cover = args.cover
                 asked = asked_cores(args, items, parser)
                 tell_unavailable_cores(args, items)
+                cli_commands.ensure_build_tools(args, items=items)      # after the game and its options are checked
                 kept = {} if explicit_language or not items[0].system else game_languages(
                     [system_output(args.output or games_root(), items[0].system)])
                 try:

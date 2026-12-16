@@ -108,6 +108,7 @@ def _move_earlier_install(prefix: Path) -> None:
     from .anvil import _SDL_LOCK
     earlier = prefix.parent.parent / 'SDL' / prefix.name
     with _SDL_LOCK:
+        _settle_claims(prefix)
         if sdl_install_current(prefix) or not sdl_install_current(earlier):
             return
         claim = prefix.with_name(f'{prefix.name}.claim-{os.getpid()}')
@@ -123,6 +124,57 @@ def _move_earlier_install(prefix: Path) -> None:
             if prefix.exists():
                 shutil.rmtree(prefix)
             claim.rename(prefix)
+        except OSError:
+            pass
+
+
+def _process_running(pid: int) -> bool:
+    """Whether process `pid` still runs (True when it cannot be told: its claim is then left alone)."""
+    import os
+    if pid == os.getpid():
+        return True
+    if os.name == 'nt':
+        import ctypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x1000, False, pid)          # PROCESS_QUERY_LIMITED_INFORMATION (never os.kill there)
+        if not handle:
+            return ctypes.get_last_error() == 5                    # access denied: it exists
+        try:
+            code = ctypes.c_uint32()
+            return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259    # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _settle_claims(prefix: Path) -> None:
+    """A claim left by a process that stopped between its two renames (_move_earlier_install): adopted when it is a complete
+    install and `prefix` is not, else removed. A claim whose process still runs is left to it."""
+    import shutil
+    for claim in prefix.parent.glob(f'{prefix.name}.claim-*'):
+        try:
+            pid = int(claim.name.rsplit('-', 1)[1])
+        except ValueError:
+            continue
+        if _process_running(pid):
+            continue
+        try:
+            if sdl_install_current(claim) and not sdl_install_current(prefix):
+                if prefix.exists():
+                    shutil.rmtree(prefix)
+                claim.rename(prefix)
+            else:
+                shutil.rmtree(claim)
         except OSError:
             pass
 

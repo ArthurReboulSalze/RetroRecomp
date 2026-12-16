@@ -68,9 +68,10 @@ command: the machine's primary core converts, one line on stderr says so, and th
 `batch` and `recipe apply` install Retro-Anvil, the converter's build kit, when it is missing (about 64 MB to download, no
 password, no system package; [BUILDING.md](BUILDING.md#retro-anvil)), as the window does. `setup` installs at once. The others
 first read their games and install only when one of them will be compiled: without a terminal (a script, an agent) or under
-`--json` they install without asking; at a terminal they ask (`[Y/n]`, on stderr) only when the system's own compiler and tools
-are not all there, and otherwise convert with those, without a question (`setup` installs the kit). Two commands at once share
-one install (the second waits for the first). Each step is said as in the window (preparing, downloading with its figures,
+`--json` they install without asking; at a terminal they ask (`[Y/n]`, on stderr, in `--language`) only when the system's own compiler and
+tools are not all there, and otherwise convert with those, without a question (« Converting with the system's build tools
+(setup installs Retro-Anvil). »). Two commands at once share one install (the second says it waits for the first, an hour at
+most). `recipe apply` checks the recipe and the dump before. Each step is said as in the window (preparing, downloading with its figures,
 trying again, unpacking, checking), in `--language` when given: one line on stdout, or under `--json` one JSON object a line on
 stderr and nothing else, `{"event": "tools_progress", "key": ..., "step": ...}` (`"done"` and `"total"` when counted, `"error"`
 with the fallback) or `{"event": "tools_progress", "label": ..., "done": ..., "total": ...}` (bytes), whose envelope does not
@@ -186,6 +187,7 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 | 4 | `conversion_failed` | A conversion failed, or a batch had at least one error. |
 | 5 | `refused` | The input is refused: not a recognised ROM, no such file or game, an ambiguous title, a choice that is not offered. |
 | 6 | `network_unavailable` | The service or the box-art hosts could not be reached. |
+| 130 | (none) | Ctrl-C at the build kit's question (Linux, at a terminal, never under `--json`): nothing was installed. |
 
 `play` returns the game's own code (124 after `--timeout`). Before this page, `batch` and a failed `convert` returned 1 for every
 failure; scripts that test for 1 should test for non-zero.

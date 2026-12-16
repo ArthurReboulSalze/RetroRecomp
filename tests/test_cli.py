@@ -557,7 +557,7 @@ class BuildKit(unittest.TestCase):
         out, _, installed, asked = self.ensure(explicit=False, tty=True)
         asked.assert_not_called()
         installed.assert_not_called()
-        self.assertIn("Using the system's build tools...", out.splitlines())
+        self.assertIn("Converting with the system's build tools (setup installs Retro-Anvil).", out.splitlines())
 
     def test_a_no_takes_the_system_s_tools_or_names_what_is_missing(self):
         from retrorecomp.core import ConversionError
@@ -600,6 +600,54 @@ class BuildKit(unittest.TestCase):
         _, _, installed, _ = self.ensure(explicit=False, items=game)
         installed.assert_called_once()
 
+    def test_a_wait_for_another_install_the_question_s_language_and_the_system_s_tools_are_said(self):
+        def install(progress, step):
+            step('tools_step_waiting', name='Retro-Anvil')
+        out, _, _, _ = self.ensure(install=install)
+        self.assertIn('Waiting for another install of Retro-Anvil...', out.splitlines())
+        from retrorecomp.core import ConversionError
+        with self.assertRaises(ConversionError):                              # « nein » is a no, and cmake is missing
+            self.ensure(explicit=False, tty=True, answer='nein', language='de')
+        self.assertIn('Retro-Recomp braucht Retro-Anvil', self.err)
+        self.system_missing = {}
+        out, _, _, _ = self.ensure(explicit=False, tty=True)                       # nothing failed: no « fallback »
+        self.assertEqual(out.splitlines(), ["Converting with the system's build tools (setup installs Retro-Anvil)."])
+
+    def test_under_json_with_stderr_closed_nothing_reaches_stdout(self):
+        from types import SimpleNamespace
+
+        class Stream(io.StringIO):
+            def isatty(self):
+                return False
+        out = Stream()
+        with patch('sys.stdout', out), patch('sys.stderr', None), patch('sys.stdin', Stream()), \
+                patch.object(self.updater, 'install_anvil', side_effect=self.fake_install):
+            cli_commands.ensure_build_tools(SimpleNamespace(json=True, language=None), explicit=True)
+        self.assertEqual(out.getvalue(), '')
+
+    def test_recipe_apply_checks_the_recipe_before_the_kit(self):
+        import os as real_os
+        import types
+        import RetroRecomp
+        from retrorecomp import netplay_recipe
+        linux = types.ModuleType('os')
+        linux.__dict__.update(real_os.__dict__)
+        linux.name = 'posix'
+        order = []
+        with patch.object(RetroRecomp, 'os', linux), \
+                patch.object(netplay_recipe, 'read_recipe', return_value={}), \
+                patch.object(netplay_recipe, 'check_recipe', side_effect=lambda *a: order.append('check') or ({}, None)), \
+                patch.object(netplay_recipe, 'apply_recipe', return_value={'same': True}), \
+                patch.object(cli_commands, 'ensure_build_tools', side_effect=lambda *a, **k: order.append(('ensure', k))):
+            run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', 'out')
+        self.assertEqual(order, ['check', ('ensure', {})])
+        with patch.object(RetroRecomp, 'os', linux), patch.object(netplay_recipe, 'read_recipe', return_value={}), \
+                patch.object(netplay_recipe, 'check_recipe', side_effect=ValueError('another dump')), \
+                patch.object(cli_commands, 'ensure_build_tools') as ensured:
+            code, _, _ = run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', 'out')
+        self.assertEqual(code, cli.REFUSED)
+        ensured.assert_not_called()
+
     def test_setup_convert_batch_and_recipe_go_through_it_after_reading_their_games(self):
         with patch.object(cli_commands, 'ensure_build_tools') as ensured, patch('RetroRecomp.dependencies'), \
                 patch('retrorecomp.gameboy._dependencies'), patch('retrorecomp.nes._dependencies'):
@@ -610,7 +658,7 @@ class BuildKit(unittest.TestCase):
             run('convert', 'no-such-game.sms')                     # read first: a file that is no game compiles nothing
         self.assertFalse(cli_commands.needs_compiler(ensured.call_args.kwargs['items']))
         text = (Path(__file__).resolve().parents[1] / 'RetroRecomp.py').read_text(encoding='utf-8')
-        self.assertEqual(text.count('cli_commands.ensure_build_tools(args, items='), 3)   # convert, batch, recipe apply
+        self.assertEqual(text.count('cli_commands.ensure_build_tools(args, items='), 2)   # convert, batch (recipe apply: below)
 
 if __name__ == '__main__':
     unittest.main()
