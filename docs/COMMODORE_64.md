@@ -1,10 +1,11 @@
 # Commodore 64
 
-**Status: experimental (in development since 3 December 2026; offered from 1.15.2, if the owner keeps it in that release).** The profile `c64`
+**Status: supported (on the owner's play test of 16 December 2026; in development since 3 December 2026; it comes with 1.15.2).** The profile `c64`
 converts Commodore 64 games that come on the disks of a 1541 drive (D64 and G64 images), or single programs (`.prg`, `.t64`), with the player's
 own four ROMs. The 6510 runs on code generated from our own cycle tables, equal to Peddle's frame by frame; what the report counts as native is
-smaller than what that code runs, and the page says by how much ([section 5](#5-the-five-measures)). « Experimental » is the project's written
-checklist ([QUALIFICATION.md](QUALIFICATION.md)): its whole column is still `?`. The profile is `retrorecomp/systems/commodore_64.py`.
+smaller than what that code runs, and the page says by how much ([section 5](#5-the-five-measures)). The gates and their evidence, with what is
+only partly met, are in [QUALIFICATION.md](QUALIFICATION.md#commodore-64-evidence-behind-its-column-16-december-2026). The profile is
+`retrorecomp/systems/commodore_64.py`.
 
 ## 1. Scope
 
@@ -92,7 +93,8 @@ match they are always at the drive's speed.
 | Cursor keys | The machine's two cursor keys, with or without SHIFT |
 
 F1 to F8 being the machine's, Retro-Recomp's own keys are under Ctrl: Ctrl+F8 saves a quick state and Ctrl+F9 loads it, F12 opens the menu.
-The common controls are in [CONTROLS.md](CONTROLS.md). The one-button joystick is the first button; the pad's B presses SPACE, X RUN/STOP, Start RETURN and Select
+The common controls are in [CONTROLS.md](CONTROLS.md). A game on several disks says at start that Ctrl+Alt+Page Down puts the next disk or side in the drive, and the help lists both keys first.
+The one-button joystick is the first button; the pad's B presses SPACE, X RUN/STOP, Start RETURN and Select
 f1 until the player gives them other keys. The help (Ctrl+F1; Tab: its other pages) and the chooser of the pad's keys list the keys that a PC does not have first. No light
 pen, gun, paddle or mouse is read yet: a game that needs one is not offered one.
 
@@ -113,9 +115,9 @@ build is refused before anything changes, and a truncated or damaged one too.
 | Measure | Today |
 |---|---|
 | Native code | **Counted from a table of shapes, game code only.** The 6510 runs on generated code (`retrorecomp/c64_cpu_forms.py`); an instruction counts as native only when the main route taught that address and opcode (`native_observed`) or a walk through the code it left in memory reached it (`native_swept`), and the memory still holds the program that taught it (`native_reused` does not count). The KERNAL and BASIC are counted apart (`rom_native`). The main route's figure is near 100 % by construction: the one to quote is a route that taught nothing (`explore`). The drive's 6502 stays on Peddle, counted per CPU. Details and what the figure does not say: `retrorecomp/c64_shapes.py`, the report's `native_shapes.means`. |
-| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, the default; `--peddle-cpu` runs Peddle alone, and every reference run is Peddle's) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and its traces equal Peddle's on three games and a program; it is reported as `fast_interpreted`, never as native, until a table of seen addresses exists. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
-| Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. |
-| Gameplay validation | None. A conversion plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
+| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, the default; `--peddle-cpu` runs Peddle alone, and every reference run is Peddle's) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and every conversion compares its frames with Peddle's; where the table of shapes does not hold an address it is reported as `fast_interpreted`, never as native. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
+| Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. The player hears the SID at its full level (the core halves it on each side for a mono chip; the session doubles it back). |
+| Gameplay validation | The owner's play test of 16 December 2026 on Windows, a few games (IK+, Archon, Elite, Impossible Mission, Bomb Jack, Maniac Mansion, Turrican II). A conversion itself plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
 | Physical latency | Not measured. |
 
 Each conversion starts from a reference run on the core with every instruction counted. The game's executable is then replayed headless
@@ -127,9 +129,11 @@ game with its reference run on the same core: it proves neither the core nor the
 
 - After a JAM opcode (an undocumented opcode that locks a real 6510) the core goes on with the next instruction where a real processor
   stops until a reset. The session counts the JAMs it ran and the report gives the number.
-- Single programs, tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
+- Tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
+- A real game writing its own save was not tried; the save path is proved with an authored program.
+- Speed is not measured on a quiet PC.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
-- Nothing is learned from a play yet: the table of shapes is the main route's, no path is recorded or shared, and the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved on one PC (Windows and Debian), not yet on two PCs over a network.
+- Nothing is learned from a play: the table of shapes is the main route's and only counts, so no path is recorded or shared; the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved on one PC (Windows and Debian), not yet on two PCs over a network.
 - The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
 
 ## 7. Where it is
