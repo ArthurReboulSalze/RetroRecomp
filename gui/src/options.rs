@@ -863,35 +863,6 @@ fn common(ui: &Ui, f: &mut Flow) {
         f.line(vec![piece]);
     }
     f.end();
-    f.section(t("options_appearance"));
-    f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
-    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
-    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
-    names.push(crate::theme::CUSTOM.into());
-    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
-    let custom_at = names.len() - 1;
-    for (name, _) in &o.saved_themes {
-        names.push(format!("{SAVED_THEME}{name}"));
-        themes.push(name.clone());
-    }
-    let shown = o.saved_theme_shown();
-    if let Some(index) = shown {
-        chosen = custom_at + 1 + index;
-    }
-    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
-    if o.text("theme") == crate::theme::CUSTOM {
-        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
-    }
-    if let Some(index) = shown {
-        let name = o.saved_themes[index].0.clone();
-        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
-    }
-    f.line(line);
-    if o.text("theme") == crate::theme::CUSTOM {
-        custom_rows(ui, f, free);
-    }
-    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
-    f.end();
 }
 
 /// The custom theme's two colours (1.15.2): a label, a swatch, the hex field and the system's colour dialog, one row each; a line
@@ -932,11 +903,62 @@ fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
     f.y += f.px(2.0);
 }
 
-/// Column 2: box art, the account, disk space.
+/// Column 2: the window's appearance, then the account (Arthur, 16 December 2026: both above the box art), box art, disk
+/// space.
 fn second(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
     let free = !o.cleaning;
+    f.section(t("options_appearance"));
+    f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
+    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
+    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
+    names.push(crate::theme::CUSTOM.into());
+    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
+    let custom_at = names.len() - 1;
+    for (name, _) in &o.saved_themes {
+        names.push(format!("{SAVED_THEME}{name}"));
+        themes.push(name.clone());
+    }
+    let shown = o.saved_theme_shown();
+    if let Some(index) = shown {
+        chosen = custom_at + 1 + index;
+    }
+    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
+    if o.text("theme") == crate::theme::CUSTOM {
+        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
+    }
+    if let Some(index) = shown {
+        let name = o.saved_themes[index].0.clone();
+        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
+    }
+    f.line(line);
+    if o.text("theme") == crate::theme::CUSTOM {
+        custom_rows(ui, f, free);
+    }
+    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
+    f.end();
+    // the account: who is signed in, signing in or out, the account's pages on the site
+    f.section(t("options_account"));
+    let (available, email) = &o.account;
+    let status = if !available { t("account_coming") } else if let Some(email) = email {
+        ui.strings.f("account_signed_as", &[("email", Arg::S(email.clone()))])
+    } else { t("account_invite") };
+    f.paragraph(&status, false);
+    let sign = t(if email.is_some() { "account_sign_out" } else { "account_sign_in" });
+    f.line(vec![Piece::Button(Act::AccountSign, sign, *available && free, None),
+                Piece::Button(Act::AccountSite, t("account_open_site"), *available, None)]);
+    if email.is_some() {
+        // the RR coins, spent in the site's shop; the converter only draws what the account equips
+        let coins = o.coins.map_or("–".to_string(), |coins| crate::looks::compact_number(coins, &ui.language, 100_000));
+        f.space(4.0);
+        f.line(vec![Piece::Label(ui.strings.f("account_balance", &[("coins", Arg::S(coins))])),
+                    Piece::Button(Act::AccountShop, t("account_shop_site"), true, tip(&ui.strings, "tip_account_shop")),
+                    Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
+        f.space(4.0);
+        f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
+    }
+    f.end();
     f.section(t("options_boxart"));
     for (key, label, hint) in [("use_cover", "icon", "tip_icon"), ("icon_tags", "icon_tags", "tip_icon_tags"),
                                ("machine_icon_always", "machine_icon_always", "tip_machine_icon_always"),
@@ -979,27 +1001,6 @@ fn second(ui: &Ui, f: &mut Flow) {
     }
     if o.credential_error {
         f.paragraph(&t("cover_unlock_failed"), false);
-    }
-    f.end();
-    // the account: who is signed in, signing in or out, the account's pages on the site
-    f.section(t("options_account"));
-    let (available, email) = &o.account;
-    let status = if !available { t("account_coming") } else if let Some(email) = email {
-        ui.strings.f("account_signed_as", &[("email", Arg::S(email.clone()))])
-    } else { t("account_invite") };
-    f.paragraph(&status, false);
-    let sign = t(if email.is_some() { "account_sign_out" } else { "account_sign_in" });
-    f.line(vec![Piece::Button(Act::AccountSign, sign, *available && free, None),
-                Piece::Button(Act::AccountSite, t("account_open_site"), *available, None)]);
-    if email.is_some() {
-        // the RR coins, spent in the site's shop; the converter only draws what the account equips
-        let coins = o.coins.map_or("–".to_string(), |coins| crate::looks::compact_number(coins, &ui.language, 100_000));
-        f.space(4.0);
-        f.line(vec![Piece::Label(ui.strings.f("account_balance", &[("coins", Arg::S(coins))])),
-                    Piece::Button(Act::AccountShop, t("account_shop_site"), true, tip(&ui.strings, "tip_account_shop")),
-                    Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
-        f.space(4.0);
-        f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
     }
     f.end();
     // disk space

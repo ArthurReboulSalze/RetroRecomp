@@ -756,22 +756,22 @@ mod tests {
 
     const SIZE: (i32, i32) = (1060, 530);
 
-    /// The page as the window places it, scrolled to its Appearance section (the first column's end).
+    /// The page as the window places it, the Appearance section at the top of the second column.
     fn place(app: &mut App) {
         let text = app.text.as_mut().unwrap();
         app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
-        app.ui.options.scroll[0] = 100_000;
+        app.ui.options.scroll[1] = 0;     // the Appearance section heads the second column
         crate::options::clamp_scrolls(&mut app.ui.options, &app.layout);
         let text = app.text.as_mut().unwrap();
         app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
     }
 
     fn widgets(app: &App) -> Vec<Kind> {
-        app.layout.options.as_ref().unwrap().columns[0].widgets.iter().map(|widget| widget.kind.clone()).collect()
+        app.layout.options.as_ref().unwrap().columns[1].widgets.iter().map(|widget| widget.kind.clone()).collect()
     }
 
     fn at(app: &App, found: impl Fn(&Kind) -> bool) -> Option<Target> {
-        widgets(app).iter().position(found).map(|index| Target::Opt(0, index))
+        widgets(app).iter().position(found).map(|index| Target::Opt(1, index))
     }
 
     /// The theme list as it stands: the value chosen, and the square buttons beside it.
@@ -805,8 +805,17 @@ mod tests {
         };
         let wanted = values.iter().position(|entry| entry == value).unwrap();
         let x = list.anchor.x + 20;
-        let y = (0..SIZE.1).find(|&y| matches!(list.click(x, y), Outcome::Act(Action::OptionPicked(index)) if index == wanted))
-            .unwrap_or_else(|| panic!("no row of the list picks {value}"));
+        // a row out of view (a small window shows 12 of the rows) is reached with the wheel, as a player does
+        let row = |list: &mut Dropdown| (0..SIZE.1).find(|&y| matches!(list.click(x, y), Outcome::Act(Action::OptionPicked(index)) if index == wanted));
+        let mut y = row(list);
+        for _ in 0..values.len() {
+            if y.is_some() {
+                break;
+            }
+            list.wheel(-1);
+            y = row(list);
+        }
+        let y = y.unwrap_or_else(|| panic!("no row of the list picks {value}"));
         match list.click(x, y) {
             Outcome::Act(Action::OptionPicked(index)) => {
                 app.ui.overlay = None;
