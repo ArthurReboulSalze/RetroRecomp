@@ -33,6 +33,7 @@ import json, sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from importlib.util import find_spec
 tree, scratch, legacy, samples, option_sets = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4]), json.loads(sys.argv[5])
 stamps = json.loads(sys.argv[6])       # {system: game stamp} this tree is to compute, as if its game code were that release's
 sys.path.insert(0, tree)
@@ -44,11 +45,23 @@ except ImportError:
 real_stamps = compilation_inputs.role_stamps
 out = {}
 table = json.loads(legacy) if legacy else None
-for system in samples:
+# A set is identified by its file's name, a disk set of the X68000 stubbed: no sample needs a real file.
+named = [patch('retrorecomp.x68000.machine', return_value=(None, SimpleNamespace(sha256='m' * 64)))]
+named += [patch(f'retrorecomp.{module}.identify_set', side_effect=lambda path, *a, **k: {'set': Path(path).stem})
+          for module in ('gx400', 'konami_sets', 'sys24', 'sys32', 'xboard', 'yboard')
+          if find_spec(f'retrorecomp.{module}')]        # an older release has fewer machines
+for stub in named:
+    stub.start()
+for sample in samples:
+    system, name = sample if isinstance(sample, list) else (sample, 'game.bin')
+    key = system if name == 'game.bin' else f'{system}:{name}'
     if system not in compilation_inputs.SYSTEMS:
         continue
-    item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
-    entry = {'stamp': compilation_inputs.role_stamps(system)['game'], 'games': [], 'legacy_games': [], 'former_games': []}
+    item = SimpleNamespace(system=system, path=Path(name), sha256='e' * 64, title='Game', cover=None)
+    entry = {'games': [], 'legacy_games': [], 'former_games': []}
+    units = getattr(compilation_inputs, 'stamp_units', lambda name: ())(system)
+    if not units or '' in units:        # a machine cut into units has no stamp of its own
+        entry['stamp'] = compilation_inputs.role_stamps(system)['game']
     try:
         with patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \
                 patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
@@ -70,7 +83,7 @@ for system in samples:
                 entry['former_games'].append(parts.get('former_games', []))
     except Exception as exc:
         entry = {'error': type(exc).__name__ + ': ' + str(exc)}
-    out[system] = entry
+    out[key] = entry
 print(json.dumps(out))
 '''
 
@@ -96,7 +109,7 @@ def probe(tree: Path, scratch: Path, legacy=None, samples=SAMPLES, option_sets=O
 
 
 class RealPreviousReleaseTests(unittest.TestCase):
-    """The receipts the real releases 1.12.0 (listed by this tree) and 1.11.2 (the first with added keys) wrote, against the running tree."""
+    """The receipts the real releases 1.12.0 and 1.11.2 (the first with added keys) wrote, against the running tree."""
 
     @classmethod
     def setUpClass(cls):
@@ -138,23 +151,6 @@ class RealPreviousReleaseTests(unittest.TestCase):
                     self.assertIn(game, now['legacy_games'][index], f'a receipt of {tag} would convert in full')
                     self.assertNotIn(game, unlisted[system]['legacy_games'][index])
 
-    def test_the_listed_stamps_of_1_12_0_still_match_its_receipts(self):
-        # The table of this tree lists 1.12.0 (Windows, then Linux): when this interpreter computes one of the listed stamps, the
-        # receipt that release wrote is accepted with the tree's own table, not a patched one.
-        from retrorecomp import compilation_inputs
-        old = self.requests('v1.12.0')
-        now = self.current(None)
-        checked = 0
-        for system, entry in old.items():
-            if entry['stamp'] not in compilation_inputs.legacy_game_stamps(system):
-                continue                     # another Python than the one that recorded the table: its bytecode differs
-            checked += 1
-            with self.subTest(system=system):
-                for index, game in enumerate(entry['games']):
-                    self.assertIn(game, now[system]['legacy_games'][index])
-        if not checked:
-            self.skipTest('this interpreter computes none of the 1.12.0 stamps the table records')
-
     def test_the_receipt_of_1_12_0_is_upgraded_by_the_batch_rule(self):
         # The decision itself (freshness.upgradable) on a receipt carrying the game part the real 1.12.0 wrote.
         from retrorecomp import compilation_inputs, freshness
@@ -190,6 +186,36 @@ SAMPLES_1_15_1 = (*SAMPLES, 'n64', 'amiga', 'a1200', 'atarist', 'cdi')
 OPTION_SETS_1_15_1 = tuple({**options, 'backend': mode} for options in OPTION_SETS for mode in ('banked', 'functions'))
 
 
+# One sample per key of the listed stamps (LEGACY_GAME_STAMPS and the Windows table): the machine or unit, and the file.
+LISTED_SAMPLES = {
+    'gx400': ('gx400', 'nemesis.zip'), 'konami/base': ('konami', 'tmnt.zip'), 'konami/tmnt2': ('konami', 'tmnt2.zip'),
+    'konami/xmen': ('konami', 'xmen.zip'), 'konami/rungun': ('konami', 'rungun.zip'), 'md': ('md', 'game.md'),
+    'megacd': ('megacd', 'game.cue'), 'nes': ('nes', 'game.nes'), 'pce': ('pce', 'game.pce'), 'pcecd': ('pcecd', 'game.cue'),
+    'psx': ('psx', 'game.cue'), 'scummvm': ('scummvm', 'game'), 'snes': ('snes', 'game.sfc'),
+    'sys16': ('sys16', 'bodyslam.zip'), 'sys18': ('sys18', 'astorm.zip'), 'sys24': ('sys24', 'hotrod.zip'),
+    'sys32': ('sys32', 'ga2.zip'), 'x68': ('x68', 'game.dim'), 'xboard': ('xboard', 'thndrbld.zip'),
+    'yboard': ('yboard', 'gforce2.zip')}
+# The SDK stamp the real 1.15.1 wrote into an X68000 request (its `x68_sdk`, derived from its game stamp).
+X68_SDK_1_15_1 = 'bafb20010befd6895b40edef17e1ae4e8937b79bc7f5acd7bd68a2f583411517'
+
+
+class ListedStampTests(unittest.TestCase):
+    """What needs no tag, so that CI checks it: each listed stamp has a sample below, and the X68000's derived SDK stamp is the
+    one 1.15.1 wrote. The values themselves are checked against assets/release-stamps.json (tests/test_legacy_compat.py)."""
+
+    def test_every_listed_stamp_has_a_sample(self):
+        from retrorecomp import compilation_inputs
+        listed = set(compilation_inputs.LEGACY_GAME_STAMPS) | set(compilation_inputs.LEGACY_GAME_STAMPS_WINDOWS)
+        self.assertEqual(listed - set(LISTED_SAMPLES), set(), 'add a sample to LISTED_SAMPLES')
+
+    def test_the_x68000_derives_the_sdk_stamp_1_15_1_wrote(self):
+        from retrorecomp import compatibility
+        from retrorecomp.systems import get_profile
+        settings = {}
+        get_profile('x68').legacy_identity(settings, compatibility.load()['1.15.1']['x68']['game'])
+        self.assertEqual(settings, {'x68_sdk': X68_SDK_1_15_1})
+
+
 class RealRemovedKeyTests(unittest.TestCase):
     """The receipts the real 1.15.1 wrote, against the running tree."""
 
@@ -212,6 +238,23 @@ class RealRemovedKeyTests(unittest.TestCase):
 
     def current(self, legacy, stamps):
         return probe(ROOT, self.scratch / 'now', legacy, SAMPLES_1_15_1, OPTION_SETS_1_15_1, stamps)
+
+    def test_the_listed_stamps_match_the_receipts_of_1_15_1(self):
+        # The tree's own table, not a patched one: what 1.15.1 wrote for each listed machine is among the forms accepted here
+        # (Windows-only entries are refused elsewhere).
+        from retrorecomp import compilation_inputs
+        samples = list(LISTED_SAMPLES.values())
+        old = probe(self.scratch / 'v1.15.1', self.scratch / 'listed-old', samples=samples, option_sets=OPTION_SETS_1_15_1)
+        now = probe(ROOT, self.scratch / 'listed-now', samples=samples, option_sets=OPTION_SETS_1_15_1)
+        for key, (system, name) in LISTED_SAMPLES.items():
+            sample = f'{system}:{name}'
+            with self.subTest(key=key):
+                self.assertNotIn('error', old[sample])
+                self.assertNotIn('error', now[sample])
+                listed = compilation_inputs.legacy_game_stamps(*key.split('/', 1))
+                for index, game in enumerate(old[sample]['games']):
+                    check = self.assertIn if listed else self.assertNotIn
+                    check(game, now[sample]['legacy_games'][index], f'{key}: a receipt of 1.15.1')
 
     def test_the_recorded_keys_are_the_ones_the_real_1_15_1_wrote(self):
         written = probe(self.scratch / 'v1.15.1', self.scratch / 'keys', samples=SAMPLES_1_15_1,

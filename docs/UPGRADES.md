@@ -245,9 +245,9 @@ rebuilt from the paths they already learned and rechecked on the quick routes.
   Konami boards, GX400, Adventure (ScummVM) and X68000.
 - On Windows only: the Mega Drive, Super Nintendo and NES.
 
-**Converted again in full:** the Mega Drive, Super Nintendo and NES on Linux (the clang step reaches their games), the 32X, the
-Neo Geo, CPS-1 and CPS-2 (the 68000 STOP fix) and the CD-i; the Master System and Game Gear for their cores (below). What they
-learned is kept and used.
+**Converted again in full:** the Mega Drive, Super Nintendo and NES on Linux (the clang step reaches their games); the Neo Geo,
+CPS-1 and CPS-2 (the 68000 STOP fix) and the CD-i; the Master System and Game Gear for their cores (below); the 32X, only
+because its games record nothing (its one changed game file is `console16_optimization`). What they learned is kept and used.
 
 **Every other machine** is upgraded: `toolchain`, `platforms` and the new `anvil` are build inputs, so its exports are rebuilt from
 the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
