@@ -1045,6 +1045,17 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
                     ink = pal.text;
                 }
             }
+            // the welcome resting at the top keeps its colours: the logo in gold, the message's prefix in gold and its words in the text's
+            let head = ui.log.head.as_ref().filter(|_| ink == pal.muted);
+            if head.is_some_and(|head| head.is_logo(row.line)) {
+                ink = pal.gold;
+            } else if let Some(head) = head.filter(|head| head.message == Some(row.line)) {
+                let rest = if head.offline { pal.muted } else { pal.text };
+                let gold = if head.offline { 0 } else { crate::welcome::PREFIX.len().saturating_sub(row.start).min(row.text.len()) };
+                let x = area.x + p.text.draw(c, &row.text[..gold], area.x, row.y, style, pal.gold);
+                p.text.draw(c, &row.text[gold..], x, row.y, style, rest);
+                continue;
+            }
             p.text.draw(c, &row.text, area.x, row.y, style, ink);
         }
     });

@@ -827,9 +827,7 @@ impl App {
                     "offline" => Some(crate::welcome::News::Offline),
                     _ => None,
                 };
-                if let Some(welcome) = &mut self.ui.log.welcome {
-                    welcome.set_news(news, Instant::now());
-                }
+                self.ui.log.late_news(news, Instant::now());
             }
             Pending::StartRoms => {
                 let paths: Vec<String> = answer.get("paths").arr().iter().map(|path| path.str().to_string()).collect();
@@ -956,10 +954,11 @@ impl App {
         self.ui.target = answer.get("target").str().to_string();
         self.take_strings(answer.get("strings"));
         // the bridge's hello after an early start: the welcome already playing goes on, unless its words changed (an update)
-        if self.ui.log.lines.is_empty() {
+        // (lines the services wrote before this hello: the welcome goes above them, never under)
+        if self.ui.log.head.is_none() {
             let subtitle = format!("v{} · {} — {}", self.ui.version, self.ui.platform, answer.get("ready_en").str());
             if self.ui.log.welcome.as_ref().is_none_or(|welcome| welcome.subtitle != subtitle) {
-                self.ui.log.welcome = Some(crate::welcome::Welcome::new(subtitle));
+                self.ui.log.welcome_at_start(crate::welcome::Welcome::new(subtitle));
             }
         }
         if !self.ui.ready {

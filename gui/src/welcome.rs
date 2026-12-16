@@ -14,7 +14,7 @@ use crate::text::Style;
 use crate::theme::mix;
 use std::time::Instant;
 
-const LOGO: [&str; 6] = [
+pub const LOGO: [&str; 6] = [
     r" ____      _                       ____                                ",
     r"|  _ \ ___| |_ _ __ ___           |  _ \ ___  ___ ___  _ __ ___  _ __  ",
     r"| |_) / _ \ __| '__/ _ \   _____  | |_) / _ \/ __/ _ \| '_ ` _ \| '_ \ ",
@@ -22,7 +22,7 @@ const LOGO: [&str; 6] = [
     r"|_| \_\___|\__|_|  \___/          |_| \_\___|\___\___/|_| |_| |_| .__/ ",
     r"                                                                |_|    ",
 ];
-const PREFIX: &str = "Message from the developer: ";
+pub const PREFIX: &str = "Message from the developer: ";
 const OFFLINE: &str = "Not connected to the Internet.";
 
 // The steps of gui_welcome, in seconds: the logo typed in TYPE, a pause, four blinks, the subtitle's five fading steps.
@@ -42,6 +42,16 @@ fn intro() -> f32 {
 pub enum News {
     Message(String),
     Offline,
+}
+
+impl News {
+    /// Its line in the log once the welcome rests there (model::Log::freeze): the prefix and the message, or the offline line.
+    pub fn line(&self) -> String {
+        match self {
+            News::Message(text) => format!("{PREFIX}{text}"),
+            News::Offline => OFFLINE.to_string(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -86,6 +96,10 @@ impl Welcome {
             self.skip += JUMP;
             self.news_at = self.news_at.map(|_| 0.0);
         }
+    }
+
+    pub fn news(&self) -> Option<&News> {
+        self.news.as_ref()
     }
 
     /// The site's answer (announcement op): kept once; typed when the intro is over, at once if it already rests.

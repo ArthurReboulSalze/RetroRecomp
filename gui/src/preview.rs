@@ -269,8 +269,14 @@ fn preview() {
             }).collect();
             ui.queue.selected.clear();
             (ui.converting, ui.counts) = (false, (0, 0, 0));
-            ui.log.clear();
-            ui.log.welcome = None;
+            // the welcome as a start leaves it: the logo, the version line and the developer's message, played to its end
+            ui.log = Default::default();
+            let mut welcome = crate::welcome::Welcome::new(format!("v{} · {} — Add ROMs, then convert your batch.", ui.version, ui.platform));
+            let now = Instant::now();
+            welcome.shown(true, now);
+            welcome.set_news(Some(crate::welcome::News::Message("Heads-up: if you plan a big batch, wait for 1.15.2. Thanks for your patience!".into())), now);
+            welcome.shown(false, now);
+            ui.log.welcome_at_start(welcome);
             ui.set_status("ready", Vec::new());
             if count > 0 {
                 ui.set_status("drop_added", vec![("count", count.into())]);
