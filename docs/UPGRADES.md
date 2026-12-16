@@ -322,7 +322,9 @@ they all go through (`paths.save_preferences`, which now reads the file first: `
 for byte, the Options page stays open with the reason, and the window says it once a run. Before, a writer merged its values
 into the `{}` such a read gives and wrote that over every other setting. What the window changes meanwhile is kept for the run and
 written with the next save that works; a file that cannot be written (a read-only folder, a lock) is told the same way, in the
-window's language. `paths` is a judge (in no stamp): no stamp moves.
+window's language. The writes are made one at a time (`paths.update_preferences`, under one lock), each to the
+latest file: the Options save merges what it changed into it, so the update check, a ROM lookup or the account writing meanwhile
+is never lost. `paths` is a judge (in no stamp): no stamp moves.
 
 **Saved themes (1.15.2).** The floppy disk beside the colour theme (shown on the custom theme) keeps its two colours under a name:
 a small card asks for it, OK or Enter keeps it, Escape or Cancel closes it; a name already used is replaced after a question. The
