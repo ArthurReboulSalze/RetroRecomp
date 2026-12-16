@@ -7,6 +7,19 @@ from pathlib import Path
 from retrorecomp import queue_import, scummvm_build, scummvm_export as sx
 
 
+class SdlPackageFile(unittest.TestCase):
+    def test_the_include_folders_are_sdl_s_own(self):
+        """The SDL2Config.cmake ScummVM's build reads gives what SDL's own does (include and include/SDL2): Retro-Anvil's SDL2
+        carries the X11 headers SDL_syswm.h includes in `include` (Linux, without the system's X11 packages)."""
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            prefix = Path(folder) / 'sdl'
+            with patch('retrorecomp.platforms.sdl_install', return_value=prefix), \
+                    patch.object(scummvm_build, 'static_system_libraries', return_value=[]):
+                text = (scummvm_build._sdl_shim(Path(folder) / 'shim') / 'SDL2Config.cmake').read_text(encoding='utf-8')
+        self.assertIn('set(SDL2_INCLUDE_DIRS "${p}/include;${p}/include/SDL2")', text)
+
+
 class PackFormat(unittest.TestCase):
     def test_pack_round_trip_is_byte_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
