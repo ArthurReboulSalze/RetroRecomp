@@ -120,6 +120,12 @@ build is refused before anything changes, and a truncated or damaged one too.
 | Gameplay validation | The owner's play test of 16 December 2026 on Windows, a few games (IK+, Archon, Elite, Impossible Mission, Bomb Jack, Maniac Mansion, Turrican II). A conversion itself plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
 | Physical latency | Not measured. |
 
+**Speed** (16 December 2026, the maintainer's Windows PC with nothing else running; the delivered games, headless, without picture presentation or check hashes;
+3,000 frames from the start of the program with a short input script, median of three runs that agree within 3 %): one frame of the whole machine takes 2.1 ms (Maniac
+Mansion), 2.4 ms (IK+), 2.5 ms (Bomb Jack) and 2.7 ms (Turrican II), that is 7.4 to 9.4 times real time (a PAL frame is 19.95 ms). The generated 6510
+and Peddle alone differ by 2 % or less: the chips of the machine take most of the frame, so the native code brings the player no speed. A save and a
+load of the state take 0.6 ms each. This is host time on one PC, not a latency and not a figure for the player's machine.
+
 Each conversion starts from a reference run on the core with every instruction counted. The game's executable is then replayed headless
 and its trace (picture, sound, RAM, the drive's RAM and the registers of every frame) must equal the reference's; so must the compressed
 copy that is delivered, and a quick state saved by it must go on in a fresh process as the run that saved it did. That compares the
@@ -131,7 +137,6 @@ game with its reference run on the same core: it proves neither the core nor the
   stops until a reset. The session counts the JAMs it ran and the report gives the number.
 - Tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
 - A real game writing its own save was not tried; the save path is proved with an authored program.
-- Speed is not measured on a quiet PC.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
 - Nothing is learned from a play: the table of shapes is the main route's and only counts, so no path is recorded or shared; the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved on one PC (Windows and Debian), not yet on two PCs over a network.
 - The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
