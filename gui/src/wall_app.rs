@@ -542,6 +542,7 @@ impl App {
             if info.get("custom_profile").bool() {
                 own.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
             }
+            own.push(row(ui.tr("game_rename"), true, WAct::Rename(key.clone())));
             own.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key.clone()])));
             own.push(row(ui.tr("open_folder"), true, WAct::OpenFolder(key.clone())));
             let mut cover = vec![row(ui.tr("card_choose_cover"), true, WAct::ChooseCovers(vec![key.clone()])),
@@ -652,7 +653,7 @@ impl App {
             WAct::Find(keys) => self.find_covers(keys, None, String::new()),
             WAct::FindTitle(key) => {
                 let Some(game) = self.ui.games.game(&key) else { return };
-                let title = game.title.clone();
+                let title = game.real_title.clone(); // box art is searched under the real title, never a name the player gave
                 let ui = &self.ui;
                 let buttons = vec![
                     Button { label: ui.tr("cover_title_search"), primary: true, action: Action::Wall(WAct::FindTyped(key)) },
@@ -664,6 +665,7 @@ impl App {
                 card.focus(0);
                 self.ui.overlay = Some(Overlay::Prompt(card));
             }
+            WAct::Rename(key) => self.ask_rename(key),
             WAct::FindTyped(key) => {
                 let typed = match &self.ui.overlay {
                     Some(Overlay::Prompt(card)) => card.field(0).trim().to_string(),

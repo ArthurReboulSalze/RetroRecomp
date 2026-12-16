@@ -347,6 +347,8 @@ pub enum WAct {
     Refresh(Vec<String>),
     Find(Vec<String>),
     FindTitle(String),
+    /// « Rename » (games_app.ask_rename).
+    Rename(String),
     FindTyped(String),
     FindMissing,
     Apply(Vec<String>),

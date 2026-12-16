@@ -426,6 +426,23 @@ mod tests {
     }
 
     #[test]
+    fn a_name_typed_in_any_script_is_drawn_and_cut_without_a_crash() {
+        // « Rename » (game_names.py) takes what the player types: an emoji, Korean, a joiner sequence. Drawn by a system face
+        // or as « ? », and cut at a character, never inside one.
+        let mut text = Text::load(&assets(), false).unwrap();
+        let style = Style::ui(16.0);
+        let name = "내 게임 🎮👨\u{200d}👩\u{200d}👧 Turtles";
+        assert!(text.width(name, style) > 0);
+        for room in [0, 8, 30, 90] {
+            let cut = text.elide(name, room, style);
+            assert!(name.starts_with(cut.trim_end_matches('…')), "cut on a character: {cut:?}");
+        }
+        let mut pixels = vec![0u32; 400 * 40];
+        text.draw(&mut Canvas::new(&mut pixels, 400, 40), name, 4, 4, style, 0xffffff);
+        assert!(pixels.iter().any(|pixel| *pixel != 0));
+    }
+
+    #[test]
     fn emboldening_thickens_to_the_right() {
         let (bitmap, width) = embolden(&[0, 255, 0], 3, 1, 1.5);
         assert_eq!(width, 5);

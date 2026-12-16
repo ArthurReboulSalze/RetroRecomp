@@ -109,6 +109,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # A cover applied to an export's executable and its start check (never a reconversion); the readable
                                # title of a dump (its fingerprint in a DAT, its media, a typed one).
                                'cover_apply', 'cover_start', 'game_titles',
+                               # The names the game list shows (« Rename », the automatic « (2P) » / « (4P) »): kept in the data
+                               # folder, never in an export, a report or a request (1.15.2).
+                               'game_names',
                                'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',

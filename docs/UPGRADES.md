@@ -185,6 +185,12 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Names in the game list (1.15.2)
+
+« Rename » and the automatic « (2P) » / « (4P) » of arcade sets that share a title change nothing an export is made of: they live
+in `datas/game-names.json` and in the list, never in a report or a request (`game_names` is an interface module of no stamp). No
+export is converted again for them ([COMPILED_GAMES.md](COMPILED_GAMES.md#names-in-the-list-1152)).
+
 ## Selectable cores (1.15.2)
 
 A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The
