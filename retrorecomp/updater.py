@@ -1045,7 +1045,7 @@ def install_object_store(progress) -> Path:
                                          encoding='utf-8')
         from .anvil import place_folder
         target = pins.tool_folder()
-        place_folder(staged, target, lambda folder: pins.executable() is not None)    # a current copy is never replaced
+        place_folder(staged, target, lambda folder: pins.executable(folder) is not None)    # a current copy is never replaced
     return target / program
 
 

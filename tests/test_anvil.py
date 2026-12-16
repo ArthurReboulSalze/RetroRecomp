@@ -147,6 +147,14 @@ class PrebuiltSdlTests(Scratch):
         self.assertTrue((prefix / 'lib/libSDL2.a').is_file())
         self.assertFalse(list(prefix.parent.glob('*.anvil-*')))     # no staging folder left
 
+    def test_a_marker_without_its_library_is_not_taken_as_complete(self):
+        source = fake_sdl(Path(self.directory.name) / 'kit-sdl', 'sdl=x;flags=y;toolchain=anvil')
+        prefix = Path(self.directory.name) / 'deps/SDL-installs/install-anvil-1234'
+        prefix.mkdir(parents=True)
+        (prefix / platforms.SDL_INSTALL_MARKER).write_text('sdl=x;flags=y;toolchain=anvil\n', encoding='utf-8')   # damaged
+        self.assertTrue(anvil.place_sdl(source, prefix, 'sdl=x;flags=y;toolchain=anvil'))
+        self.assertTrue((prefix / 'lib/libSDL2.a').is_file())
+
     def test_sdl_install_puts_the_prebuilt_one_in_place_for_the_active_toolchain(self):
         deps = Path(self.directory.name) / 'root'
         with patch('retrorecomp.paths.ROOT', deps), patch.object(toolchain, 'active', return_value=toolchain.LLVM), \
@@ -486,6 +494,44 @@ class PlaceFolderTests(Scratch):
         self.assertFalse((Path(self.directory.name) / 'two').exists())                # the staged copy removed
         self.assertEqual(sorted(p.name for p in Path(self.directory.name).iterdir() if p.name != 'tools'),
                          [anvil.PLACING_LOCK, 'target'])                              # nothing left aside
+
+    def test_a_rename_held_by_an_antivirus_is_tried_again_and_a_failure_puts_the_old_folder_back(self):
+        complete = lambda folder: (folder / 'done').is_file()
+        target = self.folder('target', done=False)
+        staged = self.folder('one')
+        real, refused = Path.rename, []
+
+        def held(path, destination):
+            if path == staged:
+                refused.append(path)
+                raise PermissionError(13, 'in use')               # winerror None: as on Linux; Windows gives 5 or 32
+            return real(path, destination)
+
+        with patch.object(Path, 'rename', held), patch.object(anvil, 'RENAME_SECONDS', 0.3):
+            with self.assertRaises(PermissionError):
+                anvil.place_folder(staged, target, complete)
+        self.assertGreater(len(refused), 1)                            # tried again before giving up
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'target')     # the folder that was there is back
+        self.assertFalse(list(Path(self.directory.name).glob('target.old-*')))
+        flaky = iter([PermissionError(13, 'in use'), PermissionError(13, 'in use')])
+
+        def briefly(path, destination):
+            if path == staged:
+                failure = next(flaky, None)
+                if failure:
+                    raise failure
+            return real(path, destination)
+
+        with patch.object(Path, 'rename', briefly), patch.object(anvil, 'RENAME_SECONDS', 5):
+            self.assertTrue(anvil.place_folder(staged, target, complete))
+        self.assertEqual((target / 'bin' / 'tool').read_bytes(), b'one')
+
+    def test_an_aside_folder_a_stopped_process_left_is_removed(self):
+        target = self.folder('target', done=False)
+        stale = self.folder('target.old-424242-7', done=False)
+        with patch('retrorecomp.platforms._process_running', return_value=False):
+            anvil.place_folder(self.folder('one'), target, lambda folder: (folder / 'done').is_file())
+        self.assertFalse(stale.exists())
 
     def test_two_processes_place_at_once_one_wins_and_nothing_is_nested(self):
         import subprocess

@@ -278,13 +278,20 @@ MAX_ARCHIVE_BYTES = 1 << 30
 def fetch_archive(url: str, destination: Path, attempts: int = 3, limit: int = MAX_ARCHIVE_BYTES) -> None:
     """Download `url` to `destination`; a refused or broken connection is tried again (a wrong tree never is). More than
     `limit` bytes (announced or received) is refused and nothing is kept."""
-    from . import __version__
+    from . import __version__, tls_roots
+    # This process downloads by itself (the converter starts it for a conversion's git commands): it finds the system's
+    # certificates as the converter does (tls_roots: SteamOS and other systems where OpenSSL cannot find its own).
+    tls_roots.ensure()
     destination.parent.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(request, timeout=60) as response, destination.open('wb') as out:
-                if int(response.headers.get('Content-Length') or 0) > limit:
+                try:
+                    announced = int(response.headers.get('Content-Length') or 0)
+                except ValueError:
+                    raise _TooLarge() from None             # a size that is no number: refused, as one too large
+                if announced > limit:
                     raise _TooLarge()
                 received = 0
                 while block := response.read(1 << 20):
@@ -702,6 +709,10 @@ def apply_patch(root: Path, data: bytes, check: bool = False, directory: str = '
         name = item['new'] or item['old']
         if name is None:
             raise GitFrontError('apply: a patch entry names no file')
+        inside = root.resolve()
+        for side in ('old', 'new'):
+            if item[side] is not None and not (root / item[side]).resolve().is_relative_to(inside):
+                raise GitFrontError(f'apply: {item[side]} is outside the tree')
         target = root / name
         if item['old'] is None:
             if target.exists():
@@ -803,10 +814,6 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
 
 
 def main(argv: list[str]) -> int:
-    # This process downloads by itself (the converter starts it for every git command of a conversion): it finds the system's
-    # certificates as the converter does (tls_roots: SteamOS and other systems where OpenSSL cannot find its own).
-    from . import tls_roots
-    tls_roots.ensure()
     try:
         return run(argv)
     except GitFrontError as error:

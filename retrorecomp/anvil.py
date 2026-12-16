@@ -208,21 +208,65 @@ def place_folder(staged: Path, target: Path, complete) -> bool:
     Under a lock across processes and threads (library.entry_lock in `<parent>/.placing`): when `complete(target)` says a
     complete folder is there already (another process put it), it is kept and `staged` is removed (False). Otherwise an
     unfinished folder at `target` is renamed aside first, `staged` renamed into place, and the old one removed (True). A
-    complete folder is never deleted, and nothing is ever moved into an existing folder."""
+    complete folder is never deleted, and nothing is ever moved into an existing folder.
+
+    Windows: an antivirus or an indexer may hold a file of a folder for a moment, so each rename is tried again for a few
+    seconds (as library._atomic_text_write); when `staged` still cannot take its place, the folder set aside is put back before
+    the error goes up, so `target` is never left missing. Aside folders a stopped process left (`<name>.old-<pid>-<thread>`)
+    are removed under the lock."""
+    import threading
     from .library import entry_lock
     with entry_lock(target.parent / PLACING_LOCK, timeout=PLACING_SECONDS):
+        _sweep_asides(target)
         if complete(target):
             shutil.rmtree(staged, ignore_errors=True)
             return False
         aside = None
         if target.exists() or target.is_symlink():
-            aside = target.with_name(f'{target.name}.old-{os.getpid()}')
+            aside = target.with_name(f'{target.name}.old-{os.getpid()}-{threading.get_ident()}')
             shutil.rmtree(aside, ignore_errors=True)
-            target.rename(aside)
-        staged.rename(target)
-    if aside is not None:
-        shutil.rmtree(aside, ignore_errors=True)
+            _rename_retrying(target, aside)
+        try:
+            _rename_retrying(staged, target)
+        except OSError:
+            if aside is not None:
+                try:
+                    _rename_retrying(aside, target)       # the folder that was there goes back: never left missing
+                except OSError:
+                    pass
+            raise
+        if aside is not None:
+            shutil.rmtree(aside, ignore_errors=True)
     return True
+
+
+RENAME_SECONDS = 5.0
+
+
+def _rename_retrying(source: Path, target: Path, seconds: float = RENAME_SECONDS) -> None:
+    """One rename, tried again while Windows says a file is in use (an antivirus, an indexer), up to `seconds`."""
+    import time
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            source.rename(target)
+            return
+        except PermissionError as error:
+            if getattr(error, 'winerror', None) not in (5, 32, 33, None) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
+def _sweep_asides(target: Path) -> None:
+    """The `<name>.old-<pid>-<thread>` folders a process that stopped left beside `target` (before its last rmtree)."""
+    from .platforms import _process_running
+    for aside in target.parent.glob(f'{target.name}.old-*'):
+        try:
+            pid = int(aside.name.rsplit('.old-', 1)[1].split('-', 1)[0])
+        except (IndexError, ValueError):
+            continue
+        if pid != os.getpid() and not _process_running(pid):
+            shutil.rmtree(aside, ignore_errors=True)
 
 
 def place_sdl(source: Path, prefix: Path, key: str) -> bool:
@@ -236,9 +280,12 @@ def place_sdl(source: Path, prefix: Path, key: str) -> bool:
         return False
     if built_for != key:
         return False
-    def complete(folder: Path) -> bool:              # an install of exactly this key: its marker, written last, names it
+    def complete(folder: Path) -> bool:
+        # platforms.sdl_install_current's rule, for this key: the marker (written last) names it and the library is there. A
+        # prebuilt SDL2 is always a libSDL2.a (llvm-mingw or the kit's Zig; never Visual Studio's).
         try:
-            return (folder / SDL_INSTALL_MARKER).read_text(encoding='utf-8').strip() == key
+            return ((folder / 'lib' / 'libSDL2.a').is_file()
+                    and (folder / SDL_INSTALL_MARKER).read_text(encoding='utf-8').strip() == key)
         except OSError:
             return False
     staging = prefix.with_name(f'{prefix.name}.anvil-{os.getpid()}')
