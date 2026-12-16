@@ -179,6 +179,7 @@ tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py te
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md
 tools/qualification_gauges.py tests/test_qualification_gauges.py
+tools/compare_cover_matching.py
 tools/test_rom_results.py tests/test_test_rom_results.py
 tests/test_compiled_games.py
 retrorecomp/credits_music.py

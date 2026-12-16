@@ -191,6 +191,12 @@ the imports from each profile's convert hook; the per-machine branches of shared
 in `datas/game-names.json` and in the list, never in a report or a request (`game_names` is an interface module of no stamp). No
 export is converted again for them ([COMPILED_GAMES.md](COMPILED_GAMES.md#names-in-the-list-1152)).
 
+## Arcade: a set keeps its own box (1.15.2)
+
+A game's title no longer takes the box of « title: subtitle » on the arcade boards (`tmnt` showed Turtles in Time out of
+the saved downloads). Such a saved box is looked for again when the game's cover is next looked up. The cover modules are
+host inputs: host stamps move on every machine; no game or build stamp does.
+
 ## Selectable cores (1.15.2)
 
 A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The

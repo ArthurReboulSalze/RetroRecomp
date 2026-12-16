@@ -82,11 +82,13 @@ def _describe(name: str) -> _Title:
                   ''.join(_tokens(parts[0])), len(parts) > 1)
 
 
-def _queries(rom_name: str, title: str) -> list[str]:
+def _queries(rom_name: str, title: str, *, arcade: bool = False) -> list[str]:
     names = []
     for name in (rom_name, title):
         base = clean_title(name)
-        for variant in (base, *base.split(' ~ '), TITLE_ALIASES.get(normalized(base), '')):
+        key = normalized(base)
+        alias = TITLE_ALIASES.get(key) or (cover_aliases.ARCADE_TITLE_ALIASES.get(key, '') if arcade else '')
+        for variant in (base, *base.split(' ~ '), alias):
             if variant and variant not in names:
                 names.append(variant)
     return names
@@ -122,7 +124,7 @@ def _near(left: str, right: str) -> float:
     return 1 - previous[-1] / max(len(left), len(right)) if previous[-1] <= limit else 0
 
 
-def _score(query: _Title, candidate: _Title, *, fuzzy: bool) -> float:
+def _score(query: _Title, candidate: _Title, *, fuzzy: bool, whole_titles: bool = False) -> float:
     if query.exact and query.exact == candidate.exact:
         return 1
     if not query.key or query.numbers != candidate.numbers:
@@ -132,8 +134,9 @@ def _score(query: _Title, candidate: _Title, *, fuzzy: bool) -> float:
     if query.subtitle != candidate.subtitle:
         short, long = (candidate, query) if query.subtitle else (query, candidate)
         if short.key == long.head:
-            return .96
-        if fuzzy:
+            # An arcade board's « title » and « title: subtitle » are two games (`whole_titles`).
+            return 0 if whole_titles else .96
+        if fuzzy and not whole_titles:
             similarity = _near(short.key, long.head)
             if similarity:
                 return .86 + .01 * similarity
@@ -160,10 +163,11 @@ def _alternatives(name: str) -> tuple[str, ...]:
     return tuple(' _ '.join(parts[:end]) for end in range(1, len(parts)))
 
 
-def matching_indices(names: list[str], rom_name: str, title: str, *, alternatives: bool = False) -> list[int]:
+def matching_indices(names: list[str], rom_name: str, title: str, *, alternatives: bool = False,
+                     whole_titles: bool = False) -> list[int]:
     """Return editions of one sufficiently clear title, otherwise no match. With `alternatives`, a file named after several
     names of its game (No-Intro thumbnails) also answers to its first name (`_alternatives`)."""
-    queries = [_describe(q) for q in _queries(rom_name, title)]
+    queries = [_describe(q) for q in _queries(rom_name, title, arcade=whole_titles)]
     # An abbreviated export label must not remove a sequel number from the ROM.
     authoritative = _describe(rom_name).numbers
     if authoritative:
@@ -187,7 +191,7 @@ def matching_indices(names: list[str], rom_name: str, title: str, *, alternative
                     editions = _editions(head + names[index][len(clean_title(names[index])):])
             if not editions <= requested_editions:
                 continue
-            score = max((_score(q, candidate, fuzzy=fuzzy) for q in queries), default=0)
+            score = max((_score(q, candidate, fuzzy=fuzzy, whole_titles=whole_titles) for q in queries), default=0)
             for alternative in (_alternatives(names[index]) if alternatives else ()):
                 # Only an exact first name counts, and a little lower, so a file that bears the name itself always wins.
                 described = _describe(alternative)

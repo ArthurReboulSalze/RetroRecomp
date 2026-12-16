@@ -10,3 +10,9 @@ TITLE_ALIASES = {
     'aresshadegyoukoumd': 'A Ressha de Ikou MD',
     'sonicthehedgehogspinball': 'Sonic Spinball',
 }
+
+# Arcade boards only: MAME's title and the box's name differ, and a subtitle does not stand for its absence there.
+ARCADE_TITLE_ALIASES = {
+    'cyberpoliceeswat': 'E-Swat - Cyber Police',
+    'powerdriftlinkversion': 'Power Drift',
+}

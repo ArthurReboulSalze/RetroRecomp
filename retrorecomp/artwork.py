@@ -120,6 +120,10 @@ def _no_intro_names(system_id: str | None) -> bool:
     return bool(catalogues and not catalogues.local_catalogue and not catalogues.arcadeitalia)
 
 
+def _whole_titles(system_id: str | None) -> bool:
+    return system_id in cover_sources.ARCADEITALIA
+
+
 def choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallback=False,
                  system_id: str | None = None, extra_titles: tuple[str, ...] = ()) -> str | None:
     """The box of the file's name or the title; when neither finds one, of each extra name in turn. An extra name that is
@@ -171,7 +175,8 @@ def _choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallb
             raise ArtworkError("Plusieurs covers portent le même nom ; choisis une image explicitement.")
     # Thumbnails named after No-Intro entries may give several names of the game; a machine whose sets are named by its own
     # reviewed catalogue (the arcade boards) keeps its reviewed aliases only.
-    indices = matching_indices([Path(n).stem for n in names], rom_name, title, alternatives=_no_intro_names(system_id))
+    indices = matching_indices([Path(n).stem for n in names], rom_name, title, alternatives=_no_intro_names(system_id),
+                               whole_titles=_whole_titles(system_id))
     if not indices and system_id=='ng':
         from .cover_titles import clean_title
         aliases=_neogeo_title_aliases();titles=[]
@@ -285,6 +290,38 @@ def _saved_cover(directory: Path, key: str | None, system_id: str, prefer3d: boo
         except (OSError, ArtworkError, ValueError, KeyError, TypeError, AttributeError):
             pass  # Missing or damaged artwork can be recovered by the usual search.
     return None
+
+
+def _borrowed(cover: dict, rom_path: Path, title: str, system_id: str, extra_titles: tuple[str, ...]) -> bool:
+    """A box an arcade set saved under its own ROM although it is proven another game's (tmnt held the box of Turtles in
+    Time, 16 December 2026): its name is not this set's and is another game's of the same catalogue. Anything less keeps
+    the saved box. Only a libretro box is known by its name; a renamed file names no set and cannot be judged."""
+    if not _whole_titles(system_id) or not extra_titles or cover['source'] != 'libretro_cache':
+        return False
+    name = [cover['path'].name]
+    if (choose_cover(name, rom_path.stem, title, system_id=system_id, extra_titles=extra_titles)
+            or _exact_fallback(name, profile_cover_fallback_titles(system_id, rom_path))):
+        return False
+    games = _catalogue_games(system_id)
+    family = {g['set']: g.get('parent') or g['set'] for g in games}
+    own = family.get(rom_path.stem.casefold())
+    for rom_set, parent in family.items():
+        if own is None or parent == own:
+            continue
+        other = profile_cover_titles(system_id, Path(rom_set + '.zip'))[:1]
+        if other and choose_cover(name, rom_set, other[0], system_id=system_id, extra_titles=other):
+            return True
+    return False
+
+
+def _catalogue_games(system_id: str) -> list[dict]:
+    """The sets of an arcade board's catalogue; none when it cannot be read (a saved box then stays)."""
+    from . import catalogue_record
+    from .systems import get_profile
+    try:
+        return catalogue_record.module_for(get_profile(system_id).catalogues.local_catalogue).games()
+    except Exception:  # noqa: BLE001 - a box is never worth a failed conversion
+        return []
 
 
 def _remember_cover(cover: dict, directory: Path, key: str | None, system_id: str,
@@ -611,6 +648,8 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
         return _remember_cover(cover, storage, key, system_id, prefer3d)
 
     saved = _saved_cover(storage, key, system_id, prefer3d, online)
+    if saved is not None and _borrowed(saved, rom_path, title, system_id, extra_titles):
+        saved = None
     reference = cover_reference(system_id, key, rom_path.stem, prefer3d=prefer3d)
     if reference is not None:
         if (saved is not None and saved.get('reference_revision') == reference['revision']
