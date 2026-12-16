@@ -737,6 +737,7 @@ STRINGS = {
     'missing_games': ('Missing files', 'Fichiers introuvables'),
     'search': ('Search', 'Rechercher'),
     'games_count': ('{count} games', '{count} jeux'),
+    'pad_tip': ('Gamepad: {buttons}', 'Manette : {buttons}'),
     'label_colon': (': ', ' : '),
     'saved_hints_short': ('Hints', 'Observations'),
     'games_count_one': ('{count} game', '{count} jeu'),

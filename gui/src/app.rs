@@ -459,7 +459,7 @@ impl Ui {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
 
-    fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
+    pub(crate) fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
         let text = match target {
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
             Target::Button(Btn::Update) if self.extras.news() => {
@@ -470,7 +470,11 @@ impl Ui {
             }
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
-                let tip = self.tr(tip);
+                let mut tip = self.tr(tip);
+                // the pad's button for it, outside the front-end (wall_app.pad_event): one short line, button names as printed
+                if let Some(buttons) = btn.pad_buttons() {
+                    tip = format!("{tip}\n{}", self.strings.f("pad_tip", &[("buttons", buttons.into())]));
+                }
                 match name {
                     Some(name) => format!("{}\n{tip}", self.tr(name).trim_end_matches('…')),
                     None => tip,
@@ -1497,7 +1501,7 @@ impl App {
         }
     }
 
-    fn move_selection(&mut self, step: i32) {
+    pub(crate) fn move_selection(&mut self, step: i32) {
         let rows = self.ui.queue.rows.len();
         if rows == 0 {
             return;

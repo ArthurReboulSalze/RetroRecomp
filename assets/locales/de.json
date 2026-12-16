@@ -545,6 +545,7 @@
     "missing_games": "Fehlende Dateien",
     "search": "Suchen",
     "games_count": "{count} Spiele",
+    "pad_tip": "Gamepad: {buttons}",
     "label_colon": ": ",
     "saved_hints_short": "Hinweise",
     "games_count_one": "{count} Spiel",

@@ -545,6 +545,7 @@
     "missing_games": "ファイルが見つからない",
     "search": "検索",
     "games_count": "{count} ゲーム",
+    "pad_tip": "ゲームパッド：{buttons}",
     "label_colon": "：",
     "saved_hints_short": "ヒント",
     "games_count_one": "{count} ゲーム",

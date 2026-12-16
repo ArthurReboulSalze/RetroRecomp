@@ -67,6 +67,17 @@ pub enum Btn {
 }
 
 impl Btn {
+    /// The pad's button that does what this one does, outside the front-end (wall_app.pad_event), as the pads print it.
+    pub fn pad_buttons(self) -> Option<&'static str> {
+        match self {
+            Btn::Queue | Btn::Library | Btn::Multiplayer => Some("LB / RB"),
+            Btn::FrontEnd => Some("Start"),
+            Btn::Visible => Some("Y"),
+            Btn::Play => Some("A"),
+            _ => None,
+        }
+    }
+
     /// The words of its hover hint: its name (None: the hint alone) and the hint.
     pub fn words(self, paused: bool) -> (Option<&'static str>, &'static str) {
         match self {

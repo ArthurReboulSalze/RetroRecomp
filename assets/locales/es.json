@@ -545,6 +545,7 @@
     "missing_games": "Archivos no encontrados",
     "search": "Buscar",
     "games_count": "{count} juegos",
+    "pad_tip": "Mando: {buttons}",
     "label_colon": ": ",
     "saved_hints_short": "Pistas",
     "games_count_one": "{count} juego",
