@@ -215,7 +215,14 @@ def identity() -> str:
     """Which toolchain builds the games now, for the export receipts (freshness.request_parts): 'anvil-<kit>' (Linux,
     Retro-Anvil), 'native' (Linux, the system's compiler), 'llvm' or 'msvc' (Windows). An export built by another one is
     not current: it is upgraded (built again from its project, no rediscovery), so a game built offline with the system's
-    gcc is rebuilt by the kit once the kit is there."""
+    gcc is rebuilt by the kit once the kit is there.
+
+    Windows: the toolchain the next build will use, not the one found now: llvm-mingw unless Visual Studio is asked for by
+    name, also before the portable tools are installed (active() then says msvc, and every export built with llvm-mingw
+    would look stale until they arrive; no Windows build uses Visual Studio unasked, select). Linux: the one found now, as
+    the batch judges after the kit was installed, and an offline build really uses the system's tools."""
+    if os.name == 'nt':
+        return MSVC if requested() == MSVC else LLVM
     kind = active()
     if kind == ANVIL:
         from . import anvil
