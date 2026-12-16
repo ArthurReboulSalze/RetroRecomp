@@ -1783,7 +1783,9 @@ X68000 too, without asking again**.
     two rows; never Alt+F4 unless the keys hold Alt) acts as the row's own key below, with its conditions (multiplayer refusals, sound keys);
     in a menu too when the keys are a chord or a function key (Options as well: a menu reads its letters). A moved Fast forward, Rewind, Max
     speed or Frame is its row alone, never also its raw key (Fast forward on Shift+F8 does not save). One press is one action: Quit, Restart or
-    Screenshot completing as many keys or more takes it, a table row completing more takes it from them. The default keys of a row moved
+    Screenshot completing as many keys or more takes it, and the kit then drops the press whole, so that no row at its defaults acts on it
+    too (Screenshot on Shift+F8 does not save; `rrhk_hotkey_taken`); a table row completing more, around Screenshot's keys, takes it
+    from them. The default keys of a row moved
     away do nothing, Shift+F3 and Ctrl+F4 included, as soon as the press completes them more fully than any row's keys. A row at its
     defaults changes nothing in that path.
   * **The Spectrum's own chords** (older than D69, fixed with it): whether a computer's keyboard is the guest's is read as it was before Ctrl
@@ -1797,7 +1799,8 @@ X68000 too, without asking again**.
     the looks and F3 no longer does; F1 refused; a control's key asked; a computer's row fixed, no capture; Restore defaults; five rows moved
     and one cleared, then every text above checked, and back), `hotkeys_review_script` (the Spectrum's Ctrl+Alt+S; a computer's and an arcade
     board's rows fixed, a save's keys unread, named as they act; Home and the pad's Y on one row; Frame's entries deleted; the third review's
-    Frame on Ctrl+F3 and Max speed on Ctrl+F9 acting alone, Quit on Ctrl+K against Picture on Ctrl+Alt+K) and the full
+    Frame on Ctrl+F3 framing and Max speed on Ctrl+F9 acting alone, Quit on Ctrl+K against Picture on Ctrl+Alt+K; the fourth's Fast
+    forward on Shift+F8 saving nothing, Max speed on Ctrl+M muting nothing, Screenshot on Ctrl+F6 leaving Autofire) and the full
     script's Shift+F3 step; padkeys (each computer: a saved key unread, its rows fixed, Quit and Restart not, Ctrl+Shift+F3 the kit's).
 
 * <a id="d68"></a>**D68 — « Frame on this screen » in one press, kept for this game** (Arthur, 15 December 2026: « pouvoir mettre une autre
