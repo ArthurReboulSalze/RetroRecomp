@@ -56,7 +56,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Commodore 64)"
 #define RRC_HELP_FKEYS "F1-F8 alone: the C64's f1-f8; pad Select: f1"
 #define RRC_HELP_MOUSE 0
-#define RRC_HELP_DISKS 1
+#define RRC_HELP_DISKS 0                              /* listed by c_help_rows itself, at the top of the C64's page */
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* ---- the keyboard, by position ---- */
@@ -206,6 +206,8 @@ static void c_loading_notice(void) {
          keys_told = true;
          /* A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on Bombjack, 13 December 2026). */
          if (sa.port1) rrhk_notice(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), 8000);
+         /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
+         else if (rrhk_start_help() && rr_c64_disk_count(session) > 1 && !rrc_session()) rrhk_notice(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), 8000);
          else if (rrhk_start_help()) rrhk_notice(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), 8000);
       }
       turning = rr_c64_drive_turning(session) ? turning + 1 : 0;
@@ -289,6 +291,11 @@ static void c_help_rows(RrhkHelp *help) {
       {"RUN/STOP", "Esc, pad X"}, {"SPACE", "D, pad B"}, {"RETURN", "Enter, pad Start"}, {"RESTORE", "Page Up"}, {"C= (Commodore)", "Ctrl or Alt"}, {"CTRL", "Tab"}, {"CLR/HOME", "Home"}, {"INST/DEL", "Backspace"},
       {"Left arrow", "Key above Tab"}, {"Up arrow", "Delete"}};
    unsigned n;
+   /* The disks first: a game that asks to turn its disk over says nothing of the keys. The same ones reach the blank save disk. */
+   if (!rrc_session()) {
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEDOWN, RRHK_HELP_CTRL | RRHK_HELP_ALT, "Next disk or side");
+      rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEUP, RRHK_HELP_CTRL | RRHK_HELP_ALT, "Previous disk");
+   }
    for (n = 0; n < sizeof keys / sizeof keys[0]; n++) rrhk_help_input(help, RRHK_HELP_MACHINE, keys[n][0], keys[n][1]);
    rrhk_help_input(help, RRHK_HELP_MACHINE, "Fire", "S, pad A");
    rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_j, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Joystick port 1 or 2");

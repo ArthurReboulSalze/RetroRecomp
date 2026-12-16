@@ -2,6 +2,7 @@
 static const char *const rr_words_c64[][5] = {
     {"Ctrl or Alt","Ctrl ou Alt","Ctrl o Alt","Ctrl o Alt","Strg oder Alt"},
     {"Ctrl+Alt+J  Player 1's joystick is in port 1","Ctrl+Alt+J  Manette du joueur 1 au port 1","Ctrl+Alt+J  Joystick 1 nella porta 1","Ctrl+Alt+J  Mando del jugador 1 en el puerto 1","Ctrl+Alt+J  Joystick 1 in Port 1"},
+    {"Ctrl+Alt+Page Down  Next disk or side","Ctrl+Alt+Page bas  Disque ou face suivante","Ctrl+Alt+Pag giu  Disco o lato successivo","Ctrl+Alt+Av Pag  Disco o cara siguiente","Strg+Alt+Bild ab  Naechste Diskette/Seite"},
     {"D, pad B","D, pad B","D, pad B","D, pad B","D, Pad B"},
     {"Disk %u of %u in the drive","Disquette %u sur %u dans le lecteur","Disco %u di %u nel drive","Disco %u de %u en la unidad","Diskette %u von %u im Laufwerk"},
     {"Disk loading: hold %sF5 to speed it up","Chargement : %sF5 maintenu pour l'accelerer","Caricamento: tieni %sF5 per accelerare","Carga: manten %sF5 para acelerar","Laden: %sF5 halten zum Beschleunigen"},
@@ -13,6 +14,7 @@ static const char *const rr_words_c64[][5] = {
     {"Key above Tab","Touche au-dessus de Tab","Tasto sopra Tab","Tecla sobre Tab","Taste ueber Tab"},
     {"Loading the disk at its real speed","Chargement a la vitesse reelle","Caricamento a velocita reale","Carga a velocidad real","Laden in Originalgeschwindigkeit"},
     {"Loading the disk, sped up","Chargement accelere","Caricamento accelerato","Carga acelerada","Laden beschleunigt"},
+    {"Next disk or side","Disque ou face suivante","Disco o lato successivo","Disco o cara siguiente","Naechste Diskette oder Seite"},
     {"Page Up","Page prec.","Pag su","Re Pag","Bild auf"},
     {"Player 1's joystick: port %s","Manette du joueur 1 : port %s","Joystick del giocatore 1: porta %s","Mando del jugador 1: puerto %s","Joystick von Spieler 1: Port %s"},
     {"Player 1's port (Ctrl+Alt+J): %s","Port du joueur 1 (Ctrl+Alt+J) : %s","Porta giocatore 1 (Ctrl+Alt+J): %s","Puerto jugador 1 (Ctrl+Alt+J): %s","Port Spieler 1 (Ctrl+Alt+J): %s"},

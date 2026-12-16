@@ -2539,6 +2539,8 @@
     "Save disk in the drive": "Speicherdiskette im Laufwerk",
     "Disk %u of %u in the drive": "Diskette %u von %u im Laufwerk",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Joystick 1 in Port 1",
+    "Next disk or side": "Nächste Diskette oder Seite",
+    "Ctrl+Alt+Page Down  Next disk or side": "Strg+Alt+Bild ab  Nächste Diskette/Seite",
     "Esc / pad X  RUN/STOP | pad B  SPACE": "Esc / Pad X  RUN/STOP | Pad B  LEERTASTE",
     "Disk loading: hold %sF5 to speed it up": "Laden: %sF5 halten zum Beschleunigen",
     "Loading the disk, sped up": "Laden beschleunigt",

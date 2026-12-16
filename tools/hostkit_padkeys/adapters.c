@@ -170,7 +170,7 @@ static const int old_controls = S_PAUSE, up = S_UP;
 #include "c64_session.h"
 enum { PATH_CAP = 1024 };
 static RrC64Session *session;
-static char state_slot[PATH_CAP], game_dir[PATH_CAP];
+static char state_slot[PATH_CAP], game_dir[PATH_CAP], writes_path[PATH_CAP];
 static bool quit_requested;
 static unsigned frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
@@ -184,6 +184,9 @@ int rr_c64_drive_turning(const RrC64Session *s) { (void)s; return c64_turning; }
 unsigned rr_c64_disk_count(const RrC64Session *s) { (void)s; return 1; }
 unsigned rr_c64_disk_index(const RrC64Session *s) { (void)s; return 0; }
 int rr_c64_frame(RrC64Session *s) { (void)s; c64_sound = 880; return 0; }
+unsigned rr_c64_writes_count(const RrC64Session *s) { (void)s; return 0; }
+size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **data) { (void)s; *data = NULL; return 0; }
+int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size) { (void)s; (void)data; (void)size; return 1; }
 size_t rr_c64_audio(RrC64Session *s, int16_t *pcm, size_t frames) {
     (void)s;
     if (frames > c64_sound) frames = c64_sound;
@@ -195,7 +198,11 @@ static void writes_tick(bool now) { (void)now; }
 static int state_load(const char *slot) { (void)slot; return 1; }
 static int state_save(const char *slot) { (void)slot; return 1; }
 static bool machine_restart(void) { return false; }
+static bool machine_forget_writes(void) { return false; }
 static uint8_t *read_file(const char *path, uint32_t *size) { (void)path; (void)size; return NULL; }
+static bool write_file(const char *path, const void *head, size_t head_size, const void *data, size_t size) {
+    (void)path; (void)head; (void)head_size; (void)data; (void)size; return false;
+}
 static FILE *open_utf8(const char *path, const wchar_t *mode) { (void)path; (void)mode; return NULL; }
 #include "hostkit/adapters/rrhk_c64.inc"
 static void inputs(void) { c_inputs(); }

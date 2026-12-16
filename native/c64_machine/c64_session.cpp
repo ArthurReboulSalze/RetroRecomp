@@ -272,7 +272,9 @@ struct RrC64Session {
         if (soundTaken) { sound.erase(sound.begin(), sound.begin() + isize(soundTaken)); soundTaken = 0; }
         if (sound.size() > 2 * RR_C64_AUDIO_RATE) sound.clear();        // nobody reads it
         size_t before = sound.size();
-        auto sample = [](float v) { return i16(std::lrintf(std::clamp(v, -1.0f, 1.0f) * 32767.0f)); };
+        /* Twice what the core mixes: it puts its one SID « in the middle » by halving it on each side, and its master volume only fades in while its own
+           thread runs, which is never here. Measured on IK+: a peak of -13 dBFS before, -7 after; the SID's full scale still cannot clip. */
+        auto sample = [](float v) { return i16(std::lrintf(std::clamp(v * 2.0f, -1.0f, 1.0f) * 32767.0f)); };
         while (!stream.isEmpty()) { auto pair = stream.read(); sound.push_back(sample(pair.l)); sound.push_back(sample(pair.r)); }
         info.samples = u32((sound.size() - before) / 2);
         info.pcm = mix(HASH_START, sound.data() + before, (sound.size() - before) * 2);

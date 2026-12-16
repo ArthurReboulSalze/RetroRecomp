@@ -2539,6 +2539,8 @@
     "Save disk in the drive": "Save disk in the drive",
     "Disk %u of %u in the drive": "Disk %u of %u in the drive",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Player 1's joystick is in port 1",
+    "Next disk or side": "Next disk or side",
+    "Ctrl+Alt+Page Down  Next disk or side": "Ctrl+Alt+Page Down  Next disk or side",
     "Esc / pad X  RUN/STOP | pad B  SPACE": "Esc / pad X  RUN/STOP | pad B  SPACE",
     "Disk loading: hold %sF5 to speed it up": "Disk loading: hold %sF5 to speed it up",
     "Loading the disk, sped up": "Loading the disk, sped up",

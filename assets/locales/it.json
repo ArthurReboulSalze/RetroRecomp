@@ -2539,6 +2539,8 @@
     "Save disk in the drive": "Disco di salvataggio nel drive",
     "Disk %u of %u in the drive": "Disco %u di %u nel drive",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Joystick 1 nella porta 1",
+    "Next disk or side": "Disco o lato successivo",
+    "Ctrl+Alt+Page Down  Next disk or side": "Ctrl+Alt+Pag giù  Disco o lato successivo",
     "Esc / pad X  RUN/STOP | pad B  SPACE": "Esc / pad X  RUN/STOP | pad B  SPAZIO",
     "Disk loading: hold %sF5 to speed it up": "Caricamento: tieni %sF5 per accelerare",
     "Loading the disk, sped up": "Caricamento accelerato",

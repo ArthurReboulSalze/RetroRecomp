@@ -270,7 +270,7 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
-typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes; unsigned save_at, reload_every, shot_every, rewind_frames; bool load_start, bare, state_bench; } Headless;
+typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes, *audio; unsigned save_at, reload_every, shot_every, rewind_frames; bool load_start, bare, state_bench; } Headless;
 
 /* The machine as it stands when the first program starts, for the exported game to start from (the session's own state, which names its game). */
 static bool write_started(const char *path) {
@@ -286,6 +286,7 @@ static int run_headless(const Headless *run) {
    unsigned nonblack = 0, audible = 0, n, k;
    uint8_t *kept = NULL;
    size_t kept_bound = 0;
+   FILE *heard = run->audio ? open_utf8(run->audio, L"wb") : NULL;     /* --audio-out: the run's sound, raw stereo int16 at RR_C64_AUDIO_RATE */
    /* --state-bench: what a frame, a save and a load of the whole state cost (the budget of a rollback), in microseconds, over the frames after the start */
    uint64_t bench_frame = 0, bench_save = 0, bench_load = 0, bench_frames = 0, bench_states = 0, bench_bytes = 0, per_second = SDL_GetPerformanceFrequency();
    const char *error = NULL, *keep_started = run->keep_started;
@@ -301,7 +302,10 @@ static int run_headless(const Headless *run) {
          if (rr_c64_frame(session)) { error = rr_c64_error(session); break; }
          if (run->state_bench && !rr_c64_starting(session)) { bench_frame += SDL_GetPerformanceCounter() - t0; bench_frames++; }
       }
-      while (rr_c64_audio(session, pcm, 1024)) {}
+      {
+         size_t got;
+         while ((got = rr_c64_audio(session, pcm, 1024))) if (heard) fwrite(pcm, 4, got, heard);
+      }
       if (run->state_bench && !rr_c64_starting(session) && n % 8 == 0) {
          size_t bound = rr_c64_state_bound(session), size;
          uint64_t t1, t2, t3;
@@ -348,6 +352,7 @@ static int run_headless(const Headless *run) {
               1e6 * (double)bench_frame / (double)per_second / (double)bench_frames, (unsigned long long)bench_frames,
               1e6 * (double)bench_save / (double)per_second / (double)bench_states, 1e6 * (double)bench_load / (double)per_second / (double)bench_states, (unsigned long long)bench_states);
    writes_tick(true);
+   if (heard) fclose(heard);
    if (trace && fclose(trace)) { fail("Cannot write the trace"); return 1; }
    if (run->capture && !write_capture(run->capture)) { fail("Cannot write the capture"); return 1; }
    if (run->record_shapes) {             /* the teaching run's table of shapes (what counts as native), after the walk through the code it left in memory */
@@ -452,7 +457,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--help")) {
          puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
               "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
-              "--state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
+              "--audio-out FILE --state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
          return 0;
       } else if (i + 1 < argc) {
@@ -463,6 +468,7 @@ int main(int argc, char **argv) {
          else if (!strcmp(a, "--trace")) run.trace = v;
          else if (!strcmp(a, "--report")) run.report = v;
          else if (!strcmp(a, "--capture")) run.capture = v;
+         else if (!strcmp(a, "--audio-out")) run.audio = v;
          else if (!strcmp(a, "--shots")) run.shots = v;
          else if (!strcmp(a, "--started-state")) run.keep_started = v;
          else if (!strcmp(a, "--record-shapes")) run.record_shapes = v;     /* a teaching run: the table of what it ran is written at its end */
