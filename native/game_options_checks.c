@@ -556,7 +556,8 @@ static void chords(void) {
     /* the keyboard never waits a hold (the pad's quarter second is the pad's) */
     assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_MODE,1)==0 && rr_combo_hold_ms(RR_COMBO_FRAME,1)==0);
     /* the entries gone (a save of before): F8 again; Previous look's Shift+F3 is two keys, either Shift */
-    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"quick_save_key0":i==1?L"quick_save_key1":L"quick_save_key2",NULL,rr_options.file);
+    for (int i=0;i<3;++i) assert(rr_ini_erase(L"Fixture.Options",i==0?L"quick_save_key0":i==1?L"quick_save_key1":L"quick_save_key2",rr_options.file));
+    assert(rr_ini_int(L"Fixture.Options",L"quick_save_key0",-7,rr_options.file)==-7);     /* gone, on Linux too (17 December 2026) */
     rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8);
     assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_LSHIFT && rr_options.combo[RR_COMBO_BACK].key[1]==SDL_SCANCODE_F3);
     key(SDL_SCANCODE_RSHIFT,1);assert(rr_keys_complete(&rr_options.combo[RR_COMBO_BACK],SDL_SCANCODE_F3)==2);key(SDL_SCANCODE_RSHIFT,0);
@@ -570,7 +571,7 @@ static void chords(void) {
     rr_ini_set(L"Fixture.Options",L"look_back_key0",L"99999",rr_options.file);rr_ini_set(L"Fixture.Options",L"look_back_key1",L"14",rr_options.file);
     rr_options_init(L"Fixture");
     assert(rr_options.combo[RR_COMBO_BACK].key[0]==14 && !rr_options.combo[RR_COMBO_BACK].key[1]);
-    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"look_back_key0":i==1?L"look_back_key1":L"look_back_key2",NULL,rr_options.file);
+    for (int i=0;i<3;++i) rr_ini_erase(L"Fixture.Options",i==0?L"look_back_key0":i==1?L"look_back_key1":L"look_back_key2",rr_options.file);
     rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_LSHIFT && rr_options.combo[RR_COMBO_BACK].key[1]==SDL_SCANCODE_F3);
     /* B3: Right Shift + F3 is Previous look's Left Shift + F3: asked, never taken beside it */
     rr_combo_start(RR_COMBO_SAVE,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_RSHIFT,1);key(SDL_SCANCODE_F3,1);key(SDL_SCANCODE_F3,0);key(SDL_SCANCODE_RSHIFT,0);
@@ -584,7 +585,7 @@ static void chords(void) {
     rr_combo_start(RR_COMBO_OPTIONS,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_LCTRL,0);
     assert(rr_options.combo[RR_COMBO_OPTIONS].key[0]==SDL_SCANCODE_LCTRL && rr_options.combo[RR_COMBO_OPTIONS].key[1]==SDL_SCANCODE_RETURN);
     rr_combo_clear(RR_COMBO_OPTIONS,false);
-    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"options_key0":i==1?L"options_key1":L"options_key2",NULL,rr_options.file);
+    for (int i=0;i<3;++i) rr_ini_erase(L"Fixture.Options",i==0?L"options_key0":i==1?L"options_key1":L"options_key2",rr_options.file);
     rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_OPTIONS].key[0]==SDL_SCANCODE_F2);
     rr_combo_clear(RR_COMBO_LOAD,false);assert(!rr_combo_set(RR_COMBO_LOAD,false));
     rr_options_init(L"Fixture");assert(!rr_combo_set(RR_COMBO_LOAD,false));      /* a stored 0: cleared, not the default */

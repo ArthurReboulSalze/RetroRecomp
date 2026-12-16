@@ -2,5 +2,61 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.2",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.2",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Restoring a hotkey row's default on Linux (Restore defaults on the keyboard page, Home on Frame's row) crashed: the kit deleted Frame's entries with a NULL value, which only Windows' writer takes. game_options.h's rr_ini_erase deletes on Windows and writes an empty value, read as missing, on Linux; platform_io.c (game role) is unchanged.",
+   "change": "docs/UPGRADES.md, « Every machine: Previous look, the kit's keys on the player's keys, Hyllian in F3 (1.15.2) »"
+  }
+ ]
 }
