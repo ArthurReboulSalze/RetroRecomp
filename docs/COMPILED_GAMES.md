@@ -6,7 +6,8 @@ left stick. **A** launches the selected game, **L2** and **R2** move a page; the
 repeats after a short delay.
 
 Outside the front-end, the controller also moves through the whole window
-(1.15.2). Each tile's hint shows its button:
+(1.15.2). Each tile's hint shows its button, and Help (**?** in the toolbar)
+has the same table:
 
 | Controller | What it does |
 |---|---|
@@ -16,7 +17,9 @@ Outside the front-end, the controller also moves through the whole window
 | D-pad, left stick, **L2** / **R2** | Move in the list of games or in the conversion queue, a page with L2/R2 |
 | **A** | Play the selected game (Play) |
 
-The controller waits whenever a game is running, a dialog or a panel is open,
+The front-end keeps its own buttons, shown at the bottom of its screen and in
+the [table below](#front-end-180). The controller waits whenever a game is
+running, a dialog or a panel is open,
 you type in a field (the search, a chat, Options), or the converter loses
 focus; release held buttons before resuming. A controller plugged in or
 reconnected (Bluetooth) is read at once, in the window as in the front-end.

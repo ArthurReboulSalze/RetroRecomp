@@ -1,5 +1,5 @@
-//! Help (gui_window.show_help): how Retro-Recomp works in five steps, each beside the toolbar buttons it names; the keys every
-//! game shares; how to play together; then the guides, a problem report and the FAQ. One page on the scene's colours that
+//! Help (gui_window.show_help): how Retro-Recomp works in five steps, each beside the toolbar buttons it names; the pad in this
+//! window; the keys every game shares; how to play together; then the guides, a problem report and the FAQ. One page on the scene's colours that
 //! scrolls when the window is shorter than it.
 
 use crate::extras::{button, button_width, Hits, Scene, XAct};
@@ -19,6 +19,9 @@ const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::TileRec
 const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"), ("Home", "help_key_pad"), ("F3", "help_key_filters"),
                                  ("F4", "help_key_fullscreen"), ("F8 F9", "help_key_states"), ("F12", "help_key_learning"),
                                  ("Ctrl+Alt+K", "help_key_keyboard")];
+/// The pad in the converter's window, outside the front-end (wall_app.pad_event): caps as the pads print them.
+const PAD: [(&str, &str); 5] = [("LB RB", "help_pad_parts"), ("Start", "front_end"), ("Y", "help_pad_visible"), ("L2 R2", "help_pad_page"),
+                                ("A", "help_pad_play")];
 const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
 const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
 const WIDTH: f32 = 680.0;
@@ -136,7 +139,9 @@ impl Help {
             pen.y += pen.p.px(6.0);
         }
         pen.y += pen.p.px(6.0);
-        self.keys(pen, scene, strings);
+        self.caps(pen, scene, strings, ("help_pad", "help_pad_lead", "help_pad_note"), &PAD);
+        pen.y += pen.p.px(10.0);
+        self.caps(pen, scene, strings, ("help_keys", "help_keys_lead", "help_keys_note"), &KEYS);
         pen.y += pen.p.px(10.0);
         self.together(pen, scene, strings);
         pen.y += pen.p.px(10.0);
@@ -220,13 +225,15 @@ impl Help {
         pen.y += h;
     }
 
-    /// The keys every game shares: each cap over its word, in as many rows as the width needs.
-    fn keys(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings) {
+    /// A card of caps (the keys every game shares, the pad in this window): its title, a lead line, each cap over its word in as
+    /// many rows as the width needs, then a note.
+    fn caps(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, words: (&str, &str, &str), caps: &[(&str, &str)]) {
+        let (title, lead_key, note_key) = words;
         let pad = pen.p.px(12.0);
         let start = pen.y;
         let (head, word, small) = (pen.p.bold(9.0), pen.p.ui(8.0), pen.p.ui(8.0));
         // measure: the cells' widths, then rows that fit
-        let cells: Vec<(i32, String)> = KEYS.iter().map(|(cap, key)| {
+        let cells: Vec<(i32, String)> = caps.iter().map(|(cap, key)| {
             let label = strings.t(key);
             let cap_w = pen.p.text.width(cap, pen.p.bold(8.0)) + pen.p.px(12.0);
             (cap_w.max(pen.p.text.width(&label, word)), label)
@@ -245,8 +252,8 @@ impl Help {
                 last.push(index);
             }
         }
-        let (lead_font, note) = (pen.p.ui(9.0), pen.p.text.wrap(&strings.t("help_keys_note"), room, small));
-        let lead = pen.p.text.wrap(&strings.t("help_keys_lead"), room, lead_font);
+        let (lead_font, note) = (pen.p.ui(9.0), pen.p.text.wrap(&strings.t(note_key), room, small));
+        let lead = pen.p.text.wrap(&strings.t(lead_key), room, lead_font);
         let lead_h = lead.len() as i32 * pen.p.text.line_height(lead_font) + pen.p.px(8.0);
         let cap_h = pen.p.text.line_height(pen.p.bold(8.0)) + pen.p.px(2.0);
         let row_h = cap_h + pen.p.px(3.0) + pen.p.text.line_height(word) + pen.p.px(6.0);
@@ -257,7 +264,7 @@ impl Help {
         pen.p.c.fill(card.inset(1, 1), scene.card);
         let x0 = card.x + pad;
         let mut y = card.y + pad;
-        pen.p.text.draw(pen.p.c, &strings.t("help_keys"), x0, y, head, scene.gold);
+        pen.p.text.draw(pen.p.c, &strings.t(title), x0, y, head, scene.gold);
         y += pen.p.text.line_height(head) + pen.p.px(3.0);
         // what a new player needs first: F1 says everything, Home opens the menus
         pen.y = y;
@@ -267,7 +274,7 @@ impl Help {
             let mut x = x0;
             for &index in row {
                 let (w, label) = &cells[index];
-                let cap = KEYS[index].0;
+                let cap = caps[index].0;
                 let cap_w = pen.p.text.width(cap, pen.p.bold(8.0)) + pen.p.px(12.0);
                 pen.cap(x + (w - cap_w) / 2, y, cap, scene);
                 let label_w = pen.p.text.width(label, word);
