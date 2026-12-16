@@ -50,6 +50,7 @@ mod raster;
 mod roms;
 mod runtime;
 mod sheet;
+mod strip;
 mod text;
 mod theme;
 mod view;

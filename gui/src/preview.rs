@@ -175,7 +175,7 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
@@ -210,6 +210,19 @@ fn preview() {
         }
         ui.log.selection = (name == "log-selected").then_some(((ui.log.dropped + 33, 12), (ui.log.dropped + 36, 30)));
         ui.log_hidden = name == "log-folded";
+        // the toolbar's downloads strip (strip.rs): the paths database at 30 %, the build tools unpacking (no size), two at once
+        ui.strip = crate::strip::Strip::default();
+        if let Some(kind) = name.strip_prefix("strip-") {
+            use crate::strip::Item;
+            let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
+                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true };
+            let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
+                               detail: String::new(), share: None, cancel: false };
+            let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
+                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true };
+            let kind = kind.trim_end_matches("-least");
+            ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] };
+        }
         ui.overlay = None;
         ui.covers = None;
         ui.board = None;

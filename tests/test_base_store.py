@@ -636,6 +636,40 @@ class StoreTests(BaseHarness):
         done = next(event for event in events() if event['stage'] == 'base_done')
         self.assertEqual(done['figures'], {'version': 2, 'size': size})
 
+    def test_the_progress_panel_gets_the_bytes_and_its_cancel_keeps_nothing(self):
+        # the base's progress panel (16 December 2026): a Cancel that stops and keeps nothing, and raw counts with each step
+        from retrorecomp.i18n import tr
+        from retrorecomp.knowledge_exchange import base_directory, local_base
+        self.two_bases()
+        owner, log = self.window()
+        events = self.shown(owner)
+        plain = owner.preparation_progress
+
+        def cancelling():
+            inner = plain()
+
+            def progress(stage, done, total):
+                if stage == 'base_delta':
+                    owner.op_base_cancel()
+                inner(stage, done, total)
+            progress.told = inner.told
+            return progress
+        owner.preparation_progress = cancelling
+        result = owner.update_base_told()
+        self.assertEqual((result['error'], result['cancelled']), ('stopped', True))
+        self.assertEqual(owner.base_update_line(result), tr('base_update_cancelled', 'en'))
+        self.assertEqual(local_base()['version'], 1)
+        self.assertEqual([path.name for path in base_directory().rglob('*') if path.suffix in ('.part', '.tmp')], [])
+        owner.preparation_progress = plain
+        with patch.object(type(owner), 'PREP_EVERY', 0.0):
+            self.assertEqual(owner.update_base_told()['version'], 2, 'a Cancel pressed for one update does not stop the next')
+        delta = self.server.base['manifest']['deltas']['1']['bytes']
+        plan = [event for event in events() if event['stage'] == 'base_plan'][-1]
+        self.assertEqual((plan['done'], plan['total']), (0, delta))
+        last = [event for event in events() if event['stage'] == 'base_delta'][-1]
+        self.assertEqual((last['done'], last['total']), (delta, delta))
+        self.assertTrue(all('done' not in event for event in events() if event['stage'] in (None, 'base_done')))
+
     def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
         from retrorecomp.knowledge_exchange import base_directory, local_base
         import threading

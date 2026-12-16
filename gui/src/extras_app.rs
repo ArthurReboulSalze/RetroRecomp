@@ -12,6 +12,7 @@ use crate::json::{obj, Json};
 use crate::overlay::{Choice, Dialog, Item, Overlay, Picker, PickerWords};
 use crate::paint::Paint;
 use crate::sheet::{Sheet, SheetRow, Tone};
+use crate::strip::{self, Item as StripItem};
 use crate::view::Btn;
 use std::collections::HashMap;
 use winit::keyboard::Key;
@@ -46,6 +47,12 @@ pub struct Extras {
     pub frozen: bool,
     /// A look, a download or an update of the base runs.
     pub updating: bool,
+    /// The paths database's × was pressed: the steps still told until its update ends show nothing (strip.rs).
+    pub base_cancelled: bool,
+    /// The software update is downloaded while a line runs: « Restart to update » is asked when it ends.
+    pub update_waiting: bool,
+    /// Rows asked to convert while the build tools install: converted with the first ones when the install ends.
+    pub tools_waiting: Vec<String>,
     /// The build tools and shared pieces were found ready this session: conversions start at once.
     pub tools_ready: bool,
     /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
@@ -341,12 +348,13 @@ impl App {
                 self.download_update();
             }
             XAct::Cancel => {
-                // the one progress panel with a Cancel: the firmware search's, or an update's download
-                let op = if self.ui.extras.updating { "update_stop" } else { "firmware_cancel" };
-                self.request(op, Json::Obj(Vec::new()), Pending::Ignore);
+                // the one progress panel with a Cancel: the firmware search's (the downloads have the strip's ×)
+                self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
                 self.close_panel();
             }
             XAct::Memo => {}
+            XAct::UpdateRestart => self.x_request("update_restart", Json::Obj(Vec::new()), XPending::Download),
+            XAct::UpdateLater => self.request("update_discard", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::UpdateBase => self.update_base(false),
             XAct::UpdateBoth => self.update_base(true),
             XAct::UpdateSoftware => {
@@ -394,28 +402,40 @@ impl App {
             XPending::Base { then } => self.base_done(then, answer, error),
             XPending::Download => {
                 self.ui.extras.updating = false;
-                if matches!(self.ui.extras.panels.last(), Some(Panel::Progress(_))) {
-                    self.ui.extras.panels.pop();
-                }
+                self.ui.strip.remove(strip::UPDATE);
                 if answer.get("started").bool() {
                     // the helper replaces this converter once it has closed
                     self.exit_now = true;
                     return;
                 }
                 self.ui.set_status("ready", Vec::new());
+                if answer.get("ready").bool() {
+                    // downloaded: « Restart to update » is the one card; during a line it waits for the line's end
+                    if self.ui.converting {
+                        self.ui.extras.update_waiting = true;
+                    } else {
+                        self.ask_restart();
+                    }
+                    return;
+                }
                 if let Some(text) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
                     self.message(text);
                 }
             }
             XPending::ToolsCheck(keys) => self.tools_checked(keys, answer, error),
-            XPending::ToolsInstall(keys) => {
-                if let Some(Panel::Progress(_)) = self.ui.extras.panels.last() {
-                    self.ui.extras.panels.pop();
-                }
+            XPending::ToolsInstall(mut keys) => {
+                self.ui.strip.remove(strip::TOOLS);
+                let waiting = std::mem::take(&mut self.ui.extras.tools_waiting);
                 if answer.get("ok").bool() {
                     self.ui.extras.tools_ready = true;
+                    // no card: its line in the log, and the rows that waited for it convert now
                     let done = self.ui.tr("tools_done");
-                    self.message(done);
+                    self.ui.log.push(&done);
+                    for key in waiting {
+                        if !keys.contains(&key) {
+                            keys.push(key);
+                        }
+                    }
                     self.convert(keys, true);
                 } else {
                     let text = error.unwrap_or_else(|| answer.get("error").str().to_string());
@@ -520,38 +540,8 @@ impl App {
                     }
                 }
             }
-            "tools_progress" => {
-                let strings = &self.ui.strings;
-                if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
-                    if let Some(step) = event.get("step").opt_str() {
-                        progress.step = step.to_string();
-                        progress.share = None;
-                        progress.detail = strings.t("deps_step_hint");
-                    } else {
-                        let (label, done, total) = (event.get("label").str(), event.get("done").num(), event.get("total").num());
-                        if total > 0.0 {
-                            progress.share = Some((done / total) as f32);
-                            if matches!(label, "Download" | "Install") {
-                                progress.step = strings.t(if label == "Install" { "tools_step_packages" } else { "tools_step_fetch" });
-                                progress.detail = format!("{} %", (done * 100.0 / total.max(1.0)) as i64);
-                            } else {
-                                progress.step = strings.f("tools_step_download", &[("name", Arg::S(label.to_string()))]);
-                                progress.detail = format!("{:.1} / {:.1} MB", done / 1_048_576.0, total / 1_048_576.0);
-                            }
-                        }
-                    }
-                }
-            }
-            "update_progress" => {
-                let (done, total) = (event.get("done").num(), event.get("total").num().max(1.0));
-                let language = self.ui.language.clone();
-                let detail = format!("{} / {}", crate::options::size_text(&self.ui.strings, &language, done),
-                                     crate::options::size_text(&self.ui.strings, &language, total));
-                if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
-                    progress.share = Some((done / total).clamp(0.0, 1.0) as f32);
-                    progress.detail = detail;
-                }
-            }
+            "tools_progress" if self.ui.strip.has(strip::TOOLS) => self.ui.tools_progress(event),
+            "update_progress" if self.ui.strip.has(strip::UPDATE) => self.ui.update_progress(event.get("done").num(), event.get("total").num()),
             "firmware_progress" => {
                 let text = self.ui.strings.f("firmware_search_progress", &[("files", Arg::N(event.get("files").num()))]);
                 if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
@@ -701,13 +691,10 @@ impl App {
             return;
         }
         self.ui.extras.updating = true;
-        // a panel with its bar: the download is the converter and, when it changed, the base (hundreds of MB): never a window
-        // that seems frozen (a player's update from 1.15.0, 15 December 2026)
-        let step = self.ui.strings.f("downloading_update", &[("version", Arg::S(software.version.clone()))]);
-        let mut progress = Progress::new(self.ui.strings.f("update_news_software", &[("version", Arg::S(software.version.clone()))]), step);
-        progress.share = Some(0.0);
-        progress.cancel = Some(self.ui.tr("knowledge_cancel"));
-        self.ui.extras.panels.push(Panel::Progress(progress));
+        // its line in the toolbar's strip, with its bar and its ×: the download is the converter and, when it changed, the base
+        // (hundreds of MB), and the window stays in use meanwhile (a player's update from 1.15.0 seemed frozen, 15 December 2026;
+        // the strip, 16 December 2026)
+        self.ui.update_progress(0.0, 0.0);
         self.ui.set_status("downloading_update", vec![("version", Arg::S(software.version))]);
         self.x_request("update_download", Json::Obj(Vec::new()), XPending::Download);
     }
@@ -717,13 +704,47 @@ impl App {
             return;
         }
         self.ui.extras.updating = true;
+        self.ui.extras.base_cancelled = false;
+        // its line in the toolbar's strip at once, checking: the steps that follow fill it (Ui::base_progress)
+        let text = self.ui.tr("base_progress_check");
+        self.ui.strip.set(StripItem { tag: strip::BASE, text, detail: String::new(), share: None, cancel: true });
         self.ui.set_status("updating_base", Vec::new());
         self.x_request("update_base", Json::Obj(Vec::new()), XPending::Base { then });
     }
 
+    /// « Restart to update »: the one card of the software update, once it is downloaded. Later removes what came.
+    pub(crate) fn ask_restart(&mut self) {
+        let ui = &self.ui;
+        let version = ui.extras.software.as_ref().map(|software| software.version.clone()).unwrap_or_default();
+        let question = ui.strings.f("update_ready_question", &[("version", Arg::S(version))]);
+        let choices = vec![
+            Choice { label: ui.tr("update_restart"), note: String::new(), primary: true, action: Action::Extra(XAct::UpdateRestart) },
+            Choice { label: ui.tr("update_later"), note: String::new(), primary: false, action: Action::Extra(XAct::UpdateLater) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), question, choices, Action::Extra(XAct::UpdateLater))));
+    }
+
+    /// The strip's ×: the download it shows stops, and nothing of it is kept.
+    pub(crate) fn strip_cancel(&mut self) {
+        let Some(item) = self.ui.strip.shown().cloned().filter(|item| item.cancel) else { return };
+        match item.tag {
+            strip::BASE => {
+                self.ui.extras.base_cancelled = true;
+                self.request("base_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+            }
+            strip::UPDATE => self.request("update_stop", Json::Obj(Vec::new()), Pending::Ignore),
+            _ => return,
+        }
+        self.ui.strip.remove(item.tag);
+    }
+
     fn base_done(&mut self, then: bool, answer: &Json, error: Option<String>) {
         self.ui.extras.updating = false;
+        self.ui.strip.remove(strip::BASE);
         self.ui.set_status("ready", Vec::new());
+        if answer.get("cancelled").bool() {
+            return; // its ×: the line is in the log
+        }
         if let Some(text) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
             self.message(text);
             return;
@@ -751,6 +772,16 @@ impl App {
     pub(crate) fn tools_before(&mut self, keys: &[String]) -> bool {
         if self.ui.extras.tools_ready {
             return true;
+        }
+        if self.ui.strip.has(strip::TOOLS) {
+            // the install runs: these rows convert when it ends, and the status line says why they wait
+            for key in keys {
+                if !self.ui.extras.tools_waiting.contains(key) {
+                    self.ui.extras.tools_waiting.push(key.clone());
+                }
+            }
+            self.ui.set_status("tools_waiting", Vec::new());
+            return false;
         }
         self.x_request("tools_check", Json::Obj(Vec::new()), XPending::ToolsCheck(keys.to_vec()));
         false
@@ -794,10 +825,10 @@ impl App {
     }
 
     pub(crate) fn tools_install(&mut self, keys: Vec<String>, missing: Json) {
-        let ui = &self.ui;
-        let mut progress = Progress::new(ui.tr("tools_title"), ui.tr("tools_preparing"));
-        progress.note = String::new();
-        self.ui.extras.panels.push(Panel::Progress(progress));
+        // its line in the toolbar's strip: the window stays in use, the rows convert when it ends
+        let text = self.ui.tr("tools_preparing");
+        self.ui.strip.set(StripItem { tag: strip::TOOLS, text, detail: String::new(), share: None, cancel: false });
+        self.ui.set_status("tools_waiting", Vec::new());
         self.x_request("tools_install", obj([("missing", missing)]), XPending::ToolsInstall(keys));
     }
 

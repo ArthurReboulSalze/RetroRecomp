@@ -271,6 +271,34 @@ class UpdateTests(BaseHarness):
         self.assertFalse(list(self.store.glob('download-*')))
         self.assertEqual(online.update_base()['version'], 1)
 
+    def test_the_players_cancel_keeps_nothing_and_the_next_update_starts_over(self):
+        # the base's progress panel's Cancel (16 December 2026): no half file, nothing applied
+        def progress(stage, done, total):
+            if stage == 'base_full' and done >= self.size // 2:
+                raise online.UpdateCancelled()
+        with self.assertRaises(online.UpdateCancelled):
+            online.update_base(progress)
+        self.assertEqual(self.resumes(), [])
+        self.assertFalse(list(self.store.glob('download-*')))
+        self.host.asked = []
+        result = online.update_base()
+        self.assertEqual((result['version'], result['downloaded_bytes']), (1, self.size))
+        self.assertIsNone(self.host.asked[0][0], 'from the first byte')
+
+    def test_a_batch_whose_download_is_cancelled_uses_the_base_it_has(self):
+        self.install(0, {KEY: (self.built[0], [*range(1, 40)])}, [self.built])
+        self.server.base['manifest']['deltas'] = {}
+
+        def progress(stage, done, total):
+            if stage == 'base_full' and done:
+                raise online.UpdateCancelled()
+        summary = online.sync_base([KEY], progress=progress)
+        self.assertEqual((summary['version'], summary['games'], summary['error'], summary['update']['error']), (0, 1, None, 'stopped'))
+        self.assertEqual(self.resumes(), [])
+        say = lambda key, **values: tr(key, 'en', **values)
+        lines = shared_batch.base_lines(summary, None, None, say, lambda error: shared_batch.base_problem(error, say))
+        self.assertFalse([line for _, line in lines if 'stopped' in line or 'Cancel' in line], lines)
+
     def test_the_rooms_needs_count_what_is_there(self):
         kept = self.store / f"resume-{self.full['sha256'][:12]}.part"
         self.store.mkdir(parents=True, exist_ok=True)

@@ -124,6 +124,12 @@ class Base(unittest.TestCase):
             self.assertTrue(text.startswith(tr('base_update_failed', 'en', error='')[:10]), text)
             self.assertFalse(owner.updating)
 
+        # the progress panel's Cancel: no failure to say, its line in the log
+        owner.lines.clear()
+        owner.update_base_told = lambda: {'error': 'stopped', 'cancelled': True}
+        self.assertEqual(owner.op_update_base(), {'cancelled': True})
+        self.assertEqual(owner.lines, [tr('base_update_cancelled', 'en')])
+
         def raising():
             raise OSError('the disk refuses')
         owner.update_base_told = raising
@@ -159,10 +165,28 @@ class Download(unittest.TestCase):
                 patch('retrorecomp.updater.prepare_update', return_value=(Path('job'), 'token')), \
                 patch('retrorecomp.updater.discard_update') as discard, \
                 patch('retrorecomp.updater.start_update_helper', side_effect=OSError('refused')):
-            answer = owner.op_update_download()
+            self.assertEqual(owner.op_update_download(), {'started': False, 'ready': True})
+            answer = owner.op_update_restart()
         self.assertFalse(answer['started'])
         self.assertIn('refused', answer['error'])
         discard.assert_called_once()
+
+    def test_the_download_waits_for_the_players_restart_and_later_leaves_nothing(self):
+        # the download runs in the toolbar's strip (16 December 2026): the converter is replaced only on the player's word
+        owner = host()
+        owner.update_found = UPDATE
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', return_value=(Path('job'), 'token')), \
+                patch('retrorecomp.updater.discard_update') as discard, patch('retrorecomp.updater.start_update_helper') as start:
+            self.assertEqual(owner.op_update_download(), {'started': False, 'ready': True})
+            start.assert_not_called()
+            self.assertEqual(owner.op_update_restart(), {'started': True})
+            start.assert_called_once_with(Path('job'), 'token')
+            self.assertEqual(owner.op_update_restart(), {'started': False}, 'once')
+            owner.op_update_download()
+            self.assertEqual(owner.op_update_discard(), {})
+            discard.assert_called_once()
+            self.assertEqual(owner.op_update_restart(), {'started': False})
 
 
 class Closing(unittest.TestCase):

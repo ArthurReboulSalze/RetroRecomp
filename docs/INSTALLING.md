@@ -319,9 +319,12 @@ dot on the button, and it reads the developer's short message to players, if the
 shown in the log panel (a plain request to retro-recomp.com that sends nothing about
 you or your games); **Options › General › Check for updates at startup** turns that
 off. The update downloads the
-matching native converter, checks size, SHA-256, architecture and version, then
-replaces the application and the base copy of the same release
-(`Retro-Recomp-base.zip`, beside it) and restarts it. You do not need to download the
+matching native converter, checks size, SHA-256, architecture and version, then asks
+**Restart** or **Later**; Restart replaces the application and the base copy of the same release
+(`Retro-Recomp-base.zip`, beside it) and restarts it (during a conversion, the question waits for its end). Every
+download that runs in the background (the update, the shared base of paths, the build tools) shows as a line with its bar
+in the toolbar, between its two groups of buttons, and the window stays in use; its × stops it and keeps nothing of it
+(the build tools have none: a conversion asked meanwhile waits for them). You do not need to download the
 installer again for a converter update. The install location and shortcuts remain
 unchanged. An installed current version offers no update to itself. If you close the window while an update runs, it
 asks first; the update then stops at its next step, and what is installed stays as it is.

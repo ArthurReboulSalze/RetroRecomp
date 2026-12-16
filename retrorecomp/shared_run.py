@@ -3,6 +3,7 @@ and the log lines that say what came. `self` is the run's host: the Tk window (g
 Rust interface (ui_bridge.py); it gives `messages`, `tr` and, while converting, `converting`, `stop_now` and `stop_update`."""
 from __future__ import annotations
 
+import threading
 import time
 
 from . import online, shared_batch
@@ -56,6 +57,8 @@ class SharedBaseRun:
         summary, error = outcome['summary'], outcome['error']
         if isinstance(error, online.UpdateStopped):
             return outcome['paths']            # « Stop now »: the batch ends here, nothing failed
+        if ((summary or {}).get('update') or {}).get('error') == 'stopped':
+            self.log(self.tr('base_update_cancelled'))     # the panel's Cancel: the base already here is used
         self.log_published_base(outcome.get('base'), summary, error, quiet)
         if error is not None:
             self.messages.put(('log', self.tr('shared_unavailable', error=self.service_problem(error))))
@@ -100,10 +103,26 @@ class SharedBaseRun:
         return bool(closing is not None and closing.is_set()
                     or getattr(self, 'converting', False) and now is not None and now.is_set())
 
+    def base_cancel_asked(self):
+        """Worker side: the Cancel of the base's progress panel (op_base_cancel)."""
+        cancel = getattr(self, 'base_cancel', None)
+        return bool(cancel is not None and cancel.is_set())
+
+    def op_base_cancel(self):
+        """The base's progress panel's Cancel: its download stops at its next piece, and nothing of it is kept."""
+        cancel = getattr(self, 'base_cancel', None)
+        if cancel is not None:
+            cancel.set()
+        return {}
+
     def preparation_progress(self):
+        # a fresh Cancel for each update of the base: one pressed for an earlier one does not stop this one
+        self.base_cancel = threading.Event()
         last = {'stage': None, 'at': 0.0}
 
         def progress(stage, done, total):
+            if stage in self.STOPPING_STEPS and self.base_cancel_asked():
+                raise online.UpdateCancelled()
             if stage in self.STOPPING_STEPS and self.base_stop_asked():
                 raise online.UpdateStopped()
             now = time.monotonic()
@@ -120,8 +139,9 @@ class SharedBaseRun:
         progress = self.preparation_progress()
         try:
             return online.update_base(progress)
-        except online.UpdateStopped:
-            return {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': 'stopped'}
+        except online.UpdateStopped as stopped:
+            return {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': 'stopped',
+                    'cancelled': isinstance(stopped, online.UpdateCancelled)}
         finally:
             if progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))
@@ -162,6 +182,8 @@ class SharedBaseRun:
 
     def base_update_line(self, result):
         """The short result line of `update_base`."""
+        if result.get('cancelled'):
+            return self.tr('base_update_cancelled')
         if result.get('error'):
             problem = shared_batch.update_problem(result, self.tr) or self.tr('online_refused', reason=result['error'])
             return self.tr('base_update_failed', error=problem)

@@ -45,6 +45,9 @@ pub enum XAct {
     Download,
     /// The progress panel's Cancel (the firmware search).
     Cancel,
+    /// « Restart to update » once the software update is downloaded, or Later (strip.rs).
+    UpdateRestart,
+    UpdateLater,
     // the ROM folders sheet (roms.rs): the main folder, a model, its « i », a machine's list, its name typed, an entry of that
     // list, a machine's games, the missing folders, the BIOS box and search, Save, Cancel
     RomsRoot,
