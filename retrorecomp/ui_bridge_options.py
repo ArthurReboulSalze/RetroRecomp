@@ -138,6 +138,8 @@ class OptionsServices:
                 elif kind == 'choice':
                     entry['choices'] = [{'value': str(value), 'key': f'{key.name}_choice_{value}'
                                          if f'{key.name}_choice_{value}' in STRINGS else None} for value in key.choices]
+                    if key.name == core_option:
+                        entry['top'] = True             # the window shows it first, under the machine list
                     for choice in entry['choices']:
                         name = core_label(profile.id, choice['value'], self.tr) if key.name == core_option else ''
                         if name and not choice['key']:

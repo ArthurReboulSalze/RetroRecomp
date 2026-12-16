@@ -43,6 +43,8 @@ pub struct Opt {
     pub patterns: Vec<String>,
     /// A choice's values and, for each, the key of its words when it has some, else its own words (a core's name) when it has some.
     pub choices: Vec<(String, Option<String>, Option<String>)>,
+    /// Shown first on its machine's page, in a section of its own (the machine's core).
+    pub top: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -243,7 +245,7 @@ impl Options {
                     kind, name: entry.get("name").str().to_string(), label: entry.get("label").str().to_string(),
                     label_key: entry.get("label_key").bool(), hint: entry.get("hint").str().to_string(),
                     folder: entry.get("folder").bool(), check: entry.get("check").bool(),
-                    title_is_label: entry.get("title").str() == "label", patterns: texts(entry.get("patterns")),
+                    title_is_label: entry.get("title").str() == "label", patterns: texts(entry.get("patterns")), top: entry.get("top").bool(),
                     choices: entry.get("choices").arr().iter()
                         .map(|choice| (choice.get("value").str().to_string(), choice.get("key").opt_str().map(str::to_string),
                                        choice.get("text").opt_str().map(str::to_string))).collect(),
@@ -918,6 +920,20 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
     let t = |key: &str| ui.strings.t(key);
     let free = !o.cleaning;
     let id = machine.id.clone();
+    let label = |option: &Opt| if option.label_key { t(&option.label) } else { option.label.clone() };
+    let choice = |f: &mut Flow, option: &Opt| {
+        let values: Vec<String> = option.choices.iter().map(|(value, _, _)| value.clone()).collect();
+        let words: Vec<String> = option.choices.iter()
+            .map(|(value, key, text)| key.as_ref().map_or_else(|| text.clone().unwrap_or_else(|| value.clone()), |key| t(key))).collect();
+        let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
+        f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, tip(&ui.strings, &option.hint))]);
+    };
+    // the machine's core first, above the scan settings: it must be seen at once (Arthur, 16 December 2026)
+    for option in machine.options.iter().filter(|option| option.top) {
+        f.section(label(option));
+        choice(f, option);
+        f.end();
+    }
     if machine.scan {
         f.section(t("scan_section"));
         let level = o.text(&format!("scan_level/{id}")).to_string();
@@ -942,7 +958,6 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         }
         f.end();
     }
-    let label = |option: &Opt| if option.label_key { t(&option.label) } else { option.label.clone() };
     for option in machine.options.iter().filter(|option| option.kind == OptKind::Flag) {
         f.check(&option.name, label(option), free, tip(&ui.strings, &option.hint), None, 0.0);
     }
@@ -965,15 +980,11 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
             f.paragraph(status, true);
         }
     }
-    for option in machine.options.iter().filter(|option| option.kind == OptKind::Choice) {
+    for option in machine.options.iter().filter(|option| option.kind == OptKind::Choice && !option.top) {
         f.space(4.0);
         f.paragraph(&label(option), false);
         f.y -= f.px(4.0);
-        let values: Vec<String> = option.choices.iter().map(|(value, _, _)| value.clone()).collect();
-        let words: Vec<String> = option.choices.iter()
-            .map(|(value, key, text)| key.as_ref().map_or_else(|| text.clone().unwrap_or_else(|| value.clone()), |key| t(key))).collect();
-        let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
-        f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, None)]);
+        choice(f, option);
     }
     for option in machine.options.iter().filter(|option| option.kind == OptKind::Action) {
         f.space(4.0);
@@ -1157,7 +1168,7 @@ mod tests {
             {"kind":"path","name":"ng_bios","label":"A firmware whose label is long enough to wrap in a narrow column","label_key":false,
              "hint":"","folder":true,"check":true,"title":"label","patterns":["*.zip"],"status":"No BIOS selected."},
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},
-            {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","choices":[{"value":"beta","key":null,"text":"Beta"}]},
+            {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","top":true,"choices":[{"value":"beta","key":null,"text":"Beta"}]},
             {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]}]}"#;
 
     #[test]
@@ -1188,6 +1199,10 @@ mod tests {
             let area = Rect::new(s.px(12.0), s.px(140.0), width - 2 * s.px(12.0), height - s.px(170.0));
             let placed = build(&ui, &mut text, s, area);
             assert_eq!(placed.columns.len(), 4);
+            // the core is the first thing of the machine's page, above the scan settings, and shown once
+            let page = &placed.columns[2].widgets;
+            assert!(matches!(&page[0].kind, Kind::Section(title) if title == "option_core"), "{:?}", page[0]);
+            assert_eq!(page.iter().filter(|widget| format!("{widget:?}").contains("ng_core")).count(), 1);
             for column in &placed.columns[..3] {
                 for widget in &column.widgets {
                     assert!(widget.rect.x >= column.view.x && widget.rect.right() <= column.view.right(), "{widget:?} leaves {:?}", column.view);

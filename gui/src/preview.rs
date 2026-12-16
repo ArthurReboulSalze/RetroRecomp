@@ -152,7 +152,7 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
@@ -343,7 +343,7 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" => "ng", "options-megacd" => "megacd", _ => "scummvm" };
+            let machine = match name { "options-neogeo" => "ng", "options-megacd" => "megacd", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
