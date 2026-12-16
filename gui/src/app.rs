@@ -589,26 +589,7 @@ const PROTOCOL: f64 = 1.0;
 impl App {
     pub fn new(proxy: EventLoopProxy<UserEvent>) -> App {
         let root = converter_root();
-        // a packaged converter's assets are in its unpack folder: the one it names (retrorecomp/window.py), or the one this
-        // program unpacked it to (runtime.rs)
-        let assets = std::env::var_os("RETRO_RECOMP_ASSETS").map(PathBuf::from).filter(|folder| folder.is_dir())
-            .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
-            .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
-        let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
-            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
-            reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
-            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
-            last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
-            front_end_at_start: None,
-        };
-        match Text::load(&app.assets, false) {
-            Ok(text) => app.text = Some(text),
-            Err(error) => app.ui.failure = Some(error),
-        }
-        app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-mark.png")).ok().and_then(|file| crate::png::decode(&file));
+        let mut app = App::bare(proxy, root.clone());
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
@@ -631,6 +612,32 @@ impl App {
                 }
             }
         }
+        app
+    }
+
+    /// The window's state with its pictures and fonts, without the converter: `new` starts it; a test drives the pages without
+    /// one (no bridge, so no preferences are read or written).
+    pub(crate) fn bare(proxy: EventLoopProxy<UserEvent>, root: Option<PathBuf>) -> App {
+        // a packaged converter's assets are in its unpack folder: the one it names (retrorecomp/window.py), or the one this
+        // program unpacked it to (runtime.rs)
+        let assets = std::env::var_os("RETRO_RECOMP_ASSETS").map(PathBuf::from).filter(|folder| folder.is_dir())
+            .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
+            .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
+        let mut app = App {
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
+            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
+            drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
+            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
+            front_end_at_start: None,
+        };
+        match Text::load(&app.assets, false) {
+            Ok(text) => app.text = Some(text),
+            Err(error) => app.ui.failure = Some(error),
+        }
+        app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-mark.png")).ok().and_then(|file| crate::png::decode(&file));
         app
     }
 

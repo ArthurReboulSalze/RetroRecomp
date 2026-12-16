@@ -388,6 +388,9 @@ impl App {
                     self.show_theme(crate::theme::CUSTOM);
                     return;
                 }
+                if key == "theme" {
+                    self.ui.options.set_text("theme_saved_name", String::new());     // a preset, or Custom itself
+                }
                 self.ui.options.set_text(&key, value.clone());
                 if key == "theme" {
                     self.ui.options.set_flag("theme_random", false);        // a theme chosen is a theme kept
@@ -745,5 +748,163 @@ impl App {
         let room = (column.bar.h - h).max(1) as f32;
         let share = ((y - grab - column.bar.y) as f32 / room).clamp(0.0, 1.0);
         self.ui.options.scroll[number] = (share * most_scroll(column) as f32).round() as i32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gfx::Canvas;
+    use crate::icons::Icons;
+    use crate::options::Kind;
+    use crate::overlay::Outcome;
+    use crate::paint::Paint;
+
+    const SIZE: (i32, i32) = (1060, 530);
+
+    /// The page as the window places it, scrolled to its Appearance section (the first column's end).
+    fn place(app: &mut App) {
+        let text = app.text.as_mut().unwrap();
+        app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
+        app.ui.options.scroll[0] = 100_000;
+        crate::options::clamp_scrolls(&mut app.ui.options, &app.layout);
+        let text = app.text.as_mut().unwrap();
+        app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
+    }
+
+    fn widgets(app: &App) -> Vec<Kind> {
+        app.layout.options.as_ref().unwrap().columns[0].widgets.iter().map(|widget| widget.kind.clone()).collect()
+    }
+
+    fn at(app: &App, found: impl Fn(&Kind) -> bool) -> Option<Target> {
+        widgets(app).iter().position(found).map(|index| Target::Opt(0, index))
+    }
+
+    /// The theme list as it stands: the value chosen, and the square buttons beside it.
+    fn theme_line(app: &App) -> (String, Vec<crate::icons::Icon>) {
+        let kinds = widgets(app);
+        let value = kinds.iter().find_map(|kind| match kind {
+            Kind::Choice { pick: Pick::Value(key, values), chosen, .. } if key == "theme" => Some(values[*chosen].clone()),
+            _ => None,
+        }).unwrap();
+        (value, kinds.iter().filter_map(|kind| match kind { Kind::Icon { icon, .. } => Some(*icon), _ => None }).collect())
+    }
+
+    fn click(app: &mut App, target: Target) {
+        app.option_press(target);
+        app.option_release(target);
+    }
+
+    /// The list painted once (where its rows are), then a press on the row of `value`, as the window's pointer does.
+    fn pick_in_list(app: &mut App, value: &str) {
+        let target = at(app, |kind| matches!(kind, Kind::Choice { pick: Pick::Value(key, _), .. } if key == "theme")).unwrap();
+        app.option_press(target);
+        let Some(Overlay::Dropdown(list)) = &mut app.ui.overlay else { panic!("the list opens") };
+        let (mut text, mut icons) = (app.text.take().unwrap(), Icons::default());
+        let mut pixels = vec![0u32; (SIZE.0 * SIZE.1) as usize];
+        let mut canvas = Canvas::new(&mut pixels, SIZE.0, SIZE.1);
+        list.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal: app.ui.pal, s: Scale(1.0) }, SIZE);
+        app.text = Some(text);
+        let values = match app.ui.options.picking.clone() {
+            Some(Pick::Value(_, values)) => values,
+            other => panic!("the theme list is being picked: {other:?}"),
+        };
+        let wanted = values.iter().position(|entry| entry == value).unwrap();
+        let x = list.anchor.x + 20;
+        let y = (0..SIZE.1).find(|&y| matches!(list.click(x, y), Outcome::Act(Action::OptionPicked(index)) if index == wanted))
+            .unwrap_or_else(|| panic!("no row of the list picks {value}"));
+        match list.click(x, y) {
+            Outcome::Act(Action::OptionPicked(index)) => {
+                app.ui.overlay = None;
+                app.option_picked(index);
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    /// The floppy disk, a name, Enter.
+    fn save_as(app: &mut App, name: &str) {
+        place(app);
+        let floppy = at(app, |kind| matches!(kind, Kind::Icon { icon: crate::icons::Icon::Floppy, .. })).unwrap();
+        click(app, floppy);
+        let Some(Overlay::Prompt(card)) = &mut app.ui.overlay else { panic!("the name's card") };
+        card.fields[0].text = name.into();
+        let Outcome::Stay(action) = card.key(&Key::Named(winit::keyboard::NamedKey::Enter), None, false, false) else { panic!("Enter is OK") };
+        let Action::OptionTheme(act) = action else { panic!("{action:?}") };
+        app.theme_act(act);
+        assert!(app.ui.overlay.is_none(), "the card closes");
+        place(app);
+    }
+
+    #[test]
+    fn a_saved_theme_is_kept_picked_from_the_list_and_deleted_through_the_page() {
+        // Arthur, 16 December 2026: saving worked, but the saved theme could not be chosen in the list (nor deleted)
+        let mut builder = winit::event_loop::EventLoop::<crate::app::UserEvent>::with_user_event();
+        #[cfg(windows)]
+        winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+        let Ok(event_loop) = builder.build() else { return };
+        let mut app = App::bare(event_loop.create_proxy(), None);
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        let answer = Json::parse(r##"{"values":{"theme":"custom","theme_background":"#232323","theme_accent":"#D4A737","theme_random":false,
+            "rounded_corners":false},"themes_saved":[]}"##).unwrap();
+        app.options_answer(Pending::Options, &answer, None);
+        // colours typed, then the floppy disk, a name, Enter
+        app.ui.options.set_text("theme_background", "#101820".into());
+        app.ui.options.set_text("theme_accent", "#F2AA4C".into());
+        app.custom_colour_changed();
+        place(&mut app);
+        assert_eq!(theme_line(&app), ("custom".to_string(), vec![crate::icons::Icon::Floppy]));
+        save_as(&mut app, "Night");
+        assert_eq!(theme_line(&app), ("saved/Night".to_string(), vec![crate::icons::Icon::Floppy, crate::icons::Icon::Cross]));
+        // a second theme of the same colours: each is chosen by its own row, and Custom stays Custom (the shown theme went by its
+        // colours before: the second could not be chosen, and the cross took the first)
+        save_as(&mut app, "Twin");
+        assert_eq!(theme_line(&app).0, "saved/Twin");
+        pick_in_list(&mut app, "saved/Night");
+        place(&mut app);
+        assert_eq!(theme_line(&app).0, "saved/Night");
+        pick_in_list(&mut app, "custom");
+        place(&mut app);
+        assert_eq!(theme_line(&app), ("custom".to_string(), vec![crate::icons::Icon::Floppy]));
+        pick_in_list(&mut app, "saved/Twin");
+        place(&mut app);
+        let cross = at(&app, |kind| matches!(kind, Kind::Icon { icon: crate::icons::Icon::Cross, .. })).unwrap();
+        click(&mut app, cross);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the question") };
+        let Action::OptionTheme(act) = dialog.choices[1].action.clone() else { panic!("Yes deletes") };
+        app.ui.overlay = None;
+        app.theme_act(act);
+        assert_eq!(app.ui.options.saved_themes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["Night"], "the one shown");
+        pick_in_list(&mut app, "saved/Night");
+        place(&mut app);
+        // other colours: Custom; then the saved theme chosen in the list, by its row
+        app.ui.options.set_text("theme_background", "#000000".into());
+        app.ui.options.set_text("theme_accent", "#FFD700".into());
+        place(&mut app);
+        assert_eq!(theme_line(&app).0, "custom");
+        pick_in_list(&mut app, "saved/Night");
+        place(&mut app);
+        assert_eq!(theme_line(&app), ("saved/Night".to_string(), vec![crate::icons::Icon::Floppy, crate::icons::Icon::Cross]));
+        assert_eq!((app.ui.options.text("theme_background"), app.ui.options.text("theme_accent")), ("#101820", "#F2AA4C"));
+        assert_eq!(app.ui.pal.background, 0x101820, "the window shows it at once");
+        // a preset, then the saved theme again
+        pick_in_list(&mut app, "ocean");
+        place(&mut app);
+        assert_eq!(theme_line(&app), ("ocean".to_string(), vec![]));
+        pick_in_list(&mut app, "saved/Night");
+        place(&mut app);
+        assert_eq!(theme_line(&app).0, "saved/Night");
+        // the cross, the question, Yes: gone, and the window back to Retro-Recomp's colours
+        let cross = at(&app, |kind| matches!(kind, Kind::Icon { icon: crate::icons::Icon::Cross, .. })).unwrap();
+        click(&mut app, cross);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the question") };
+        let Action::OptionTheme(act) = dialog.choices[1].action.clone() else { panic!("Yes deletes") };
+        app.ui.overlay = None;
+        app.theme_act(act);
+        place(&mut app);
+        assert!(app.ui.options.saved_themes.is_empty());
+        assert_eq!(theme_line(&app), ("custom".to_string(), vec![crate::icons::Icon::Floppy]));
+        assert_eq!(app.ui.pal.background, 0x232323);
     }
 }

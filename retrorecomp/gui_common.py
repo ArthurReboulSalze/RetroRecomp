@@ -100,6 +100,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'look_reset',
                          # The player's named custom themes (Options › Appearance, the floppy disk), window only: saved_themes.
                          'theme_saved',
+                         # Which of them the custom theme shows (its name), window only: saved_theme_shown.
+                         'theme_saved_name',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
@@ -172,6 +174,14 @@ def saved_themes(saved: dict) -> list[dict]:
             names.add(name.casefold())
             themes.append({'name': name, 'colours': colours})
     return themes
+
+
+def saved_theme_shown(saved: dict, colours) -> str:
+    """The saved theme the custom one shows, by its name (`theme_saved_name`): '' when the name is no saved theme's or the colours
+    are no longer its own. By name, not by colours: two saved themes may share them, and Custom stays Custom."""
+    name = saved.get('theme_saved_name')
+    found = [theme for theme in saved_themes(saved) if isinstance(name, str) and theme['name'] == name.strip()]
+    return found[0]['name'] if found and found[0]['colours'] == colours else ''
 
 
 def reset_look(saved: dict) -> dict | None:

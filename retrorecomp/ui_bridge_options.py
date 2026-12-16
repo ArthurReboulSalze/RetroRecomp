@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import box_art_cache, core_budget
-from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
+from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import console_options, games_root, load_preferences, save_preferences
@@ -56,6 +56,7 @@ class OptionsServices:
         values['theme'] = str(saved.get('theme') or DEFAULT_THEME)
         values['theme_random'] = random_theme(saved)
         values['theme_background'], values['theme_accent'] = custom_theme(saved) or CUSTOM_THEME_START
+        values['theme_saved_name'] = saved_theme_shown(saved, [values['theme_background'], values['theme_accent']])
         values['front_end_menu'] = 'list' if saved.get('front_end_menu') == 'list' else 'wheel'
         light = saved.get('pad_light')
         values['pad_light'] = light if light in PAD_LIGHTS else 'orange'
@@ -211,6 +212,12 @@ class OptionsServices:
         colours = [hex_colour(values.get('theme_background')), hex_colour(values.get('theme_accent'))]
         if all(colours) and (theme == CUSTOM_THEME or colours != (custom_theme(saved) or list(CUSTOM_THEME_START))):
             prefs['theme_custom'] = colours
+        # the saved theme shown, by its name: kept while it is one and the custom theme shows its colours
+        shown = saved_theme_shown({**saved, 'theme_saved_name': _text(values.get('theme_saved_name'))}, colours)
+        if theme == CUSTOM_THEME and shown:
+            prefs['theme_saved_name'] = shown
+        else:
+            prefs.pop('theme_saved_name', None)
         prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
         prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
         scan, console_jobs = {}, {}
