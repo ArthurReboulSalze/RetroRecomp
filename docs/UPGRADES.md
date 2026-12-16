@@ -259,6 +259,8 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   Its saved value is read once and carried over (a player who had unchecked it finds « Functions » chosen on both pages). Since
   the held fixes below, it is no longer part of any other machine's request. On the command line, `--sms-core` / `--gg-core` choose
   per machine; an explicit `--backend` still chooses both and wins over the core saved in Options.
+- **Command line.** `convert` and `batch` take the core the window would, and `--core NAME` asks for another. `games --json` says
+  each game's `core` and `core_name`, so the `--json` envelope is **schema 3**: a script that checks `schema == 2` must accept 3.
 - The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),
   a Functions export on `sms/functions` (or `gg/functions`). As both game stamps move in 1.15.2, Master System and Game Gear
   exports of 1.15.1 show no compatible version.

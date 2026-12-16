@@ -220,6 +220,18 @@ def unit_of_report(system: str, report: dict) -> str:
     return '' if core is None or core == primary(system) else core.id
 
 
+def core_of_report(system: str, report: dict) -> Core | None:
+    """The core a finished conversion was built with; None for a machine without cores, and for a report that names a core
+    the machine no longer declares. A report of 1.15.1 or before names its mode by `backend` only."""
+    declared = cores(system)
+    if not declared:
+        return None
+    name = report.get('core')
+    if isinstance(name, str):
+        return next((core for core in declared if core.id == name), None)
+    return by_backend(system, report.get('backend')) or declared[0]
+
+
 def foreign_upstreams(system: str, unit: str = '') -> frozenset:
     """The upstream keys (upstreams.py) the other cores of a machine declare and the core of `unit` ('' the primary) does not:
     its simulation identity leaves their pins out."""

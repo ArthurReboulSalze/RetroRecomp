@@ -10,6 +10,7 @@ versioned envelope for all of them. Interface module (no game reads it).
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -51,14 +52,37 @@ def machine_name(system: str) -> str:
 
 
 def game_core(game):
-    """The core an export was built with, from its report; None for a machine with one core or an unreadable report."""
+    """The core an export was built with, from its report; None for a machine with one core, an unreadable report, or a core
+    this version no longer declares."""
     from . import machine_cores
-    from .compatibility import export_unit
-    unit = export_unit(game.system, game.report)
-    if unit is None:
+    if not machine_cores.cores(game.system) or not game.report:
         return None
-    declared = machine_cores.cores(game.system)
-    return next((core for core in declared if core.id == unit), declared[0])
+    try:
+        report = json.loads(Path(game.report).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
+
+
+def core_memories(system: str, rom) -> list:
+    """What each core of a machine that offers several learned of one ROM, each from its own library
+    (machine_cores.library_root); empty for a machine with one core."""
+    from . import machine_cores
+    from .library import GameMemory
+    offered = machine_cores.offered(system)
+    if len(offered) < 2:
+        return []
+    return [{'core': core.id, 'core_name': core.label, **GameMemory(rom, machine_cores.library_root(system, core)).summary()}
+            for core in offered]
+
+
+def core_games() -> list:
+    """The games learned by the cores that are not their machine's primary one (the primary's are `memory`'s own list)."""
+    from . import machine_cores
+    from .library import list_games
+    return [{'system': system, 'core': core.id, **game} for system in machine_cores.CORES
+            for core in machine_cores.offered(system)[1:]
+            for game in list_games(machine_cores.library_root(system, core))]
 
 
 def game_row(game) -> dict:

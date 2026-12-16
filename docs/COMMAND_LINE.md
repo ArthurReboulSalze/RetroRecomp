@@ -54,7 +54,9 @@ as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecom
 use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core` and
 `--gg-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former name of `--core` for
-these two machines. `games` shows each game's core. A recipe (`recipe make`) exists for RR-Banked exports only.
+these two machines. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
+the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
+not have. `memory` reads the library of every core (`cores` for one ROM, `core_games` in the list). A recipe (`recipe make`) exists for RR-Banked exports only.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
