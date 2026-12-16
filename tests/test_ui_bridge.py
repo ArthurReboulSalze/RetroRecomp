@@ -84,6 +84,39 @@ class BridgeTest(unittest.TestCase):
         self.window.close()
         self.games.cleanup()
 
+    def test_the_look_is_reset_once_then_a_choice_stays(self):
+        # Arthur, 16 December 2026: every player's look goes back to the defaults once (custom theme in Retro-Recomp's colours,
+        # no random theme, square corners), then what they choose stays, start after start
+        from retrorecomp.gui_common import LOOK_RESET, reset_look
+        from retrorecomp.paths import load_preferences, save_preferences
+        fresh = reset_look({})
+        self.assertEqual((fresh['theme'], fresh['theme_custom'], fresh['theme_random'], fresh['rounded_corners'], fresh['look_reset']),
+                         ('custom', ['#232323', '#D4A737'], False, False, LOOK_RESET))
+        self.assertIsNone(reset_look(fresh), 'once')
+        self.assertIsNotNone(reset_look({'look_reset': True}), 'a marker that is no revision')
+        local_rs = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'local.rs').read_text(encoding='utf-8')
+        self.assertIn(f'const LOOK_RESET: f64 = {LOOK_RESET}.0;', local_rs, 'the window shows the reset before the bridge answers')
+        # a player of 1.15.1: a preset, the random theme, rounded corners and a pair typed
+        player = {key: value for key, value in load_preferences().items() if key != 'look_reset'}
+        save_preferences({**player, 'theme': 'ocean', 'theme_random': True, 'rounded_corners': True, 'theme_custom': ['#101820', '#F2AA4C']})
+        for _ in range(2):
+            self.window.close()
+            self.window = Conversation()
+            hello = self.window.ask('hello')
+            self.assertEqual((hello['theme'], hello['theme_custom'], hello['theme_random'], hello['rounded_corners']),
+                             ('custom', ['#232323', '#D4A737'], False, False))
+            values = self.window.ask('options')['values']
+            values.update({'theme': 'ocean', 'theme_random': True, 'rounded_corners': True})
+            self.assertNotIn('error', self.window.ask('save_options', values=values))
+            # the next start keeps the choice made after the reset
+            self.window.close()
+            self.window = Conversation()
+            hello = self.window.ask('hello')
+            self.assertEqual((hello['theme'], hello['theme_random'], hello['rounded_corners']), ('ocean', True, True))
+            self.assertEqual(load_preferences()['look_reset'], LOOK_RESET)
+            # a later revision would reset it again: the same path, once more
+            save_preferences({**load_preferences(), 'look_reset': LOOK_RESET - 1})
+
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
         self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)
@@ -220,7 +253,7 @@ class BridgeTest(unittest.TestCase):
         self.assertNotIn('error', answer)
         self.assertFalse(answer['output_changed'])
         saved = load_preferences()
-        self.assertNotIn('theme_custom', saved, 'the custom theme\'s starting pair is not written for a player who never chose it')
+        self.assertEqual(saved['theme_custom'], ['#232323', '#D4A737'], 'the look reset\'s pair, unchanged by a save on another theme')
         self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
         self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
@@ -241,7 +274,7 @@ class BridgeTest(unittest.TestCase):
         custom = self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
         self.assertNotIn('error', custom)
         kept = load_preferences()
-        self.assertEqual((kept['theme'], kept.get('theme_custom')), ('custom', None), 'a custom theme without two colours shows the brand\'s')
+        self.assertEqual((kept['theme'], kept.get('theme_custom')), ('custom', ['#232323', '#D4A737']), 'a colour typed wrong keeps the pair')
         self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': '9a6700'})
         self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'])
         self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})

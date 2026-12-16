@@ -275,13 +275,15 @@ The « foil » bought name now darkens its deep band on a light page as it does 
 would otherwise swallow; on every preset it is the band of 1.15.1 (the light ones read it at 3.1:1 or more already;
 `the_foil_of_every_preset_is_what_it_was`).
 
-**The window's default theme (1.15.2)** is the custom one in Retro-Recomp's colours, the window's anthracite `#232323` and the
-theme gold `#D4A737` (`gui_common.CUSTOM_THEME_START`, `theme.rs` `CUSTOM_START`), and the random theme is off by default (Arthur,
-16 December 2026). Only the defaults changed, no preference is rewritten: a player whose preferences name a theme keeps it, and
-one whose preferences hold `theme_random` keeps that (1.15.1 writes both at every Options save, so whoever saved the Options there
-keeps the random mode the box showed, on by default). Whoever never saved the Options, and every new installation, starts on the
-new default instead of a random theme; an Options save of 1.15.0 or before wrote `theme` without `theme_random`, so that player
-now keeps the theme saved (usually `retro`) instead of a random one.
+**The window's look is reset once (1.15.2)** (Arthur, 16 December 2026): at the first start of 1.15.2, every player's window,
+a new installation's too, takes the custom theme in Retro-Recomp's colours, the window's anthracite `#232323` and the theme gold
+`#D4A737` (`gui_common.CUSTOM_THEME_START`, `theme.rs` `CUSTOM_START`), with the random theme off and square corners. A theme,
+random mode or rounded corners chosen before is not kept, nor a custom pair typed before: the player picks them again in Options
+› Appearance. It happens once: the preferences record `look_reset` (`gui_common.LOOK_RESET`, revision 1), and whatever is chosen
+after it stays at every later start and update (`gui_common.reset_look`; the window shows the reset look from its first frame,
+`gui/src/local.rs`). These are also the defaults: a player with nothing saved gets the same look. Back in 1.15.1, these
+preferences start as usual: `theme = "custom"` shows the Retro preset (see above), the corners are square, and `look_reset` is
+kept by its Options save, so coming back to 1.15.2 does not reset the look again.
 
 **Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
 the data folder (`wall-covers/`) with the PNG each game's cover came from: a later opening, a resize or a change of covers per

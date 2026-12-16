@@ -96,6 +96,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'theme', 'theme_random', 'theme_last',
                          # The custom theme's two colours, [background, accent] as '#RRGGBB' (Options, 1.15.2), window only.
                          'theme_custom',
+                         # The window's look reset once to its new defaults (reset_look, 1.15.2): the revision applied.
+                         'look_reset',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
@@ -138,6 +140,21 @@ CUSTOM_THEME = 'custom'
 CUSTOM_THEME_START = ('#232323', '#D4A737')
 # The theme of a player who never chose one (Arthur, 16 December 2026): the custom one in those colours, the same on every start.
 DEFAULT_THEME = CUSTOM_THEME
+# The window's look, reset once for every player (Arthur, 16 December 2026: « tu remets quand même sur carré et il ira choisir
+# derrière »): raise it to reset the look again at the next start. The window reads the preferences the same way before the
+# bridge answers (gui/src/local.rs, LOOK_RESET).
+LOOK_RESET = 1
+
+
+def reset_look(saved: dict) -> dict | None:
+    """The preferences with the window's look put back to its defaults, once (`look_reset` below LOOK_RESET): the custom theme in
+    Retro-Recomp's colours (a pair the player typed included), the random theme off, square corners. None when it was done: what
+    the player chose after it stays, start after start and update after update."""
+    done = saved.get('look_reset')
+    if isinstance(done, int) and not isinstance(done, bool) and done >= LOOK_RESET:
+        return None
+    return {**saved, 'theme': CUSTOM_THEME, 'theme_custom': list(CUSTOM_THEME_START), 'theme_random': False,
+            'rounded_corners': False, 'look_reset': LOOK_RESET}
 
 
 def hex_colour(value) -> str | None:

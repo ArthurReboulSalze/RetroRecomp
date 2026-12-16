@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 pub const START_FILE: &str = "window-start.json";
 /// The preferences, in the data folder (paths.load_preferences).
 pub const PREFERENCES_FILE: &str = "Retro-Recomp.json";
+/// The revision of the window's look reset (gui_common.LOOK_RESET): below it, the bridge puts the look back to its defaults at
+/// this start, and the early start shows them already.
+const LOOK_RESET: f64 = 1.0;
 
 /// The converter's data folder, as `paths.data_directory` finds it: RETRO_RECOMP_DATA_DIR, else Export/datas beside
 /// RetroRecomp.py (from source), else datas beside the packaged converter.
@@ -62,16 +65,17 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
             return None;
         }
     }
-    // what the preferences decide, read again as ui_bridge.op_hello reads them
-    if let Some(theme) = saved.get("theme").opt_str().filter(|theme| !theme.is_empty()) {
-        set(&mut answer, "theme", theme.into());
-    }
+    // what the preferences decide, read again as ui_bridge.op_hello reads them; the look as gui_common.reset_look leaves it when
+    // it was not reset yet (the bridge writes it at this start)
+    let reset = saved.get("look_reset").opt_num().unwrap_or(0.0) < LOOK_RESET;
+    let theme = saved.get("theme").opt_str().filter(|theme| !theme.is_empty() && !reset).unwrap_or(crate::theme::CUSTOM);
+    set(&mut answer, "theme", theme.into());
     // gui_common.random_theme: as the player saved it, else off
-    let random = matches!(saved.get("theme_random"), Json::Bool(true));
+    let random = !reset && matches!(saved.get("theme_random"), Json::Bool(true));
     set(&mut answer, "theme_random", random.into());
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
-    set(&mut answer, "theme_custom", saved.get("theme_custom").clone());
-    set(&mut answer, "rounded_corners", (!matches!(saved.get("rounded_corners"), Json::Bool(false))).into());
+    set(&mut answer, "theme_custom", if reset { Json::Null } else { saved.get("theme_custom").clone() });
+    set(&mut answer, "rounded_corners", (!reset && matches!(saved.get("rounded_corners"), Json::Bool(true))).into());
     let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(0.5);
     set(&mut answer, "log_split", Json::Num(split));
     set(&mut answer, "log_closed", Json::Bool(saved.get("log_closed").bool() || split >= 0.999));
@@ -384,7 +388,7 @@ mod tests {
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!(answer.get("strings").get("ready").str(), "Prêt");
         assert!(!answer.get("start_front_end").bool());
-        std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"fr","theme":"dark","rounded_corners":false,"log_split":2,
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"fr","theme":"dark","rounded_corners":false,"log_split":2,"look_reset":1,
             "card_width":250,"card_closed":true,"system_mode":"nes","start_front_end":true}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!(answer.get("theme").str(), "dark");
@@ -397,9 +401,15 @@ mod tests {
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"system_mode":"gone"}"#).unwrap();
         assert_eq!(start_answer(&data, 1.0).unwrap().get("system_mode").str(), "auto");
         assert!(!start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "no theme chosen: the same at each start (16 Dec 2026)");
-        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":true}"#).unwrap();
-        assert!(start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "a random mode saved stays");
-        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":false,"theme_last":"lava"}"#).unwrap();
+        // a player of 1.15.1: the look is put back to the defaults once (gui_common.reset_look), then what is chosen stays
+        let look = |answer: &Json| (answer.get("theme").str().to_string(), answer.get("theme_random").bool(), answer.get("rounded_corners").bool());
+        std::fs::write(data.join(PREFERENCES_FILE), r##"{"theme":"ocean","theme_random":true,"rounded_corners":true,"theme_custom":["#101820","#F2AA4C"]}"##).unwrap();
+        let answer = start_answer(&data, 1.0).unwrap();
+        assert_eq!(look(&answer), ("custom".to_string(), false, false), "not reset yet: the defaults");
+        assert!(answer.get("theme_custom").is_null(), "the brand's pair, not the one typed");
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":true,"rounded_corners":true,"look_reset":1}"#).unwrap();
+        assert_eq!(look(&start_answer(&data, 1.0).unwrap()), ("retro".to_string(), true, true), "reset once: a choice made after it stays");
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":false,"theme_last":"lava","look_reset":1}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!((answer.get("theme_random").bool(), answer.get("theme_last").str()), (false, "lava"));
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"de"}"#).unwrap();

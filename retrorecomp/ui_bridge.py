@@ -22,7 +22,7 @@ from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, custom_theme,
-                         random_theme, run_options)
+                         random_theme, reset_look, run_options)
 from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
@@ -249,6 +249,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .compiled_games import Inventory
         self.channel = channel
         self.saved = load_preferences()
+        reset = reset_look(self.saved)
+        if reset is not None:
+            save_preferences(reset)
+            self.saved = load_preferences()
         self.language = language_code(self.saved.get('language'))
         self.items: dict[str, BatchItem] = {}
         self.results: dict[str, dict] = {}
@@ -335,7 +339,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or DEFAULT_THEME), 'output': str(output),
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
-                'rounded_corners': self.saved.get('rounded_corners', True) is not False,
+                'rounded_corners': self.saved.get('rounded_corners') is True,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,
                 # a share of 1 is how the first Rust windows kept a folded log
                 'log_closed': self.saved.get('log_closed') is True or split == 1,
