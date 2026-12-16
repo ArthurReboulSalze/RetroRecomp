@@ -306,11 +306,16 @@ class ExtrasServices:
                 try:
                     updater.install_anvil(progress)
                 except updater.ToolInstallError as error:
-                    # The kit could not be fetched (offline, a refused download): the system's own tools, when they are all
-                    # there, convert as before, and the log says so; otherwise the player hears why.
-                    if updater.system_build_tools_missing():
+                    # The kit could not be fetched (offline, a refused download): the system's own tools convert as before,
+                    # and the log says so. Missing packages are offered as before the kit (apt or dnf through pkexec, or the
+                    # sudo command to run); anything else that is missing, the player hears why.
+                    fallback = updater.system_build_tools_missing()
+                    if fallback and not fallback.get('packages'):
                         raise
                     self.log(self.tr('anvil_fallback_system', error=str(error)))
+                    if fallback:
+                        missing = {**missing, 'packages': fallback['packages']}
+                        updater.install_linux_packages(fallback['packages'], progress)
             elif missing.get('packages'):
                 updater.install_linux_packages(missing['packages'], progress)
             from .core import dependencies, dependencies_ready, reset_stop

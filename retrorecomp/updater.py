@@ -832,6 +832,21 @@ def _download(url: str, destination: Path, progress, *, limit: int, label: str) 
         raise ToolInstallError(f'{label}: download failed ({error}).') from error
 
 
+def _download_retried(url: str, destination: Path, progress, *, limit: int, label: str, attempts: int = 3,
+                      wait: float = 3) -> None:
+    """_download, a refused or broken connection tried again (waiting a little longer each time), as the git front does;
+    a wrong size is never retried."""
+    import time
+    for attempt in range(attempts):
+        try:
+            _download(url, destination, progress, limit=limit, label=label)
+            return
+        except ToolInstallError as error:
+            if not isinstance(error.__cause__, (urllib.error.URLError, OSError)) or attempt == attempts - 1:
+                raise
+            time.sleep(wait * (attempt + 1))
+
+
 def install_git(progress) -> None:
     """Portable MinGit, pinned and hash-checked, in datas/tools/mingit."""
     import zipfile
@@ -1036,7 +1051,7 @@ def _kit_archive(temp: Path, progress, label: str, asset: str, digest: str, size
         raise ToolInstallError(f'{label}: this release has no published kit to download.')
     else:
         archive = temp / asset
-        _download(anvil.RELEASE_URL + asset, archive, progress, limit=size + 1, label=label)
+        _download_retried(anvil.RELEASE_URL + asset, archive, progress, limit=size + 1, label=label)
     if digest and not _file_matches(archive, size, digest):
         raise ToolInstallError(f'{label}: the download does not match its expected checksum.')
     return archive
@@ -1077,6 +1092,24 @@ def _verify_linux_kit(root: Path) -> None:
                 raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} failed: {result.stdout.strip()[-400:]}')
 
 
+def unpack_kit(archive: Path, staged: Path) -> None:
+    """Unpack the kit's .tar.xz below its single top folder. A hard link names its target by its path in the archive,
+    top folder included: it loses the folder too, or it would point at nothing."""
+    import tarfile
+    with tarfile.open(archive, 'r:xz') as package:
+        members = package.getmembers()
+        top = members[0].name.split('/', 1)[0] + '/' if members else ''
+        for member in members:
+            if not member.name.startswith(top) or member.name == top.rstrip('/'):
+                continue
+            member.name = member.name[len(top):]
+            if member.islnk():
+                if not member.linkname.startswith(top):
+                    raise tarfile.TarError(f'{member.name}: a hard link outside the kit ({member.linkname})')
+                member.linkname = member.linkname[len(top):]
+            package.extract(member, staged, filter='data')
+
+
 def install_anvil(progress) -> Path:
     """Retro-Anvil for Linux: one pinned archive (Zig, CMake, Ninja, ccache, SDL2...) unpacked in datas/tools, checked by
     compiling with it, and moved into place only then. No sudo, nothing outside that folder."""
@@ -1093,14 +1126,7 @@ def install_anvil(progress) -> Path:
         staged = Path(temp) / 'kit'
         progress(label, 0, 0)
         try:
-            with tarfile.open(archive, 'r:xz') as package:
-                members = package.getmembers()
-                top = members[0].name.split('/', 1)[0] + '/' if members else ''
-                for member in members:
-                    if not member.name.startswith(top) or member.name == top.rstrip('/'):
-                        continue
-                    member.name = member.name[len(top):]
-                    package.extract(member, staged, filter='data')
+            unpack_kit(archive, staged)
         except (tarfile.TarError, OSError, EOFError) as error:
             raise ToolInstallError(f'{label}: the archive cannot be unpacked ({error}).') from error
         if not anvil.installed(staged):

@@ -165,6 +165,67 @@ class PrebuiltSdlTests(Scratch):
                 fetched.assert_called_once()
 
 
+class KitInstallTests(Scratch):
+    def test_a_hard_link_loses_the_top_folder_too(self):
+        import io
+        import tarfile
+        from retrorecomp import updater
+        archive = Path(self.directory.name) / 'kit.tar.xz'
+        with tarfile.open(archive, 'w:xz') as made:
+            for name, kind in (('retro-anvil-1', tarfile.DIRTYPE), ('retro-anvil-1/bin', tarfile.DIRTYPE)):
+                info = tarfile.TarInfo(name)
+                info.type, info.mode = kind, 0o755
+                made.addfile(info)
+            info = tarfile.TarInfo('retro-anvil-1/bin/zig')
+            info.size, info.mode = 4, 0o755
+            made.addfile(info, io.BytesIO(b'zig\n'))
+            link = tarfile.TarInfo('retro-anvil-1/bin/cc-link')
+            link.type, link.linkname = tarfile.LNKTYPE, 'retro-anvil-1/bin/zig'
+            made.addfile(link)
+        staged = Path(self.directory.name) / 'staged'
+        updater.unpack_kit(archive, staged)
+        self.assertEqual((staged / 'bin/cc-link').read_bytes(), b'zig\n')
+        self.assertEqual((staged / 'bin/zig').read_bytes(), b'zig\n')
+
+    def test_the_kit_download_is_tried_again_but_never_a_wrong_size(self):
+        import urllib.error
+        from retrorecomp import updater
+        calls = []
+
+        def flaky(url, destination, progress, *, limit, label):
+            calls.append(url)
+            if len(calls) < 3:
+                raise updater.ToolInstallError('refused') from urllib.error.URLError('reset')
+
+        with patch.object(updater, '_download', side_effect=flaky), patch('time.sleep'):
+            updater._download_retried('u', Path('x'), None, limit=1, label='kit')
+        self.assertEqual(len(calls), 3)
+        with patch.object(updater, '_download', side_effect=updater.ToolInstallError('kit: unexpected download size.')) as one, \
+                patch('time.sleep'):
+            with self.assertRaises(updater.ToolInstallError):
+                updater._download_retried('u', Path('x'), None, limit=1, label='kit')
+        self.assertEqual(one.call_count, 1)
+
+    def test_without_the_kit_the_missing_packages_are_still_offered(self):
+        """The kit cannot be fetched and the system lacks packages: the apt or dnf route of before the kit runs."""
+        from types import SimpleNamespace
+        from retrorecomp import updater
+        from retrorecomp.ui_bridge_extras import ExtrasServices
+        logged = []
+        bridge = SimpleNamespace(channel=SimpleNamespace(event=lambda *a, **k: None), tr=lambda key, **values: key,
+                                 log=logged.append, refresh_first_use=lambda: None, tools_running=False)
+        with patch('os.name', 'posix'), \
+                patch.object(updater, 'install_anvil', side_effect=updater.ToolInstallError('offline')), \
+                patch.object(updater, 'system_build_tools_missing', return_value={'packages': ['cmake']}), \
+                patch.object(updater, 'install_linux_packages') as packages, \
+                patch('retrorecomp.core.dependencies_ready', return_value=True):
+            answer = ExtrasServices.op_tools_install(bridge, {'anvil': True})
+        packages.assert_called_once()
+        self.assertEqual(packages.call_args.args[0], ['cmake'])
+        self.assertEqual(answer, {'ok': True})
+        self.assertIn('anvil_fallback_system', logged)
+
+
 class BatchSharedPiecesTests(unittest.TestCase):
     def items(self, *systems):
         from retrorecomp.batch import BatchItem
