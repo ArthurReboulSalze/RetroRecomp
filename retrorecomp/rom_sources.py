@@ -99,10 +99,13 @@ class DiskSets:
     grouped: int = 0
     # (title, missing disk numbers, total) for sets named with gaps.
     incomplete: list = field(default_factory=list)
-    # (machine, title, discs) for the sets of a machine that claims them by content, for what the queue says of them.
+    # (machine, title, discs, left out) for the sets of a machine that claims them by content, for what the queue says of them;
+    # `left out`: (number, name, why) of the discs its game will not hold.
     claimed: list = field(default_factory=list)
 
 
+# A group naming the disc itself (« (Game Disc) », « (Music Disc) », TOSEC's media label): it tells the discs of one edition apart.
+DISC_LABEL = re.compile(r'\([^)]*\b(?:Disc|Disk)\)', re.IGNORECASE)
 # The dump codes of a name in square brackets ([a], [a2], [b], [h Group], [T+Fre]): the only groups after a CD's number that make
 # another copy of it. TOSEC also describes each disc there ([The Game], [CD-Audio], [DVC], a serial), and marks a verified one [!].
 DUMP_CODE = re.compile(r'\[(?:(?:a|b|c|cr|f|h|m|o|p|t|tr|u|v)\d*(?:[ +-][^\]]*)?|T[+-][^\]]*)\]')
@@ -128,7 +131,7 @@ def disk_tag(name, by_folder=False, disc=False):
     rest = stem[match.end():]
     if disc:
         flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)
-                        if group.startswith('(') or DUMP_CODE.fullmatch(group))
+                        if group.startswith('(') and not DISC_LABEL.fullmatch(group) or DUMP_CODE.fullmatch(group))
     else:
         flags = ''.join(re.findall(r'\[[^\]]*\]', rest))
     return stem[:match.start()].rstrip(), flags, number, total
@@ -157,10 +160,22 @@ def playlist_disks(path):
     return list(disks)
 
 
+def _remembered_machine(path):
+    """The machine an earlier scan named a disc file or a playlist for, its files unchanged since (disc_digests); None when no scan did.
+    Nothing of a disc is read."""
+    from . import disc_digests
+    path = Path(path)
+    known = disc_digests.known_identity(path)
+    if known is None and path.is_file() and path.resolve() != path:     # the window queues resolved paths (a mapped drive)
+        known = disc_digests.known_identity(path.resolve())
+    return known['system'] if known else None
+
+
 def _kept_by(playlist):
-    """The files a player's own M3U keeps out of the queue. A suffix several machines share (a CUE sheet, a CHD) is kept out only when
-    that machine claims those discs: another machine may read no playlist at all, and its discs are queued as they were."""
-    kept, shared = set(), {}
+    """(the files a player's own M3U keeps out of the queue, the discs it names that are no claiming machine's). A suffix several
+    machines share (a CUE sheet, a CHD) is kept out only when that machine claims those discs: another machine may read no playlist at
+    all, and its discs are queued as they were. What a scan remembers of the playlist is asked before any disc is opened."""
+    kept, refused, shared = set(), set(), {}
     for disk in playlist_disks(playlist):
         kind = disk_kind(disk)
         if kind and kind.claims:
@@ -168,17 +183,44 @@ def _kept_by(playlist):
         else:
             kept.add(disk)
     for kind, disks in shared.values():
-        if kind.claims([Path(disk) for disk in disks]):
+        owner = _remembered_machine(playlist)
+        if owner == kind.profile or owner is None and kind.claims([Path(disk) for disk in disks]):
             kept.update(disks)
-    return kept
+        else:
+            refused.update(disks)
+    return kept, refused
 
 
-def _write_playlist(directory, name, disks, marker=None):
+LEFT_OUT = '# retrorecomp-left-out\t'      # a playlist the queue writes: the discs of the set its game will not hold
+
+
+def _claim(kind, files, target):
+    """What the machine says of a set of its shared suffix: False, or true with the discs left out. A scan's memory comes first: a set
+    another machine is known to read, or one already identified for this machine, costs no disc."""
+    if any(_remembered_machine(file) not in (None, kind.profile) for file in files):
+        return False
+    if target.is_file() and _remembered_machine(target) == kind.profile:
+        try:
+            lines = target.read_text(encoding='utf-8').splitlines()
+        except (OSError, ValueError):
+            lines = []
+        return True, tuple((int(number), name, why) for number, name, why in
+                           (line[len(LEFT_OUT):].split('\t', 2) for line in lines if line.startswith(LEFT_OUT)))
+    claim = kind.claims(files)
+    return (True, tuple(claim) if isinstance(claim, tuple) else ()) if claim else False
+
+
+def _playlist_path(directory, name, disks):
+    digest = hashlib.sha256('\0'.join(os.path.normcase(str(path)) for path in disks).encode('utf-8')).hexdigest()[:16]
+    return directory / digest / (name + '.m3u')
+
+
+def _write_playlist(directory, name, disks, marker=None, left_out=()):
     lines = [str(path) for path in disks]
-    digest = hashlib.sha256('\0'.join(map(os.path.normcase, lines)).encode('utf-8')).hexdigest()[:16]
-    target = directory / digest / (name + '.m3u')
+    target = _playlist_path(directory, name, disks)
     text = ('# Retro-Recomp: disks grouped by name; the originals stay in place.\n'
-            + (PLAYLIST_MARKER + marker + '\n' if marker else '') + '\n'.join(lines) + '\n')
+            + (PLAYLIST_MARKER + marker + '\n' if marker else '')
+            + ''.join(f'{LEFT_OUT}{number}\t{disk}\t{why}\n' for number, disk, why in left_out) + '\n'.join(lines) + '\n')
     try:
         if target.read_text(encoding='utf-8') == text:
             return target
@@ -203,10 +245,12 @@ def disk_sets(paths, directory=None):
     separate files.
     """
     paths = [Path(path) for path in paths]
-    covered = set()
+    covered, refused = set(), set()
     for path in paths:
         if path.suffix.casefold() == '.m3u' and path.is_file():
-            covered |= _kept_by(path)
+            kept, passed = _kept_by(path)
+            covered |= kept
+            refused |= passed
     groups, membership, listed, folders = {}, {}, set(), {}
     kinds = disk_set_kinds()
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
@@ -259,28 +303,37 @@ def disk_sets(paths, directory=None):
         total = max(totals or numbers)
         kind = by_profile[key[3]]
         clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS
-        if kind.claims and (clash or not kind.claims(files)):
-            left.add(key)                 # not this machine's set: each of its files stays where it was in the queue
-            result.append(path)
-            continue
-        if clash:
-            result.extend(file for file in files if _normalized(file) in listed)
-            continue
         prefix, flags = disks[0][0], disks[0][1]
         name = (prefix + flags).strip()
         missing = sorted(set(range(1, total + 1)) - set(numbers))
+        title = name or (kind.by_folder and files[0].parent.name) or 'Disks'
+        folder = directory or data_directory() / kind.folder
+        left_out = ()
+        if kind.claims:
+            # A lone disc with nothing missing is queued as it is, whatever it holds; a set a playlist of the player already
+            # showed to be another machine's is not judged twice.
+            claim = False
+            if not clash and (len(files) > 1 or missing) and not any(_normalized(file) in refused for file in files):
+                claim = _claim(kind, files, _playlist_path(folder, title, files))
+            if not claim:
+                left.add(key)             # not this machine's set: each of its files stays where it was in the queue
+                result.append(path)
+                continue
+            left_out = claim[1]
+        if clash:
+            result.extend(file for file in files if _normalized(file) in listed)
+            continue
         if missing:
             # Full name: an alternate dump's flags tell it from a complete set.
             incomplete.append((name or files[0].stem, missing, total))
         if len(files) == 1:
             result.append(files[0])
             continue
-        folder = directory or data_directory() / kind.folder
         try:
-            result.append(_write_playlist(folder, name or (kind.by_folder and files[0].parent.name) or 'Disks', files, kind.profile if kind.marked else None))
+            result.append(_write_playlist(folder, title, files, kind.profile if kind.marked else None, left_out))
             grouped += 1
             if kind.claims:
-                claimed.append((kind.profile, prefix, len(files)))
+                claimed.append((kind.profile, prefix, len(files), left_out))
         except OSError:
             result.extend(files)
     return DiskSets(result, grouped, incomplete, claimed)

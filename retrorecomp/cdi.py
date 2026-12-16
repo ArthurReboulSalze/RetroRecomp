@@ -16,26 +16,36 @@ from . import cdi_disc, cdi_rom
 from .core import ConversionError
 
 
+def _look(path: Path) -> tuple:
+    """(what `recognise` says of a file, what it holds: 'data', 'audio' or None when it cannot be opened, why the player could not
+    carry it as a later disc of a game: None when it can). One opening."""
+    path = Path(path)
+    if path.suffix.lower() not in cdi_disc.EXTENSIONS:
+        return None, None, 'not a disc image the CD-i reader knows'
+    try:
+        disc = cdi_disc.open_disc(path)
+    except (cdi_disc.DiscError, OSError, ValueError) as error:
+        return None, None, str(error).removeprefix(f'{path.name}: ')
+    try:
+        holds = 'audio' if cdi_disc.psx_disc.audio_only(disc) else 'data'
+        # A later disc goes in as long as it is read in raw 2,352-byte sectors: a CD-i disc, a soundtrack, a film disc alike.
+        why = None if all(track.mode in ('AUDIO', 'MODE1/2352', 'MODE2/2352') for track in disc.tracks) else cdi_disc.LOST_SUBHEADERS
+        try:
+            reason = cdi_disc.refusal(disc)
+            if reason is not None:
+                return cdi_disc.Refusal(reason.key, f'{path.name}: {reason}.'), holds, why
+            cdi_disc.identity(disc)
+        except (cdi_disc.DiscError, OSError, ValueError):
+            return None, holds, why
+        return True, holds, why
+    finally:
+        disc.close()
+
+
 def recognise(path: Path):
     """None: not a CD-i disc (left to the other machines). True: a CD-i disc. A cdi_disc.Refusal: a CD-i file that cannot be converted
     (why)."""
-    path = Path(path)
-    if path.suffix.lower() not in cdi_disc.EXTENSIONS:
-        return None
-    try:
-        disc = cdi_disc.open_disc(path)
-    except (cdi_disc.DiscError, OSError, ValueError):
-        return None
-    try:
-        reason = cdi_disc.refusal(disc)
-        if reason is not None:
-            return cdi_disc.Refusal(reason.key, f'{path.name}: {reason}.')
-        cdi_disc.identity(disc)
-    except (cdi_disc.DiscError, OSError, ValueError):
-        return None
-    finally:
-        disc.close()
-    return True
+    return _look(path)[0]
 
 
 def set_members(path: Path) -> list[Path]:
@@ -58,75 +68,46 @@ def _why_not(path: Path) -> str:
     return 'not a CD-i disc'
 
 
-def _another_machines(path: Path) -> bool:
-    """A disc that opens, holds data and is not the CD-i's (the caller asked `recognise` first)."""
-    try:
-        disc = cdi_disc.open_disc(path)
-    except (cdi_disc.DiscError, OSError, ValueError):
-        return False
-    try:
-        return not cdi_disc.psx_disc.audio_only(disc)
-    finally:
-        disc.close()
+class SetClaim(tuple):
+    """What the CD-i says of a set it takes: the discs its game will not hold, as (number, name, why). True even when there is none."""
+    def __bool__(self):
+        return True
 
 
-def claims_set(paths) -> bool:
-    """Whether the numbered discs of one name (in their order) are one CD-i game. Not when one of them is another machine's, nor when
-    the first is a disc the player cannot start from (a CD-i disc that cannot be converted while a later one can, or an audio CD): then
-    each is queued on its own, as before. An unreadable disc does not undo the set: alone, it would name no machine. A later audio CD
-    (a soundtrack) is part of its game. Another machine's set costs one disc opened."""
-    verdicts = []
-    for path in paths:
-        verdict = recognise(path)
-        if verdict is None and _another_machines(path):
+def claims_set(paths):
+    """Whether the numbered discs of one name (in their order) are one CD-i game: a SetClaim, or False. Not when one of them is another
+    machine's (it holds data and no CD-i program), nor when the first is a disc the player cannot start from (a CD-i disc that cannot
+    be converted while a later one can, or an audio CD): then each is queued on its own, as before. An unreadable disc does not undo the
+    set: alone, it would name no machine. Each disc is opened once at most, and another machine's set costs its first disc alone."""
+    verdicts, left_out = [], []
+    for number, path in enumerate(paths, 1):
+        verdict, holds, why = _look(path)
+        if verdict is None and holds == 'data':
             return False
+        if number == 1:
+            first_audio = holds == 'audio'
+        elif why is not None:
+            left_out.append((number, Path(path).name, why))
         verdicts.append(verdict)
     if not verdicts or all(verdict is None for verdict in verdicts):
         return False
     if verdicts[0] is None:
-        return not _is_audio(paths[0])
-    return verdicts[0] is True or True not in verdicts
-
-
-def _is_audio(path: Path) -> bool:
-    try:
-        disc = cdi_disc.open_disc(path)
-    except (cdi_disc.DiscError, OSError, ValueError):
-        return False
-    try:
-        return cdi_disc.psx_disc.audio_only(disc)
-    finally:
-        disc.close()
-
-
-def _not_carried(path: Path) -> str | None:
-    """Why a later disc of a set cannot go into the game; None when it can: any disc read in raw 2,352-byte sectors, which the player
-    then treats as it would treat the disc (a CD-i disc, a soundtrack, a film disc it has no cartridge for)."""
-    try:
-        disc = cdi_disc.open_disc(path)
-    except (cdi_disc.DiscError, OSError, ValueError) as error:
-        return str(error).removeprefix(f'{path.name}: ')
-    try:
-        raw = all(track.mode in ('AUDIO', 'MODE1/2352', 'MODE2/2352') for track in disc.tracks)
-    finally:
-        disc.close()
-    return None if raw else cdi_disc.LOST_SUBHEADERS
+        claimed = not first_audio
+    else:
+        claimed = verdicts[0] is True or True not in verdicts
+    return SetClaim(left_out) if claimed else False
 
 
 def recognise_set(path: Path, *, marked: bool = False):
-    """`recognise` for the discs of one game, which all go into it: True when it starts from the first and every other one can be read,
-    else the refusal, which names the disc at fault. None when no disc is a CD-i disc (a playlist the queue did not write for the
-    CD-i)."""
+    """`recognise` for the discs of one game: True when it starts from the first (a later disc that cannot be read is left out of it,
+    and named: `read_input`), else the refusal, which names the disc at fault. None when no disc is a CD-i disc (a playlist the queue
+    did not write for the CD-i)."""
     try:
         members = set_members(path)
     except (cdi_disc.DiscError, OSError, ValueError) as error:
         return cdi_disc.Refusal('cdi_set', f'{error}.') if marked else None
     count, verdict = len(members), recognise(members[0])
     if verdict is True:
-        for number, member in enumerate(members[1:], 2):
-            why = _not_carried(member)
-            if why is not None:
-                return cdi_disc.Refusal('cdi_set', f'Disc {number} of {count}, {member.name}: {why}.')
         return True
     if verdict is not None:
         return cdi_disc.Refusal(verdict.key, f'Disc 1 of {count}, {verdict}')
@@ -142,6 +123,7 @@ class CdiInput:
     title: str
     identity: cdi_disc.DiscIdentity
     later: tuple = ()        # the other discs of a game on several (`path` is the first, the one the game starts from)
+    left_out: tuple = ()     # the discs of its set the game does not hold, as (number, name, why)
 
     @property
     def members(self) -> tuple:
@@ -194,19 +176,25 @@ class CdiInput:
 def read_input(path) -> CdiInput:
     """The disc of a file, or the discs of a set (an M3U), all of which go into the game."""
     path = Path(path)
-    later = ()
+    later, left_out = [], []
     if path.suffix.lower() == '.m3u':
         verdict = recognise_set(path, marked=True)
         if verdict is not True:
             raise ConversionError(str(verdict))
         members = set_members(path)
-        path, later = members[0], tuple(members[1:])
+        path = members[0]
+        for number, member in enumerate(members[1:], 2):
+            why = _look(member)[2]
+            if why is None:
+                later.append(member)
+            else:
+                left_out.append((number, member.name, why))
     try:
         identity = cdi_disc.describe(path)
         size = sum(file.stat().st_size for member in (path, *later) for file in cdi_disc.files_of(member))
     except (cdi_disc.DiscError, OSError) as error:
         raise ConversionError(f'{path.name}: {error}') from None
-    return CdiInput(path, size, identity.title or path.stem, identity, later)
+    return CdiInput(path, size, identity.title or path.stem, identity, tuple(later), tuple(left_out))
 
 
 def player_rom(option) -> cdi_rom.PlayerRom | None:

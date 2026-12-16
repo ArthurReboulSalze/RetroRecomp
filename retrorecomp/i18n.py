@@ -1312,6 +1312,8 @@ STRINGS = {
         'est une disquette d’une autre machine, pas de l’Atari ST : {log}.'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
+    'cdi_set_left_out': ('Philips CD-i: {title}: disc {number} of {count} is left out of the game ({name}): {why}',
+        'Philips CD-i : {title} : le disque {number} sur {count} n’est pas mis dans le jeu ({name}) : {why}'),
     'cdi_set_why': ('This game holds {log} discs: change disc in play with « Change disc » (N); a reset starts the disc then in.',
         'Ce jeu contient {log} disques : change de disque en jeu avec « Changer de disque » (N) ; un reset démarre alors le disque en place.'),
     'cdi_dvc_why': ('This game holds MPEG video: it needs the Digital Video cartridge, which is not emulated. Its films, or the whole game, will not play.',

@@ -822,6 +822,7 @@
     "options_n64_note": "Nintendo 64 配置：卡带镜像（.z64、.v64、.n64，任意字节序），在带 ParaLLEl RDP 图形引擎的 Mupen64Plus-Next 上运行（需要支持 Vulkan 1.1 的显卡；集成显卡未经验证）。转换过程中看到运行的代码会成为带保护的原生代码段；其他部分在核心的解释器上运行并计数。不支持 64DD 和传输包。支持摇杆、摇动、F2 中的图形设置和 F8/F9。首次转换会下载固定版本的机器源代码。",
     "x68_sets_grouped": "已合并的多光盘游戏：{count}（每个游戏一行）。",
     "x68_set_incomplete": "{title} 缺少第 {missing}/{total} 个光盘；只添加找到的光盘。",
+    "cdi_set_left_out": "Philips CD-i：{title}：第 {number}/{count} 个光盘不包含在游戏中（{name}）：{why}",
     "cdi_set_queued": "Philips CD-i：{title}：{count} 个光盘，一个游戏，全部包含在内。游戏中用“更换光盘”(N) 换下一个；重置后启动它。",
     "knowledge": "知识库",
     "knowledge_import": "导入共享的发现…",

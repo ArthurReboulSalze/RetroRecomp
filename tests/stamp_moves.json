@@ -101,7 +101,7 @@
    "roles": [
     "game"
    ],
-   "why": "A CUE sheet that names its tracks CDI/2352 or CDI/2336 (Redump's CD-i sheets) is read by the common reader (retrorecomp/psx_disc.py) as the Mode 2 sectors they are: such a sheet was refused before, every sheet read before is read the same, with the same digest. On the CD-i, the discs of one game are one row and every disc it cannot take says why (cdi_disc, cdi, the profile); the converted game of a set holds its first disc.",
+   "why": "A CUE sheet that names its tracks CDI/2352 or CDI/2336 (Redump's CD-i sheets) is read by the common reader (retrorecomp/psx_disc.py) as the Mode 2 sectors they are: such a sheet was refused before, every sheet read before is read the same, with the same digest. On the CD-i, the discs of one game are one row and every disc it cannot take says why (cdi_disc, cdi, the profile); the converted game of a set holds all of its discs and changes the one in the drive (the CD-i sources).",
    "change": "docs/UPGRADES.md, « CD-i games on several discs (1.15.2) »"
   },
   {

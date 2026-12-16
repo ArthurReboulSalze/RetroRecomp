@@ -254,18 +254,65 @@ class DiscSetTests(Scratch):
         self.assertEqual(len(held.discs), 2)
         self.assertEqual(self.queue([self.folder])[0], files)          # the folder gives the same one row
 
-    def test_an_unreadable_disc_of_the_set_never_shows_as_an_unknown_system(self):
-        for broken in (2, 1):
-            with self.subTest(broken):
-                game = f'Broken {broken}'
-                discs = [self.disc(1, game=game), self.disc(2, game=game)]
-                (self.folder / f'{game} (Disc {broken}).bin').unlink()
-                files, _ = self.queue(discs)
-                self.assertEqual(len(files), 1)
-                row = batch.identify(files[0])
-                self.assertEqual((row.system, row.refusal, row.unknown), ('cdi', 'cdi_set', False))
-                self.assertIn(f'Disc {broken} of 2', row.error)          # no disc is ever left out without a word
-                self.assertIn('missing', row.error)
+    def test_an_unreadable_first_disc_refuses_the_set_as_a_cd_i_row(self):
+        discs = [self.disc(1, game='Broken'), self.disc(2, game='Broken')]
+        (self.folder / 'Broken (Disc 1).bin').unlink()
+        files, _ = self.queue(discs)
+        self.assertEqual(len(files), 1)
+        row = batch.identify(files[0])
+        self.assertEqual((row.system, row.refusal, row.unknown), ('cdi', 'cdi_set', False))
+        self.assertIn('Disc 1 of 2', row.error)
+        self.assertIn('missing', row.error)
+
+    def test_a_later_disc_that_cannot_be_read_is_left_out_and_named(self):
+        """The good discs make the game; the line in the log names the other one and why, on a first drop and on the next."""
+        for kind in ('missing', 'cooked'):
+            with self.subTest(kind):
+                game = f'Partial {kind}'
+                first, second = self.disc(1, game=game), self.disc(2, game=game)
+                if kind == 'missing':
+                    (self.folder / f'{game} (Disc 2).bin').unlink()
+                else:                                               # a dump of 2,048-byte sectors: the sub-headers are lost
+                    (self.folder / f'{game} (Disc 2).bin').write_bytes(b''.join(user_sectors(label())))
+                    second.write_text(f'FILE "{game} (Disc 2).bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n', encoding='utf-8')
+                for attempt in ('first', 'again'):
+                    files, logs = self.queue([first, second])
+                    self.assertEqual(len(files), 1)
+                    self.assertEqual([key for key, _ in logs], ['cdi_set_left_out'], attempt)     # one line for the set
+                    values = logs[0][1]
+                    self.assertEqual((values['number'], values['count'], values['name']), (2, 2, second.name))
+                    self.assertIn('missing' if kind == 'missing' else 'sub-headers', values['why'])
+                    row = batch.identify_all(files[0])[0]
+                    self.assertEqual((row.system, row.error), ('cdi', ''))
+                item = cdi.read_input(files[0])
+                self.assertEqual((item.discs, [disc[:2] for disc in item.left_out]), (1, [(2, second.name)]))
+                self.assertEqual(item.sha256, cdi.read_input(first).sha256)        # one disc in the game: that disc's identity
+
+    def openings(self, action):
+        with mock.patch.object(cdi_disc, 'open_disc', wraps=cdi_disc.open_disc) as opened:
+            result = action()
+        return result, [Path(call.args[0]).name.casefold() for call in opened.call_args_list]
+
+    def test_recognising_a_set_opens_no_more_than_it_needs(self):
+        """A drop must not read other machines' discs again (the scan memory is asked first, and a disc is opened once)."""
+        other = [self.other('Far (Disc 1)'), self.other('Far (Disc 2)')]
+        files, opened = self.openings(lambda: rom_sources.disk_sets(other).paths)
+        self.assertEqual((files, opened), (other, [other[0].name.casefold()]))
+        playlist = self.folder / 'Far.m3u'
+        playlist.write_text(''.join(f'{disc.name}\n' for disc in other), encoding='utf-8')
+        files, opened = self.openings(lambda: rom_sources.disk_sets([*other, playlist]).paths)
+        self.assertEqual((files, opened), ([*other, playlist], [other[0].name.casefold()]))
+        from retrorecomp import disc_digests
+        with mock.patch.object(disc_digests, 'known_identity', return_value={'system': 'psx'}):
+            files, opened = self.openings(lambda: rom_sources.disk_sets([*other, playlist]).paths)
+        self.assertEqual((files, opened), ([*other, playlist], []))
+
+    def test_a_cd_i_set_already_scanned_is_grouped_without_opening_a_disc(self):
+        discs = [self.disc(1, game='Again'), self.disc(2, game='Again')]
+        files, _ = self.queue(discs)
+        self.assertEqual(batch.identify_all(files[0])[0].system, 'cdi')
+        again, opened = self.openings(lambda: self.queue(discs)[0])
+        self.assertEqual((again, opened), (files, []))
 
     def test_a_set_of_another_machine_is_left_as_its_files(self):
         discs = [self.disc(number, sector=label(b'CD001', b'PLAYSTATION'), game='Other') for number in (1, 2)]
@@ -376,6 +423,8 @@ class DiscSetTests(Scratch):
         self.assertEqual((len(files), cdi.read_input(files[0]).discs), (1, 2))
         self.assertEqual(rom_sources.disk_tag('Game (EU)(Disc 1 of 2)[a].cue', disc=True)[1].strip(), '[a]')     # an alternate dump stays apart
         self.assertEqual(rom_sources.disk_tag('Game (EU)(Disc 1 of 2)[The Game][DVC].cue', disc=True)[1], '')
+        self.assertEqual(rom_sources.disk_tag('Game (EU)(Disc 2 of 2)(Music Disc).cue', disc=True)[1], '')       # a media label
+        self.assertEqual(rom_sources.disk_tag('Game (Disc 1) (USA) (Rev 1).cue', disc=True)[1], ' (USA) (Rev 1)')
 
     def test_a_disc_with_mpeg_video_is_told_from_its_sectors(self):
         sectors = raw_sectors(label())

@@ -101,10 +101,13 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
     unavailable = []
     def walk(entries):
         sets = disk_sets(entries)
-        if sets.grouped:
-            logs.append(tr('x68_sets_grouped', count=sets.grouped))
-        for profile, title, count in sets.claimed:
-            logs.append(tr(f'{profile}_set_queued', title=title, count=count))
+        if sets.grouped > len(sets.claimed):              # a set a machine speaks of has its own line, below
+            logs.append(tr('x68_sets_grouped', count=sets.grouped - len(sets.claimed)))
+        for profile, title, count, left_out in sets.claimed:
+            if not left_out:
+                logs.append(tr(f'{profile}_set_queued', title=title, count=count))
+            for number, name, why in left_out:
+                logs.append(tr(f'{profile}_set_left_out', title=title, number=number, count=count, name=name, why=why))
         for title, missing, total in sets.incomplete:
             logs.append(tr('x68_set_incomplete', title=title,
                                 missing=', '.join(map(str, missing)), total=total))

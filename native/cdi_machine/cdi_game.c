@@ -45,6 +45,7 @@ static bool effects_allowed = true;
 static const char *report_path, *trace_path, *save_path, *load_path, *pcm_path, *capture_dir, *nvram_path, *observe_path, *disc_path, *handlers_path, *places_path;
 static unsigned save_at, capture_every = 600;
 static int start_disc = 1, change_to_disc, change_at, restart_at;       /* a run without a window: the discs of a game */
+static unsigned tray_changes;   /* the changes of disc the tray went through, out to closed (the report's; no part of a state) */
 static int state_loaded, load_rejected, save_failed;
 static FILE *trace_file, *pcm;
 static uint64_t pcm_hash = FNV_BASIS, image_hash = FNV_BASIS, samples, nonzero, nvram_start_hash;
@@ -123,7 +124,10 @@ static void change_disc_step(void) {
             cdi_set_disc(machine, media);
         } else if (tray != SLAVE_TRAY_OPENING) rr_cdi_tray_move(machine, 1);
     } else if (tray == SLAVE_TRAY_OPEN) rr_cdi_tray_move(machine, 0);
-    else if (tray == SLAVE_TRAY_CLOSED) host.change_to = 0;
+    else if (tray == SLAVE_TRAY_CLOSED) {
+        host.change_to = 0;
+        tray_changes++;
+    }
 }
 
 int rr_cdi_media_count(void) { return media ? rr_cdi_disc_count(media) : 0; }
@@ -442,11 +446,11 @@ static int report(void) {
     fprintf(f, "{\"stage\":\"cdi\",\"frames\":%u,\"translated_instructions\":%llu,\"native_instructions\":%llu,\"interpreted_instructions\":%llu,\"reference\":%s,\"image_hash\":\"%016llx\","
                "\"pcm_hash\":\"%016llx\",\"pcm_samples\":%llu,\"nonzero_samples\":%llu,\"nonuniform_frames\":%u,\"pcm_rate\":%d,\"pcm_channels\":2,"
                "\"cpu_hash\":\"%016llx\",\"ram_hash\":\"%016llx\",\"clocks\":%lld,\"pc\":\"%06x\",\"state_loaded\":%s,\"load_rejected\":%s,\"save_failed\":%s,"
-               "\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\",\"nvram_notice\":%u,\"discs\":%d,\"disc\":%d,\"fault\":\"%s\"}\n",
+               "\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\",\"nvram_notice\":%u,\"discs\":%d,\"disc\":%d,\"tray_changes\":%u,\"fault\":\"%s\"}\n",
             frame, translated, native, interpreted, reference ? "true" : "false", (unsigned long long)image_hash, (unsigned long long)pcm_hash,
             (unsigned long long)samples, (unsigned long long)nonzero, nonuniform_frames, CDI_AUDIO_RATE, (unsigned long long)at.cpu,
             (unsigned long long)at.ram, at.clock, (unsigned)at.pc, state_loaded ? "true" : "false", load_rejected ? "true" : "false", save_failed ? "true" : "false",
-            (unsigned long long)nvram_start_hash, (unsigned long long)nvram_hash(), save.notice, rr_cdi_media_count(), rr_cdi_media_current() + 1, fault);
+            (unsigned long long)nvram_start_hash, (unsigned long long)nvram_hash(), save.notice, rr_cdi_media_count(), rr_cdi_media_current() + 1, tray_changes, fault);
     const int okay = !ferror(f);
     return fclose(f) == 0 && okay;
 }
@@ -524,7 +528,10 @@ static int execute(int argc, char **argv) {
         const RrCdiInput released = {0};
         for (int n = 0; n < frames && ran; n++) {
             if (change_to_disc && n == change_at) rr_cdi_media_select(change_to_disc - 1);
-            if (restart_at && n == restart_at) rr_cdi_restart();
+            if (restart_at && n == restart_at) {       /* the check of a change of disc: the machine after it starts from a blank battery memory */
+                memset(rr_cdi_nvram(machine), 0, RR_CDI_NVRAM_BYTES);
+                rr_cdi_restart();
+            }
             ran = rr_cdi_host_frame(&released);
         }
     } else {

@@ -822,6 +822,7 @@
     "options_n64_note": "Nintendo-64-Profil: Modul-Images (.z64, .v64, .n64, jede Bytereihenfolge), ausgeführt auf Mupen64Plus-Next mit dem ParaLLEl-RDP-Renderer (eine Grafikkarte mit Vulkan 1.1 ist nötig; integrierte Grafik ungeprüft). Der Code, den die Konvertierung laufen sieht, wird zu abgesicherten nativen Blöcken; der Rest läuft gezählt auf dem Interpreter des Kerns. Kein 64DD und kein Transfer Pak. Analogstick, Vibration, die Grafikoptionen in F2 und F8/F9. Die erste Konvertierung lädt die festgelegten Maschinenquellen herunter.",
     "x68_sets_grouped": "Zusammengefasste Datenträgersätze: {count} (eine Zeile pro Spiel).",
     "x68_set_incomplete": "Bei {title} fehlt Datenträger {missing} von {total}; nur die gefundenen Datenträger stehen in der Warteschlange.",
+    "cdi_set_left_out": "Philips CD-i: {title}: CD {number} von {count} kommt nicht ins Spiel ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} CDs, ein Spiel, das alle enthält. Im Spiel legt „Disc wechseln“ (N) die nächste ein; ein Reset startet sie dann.",
     "knowledge": "Wissen",
     "knowledge_import": "Geteilte Entdeckungen importieren…",

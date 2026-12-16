@@ -230,21 +230,28 @@ def check_nvram(executable: Path, folder: Path, frames: int, script: Path, sha25
             'valid_file_loaded': True, 'damaged_files_set_aside': sorted(damaged)}
 
 
-CHANGE_AT, RESET_AT, AFTER_RESET = 10, 200, 900     # the tray is in again after about two seconds; the reset comes after it
+# The tray is out and in again after about two seconds (a hundred fields, the player ROM's own pace). The reset comes after that and
+# before the first press of PLAY (field 300), so nothing is pressed before it.
+CHANGE_AT, RESET_AT, AFTER_RESET = 10, 280, 900
 
 
-def check_disc_change(executable: Path, folder: Path, script: Path, number: int) -> None:
-    """In fresh processes: a game that changes to disc `number` and is reset must then run, field for field, as the same game reset with
-    that disc in the drive from the start. Both are reset at the same field, so the battery memory has lived the same time."""
-    frames = ('--restart-at', str(RESET_AT))
+def check_disc_change(executable: Path, folder: Path, number: int) -> None:
+    """In fresh processes. The change to disc `number` is made by the tray alone: out, the disc swapped, in, counted when the drive has
+    closed on it, long before the reset. After a reset the game must then run, field for field, as one reset with that disc in the drive
+    from the start. Both runs press nothing before the reset, and the reset of this check blanks the battery memory: the machine that
+    follows it is a new one in both, so only the disc can set them apart."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / 'play.txt'
+    script.write_text(script_text(PLAY), encoding='ascii', newline='\n')
 
-    def fields(name: str, *extra: str) -> list[str]:
-        result = run(executable, folder, name, RESET_AT + AFTER_RESET, script, *extra, *frames, ends_at=AFTER_RESET)
-        if result['disc'] != number:
-            raise ConversionError(f'Philips CD-i: after a change to disc {number} the drive holds disc {result["disc"]}.')
+    def fields(name: str, tray_changes: int, *extra: str) -> list[str]:
+        result = run(executable, folder, name, RESET_AT + AFTER_RESET, script, *extra, '--restart-at', str(RESET_AT), ends_at=AFTER_RESET)
+        if result['disc'] != number or result['tray_changes'] != tray_changes:
+            raise ConversionError(f'Philips CD-i: the change to disc {number} did not go through the tray (the drive holds disc '
+                                  f'{result["disc"]} after {result["tray_changes"]} changes); existing export preserved.')
         return result['trace'].read_text(encoding='ascii').splitlines()[1 + RESET_AT:]
-    started = fields(f'start-{number}', '--start-disc', str(number))
-    changed = fields(f'change-{number}', '--change-disc', str(number), '--change-at', str(CHANGE_AT))
+    started = fields(f'start-{number}', 0, '--start-disc', str(number))
+    changed = fields(f'change-{number}', 1, '--change-disc', str(number), '--change-at', str(CHANGE_AT))
     if changed != started or len(changed) != AFTER_RESET:
         raise ConversionError(f'Philips CD-i: a reset after a change to disc {number} does not start that disc; existing export preserved.')
 
@@ -322,6 +329,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             scripts[name].write_text(text, encoding='ascii', newline='\n')
         if item.discs > 1:
             emit(f'Philips CD-i: This game holds {item.discs} discs: change disc in play with « Change disc » (N); a reset starts the disc then in.')
+        for number, name, why in item.left_out:
+            emit(f'Philips CD-i: disc {number} of {item.discs + len(item.left_out)} is left out of the game ({name}): {why}.')
         emit(f'Philips CD-i: scan level {level}, routes ' + ', '.join(f'{name} ({count} fields)' for name, count, _ in plan) + '.')
         phase = time.perf_counter()
         pack = checks / 'disc.pack'
@@ -436,7 +445,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             phase = time.perf_counter()
             with stages.phase('state_checks'):
                 for number in range(2, item.discs + 1):
-                    check_disc_change(packed, checks / 'discs', scripts['play'], number)
+                    check_disc_change(packed, checks / 'discs', number)
             timings['disc_change'] = round(time.perf_counter() - phase, 3)
     rows = []
     for name, count, text in plan:
@@ -460,8 +469,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'rom': item.metadata(), 'converted': True,
               'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata(),
                        **({'digital_video_discs': video} if video else {}),
-                       **({'set': {'discs': item.discs, 'members': [member.name for member in item.members], 'change_disc': True,
-                                   'reset_starts_the_disc_in_the_drive': True}} if item.later else {})},
+                       **({'set': {'discs': item.discs, 'members': [member.name for member in item.members], 'change_disc': bool(item.later),
+                                   'reset_starts_the_disc_in_the_drive': bool(item.later),
+                                   'left_out': [{'disc': number, 'file': name, 'why': why} for number, name, why in item.left_out]}}
+                          if item.later or item.left_out else {})},
               'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,
