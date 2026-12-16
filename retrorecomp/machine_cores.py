@@ -18,6 +18,11 @@ core that is not the primary reads no shared or qualified path and sends none: i
 (`library_root`) until it becomes the primary, when the base's records of the former engine lapse to pending and are
 qualified again on the new engine revision (docs/COMPILATION_LIBRARY.md, « Qualified »). docs/NEW_MACHINE.md, « Adding a
 core », is the playbook.
+
+**The command line needs no edit for a new core** (Arthur, 16 December 2026): declare it in `CORES` and nowhere else. The
+`--core` and `--<machine>-core` flags, their help and refusals, `games`, the request, the identity and the recipe options all
+read this module; never name a machine, a core id or a `backend` value in the command line's code.
+`tests/test_machine_cores.py` (EveryCoreOnTheCommandLineTests) reaches every declared core, and one registered by the test.
 """
 from __future__ import annotations
 
@@ -140,6 +145,14 @@ def option_keys(profile) -> tuple:
 def by_backend(system: str, backend: str) -> Core | None:
     """The core of a machine that runs a mode of its build (`Core.backend`), None when none does."""
     return next((core for core in cores(system) if core.backend and core.backend == backend), None)
+
+
+def former_backend(preferences: dict) -> str:
+    """The `backend` setting of a run that names none, as the window passes it: the value of the former Options checkbox of the
+    machines whose cores are modes of their build, which chooses the core of a player who never chose one."""
+    from .i18n import extended_default
+    recommended, other = (core.backend for core in SEGA8)
+    return recommended if extended_default(preferences) else other
 
 
 def label(system: str, core_id: str, tr=None) -> str:

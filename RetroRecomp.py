@@ -113,7 +113,8 @@ def _option_flag(key) -> str:
 def core_systems() -> tuple:
     """The machines that offer a choice of cores on this installation."""
     from retrorecomp.machine_cores import CORES, offered
-    return tuple(system for system in CORES if len(offered(system)) > 1)
+    shown = {profile.id for profile in available_profiles()}
+    return tuple(system for system in CORES if system in shown and len(offered(system)) > 1)
 
 
 def core_words(system: str) -> str:
@@ -204,10 +205,9 @@ def machine_keywords(args) -> dict:
 
 
 def former_backend(args) -> str:
-    """The `backend` setting of a conversion: --backend, else what the window passes (the value of the former Options
-    checkbox), which chooses the core of a player who never chose one."""
-    from retrorecomp.i18n import extended_default
-    return args.backend or ('banked' if extended_default(load_preferences()) else 'functions')
+    """The `backend` setting of a conversion: --backend, else the one the window passes (machine_cores.former_backend)."""
+    from retrorecomp import machine_cores
+    return args.backend or machine_cores.former_backend(load_preferences())
 
 
 def asked_cores(args, items, parser) -> dict:
@@ -219,7 +219,7 @@ def asked_cores(args, items, parser) -> dict:
     names = lambda found: ', '.join(get_profile(system).name for system in found)
     if not args.core:
         if args.backend and systems and not any(core.backend for system in systems for core in cores(system)):
-            parser.error(f'--backend {args.backend}: {names(systems)} has one core. ' + core_list() + '.')
+            parser.error(f'--backend {args.backend} does not apply to {names(systems)}. ' + core_list() + '.')
         return {}
     taking = [system for system in systems if named(system, args.core)]
     if (systems and not taking) or not any(named(system, args.core) for system in core_systems()):

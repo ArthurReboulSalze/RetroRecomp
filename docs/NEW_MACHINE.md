@@ -621,7 +621,10 @@ cores but the Master System and the Game Gear (« RR-Banked » and « Functions 
    (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`.
    The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's.
 4. **What the player sees**: the machine's Options page shows « Core » once two cores are offered on that installation
-   (`machine_cores.option_key`, a choice that changes the run); the command line gets `--<machine>-core`. Changing it
+   (`machine_cores.option_key`, a choice that changes the run). **The command line needs no edit** (Arthur, 16 December
+   2026): `--core` and `--<machine>-core`, their help and refusals, `games` and the recipe options are built from
+   `machine_cores` alone, and `tests/test_machine_cores.py` reaches every declared core from there; never name a machine, a
+   core or a `backend` value in the command line's code. Changing the core
    converts the machine's games again with the chosen core.
 5. **What the others see**: the report and the receipt name the core (`core`); the simulation identity of a core that is not
    the primary carries it (and leaves out the pins of upstreams only the other cores declare), so two players on two cores

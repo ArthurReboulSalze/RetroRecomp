@@ -388,30 +388,94 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(machine_cores.chosen('gg', {**machine, 'backend': args.backend or 'banked'}).id, 'banked')
 
 
+def command_line(argv, saved=None, systems=('sms',)):
+    """`convert` or `batch` as typed, through RetroRecomp.main with the conversion replaced: (exit code, stderr, the keywords
+    convert_batch got or None)."""
+    from tests.test_cli import run
+    got = []
+    items = [SimpleNamespace(system=system, error='', title=system, cover=None, sha256='', path=None) for system in systems]
+
+    def batch(found, output, **options):
+        got.append(options)
+        return {'games': [], 'failed': 0, 'succeeded': 0, 'requested': 0, 'current': 0, 'existing': 0, 'pending': 0}
+    with patch('RetroRecomp.load_preferences', return_value=dict(saved or {})), \
+            patch('RetroRecomp.identify_all', return_value=items), patch('RetroRecomp.convert_batch', side_effect=batch), \
+            patch('RetroRecomp.conversion_counts.after_run'), patch('retrorecomp.shared_batch.prepare', return_value={
+                'base': None, 'summary': None, 'error': None, 'paths': {}}), \
+            patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.stop_source'), \
+            patch('retrorecomp.shared_batch.forget_rejected'), patch('RetroRecomp.save_game_language'), \
+            patch('retrorecomp.updater.use_installed_tools'):
+        code, _, err = run(*argv)
+    return code, err, got[0] if got else None
+
+
+class EveryCoreOnTheCommandLineTests(unittest.TestCase):
+    """Every declared core of every machine is reached from the command line through machine_cores alone, so that a core added
+    later shows up with no other edit (Arthur, 16 December 2026)."""
+
+    def taken(self, system, argv, saved=None):
+        code, err, options = command_line(argv, saved, (system,))
+        self.assertEqual(code, 0, err)
+        return machine_cores.resolve(system, dict(options)).id
+
+    def reach_every_core(self):
+        from retrorecomp import cli_commands, netplay_recipe, simulation_identity
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.systems import get_profile
+        from tests.test_cli import run
+        import json, tempfile
+        helps = {command: ' '.join(run(command, '--help')[1].split()) for command in ('convert', 'batch')}
+        reached = []
+        for system in machine_cores.CORES:
+            offered = machine_cores.offered(system)
+            if len(offered) < 2:
+                continue
+            profile, first = get_profile(system), machine_cores.primary(system)
+            for command in ('convert', 'batch'):
+                self.assertIn('--%s-core {%s}' % (system, ','.join(core.id for core in offered)), helps[command])
+                self.assertEqual(self.taken(system, [command, 'game']), first.id, 'nothing chosen: the primary')
+            for core in offered:
+                with self.subTest(system=system, core=core.id):
+                    reached.append(f'{system}/{core.id}')
+                    other = next(item for item in offered if item != core)
+                    for command in ('convert', 'batch'):
+                        self.assertIn(f'{core.id} ({core.label}', helps[command])
+                        self.assertEqual(self.taken(system, [command, 'game'], {f'{system}_core': core.id}), core.id)
+                        for flag in ('--core', f'--{system}-core'):
+                            for name in (core.id, core.label):
+                                argv = [command, 'game', flag, name]
+                                self.assertEqual(self.taken(system, argv, {f'{system}_core': other.id}), core.id, argv)
+                    with tempfile.TemporaryDirectory() as folder:
+                        report = Path(folder) / 'conversion-report.json'
+                        report.write_text(json.dumps({'core': core.id}), encoding='utf-8')
+                        row = cli_commands.game_row(Game(str(Path(folder) / 'Game.exe'), system, 'a' * 64, 'Game',
+                                                         report=str(report)))
+                        self.assertEqual((row['core'], row['core_name']), (core.id, core.label))
+                    host = simulation_identity.run_options(profile, {f'{system}_core': core.id})
+                    guest = netplay_recipe.conversion_options(netplay_recipe._options(profile, host), profile)
+                    guest['backend'] = first.backend or 'banked'         # as netplay_recipe.run_job passes it
+                    self.assertEqual(machine_cores.resolve(system, guest).id, core.id)
+        return reached
+
+    def test_every_declared_core(self):
+        self.assertIn('sms/functions', self.reach_every_core())
+
+    def test_a_core_registered_later_is_reached_with_no_other_edit(self):
+        third = Core('third', 'RR-Third', status='experimental')
+        pair = (Core('one', 'RR-One'), Core('two', 'RR-Two', status='experimental'))
+        with patch.dict(machine_cores.CORES, {'sms': machine_cores.SEGA8 + (third,), 'nes': pair}):
+            reached = self.reach_every_core()
+            for core in ('sms/third', 'nes/one', 'nes/two', 'gg/functions'):
+                self.assertIn(core, reached)
+            code, err, options = command_line(['convert', 'game', '--core', 'RR-Third'], systems=('gg',))
+            self.assertEqual((code, options), (2, None), err)          # the Game Gear did not get that core
+
+
 class CoreCommandTests(unittest.TestCase):
     """`convert` and `batch` as typed (RetroRecomp.main, the conversion replaced): the saved core, --core, their refusals."""
 
-    def command(self, argv, saved=None, systems=('sms',)):
-        """(exit code, stderr, the keywords convert_batch got or None)."""
-        from tests.test_cli import run
-        got = []
-        items = [SimpleNamespace(system=system, error='', title=system, cover=None, sha256='', path=None) for system in systems]
-
-        def batch(found, output, **options):
-            got.append(options)
-            return {'games': [], 'failed': 0, 'succeeded': 0, 'requested': 0, 'current': 0, 'existing': 0, 'pending': 0}
-        with patch('RetroRecomp.load_preferences', return_value=dict(saved or {})), \
-                patch('RetroRecomp.identify_all', return_value=items), patch('RetroRecomp.convert_batch', side_effect=batch), \
-                patch('RetroRecomp.conversion_counts.after_run'), patch('retrorecomp.shared_batch.prepare', return_value={
-                    'base': None, 'summary': None, 'error': None, 'paths': {}}), \
-                patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.stop_source'), \
-                patch('retrorecomp.shared_batch.forget_rejected'), patch('RetroRecomp.save_game_language'), \
-                patch('retrorecomp.updater.use_installed_tools'):
-            code, _, err = run(*argv)
-        return code, err, got[0] if got else None
-
     def chosen(self, argv, saved=None, system='sms', systems=None):
-        code, err, options = self.command(argv, saved, systems or (system,))
+        code, err, options = command_line(argv, saved, systems or (system,))
         self.assertEqual(code, 0, err)
         settings = dict(options)
         return machine_cores.resolve(system, settings).id
@@ -446,11 +510,11 @@ class CoreCommandTests(unittest.TestCase):
                               (['convert', 'game.sms', '--core', 'nothing'], ('sms',)),
                               (['convert', 'game.sms', '--core', 'banked', '--backend', 'functions'], ('sms',))):
             with self.subTest(argv):
-                code, err, options = self.command(argv, systems=systems)
+                code, err, options = command_line(argv, systems=systems)
                 self.assertEqual((code, options), (2, None), err)
 
     def test_a_mixed_batch_applies_it_where_it_exists(self):
-        code, err, options = self.command(['batch', 'a', '--core', 'functions'], systems=('nes', 'sms'))
+        code, err, options = command_line(['batch', 'a', '--core', 'functions'], systems=('nes', 'sms'))
         self.assertEqual(code, 0, err)
         self.assertEqual((options['sms_core'], options['gg_core']), ('functions', 'functions'))
         self.assertIn('left aside for Nintendo NES', err)
