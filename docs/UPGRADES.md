@@ -203,14 +203,22 @@ other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#ret
 - **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
   CPC) or Game Boy no longer clones the Master System engine nor compiles its translator.
 
-`toolchain`, `platforms` and the new `anvil` are build inputs: **the build stamp of every machine moves**, no game or host stamp
-(`tests/stamp_moves.json`, release 1.15.2). An export is rebuilt from the paths it already learned and rechecked on the quick routes,
-never explored again. On Linux the rebuilt game is compiled by clang (Zig) instead of gcc, a different compiler: same game code,
-other machine code, the same pictures and evidence (checked on seven machines), the same cost per frame on the machines measured.
-**The Mega Drive, the Super Nintendo and the NES keep the system's gcc** where the system has its build tools: their gcc-only
-optimisation step makes them 1.35 to 1.9 times cheaper per frame than the kit's build, so they are built exactly as before
-(byte for byte, checked). On a system without gcc (SteamOS) they are built with the kit, slower, and the report says so
-([BUILDING.md](BUILDING.md#retro-anvil)).
+**Converted again** (their game stamps move): the Mega Drive, the Super Nintendo, the 32X, the Mega-CD, the NES, the Neo Geo,
+the CPS-1, the CPS-2, the PC Engine, the PC Engine CD, the PlayStation, the CD-i, the System 16, 18, 24 and 32, the X Board, the
+Y Board, the Konami boards and the GX400. The clang optimisation step of the hardware code (link-time optimisation and a
+profile of a short training run) now runs on Linux too, and its code is shared by these machines' builds (`console16_optimization`,
+and `nes_runtime` and `nes_optimization` for the NES): their exports are converted again in full by the next batch, and what
+they learned is kept and used (Arthur, 15 December 2026: once, so that it never has to be done again). On Windows these games come
+out exactly as before (checked byte for byte on Sonic and Super Mario Bros.): they are converted again only because the stamp is
+shared with Linux.
+
+**Every other machine** is upgraded: `toolchain`, `platforms` and the new `anvil` are build inputs, so its exports are rebuilt from
+the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
+
+On Linux every game is now compiled by clang (Zig) instead of gcc: same game code, other machine code, the same pictures and
+evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.82,
+Sonic and Super Mario Bros. 0.96 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
+Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
 
 ## Exports of 1.15.0 in 1.15.1
 

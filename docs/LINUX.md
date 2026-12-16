@@ -60,8 +60,8 @@ converter without sudo, with Zig (the compiler, aimed at glibc 2.28), CMake, Nin
 headers a game needs, and a `git` of its own for a system that has none. Games converted with it run on any
 x86-64 Linux with glibc 2.28 or newer. This is what lets SteamOS, Bazzite and other systems whose packages
 cannot be installed convert games (GitHub issue 18); the first Steam Deck witness will come from a player.
-On a system that has its own build tools, the Mega Drive, the Super Nintendo and the NES keep being built by its gcc, faster
-per frame; without them (SteamOS) the kit builds those three too, slower ([BUILDING.md](BUILDING.md#retro-anvil)).
+The kit also brings clang's optimisation of the hardware code with a profile to Linux (Mega Drive, Super Nintendo, NES): those
+games run as fast as with gcc or faster ([BUILDING.md](BUILDING.md#retro-anvil)).
 
 **When the kit cannot be downloaded** (offline, an ARM computer, or `RETRO_RECOMP_TOOLCHAIN=system`), the
 system's own build tools are used, as before 1.15.2:
