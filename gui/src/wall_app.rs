@@ -3,7 +3,6 @@
 //! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
 
 use crate::app::{Action, App, Drag, Pending, Ui, UserEvent};
-use crate::overlay::{Choice, Dialog};
 use crate::games_app::GPending;
 use crate::gfx::Image;
 use crate::json::{obj, Json};
@@ -1092,6 +1091,13 @@ impl App {
     /// took the pad in the Tk window until 1.15.0 (up and down move, A plays); the Rust window read it in the front-end only (a
     /// player's report, 16 December 2026: « the pad no longer moves through the interface »). Every turn of the loop.
     pub(crate) fn pad_gate(&mut self) {
+        // a question that opens (a dialog of the window, a question of the front-end): the pads wait until they are at rest
+        // again, so a press already under way never answers it (review of spec/pad-quit: a stray A on a delete card)
+        let question = question_shown(&self.ui);
+        if question.is_some() && question != self.ui.wall.pad_question && self.ui.wall.pad {
+            self.request("pad_rest", Json::Obj(Vec::new()), Pending::Ignore);
+        }
+        self.ui.wall.pad_question = question;
         let enabled = pad_acts(&self.ui);
         if enabled == self.ui.wall.pad_enabled {
             return;
@@ -1149,14 +1155,14 @@ impl App {
         self.ui.wall.pad_keys.push(key);
     }
 
-    /// L3 and R3 held (front_end.GridPad), in the front-end as outside it: « Quit Retro-Recomp? », never at once, No chosen as in the
-    /// games (HOST_KIT D16); a running line or update is named: quitting stops it. A room open asks the room's own question.
+    /// L3 and R3 held (front_end.GridPad), in the front-end as outside it: the card of the window's close button
+    /// (app::closing_card), never a close at once, the safe answer chosen as in the games (HOST_KIT D16). A room open asks the
+    /// room's own question.
     pub(crate) fn pad_quit(&mut self) {
-        match quit_card(&self.ui) {
-            Some(dialog) => self.ui.overlay = Some(Overlay::Dialog(dialog)),
-            None => {
-                self.mp_may_close(crate::mp_app::MAct::CloseApp);
-            }
+        if self.ui.closing(self.close_when_idle) == crate::app::Closing::Room {
+            self.mp_may_close(crate::mp_app::MAct::CloseApp);
+        } else {
+            self.ui.overlay = Some(Overlay::Dialog(crate::app::closing_card(&self.ui, self.close_when_idle)));
         }
         self.redraw();
     }
@@ -1926,20 +1932,13 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     }
 }
 
-/// The quit card of the pad's L3 + R3 (App::pad_quit): Yes quits, No is chosen; what quitting stops is named. None: a room is
-/// open, whose own question comes instead.
-pub(crate) fn quit_card(ui: &Ui) -> Option<Dialog> {
-    let note = match ui.closing(false) {
-        crate::app::Closing::Room => return None,
-        crate::app::Closing::Line => ui.tr("pad_quit_line"),
-        crate::app::Closing::Update => ui.tr("pad_quit_update"),
-        crate::app::Closing::Now => String::new(),
-    };
-    let choices = vec![
-        Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
-        Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
-    ];
-    Some(Dialog::new(ui.tr("front_end_quit_question"), note, choices, Action::None))
+/// What a question shown says (a dialog of the window, a menu of the front-end), to know when a new one opens.
+pub(crate) fn question_shown(ui: &Ui) -> Option<String> {
+    match (&ui.overlay, &ui.wall.menu) {
+        (Some(Overlay::Dialog(dialog)), _) => Some(format!("{}\n{}", dialog.title, dialog.message)),
+        (None, Some(menu)) if ui.wall.open => Some(menu.heading.clone()),
+        _ => None,
+    }
 }
 
 /// The part shown (None: Options), and the one LB (-1) or RB (1) goes to; None when it would stay where it is.
@@ -1968,7 +1967,7 @@ pub(crate) fn pad_acts(ui: &Ui) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{pad_acts, pad_part_after, pad_target, wall_bounded, PadTarget, Part, Planner, View, KNOWN_PAUSE, STEADY};
+    use super::{pad_acts, pad_part_after, pad_target, question_shown, wall_bounded, PadTarget, Part, Planner, View, KNOWN_PAUSE, STEADY};
     use crate::app::Ui;
     use std::time::{Duration, Instant};
 
@@ -2107,16 +2106,36 @@ mod tests {
             app.pad_event(button, 0, 0);
             assert!(app.ui.wall.pad_keys.is_empty() && !app.ui.games.open && !app.ui.wall.open, "{button} does nothing under the card");
         }
-        // a running line is named on the card: quitting stops it
+        // a running line: the close button's card, stop now or let the games in hand end (chosen first); B still cancels
         app.ui.overlay = None;
         app.ui.converting = true;
         app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the quit card") };
-        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_line"));
+        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the quit card") };
+        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseWait)), "wait for the games in hand");
+        dialog.key(&Key::Named(NamedKey::ArrowLeft));
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseNow)), "or stop now");
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Escape)), Outcome::Act(Action::None)));
+        // an update: the close button's words, Yes or No
         (app.ui.overlay, app.ui.converting, app.ui.extras.updating) = (None, false, true);
         app.pad_event("quit", 0, 0);
         let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the quit card") };
-        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_update"));
+        assert_eq!(dialog.message, app.ui.strings.t("close_during_update"));
+        // another window's dialog, a menu, a prompt or a picker open: no second card on top
+        app.ui.extras.updating = false;
+        let words = crate::overlay::PickerWords { title: String::new(), choose: String::new(), cancel: String::new(), all_files: String::new(),
+                                                  rom_files: String::new() };
+        for (name, overlay) in [("menu", Overlay::Menu(crate::overlay::Menu::new((10, 10), Vec::new()))),
+                                ("prompt", Overlay::Prompt(crate::options_app::theme_card(&app.ui))),
+                                ("picker", Overlay::Picker(crate::overlay::Picker::new(true, words, "C:/".into(), Vec::new())))] {
+            app.ui.overlay = Some(overlay);
+            app.pad_event("quit", 0, 0);
+            assert!(!matches!(app.ui.overlay, Some(Overlay::Dialog(_))), "a {name} is open: no card");
+        }
+        app.ui.overlay = Some(Overlay::Dialog(crate::overlay::Dialog::new("Delete?".into(), String::new(), Vec::new(), Action::None)));
+        app.pad_event("quit", 0, 0);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!() };
+        assert_eq!(dialog.title, "Delete?", "a dialog open: the pad answers it, no card over it");
         // the player types, or a game runs: no card
         (app.ui.overlay, app.ui.extras.updating) = (None, false);
         app.ui.games.open = true;
@@ -2133,11 +2152,32 @@ mod tests {
         app.pad_event("quit", 0, 0);
         let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the same card in the front-end") };
         assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
-        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_line"));
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::None)), "No is chosen first");
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseWait)), "the safe answer first");
         assert!(app.ui.wall.menu.is_none());
         app.pad_event("b", 0, 0);
         assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
+    }
+
+    #[test]
+    fn a_question_that_opens_is_seen_once_so_the_pad_waits_for_rest() {
+        // review of spec/pad-quit: a stray A must not answer a delete or overwrite card that just opened
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        let card = |title: &str| crate::overlay::Overlay::Dialog(crate::overlay::Dialog::new(title.into(), String::new(), Vec::new(), crate::app::Action::None));
+        assert_eq!(question_shown(&app.ui), None);
+        app.ui.overlay = Some(card("Delete?"));
+        assert_eq!(question_shown(&app.ui).as_deref(), Some("Delete?\n"));
+        app.pad_gate();
+        assert_eq!(app.ui.wall.pad_question.as_deref(), Some("Delete?\n"), "seen: one pad_rest, not one a frame");
+        app.ui.overlay = Some(card("Replace?"));
+        assert_ne!(question_shown(&app.ui), app.ui.wall.pad_question, "another card: the pad waits again");
+        app.ui.overlay = None;
+        app.ui.wall.open = true;
+        app.ui.wall.menu = Some(crate::wall::WallMenu::new("Leave the front-end?".into(), Vec::new(), 0, true));
+        assert_eq!(question_shown(&app.ui).as_deref(), Some("Leave the front-end?"), "a question of the front-end too");
+        app.pad_gate();
+        app.ui.wall.menu = None;
+        app.pad_gate();
+        assert_eq!(app.ui.wall.pad_question, None);
     }
 
     #[test]

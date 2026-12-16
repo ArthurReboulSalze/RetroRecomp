@@ -322,7 +322,7 @@ class PadReader(unittest.TestCase):
     """The bridge's reader of the pads (ui_bridge_front_end.pad_reader) outlives every failure (16 December 2026: a player's
     Xbox pad over Bluetooth, gone from the converter's menus until it was started again), and never spins on one."""
 
-    def reader(self, opening, seconds=5.0, reopen=0.01, stop_after=None):
+    def reader(self, opening, seconds=5.0, reopen=0.01, stop_after=None, rest=None):
         """Run the reader with `opening(light)` as the gamepad library; (events, first answer, its thread)."""
         import queue
         import threading
@@ -333,7 +333,8 @@ class PadReader(unittest.TestCase):
         events = []
         closing, on = threading.Event(), threading.Event()
         on.set()
-        bridge = SimpleNamespace(pad_closing=closing, pad_on=on, pad_light=lambda: 'off', pad_controller=None,
+        bridge = SimpleNamespace(pad_closing=closing, pad_on=on, pad_rest=rest or threading.Event(), pad_light=lambda: 'off',
+                                 pad_controller=None,
                                  channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))))
         bridge.pad_close = services.FrontEndServices.pad_close.__get__(bridge)
         self.closing = closing
@@ -388,6 +389,36 @@ class PadReader(unittest.TestCase):
                              'A acts once the pad was at rest again')
             self.assertEqual({entry[-1] for entry in log}, {reader.ident}, 'SDL: opened, polled and closed on one thread')
             self.assertEqual([entry[0] for entry in log if entry[0] != 'poll'], ['open', 'close', 'open', 'close'])
+
+    def test_a_question_that_opens_waits_for_the_pad_at_rest(self):
+        # review of spec/pad-quit: A held (or pressed again too soon) as a delete card opens never answers it
+        import threading
+        case, rest = self, threading.Event()
+        a, still = [(mask('a'), 0, 0)], [(0, 0, 0)]
+        polls = [still, a, 'question', a, a, still, a]
+
+        class Library:
+            def __init__(self, light):
+                pass
+
+            def poll(self):
+                value = polls.pop(0) if polls else None
+                if value == 'question':
+                    rest.set()              # the window: a question opened (op_pad_rest); A is pressed at once, and held
+                    value = still
+                if value is None:
+                    case.closing.set()
+                    return []
+                return value
+
+            def close(self):
+                pass
+
+        events, first, _ = self.reader(Library, rest=rest)
+        self.assertTrue(first)
+        self.assertEqual([event for event in events if event[0] == 'pad'], [('pad', {'button': 'a', 'dx': 0, 'dy': 0})] * 2,
+                         'A before the question, then A after a rest; never the A under way as it opened')
+        self.assertFalse(rest.is_set(), 'taken once')
 
     def test_a_library_that_opens_and_always_fails_is_not_a_busy_loop(self):
         log = []

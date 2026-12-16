@@ -35,6 +35,7 @@ class FrontEndServices:
         self.pad_thread = None
         self.pad_on = threading.Event()     # the pads act (the window is in front, no game runs)
         self.pad_closing = threading.Event()
+        self.pad_rest = threading.Event()   # a question opened: the next poll disarms the pad until it is at rest
         self.front_end_cards = None
         self.pad_controller = None
 
@@ -184,6 +185,12 @@ class FrontEndServices:
         light = self.saved.get('pad_light')
         return light if light in PAD_LIGHTS else 'orange'
 
+    def op_pad_rest(self):
+        """A question just opened in the window: a press already under way must not answer it. The next poll counts as
+        disabled, so the pad acts again only once every button and stick is at rest (front_end.GridPad)."""
+        self.pad_rest.set()
+        return {}
+
     def op_pad_enable(self, on):
         """The pads act (True) or wait (False: another window in front, a game running, a dialog of the system)."""
         (self.pad_on.set if on else self.pad_on.clear)()
@@ -209,7 +216,11 @@ class FrontEndServices:
                         answered = True
                         opened.put(True)
                     first = False
-                    for event in pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set()):
+                    enabled = self.pad_on.is_set()
+                    if self.pad_rest.is_set():
+                        self.pad_rest.clear()
+                        enabled = False
+                    for event in pad.update(controller.poll(), time.monotonic(), enabled):
                         if isinstance(event, tuple):
                             self.channel.event('pad', button='move', dx=event[1], dy=event[2])
                         else:
