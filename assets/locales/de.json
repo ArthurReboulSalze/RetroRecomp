@@ -275,6 +275,7 @@
     "cover_field_client_secret": "Twitch Client Secret",
     "cover_api_link": "API-Dokumentation / Zugang ↗",
     "cover_unlock_failed": "Sicherer Speicher nicht erreichbar. Unter Linux den Schlüsselbund entsperren und Optionen erneut öffnen. Unter Windows das ursprüngliche Konto verwenden oder Zugangsdaten neu eingeben.",
+    "preferences_unreadable": "Deine Einstellungsdatei konnte nicht gelesen werden: Sie bleibt unverändert, nichts wurde gespeichert ({path}). Schließe, was sie blockiert (ein Virenscanner, ein Editor), oder repariere sie, dann versuche es erneut.",
     "options_ng_note": "Unterstütztes Neo-Geo-Modulprofil. Erweiterter Modus standardmäßig aktiv (F5). F11 startet MVS oder AES neu, wenn das geprüfte BIOS neo-epo.bin enthält. Gemeinsame Steuerung, Vollbild, Filter und F8/F9. Kein BIOS wird bereitgestellt oder heruntergeladen.",
     "ng_bios_label": "Neo-Geo-BIOS-Archiv (ZIP)",
     "ng_bios_check": "BIOS prüfen",

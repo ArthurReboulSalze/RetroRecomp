@@ -97,7 +97,9 @@ class BetaChannel(unittest.TestCase):
         owner.saved = {'beta_channel': True}
         values = {'passes': '3', 'frames': '3600', 'jobs': '0', 'output': 'C:/Games', 'custom_output': True}
         stored = {'beta_channel': True}
-        with patch.object(options, 'load_preferences', side_effect=lambda: dict(stored)), patch.object(options, 'save_preferences', side_effect=stored.update), \
+        # the Options save starts from the file as a writer reads it (read_preferences), the page from load_preferences
+        with patch.object(options, 'load_preferences', side_effect=lambda: dict(stored)), patch.object(options, 'read_preferences', side_effect=lambda: dict(stored)), \
+                patch.object(options, 'save_preferences', side_effect=stored.update), \
                 patch('retrorecomp.cover_settings.save_settings'), patch.object(options, '_apply_cap'):
             self.assertFalse(owner.op_save_options({**values, 'beta_channel': True})['channel_changed'])
             self.assertIs(owner.update_found, self.BETA)

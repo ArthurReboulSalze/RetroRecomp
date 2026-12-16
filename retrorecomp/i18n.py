@@ -1176,6 +1176,7 @@ STRINGS = {
     'cover_api_link': ('API documentation / access ↗', 'Documentation / accès API ↗'),
     'cover_secrets_note': ('Credentials use your system’s secure storage (Windows account or Linux desktop keyring). Leave fields empty to use public downloads.', 'Les identifiants utilisent le stockage sécurisé du système (compte Windows ou trousseau Linux). Laisse les champs vides pour les téléchargements publics.'),
     'cover_unlock_failed': ('Cannot access secure account storage. On Linux, open and unlock your desktop keyring, then reopen Options. On Windows, use the account that saved these credentials or re-enter them.', 'Stockage sécurisé inaccessible. Sous Linux, ouvre et déverrouille le trousseau du bureau, puis rouvre les Options. Sous Windows, utilise le compte d’origine ou saisis à nouveau tes identifiants.'),
+    'preferences_unreadable': ('Your settings file could not be read, so it was left as it is and nothing was saved ({path}). Close what holds it (an antivirus, an editor) or repair it, then try again.', 'Ton fichier de réglages n’a pas pu être lu : il est laissé tel quel et rien n’a été enregistré ({path}). Ferme ce qui le bloque (un antivirus, un éditeur) ou répare-le, puis réessaie.'),
     'options_master_system': ('Master System', 'Master System'),
     'options_game_gear': ('Game Gear', 'Game Gear'),
     'options_game_boy': ('Game Boy', 'Game Boy'),

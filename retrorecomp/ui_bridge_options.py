@@ -11,7 +11,7 @@ from . import box_art_cache, core_budget
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
-from .paths import console_options, games_root, load_preferences, save_preferences
+from .paths import PreferencesUnreadable, console_options, games_root, load_preferences, read_preferences, save_preferences
 
 # The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
 COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('beta_channel', False), ('start_front_end', False),
@@ -181,7 +181,11 @@ class OptionsServices:
                 raise invalid
             return value
         from .paths import preferred_games_root
-        saved = load_preferences()
+        # the file as it is on disk: when it cannot be read, nothing is changed and the page says why (it stays open)
+        try:
+            saved = read_preferences()
+        except PreferencesUnreadable as error:
+            raise OSError(self.preferences_words(error)) from None
         before = preferred_games_root(saved)
         flag = lambda name, default=False: bool(values.get(name, default))
         custom = flag('custom_output')
@@ -257,7 +261,10 @@ class OptionsServices:
                 save_settings(chosen)
         except KeyringError:
             raise ValueError(self.tr('cover_unlock_failed')) from None
-        save_preferences(prefs)
+        try:
+            save_preferences(prefs)
+        except PreferencesUnreadable as error:
+            raise OSError(self.preferences_words(error)) from None
         self.saved = prefs
         self.sending_chosen(saved.get('send_after_batch', True) is not False, prefs['send_after_batch'])
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
