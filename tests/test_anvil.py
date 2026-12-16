@@ -584,7 +584,8 @@ class BatchSharedPiecesTests(unittest.TestCase):
         with patch.object(batch, '_prepare_shared') as full, patch.object(batch, '_prepare_sdl') as sdl, \
                 patch.object(batch, '_convert_one', side_effect=RuntimeError('stop here')):
             try:
-                batch.convert_batch(self.items('gba'), Path('out'), prepare_shared=True, emit=lambda text: None)
+                with tempfile.TemporaryDirectory() as output:             # never an « out » folder in the checkout
+                    batch.convert_batch(self.items('gba'), Path(output), prepare_shared=True, emit=lambda text: None)
             except Exception:
                 pass
         full.assert_not_called()

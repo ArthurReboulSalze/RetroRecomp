@@ -77,6 +77,10 @@ def convert(work: Path, name: str, *, title: str, cover: Path | None = None, sta
                        SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
     if os.name == 'nt':
         environment.setdefault('RETRO_RECOMP_TOOLCHAIN', 'llvm')
+    else:
+        from retrorecomp import anvil
+        if not anvil.installed():
+            environment.setdefault('RETRO_RECOMP_TOOLCHAIN', 'system')   # Linux: the kit when it is there, never its install from a check
     command = [sys.executable, '-B', str(REPOSITORY / 'RetroRecomp.py'), 'convert', str(rom), '--title', title,
                '--output', str(folder / 'games'), '--no-online-cover', '--no-compress', '--frames', '600', '--passes', '2',
                '--video-standard', standard, *(['--cover', str(cover)] if cover else ['--no-cover'])]

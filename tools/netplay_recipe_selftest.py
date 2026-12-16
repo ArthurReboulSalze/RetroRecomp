@@ -67,12 +67,15 @@ def tree_digest(folder: Path) -> str:
 
 
 def environment(library: Path) -> dict:
+    from retrorecomp import anvil
     values = dict(os.environ)
     for name in ('RETRO_RECOMP_KEEP_BUILD', 'RETRO_RECOMP_RECIPE_DIR', 'SMSRECOMP_LIBRARY_DIR'):
         values.pop(name, None)
     values.update(RETRO_RECOMP_LIBRARY_DIR=str(library), SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
     if os.name == 'nt':
         values.setdefault('RETRO_RECOMP_TOOLCHAIN', 'llvm')
+    elif not anvil.installed():
+        values.setdefault('RETRO_RECOMP_TOOLCHAIN', 'system')   # Linux: the kit when it is there, never its install from a check
     return values
 
 
