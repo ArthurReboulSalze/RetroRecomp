@@ -2047,7 +2047,7 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 
 Also proved, outside the gates: two players on the rollback tier on one PC (Windows and Debian).
 
-**Open at the exit:** a match between two PCs over a network is not proved, and no speed figure has been taken on a quiet PC.
+**Open at the exit:** a match between two PCs over a network is not proved. Speed was taken on a quiet PC the same night ([COMMODORE_64.md](COMMODORE_64.md#5-the-five-measures)).
 
 ## Spot check across machines: 21 games converted from main (29 November 2026)
 
