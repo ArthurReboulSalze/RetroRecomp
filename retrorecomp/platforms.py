@@ -100,9 +100,9 @@ def _move_earlier_install(prefix: Path) -> None:
 
     Across processes, the earlier install is claimed first by one atomic rename to a folder of this process beside `prefix`:
     only the process whose rename succeeds goes on, so a process that loses touches nothing. The winner then replaces an
-    unfinished folder at `prefix` (a build that stopped, a move an antivirus held) and renames its claim into place; when a
-    complete install appeared at `prefix` meanwhile, the claim is put back. Under anvil._SDL_LOCK too (the threads of one
-    process, and a prebuilt SDL2's placing)."""
+    unfinished folder at `prefix` (a build that stopped, a move an antivirus held) and puts its claim in place (anvil.place_folder,
+    under its lock across processes); when a complete install appeared at `prefix` meanwhile, the claim is removed (the same
+    settings are there already). Under anvil._SDL_LOCK too (the threads of one process)."""
     import os
     import shutil
     from .anvil import _SDL_LOCK
@@ -119,8 +119,7 @@ def _move_earlier_install(prefix: Path) -> None:
             return                                    # another process took it, or it cannot be moved: built if needed
         from .anvil import place_folder
         try:
-            if not place_folder(claim, prefix, sdl_install_current):
-                pass                                  # another one is complete: place_folder removed the claim
+            place_folder(claim, prefix, sdl_install_current)     # another one complete: the claim is removed
         except OSError:
             try:
                 claim.rename(earlier)                 # it could not be put in place: the earlier install goes back
@@ -169,10 +168,9 @@ def _settle_claims(prefix: Path) -> None:
         if _process_running(pid):
             continue
         try:
-            if sdl_install_current(claim) and not sdl_install_current(prefix):
-                if prefix.exists():
-                    shutil.rmtree(prefix)
-                claim.rename(prefix)
+            if sdl_install_current(claim):
+                from .anvil import place_folder
+                place_folder(claim, prefix, sdl_install_current)   # the one placing rule: a complete prefix is never deleted
             else:
                 shutil.rmtree(claim)
         except OSError:

@@ -81,11 +81,12 @@ def tool_folder() -> Path:
     return tools_directory() / 'ccache'
 
 
-def executable() -> Path | None:
-    """The pinned ccache when it is installed completely (its marker names this version and archive), else None."""
+def executable(folder: Path | None = None) -> Path | None:
+    """The pinned ccache when it is installed completely (its marker names this version and archive), else None. `folder`:
+    another place to judge (a copy being put in place), the installed one by default."""
     if os.name != 'nt' and not supported():
         return None                      # Linux without Retro-Anvil: the system's gcc goes without the cache
-    folder = tool_folder()
+    folder = folder or tool_folder()
     try:
         stamp = json.loads((folder / STAMP).read_text(encoding='utf-8'))
     except (OSError, ValueError):

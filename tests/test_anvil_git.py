@@ -338,6 +338,15 @@ class GitFrontTests(unittest.TestCase):
         self.git('apply', '--directory=sub', str(self.base / 's.patch'))              # git's --directory (the Saturn's series)
         self.assertEqual((self.base / 'sub' / 'g.c').read_bytes(), b'one\nTWO\n')
 
+    def test_a_patch_path_outside_the_tree_is_refused(self):
+        (self.base / '.git').mkdir()
+        (self.base / '.git' / anvil_git.STATE).write_text('{}', encoding='utf-8')
+        (self.base / 'p.patch').write_bytes(b'diff --git a/../x.c b/../x.c\nnew file mode 100644\n--- /dev/null\n+++ b/../x.c\n'
+                                            b'@@ -0,0 +1,1 @@\n+x\n')
+        with self.assertRaises(GitFrontError):
+            self.git('apply', str(self.base / 'p.patch'))
+        self.assertFalse((self.base.parent / 'x.c').exists())
+
     # -- what the front does not do -------------------------------------------------------------------------------------
     def test_other_commands_and_other_hosts_need_the_systems_git(self):
         with self.assertRaises(GitFrontError):
@@ -357,11 +366,26 @@ class DownloadTests(unittest.TestCase):
     """The git front's own process: the system's certificates found as the converter finds them, and a cap on what it
     downloads."""
 
-    def test_the_front_s_process_finds_the_system_s_certificates(self):
+    def test_the_front_s_downloads_find_the_system_s_certificates_and_a_bad_size_is_refused(self):
         from retrorecomp import tls_roots
-        with patch.object(tls_roots, 'ensure') as ensured, patch('sys.stdout', io.StringIO()):
-            self.assertEqual(anvil_git.main(['--version']), 0)
+
+        class Response(io.BytesIO):
+            headers = {'Content-Length': 'twelve'}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(tls_roots, 'ensure') as ensured, \
+                patch('urllib.request.urlopen', return_value=Response(b'x')):
+            with self.assertRaises(GitFrontError):                      # a size that is no number: refused cleanly
+                anvil_git.fetch_archive('https://codeload.github.com/o/r/tar.gz/x', Path(folder) / 'a.tar.gz')
         ensured.assert_called_once_with()
+        with patch.object(tls_roots, 'ensure') as ensured, patch('sys.stdout', io.StringIO()):
+            anvil_git.main(['--version'])
+        ensured.assert_not_called()                                      # only a download needs them
 
     def test_an_archive_above_the_cap_is_refused_and_nothing_is_kept(self):
         class Response(io.BytesIO):
