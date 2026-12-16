@@ -277,6 +277,7 @@
     "cover_field_client_secret": "Twitch Client Secret",
     "cover_api_link": "Documentación / acceso API ↗",
     "cover_unlock_failed": "Almacenamiento seguro inaccesible. En Linux, abre y desbloquea el llavero y vuelve a Opciones. En Windows, usa la cuenta original o introduce otra vez las credenciales.",
+    "preferences_unreadable": "No se pudo leer tu archivo de ajustes: se deja como está y no se guardó nada ({path}). Cierra lo que lo bloquea (un antivirus, un editor) o repáralo, y vuelve a intentarlo.",
     "options_ng_note": "Perfil de cartuchos Neo Geo compatible. Modo mejorado activo (F5). F11 reinicia en MVS arcade o AES doméstica si el BIOS verificado incluye neo-epo.bin. Controles, pantalla completa, filtros y F8/F9 comunes. No se suministra ni descarga BIOS.",
     "ng_bios_label": "Archivo BIOS de Neo Geo (ZIP)",
     "ng_bios_check": "Comprobar BIOS",

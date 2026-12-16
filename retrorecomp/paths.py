@@ -176,15 +176,46 @@ def boxart_cache_directory(system_id: str) -> Path:
     return data_directory() / 'BoxArt' / get_profile(system_id).id
 
 
+class PreferencesUnreadable(OSError):
+    """Retro-Recomp.json is there but cannot be read now (locked by an antivirus, half written, not JSON, not an object): nothing
+    may be written over it, or the player's settings would be lost (Arthur, 16 December 2026). `path` names the file."""
+
+    def __init__(self, path: Path, reason):
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+
+
+def read_preferences() -> dict:
+    """The preferences as a writer must start from: {} when there is no file yet, PreferencesUnreadable when the file is there
+    but cannot be read. Readers use load_preferences, which gives {} (the defaults) then."""
+    path = data_directory() / "Retro-Recomp.json"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:          # locked, a folder, not UTF-8
+        raise PreferencesUnreadable(path, error) from error
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise PreferencesUnreadable(path, error) from error
+    if not isinstance(value, dict):
+        raise PreferencesUnreadable(path, "not an object")
+    return value
+
+
 def load_preferences() -> dict:
     try:
-        value = json.loads((data_directory() / "Retro-Recomp.json").read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else {}
+        return read_preferences()
     except (OSError, ValueError):
         return {}
 
 
 def save_preferences(value: dict) -> None:
+    """Write the preferences, in place of the file. Refused (PreferencesUnreadable, the file kept byte for byte) when the file is
+    there but cannot be read: every writer goes through here, and a writer that merged its values into load_preferences' {}
+    would otherwise write over every other setting."""
+    read_preferences()
     value = dict(value)
     if value.get('output'):
         output = games_root(value['output'])

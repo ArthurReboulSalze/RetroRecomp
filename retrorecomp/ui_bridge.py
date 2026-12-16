@@ -27,8 +27,8 @@ from .i18n import STRINGS, catalog, extended_default, game_boy_validation_defaul
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
-    ROOT, ASSETS, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
-    preferred_games_root, save_preferences, selected_bios_path,
+    ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
+    preferred_games_root, read_preferences, save_preferences, selected_bios_path,
 )
 from .platforms import open_local
 from .queue_import import (
@@ -247,15 +247,13 @@ class Messages:
 def reset_look_once() -> dict:
     """The preferences, with the window's look reset once (gui_common.reset_look) when it is due. Nothing is written when the file
     is there but cannot be read now (locked by an antivirus, half written, not JSON): load_preferences gives {} then, and writing
-    the look over it would lose every other preference. A file that cannot be written (a read-only data folder) leaves the reset
-    for the next start: the window starts all the same."""
+    the look over it would lose every other preference (save_preferences refuses it too; the hello tells the player). A file that
+    cannot be written (a read-only data folder) leaves the reset for the next start: the window starts all the same."""
     try:
-        found = json.loads((data_directory() / 'Retro-Recomp.json').read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        found = {}
-    except (OSError, ValueError):
+        found = read_preferences()
+    except PreferencesUnreadable:
         return load_preferences()
-    reset = reset_look(found) if isinstance(found, dict) else None
+    reset = reset_look(found)
     if reset is not None:
         try:
             save_preferences(reset)
@@ -272,6 +270,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .compiled_games import Inventory
         self.channel = channel
         self.saved = reset_look_once()
+        self.preferences_told = False
         self.language = language_code(self.saved.get('language'))
         self.items: dict[str, BatchItem] = {}
         self.results: dict[str, dict] = {}
@@ -375,6 +374,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'start_front_end_fullscreen': self.saved.get('start_front_end_fullscreen') is True,
                 'frozen': bool(getattr(sys, 'frozen', False)), 'update_error': os.environ.get(UPDATE_ERROR_VARIABLE, '')}     # the log's welcome is in English in every language (gui_welcome)
         self.save_start(answer)
+        try:
+            read_preferences()
+        except PreferencesUnreadable as error:
+            self.preferences_refused(error)
         return answer
 
     def save_start(self, values: dict):
@@ -410,8 +413,24 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {}
 
     def set_preferences(self, values: dict):
-        self.saved = {**load_preferences(), **values}
-        save_preferences(self.saved)
+        """The window's preferences changed: merged into the file as it is on disk. When that file cannot be read, nothing is
+        written (save_preferences refuses it): this run keeps the values, and the player is told once."""
+        try:
+            self.saved = {**read_preferences(), **values}
+            save_preferences(self.saved)
+        except PreferencesUnreadable as error:
+            self.saved = {**self.saved, **values}
+            self.preferences_refused(error)
+
+    def preferences_words(self, error: PreferencesUnreadable) -> str:
+        return self.tr('preferences_unreadable', path=str(error.path))
+
+    def preferences_refused(self, error: PreferencesUnreadable):
+        """Tell the player, once a run, that the settings file cannot be read and so is left as it is (Arthur, 16 December 2026:
+        never drop the settings without a word)."""
+        if not self.preferences_told:
+            self.preferences_told = True
+            self.channel.event('notice', text=self.preferences_words(error))
 
     def op_open(self, key=None, what=None):
         """Open with the system a row's conversion log (`key`, what=conversion_log) or the games folder (what=output): only

@@ -196,6 +196,48 @@ class BridgeTest(unittest.TestCase):
         after = load_preferences()
         self.assertEqual((after['passes'], after['theme_saved'], after['look_reset']), (4, kept['theme_saved'], 1))
 
+    def test_no_writer_overwrites_an_unreadable_preferences_file(self):
+        # Arthur, 16 December 2026: a settings file that is there but cannot be read is never written over: every writer is
+        # refused (paths.save_preferences), the file is kept byte for byte, and the player is told
+        from unittest import mock
+        from retrorecomp.paths import PreferencesUnreadable, data_directory, load_preferences, save_preferences
+        file = data_directory() / 'Retro-Recomp.json'
+        self.window.close()
+        good = {**load_preferences(), 'theme_last': 'ocean'}
+        for broken in (b'{"theme": "ocean", ', b'[1, 2]', b'\xff\xfe not text'):
+            file.write_bytes(broken)
+            with self.assertRaises(PreferencesUnreadable, msg=broken):
+                save_preferences({'theme': 'ocean'})
+            self.assertEqual(load_preferences(), {}, 'a reader gets the defaults')
+            # the start (the look reset) writes nothing, and the hello tells the player once
+            self.window = Conversation()
+            self.assertNotIn('error', self.window.ask('hello'))
+            self.assertIn(str(file), self.window.wait_for('notice', timeout=10)['text'])
+            # the window's own preferences (theme_last, columns, saved themes): kept for this run only, nothing written
+            self.assertNotIn('error', self.window.ask('preferences', values={'theme_last': 'lava'}))
+            # the Options save: refused with the same words, so the page stays open
+            values = self.window.ask('options')['values']
+            self.assertIn(str(file), self.window.ask('save_options', values=values)['error'])
+            self.assertFalse([event for event in self.window.events if event.get('ev') == 'notice'], 'told once a run')
+            self.window.close()
+            self.assertEqual(file.read_bytes(), broken, broken)
+        # a file locked at the moment of a write: refused too, every setting kept
+        file.write_text(json.dumps(good), encoding='utf-8')
+        before = file.read_bytes()
+        read = Path.read_text
+        def locked(path, *args, **kwargs):
+            if path.name == 'Retro-Recomp.json':
+                raise PermissionError('locked')
+            return read(path, *args, **kwargs)
+        with mock.patch.object(Path, 'read_text', locked):
+            with self.assertRaises(PreferencesUnreadable):
+                save_preferences({'theme': 'ocean'})
+        self.assertEqual(file.read_bytes(), before)
+        # readable again: the writes go through, merged into what is there
+        self.window = Conversation()
+        self.window.ask('preferences', values={'theme_last': 'lava'})
+        self.assertEqual({key: load_preferences().get(key) for key in good}, {**good, 'theme_last': 'lava'})
+
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
         self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)

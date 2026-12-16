@@ -288,6 +288,12 @@ after it stays at every later start and update (`gui_common.reset_look`; the win
 preferences start as usual: `theme = "custom"` shows the Retro preset (see above), the corners are square, and `look_reset` is
 kept by its Options save, so coming back to 1.15.2 does not reset the look again.
 
+**A settings file that cannot be read is never written over (1.15.2).** When `Retro-Recomp.json` is there but cannot be read
+(locked by an antivirus, half written, not JSON), readers still get the defaults, but every writer is refused in the one place
+they all go through (`paths.save_preferences`, which now reads the file first: `paths.read_preferences`): the file is kept byte
+for byte, the Options page stays open with the reason, and the window says it once a run. Before, a writer merged its values
+into the `{}` such a read gives and wrote that over every other setting. `paths` is a judge (in no stamp): no stamp moves.
+
 **Saved themes (1.15.2).** The floppy disk beside the colour theme (shown on the custom theme) keeps its two colours under a name:
 a small card asks for it, OK or Enter keeps it, Escape or Cancel closes it; a name already used is replaced after a question. The
 saved themes follow the presets and Custom in the theme list, under their own heading; choosing one shows the custom theme in its

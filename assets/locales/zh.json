@@ -277,6 +277,7 @@
     "cover_field_client_secret": "Twitch 客户端密钥",
     "cover_api_link": "API 文档／访问 ↗",
     "cover_unlock_failed": "无法访问安全存储。在 Linux 中打开并解锁桌面密钥环，再打开选项。在 Windows 中使用原账户或重新输入凭据。",
+    "preferences_unreadable": "无法读取设置文件:已保持原样,未保存任何内容 ({path})。请关闭占用它的程序 (安全软件、编辑器) 或修复它,然后重试。",
     "options_ng_note": "支持 Neo Geo 卡带配置。默认启用增强模式（F5）。验证过的 BIOS 中含有 neo-epo.bin 时，F11 可重启切换 MVS 街机或 AES 家用模式。共用控制、全屏、滤镜及 F8/F9。不提供或下载 BIOS。",
     "ng_bios_label": "Neo Geo BIOS 压缩包（ZIP）",
     "ng_bios_check": "检查 BIOS",
