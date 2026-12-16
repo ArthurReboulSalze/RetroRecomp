@@ -216,8 +216,8 @@ shared with Linux.
 the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
 
 On Linux every game is now compiled by clang (Zig) instead of gcc: same game code, other machine code, the same pictures and
-evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.82,
-Sonic and Super Mario Bros. 0.96 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
+evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.80,
+Super Mario Bros. 0.97, Sonic 1.00 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
 Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
 
 ## Exports of 1.15.0 in 1.15.1

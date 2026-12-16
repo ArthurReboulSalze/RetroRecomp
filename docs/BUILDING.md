@@ -199,15 +199,16 @@ runs on Linux too, with the kit's `llvm-profdata` (LLVM 22.1.8, built by the rec
 Super Mario Bros.). CMake's archiver for link-time optimisation is the kit's `ar` (LLVM's), named to CMake (the Neo Geo's hardware
 library).
 
-**Speed of the games** (16 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, median of five runs pinned
-to one core, PC not quiet: development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures and evidence on both
-sides; gcc with its LTO and profile where the machine has them, the kit with clang's.
+**Speed of the games** (16 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, pinned to one core, PC
+not quiet: development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures and evidence on both sides; gcc with
+its LTO and profile where the machine has them, the kit with clang's. The three profile machines: medians of seven runs taken in
+turn, gcc then the kit, so that a change of load falls on both (kit 1); the others: medians of five runs, each side in a row.
 
 | Game | gcc (ms per frame) | Retro-Anvil (ms per frame) | Ratio |
 |---|---|---|---|
-| Super Nintendo, Super Mario World (profile) | 5.328 | 4.385 | 0.82 |
-| Mega Drive, Sonic the Hedgehog (profile) | 2.446 | 2.354 | 0.96 |
-| NES, Super Mario Bros. (profile) | 1.342 | 1.286 | 0.96 |
+| Super Nintendo, Super Mario World (profile) | 5.653 | 4.550 | 0.80 |
+| NES, Super Mario Bros. (profile) | 1.966 | 1.910 | 0.97 |
+| Mega Drive, Sonic the Hedgehog (profile) | 2.289 | 2.299 | 1.00 (pairs 0.92 to 1.02: equal within the noise) |
 | Master System, Alex Kidd | 0.423 | 0.414 | 0.98 |
 | PC Engine, Bomberman '93 | 2.991 | 2.992 | 1.00 |
 | CPS-1, Final Fight | 1.076 | 1.099 | 1.02 |
