@@ -7,8 +7,8 @@ rebuilt from the paths already learned, without replaying the exploration
 routes. Anything that can change which code a game runs, how it is translated
 or how it is validated still triggers a full conversion.
 
-Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most games are converted once more, those of
-six systems are only refreshed. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
+Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most exports are only refreshed, some systems'
+are converted once more. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
 again is converted again. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
@@ -188,30 +188,23 @@ the imports from each profile's convert hook; the per-machine branches of shared
 
 ## Exports of 1.15.1 in 1.15.2
 
-**Most exports of 1.15.1 are converted again, once,** by the next batch; **those of six systems are only refreshed**. What a game had already
-learned is kept and used either way.
+**Most exports of 1.15.1 are only refreshed**: rebuilt from the paths they already learned and rechecked on the quick routes. **Some systems' are
+converted again, once,** by the next batch. What a game had already learned is kept and used either way.
 
-| Exports of 1.15.1 | In 1.15.2 | What moves |
+| Exports of 1.15.1 | In 1.15.2 | Why |
 |---|---|---|
-| Game Boy, Game Boy Color, Nintendo 64, Amiga, Amiga 1200, Atari ST | **refreshed**: rebuilt from the paths already learned and rechecked on the quick routes | the host and build stamps only |
-| Game Boy Advance, Amstrad CPC, ZX Spectrum | converted again | the host and build stamps only; these have no quick rebuild ([1.15.0](#nine-machines-a-game-already-converted-is-left-as-it-is-1150)) |
-| Every other system | converted again | the game stamps, with the host and build stamps |
+| Game Boy, Game Boy Color, Nintendo 64, Amiga, Amiga 1200, Atari ST | **refreshed** | only the host and build stamps move; the `backend` key 1.15.1 wrote is read as the same game |
+| PC Engine, PC Engine CD, PlayStation, Mega-CD, System 16, 18, 24 and 32, X Board, Y Board, the Konami boards, GX400, X68000, Adventure (ScummVM) | **refreshed**, on Windows and Linux | their game stamps move, but the games come out as before: the 1.15.1 stamps are [listed as equivalent](COMPILATION_LIBRARY.md#release-1151-entries-16-december-2026-windows-and-linux) |
+| Mega Drive, Super Nintendo, NES | **refreshed on Windows**, converted again on Linux | the clang optimisation step, new on Linux, changes their games there |
+| Master System, Game Gear, CD-i, Neo Geo, CPS-1 (and CPS-1.5), CPS-2 | converted again | their games really change: selectable cores, the CD-i's discs, the 68000 STOP fix |
+| MSX, MSX2, MSX2+, SG-1000, ColecoVision, 32X, Game Boy Advance, Amstrad CPC, ZX Spectrum | converted again | their games record nothing during play, so they have no quick rebuild ([since 1.15.0](#nine-machines-a-game-already-converted-is-left-as-it-is-1150)) |
 
-The game stamps move (`tests/stamp_moves.json`, release 1.15.2) for these reasons:
-
-- **the clang optimisation step of the hardware code now runs on Linux too** ([Retro-Anvil](#every-machine-retro-anvil-the-build-kit-1152)): the Mega
-  Drive, the 32X, the Mega-CD, the Super Nintendo, the NES, the Neo Geo, the CPS-1 (with CPS-1.5), the CPS-2, the PC Engine, the PC Engine CD, the
-  PlayStation, the CD-i, System 16, 18, 24 and 32, the X Board, the Y Board, the Konami boards and the GX400. On Windows that step leaves the games as before;
-- **the disc reader** ([CD-i](#cd-i-games-on-several-discs-1152)): the PlayStation, the PC Engine CD, the Mega-CD, the CD-i and Adventure (ScummVM);
-- **selectable cores** ([Selectable cores](#selectable-cores-1152)): the Master System and the Game Gear;
-- **held fixes** ([Held fixes](#held-fixes-folded-into-1152)): the MSX, MSX2, MSX2+, SG-1000 and ColecoVision; the CPS boards, the Neo Geo and the X68000.
-
-A game of the first row whose play recorded new paths since its export is converted in full instead, as always. What the old « Extended native
-coverage » box said changes nothing here. The Commodore 64 is new: no export to upgrade.
+A refreshed game that recorded new paths in play since its export is converted in full instead, as always. The Commodore 64 is new: no export to
+upgrade. System 24 now gets two passes at « quick » too: with one, a game that loads its code from disk found nothing native (already so in 1.15.1).
 
 - **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
 - **Quick states** (F8) are tied to the build that wrote them: one made by 1.15.1 may be refused cleanly. Save inside the game first.
-- **Multiplayer:** a room takes games and converters of the same release only. Update every PC, then convert the game on each.
+- **Multiplayer:** a room takes games and converters of the same release only. Update every PC, then convert or refresh the game on each.
 - **An export you do not convert again keeps working as it is**, with the faults of its release.
 
 The sections below say what changed. Each one names the stamps that its change moves **alone**: where one says « upgraded », it speaks of that change
@@ -446,7 +439,7 @@ The others once listed beside them were already made in earlier releases (the de
   1 or 4 lives differed from frame 116 and is now identical, the four others were and stay identical; Metal Slug (3,600 frames, fixed
   RTC seed) and 19XX (3,600 frames) are identical before, after and on the reference; the CPS-1 vector self-test stays 2,895 of 2,895 on
   m68k-groups. Moves the **game stamps of the CPS-1 (with CPS-1.5), the CPS-2, the Neo Geo and the X68000**: the X68000 owns
-  `neogeo_native.c` but builds only its single step, which is byte for byte unchanged, so its games convert again with the same code.
+  `neogeo_native.c` but builds only its single step, which is byte for byte unchanged, so its 1.15.1 exports are refreshed (the stamp is listed as equivalent).
   The CPS-1 and CPS-2 path cores move (`cps1_knowledge.NATIVE_INPUTS`), and so do their quick-state keys: a state made before is
   refused cleanly. Interpreter fallback is unchanged (0 interpreted 68000 instruction on the routes above).
 

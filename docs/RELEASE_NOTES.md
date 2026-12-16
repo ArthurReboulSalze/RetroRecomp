@@ -1,8 +1,8 @@
 # RetroRecomp v1.15.2 — the Commodore 64, selectable cores, the pad in the window
 
-**Most games are converted again, once,** by your next batch. **Those of six systems are only refreshed,** quickly, from the paths they already know:
-Game Boy, Game Boy Color, Nintendo 64, Amiga, Amiga 1200 and Atari ST. Each game keeps what it had already learned
-([UPGRADES.md](UPGRADES.md#exports-of-1151-in-1152)).
+**Most systems' games are only refreshed,** quickly, from the paths they already know. **Converted again, once,** by your next batch: Master System,
+Game Gear, SG-1000, ColecoVision, MSX, MSX2, MSX2+, 32X, Game Boy Advance, Amstrad CPC, ZX Spectrum, CD-i, Neo Geo, CPS-1 and CPS-2, and on Linux
+the Mega Drive, the Super Nintendo and the NES. Each game keeps what it had already learned ([UPGRADES.md](UPGRADES.md#exports-of-1151-in-1152)).
 
 Saves, settings and covers stay. Quick states (F8) of 1.15.1 may be refused: save inside the game first. For multiplayer, every PC needs 1.15.2.
 
@@ -66,6 +66,7 @@ Saves, settings and covers stay. Quick states (F8) of 1.15.1 may be refused: sav
 - **Arcade box art:** a set no longer takes its sequel's box.
 - **Final Fight** in Test mode with other than 2 lives stayed on a black screen: a native STOP now waits for its interrupt (CPS-1, CPS-2, Neo Geo).
 - **The pad** moves the list of converted games again.
+- **System 24** games that load from disk convert at « quick » too.
 - **An update** no longer seems frozen: a paths database already there is not downloaded again, and the download has a bar and a Cancel.
 
 ### Speed and documents
