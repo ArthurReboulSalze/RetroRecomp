@@ -1298,7 +1298,8 @@ bool rrhk_filter_offered(int filter) {
     return true;
 }
 
-/* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen, -1 for the grid. */
+/* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen (also SameBoy's and
+ * Authentic GBC's, drawn by the card), -1 for the grid. */
 int rrhk_look_style(void) {
     const RrhkMachine *m = rrhk.machine;
     if (rrhk.filter == RR_FILTER_LCD)    /* a panel key (scanlines.h): the soft screen's is the panel + RR_PANELS */

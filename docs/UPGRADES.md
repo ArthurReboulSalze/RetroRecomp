@@ -210,6 +210,14 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
   again, once.
 
+## LCD styles on the graphics card (1.15.2)
+
+The handhelds' « LCD style » row gains **SameBoy** and **Authentic GBC**, drawn by the graphics card
+([HOST_KIT D35](HOST_KIT.md#d35)). Their shaders are host files of the player shell: the host stamps of every machine on the
+shell move (`tests/stamp_moves.json`), so their exports are upgraded, not converted again; no game stamp moves. The Adventure
+runtime is built again once, its copy of the looks' pass having changed (it draws no LCD). An earlier export reads the two new
+styles as the real screen.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

@@ -470,7 +470,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only; 7 light scanlines */
     const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '7' && !test_filter[1] ? test_filter[0] - '0' : 0;
     if (asked && (asked != RR_FILTER_LCD || m->lcd_screen)) rrhk.filter = asked;
-    /* D35: the looks' styles of a test run, one digit each (CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid) */
+    /* D35: the looks' styles of a test run, one digit each (CRT 0 soft, 1 sharp, 2 arcade, 3 light; LCD 0 real screen, 1 grid,
+     * 2 soft screen, 3 SameBoy, 4 Authentic GBC) */
     const char *crt_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_STYLE") : NULL;
     const char *lcd_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_LCD_STYLE") : NULL;
     if (crt_style && crt_style[0] >= '0' && crt_style[0] < '0' + RR_CRT_STYLES && !crt_style[1]) rrhk.crt_style = crt_style[0] - '0';
@@ -481,9 +482,10 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
         rrhk.crt_picture = crt_picture[0] - '0';
     const char *crt_pass = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PASS") : NULL;   /* "0": stage 1 on the card too */
     r->crt_pass_off = crt_pass && !strcmp(crt_pass, "0");
-    /* D35: a run opening on a CRT look compiles the graphics card's pass now rather than in its first frame */
-    if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED) && !r->software && !r->crt_pass_off)
-        rrhk_crt_pass_prepare(r->ren);
+    /* D35: a run opening on a CRT look or an LCD style on the card compiles the graphics card's pass now rather than in its first frame */
+    const bool lcd_card = rrhk.filter == RR_FILTER_LCD && rr_lcd_on_card(rrhk.lcd_style);
+    if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED || lcd_card) && !r->software && !r->crt_pass_off)
+        rrhk_crt_pass_prepare(r->ren, lcd_card ? rrhk.lcd_style : -1);
     /* The graphics options (D14): the saved values, or in a hidden-window test run the defaults; then --gfx; applied once each. */
     if (m->gfx_option_count > 0) rrhk_gfx_start(r->test_frames != 0);
     quit_asked = false;

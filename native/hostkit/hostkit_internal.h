@@ -485,7 +485,10 @@ void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */
-void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
+/* An LCD style on the graphics card (scanlines.h rr_lcd_on_card) for the machine's panel; false: not drawn (the real screen then) */
+bool rrhk_lcd_pass_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst,
+                        int lcd_style, int panel);
+void rrhk_crt_pass_prepare(SDL_Renderer *ren, int lcd_style);   /* a run opening on a CRT look or an LCD style on the card compiles the card's pass first */
 void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
 void rrhk_title_marks(const RrhkMenuCtx *c);

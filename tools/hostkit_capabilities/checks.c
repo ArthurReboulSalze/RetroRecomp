@@ -3773,7 +3773,7 @@ static int order_next_style(int style, int dir) {
     return order_next_in(order, RR_CRT_STYLES, style, dir);
 }
 static int order_next_lcd(int style, int dir) {
-    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SAMEBOY, RR_LCD_GBC};
     return order_next_in(order, RR_LCD_STYLES, style, dir);
 }
 static void look_order_script(void) {

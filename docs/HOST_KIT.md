@@ -868,6 +868,23 @@ X68000 too, without asking again**.
       same table). The grid stays a choice of the row; F3 walks the table as it is and sets the soft or the real screen when it
       reaches the LCD look, a saved grid included (Arthur, 7 December 2026: the plain order rather than a special case).
       `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
+    * **The LCD on the graphics card** (`lcd_style` 3 **SameBoy** and 4 **Authentic GBC**; Arthur, 16 December 2026, after
+      a survey of the shaders found elsewhere): the stage-2 LCD shader this decision planned. SameBoy is LIJI32's LCD shader
+      (MIT: each pixel in sixths, its R G B columns walking into the neighbours', its top and bottom sixths blending with the
+      rows above and below); Authentic GBC is fishku's Game Boy Color subpixels (CC0: each subpixel drawn as its shape, from a
+      photo of the panel, the four nearest pixels rasterised in linear light). Both are pixel shaders of CRTS' pass
+      (`rrhk_crt_shader.inc`, sources `rrhk_lcd_sameboy.inc` and `rrhk_lcd_gbc.inc`), on its vertex shader, texture and
+      states, compiled at the first frame that asks (or at the run's opening on one); they read each pixel exactly and never
+      past the picture's edge. Their numbers are the panel's (`scanlines.h` `rr_lcd_cards`). They keep the real screen's slow
+      response (the same `lcd_response` first). Where the pass cannot draw (Direct3D 12, software, a CPU rasterizer, a
+      refused shader: said once), the real screen is drawn instead, to the byte; a refused LCD shader never touches CRTS. Not
+      in F3: the « LCD style » row walks soft screen, real screen, grid, SameBoy, Authentic GBC (`rr_menu_style_step`, the
+      styles F3 never sets by their numbers). The Adventure runtime's copy of the pass compiles without them
+      (`RRHK_LCD_ON_CARD`). Licences: [licenses/crt-lottes.md](../licenses/crt-lottes.md), which now carries the three
+      shaders, so the games' notice list is unchanged. `lcd_style` 3 and 4 are unknown to an earlier export, which shows the
+      real screen. Checks: `tools/crt_shader_selftest.py` (each style drawn by the card on Direct3D 11 and OpenGL, its own
+      picture, the response kept, both drivers agreeing; with the pass off, the real screen exactly), `crt_look_checks.c`
+      (the row's order).
     * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style

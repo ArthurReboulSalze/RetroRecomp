@@ -206,6 +206,10 @@ static void cycle_checks(void) {
     CHECK(rr_menu_look_at(99, 0, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_REAL) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SOFT) == RR_MENU_LOOKS - 2);
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GRID) == RR_MENU_LOOKS - 1);     /* the grid: F3 goes on to sharp */
+    CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SAMEBOY) == RR_MENU_LOOKS - 1);  /* the styles on the card too */
+    CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GBC) == RR_MENU_LOOKS - 1);
+    CHECK(!rr_lcd_on_card(RR_LCD_REAL) && !rr_lcd_on_card(RR_LCD_GRID) && !rr_lcd_on_card(RR_LCD_SOFT) && !rr_lcd_on_card(RR_LCD_STYLES));
+    CHECK(rr_lcd_on_card(RR_LCD_SAMEBOY) && rr_lcd_on_card(RR_LCD_GBC));
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
     /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, soft, sharp, arcade), both ways */
     static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
@@ -221,8 +225,8 @@ static void cycle_checks(void) {
         CHECK(rr_menu_style_step(met[i], -1, 0, RR_CRT_STYLES) == met[(i + RR_CRT_STYLES - 1) % RR_CRT_STYLES]);
     }
     CHECK(rr_menu_style_step(-1, 1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT && rr_menu_style_step(RR_CRT_STYLES, -1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT);
-    /* the « LCD style » row: the soft screen, the real one (F3's), then the grid, both ways */
-    static const int lcd_styles[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    /* the « LCD style » row: the soft screen, the real one (F3's), then the grid, SameBoy and Authentic GBC (by their numbers), both ways */
+    static const int lcd_styles[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SAMEBOY, RR_LCD_GBC};
     for (int i = 0; i < RR_LCD_STYLES; ++i) {
         CHECK(rr_menu_style_step(lcd_styles[i], 1, 1, RR_LCD_STYLES) == lcd_styles[(i + 1) % RR_LCD_STYLES]);
         CHECK(rr_menu_style_step(lcd_styles[i], -1, 1, RR_LCD_STYLES) == lcd_styles[(i + RR_LCD_STYLES - 1) % RR_LCD_STYLES]);

@@ -18,6 +18,11 @@ Every CRT check runs in the four styles (RETRORECOMP_HOST_TEST_CRT_STYLE: soft, 
 style keeps more of a fine black and white pattern than the soft one, the arcade style's mask is stronger (read flat). The LCD's real screen
 is read on a black frame after a lit one: its slow response leaves the last picture there, the grid none.
 
+The LCD styles on the card (16 December 2026): SameBoy and Authentic GBC (RETRORECOMP_HOST_TEST_LCD_STYLE 3 and 4), on each
+renderer whose pass draws: drawn by the card, the picture there and inside the rectangle, its brightness kept, neither the plain
+picture nor the other style nor the real screen, the real screen's slow response kept, Direct3D 11 and OpenGL agreeing; with the
+pass off (or on Direct3D 12) each draws exactly the real screen.
+
 The 3D machines (D35, 30 November 2026): the probe's picture drawn four times larger for its 224 lines, with a graphics page
 (CRT_PROBE_SCALE=4), its stripes one pixel of that larger picture wide. The pass keeps the internal resolution: in every style,
 flat and curved, the picture is there, the stripes keep some contrast (none before: the pass rebuilt the picture on the
@@ -68,6 +73,8 @@ def build(project: Path) -> Path:
 
 
 STYLES = ('soft', 'sharp', 'arcade', 'light')
+LCD_CARD = ((3, 'sameboy'), (4, 'gbc'))           # the LCD styles on the card (scanlines.h RR_LCD_SAMEBOY, RR_LCD_GBC)
+LCD_CARD_FLOOR = {'sameboy': 0.6, 'gbc': 0.4}     # their brightness against the plain picture's, at least
 
 
 def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False, crt_style: int = 0, lcd_style: int = 0,
@@ -180,6 +187,26 @@ def run_checks(project: Path | None = None) -> dict:
                     runs[style] = run_
                     result['blocks'][f'{driver}-{name}-{style}'] = run_['block']
             style_checks(f'{driver} {name}', runs, plain)
+    # the LCD styles on the card (16 December 2026): SameBoy and Authentic GBC
+    for driver in result['drawn']:
+        plain, _ = probe_run(exe, box, driver, 0)
+        real, _ = probe_run(exe, box, driver, 6, lcd_style=0)
+        runs = {}
+        for lcd_style, name in LCD_CARD:
+            label = f'{driver} lcd {name}'
+            run_, log = probe_run(exe, box, driver, 6, lcd_style=lcd_style)
+            check('LCD look: drawn by the graphics card' in log, f'{label}: drawn by the graphics card')
+            if not plain or not look_checks(label, run_, plain, LCD_CARD_FLOOR[name], False):
+                continue
+            runs[name] = run_
+            result['blocks'][f'{driver}-lcd-{name}'] = run_['block']
+            if real and real.get('read'):
+                check(run_['block'] != real['block'], f'{label}: not the real screen')
+            dark, _ = probe_run(exe, box, driver, 6, lcd_style=lcd_style, flicker=True)
+            check(bool(dark and dark.get('read') and dark['mean'] > 2.0),
+                  f'{label}: the real screen\'s slow response kept ({dark["mean"] if dark and dark.get("read") else None})')
+        if len(runs) == 2:
+            check(runs['sameboy']['block'] != runs['gbc']['block'], f'{driver} lcd: each style its own picture')
     # the 3D machines: a picture drawn at 4x keeps its internal resolution under the pass
     for driver in result['drawn']:
         plain4, _ = probe_run(exe, box, driver, 0, scale=4)
@@ -234,6 +261,12 @@ def run_checks(project: Path | None = None) -> dict:
             if look_checks(f'{driver} stage 1 {name}', run_, plain, 0.6, False):
                 lcd[name] = run_
                 stage1_blocks.setdefault(name, {})[driver] = run_['block']
+        # the styles on the card, the pass off here: exactly the real screen
+        for lcd_style, name in LCD_CARD:
+            run_, log = probe_run(exe, box, driver, 6, stage1=True, lcd_style=lcd_style)
+            check('drawn by the graphics card' not in log, f'{driver} stage 1 lcd {name}: drawn without the pass')
+            check(bool(run_ and run_.get('read') and 'lcd real' in lcd and run_['block'] == lcd['lcd real']['block']
+                       and run_['mean'] == lcd['lcd real']['mean']), f'{driver} stage 1 lcd {name}: the real screen instead')
         if len(lcd) == 3:
             check(lcd['lcd real']['block'] != lcd['lcd grid']['block'], f'{driver} stage 1: the real screen is not the grid')
             # the soft screen (7 December 2026): its own picture, neither the real screen nor the grid
@@ -253,6 +286,10 @@ def run_checks(project: Path | None = None) -> dict:
             low, high = min(blocks.values()), max(blocks.values())
             check(high - low <= 0.05 * high, f'stage 1 {name}: the renderers agree ({blocks})')
     if {'direct3d11', 'opengl'} <= set(result['drawn']):
+        for _, name in LCD_CARD:
+            a, b = result['blocks'].get(f'direct3d11-lcd-{name}'), result['blocks'].get(f'opengl-lcd-{name}')
+            if a and b:
+                check(abs(a - b) <= 0.02 * max(a, b), f'lcd {name}: Direct3D 11 and OpenGL agree ({a} vs {b})')
         for name in ('flat', 'curved'):
             for style in STYLES:
                 a, b = result['blocks'].get(f'direct3d11-{name}-{style}'), result['blocks'].get(f'opengl-{name}-{style}')

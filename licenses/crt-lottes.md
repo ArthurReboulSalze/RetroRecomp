@@ -1,4 +1,9 @@
-# CRTS (crt-lottes-fast)
+# CRTS (crt-lottes-fast), SameBoy LCD and Authentic GBC
+
+The shaders of the looks' graphics-card pass: CRTS for the CRT looks, SameBoy LCD and Authentic GBC for two LCD styles
+(below).
+
+## CRTS (crt-lottes-fast)
 
 Timothy Lottes, "PUBLIC DOMAIN CRT-STYLED SCALAR" (CRTS, 20180120b), adapted for RetroArch by hunterk;
 ported by Retro-Recomp to one source for Direct3D 11 (HLSL) and OpenGL (GLSL 1.20) in
@@ -34,14 +39,65 @@ For more information, please refer to <http://unlicense.org/>
 
 Retro-Recomp's port keeps CRTS' 8-tap filter, warp, masks, tone map and saturation option. The numbers each CRT style
 hands it (soft, sharp, arcade: `native/scanlines.h`), the mask's larger cells on tall screens and the gain after the mask
-are Retro-Recomp's own (MIT), as are the LCD looks.
+are Retro-Recomp's own (MIT), as are the LCD looks drawn without the graphics card.
+
+## SameBoy LCD (the LCD style « SameBoy »)
+
+SameBoy's LCD shader by LIJI32 (Lior Halphon), as carried by RetroArch; ported by Retro-Recomp to the same pass in
+`native/hostkit/shell/rrhk_lcd_sameboy.inc` (host kit decision D35, 16 December 2026). It reads each pixel exactly and never
+past the picture's edge; the numbers each handheld's panel hands it are Retro-Recomp's (`native/scanlines.h`).
+
+Source: https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/handheld/shaders/sameboy-lcd.glsl
+
+The file states its licence as follows:
+
+SameBoy LCD shader
+Author: LIJI32
+License: MIT
+
+Copyright (c) 2015-2016 Lior Halphon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+SameBoy's own repository (https://github.com/LIJI32/SameBoy) states the Expat (MIT) licence for its shaders too.
+
+## Authentic GBC (the LCD style « Authentic GBC »)
+
+Authentic GBC v2.2 by fishku, its single-pass version, as carried by RetroArch; ported by Retro-Recomp to the same pass in
+`native/hostkit/shell/rrhk_lcd_gbc.inc` (host kit decision D35, 16 December 2026). The subpixel rendering for the player's own
+screen is off, the shader's default; the numbers each handheld's panel hands it are Retro-Recomp's (`native/scanlines.h`).
+
+Source: https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/handheld/shaders/authentic_gbc/authentic_gbc_single_pass.glsl
+(its copyright and licence are in the main file beside it, `authentic_gbc.glsl`, at the same revision):
+
+Authentic GBC by fishku
+Copyright (C) 2024-2025
+Public domain license (CC0)
+
+CC0 1.0 Universal waives the author's copyright as far as the law allows: https://creativecommons.org/publicdomain/zero/1.0/
 
 ## Why this shader
 
 Every game of every machine on the host kit carries the same looks. Many of the
 host kit's machines compile code under noncommercial terms (PolyForm
 Noncommercial and the like), which cannot sit in one executable with code under
-the GNU GPL. So the CRT looks use only public-domain or MIT shaders. The
+the GNU GPL. So the CRT and LCD looks use only public-domain (Unlicense, CC0) or MIT shaders. The
 well-known CRT shaders crt-geom, crt-easymode, crt-royale, crt-guest-advanced,
 zfast_crt and crt-pi are under the GPL and are not used.
 
