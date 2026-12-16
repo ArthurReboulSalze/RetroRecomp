@@ -33,6 +33,18 @@ b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
     Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("options")
 }
 
+/// The machines as the bridge's hello lists them (console_menu's order, labels, families and makers), for the pictures of the
+/// lists of machines.
+fn machines(root: &std::path::Path) -> Json {
+    let script = "import json; from retrorecomp.gui_common import PROFILES\n\
+from retrorecomp.console_menu import alphabetical, family, maker, menu_label\n\
+print(json.dumps([{'id': p.id, 'label': menu_label(p), 'name': p.name, 'family': family(p), 'maker': maker(p)} for p in alphabetical(PROFILES)]))";
+    let data = std::env::temp_dir().join("retro-recomp-preview-data");
+    let output = crate::process::command(python()).args(["-B", "-c", script]).current_dir(root)
+        .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
+    Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("machines")
+}
+
 fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row {
     let mut row = Row::from_json(&Json::parse(&format!(
         r#"{{"key":"{key}","path":"/roms/{title}.bin","title":"{title}","system":"{system}","size":524288,"video_hint":"ntsc","status":"{status}"}}"#)).unwrap());
@@ -106,7 +118,7 @@ fn preview() {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
                                               video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
-                                              handheld: (false, false), family: "home".into() });
+                                              handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into() });
     }
     ui.queue.rows = vec![
         row("r0", "Alex Kidd in Miracle World", "sms", "created", r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#),
@@ -154,7 +166,7 @@ fn preview() {
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
-             ("options-themes", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
+             ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
              ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
@@ -446,6 +458,35 @@ fn preview() {
             card.fields[0].text = "Midnight blue".into();
             ui.overlay = Some(Overlay::Prompt(card));
         }
+        // « machines-menu », « options-machines »: the lists of machines open, every registered machine by family and maker
+        if name == "machines-menu" || name == "options-machines" {
+            if name == "machines-menu" {
+                ui.system_order.clear();
+                ui.systems.clear();
+                for entry in machines(&root).arr() {
+                    let text = |key: &str| entry.get(key).str().to_string();
+                    ui.system_order.push(text("id"));
+                    ui.systems.insert(text("id"), crate::model::System { id: text("id"), label: text("label"), name: text("name"), family: text("family"),
+                                                                         maker: text("maker"), ..Default::default() });
+                }
+                let entries = view::system_entries(&ui);
+                let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
+                list.groups = crate::model::family_groups(&ui.systems, &ui.system_order, 1, &ui.strings);
+                list.makers = crate::model::maker_groups(&ui.systems, &ui.system_order, 1);
+                ui.overlay = Some(Overlay::Dropdown(list));
+            } else {
+                let column = &layout.options.as_ref().unwrap().columns[3];
+                let (rect, entries) = column.widgets.iter().find_map(|widget| match &widget.kind {
+                    crate::options::Kind::Choice { pick: crate::options::Pick::Machine, entries, .. } => Some((widget.rect, entries.clone())),
+                    _ => None,
+                }).unwrap();
+                let chosen = ui.options.machines.iter().position(|machine| machine.id == ui.options.machine).unwrap_or(0);
+                let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
+                list.groups = ui.options.machine_groups(&ui.strings);
+                list.makers = ui.options.machine_makers();
+                ui.overlay = Some(Overlay::Dropdown(list));
+            }
+        }
         if name == "roms-menu" {
             for (id, label, family) in [("gb", "Game Boy", "handheld"), ("cps1", "Capcom CPS-1", "arcade"), ("amiga", "Amiga 500", "computer")] {
                 ui.system_order.push(id.into());
@@ -454,6 +495,7 @@ fn preview() {
             let entries = view::system_entries(&ui);
             let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
             list.groups = crate::model::family_groups(&ui.systems, &ui.system_order, 1, &ui.strings);
+            list.makers = crate::model::maker_groups(&ui.systems, &ui.system_order, 1);
             list.footer = Some((crate::icons::Icon::Folder, ui.tr("roms_open")));
             ui.overlay = Some(Overlay::Dropdown(list));
         } else if name.starts_with("roms") {
@@ -977,7 +1019,7 @@ fn window_ui(language: &str) -> Ui {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
                                               fallback_display: String::new(), session: true, memory: None, handheld: (false, false),
-                                              family: "home".into() });
+                                              family: "home".into(), maker: String::new() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
     ui.games.open = true;

@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 from retrorecomp import front_end
-from retrorecomp.console_menu import FAMILIES, alphabetical, console_names, family, label_key, menu_label
+from retrorecomp.console_menu import FAMILIES, alphabetical, console_names, family, label_key, maker, menu_label
 from retrorecomp.gui_common import PROFILES
 from retrorecomp.i18n import tr
 from retrorecomp.languages import LANGUAGES
@@ -15,8 +15,8 @@ from retrorecomp.languages import LANGUAGES
 
 def in_order(names):
     from retrorecomp.systems.registry import _REGISTERED
-    rank = {menu_label(profile): FAMILIES.index(family(profile)) for profile in _REGISTERED}
-    return list(names) == sorted(names, key=lambda name: (rank.get(name, 0), label_key(name)))
+    rank = {menu_label(profile): (FAMILIES.index(family(profile)), label_key(maker(profile))) for profile in _REGISTERED}
+    return list(names) == sorted(names, key=lambda name: (*rank.get(name, (0, '')), label_key(name)))
 
 
 class ConsoleOrder(unittest.TestCase):
@@ -34,6 +34,17 @@ class ConsoleOrder(unittest.TestCase):
         from retrorecomp.systems.registry import _REGISTERED
         self.assertEqual([p.id for p in _REGISTERED if p.id not in FAMILY], [])
         self.assertLessEqual(set(FAMILY.values()), set(FAMILIES))
+
+    def test_every_registered_machine_has_a_maker_and_a_name_of_its_own(self):
+        # Arthur, 16 December 2026: the lists show the machine without its maker, under its maker's sub-heading
+        from retrorecomp.console_menu import MAKER
+        from retrorecomp.systems.registry import _REGISTERED
+        self.assertEqual([p.id for p in _REGISTERED if p.id not in MAKER], [])
+        labels = [menu_label(p) for p in _REGISTERED]
+        self.assertEqual(len(labels), len(set(labels)), 'a list finds its machine back by its name')
+        machines = [SimpleNamespace(id=i, name=i) for i in ('ng', 'sys16', 'cps2', 'gx400', 'cps1', 'konami')]
+        self.assertEqual([p.id for p in alphabetical(machines)], ['cps1', 'cps2', 'konami', 'gx400', 'sys16', 'ng'],
+                         'Capcom, Konami, Sega, SNK')
 
 
     def test_no_window_list_walks_the_registry_order(self):

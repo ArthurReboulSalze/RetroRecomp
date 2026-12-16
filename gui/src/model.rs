@@ -57,6 +57,8 @@ pub struct System {
     pub handheld: (bool, bool),
     /// Its family (console_menu.FAMILIES): home, handheld, arcade, computer or adventure.
     pub family: String,
+    /// Its maker (console_menu.MAKER), its sub-heading inside the family; empty for none.
+    pub maker: String,
 }
 
 /// The headings of a list of machines shown by family: (the entry each family starts at, its words), for `Dropdown::groups`.
@@ -73,6 +75,21 @@ pub fn family_groups(systems: &std::collections::HashMap<String, System>, ids: &
         last = family;
     }
     groups
+}
+
+/// The makers' sub-headings of the same list (`Dropdown::makers`): one where the maker changes inside a family (Arthur, 16 December
+/// 2026: Capcom, Konami, Sega and SNK under Arcade), none for a machine without one.
+pub fn maker_groups(systems: &std::collections::HashMap<String, System>, ids: &[String], offset: usize) -> Vec<(usize, String)> {
+    let mut makers = Vec::new();
+    let mut last = ("", "");
+    for (at, id) in ids.iter().enumerate() {
+        let here = systems.get(id).map_or(("", ""), |system| (system.family.as_str(), system.maker.as_str()));
+        if !here.1.is_empty() && here != last {
+            makers.push((offset + at, here.1.to_string()));
+        }
+        last = here;
+    }
+    makers
 }
 
 #[derive(Clone, Debug)]

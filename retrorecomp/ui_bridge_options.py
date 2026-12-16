@@ -147,8 +147,8 @@ class OptionsServices:
                         if name and not choice['key']:
                             choice['text'] = name       # a core is shown by its name (never translated)
                 options.append(entry)
-        from .console_menu import family
-        return {'id': profile.id, 'family': family(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),
+        from .console_menu import family, maker, menu_label
+        return {'id': profile.id, 'family': family(profile), 'maker': maker(profile), 'label': menu_label(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),
                 'scan': profile.id in scan_consoles,
                 'options': options}
 

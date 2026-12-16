@@ -13,13 +13,32 @@ from __future__ import annotations
 
 import unicodedata
 
-# Only the machines whose full name is long or ambiguous; the others show their name.
+# The name every list of the window shows, without its maker (Arthur, 16 December 2026, after a player's remark that some names
+# carried their maker and others not): the maker is the list's sub-heading (MAKER). A machine without an entry shows its `name`.
 MENU_LABELS = {
-    'amiga': 'Amiga 500',
-    'a1200': 'Amiga 1200',
-    'pce': 'PC Engine',
-    'psx': 'PlayStation',
+    'coleco': 'ColecoVision', 'cdi': 'CD-i', 'nes': 'NES', 'snes': 'Super Nintendo', 'n64': 'Nintendo 64', 'pce': 'PC Engine',
+    'pcecd': 'PC Engine CD', 'sms': 'Master System', 'md': 'Mega Drive', 'megacd': 'Mega-CD', 's32x': '32X', 'sg1000': 'SG-1000',
+    'saturn': 'Saturn', 'psx': 'PlayStation',
+    'gb': 'Game Boy', 'gbc': 'Game Boy Color', 'gba': 'Game Boy Advance', 'gg': 'Game Gear',
+    'cps1': 'CPS-1', 'cps2': 'CPS-2', 'konami': '68000', 'gx400': 'GX400', 'ng': 'Neo Geo', 'sys16': 'System 16',
+    'sys18': 'System 18', 'sys24': 'System 24', 'sys32': 'System 32', 'xboard': 'X Board', 'yboard': 'Y Board',
+    'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
+    'msx2plus': 'MSX2+', 'x68': 'X68000', 'zxs': 'ZX Spectrum',
     'scummvm': 'ScummVM',
+}
+
+# Each machine's maker, the sub-heading it is listed under inside its family; '' lists it without one (the adventure games). The
+# MSX is a standard several makers built: its own name stands for them. Presentation only, like the families: no stamp moves,
+# and every registered machine has one (tests/test_machine_registry.py).
+MAKER = {
+    'coleco': 'Coleco', 'cdi': 'Philips', 'nes': 'Nintendo', 'snes': 'Nintendo', 'n64': 'Nintendo', 'pce': 'NEC', 'pcecd': 'NEC',
+    'sms': 'Sega', 'md': 'Sega', 'megacd': 'Sega', 's32x': 'Sega', 'sg1000': 'Sega', 'saturn': 'Sega', 'psx': 'Sony',
+    'gb': 'Nintendo', 'gbc': 'Nintendo', 'gba': 'Nintendo', 'gg': 'Sega',
+    'cps1': 'Capcom', 'cps2': 'Capcom', 'konami': 'Konami', 'gx400': 'Konami', 'ng': 'SNK', 'sys16': 'Sega', 'sys18': 'Sega',
+    'sys24': 'Sega', 'sys32': 'Sega', 'xboard': 'Sega', 'yboard': 'Sega',
+    'amiga': 'Commodore', 'a1200': 'Commodore', 'c64': 'Commodore', 'cpc': 'Amstrad', 'atarist': 'Atari', 'msx': 'MSX',
+    'msx2': 'MSX', 'msx2plus': 'MSX', 'x68': 'Sharp', 'zxs': 'Sinclair',
+    'scummvm': '',
 }
 
 # The families in the order the lists show them, and each machine's.
@@ -50,15 +69,21 @@ def label_key(text: str) -> str:
     return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c)).casefold()
 
 
+def maker(profile) -> str:
+    """The machine's maker (MAKER), its sub-heading in every list; '' for none."""
+    return MAKER.get(profile.id, '')
+
+
 def family(profile) -> str:
     """The machine's family (FAMILIES); a machine missing from the table is shown with the home consoles."""
     return FAMILY.get(profile.id, 'home')
 
 
 def alphabetical(profiles, label=menu_label) -> list:
-    """`profiles` by family, then in the alphabetical order of `label(profile)`, the name the list shows (Arthur, 7 and
-    15 December 2026): every list of machines the window shows, so a new machine lands in its place without a hand-kept order."""
-    return sorted(profiles, key=lambda profile: (FAMILIES.index(family(profile)), label_key(label(profile))))
+    """`profiles` by family, then by maker, then in the alphabetical order of `label(profile)`, the name the list shows (Arthur, 7,
+    15 and 16 December 2026): every list of machines the window shows, so a new machine lands in its place without a hand-kept
+    order. A machine without a maker comes first in its family."""
+    return sorted(profiles, key=lambda profile: (FAMILIES.index(family(profile)), label_key(maker(profile)), label_key(label(profile))))
 
 
 def console_names(profiles) -> list:

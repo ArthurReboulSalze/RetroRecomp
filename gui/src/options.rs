@@ -50,12 +50,22 @@ pub struct Opt {
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub id: String,
-    /// Its family (console_menu.FAMILIES), whose order the list follows.
+    /// Its family (console_menu.FAMILIES), whose order the list follows, its maker (the sub-heading inside it) and the name the
+    /// list shows (console_menu.menu_label, the same in every list of the window).
     pub family: String,
+    pub maker: String,
+    pub label: String,
     pub tab: String,
     pub note: String,
     pub scan: bool,
     pub options: Vec<Opt>,
+}
+
+impl Machine {
+    /// The name the machines' list shows: the brand-free label every list of the window shows, else its page's title.
+    pub fn title(&self, strings: &Strings) -> String {
+        if self.label.is_empty() { strings.t(&self.tab) } else { self.label.clone() }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -333,6 +343,7 @@ impl Options {
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
             id: machine.get("id").str().to_string(), family: machine.get("family").str().to_string(), tab: machine.get("tab").str().to_string(),
+            maker: machine.get("maker").str().to_string(), label: machine.get("label").str().to_string(),
             note: machine.get("note").str().to_string(), scan: machine.get("scan").bool(),
             options: machine.get("options").arr().iter().map(|entry| {
                 let kind = match entry.get("kind").str() {
@@ -374,10 +385,22 @@ impl Options {
     pub fn sort(&mut self, strings: &Strings) {
         const FAMILIES: [&str; 5] = ["home", "handheld", "arcade", "computer", "adventure"];
         let rank = |family: &str| FAMILIES.iter().position(|known| *known == family).unwrap_or(0);
-        self.machines.sort_by_cached_key(|machine| (rank(&machine.family), strings.t(&machine.tab).to_lowercase()));
+        self.machines.sort_by_cached_key(|machine| (rank(&machine.family), machine.maker.to_lowercase(), machine.title(strings).to_lowercase()));
     }
 
     /// The headings of the machines' list: where each family starts, in the words of the interface.
+    /// The makers' sub-headings of the machines' list (`Dropdown::makers`), as model::maker_groups.
+    pub fn machine_makers(&self) -> Vec<(usize, String)> {
+        let mut makers = Vec::new();
+        for (at, machine) in self.machines.iter().enumerate() {
+            let changed = at == 0 || (&self.machines[at - 1].family, &self.machines[at - 1].maker) != (&machine.family, &machine.maker);
+            if !machine.maker.is_empty() && changed {
+                makers.push((at, machine.maker.clone()));
+            }
+        }
+        makers
+    }
+
     pub fn machine_groups(&self, strings: &Strings) -> Vec<(usize, String)> {
         let mut groups = Vec::new();
         for (at, machine) in self.machines.iter().enumerate() {
@@ -782,7 +805,7 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     let mut flow = Flow { text, s, style, line, control, left: third.x + s.px(PAD), right: third.right() - s.px(PAD + 4.0),
                           y: top + s.px(PAD), widgets: Vec::new(), sections: Vec::new() };
     let o = &ui.options;
-    let titles: Vec<String> = o.machines.iter().map(|machine| ui.strings.t(&machine.tab)).collect();
+    let titles: Vec<String> = o.machines.iter().map(|machine| machine.title(&ui.strings)).collect();
     let chosen = o.machines.iter().position(|machine| machine.id == o.machine).unwrap_or(0);
     let note = o.current().map(|machine| ui.strings.t(&machine.note)).unwrap_or_default();
     flow.line(vec![Piece::Choice(Pick::Machine, titles, chosen, true, None), Piece::Note(note)]);
