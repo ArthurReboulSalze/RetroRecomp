@@ -297,9 +297,18 @@ mod tests {
         ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into())]));
         assert_eq!(ui.strip.items.iter().map(|item| (item.tag, item.share, item.cancel)).collect::<Vec<_>>(),
                    [(UPDATE, Some(0.5), true), (TOOLS, None, false)]);
-        ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into()), ("done".into(), Json::Num(1.0)),
-                                           ("total".into(), Json::Num(4.0))]));
-        assert_eq!(ui.strip.items[1].share, Some(0.25), "a counted step has its bar");
+        // a counted step (Retro-Anvil's 417 MB unpack): its bar and « x / y MB », never a still line (review of spec/anvil-progress)
+        ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into()), ("done".into(), Json::Num(104.25 * 1_048_576.0)),
+                                           ("total".into(), Json::Num(417.0 * 1_048_576.0))]));
+        assert_eq!((ui.strip.items[1].text.as_str(), ui.strip.items[1].share, ui.strip.items[1].detail.as_str()),
+                   ("Unpacking Retro-Anvil…", Some(0.25), "104.2 / 417.0"), "a counted step has its bar and its figures");
+        // the next step without a count goes back to a moving bar, and its figures go
+        ui.tools_progress(&Json::Obj(vec![("step".into(), "Checking Retro-Anvil…".into())]));
+        assert_eq!((ui.strip.items[1].share, ui.strip.items[1].detail.as_str()), (None, ""));
+        // the SDL2 download (Windows): a label with its bytes
+        ui.tools_progress(&Json::Obj(vec![("label".into(), "SDL2 (Retro-Anvil)".into()), ("done".into(), Json::Num(0.7 * 1_048_576.0)),
+                                           ("total".into(), Json::Num(1.4 * 1_048_576.0))]));
+        assert_eq!((ui.strip.items[1].share, ui.strip.items[1].detail.as_str()), (Some(0.5), "0.7 / 1.4"));
         ui.tools_progress(&Json::Obj(vec![("label".into(), "LLVM MinGW".into()), ("done".into(), Json::Num(1_048_576.0)),
                                            ("total".into(), Json::Num(2.0 * 1_048_576.0))]));
         assert_eq!(ui.strip.items[1].share, Some(0.5));
