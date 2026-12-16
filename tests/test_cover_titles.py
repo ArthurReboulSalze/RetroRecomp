@@ -342,6 +342,15 @@ class ArcadeTitlePairTests(unittest.TestCase):
             rom.write_bytes(b'synthetic')
             with self.assertRaises(ValueError):
                 resolve_cover(rom, self.TURTLES, folder, online=False, system_id='konami', settings={})
+            # Saved under tmnt's own ROM by an earlier version: not believed either.
+            remembered = folder / 'Saved' / (hashlib.sha256(b'synthetic').hexdigest() + '-front.json')
+            remembered.parent.mkdir()
+            remembered.write_text(json.dumps({
+                'format': 1, 'system_id': 'konami', 'rom_sha256': hashlib.sha256(b'synthetic').hexdigest(),
+                'image': saved.relative_to(folder).as_posix(), 'provider': 'libretro', 'style': 'front',
+                'sha256': hashlib.sha256(png()).hexdigest()}))
+            with self.assertRaises(ValueError):
+                resolve_cover(rom, self.TURTLES, folder, online=False, system_id='konami', settings={})
             own = saved.parent / (self.TURTLES + '.png')
             own.write_bytes(png())
             own.with_suffix('.png.json').write_text(record)

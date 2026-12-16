@@ -292,6 +292,17 @@ def _saved_cover(directory: Path, key: str | None, system_id: str, prefer3d: boo
     return None
 
 
+def _borrowed(cover: dict, rom_path: Path, title: str, system_id: str, extra_titles: tuple[str, ...]) -> bool:
+    """A box an arcade set saved under its own ROM although its name is another game's (tmnt held the box of Turtles in
+    Time, 16 December 2026): searched again. Only a libretro box is known by its name."""
+    # A renamed file names no set (no extra title): its saved box cannot be judged and stays.
+    if not _whole_titles(system_id) or not extra_titles or cover['source'] != 'libretro_cache':
+        return False
+    name = [cover['path'].name]
+    return not (choose_cover(name, rom_path.stem, title, system_id=system_id, extra_titles=extra_titles)
+                or _exact_fallback(name, profile_cover_fallback_titles(system_id, rom_path)))
+
+
 def _remember_cover(cover: dict, directory: Path, key: str | None, system_id: str,
                     prefer3d: bool) -> dict:
     if key is None or directory.drive.startswith('\\\\'):
@@ -616,6 +627,8 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
         return _remember_cover(cover, storage, key, system_id, prefer3d)
 
     saved = _saved_cover(storage, key, system_id, prefer3d, online)
+    if saved is not None and _borrowed(saved, rom_path, title, system_id, extra_titles):
+        saved = None
     reference = cover_reference(system_id, key, rom_path.stem, prefer3d=prefer3d)
     if reference is not None:
         if (saved is not None and saved.get('reference_revision') == reference['revision']

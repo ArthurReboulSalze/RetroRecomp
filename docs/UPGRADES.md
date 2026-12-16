@@ -185,6 +185,12 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Arcade: a set keeps its own box (1.15.2)
+
+A game's title no longer takes the box of « title: subtitle » on the arcade boards (`tmnt` showed Turtles in Time out of
+the saved downloads). Such a saved box is looked for again when the game's cover is next looked up. The cover modules are
+host inputs: host stamps move on every machine; no game or build stamp does.
+
 ## Selectable cores (1.15.2)
 
 A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The
