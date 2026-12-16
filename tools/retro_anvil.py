@@ -32,19 +32,34 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import anvil  # noqa: E402
+from retrorecomp import anvil, toolchain as windows_tools  # noqa: E402
+from retrorecomp.anvil_git import load_sources  # noqa: E402
 
 EPOCH = 1797292800                      # 15 December 2026 00:00 UTC: every file of the archives carries this time
-ZIG = ('https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz', 57411036,
+# The versions come from where the converter declares them (anvil.py for the Linux kit, toolchain.py for the Windows tools, the
+# sources file for SDL's release, from git's own description of the pinned commit); only the archives' sizes and SHA-256 are here.
+ZIG_VERSION, CMAKE_VERSION, NINJA_VERSION = anvil.ZIG_VERSION, anvil.CMAKE_VERSION, anvil.NINJA_VERSION
+LLVM_VERSION = '22.1.8'                 # the version of Zig's clang, whose compiler-rt and llvm-profdata the kit builds
+
+
+def sdl_version() -> str:
+    """SDL's release at core.SDL_REV, as git describes the pinned commit (assets/anvil-sources.json: release-2.32.10-0-g…)."""
+    from retrorecomp.core import SDL_REV
+    described = load_sources()['sources'][f'libsdl-org/SDL@{SDL_REV}']['describe']
+    return described.removeprefix('release-').split('-', 1)[0]
+
+
+SDL_VERSION = sdl_version()
+ZIG = (f'https://ziglang.org/download/{ZIG_VERSION}/zig-x86_64-linux-{ZIG_VERSION}.tar.xz', 57411036,
        '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
-CMAKE = ('https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-linux-x86_64.tar.gz', 64865570,
+CMAKE = (f'https://github.com/Kitware/CMake/releases/download/v{CMAKE_VERSION}/cmake-{CMAKE_VERSION}-linux-x86_64.tar.gz', 64865570,
          'e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb')
-NINJA = ('https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip', 134040,
+NINJA = (f'https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-linux.zip', 134040,
          '5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6')
-# LLVM at the version of Zig 0.17.1's clang (22.1.8): its compiler-rt builtins and profile runtime are built from it (no separate
-# compiler-rt archive is published for 22.x). Only compiler-rt/ and cmake/ are unpacked.
-LLVM_SOURCE = ('https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz', 167061596,
-               '922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888')
+# LLVM at the version of Zig's clang: its compiler-rt builtins and profile runtime are built from it (no separate compiler-rt
+# archive is published for 22.x). Only compiler-rt/ and cmake/ are unpacked.
+LLVM_SOURCE = (f'https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/llvm-project-{LLVM_VERSION}.src.tar.xz',
+               167061596, '922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888')
 BUILTINS = 'libclang_rt.builtins-x86_64.a'
 # Zig's clang keeps frame pointers and writes debug information unless told otherwise; gcc at -O2/-O3 on x86-64 does neither.
 # Given first, so that a project's own -g or -fno-omit-frame-pointer still wins.
@@ -198,7 +213,7 @@ def write_programs(kit: Path) -> None:
 # --------------------------------------------------------------------------- LLVM's compiler-rt, built by the kit itself
 
 def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
-    """compiler-rt 22.1.8's builtins and profile runtime for x86_64-linux-gnu, compiled by the kit's own Zig, into kit/lib."""
+    """compiler-rt's builtins (LLVM_VERSION) and profile runtime for x86_64-linux-gnu, compiled by the kit's own Zig, into kit/lib."""
     source = work / 'llvm'
     shutil.rmtree(source, ignore_errors=True)
     unpack_tar(archive, source, keep=lambda name: name.startswith(('compiler-rt/', 'cmake/', 'llvm/cmake/')))
@@ -240,7 +255,7 @@ def build_compiler_rt(kit: Path, archive: Path, work: Path) -> None:
 
 
 def build_llvm_profdata(kit: Path, archive: Path, work: Path) -> None:
-    """llvm-profdata 22.1.8 (the version of Zig's clang, whose profiles it merges), built from the LLVM source by the kit itself
+    """llvm-profdata at LLVM_VERSION (the version of Zig's clang, whose profiles it merges), built from the LLVM source by the kit itself
     (its wrappers, so libc++ and the builtins are the kit's and the program needs only the glibc), into kit/bin."""
     source = work / 'llvm-tools'
     shutil.rmtree(source, ignore_errors=True)
@@ -269,7 +284,7 @@ def build_llvm_profdata(kit: Path, archive: Path, work: Path) -> None:
     (tools / 'llvm-profdata').chmod(0o755)
     shutil.copyfile(source / 'llvm' / 'LICENSE.TXT', kit / 'licenses' / 'llvm.LICENSE.txt')
     version = subprocess.run([str(tools / 'llvm-profdata'), '--version'], capture_output=True, text=True).stdout
-    if '22.1.8' not in version:
+    if LLVM_VERSION not in version:
         raise SystemExit(f'llvm-profdata: unexpected version: {version.strip()[:200]}')
 
 
@@ -377,19 +392,19 @@ def write_ninja_licence(target: Path, llvm_licence: Path) -> None:
     text = llvm_licence.read_text(encoding='utf-8')
     start = text.index('                                 Apache License')
     end = text.index('---- LLVM Exceptions to the Apache 2.0 License ----')
-    target.write_text('Ninja 1.13.2 (https://github.com/ninja-build/ninja) is licensed under the Apache License, Version 2.0.\n'
+    target.write_text(f'Ninja {NINJA_VERSION} (https://github.com/ninja-build/ninja) is licensed under the Apache License, Version 2.0.\n'
                       'Its text follows.\n\n' + text[start:end].rstrip() + '\n', encoding='utf-8', newline='\n')
 
 
 # Every component of the Linux archive, its licence and where its text is (licenses/README.md).
 LINUX_NOTICES = (
-    ('Zig 0.17.1 (zig/): the compiler driver, with LLVM, clang and lld', 'MIT; LLVM Apache-2.0 with LLVM exceptions', 'zig.LICENSE, llvm.LICENSE.txt'),
+    (f'Zig {ZIG_VERSION} (zig/): the compiler driver, with LLVM, clang and lld', 'MIT; LLVM Apache-2.0 with LLVM exceptions', 'zig.LICENSE, llvm.LICENSE.txt'),
     ("Zig's lib/ (libc++, libc++abi, libunwind, glibc and kernel headers, musl...)", 'each folder\'s own licence', 'zig/lib/**/LICENSE*'),
-    ('CMake 4.4.4 (cmake/) and the libraries it carries', 'BSD-3-Clause and each library\'s terms', 'cmake/'),
-    ('Ninja 1.13.2 (ninja/)', 'Apache-2.0', 'ninja.COPYING'),
-    ('LLVM compiler-rt 22.1.8 builtins and profile runtime (lib/)', 'Apache-2.0 with LLVM exceptions', 'compiler-rt.LICENSE.txt'),
-    ('llvm-profdata 22.1.8 (bin/llvm-profdata)', 'Apache-2.0 with LLVM exceptions', 'llvm.LICENSE.txt'),
-    ('SDL2 2.32.10 (sdl/)', 'zlib', 'SDL2.LICENSE.txt'),
+    (f'CMake {CMAKE_VERSION} (cmake/) and the libraries it carries', 'BSD-3-Clause and each library\'s terms', 'cmake/'),
+    (f'Ninja {NINJA_VERSION} (ninja/)', 'Apache-2.0', 'ninja.COPYING'),
+    (f'LLVM compiler-rt {LLVM_VERSION} builtins and profile runtime (lib/)', 'Apache-2.0 with LLVM exceptions', 'compiler-rt.LICENSE.txt'),
+    (f'llvm-profdata {LLVM_VERSION} (bin/llvm-profdata)', 'Apache-2.0 with LLVM exceptions', 'llvm.LICENSE.txt'),
+    (f'SDL2 {SDL_VERSION} (sdl/)', 'zlib', 'SDL2.LICENSE.txt'),
     ('X11 headers (sdl/include/X11/)', 'MIT/X11 terms of each package', '*.copyright'),
     ("Retro-Anvil's own scripts (bin/cc, c++, ar, ranlib, strip, pkg-config; git-front/git)", 'MIT', 'retro-anvil.LICENSE'),
 )
@@ -407,10 +422,11 @@ def add_windows_notices(prefix: Path) -> None:
     """The Windows SDL2 archive's notices: SDL2's licence (already in it) and an index naming what built it."""
     (prefix / 'NOTICE.md').write_text(
         '# Retro-Anvil: prebuilt SDL2 for Windows x64\n\n'
-        'SDL2 2.32.10 (libsdl-org/SDL at core.SDL_REV), built static by the Retro-Anvil recipe (tools/retro_anvil.py of\n'
-        'https://github.com/ArthurReboulSalze/RetroRecomp) with llvm-mingw 20261006, CMake 4.4.4 and Ninja 1.13.2.\n\n'
+        f'SDL2 {SDL_VERSION} (libsdl-org/SDL at core.SDL_REV), built static by the Retro-Anvil recipe (tools/retro_anvil.py of\n'
+        f'https://github.com/ArthurReboulSalze/RetroRecomp) with llvm-mingw {windows_tools.LLVM_MINGW_VERSION}, '
+        f'CMake {windows_tools.CMAKE_VERSION} and Ninja {windows_tools.NINJA_VERSION}.\n\n'
         '| Component | Licence | Text |\n|---|---|---|\n'
-        '| SDL2 2.32.10 (include/, lib/, cmake/) | zlib | LICENSE-SDL2.txt |\n'
+        f'| SDL2 {SDL_VERSION} (include/, lib/, cmake/) | zlib | LICENSE-SDL2.txt |\n'
         '| The recipe that built it | MIT | https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/LICENSE |\n\n'
         'Nothing of llvm-mingw, CMake or Ninja is in this archive.\n', encoding='utf-8', newline='\n')
 
@@ -517,7 +533,7 @@ def linux(arguments) -> dict:
     check_profile_round_trip(kit, work)
     manifest = {'kit': anvil.KIT, 'name': anvil.NAME, 'glibc': anvil.GLIBC, 'zig_target': anvil.ZIG_TARGET,
                 'zig_cpu': anvil.ZIG_CPU, 'zig': anvil.ZIG_VERSION, 'cmake': anvil.CMAKE_VERSION, 'ninja': anvil.NINJA_VERSION,
-                'compiler_rt': '22.1.8', 'llvm_profdata': '22.1.8', 'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE)}}
+                'compiler_rt': LLVM_VERSION, 'llvm_profdata': LLVM_VERSION, 'inputs': {Path(pin[0]).name: pin[2] for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE)}}
     (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
     prefix, key = build_sdl(kit_parent, toolchain.ANVIL, arguments.sdl, work / 'sdl')
     shutil.copytree(prefix, kit / 'sdl', symlinks=True)
