@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import threading
 import time
 
@@ -98,6 +99,10 @@ def manifest_core(system: str, rom_sha256: str, manifest: Path, asked: str | Non
                              'say which core takes it with --core.')
         return core
     saved = load_preferences()
+    for used, machines in machine_cores.fallbacks(saved, {system}).items():
+        print(f'Retro-Recomp: the core saved in Options for {machines} is not available here: {used} takes the import. '
+              'Saving Options replaces it.', file=sys.stderr)
+    saved = machine_cores.usable(saved)
     name = machine_cores.option_name(system)
     return machine_cores.chosen(system, {name: saved.get(name), 'backend': machine_cores.former_backend(saved)})
 

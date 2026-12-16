@@ -76,6 +76,7 @@ class OptionsServices:
             values['rom_paths/' + profile.id] = _text(roms.get(profile.id, ''))
         from . import machine_cores
         core_options = machine_cores.option_names()
+        saved = machine_cores.usable(saved)      # a core that is gone shows, and is saved, as the primary
         for profile, key in console_options('path', 'choice', 'flag'):
             if key.kind == 'path':
                 if firmware_row(key.name)['resolve']:
@@ -190,7 +191,8 @@ class OptionsServices:
         output = _text(values.get('output')).strip() if custom else str(games_root())
         if not output:
             raise invalid
-        prefs = {**saved, **self.preferences_pending}           # what the window's writes could not save before
+        # what the window's writes could not save before; a saved core that is gone is rewritten by this save
+        prefs = machine_cores.usable({**saved, **self.preferences_pending})
         prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
                      # The former « extended » switch (gone in 1.15.2): its saved value is kept as it is, so that no machine's
                      # request moves; the Master System and the Game Gear read it once, as their Core choice (op_options).

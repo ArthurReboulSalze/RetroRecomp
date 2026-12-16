@@ -58,7 +58,9 @@ these two machines. In a mixed batch, the note that `--core` is left aside for o
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
 not have. `memory` reads the library of every core (`cores` for one ROM, `core_games` in the list);
 `memory ROM --import-manifest FILE` writes into one of them: `--core`'s, else that of the export the manifest comes from (the
-report beside it), else the core chosen in Options. A recipe (`recipe make`) exists for RR-Banked exports only.
+report beside it), else the core chosen in Options. A core saved in Options that this version no longer has never refuses a
+command: the machine's primary core converts, one line on stderr says so, and the next save of the Options page replaces it
+(`--core` naming such a core is still refused). A recipe (`recipe make`) exists for RR-Banked exports only.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 

@@ -638,6 +638,85 @@ class CoreCommandTests(unittest.TestCase):
         self.assertIn('left aside for Nintendo NES', err)
 
 
+class GoneSavedCoreTests(unittest.TestCase):
+    """A core saved in Options that is not there any more never refuses a conversion: the primary converts, said once."""
+
+    SAVED = {'sms_core': 'gone', 'backend': 'functions', 'coverage_default_revision': 2}
+
+    def test_the_rule(self):
+        read = machine_cores.usable(self.SAVED)
+        self.assertEqual(read['sms_core'], 'banked')            # the primary, not what the former switch said
+        self.assertEqual(machine_cores.chosen('sms', read).id, 'banked')
+        self.assertEqual(self.SAVED['sms_core'], 'gone')        # the file's values are left as they are
+        kept = {'sms_core': 'functions'}
+        self.assertIs(machine_cores.usable(kept), kept)
+        self.assertEqual(machine_cores.fallbacks(kept), {})
+        both = {'sms_core': 'gone', 'gg_core': 'gone'}
+        self.assertEqual(list(machine_cores.fallbacks(both)), ['RR-Banked'])
+        self.assertEqual(len(machine_cores.fallbacks(both)['RR-Banked'].split(', ')), 2)
+        self.assertNotIn(', ', machine_cores.fallbacks(both, {'gg'})['RR-Banked'])
+        with self.assertRaises(ValueError):                     # what a request names is still refused
+            machine_cores.chosen('sms', self.SAVED)
+
+    def test_the_command_line(self):
+        said = 'is not available here'
+        code, err, got = command_line(['convert', 'game.sms'], saved=self.SAVED)
+        self.assertEqual((code, got['sms_core'], err.count(said)), (0, 'banked', 1), err)
+        self.assertIn('RR-Banked', err)
+        for flags in (['--sms-core', 'functions'], ['--core', 'functions'], ['--backend', 'functions']):
+            with self.subTest(flags):
+                code, err, got = command_line(['convert', 'game.sms', *flags], saved=self.SAVED)
+                self.assertEqual((code, err.count(said)), (0, 0), err)
+        code, err, got = command_line(['convert', 'game.gg'], saved=self.SAVED, systems=('gg',))
+        self.assertEqual((code, err.count(said)), (0, 0), err)    # nothing of this command's machines is gone
+
+
+class OwnCoreImportTests(unittest.TestCase):
+    """A conversion reads the earlier exports and portable libraries of its own core only."""
+
+    def test_reports_and_portable_libraries(self):
+        import json, tempfile
+        from retrorecomp import core, sega8_conversion
+        banked, functions = machine_cores.cores('sms')
+        rom = SimpleNamespace(system_id='sms', sha256='d' * 64)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            games, destination = root / 'games', root / 'games' / 'Master System'
+            for name, content in (('core-banked', {'core': 'banked'}), ('core-functions', {'core': 'functions'}),
+                                  ('old-banked', {'backend': 'banked'}), ('old-functions', {'backend': 'functions'}),
+                                  ('older', {}), ('removed', {'core': 'gone'})):
+                (games / name).mkdir(parents=True)
+                (games / name / 'conversion-report.json').write_text(json.dumps({**content, 'rom': {'sha256': rom.sha256}}),
+                                                                     encoding='utf-8')
+            portable = root / 'portable'
+            portable.mkdir()
+
+            def read(running):
+                """(the export folders whose manifest was imported, whether the portable library was)."""
+                seen = []
+
+                class Memory:
+                    directory = root / 'memory'
+
+                    def import_manifest(self, path):
+                        seen.append(path)
+                        return {'added': 0}
+
+                    def import_code_patterns(self, path):
+                        return 0
+
+                with patch.object(core, 'games_directory', return_value=games), patch.object(core, 'ROOT', root / 'nothing'), \
+                        patch.object(core, 'GameMemory', return_value=SimpleNamespace(directory=portable)):
+                    sega8_conversion.import_previous(rom, destination, Memory(), running)
+                return (sorted(path.parent.name for path in seen if path.name == 'dispatch_manifest.txt'),
+                        any(path.name == 'observations.log' for path in seen))
+
+            primary = (['core-banked', 'old-banked', 'older'], True)
+            self.assertEqual(read(banked), primary)
+            self.assertEqual(read(None), primary)
+            self.assertEqual(read(functions), (['core-functions', 'old-functions'], False))
+
+
 class CompatibilityTests(unittest.TestCase):
     """An export of a machine of several cores is judged on its own core's key alone."""
 

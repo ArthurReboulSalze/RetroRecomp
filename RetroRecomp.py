@@ -190,8 +190,8 @@ def switch_keywords(args) -> dict:
 
 def machine_keywords(args) -> dict:
     """The firmware paths and choices as `convert_batch` keywords: the flag, else the value saved in Options."""
-    from retrorecomp.machine_cores import option_names
-    saved = load_preferences()
+    from retrorecomp.machine_cores import option_names, usable
+    saved = usable(load_preferences())      # a saved core that is gone: the primary (tell_unavailable_cores says it)
     values = {}
     for _, key in console_options('path', 'choice'):
         given = getattr(args, key.name)
@@ -208,6 +208,20 @@ def former_backend(args) -> str:
     """The `backend` setting of a conversion: --backend, else the one the window passes (machine_cores.former_backend)."""
     from retrorecomp import machine_cores
     return args.backend or machine_cores.former_backend(load_preferences())
+
+
+def tell_unavailable_cores(args, items) -> None:
+    """One stderr line per core used instead of a saved one that is gone, for the machines of the games to convert whose core
+    no option of this command names."""
+    from retrorecomp.machine_cores import fallbacks, named, option_name
+    if args.backend:
+        return
+    systems = {item.system for item in items if item.system and not item.error}
+    systems = {system for system in systems
+               if not getattr(args, option_name(system), None) and not (args.core and named(system, args.core))}
+    for core, machines in fallbacks(load_preferences(), systems).items():
+        print(f'Retro-Recomp: the core saved in Options for {machines} is not available here: {core} converts. '
+              'Saving Options replaces it.', file=sys.stderr)
 
 
 def asked_cores(args, items, parser) -> dict:
@@ -738,6 +752,7 @@ def main() -> int:
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
                 cli_commands.ensure_build_tools(args, items=items)
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
+                tell_unavailable_cores(args, items)
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
                 # The shared base, as the window applies it: its qualified paths let a known game take the
@@ -816,6 +831,7 @@ def main() -> int:
                         item.title = args.title
                     item.cover = args.cover
                 asked = asked_cores(args, items, parser)
+                tell_unavailable_cores(args, items)
                 kept = {} if explicit_language or not items[0].system else game_languages(
                     [system_output(args.output or games_root(), items[0].system)])
                 try:

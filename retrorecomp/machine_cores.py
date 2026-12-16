@@ -155,6 +155,38 @@ def former_backend(preferences: dict) -> str:
     return recommended if extended_default(preferences) else other
 
 
+def unavailable_choices(preferences: dict) -> dict:
+    """{system: saved value} of the saved « Core » choices this installation cannot convert with: a core this version no longer
+    declares, or one not offered here."""
+    found = {}
+    for system in CORES:
+        value = (preferences or {}).get(option_name(system))
+        if value not in (None, '') and str(value) not in {core.id for core in offered(system)}:
+            found[system] = value
+    return found
+
+
+def usable(preferences: dict) -> dict:
+    """The saved preferences as a conversion reads them: an unavailable « Core » choice is the machine's primary core, never a
+    refusal (the former switch does not speak for a player who chose a core). The file is left as it is: the next Options save
+    writes what is returned here. Only for saved preferences; what a command names is still refused (`chosen`, `named`)."""
+    stale = unavailable_choices(preferences)
+    if not stale:
+        return preferences
+    return {**preferences, **{option_name(system): primary(system).id for system in stale}}
+
+
+def fallbacks(preferences: dict, systems=None) -> dict:
+    """{the core used instead: the names of the machines} for the unavailable saved choices, of `systems` only when given: what
+    the player is told."""
+    from .systems import get_profile
+    told = {}
+    for system in unavailable_choices(preferences):
+        if systems is None or system in systems:
+            told.setdefault(primary(system).label, []).append(get_profile(system).name)
+    return {core: ', '.join(names) for core, names in told.items()}
+
+
 def label(system: str, core_id: str, tr=None) -> str:
     """A core's name as players read it, '' for a core the machine does not declare. With `tr` (an interface key to its words),
     followed by « recommended » for the primary core and « experimental » for an experimental one."""
