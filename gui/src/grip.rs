@@ -82,13 +82,31 @@ pub fn paint(ui: &Ui, grip: Grip, rect: Rect, p: &mut Paint) {
 }
 
 impl Ui {
-    /// Recomp.'s parts where the window first puts them (the header's wordmark): the list at its top, the log following its
-    /// last line, open at its usual share. True when the log's place changed, to be kept.
-    pub(crate) fn home_parts(&mut self) -> bool {
+    /// Every part where the window first puts it (the header's wordmark, Arthur, 16 Dec 2026: « les ascenseurs, les différents
+    /// volets en position standard »): the lists and the Options page at their top, the log following its last line, open at
+    /// its usual share, the cover's pane open at its usual width, the multiplayer pane folded at its usual height. The handles
+    /// whose place changed, to be kept. Nothing typed goes: a search keeps its words, and a pane in use (a room, a page being
+    /// filled in) stays open, since folding it would close the converter's side and what was typed there.
+    pub(crate) fn home_parts(&mut self) -> Vec<Grip> {
         self.table_first = 0;
         self.log.scroll = 0;
-        let moved = self.log_hidden || self.log_share != LOG_USUAL;
+        self.games.first = 0;
+        self.options.scroll = [0; 3];
+        self.mp.scroll.clear();
+        let mut moved = Vec::new();
+        if self.log_hidden || self.log_share != LOG_USUAL {
+            moved.push(Grip::Log);
+        }
         (self.log_hidden, self.log_share) = (false, LOG_USUAL);
+        if self.games.card_closed || self.games.card_width != 0.0 {
+            moved.push(Grip::Card);
+        }
+        (self.games.card_closed, self.games.card_width) = (false, 0.0);
+        let multi = crate::mp_pane::Pane { open: self.multi.open && self.mp.open, height: 0.0 };
+        if self.multi != multi {
+            moved.push(Grip::Multi);
+        }
+        self.multi = multi;
         moved
     }
 
@@ -259,13 +277,25 @@ mod tests {
     }
 
     #[test]
-    fn home_puts_the_list_and_the_log_back_where_the_window_starts() {
+    fn home_puts_every_part_back_where_the_window_starts_and_keeps_what_was_typed() {
         let mut ui = Ui::new();
-        assert!(!ui.home_parts(), "nothing moved: nothing to keep");
+        assert!(ui.home_parts().is_empty(), "nothing moved: nothing to keep");
         (ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share) = (12, 7, true, 0.3);
-        assert!(ui.home_parts());
+        (ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll) = (30, true, 250.0, [40, 0, 90]);
+        ui.multi = crate::mp_pane::Pane { open: true, height: 260.0 };
+        ui.mp.scroll.insert(crate::mp::Area::Chat, 55);
+        ui.games.search = "zelda".into();
+        assert_eq!(ui.home_parts(), [Grip::Log, Grip::Card, Grip::Multi]);
         assert_eq!((ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share), (0, 0, false, LOG_USUAL));
+        assert_eq!((ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll), (0, false, 0.0, [0; 3]));
+        assert!(ui.multi == crate::mp_pane::Pane::default() && ui.mp.scroll.is_empty());
+        assert_eq!(ui.games.search, "zelda", "a search keeps its words");
         ui.table_first = 4;
-        assert!(!ui.home_parts() && ui.table_first == 0, "the scroll alone is not a preference");
+        assert!(ui.home_parts().is_empty() && ui.table_first == 0, "a scroll alone is not a preference");
+        // a pane in use stays open (folding it would close the multiplayer side and what was typed there): its usual height
+        (ui.mp.open, ui.mp.invite) = (true, "RR2-typed".into());
+        ui.multi = crate::mp_pane::Pane { open: true, height: 260.0 };
+        assert_eq!(ui.home_parts(), [Grip::Multi]);
+        assert!(ui.multi.open && ui.multi.height == 0.0 && ui.mp.invite == "RR2-typed");
     }
 }
