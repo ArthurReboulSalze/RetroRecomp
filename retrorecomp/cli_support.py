@@ -20,11 +20,11 @@ REFUSED = 5           # the input is refused: not a game of this converter, no s
 NETWORK_UNAVAILABLE = 6  # the service or the host could not be reached
 EXIT_CODES = {OK: 'ok', FAILED: 'failed', USAGE: 'usage', MISSING_DEPENDENCY: 'missing_dependency',
               CONVERSION_FAILED: 'conversion_failed', REFUSED: 'refused', NETWORK_UNAVAILABLE: 'network_unavailable'}
-SCHEMA = 2
+SCHEMA = 3
 
 
 def envelope(command: str, code: int, result=None, error: str | None = None, status: str | None = None) -> dict:
-    """The one object `--json` prints on stdout: {"schema": 2, "command", "ok", "exit_code", "status", "result", "error"}.
+    """The one object `--json` prints on stdout: {"schema": 3, "command", "ok", "exit_code", "status", "result", "error"}.
     Keys never change inside a schema; a new key means a new schema number."""
     return {'schema': SCHEMA, 'command': command, 'ok': code == OK, 'exit_code': code,
             'status': status or EXIT_CODES.get(code, 'failed'), 'result': result,

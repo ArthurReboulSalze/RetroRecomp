@@ -50,10 +50,23 @@ def machine_name(system: str) -> str:
         return system
 
 
+def game_core(game):
+    """The core an export was built with, from its report; None for a machine with one core or an unreadable report."""
+    from . import machine_cores
+    from .compatibility import export_unit
+    unit = export_unit(game.system, game.report)
+    if unit is None:
+        return None
+    declared = machine_cores.cores(game.system)
+    return next((core for core in declared if core.id == unit), declared[0])
+
+
 def game_row(game) -> dict:
-    """One game as `games --json` lists it: stable keys (schema 1)."""
+    """One game as `games --json` lists it: stable keys (those of the envelope's schema)."""
     from . import game_profiles
+    core = game_core(game)
     return {'title': game.title, 'system': game.system, 'machine': machine_name(game.system), 'version': game.version,
+            'core': core.id if core else None, 'core_name': core.label if core else None,
             'compatible': game.compatible, 'status': game.status, 'level': game.level, 'target': game.target,
             'executable': game.executable, 'report': game.report, 'exists': Path(game.executable).is_file(),
             'favorite': game.favorite, 'identity': game.identity, 'hints': game.hints,
@@ -85,8 +98,10 @@ def cmd_games(args) -> int:
     def text(result):
         if not rows:
             return 'No game found. Convert one, or scan a folder from the window; `games --scan` looks again.'
-        shown = [{**row, 'custom': 'yes' if row['custom_settings'] else '', 'file': row['executable']} for row in rows]
-        return _table(shown, [('TITLE', 'title'), ('MACHINE', 'system'), ('VERSION', 'version'), ('STATUS', 'status'),
+        shown = [{**row, 'custom': 'yes' if row['custom_settings'] else '', 'file': row['executable'],
+                  'core': row['core_name'] or ''} for row in rows]
+        core = [('CORE', 'core')] if any(row['core'] for row in shown) else []
+        return _table(shown, [('TITLE', 'title'), ('MACHINE', 'system'), *core, ('VERSION', 'version'), ('STATUS', 'status'),
                               ('LEVEL', 'level'), ('CUSTOM', 'custom'), ('EXECUTABLE', 'file')])
     return cli.emit(args, 'games', result, text)
 

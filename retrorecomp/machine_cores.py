@@ -97,6 +97,18 @@ def offered(system: str) -> tuple[Core, ...]:
     return declared[:1] + tuple(core for core in declared[1:] if is_available(core))
 
 
+def named(system: str, text: str) -> Core | None:
+    """The offered core a player names, by its id or by its name as the window shows it, in any case (a foreign core's name
+    also without its « (origin) »); None when the machine offers no core of that name."""
+    wanted = str(text).strip().casefold()
+    for core in offered(system):
+        name = core.label.casefold()
+        names = {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}
+        if wanted in names:
+            return core
+    return None
+
+
 def option_name(system: str) -> str:
     """The preference that holds a machine's chosen core: one name per machine, so that the choices never mix."""
     return f'{system}_core'

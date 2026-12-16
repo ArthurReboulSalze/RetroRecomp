@@ -388,6 +388,74 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(machine_cores.chosen('gg', {**machine, 'backend': args.backend or 'banked'}).id, 'banked')
 
 
+class CoreCommandTests(unittest.TestCase):
+    """`convert` and `batch` as typed (RetroRecomp.main, the conversion replaced): the saved core, --core, their refusals."""
+
+    def command(self, argv, saved=None, systems=('sms',)):
+        """(exit code, stderr, the keywords convert_batch got or None)."""
+        from tests.test_cli import run
+        got = []
+        items = [SimpleNamespace(system=system, error='', title=system, cover=None, sha256='', path=None) for system in systems]
+
+        def batch(found, output, **options):
+            got.append(options)
+            return {'games': [], 'failed': 0, 'succeeded': 0, 'requested': 0, 'current': 0, 'existing': 0, 'pending': 0}
+        with patch('RetroRecomp.load_preferences', return_value=dict(saved or {})), \
+                patch('RetroRecomp.identify_all', return_value=items), patch('RetroRecomp.convert_batch', side_effect=batch), \
+                patch('RetroRecomp.conversion_counts.after_run'), patch('retrorecomp.shared_batch.prepare', return_value={
+                    'base': None, 'summary': None, 'error': None, 'paths': {}}), \
+                patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.stop_source'), \
+                patch('retrorecomp.shared_batch.forget_rejected'), patch('RetroRecomp.save_game_language'), \
+                patch('retrorecomp.updater.use_installed_tools'):
+            code, _, err = run(*argv)
+        return code, err, got[0] if got else None
+
+    def chosen(self, argv, saved=None, system='sms', systems=None):
+        code, err, options = self.command(argv, saved, systems or (system,))
+        self.assertEqual(code, 0, err)
+        settings = dict(options)
+        return machine_cores.resolve(system, settings).id
+
+    def test_without_a_flag_the_core_of_options_as_the_window_takes_it(self):
+        from retrorecomp import ui_bridge
+        former_off = {'backend': 'functions', 'coverage_default_revision': 2}
+        for command in ('convert', 'batch'):
+            for saved, core in (({}, 'banked'), ({'sms_core': 'functions'}, 'functions'), ({'sms_core': 'banked'}, 'banked'),
+                                (former_off, 'functions'), ({**former_off, 'sms_core': 'banked'}, 'banked'),
+                                ({'backend': 'functions'}, 'banked')):       # before that checkbox's new default: banked
+                with self.subTest(command=command, saved=saved):
+                    self.assertEqual(self.chosen([command, 'game.sms'], saved), core)
+                    window = ui_bridge.conversion_preferences(saved)
+                    self.assertEqual(machine_cores.chosen('sms', window).id, core)
+
+    def test_core_takes_an_id_or_the_name_players_see(self):
+        for command in ('convert', 'batch'):
+            for given, core in (('functions', 'functions'), ('Functions', 'functions'),
+                                ('Functions (smsggrecomp, mstan)', 'functions'), ('rr-banked', 'banked'), ('banked', 'banked')):
+                with self.subTest(command=command, given=given):
+                    saved = {'sms_core': 'banked' if core == 'functions' else 'functions'}
+                    self.assertEqual(self.chosen([command, 'game.sms', '--core', given], saved), core)
+        self.assertEqual(self.chosen(['convert', 'game.sms', '--sms-core', 'RR-Banked'], {'sms_core': 'functions'}), 'banked')
+        self.assertEqual(self.chosen(['convert', 'game.sms', '--core', 'functions', '--sms-core', 'banked']), 'banked')
+        self.assertEqual(self.chosen(['convert', 'game.sms', '--backend', 'functions'], {'sms_core': 'banked'}), 'functions')
+
+    def test_a_machine_without_that_core_is_a_usage_error(self):
+        for argv, systems in ((['convert', 'game.nes', '--core', 'functions'], ('nes',)),
+                              (['convert', 'game.nes', '--backend', 'banked'], ('nes',)),
+                              (['batch', 'game.nes', '--core', 'RR-Banked'], ('nes', 'md')),
+                              (['convert', 'game.sms', '--core', 'nothing'], ('sms',)),
+                              (['convert', 'game.sms', '--core', 'banked', '--backend', 'functions'], ('sms',))):
+            with self.subTest(argv):
+                code, err, options = self.command(argv, systems=systems)
+                self.assertEqual((code, options), (2, None), err)
+
+    def test_a_mixed_batch_applies_it_where_it_exists(self):
+        code, err, options = self.command(['batch', 'a', '--core', 'functions'], systems=('nes', 'sms'))
+        self.assertEqual(code, 0, err)
+        self.assertEqual((options['sms_core'], options['gg_core']), ('functions', 'functions'))
+        self.assertIn('left aside for Nintendo NES', err)
+
+
 class CompatibilityTests(unittest.TestCase):
     """An export of a machine of several cores is judged on its own core's key alone."""
 

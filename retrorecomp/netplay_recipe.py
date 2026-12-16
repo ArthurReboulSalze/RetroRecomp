@@ -280,8 +280,8 @@ def _sega_paths(profile, rom, report: dict) -> tuple[dict, list]:
     the gameplay records together: `knowledge_build.build_record(offered=True)`), or the reason it cannot travel."""
     from .knowledge_build import build_record, engines
     _need(report.get('backend') == 'banked',
-          'This export was made with the functions backend, which leaves received paths aside '
-          '(systems.master_system.convert_checked): it has no recipe. Convert the game with the default backend.',
+          'This export was made with the Functions core, which leaves received paths aside '
+          '(systems.master_system.convert_checked): it has no recipe. Convert the game with the RR-Banked core.',
           'record')
     profiles = (report.get('learning') or {}).get('native_profiles') or {}
     _need(not profiles.get('pending_windows') and not profiles.get('windows_over_limit'),
