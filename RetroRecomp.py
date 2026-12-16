@@ -219,9 +219,9 @@ def tell_unavailable_cores(args, items) -> None:
     systems = {item.system for item in items if item.system and not item.error}
     systems = {system for system in systems
                if not getattr(args, option_name(system), None) and not (args.core and named(system, args.core))}
+    from retrorecomp.i18n import tr
     for core, machines in fallbacks(load_preferences(), systems).items():
-        print(f'Retro-Recomp: the core saved in Options for {machines} is not available here: {core} converts. '
-              'Saving Options replaces it.', file=sys.stderr)
+        print('Retro-Recomp: ' + tr('core_unavailable', 'en', machines=machines, core=core), file=sys.stderr)
 
 
 def asked_cores(args, items, parser) -> dict:

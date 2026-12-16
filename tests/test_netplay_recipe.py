@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import __version__, feedback, knowledge, netplay_recipe as recipes
+from retrorecomp import machine_cores
 from retrorecomp.core import ENGINE_REV, dependencies_ready
 from retrorecomp.knowledge_exchange import game_document, import_document
 from retrorecomp.simulation_identity import SCHEMA
@@ -246,7 +247,9 @@ class RecipeDocumentTest(Environment):
         from retrorecomp.systems import get_profile
         profile, rom = get_profile('sms'), types.SimpleNamespace(sha256=SHA, data=PROGRAM)
         learning = {'native_profiles': {'pending_windows': 0, 'windows_over_limit': 0}}
-        self.assertIn('Functions core', self.refused('record', recipes._sega_paths, profile, rom, {'backend': 'functions'}))
+        label = machine_cores.cores('sms')[1].label
+        self.assertIn(f'the {label} core', self.refused('record', recipes._sega_paths, profile, rom, {'backend': 'functions'}))
+        self.assertIn('does not have', self.refused('record', recipes._sega_paths, profile, rom, {'core': 'gone'}))
         for name in ('pending_windows', 'windows_over_limit'):
             report = {'backend': 'banked', 'learning': {'native_profiles': {**learning['native_profiles'], name: 2}}}
             self.refused('record', recipes._sega_paths, profile, rom, report)

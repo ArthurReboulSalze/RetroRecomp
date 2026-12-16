@@ -194,7 +194,8 @@ def keep_recording_choice(folder: Path, system: str, identity: str, core, previo
 
 
 def sega_rows(rom, rows) -> tuple[set, set[bytes]]:
-    """feedback.sega_candidates for the given rows only."""
+    """feedback.sega_candidates for the given rows only. It cannot call this: feedback.py is hashed by every machine's game
+    stamp. tests/test_core_records.py holds the two equal; make it call this one when feedback.py next moves."""
     seeds, patterns = set(), set()
     for row in rows:
         pc, packed = row.address, row.auxiliary
@@ -235,4 +236,4 @@ def memory(rom, core) -> GameMemory:
     """The memory a Master System or Game Gear conversion with `core` learns into and reads from."""
     if side(rom.system_id, core):
         return _CoreMemory(rom, core)
-    return GameMemory(rom, None if rom.system_id == 'sms' else library_root(rom.system_id, core))
+    return GameMemory(rom, library_root(rom.system_id, core))

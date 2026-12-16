@@ -143,7 +143,8 @@ def convert_checked(system, path: Path, **options) -> Path:
     tested routes), and a divergence from the reference fails the conversion:
     the previous export stays, as with banked."""
     from ..core import ConversionError, convert, executable_name
-    if options.get('backend', 'banked') != 'functions' or options.get('output') is None:
+    from ..machine_cores import BANKED_MODE, FUNCTIONS_MODE
+    if options.get('backend', BANKED_MODE) != FUNCTIONS_MODE or options.get('output') is None:
         result = convert(path, **options)
         _describe_devices(system, path, Path(options['output']) if options.get('output') else Path(result).parent)
         return result

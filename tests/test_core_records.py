@@ -167,6 +167,23 @@ class RecordTests(Scratch):
         self.assertIn(f'{own}=1', ini.read_text(encoding='ascii'))
 
 
+    def test_the_rows_are_read_as_the_primary_core_reads_them(self):
+        """core_records.sega_rows is a copy of feedback.sega_candidates (core_records says why): the same rows, the same seeds."""
+        rows = [record(0x100), record(0x4100), record(0x8100), record(0xbf80),            # fixed and banked ROM, a window past it
+                feedback.Observation(1, 0xc000, BANKS, b'\1\2\3\4'),                       # writable code
+                feedback.Observation(1, 0x200, BANKS, b'\xff\xff\xff\xff'),                # bytes that are not the ROM's
+                feedback.Observation(1, 0x10000, BANKS, ROM_DATA[:4]), feedback.Observation(1, 0x300, 0x1000000, ROM_DATA[:4]),
+                feedback.Observation(1, 0x400, BANKS, ROM_DATA[:3])]
+        bank = feedback.private_file('sms', IDENTITY)
+        bank.parent.mkdir(parents=True, exist_ok=True)
+        bank.write_bytes(feedback.encode([row for row in rows if len(row.data) == 4 and row.auxiliary <= 0xffffff
+                                          and row.address <= 0xffff], 'sms', IDENTITY))
+        with patch('retrorecomp.knowledge.imported_observations', return_value=[]):
+            self.assertEqual(feedback.sega_candidates(self.rom), core_records.sega_rows(self.rom, rows))
+        seeds, patterns = core_records.sega_rows(self.rom, rows)
+        self.assertTrue(seeds and b'\1\2\3\4' in patterns)
+
+
 class RecorderTests(Scratch):
     def test_only_another_core_s_game_is_tagged(self):
         project = self.root / 'project'

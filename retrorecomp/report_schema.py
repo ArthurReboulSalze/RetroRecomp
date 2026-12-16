@@ -605,7 +605,8 @@ def _cpu_fidelity(shape, data, rows):
                                                    'reference_final_cpu_match', 'reference_final_png_match')
                     if key in data}
     scenarios = _cpu_scenarios(shape, data, rows) if validation else []
-    if shape.writer == 'core' and not validation and data.get('backend') == 'functions' and 'reference_vdp_trace_match' in data:
+    from .machine_cores import FUNCTIONS_MODE
+    if shape.writer == 'core' and not validation and data.get('backend') == FUNCTIONS_MODE and 'reference_vdp_trace_match' in data:
         # The "functions" engine stores no validation record: its conversion is refused unless the demo route equals the interpreter's
         # (picture trace, last picture, RAM). Only that route is compared with a reference run.
         checks = {'vdp_trace': data.get('reference_vdp_trace_match'), 'final_vdp': data.get('reference_final_vdp_match'),
