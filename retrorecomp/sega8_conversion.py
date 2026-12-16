@@ -682,8 +682,12 @@ void sms_io_out(uint8_t p, uint8_t v){''')
     if os.name != 'nt':
         main = '#define _putenv_s(k,v) ((v)[0] ? setenv(k,v,1) : unsetenv(k))\n' + main
     (game / "runtime_main.c").write_text(main, encoding="utf-8")
+    from . import core_records
     from .feedback import stage
+    from .machine_cores import by_backend
     stage(game, rom.system_id, rom.sha256, cmake=False)
+    # A game of a core that is not the primary writes its records under its core's name (core_records).
+    core_records.tag(game, rom.system_id, rom.sha256, by_backend(rom.system_id, 'functions' if functions else 'banked'))
 
 
 def default_config(rom: core.Rom) -> str:
@@ -808,14 +812,13 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         system_id=system.id, emit=emit)
     machine = sega_machine(rom) if banked else None       # the functions engine keeps the one translator
     engine, sdl, cmake, generator = core.dependencies(emit, machine)
-    from .feedback import ingest
-    gameplay_feedback = ingest(system.id, rom.sha256, destination, emit=emit)
-    # Each core keeps its own learned paths (machine_cores.library_root): the Functions core's below the machine's library, the
-    # primary's where they always were.
-    from .machine_cores import by_backend, library_root as core_library, primary
+    # Each core keeps its own learned paths and gameplay records (core_records): the Functions core's below the machine's
+    # library, the primary's where they always were.
+    from . import core_records
+    from .machine_cores import by_backend
     engine_core = by_backend(system.id, backend)
-    memory = core.GameMemory(rom, None if system.id == "sms" and engine_core in (None, primary(system.id))
-                             else core_library(system.id, engine_core))
+    gameplay_feedback = core_records.ingest(system.id, rom.sha256, engine_core, destination, emit=emit)
+    memory = core_records.memory(rom, engine_core)
     imported = import_previous(rom, destination, memory, engine_core)
     saved_manifest = core.ASSETS / "profiles" / f"{rom.crc32:08x}.manifest"
     if saved_manifest.exists():

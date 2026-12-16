@@ -619,7 +619,10 @@ cores but the Master System and the Game Gear (« RR-Banked » and « Functions 
    owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.
 3. **Let the converter choose**: the request carries `<machine>_core` only for a core that is not the primary
    (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`.
-   The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's.
+   The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's, and its
+   gameplay records apart too: its converter stages the recorder with `core_records.tag` after `feedback.stage`, reads
+   through `core_records.ingest` and `core_records.memory` (today the Sega ones), and the machine lists
+   `retrorecomp.core_records` in its stamp inputs.
 4. **What the player sees**: the machine's Options page shows « Core » once two cores are offered on that installation
    (`machine_cores.option_key`, a choice that changes the run). **The command line needs no edit** (Arthur, 16 December
    2026): `--core` and `--<machine>-core`, their help and refusals, `games` and the recipe options are built from

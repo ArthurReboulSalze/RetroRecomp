@@ -1,0 +1,175 @@
+"""Gameplay records kept apart by core (retrorecomp/core_records.py): a game of one core writes its own file, a core reads its
+own records and seeds only, and an untagged record (1.15.1 and before) or a shared path is the primary core's."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import core_records, feedback, machine_cores
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / '.deps/smsggrecomp'
+IDENTITY = 'a' * 64
+ROM_DATA = bytes(range(256)) * 128
+BANKS = 0x020100
+
+
+def record(address):
+    return feedback.Observation(1, address, BANKS, ROM_DATA[address:address + 4])
+
+
+def compiler():
+    from retrorecomp import toolchain
+    if os.environ.get('CC') and shutil.which(os.environ['CC']):
+        return shutil.which(os.environ['CC'])
+    try:
+        candidate = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / ('clang.exe' if os.name == 'nt' else 'clang')
+        if candidate.is_file():
+            return str(candidate)
+    except Exception:
+        pass
+    return next(filter(None, map(shutil.which, ('clang', 'gcc', 'cc'))), None)
+
+
+class Scratch(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        for setting in (patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(self.root / 'library'),
+                                                'RETRO_RECOMP_BUNDLED_KNOWLEDGE': '0'}),
+                        patch('retrorecomp.paths.games_directory', return_value=self.root / 'default games'),
+                        patch('retrorecomp.paths.preferred_games_root', return_value=(self.root / 'configured', False)),
+                        patch('retrorecomp.paths.load_preferences', return_value={})):
+            setting.start()
+            self.addCleanup(setting.stop)
+        self.banked, self.functions = machine_cores.cores('sms')
+        self.games = self.root / 'games'
+        self.rom = SimpleNamespace(system_id='sms', data=ROM_DATA, sha256=IDENTITY, path=Path('Game.sms'))
+
+    def played(self, core, *rows, folder=None):
+        """The record a game of `core` left beside itself."""
+        path = (folder or self.games) / 'datas/fallbacks' / core_records.file_name('sms', IDENTITY, core)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(feedback.encode(list(rows), 'sms', IDENTITY))
+        return path
+
+    def seeds(self, core):
+        return sorted(entry[0] for entry in core_records.memory(self.rom, core).seeds())
+
+
+class RecordTests(Scratch):
+    def test_each_core_reads_its_own_records_only(self):
+        plain = self.played(self.banked, record(0x100))             # what 1.15.1 wrote too: untagged
+        tagged = self.played(self.functions, record(0x200))
+        self.assertEqual((plain.name, tagged.name), (f'sms-{IDENTITY}.rrfb', f'sms-{IDENTITY}.functions.rrfb'))
+        for core, address in ((self.banked, 0x100), (self.functions, 0x200)):
+            report = core_records.ingest('sms', IDENTITY, core, self.games)
+            self.assertEqual(report['unique_candidates'], 1, core.id)
+            self.assertEqual([row.address for row in core_records.records('sms', IDENTITY, core)], [address])
+            self.assertEqual(self.seeds(core), [address])
+            self.assertEqual(core_records.memory(self.rom, core).code_patterns(), {ROM_DATA[address:address + 4]})
+        plain.unlink()
+        tagged.unlink()                                            # each core's own copy stays in its library
+        self.assertEqual((self.seeds(self.banked), self.seeds(self.functions)), ([0x100], [0x200]))
+
+    def test_paths_shared_by_others_are_the_primary_core_s(self):
+        shared = [(1, 0x300, BANKS, 4, 0x300)]
+        with patch('retrorecomp.knowledge.imported_observations', return_value=shared):
+            self.assertEqual(self.seeds(self.banked), [0x300])
+            self.assertEqual(self.seeds(self.functions), [])
+            self.assertEqual(core_records.memory(self.rom, self.functions).code_patterns(), set())
+
+    def test_a_moved_game_is_found_in_the_record_folder_of_the_machine(self):
+        moved = self.root / 'moved/a game'
+        self.played(self.banked, record(0x100), folder=moved)
+        self.played(self.functions, record(0x200), folder=moved)
+        with patch('retrorecomp.paths.load_preferences', return_value={'feedback_paths': {'sms': str(self.root / 'moved')}}), \
+                patch('retrorecomp.feedback._isolated', return_value=False):
+            core_records.ingest('sms', IDENTITY, self.functions, None)
+        self.assertEqual([row.address for row in core_records.records('sms', IDENTITY, self.functions)], [0x200])
+
+    def test_the_games_list_and_the_freshness_check_take_the_export_s_core(self):
+        from retrorecomp import compiled_games, freshness
+        from retrorecomp.platforms import target_id
+        tagged = self.played(self.functions, record(0x200))
+        exe = self.games / 'Game.exe'
+        exe.write_bytes(b'MZ')
+        rows = {}
+        for core in (self.banked, self.functions):
+            report = self.games / 'conversion-report.json'
+            before = core_records.ingest('sms', IDENTITY, core, self.root / 'elsewhere')
+            content = {'core': core.id, 'rom': {'sha256': IDENTITY}, 'executable': exe.name, 'runtime_feedback': before}
+            report.write_text(json.dumps(content), encoding='utf-8')
+            game = compiled_games.refresh(compiled_games.Game(str(exe), 'sms', IDENTITY, 'Game', version='1.15.2',
+                                                              target=target_id(), report=str(report)))
+            item = SimpleNamespace(system='sms')
+            rows[core.id] = (game.hints, game.status,
+                             freshness._no_new_hints(item, content, report, lambda message: None))
+        self.assertEqual(rows['banked'][0], 0)                      # the Functions record says nothing to RR-Banked
+        self.assertEqual(rows['banked'][1:], ('no_hints', True))
+        self.assertEqual(rows['functions'], (1, 'new_hints', False))
+        self.assertTrue(compiled_games.watch_signature(game).count(','))
+        tagged.unlink()
+
+
+class RecorderTests(Scratch):
+    def test_only_another_core_s_game_is_tagged(self):
+        project = self.root / 'project'
+        project.mkdir()
+        config = project / 'runtime_feedback_config.h'
+        feedback.stage(project, 'sms', IDENTITY, cmake=False)
+        plain = config.read_bytes()
+        for core in (self.banked, None):
+            core_records.tag(project, 'sms', IDENTITY, core)
+            self.assertEqual(config.read_bytes(), plain)
+        core_records.tag(project, 'sms', IDENTITY, self.functions)
+        self.assertIn(f'#define RR_FEEDBACK_IDENTITY "{IDENTITY}.functions"', config.read_text(encoding='ascii'))
+        for system, declared in machine_cores.CORES.items():
+            for core in declared:                                   # the recorder's name[100] holds it
+                self.assertLess(len(core_records.file_name(system, IDENTITY, core)), 100)
+
+    @unittest.skipUnless(compiler(), 'no C compiler')
+    def test_the_shared_recorder_writes_each_core_s_file(self):
+        main = self.root / 'main.c'
+        main.write_text('#include <stdlib.h>\n#include "runtime_feedback.h"\n'
+                        'int main(void){ static const uint8_t b[4]={1,2,3,4};\n'
+                        ' rr_feedback_start(1); rr_feedback_note(1,0x100,0x020100,b,4); rr_feedback_finish(); return 0; }\n',
+                        encoding='ascii')
+        for core in (self.banked, self.functions):
+            project = self.root / core.id
+            project.mkdir()
+            feedback.stage(project, 'sms', IDENTITY, cmake=False)
+            core_records.tag(project, 'sms', IDENTITY, core)
+            program = project / ('game.exe' if os.name == 'nt' else 'game')
+            sources = [main, project / 'runtime_feedback.c'] + ([] if os.name == 'nt' else [project / 'platform_io.c'])
+            subprocess.run([compiler(), '-O1', '-I', str(project), *map(str, sources), '-o', str(program)], check=True,
+                           capture_output=True)
+            subprocess.run([str(program)], check=True, env={**os.environ, 'RETRO_RECOMP_FEEDBACK': '1'}, cwd=project)
+            written = sorted(path.name for path in (project / 'datas/fallbacks').glob('*.rrfb'))
+            self.assertEqual(written, [core_records.file_name('sms', IDENTITY, core)])
+            rows, _ = feedback._load(project / 'datas/fallbacks' / written[0], 'sms', IDENTITY)   # the header names the dump
+            self.assertEqual([(row.address, row.data) for row in rows], [(0x100, b'\1\2\3\4')])
+
+    @unittest.skipUnless((ENGINE / 'runner/glue.c').is_file(), 'pinned smsggrecomp sources are not downloaded')
+    def test_an_exported_game_is_staged_for_its_core(self):
+        from retrorecomp.sega8_conversion import prepare_runtime
+        from retrorecomp.systems import get_profile
+        path = self.root / 'rom.sms'
+        path.write_bytes(bytes(8192))
+        rom = get_profile('sms').read_rom(path)
+        for functions, suffix in ((False, ''), (True, '.functions')):
+            game = self.root / f'game{suffix}'
+            game.mkdir()
+            prepare_runtime(game, rom, 'Authored fixture', ENGINE, functions=functions)
+            self.assertIn(f'#define RR_FEEDBACK_IDENTITY "{rom.sha256}{suffix}"',
+                          (game / 'runtime_feedback_config.h').read_text(encoding='ascii'))
+
+
+if __name__ == '__main__':
+    unittest.main()

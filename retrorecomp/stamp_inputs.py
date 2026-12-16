@@ -1843,6 +1843,8 @@ INPUTS = _resolve({
         'native/sms_cart_ram.inc',
         'native/video_mode4.inc',
         'profiles/example.sms.toml',
+        # The gameplay records and learned seeds of each core (machine_cores.py): what a conversion of theirs reads.
+        'retrorecomp.core_records',
         'retrorecomp.sega_dumps',
         'retrorecomp.sega_evidence',
         # Their converter (moved out of core, which keeps what every machine shares).
