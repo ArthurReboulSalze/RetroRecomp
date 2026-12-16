@@ -1113,6 +1113,7 @@
     "panel_ignored": "Saltati",
     "panel_failed": "Errori",
     "panel_left": "Rimasti",
+    "panel_refused": "Non supportati",
     "panel_time": "Tempo rimasto",
     "panel_elapsed": "Trascorso",
     "converting_elapsed": "Conversione… {elapsed} (di solito {typical})",

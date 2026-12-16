@@ -219,6 +219,9 @@ pub struct Ui {
     pub logged_status: String,
     /// « shared » went to the log this run (Ui::shared_to_log).
     pub shared_said: bool,
+    /// An import's progress (Ui::import_progress): its last state not written yet, and when its last line was.
+    pub import_pending: Option<(String, Vec<(String, Arg)>)>,
+    pub import_said: Option<Instant>,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -247,7 +250,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -342,6 +345,49 @@ impl Ui {
         }
         let line = format!("{} — {detail}", row.title);
         self.log.push(&line);
+    }
+
+    /// An import's step (looking for files, reading them): its status at once, its line in the log at most every IMPORT_EVERY, and
+    /// a step that ends always written with its last figures (a player's report, 16 December 2026: « 0 files found » while 121
+    /// were, then « Reading the games… 1 / 121 » for good). The search's last line takes the reading's total: that is how many it found.
+    pub(crate) fn import_progress(&mut self, key: &str, values: Vec<(&str, Arg)>, now: Instant) {
+        let values: Vec<(String, Arg)> = values.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
+        if let Some((pending, mut figures)) = self.import_pending.take().filter(|(pending, _)| pending != key) {
+            if pending == "import_scanning" {
+                if let Some((_, total)) = values.iter().find(|(name, _)| name == "total") {
+                    figures = vec![("count".to_string(), total.clone())];
+                }
+            }
+            self.log_line(&pending, &figures);
+        }
+        self.status = (key.to_string(), values.clone());
+        match self.import_said {
+            None => self.import_said = Some(now),               // the first figures wait: a short import says only its end
+            Some(said) if now.duration_since(said) >= IMPORT_EVERY => {
+                self.log_line(key, &values);
+                self.import_said = Some(now);
+                return;
+            }
+            Some(_) => {}
+        }
+        self.import_pending = Some((key.to_string(), values));
+    }
+
+    /// The import ended: its last step's last figures, if not written yet.
+    pub(crate) fn import_end(&mut self) {
+        if let Some((key, values)) = self.import_pending.take() {
+            self.log_line(&key, &values);
+        }
+        self.import_said = None;
+    }
+
+    fn log_line(&mut self, key: &str, values: &[(String, Arg)]) {
+        let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+        let line = self.strings.f(key, &values);
+        if !line.trim().is_empty() {
+            self.log.push(&line);
+            self.games.log_line(&line);
+        }
     }
 
     /// « The games of one system share their settings », once a run, when the first ROMs join the list: the left panel said it
@@ -544,6 +590,9 @@ pub(crate) fn closing_card(ui: &Ui, waiting: bool) -> Dialog {
         Closing::Room | Closing::Now => yes_no(String::new()),
     }
 }
+
+/// How often an import's progress is written in the log, at most.
+const IMPORT_EVERY: Duration = Duration::from_secs(2);
 
 /// Ui::closing's answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -998,10 +1047,11 @@ impl App {
                 let (found, done, total) = (event.get("found").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
                 self.ui.scanning = Some((found, done, total));
                 if !self.scan_quiet && self.reload.is_none() {
+                    let now = Instant::now();
                     if total > 0 {
-                        self.ui.set_status("import_reading", vec![("done", done.into()), ("total", total.into())]);
+                        self.ui.import_progress("import_reading", vec![("done", done.into()), ("total", total.into())], now);
                     } else {
-                        self.ui.set_status("import_scanning", vec![("count", found.into())]);
+                        self.ui.import_progress("import_scanning", vec![("count", found.into())], now);
                     }
                 }
             }
@@ -1144,6 +1194,7 @@ impl App {
 
     fn scan_done(&mut self, again: &[Json]) {
         self.ui.scanning = None;
+        self.ui.import_end();
         self.ask_estimate(false);
         let added = std::mem::take(&mut self.scan_added);
         let quiet_or_reload = self.scan_quiet || self.reload.is_some();
@@ -2892,6 +2943,35 @@ mod protocol_tests {
         assert_eq!(failure_of(&failed_game), None, "a game that failed is still a report to write");
         assert_eq!(failure_of(&Json::parse(r#"{"re":6,"error":"the service is unreachable"}"#).unwrap()).as_deref(), Some("the service is unreachable"));
         assert_eq!(failure_of(&Json::parse(r#"{"re":7,"error":null}"#).unwrap()), None);
+    }
+
+    #[test]
+    fn an_import_writes_its_found_files_its_reading_now_and_then_and_always_its_end() {
+        // Vicious, 16 December 2026: « Looking for games… 0 files found » while 121 were, then « Reading… 1 / 121 » and nothing more
+        let mut ui = Ui::new();
+        ui.strings.set([("import_scanning", "Found {count}"), ("import_reading", "Read {done} / {total}"), ("drop_added", "{count} added")]
+            .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        ui.import_progress("import_scanning", vec![("count", 0usize.into())], at(0));
+        ui.import_progress("import_scanning", vec![("count", 40usize.into())], at(300));
+        for done in 1..=121usize {
+            ui.import_progress("import_reading", vec![("done", done.into()), ("total", 121usize.into())], at(400 + done as u64 * 40));
+        }
+        ui.import_end();
+        ui.set_status("drop_added", vec![("count", 12usize.into())]);
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines.first(), Some(&"Found 121"), "the files found, as many as are read; never « 0 »: {lines:?}");
+        assert_eq!(lines.last(), Some(&"12 added"));
+        assert_eq!(lines[lines.len() - 2], "Read 121 / 121", "the reading ends on its last figures");
+        assert!(lines.len() <= 6, "now and then, not a line a file: {lines:?}");
+        assert!(lines.windows(2).all(|pair| pair[0] != pair[1]), "never the same line twice");
+        // a short import: its ends only
+        ui.log.clear();
+        ui.import_progress("import_reading", vec![("done", 1usize.into()), ("total", 2usize.into())], at(9000));
+        ui.import_progress("import_reading", vec![("done", 2usize.into()), ("total", 2usize.into())], at(9100));
+        ui.import_end();
+        assert_eq!(ui.log.lines.iter().map(String::as_str).collect::<Vec<_>>(), ["Read 2 / 2"]);
     }
 
     #[test]

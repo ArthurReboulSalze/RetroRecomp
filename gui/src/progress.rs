@@ -19,18 +19,26 @@ pub struct Tally {
     pub ignored: usize,
     pub failed: usize,
     pub left: usize,
+    /// Refused when they were added (an unknown system, an unreadable file): never work, never in the count nor the share
+    /// (a player's report, 16 December 2026: « 1 / 12 · 8 % » before anything was converted).
+    pub refused: usize,
 }
 
 impl Tally {
     pub fn of(rows: &[Row]) -> Tally {
         let mut tally = Tally::default();
         for row in rows {
+            // what a conversion said; nothing yet: the row is as it was added
+            let converted = !row.result.get("status").str().is_empty();
             let slot = match row.status.as_str() {
+                "unrecognized" | "invalid" => &mut tally.refused,
+                "skipped" if !converted => &mut tally.refused,
                 "created" | "created_experimental" | "created_look" | "pending_install" => &mut tally.ready,
                 "current" | "existing" => &mut tally.there,
                 "duplicate" => &mut tally.same,
-                "skipped" | "unrecognized" => &mut tally.ignored,
+                "skipped" => &mut tally.ignored,
                 "error" => &mut tally.failed,
+                _ if row.error.is_some() && !converted => &mut tally.refused,
                 _ if row.error.is_some() => &mut tally.ignored,
                 _ => &mut tally.left,
             };
@@ -105,10 +113,15 @@ pub struct Card {
     pub info: Rect,
 }
 
-const LABELS: [&str; 6] = ["panel_ready", "panel_there", "panel_same", "panel_ignored", "panel_failed", "panel_left"];
+const LABELS: [&str; 7] = ["panel_ready", "panel_there", "panel_same", "panel_ignored", "panel_failed", "panel_left", "panel_refused"];
 
-fn values(tally: &Tally) -> [usize; 6] {
-    [tally.ready, tally.there, tally.same, tally.ignored, tally.failed, tally.left]
+fn values(tally: &Tally) -> [usize; 7] {
+    [tally.ready, tally.there, tally.same, tally.ignored, tally.failed, tally.left, tally.refused]
+}
+
+/// The outcome lines the card shows: those that happened; « Left » only while a line runs (before it the head says it, 0 / N).
+fn lines_shown(tally: &Tally, converting: bool) -> Vec<usize> {
+    values(tally).iter().enumerate().filter(|&(index, count)| *count > 0 && (index != 5 || converting)).map(|(index, _)| index).collect()
 }
 
 /// The card in `room` pixels of height at most, None when the queue is empty. Short of room, what is said elsewhere goes first: the
@@ -128,7 +141,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
         Part::Elapsed => line,
     };
     let mut parts = vec![Part::Head, Part::Bar];
-    parts.extend(values(&tally).iter().enumerate().filter(|(_, count)| **count > 0).map(|(index, _)| Part::Line(index)));
+    parts.extend(lines_shown(&tally, ui.converting).into_iter().map(Part::Line));
     let times = &ui.extras.times;
     if times.high > 0.0 && tally.left > 0 {
         parts.push(Part::Time);
@@ -138,7 +151,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
     }
     let pad = s.px(8.0);
     let tall = |parts: &[Part]| parts.iter().map(height).sum::<i32>() + 2 * pad;
-    for least in [Part::Elapsed, Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Line(4)] {
+    for least in [Part::Elapsed, Part::Line(6), Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Line(4)] {
         if tall(&parts) <= room {
             break;
         }
@@ -236,6 +249,27 @@ mod tests {
         tally = Tally { ready: 999, left: 1, ..Tally::default() };
         assert_eq!(tally.percent(), 99, "never 100 % while a game is left");
         assert_eq!(Tally::default().percent(), 0);
+    }
+
+    #[test]
+    fn a_row_refused_when_it_was_added_is_never_work() {
+        // Vicious, 16 December 2026: 12 CD-i games, one of an unknown system, nothing converted: the card said « 1 / 12 · 8 % »
+        let row = |status: &str, result: &str| {
+            let mut row = Row::from_json(&crate::json::Json::parse(&format!(r#"{{"key":"k","title":"t","system":"cdi","status":"{status}"}}"#)).unwrap());
+            row.result = crate::json::Json::parse(result).unwrap();
+            row
+        };
+        let mut rows: Vec<Row> = (0..11).map(|_| row("waiting", "null")).collect();
+        rows.push(row("unrecognized", "null"));
+        let tally = Tally::of(&rows);
+        assert_eq!((tally.done(), tally.total(), tally.percent(), tally.refused), (0, 11, 0, 1), "0 / 11, the refused one apart");
+        assert_eq!(lines_shown(&tally, false), [6], "before a line: no « Left », no « Skipped », only « Not supported »");
+        assert_eq!(lines_shown(&tally, true), [5, 6], "while it runs: « Left » too");
+        // a skip the conversion decided is work done; a skip known when it was added is not
+        rows[0] = row("skipped", r#"{"status":"skipped"}"#);
+        rows[1] = row("skipped", "null");
+        let tally = Tally::of(&rows);
+        assert_eq!((tally.ignored, tally.refused, tally.done(), tally.total()), (1, 2, 1, 10));
     }
 
     #[test]
