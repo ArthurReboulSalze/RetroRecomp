@@ -125,8 +125,9 @@ def build_record(rom, system: str, report: dict | None, engine: str, omitted: di
         # Probe journals are additive, including observations made during
         # a later failed conversion. Old metadata alone must not qualify
         # their current contents for a new shared snapshot.
+        from .machine_cores import core_of_report, primary
         if not (report and report.get('engine_revision') == engine
-                and report.get('backend') == 'banked'
+                and core_of_report(system, report) == primary(system)     # only the primary core's paths are shared
                 and generations and generations[-1].get('checks')
                 and generations[-1].get('created_utc') == report.get('created_utc')
                 and generations[-1].get('engine_revision') == engine

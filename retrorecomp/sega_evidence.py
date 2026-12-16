@@ -195,7 +195,8 @@ def enrich_report(report_path: Path, system_id: str, rom: bytes) -> dict:
     report = json.loads(Path(report_path).read_text(encoding='utf-8'))
     report['hardware_devices'] = hardware_devices(system_id, rom)
     report['route_warnings'] = route_warnings(report.get('final_checks') or [])
-    if report.get('backend') == 'banked':
+    from .machine_cores import BANKED_MODE
+    if report.get('backend') == BANKED_MODE:                # the step counters are this engine mode's log
         for row in report.get('final_checks') or ():
             row.update(step_counters(_runtime_log(report, row.get('scenario', ''))))
     return write_report(report_path, report)

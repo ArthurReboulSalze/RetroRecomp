@@ -496,6 +496,30 @@ class OneRuleTests(unittest.TestCase):
         self.assertEqual(users, ['retrorecomp/i18n.py', 'retrorecomp/machine_cores.py'],
                          'call machine_cores.former_backend(saved) instead')
 
+    def test_no_other_module_compares_against_a_core_or_mode_name(self):
+        """A core's id or its mode (`Core.backend`) typed in a comparison elsewhere is a second place that knows the cores:
+        use machine_cores (core_of_report, primary, BANKED_MODE, FUNCTIONS_MODE, by_backend)."""
+        import ast
+        root = Path(__file__).resolve().parents[1]
+        declared = [core for cores in machine_cores.CORES.values() for core in cores]
+        names = {core.id for core in declared} | {core.backend for core in declared if core.backend}
+        found = []
+        for path in [root / 'RetroRecomp.py', *(root / 'retrorecomp').rglob('*.py')]:
+            if path.name == 'machine_cores.py':
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if isinstance(node, ast.Compare):
+                    parts = [node.left, *node.comparators]
+                elif isinstance(node, ast.MatchValue):
+                    parts = [node.value]
+                else:
+                    continue
+                for part in [item for part in parts
+                             for item in (part.elts if isinstance(part, (ast.Tuple, ast.List, ast.Set)) else [part])]:
+                    if isinstance(part, ast.Constant) and part.value in names:
+                        found.append(f'{path.relative_to(root).as_posix()}:{node.lineno} {part.value!r}')
+        self.assertEqual(found, [])
+
 
 class RemovedCoreTests(unittest.TestCase):
     """An export built with a core this version no longer declares is of an unknown core, never judged as the primary's."""
@@ -674,7 +698,7 @@ class GoneSavedCoreTests(unittest.TestCase):
             machine_cores.chosen('sms', self.SAVED)
 
     def test_the_command_line(self):
-        said = 'is not available here'
+        said = 'is not available:'
         code, err, got = command_line(['convert', 'game.sms'], saved=self.SAVED)
         self.assertEqual((code, got['sms_core'], err.count(said)), (0, 'banked', 1), err)
         self.assertIn('RR-Banked', err)

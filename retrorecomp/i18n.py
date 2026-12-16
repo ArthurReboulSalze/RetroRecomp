@@ -1963,7 +1963,8 @@ def catalog(language):
 def extended_default(preferences: dict) -> bool:
     # Apply the user's new default once to old preferences; later explicit
     # choices (including opting out) remain persistent.
-    return preferences.get('backend') == 'banked' if preferences.get('coverage_default_revision') == 2 else True
+    from .machine_cores import BANKED_MODE
+    return preferences.get('backend') == BANKED_MODE if preferences.get('coverage_default_revision') == 2 else True
 
 
 def game_boy_validation_default(preferences: dict) -> bool:

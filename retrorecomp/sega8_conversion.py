@@ -788,10 +788,11 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
             emit=emit)
     original_emit = emit
     emit = lambda text: original_emit(core.log_text(text, language))
-    if backend not in ("functions", "banked"):
+    from .machine_cores import BANKED_MODE, FUNCTIONS_MODE
+    if backend not in (FUNCTIONS_MODE, BANKED_MODE):
         raise core.ConversionError("Backend inconnu : functions ou banked attendu.")
     core.check_run_budget(passes, frames, "Choisis 1 à 10 passes et 1 à 10000 images par test.")
-    banked = backend == "banked"
+    banked = backend == BANKED_MODE
     from .scan_levels import sega_budget
     level = core.resolve_scan_level(scan_level)
     scan = sega_budget(level)
