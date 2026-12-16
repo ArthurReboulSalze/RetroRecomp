@@ -60,13 +60,15 @@ game: a playlist written under `datas/cdi-sets` (the files stay where they are).
   two-game set) is played that way, and so is a soundtrack disc, which the player's own menu plays as a music CD. In a multiplayer match the disc is
   not changed.
 - **What the conversion checks.** Each further disc that is a CD-i disc has a route of its own, started with it in the drive. On the finished program,
-  for every further disc, a change of disc followed by a reset gives, field for field, the run started with that disc. **What it does not check**: a
-  game that asks for disc 2 while it runs. No such disc that runs without the Digital Video cartridge has been in hand.
+  for every further disc, the tray goes out and in with that disc, then a reset gives, field for field, the run started with it (nothing is pressed
+  before the reset, and the check blanks the battery memory there). **What it does not check**: a game that asks for disc 2 while it runs. No such
+  disc that runs without the Digital Video cartridge has been in hand.
 - **One set, one edition**: a group in parentheses after the disc number (a region, a revision) is part of the name, so two editions are never merged;
   in square brackets only a dump code (`[a]`, `[h]`...) is, not what TOSEC writes there about each disc. A lone « I » is read as a Roman numeral, not
-  as a ninth disc.
-- **The first disc decides**: the game starts from it. A later disc that cannot be read refuses the whole set with the disc's name, so that no disc is
-  left out without a word. If the first disc cannot be converted and no other can, the set is one refused row with its reason.
+  as a ninth disc; a label naming the disc, such as « (Game Disc) », does not split a set.
+- **The first disc decides**: the game starts from it. A later disc that cannot be read (a missing BIN, a dump without its sub-headers) is left out of
+  the game, and named with the reason in the queue, the conversion's log and its report (`disc.set.left_out`). If the first disc cannot be converted
+  and no other can, the set is one refused row with its reason.
 - **Each file stays its own row** when a disc of the set is another machine's (it holds data and no CD-i program), or when the first disc is one the
   player cannot start from (a music CD, or a CD-i disc that cannot be converted while a later one can).
 - A player's own M3U of **another machine's** CUE or CHD files takes nothing out of the queue: those discs are listed as before.

@@ -366,7 +366,8 @@ moves**: only the Commodore 64's own files changed, and `tests/test_stamp_isolat
 ## CD-i games on several discs (1.15.2)
 
 A player's report of 16 December 2026 ([CDI.md](CDI.md) section 2). On the CD-i, the discs of one game are one row and **all of them go into the game**;
-« Change disc » (N, or the in-game menu) puts the next one in and a reset starts it. A disc holding MPEG video is said to need the Digital Video
+« Change disc » (N, or the in-game menu) puts the next one in and a reset starts it. A later disc that cannot be read is left
+out and named; the others are converted. A disc holding MPEG video is said to need the Digital Video
 cartridge. A disc the converter cannot take says why on a row of its own machine instead of « Unknown system », and for every disc machine an audio
 CD is listed as « Audio CD ». A CUE sheet whose tracks are named `CDI/2352` (Redump's CD-i sheets) is now read, with the digest of the same disc
 under `MODE2/2352`; it was refused before, so nothing read earlier changes. A game of one disc keeps its identity; a game of several has one made of
