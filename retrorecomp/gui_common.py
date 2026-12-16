@@ -98,6 +98,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'theme_custom',
                          # The window's look reset once to its new defaults (reset_look, 1.15.2): the revision applied.
                          'look_reset',
+                         # The player's named custom themes (Options › Appearance, the floppy disk), window only: saved_themes.
+                         'theme_saved',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
@@ -144,6 +146,32 @@ DEFAULT_THEME = CUSTOM_THEME
 # derrière »): raise it to reset the look again at the next start. The window reads the preferences the same way before the
 # bridge answers (gui/src/local.rs, LOOK_RESET).
 LOOK_RESET = 1
+
+
+# The player's named custom themes (Arthur, 16 December 2026: the floppy disk beside the colours): `theme_saved` is
+# {'version': SAVED_THEMES_VERSION, 'themes': [{'name': ..., 'colours': [background, accent]}, ...]}, written by the window
+# (gui/src/options_app.rs, the same bounds), read here for the Options page.
+SAVED_THEMES_VERSION = 1
+SAVED_THEME_NAME_MOST = 24      # characters of a name
+SAVED_THEMES_MOST = 40          # themes kept
+
+
+def saved_themes(saved: dict) -> list[dict]:
+    """The player's named themes, as the Options page lists them: each {'name', 'colours'}, the names trimmed and unique (the first
+    kept), within the bounds; nothing when the value is not of this version (an older or later format is left as it is)."""
+    value = saved.get('theme_saved')
+    if not isinstance(value, dict) or value.get('version') != SAVED_THEMES_VERSION or not isinstance(value.get('themes'), list):
+        return []
+    themes, names = [], set()
+    for theme in value['themes']:
+        if not isinstance(theme, dict) or not isinstance(theme.get('name'), str):
+            continue
+        name = ' '.join(theme['name'].split())[:SAVED_THEME_NAME_MOST].strip()
+        colours = custom_theme({'theme_custom': theme.get('colours')})
+        if name and colours and name.casefold() not in names and len(themes) < SAVED_THEMES_MOST:
+            names.add(name.casefold())
+            themes.append({'name': name, 'colours': colours})
+    return themes
 
 
 def reset_look(saved: dict) -> dict | None:

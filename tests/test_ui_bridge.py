@@ -117,6 +117,28 @@ class BridgeTest(unittest.TestCase):
             # a later revision would reset it again: the same path, once more
             save_preferences({**load_preferences(), 'look_reset': LOOK_RESET - 1})
 
+    def test_saved_themes_survive_a_restart_and_bad_ones_are_left_out(self):
+        # the floppy disk of Options › Appearance (Arthur, 16 December 2026): the window writes the list, the page reads it back
+        from retrorecomp.gui_common import SAVED_THEME_NAME_MOST, SAVED_THEMES_MOST, saved_themes
+        themes = {'version': 1, 'themes': [{'name': ' Deep   sea ', 'colours': ['#101820', 'f2aa4c']},
+                                            {'name': 'deep sea', 'colours': ['#000000', '#FFFFFF']},
+                                            {'name': 'x' * 40, 'colours': ['#abc', 'rgb(1, 2, 3)']},
+                                            {'name': '', 'colours': ['#000000', '#FFFFFF']}, {'name': 'Bad', 'colours': ['#000000']}, 'junk']}
+        self.assertNotIn('error', self.window.ask('preferences', values={'theme_saved': themes}))
+        for _ in range(2):          # this start, then the next one
+            listed = self.window.ask('options')['themes_saved']
+            self.assertEqual(listed, [{'name': 'Deep sea', 'colours': ['#101820', '#F2AA4C']},
+                                      {'name': 'x' * SAVED_THEME_NAME_MOST, 'colours': ['#AABBCC', '#010203']}])
+            self.window.close()
+            self.window = Conversation()
+        for other in ({'version': 2, 'themes': themes['themes']}, [], None, {'version': 1, 'themes': {}}):
+            self.assertEqual(saved_themes({'theme_saved': other}), [], other)
+        many = {'version': 1, 'themes': [{'name': f'T{index}', 'colours': ['#000000', '#FFFFFF']} for index in range(60)]}
+        self.assertEqual(len(saved_themes({'theme_saved': many})), SAVED_THEMES_MOST)
+        rust = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'options.rs').read_text(encoding='utf-8')
+        self.assertIn(f'SAVED_THEME_NAME_MOST: usize = {SAVED_THEME_NAME_MOST};', rust)
+        self.assertIn(f'SAVED_THEMES_MOST: usize = {SAVED_THEMES_MOST};', rust)
+
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
         self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)

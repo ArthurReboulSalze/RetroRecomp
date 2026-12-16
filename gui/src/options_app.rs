@@ -256,11 +256,13 @@ impl App {
                         let mut list = Dropdown::new(rect, entries, chosen, Action::OptionPicked);
                         if matches!(pick, Pick::Machine) {
                             list.groups = self.ui.options.machine_groups(&self.ui.strings);
+                        } else if matches!(&pick, Pick::Value(key, _) if key == "theme") {
+                            list.groups = self.ui.options.theme_groups(&self.ui.strings);
                         }
                         self.ui.options.picking = Some(pick);
                         self.ui.overlay = Some(Overlay::Dropdown(list));
                     }
-                    Kind::Button { .. } => self.ui.pressed = Some(target),
+                    Kind::Button { .. } | Kind::Icon { .. } => self.ui.pressed = Some(target),
                     // an « i »: its explanation stays up until the pointer moves on (a hover shows it after a moment)
                     Kind::Note => {
                         if let Some(tip) = widget.tip.clone().filter(|tip| !tip.trim().is_empty()) {
@@ -293,7 +295,7 @@ impl App {
     pub(crate) fn option_release(&mut self, target: Target) {
         let Target::Opt(number, index) = target else { return };
         let Some(widget) = self.layout.options.as_ref().and_then(|placed| placed.widget(number, index)).cloned() else { return };
-        if let (Kind::Button { act, .. }, true) = (widget.kind, widget.enabled) {
+        if let (Kind::Button { act, .. } | Kind::Icon { act, .. }, true) = (widget.kind, widget.enabled) {
             self.option_act(act);
         }
     }
@@ -381,6 +383,11 @@ impl App {
         match pick {
             Pick::Value(key, values) => {
                 let Some(value) = values.get(index).cloned() else { return };
+                // a theme the player saved: the custom one with its two colours
+                if key == "theme" && self.ui.options.pick_saved_theme(&value) {
+                    self.show_theme(crate::theme::CUSTOM);
+                    return;
+                }
                 self.ui.options.set_text(&key, value.clone());
                 if key == "theme" {
                     self.ui.options.set_flag("theme_random", false);        // a theme chosen is a theme kept
@@ -456,7 +463,95 @@ impl App {
             }
             // the search of a folder comes with a later step of the Rust window
             Act::FirmwareSearch => self.firmware_pick(),
+            Act::SaveTheme | Act::SaveThemeGo | Act::ThemeCardClose | Act::ReplaceTheme(_) | Act::DeleteTheme(_) | Act::DeleteThemeGo(_) => {
+                self.theme_act(act)
+            }
         }
+    }
+
+    /// The custom theme's saved names (Arthur, 16 December 2026): the floppy disk names the two colours shown, OK or Enter keeps
+    /// them under that name in the theme list, a name already there is replaced after a question; the cross removes a theme the
+    /// player saved (never a preset), and the theme shown then goes back to Retro-Recomp's colours. The list is written to the
+    /// preferences at once (`theme_saved`); the theme chosen, with the page's other values, when the page is saved.
+    pub(crate) fn theme_act(&mut self, act: Act) {
+        let t = |app: &App, key: &str| app.ui.strings.t(key);
+        match act {
+            Act::SaveTheme => self.ui.overlay = Some(Overlay::Prompt(theme_card(&self.ui))),
+            Act::ThemeCardClose => self.ui.overlay = None,
+            Act::SaveThemeGo => {
+                let typed = match &self.ui.overlay {
+                    Some(Overlay::Prompt(card)) => card.field(0).to_string(),
+                    _ => return,
+                };
+                let refused = match (crate::options::Options::theme_name(&typed), self.custom_colours()) {
+                    (None, _) => Some("theme_save_empty"),
+                    (_, None) => Some("theme_colour_invalid"),
+                    (Some(name), Some(_)) if self.ui.options.saved_theme_named(&name).is_some() => {
+                        let message = self.ui.strings.f("theme_replace_confirm", &[("name", Arg::S(name.clone()))]);
+                        let choices = vec![
+                            Choice { label: t(self, "dialog_no"), note: String::new(), primary: true, action: Action::OptionTheme(Act::SaveTheme) },
+                            Choice { label: t(self, "dialog_yes"), note: String::new(), primary: false, action: Action::OptionTheme(Act::ReplaceTheme(name)) },
+                        ];
+                        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+                        None
+                    }
+                    (Some(_), Some(_)) if self.ui.options.saved_themes.len() >= crate::options::SAVED_THEMES_MOST => Some("theme_save_full"),
+                    (Some(name), Some(_)) => {
+                        self.keep_theme(name);
+                        None
+                    }
+                };
+                if let (Some(key), Some(Overlay::Prompt(card))) = (refused, self.ui.overlay.as_mut()) {
+                    card.message = self.ui.strings.t(key);
+                }
+            }
+            Act::ReplaceTheme(name) => self.keep_theme(name),
+            Act::DeleteTheme(name) => {
+                let message = self.ui.strings.f("theme_delete_confirm", &[("name", Arg::S(name.clone()))]);
+                let choices = vec![
+                    Choice { label: t(self, "dialog_no"), note: String::new(), primary: true, action: Action::None },
+                    Choice { label: t(self, "dialog_yes"), note: String::new(), primary: false, action: Action::OptionTheme(Act::DeleteThemeGo(name)) },
+                ];
+                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+            }
+            Act::DeleteThemeGo(name) => {
+                if self.ui.options.delete_saved_theme(&name) {
+                    self.show_theme(crate::theme::CUSTOM);          // the theme shown is gone: Retro-Recomp's own colours
+                }
+                self.write_saved_themes();
+            }
+            _ => {}
+        }
+    }
+
+}
+
+/// The floppy disk's card: the theme's name (the saved theme shown's, else empty), OK (Enter) and Cancel (Escape).
+pub(crate) fn theme_card(ui: &crate::app::Ui) -> crate::prompt::Prompt {
+    use crate::prompt::{Button, Field, Prompt};
+    let name = ui.options.saved_theme_shown().map(|index| ui.options.saved_themes[index].0.clone()).unwrap_or_default();
+    let buttons = vec![
+        Button { label: ui.strings.t("dialog_ok"), primary: true, action: Action::OptionTheme(Act::SaveThemeGo) },
+        Button { label: ui.strings.t("knowledge_cancel"), primary: false, action: Action::OptionTheme(Act::ThemeCardClose) },
+    ];
+    let mut card = Prompt::new(ui.strings.t("theme_save_title"), ui.strings.t("theme_save_intro"), buttons, Action::OptionTheme(Act::ThemeCardClose));
+    card.fields = vec![Field { label: String::new(), text: name, shown: true, width: 260.0 }];
+    card.focus(0);
+    card
+}
+
+impl App {
+    /// The two colours shown kept under `name` (in place of a theme of that name), the card closed.
+    fn keep_theme(&mut self, name: String) {
+        let Some(colours) = self.custom_colours() else { return };
+        self.ui.options.keep_saved_theme(name, colours);
+        self.ui.overlay = None;
+        self.write_saved_themes();
+    }
+
+    fn write_saved_themes(&mut self) {
+        let themes = self.ui.options.saved_themes_json();
+        self.request("preferences", obj([("values", obj([("theme_saved", themes)]))]), Pending::Ignore);
     }
 
     /// Ask before removing anything (gui_options' confirmations); removing folders defaults to « No ».

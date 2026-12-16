@@ -153,7 +153,9 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
+             ("options-themes", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
+             ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
@@ -365,6 +367,13 @@ fn preview() {
             if custom.is_some() {
                 ui.options.scroll[0] = 560; // the first column at its Appearance section
             }
+            // « options-themes »: two themes the player saved (the floppy disk), the second one shown; its list open, its card
+            if name.starts_with("options-themes") {
+                ui.options.saved_themes = vec![("Midnight".into(), (0x101820, 0xf2aa4c)), ("Paper".into(), (0xf5f0e1, 0x9a6700))];
+                ui.options.pick_saved_theme("saved/Midnight");
+                ui.pal = crate::theme::Palette::custom(0x101820, 0xf2aa4c);
+                ui.options.scroll[0] = 560;
+            }
         }
         let s = Scale(scale);
         let mut layout = view::layout(&ui, &mut text, s, (width, height));
@@ -403,6 +412,21 @@ fn preview() {
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
         ui.tooltip = None;
+        if name == "options-themes-list" {
+            let column = &layout.options.as_ref().unwrap().columns[0];
+            let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {
+                crate::options::Kind::Choice { pick: crate::options::Pick::Value(key, _), entries, chosen } if key == "theme" => Some((widget.rect, entries.clone(), *chosen)),
+                _ => None,
+            }).unwrap();
+            let rect = crate::gfx::Rect::new(rect.x, rect.y - ui.options.scroll[0], rect.w, rect.h);
+            let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
+            list.groups = ui.options.theme_groups(&ui.strings);
+            ui.overlay = Some(Overlay::Dropdown(list));
+        } else if name == "options-themes-card" {
+            let mut card = crate::options_app::theme_card(&ui);
+            card.fields[0].text = "Midnight blue".into();
+            ui.overlay = Some(Overlay::Prompt(card));
+        }
         if name == "roms-menu" {
             for (id, label, family) in [("gb", "Game Boy", "handheld"), ("cps1", "Capcom CPS-1", "arcade"), ("amiga", "Amiga 500", "computer")] {
                 ui.system_order.push(id.into());

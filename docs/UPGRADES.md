@@ -285,6 +285,14 @@ after it stays at every later start and update (`gui_common.reset_look`; the win
 preferences start as usual: `theme = "custom"` shows the Retro preset (see above), the corners are square, and `look_reset` is
 kept by its Options save, so coming back to 1.15.2 does not reset the look again.
 
+**Saved themes (1.15.2).** The floppy disk beside the colour theme (shown on the custom theme) keeps its two colours under a name:
+a small card asks for it, OK or Enter keeps it, Escape or Cancel closes it; a name already used is replaced after a question. The
+saved themes follow the presets and Custom in the theme list, under their own heading; choosing one shows the custom theme in its
+colours, and the cross beside it deletes it after a question (only the player's themes can be deleted; when it was the theme shown,
+the window goes back to Retro-Recomp's colours). They are kept at once in the window preference `theme_saved`, versioned
+(`{'version': 1, 'themes': [{'name', 'colours'}]}`, `gui_common.saved_themes`: names of at most 24 characters, 40 themes); a
+random start never takes one. Back in 1.15.1 the key is not read, and that version's Options save keeps it.
+
 **Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
 the data folder (`wall-covers/`) with the PNG each game's cover came from: a later opening, a resize or a change of covers per
 row reads them back instead of decoding them again, and a size change keeps the old pictures drawn, scaled, until the new ones

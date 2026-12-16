@@ -100,6 +100,15 @@ pub enum Act {
     AccountItems,
     /// The system's colour dialog for a custom theme's colour (`theme_background`, `theme_accent`).
     PickColour(String),
+    /// The floppy disk beside the theme: the card that names the custom theme's colours, its OK, its Cancel.
+    SaveTheme,
+    SaveThemeGo,
+    ThemeCardClose,
+    /// A theme saved under that name already: replace it (after the question).
+    ReplaceTheme(String),
+    /// The cross beside a theme the player saved: the question, then the removal.
+    DeleteTheme(String),
+    DeleteThemeGo(String),
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +124,8 @@ pub enum Kind {
     Spinner,
     /// The colour of the hex field `key` (the custom theme's rows).
     Swatch { key: String },
+    /// A small square button with a picture (the theme's floppy disk and cross).
+    Icon { act: Act, icon: crate::icons::Icon },
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +164,8 @@ pub struct Options {
     pub values: HashMap<String, Val>,
     /// The converter said there is no colour dialog here: the custom theme's rows keep their hex fields only.
     pub no_colour_dialog: bool,
+    /// The player's named themes (`themes_saved`, gui_common.saved_themes): a name and its two colours, in their order.
+    pub saved_themes: Vec<(String, (crate::theme::Rgb, crate::theme::Rgb))>,
     pub machines: Vec<Machine>,
     pub machine: String,
     pub levels: Vec<String>,
@@ -199,7 +212,87 @@ const CHECK: f32 = 15.0;
 /// The check box of `Options::firmware_in_place`: not a saved value.
 const FIRMWARE_COPY: &str = "firmware_copy";
 
+/// The value a theme the player saved has in the theme list: this, then its name.
+pub const SAVED_THEME: &str = "saved/";
+/// The most characters of a saved theme's name, and the most themes kept (gui_common.SAVED_THEME_NAME_MOST, SAVED_THEMES_MOST).
+pub const SAVED_THEME_NAME_MOST: usize = 24;
+pub const SAVED_THEMES_MOST: usize = 40;
+
 impl Options {
+    /// The saved theme the custom one shows: the first whose two colours are the fields' (choosing it in the list sets them).
+    pub fn saved_theme_shown(&self) -> Option<usize> {
+        if self.text("theme") != crate::theme::CUSTOM {
+            return None;
+        }
+        let pair = crate::theme::parse_colour(self.text("theme_background")).zip(crate::theme::parse_colour(self.text("theme_accent")))?;
+        self.saved_themes.iter().position(|(_, colours)| *colours == pair)
+    }
+
+    /// The theme list's heading over the player's own themes (`Dropdown::groups`).
+    pub fn theme_groups(&self, strings: &Strings) -> Vec<(usize, String)> {
+        if self.saved_themes.is_empty() {
+            return Vec::new();
+        }
+        vec![(crate::theme::names().count() + 1, strings.t("theme_saved_group"))]
+    }
+
+    /// The saved themes as the preferences keep them (`theme_saved`, versioned: gui_common.saved_themes reads it).
+    pub fn saved_themes_json(&self) -> Json {
+        let themes = self.saved_themes.iter().map(|(name, (background, accent))| crate::json::obj([
+            ("name", Json::Str(name.clone())),
+            ("colours", Json::Arr(vec![Json::Str(crate::theme::hex(*background)), Json::Str(crate::theme::hex(*accent))])),
+        ])).collect();
+        crate::json::obj([("version", Json::Num(1.0)), ("themes", Json::Arr(themes))])
+    }
+
+    /// A name typed for a theme as it is kept: spaces folded, at most SAVED_THEME_NAME_MOST characters; None when empty.
+    pub fn theme_name(typed: &str) -> Option<String> {
+        let name: String = typed.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(SAVED_THEME_NAME_MOST).collect();
+        let name = name.trim().to_string();
+        (!name.is_empty()).then_some(name)
+    }
+
+    /// The saved theme of that name, case aside.
+    pub fn saved_theme_named(&self, name: &str) -> Option<usize> {
+        self.saved_themes.iter().position(|(saved, _)| saved.to_lowercase() == name.to_lowercase())
+    }
+
+    /// Two colours kept under `name`: in place of the theme of that name, else after the others.
+    pub fn keep_saved_theme(&mut self, name: String, colours: (crate::theme::Rgb, crate::theme::Rgb)) {
+        match self.saved_theme_named(&name) {
+            Some(index) => self.saved_themes[index] = (name, colours),
+            None => self.saved_themes.push((name, colours)),
+        }
+    }
+
+    /// The theme list's entry `value` when it is a theme the player saved: the custom theme with its two colours, the random
+    /// theme off. False for any other entry.
+    pub fn pick_saved_theme(&mut self, value: &str) -> bool {
+        let Some(name) = value.strip_prefix(SAVED_THEME) else { return false };
+        let Some(&(_, (background, accent))) = self.saved_themes.iter().find(|(saved, _)| saved == name) else { return false };
+        self.set_colours(background, accent);
+        self.set_text("theme", crate::theme::CUSTOM.into());
+        self.set_flag("theme_random", false);
+        true
+    }
+
+    /// A saved theme removed. True when it was the one shown: the custom theme then shows Retro-Recomp's own colours.
+    pub fn delete_saved_theme(&mut self, name: &str) -> bool {
+        let shown = self.saved_theme_shown().is_some_and(|index| self.saved_themes[index].0.to_lowercase() == name.to_lowercase());
+        if let Some(index) = self.saved_theme_named(name) {
+            self.saved_themes.remove(index);
+        }
+        if shown {
+            self.set_colours(crate::theme::CUSTOM_START.0, crate::theme::CUSTOM_START.1);
+        }
+        shown
+    }
+
+    fn set_colours(&mut self, background: crate::theme::Rgb, accent: crate::theme::Rgb) {
+        self.set_text("theme_background", crate::theme::hex(background));
+        self.set_text("theme_accent", crate::theme::hex(accent));
+    }
+
     /// The answer of `options`: the values and what the page is built from.
     pub fn load(&mut self, answer: &Json, strings: &Strings, system_mode: &str) {
         self.values = answer.get("values").obj().iter().map(|(key, value)| {
@@ -223,6 +316,8 @@ impl Options {
         }).collect();
         self.provider = self.provider.min(self.providers.len().saturating_sub(1));
         self.credential_error = covers.get("credential_error").bool();
+        self.saved_themes = answer.get("themes_saved").arr().iter()
+            .filter_map(|theme| Some((theme.get("name").str().to_string(), crate::theme::custom_pair(theme.get("colours"))?))).collect();
         self.tools_space = answer.get("tools_space").bool();
         let account = answer.get("account");
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
@@ -503,6 +598,8 @@ enum Piece {
     Field(String, bool, bool, Option<String>),
     Number(String, i64, i64, i64, bool, Option<String>),
     Spinner,
+    /// A square button with a picture: what it does, its picture, enabled, its tip.
+    Icon(Act, crate::icons::Icon, bool, Option<String>),
 }
 
 struct Flow<'a> {
@@ -566,6 +663,8 @@ impl Flow<'_> {
         let mut x = self.left;
         let mut bottom = self.y;
         let room = self.right - self.left;
+        // the square buttons after a list stay on its line: the list gives them its room (the theme's disk and cross)
+        let icons = pieces.iter().filter(|piece| matches!(piece, Piece::Icon(..))).count() as i32;
         for piece in pieces {
             let (w, h) = match &piece {
                 Piece::Label(words) => (self.text.width(words, self.style).min(room), self.control),
@@ -573,11 +672,13 @@ impl Flow<'_> {
                 Piece::Button(_, label, _, _) => ((self.text.width(label, self.style) + self.px(24.0)).min(room), self.control),
                 Piece::Choice(_, entries, _, _, _) => {
                     let widest = entries.iter().map(|entry| self.text.width(entry, self.style)).max().unwrap_or(0);
-                    ((widest + self.px(34.0)).max(self.px(70.0)).min(room), self.control)
+                    let w = (widest + self.px(34.0)).max(self.px(70.0)).min(room);
+                    let left = self.right - x - icons * (self.control + gap);
+                    (if icons > 0 { w.min(left.max(self.px(70.0))) } else { w }, self.control)
                 }
                 Piece::Field(..) => ((self.right - x).max(self.px(120.0)).min(room), self.control),
                 Piece::Number(..) => (self.px(84.0).min(room), self.control),
-                Piece::Spinner => (self.control, self.control),
+                Piece::Spinner | Piece::Icon(..) => (self.control, self.control),
             };
             if x > self.left && x + w > self.right {
                 x = self.left;
@@ -599,6 +700,7 @@ impl Flow<'_> {
                 Piece::Field(key, secret, enabled, tip) => self.push(rect, Kind::Field { key, secret }, enabled, tip),
                 Piece::Number(key, least, most, empty, enabled, tip) => self.push(rect, Kind::Number { key, least, most, empty }, enabled, tip),
                 Piece::Spinner => self.push(rect, Kind::Spinner, true, None),
+                Piece::Icon(act, icon, enabled, tip) => self.push(rect, Kind::Icon { act, icon }, enabled, tip),
             }
             x += w + gap;
             bottom = bottom.max(self.y + h);
@@ -753,10 +855,28 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.end();
     f.section(t("options_appearance"));
     f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
+    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
     let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
     names.push(crate::theme::CUSTOM.into());
-    let (themes, chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
-    f.line(vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))]);
+    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
+    let custom_at = names.len() - 1;
+    for (name, _) in &o.saved_themes {
+        names.push(format!("{SAVED_THEME}{name}"));
+        themes.push(name.clone());
+    }
+    let shown = o.saved_theme_shown();
+    if let Some(index) = shown {
+        chosen = custom_at + 1 + index;
+    }
+    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
+    if o.text("theme") == crate::theme::CUSTOM {
+        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
+    }
+    if let Some(index) = shown {
+        let name = o.saved_themes[index].0.clone();
+        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
+    }
+    f.line(line);
     if o.text("theme") == crate::theme::CUSTOM {
         custom_rows(ui, f, free);
     }
@@ -1081,6 +1201,11 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     p.button_face(rect, Look::Plain, state);
                     p.text_centred(rect.inset(p.px(6.0), 0), label, style, if widget.enabled { pal.text } else { pal.disabled });
                 }
+                Kind::Icon { icon, .. } => {
+                    p.button_face(rect, Look::Plain, state);
+                    let ink = if widget.enabled { pal.gold } else { pal.disabled };
+                    p.icon(*icon, ink, p.px(18.0), false, rect.centre());
+                }
                 Kind::Swatch { key } => {
                     let colour = crate::theme::parse_colour(ui.options.text(key));
                     p.c.round_rect(rect, p.px(4.0), colour.unwrap_or(pal.field));
@@ -1159,6 +1284,70 @@ mod tests {
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},
             {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","choices":[{"value":"beta","key":null,"text":"Beta"}]},
             {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]}]}"#;
+
+    #[test]
+    fn saved_themes_are_listed_picked_replaced_and_deleted() {
+        // the floppy disk of Options › Appearance (Arthur, 16 December 2026)
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let Ok(mut text) = Text::load(&root.join("assets"), false) else { return };
+        let mut ui = Ui::default_for_tests();
+        ui.options.load(&Json::parse(ANSWER).unwrap(), &ui.strings, "auto");
+        let answer = Json::parse(r##"{"values":{"theme":"ocean","theme_background":"#232323","theme_accent":"#D4A737"},"themes_saved":[
+            {"name":"Night","colours":["#101820","#F2AA4C"]},{"name":"Paper","colours":["#F5F0E1","#9A6700"]},{"name":"Bad","colours":["x"]}]}"##);
+        ui.options.load(&answer.unwrap(), &ui.strings, "auto");
+        let night = (0x101820, 0xf2aa4c);
+        assert_eq!(ui.options.saved_themes, [("Night".to_string(), night), ("Paper".to_string(), (0xf5f0e1, 0x9a6700))]);
+        let presets = crate::theme::names().count();
+        assert_eq!(ui.options.theme_groups(&ui.strings).iter().map(|(at, _)| *at).collect::<Vec<_>>(), [presets + 1], "under Custom");
+        // what the theme's line holds: the list (presets, Custom, the saved ones), the disk on the custom theme, the cross on a saved one
+        let mut line = |ui: &Ui| {
+            let s = Scale(1.0);
+            let placed = build(ui, &mut text, s, Rect::new(12, 140, 1096, 770));
+            let widgets: Vec<Kind> = placed.columns.iter().flat_map(|column| column.widgets.iter().map(|widget| widget.kind.clone())).collect();
+            let list = widgets.iter().find_map(|kind| match kind {
+                Kind::Choice { pick: Pick::Value(key, values), entries, chosen } if key == "theme" => Some((values.clone(), entries.clone(), *chosen)),
+                _ => None,
+            }).unwrap();
+            let icons: Vec<crate::icons::Icon> = widgets.iter().filter_map(|kind| match kind { Kind::Icon { icon, .. } => Some(*icon), _ => None }).collect();
+            (list, icons)
+        };
+        let ((values, entries, chosen), icons) = line(&ui);
+        assert_eq!(&values[presets + 1..], ["saved/Night", "saved/Paper"]);
+        assert_eq!(&entries[presets + 1..], ["Night", "Paper"]);
+        assert_eq!((values[chosen].as_str(), icons.len()), ("ocean", 0), "a preset: no disk, no cross");
+        // choosing a saved theme: the custom one in its colours, shown as its name, the disk and the cross beside it
+        assert!(!ui.options.pick_saved_theme("ocean") && !ui.options.pick_saved_theme("saved/Gone"));
+        ui.options.set_flag("theme_random", true);
+        assert!(ui.options.pick_saved_theme("saved/Paper"));
+        assert_eq!((ui.options.text("theme"), ui.options.text("theme_background"), ui.options.text("theme_accent")), ("custom", "#F5F0E1", "#9A6700"));
+        assert!(!ui.options.flag("theme_random"), "a theme chosen is kept");
+        let ((values, _, chosen), icons) = line(&ui);
+        assert_eq!((values[chosen].as_str(), icons), ("saved/Paper", vec![crate::icons::Icon::Floppy, crate::icons::Icon::Cross]));
+        // colours changed by hand: the custom theme again, the disk without the cross
+        ui.options.set_text("theme_accent", "#9A6701".into());
+        let ((values, _, chosen), icons) = line(&ui);
+        assert_eq!((values[chosen].as_str(), icons), ("custom", vec![crate::icons::Icon::Floppy]));
+        // a name typed: spaces folded, at most 24 characters, never empty; the same name (case aside) is replaced in place
+        assert_eq!(Options::theme_name("  Deep   sea  "), Some("Deep sea".to_string()));
+        assert_eq!(Options::theme_name(&"x".repeat(30)).map(|name| name.len()), Some(SAVED_THEME_NAME_MOST));
+        assert_eq!(Options::theme_name("   "), None);
+        ui.options.keep_saved_theme("night".into(), (0x000000, 0xffd700));
+        ui.options.keep_saved_theme("Third".into(), (0x2d0a31, 0xff00aa));
+        assert_eq!(ui.options.saved_themes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["night", "Paper", "Third"]);
+        assert_eq!(ui.options.saved_themes[0].1, (0x000000, 0xffd700));
+        // kept as the converter reads them back (gui_common.saved_themes), version 1
+        let kept = ui.options.saved_themes_json();
+        assert_eq!(kept.get("version").num(), 1.0);
+        assert_eq!(crate::theme::custom_pair(kept.get("themes").arr()[2].get("colours")), Some((0x2d0a31, 0xff00aa)));
+        // deleting: a theme not shown leaves the colours; the theme shown goes back to Retro-Recomp's own
+        ui.options.pick_saved_theme("saved/Paper");
+        assert!(!ui.options.delete_saved_theme("Third"));
+        assert!(ui.options.delete_saved_theme("PAPER"));
+        assert_eq!((ui.options.text("theme"), ui.options.text("theme_background"), ui.options.text("theme_accent")), ("custom", "#232323", "#D4A737"));
+        assert_eq!(ui.options.saved_themes.len(), 1);
+        ui.options.delete_saved_theme("night");
+        assert!(ui.options.theme_groups(&ui.strings).is_empty(), "no heading over nothing");
+    }
 
     #[test]
     fn nothing_leaves_its_column() {

@@ -49,6 +49,9 @@ pub enum Icon {
     TileFrontEnd,
     TileMulti,
     Antenna,
+    // Options › Appearance: save the custom theme's colours under a name, and delete a theme saved so (24 px designs)
+    Floppy,
+    Cross,
 }
 
 impl Icon {
@@ -113,6 +116,20 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             p.polygon(&[(18.0, 8.5), (21.5, 12.0), (18.0, 15.5)], &[], Fill::Ink);
             p.rect(18.0, 16.0, 20.0, 22.0, 0.0, Fill::Ink);
             p.rect(16.0, 18.0, 22.0, 20.0, 0.0, Fill::Ink);
+        }
+        Icon::Floppy => {
+            // a 3.5" disk: its cut corner, the metal shutter with its window, the label
+            p.polygon(&[(3.0, 3.0), (18.0, 3.0), (21.0, 6.0), (21.0, 21.0), (3.0, 21.0)], &[1.0, 0.0, 0.0, 1.0, 1.0], Fill::Ink);
+            p.rect(7.0, 3.0, 17.0, 9.0, 0.0, Fill::Erase);
+            p.rect(8.0, 4.0, 16.0, 8.0, 0.0, Fill::Ink);
+            p.rect(12.0, 4.5, 14.5, 7.5, 0.0, Fill::Erase);
+            p.rect(6.0, 12.0, 18.0, 19.0, 0.0, Fill::Erase);
+            p.rect(8.0, 14.0, 16.0, 15.0, 0.0, Fill::Ink);
+            p.rect(8.0, 16.5, 14.0, 17.5, 0.0, Fill::Ink);
+        }
+        Icon::Cross => {
+            p.line(6.0, 6.0, 18.0, 18.0, 2.5, 1);
+            p.line(18.0, 6.0, 6.0, 18.0, 2.5, 1);
         }
         Icon::Options => {
             p.ring(12.0, 12.0, 8.0, 2.0, None, Fill::Ink);
@@ -290,7 +307,7 @@ mod tests {
                      Icon::NewPaths, Icon::Options, Icon::Info, Icon::Help, Icon::Download, Icon::Report,
                      Icon::BookIn, Icon::Pause, Icon::Resume, Icon::RetryFailed,
                      Icon::TileRecomp, Icon::RecompOne, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti, Icon::Antenna, Icon::Gamepad, Icon::Play, Icon::Refresh,
-                     Icon::AddExeFolder, Icon::Star, Icon::StarOutline, Icon::Loupe] {
+                     Icon::AddExeFolder, Icon::Star, Icon::StarOutline, Icon::Loupe, Icon::Floppy, Icon::Cross] {
             for size in [18, 24, 37] {
                 let image = icons.get(icon, 0xd4a737, size, true);
                 assert!(image.pixels.iter().any(|pixel| pixel >> 24 == 255), "{icon:?} {size}");

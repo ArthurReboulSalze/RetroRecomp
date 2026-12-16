@@ -62,6 +62,8 @@ pub enum Action {
     OptionPicked(usize),
     /// A button of Options the player confirmed.
     OptionConfirmed(Act),
+    /// The card or the question of the custom theme's saved names (options_app.rs, theme_act).
+    OptionTheme(Act),
     /// Something of Compiled Games or the box-art window (games_app.rs).
     Games(crate::games_app::GAct),
     /// A sheet's button, with what was ticked and chosen in its list.
@@ -1297,6 +1299,7 @@ impl App {
             }
             Action::OptionPicked(index) => self.option_picked(index),
             Action::OptionConfirmed(act) => self.option_confirmed(act),
+            Action::OptionTheme(act) => self.theme_act(act),
             Action::Games(act) => self.games_act(act),
             Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareUse)) => self.firmware_use(&answer.ticks),
             Action::Sheet(action, answer) => self.sheet_answer(*action, answer),

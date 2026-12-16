@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import box_art_cache, core_budget
-from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
+from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import console_options, games_root, load_preferences, save_preferences
@@ -105,7 +105,7 @@ class OptionsServices:
             from .online_account import account as signed_in
             account = signed_in()
         return {
-            'values': values, 'default_output': str(games_root()),
+            'values': values, 'default_output': str(games_root()), 'themes_saved': saved_themes(saved),
             'machines': [self.machine_page(profile, values, CONSOLES) for profile in PROFILES],
             'scan_levels': list(LEVELS), 'pad_lights': list(PAD_LIGHTS), 'front_end_menus': list(FRONT_END_MENUS),
             'max_jobs': core_budget.max_conversions(), 'automatic_jobs': core_budget.automatic_conversions(),
