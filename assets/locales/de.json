@@ -1113,6 +1113,7 @@
     "panel_ignored": "Übersprungen",
     "panel_failed": "Fehler",
     "panel_left": "Offen",
+    "panel_refused": "Nicht unterstützt",
     "panel_time": "Restzeit",
     "panel_elapsed": "Vergangen",
     "converting_elapsed": "Konvertierung… {elapsed} (meist {typical})",

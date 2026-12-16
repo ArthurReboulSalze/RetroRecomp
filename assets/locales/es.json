@@ -1113,6 +1113,7 @@
     "panel_ignored": "Omitidos",
     "panel_failed": "Errores",
     "panel_left": "Pendientes",
+    "panel_refused": "No compatibles",
     "panel_time": "Tiempo restante",
     "panel_elapsed": "Transcurrido",
     "converting_elapsed": "Convirtiendo… {elapsed} (normalmente {typical})",

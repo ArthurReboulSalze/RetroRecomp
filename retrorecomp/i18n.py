@@ -1694,6 +1694,7 @@ STRINGS = {
     'panel_ignored': ('Skipped', 'Ignorés'),
     'panel_failed': ('Errors', 'Erreurs'),
     'panel_left': ('Left', 'Restants'),
+    'panel_refused': ('Not supported', 'Non pris en charge'),
     'panel_time': ('Time left', 'Temps restant'),
     'panel_elapsed': ('Elapsed', 'Écoulé'),
     'converting_elapsed': ('Converting… {elapsed} (usually {typical})', 'Conversion… {elapsed} (en général {typical})'),

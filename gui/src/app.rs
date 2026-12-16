@@ -217,6 +217,11 @@ pub struct Ui {
     pub carded: std::cell::Cell<bool>,
     /// The last status key written to the log (status_to_log): a step's moving figures are not written again.
     pub logged_status: String,
+    /// « shared » went to the log this run (Ui::shared_to_log).
+    pub shared_said: bool,
+    /// An import's progress (Ui::import_progress): its last state not written yet, and when its last line was.
+    pub import_pending: Option<(String, Vec<(String, Arg)>)>,
+    pub import_said: Option<Instant>,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -245,7 +250,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -265,26 +270,6 @@ impl Ui {
     #[cfg(test)]
     pub fn default_for_tests() -> Ui {
         Ui::new()
-    }
-
-    pub fn status_text(&self) -> String {
-        let (key, values) = &self.status;
-        // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
-        let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
-        // While the card shows, its panel says only what needs the player there (a fatal error, a stop on its way): the other sentences
-        // go to the log as they come (set_status, preparation), never twice on screen (Arthur, 15 December 2026).
-        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait" | "downloading_update" | "updating_base" | "tools_waiting");
-        let text = if key == "batch_running" || card_says {
-            String::new()
-        } else {
-            let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-            self.strings.f(key, &values)
-        };
-        match (text.is_empty(), if carded { "" } else { self.clock_line() }) {
-            (_, "") => text,
-            (true, line) => line.to_string(),
-            (false, line) => format!("{text}\n{line}"),
-        }
     }
 
     /// A preparation's step in the status line (ui_bridge `prep`): over, the status it replaced comes back (a base update also runs
@@ -341,12 +326,77 @@ impl Ui {
         }
     }
 
-    pub fn detail_text(&self) -> String {
-        let selection = self.queue.selection();
-        if let [row] = selection[..] {
-            return RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+    /// A ROM's conversion ended: its line in the log, once, as the left panel showed it for the chosen ROM (Arthur, 16 December
+    /// 2026: the window talks through the log only): its name, then what ran on the interpreter, or why it failed. Nothing when
+    /// the log just said those very words (a failure the services wrote already).
+    pub(crate) fn result_to_log(&mut self, key: &str) {
+        let Some(index) = self.queue.index_of(key) else { return };
+        let row = &self.queue.rows[index];
+        if matches!(row.status.as_str(), "waiting" | "converting") {
+            return;
         }
-        if self.queue.rows.is_empty() { self.tr("shared") } else { String::new() }
+        let detail = RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+        let detail = detail.trim();
+        // the failure's own words, when the services just wrote them
+        let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
+        let said = |words: &str| !words.trim().is_empty() && self.log.lines.iter().rev().take(20).any(|line| line.contains(words.trim()));
+        if detail.is_empty() || said(detail) || row.status == "error" && said(&failure) {
+            return;
+        }
+        let line = format!("{} — {detail}", row.title);
+        self.log.push(&line);
+    }
+
+    /// An import's step (looking for files, reading them): its status at once, its line in the log at most every IMPORT_EVERY, and
+    /// a step that ends always written with its last figures (a player's report, 16 December 2026: « 0 files found » while 121
+    /// were, then « Reading the games… 1 / 121 » for good). The search's last line takes the reading's total: that is how many it found.
+    pub(crate) fn import_progress(&mut self, key: &str, values: Vec<(&str, Arg)>, now: Instant) {
+        let values: Vec<(String, Arg)> = values.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
+        if let Some((pending, mut figures)) = self.import_pending.take().filter(|(pending, _)| pending != key) {
+            if pending == "import_scanning" {
+                if let Some((_, total)) = values.iter().find(|(name, _)| name == "total") {
+                    figures = vec![("count".to_string(), total.clone())];
+                }
+            }
+            self.log_line(&pending, &figures);
+        }
+        self.status = (key.to_string(), values.clone());
+        match self.import_said {
+            None => self.import_said = Some(now),               // the first figures wait: a short import says only its end
+            Some(said) if now.duration_since(said) >= IMPORT_EVERY => {
+                self.log_line(key, &values);
+                self.import_said = Some(now);
+                return;
+            }
+            Some(_) => {}
+        }
+        self.import_pending = Some((key.to_string(), values));
+    }
+
+    /// The import ended: its last step's last figures, if not written yet.
+    pub(crate) fn import_end(&mut self) {
+        if let Some((key, values)) = self.import_pending.take() {
+            self.log_line(&key, &values);
+        }
+        self.import_said = None;
+    }
+
+    fn log_line(&mut self, key: &str, values: &[(String, Arg)]) {
+        let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+        let line = self.strings.f(key, &values);
+        if !line.trim().is_empty() {
+            self.log.push(&line);
+            self.games.log_line(&line);
+        }
+    }
+
+    /// « The games of one system share their settings », once a run, when the first ROMs join the list: the left panel said it
+    /// under an empty list.
+    pub(crate) fn shared_to_log(&mut self) {
+        if !std::mem::replace(&mut self.shared_said, true) {
+            let line = self.tr("shared");
+            self.log.push(&line);
+        }
     }
 
     pub fn pill_text(&self) -> Option<String> {
@@ -461,7 +511,7 @@ impl Ui {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
 
-    pub(crate) fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
+    pub(crate) fn tooltip_for(&self, target: Target) -> Option<String> {
         let text = match target {
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
             Target::Button(Btn::Update) if self.extras.news() => {
@@ -496,7 +546,6 @@ impl Ui {
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
-            Target::Info if elided => info.to_string(),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
@@ -541,6 +590,9 @@ pub(crate) fn closing_card(ui: &Ui, waiting: bool) -> Dialog {
         Closing::Room | Closing::Now => yes_no(String::new()),
     }
 }
+
+/// How often an import's progress is written in the log, at most.
+const IMPORT_EVERY: Duration = Duration::from_secs(2);
 
 /// Ui::closing's answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -824,9 +876,7 @@ impl App {
                     "offline" => Some(crate::welcome::News::Offline),
                     _ => None,
                 };
-                if let Some(welcome) = &mut self.ui.log.welcome {
-                    welcome.set_news(news, Instant::now());
-                }
+                self.ui.log.late_news(news, Instant::now());
             }
             Pending::StartRoms => {
                 let paths: Vec<String> = answer.get("paths").arr().iter().map(|path| path.str().to_string()).collect();
@@ -953,10 +1003,11 @@ impl App {
         self.ui.target = answer.get("target").str().to_string();
         self.take_strings(answer.get("strings"));
         // the bridge's hello after an early start: the welcome already playing goes on, unless its words changed (an update)
-        if self.ui.log.lines.is_empty() {
+        // (lines the services wrote before this hello: the welcome goes above them, never under)
+        if self.ui.log.head.is_none() {
             let subtitle = format!("v{} · {} — {}", self.ui.version, self.ui.platform, answer.get("ready_en").str());
             if self.ui.log.welcome.as_ref().is_none_or(|welcome| welcome.subtitle != subtitle) {
-                self.ui.log.welcome = Some(crate::welcome::Welcome::new(subtitle));
+                self.ui.log.welcome_at_start(crate::welcome::Welcome::new(subtitle));
             }
         }
         if !self.ui.ready {
@@ -996,10 +1047,11 @@ impl App {
                 let (found, done, total) = (event.get("found").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
                 self.ui.scanning = Some((found, done, total));
                 if !self.scan_quiet && self.reload.is_none() {
+                    let now = Instant::now();
                     if total > 0 {
-                        self.ui.set_status("import_reading", vec![("done", done.into()), ("total", total.into())]);
+                        self.ui.import_progress("import_reading", vec![("done", done.into()), ("total", total.into())], now);
                     } else {
-                        self.ui.set_status("import_scanning", vec![("count", found.into())]);
+                        self.ui.import_progress("import_scanning", vec![("count", found.into())], now);
                     }
                 }
             }
@@ -1042,6 +1094,7 @@ impl App {
                     row.status = Row::status_of(&result);
                     row.result = result;
                 }
+                self.ui.result_to_log(key);
                 if !self.ui.stopping {
                     self.ui.set_status("batch_running", Vec::new());
                 }
@@ -1141,6 +1194,7 @@ impl App {
 
     fn scan_done(&mut self, again: &[Json]) {
         self.ui.scanning = None;
+        self.ui.import_end();
         self.ask_estimate(false);
         let added = std::mem::take(&mut self.scan_added);
         let quiet_or_reload = self.scan_quiet || self.reload.is_some();
@@ -1155,6 +1209,9 @@ impl App {
             self.ui.status = status;
         } else if !self.scan_quiet {
             self.ui.set_status("drop_added", vec![("count", added.len().into())]);
+            if !added.is_empty() {
+                self.ui.shared_to_log();
+            }
         }
         // games already compiled in the games folder: asked once whether they stay for a reconversion (gui_collection.offer_compiled,
         // missed since the Rust window: a player's remark of 15 December 2026); a running line takes them only if they stay
@@ -2519,14 +2576,13 @@ impl App {
         if let (Some(since), None, None) = (self.hover_since, &self.ui.tooltip, &self.ui.overlay) {
             let at = since + Duration::from_millis(450);
             if at <= Instant::now() {
-                let info = view::info_text(&self.ui);
                 if let Some(target) = self.ui.hover {
                     let text = match target {
                         Target::Row(index) => self.cut_cell(index),
                         Target::GRow(_) => None,
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
-                        _ => self.ui.tooltip_for(target, self.layout.info_elided, &info),
+                        _ => self.ui.tooltip_for(target),
                     };
                     self.ui.tooltip = text.map(|text| (text, self.mouse));
                 }
@@ -2887,6 +2943,63 @@ mod protocol_tests {
         assert_eq!(failure_of(&failed_game), None, "a game that failed is still a report to write");
         assert_eq!(failure_of(&Json::parse(r#"{"re":6,"error":"the service is unreachable"}"#).unwrap()).as_deref(), Some("the service is unreachable"));
         assert_eq!(failure_of(&Json::parse(r#"{"re":7,"error":null}"#).unwrap()), None);
+    }
+
+    #[test]
+    fn an_import_writes_its_found_files_its_reading_now_and_then_and_always_its_end() {
+        // Vicious, 16 December 2026: « Looking for games… 0 files found » while 121 were, then « Reading… 1 / 121 » and nothing more
+        let mut ui = Ui::new();
+        ui.strings.set([("import_scanning", "Found {count}"), ("import_reading", "Read {done} / {total}"), ("drop_added", "{count} added")]
+            .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        ui.import_progress("import_scanning", vec![("count", 0usize.into())], at(0));
+        ui.import_progress("import_scanning", vec![("count", 40usize.into())], at(300));
+        for done in 1..=121usize {
+            ui.import_progress("import_reading", vec![("done", done.into()), ("total", 121usize.into())], at(400 + done as u64 * 40));
+        }
+        ui.import_end();
+        ui.set_status("drop_added", vec![("count", 12usize.into())]);
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines.first(), Some(&"Found 121"), "the files found, as many as are read; never « 0 »: {lines:?}");
+        assert_eq!(lines.last(), Some(&"12 added"));
+        assert_eq!(lines[lines.len() - 2], "Read 121 / 121", "the reading ends on its last figures");
+        assert!(lines.len() <= 6, "now and then, not a line a file: {lines:?}");
+        assert!(lines.windows(2).all(|pair| pair[0] != pair[1]), "never the same line twice");
+        // a short import: its ends only
+        ui.log.clear();
+        ui.import_progress("import_reading", vec![("done", 1usize.into()), ("total", 2usize.into())], at(9000));
+        ui.import_progress("import_reading", vec![("done", 2usize.into()), ("total", 2usize.into())], at(9100));
+        ui.import_end();
+        assert_eq!(ui.log.lines.iter().map(String::as_str).collect::<Vec<_>>(), ["Read 2 / 2"]);
+    }
+
+    #[test]
+    fn the_log_says_a_drop_the_shared_settings_once_and_each_result_once() {
+        // Arthur, 16 December 2026: the window talks through the log only; the left panel's sentences are written there as they happen
+        let mut ui = Ui::new();
+        ui.strings.set([("shared", "One system, one set of settings."), ("drop_added", "{count} ROMs added."),
+                        ("fallback_cycles", "Fallback: {cycles} cycles")].map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let row = |key: &str, status: &str, result: &str| {
+            let mut row = crate::model::Row::from_json(&Json::parse(&format!(r#"{{"key":"{key}","title":"Game {key}","system":"sms","status":"{status}"}}"#)).unwrap());
+            row.result = Json::parse(if result.is_empty() { "{}" } else { result }).unwrap();
+            row
+        };
+        ui.queue.rows = vec![row("a", "created", r#"{"status":"success","interpreter_cycles":12}"#), row("b", "error", r#"{"status":"error","message":"the build failed"}"#),
+                             row("c", "waiting", "")];
+        ui.set_status("drop_added", vec![("count", 3usize.into())]);
+        ui.shared_to_log();
+        ui.shared_to_log();
+        ui.result_to_log("a");
+        ui.result_to_log("c");
+        ui.log.push("the build failed");
+        ui.result_to_log("b");
+        ui.result_to_log("gone");
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines.len(), 4, "the drop, the shared settings once, one result; a ROM still waiting says nothing, and a failure the \
+                                    services wrote already is not written twice: {lines:?}");
+        assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
+        assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
     }
 
     #[test]

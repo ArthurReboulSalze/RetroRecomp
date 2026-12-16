@@ -1113,6 +1113,7 @@
     "panel_ignored": "スキップ",
     "panel_failed": "エラー",
     "panel_left": "待機中",
+    "panel_refused": "非対応",
     "panel_time": "残り時間",
     "panel_elapsed": "実行時間",
     "converting_elapsed": "変換中… {elapsed}（通常 {typical}）",

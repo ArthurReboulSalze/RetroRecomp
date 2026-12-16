@@ -30,7 +30,10 @@ pub fn shown(log: &Log, area: Rect, text: &mut Text, style: Style) -> Vec<Shown>
         index -= 1;
         let line = &log.lines[index];
         let mut from = 0;
-        let pieces: Vec<(usize, String)> = text.wrap(line, area.w, style).into_iter().map(|piece| {
+        // the welcome's logo keeps its rows whole (cut at the edge rather than broken)
+        let logo = log.head.as_ref().is_some_and(|head| head.is_logo(log.dropped + index));
+        let wrapped = if logo { vec![line.clone()] } else { text.wrap(line, area.w, style) };
+        let pieces: Vec<(usize, String)> = wrapped.into_iter().map(|piece| {
             let start = line[from..].find(&piece).map_or(from, |at| from + at);
             from = (start + piece.len()).min(line.len());
             (start, piece)

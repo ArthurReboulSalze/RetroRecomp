@@ -283,15 +283,79 @@ pub const LOG_KEEP: usize = 5000;
 pub struct Log {
     pub lines: VecDeque<String>,
     pub scroll: usize,       // lines from the bottom (0: follows the end)
-    pub welcome: Option<crate::welcome::Welcome>,   // shown while the log is empty; the first line takes it away
+    pub welcome: Option<crate::welcome::Welcome>,   // played while the log is empty; the first line sets it in the log (`head`)
+    pub head: Option<Head>,  // the welcome set at the top of the log: its logo, version line and message, the other lines after it
     pub dropped: usize,      // lines that left the panel, so that a selection keeps its text (logview.rs)
     pub selection: Option<(crate::logview::Pos, crate::logview::Pos)>,
     pub focused: bool,       // clicked last: Ctrl+A selects its text
 }
 
+/// The welcome once it rests at the top of the log (Arthur, 16 December 2026: the logo, the version line, then the developer's
+/// message; every other line after it, in order, never above it nor in its middle). Line numbers count from the session's
+/// first (as logview::Pos).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Head {
+    pub logo: usize,             // its first line; the logo's lines follow
+    pub message: Option<usize>,  // the developer's message, when it came
+    pub offline: bool,           // the message is « not connected »
+    pub end: usize,              // the first line after it
+}
+
+impl Head {
+    pub fn is_logo(&self, line: usize) -> bool {
+        (self.logo..self.logo + crate::welcome::LOGO.len()).contains(&line)
+    }
+}
+
 impl Log {
+    /// The welcome set in the log as its first lines, played to its end: at the first line written after it, or at once when lines
+    /// came before it. What it had of the message comes with it; a message that comes later joins it (`late_news`).
+    fn freeze(&mut self) {
+        let Some(welcome) = self.welcome.take() else { return };
+        let mut block: Vec<String> = crate::welcome::LOGO.iter().map(|row| row.trim_end().to_string()).collect();
+        block.push(welcome.subtitle.clone());
+        let news = welcome.news().cloned();
+        if let Some(news) = &news {
+            block.push(String::new());
+            block.push(news.line());
+        }
+        let count = block.len();
+        for (at, line) in block.into_iter().enumerate() {
+            self.lines.insert(at, line);
+        }
+        let start = self.dropped;
+        self.head = Some(Head { logo: start, message: news.as_ref().map(|_| start + count - 1), offline: news == Some(crate::welcome::News::Offline),
+                                end: start + count });
+        self.selection = None;
+    }
+
+    /// The welcome of this start: played while nothing is written yet; lines already there (the services wrote first), set above
+    /// them at once.
+    pub fn welcome_at_start(&mut self, welcome: crate::welcome::Welcome) {
+        self.welcome = Some(welcome);
+        if !self.lines.is_empty() {
+            self.freeze();
+        }
+    }
+
+    /// The developer's message, fetched online: the playing welcome types it; a welcome already set in the log takes it at its
+    /// own place, under the version line, never under the lines written since.
+    pub fn late_news(&mut self, news: Option<crate::welcome::News>, now: std::time::Instant) {
+        let Some(news) = news else { return };
+        if let Some(welcome) = &mut self.welcome {
+            welcome.set_news(Some(news), now);
+            return;
+        }
+        let Some(head) = self.head.as_mut().filter(|head| head.message.is_none() && head.logo >= self.dropped) else { return };
+        let at = head.end - self.dropped;
+        self.lines.insert(at, news.line());
+        self.lines.insert(at, String::new());
+        (head.message, head.offline, head.end) = (Some(head.end + 1), news == crate::welcome::News::Offline, head.end + 2);
+        self.selection = None;
+    }
+
     pub fn push(&mut self, text: &str) {
-        self.welcome = None;
+        self.freeze();
         for line in text.split('\n') {
             self.lines.push_back(line.to_string());
             if self.scroll > 0 {
@@ -303,11 +367,18 @@ impl Log {
             self.dropped += 1;
         }
     }
+    /// The lines go (a new line of conversions); the welcome stays at the top, as it rests there.
     pub fn clear(&mut self) {
-        self.welcome = None;
-        self.dropped += self.lines.len();
+        let kept = match &self.head {
+            Some(head) if head.logo == self.dropped => head.end - head.logo,
+            _ => 0,
+        };
+        if kept == 0 {
+            self.head = None;
+            self.dropped += self.lines.len();
+        }
         self.selection = None;
-        self.lines.clear();
+        self.lines.truncate(kept);
         self.scroll = 0;
     }
 }
@@ -469,6 +540,69 @@ impl RowTexts<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The log as its lines, the welcome's logo shown as « LOGO ».
+    fn read(log: &Log) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        for (index, line) in log.lines.iter().enumerate() {
+            if log.head.as_ref().is_some_and(|head| head.is_logo(log.dropped + index)) {
+                if lines.last().map(String::as_str) != Some("LOGO") {
+                    lines.push("LOGO".into());
+                }
+            } else {
+                lines.push(line.clone());
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn the_welcome_stays_on_top_and_every_line_follows_it_in_order() {
+        // Arthur, 16 December 2026: the logo, the version line, then « Message from the developer »; every status line after them,
+        // in order, never above them nor in their middle: at a fresh start, after a new line of conversions, a message coming late
+        use crate::welcome::{News, Welcome, PREFIX};
+        let now = std::time::Instant::now();
+        let welcome = || Welcome::new("v1.15.2 · Windows version — Add ROMs".into());
+        let message = format!("{PREFIX}Hello");
+        // a fresh start: the welcome plays, the first line sets it at the top, the message fetched later joins it there
+        let mut log = Log::default();
+        log.welcome_at_start(welcome());
+        log.push("116 ROMs added.");
+        log.push("One system, one set of settings.");
+        assert_eq!(read(&log), ["LOGO", "v1.15.2 · Windows version — Add ROMs", "116 ROMs added.", "One system, one set of settings."]);
+        log.late_news(Some(News::Message("Hello".into())), now);
+        log.push("Conversion started.");
+        assert_eq!(read(&log), ["LOGO", "v1.15.2 · Windows version — Add ROMs", "", message.as_str(), "116 ROMs added.",
+                                "One system, one set of settings.", "Conversion started."], "the late message under the version line");
+        log.late_news(Some(News::Offline), now);
+        assert_eq!(read(&log).len(), 7, "one message only");
+        // a new line of conversions: its lines go, the welcome stays on top
+        log.clear();
+        log.push("Converting 3 games.");
+        assert_eq!(read(&log), ["LOGO", "v1.15.2 · Windows version — Add ROMs", "", message.as_str(), "Converting 3 games."]);
+        // the message known before the first line, and lines the services wrote before the welcome came
+        let mut log = Log::default();
+        let mut playing = welcome();
+        playing.set_news(Some(News::Message("Hello".into())), now);
+        log.welcome_at_start(playing);
+        log.push("Ready.");
+        assert_eq!(read(&log), ["LOGO", "v1.15.2 · Windows version — Add ROMs", "", message.as_str(), "Ready."]);
+        let mut log = Log::default();
+        log.push("Base updated.");
+        log.welcome_at_start(welcome());
+        log.push("116 ROMs added.");
+        log.late_news(Some(News::Offline), now);
+        assert_eq!(read(&log), ["LOGO", "v1.15.2 · Windows version — Add ROMs", "", "Not connected to the Internet.", "Base updated.",
+                                "116 ROMs added."], "written before the welcome: still under it");
+        assert_eq!(log.head.as_ref().map(|head| head.offline), Some(true));
+        // the home reset (the header's wordmark) brings the log back to its end and leaves its order alone
+        let mut ui = crate::app::Ui::new();
+        let before = read(&log);
+        (ui.log, ui.log_hidden) = (log, true);
+        ui.log.scroll = 3;
+        ui.home_parts();
+        assert_eq!((read(&ui.log), ui.log.scroll), (before, 0));
+    }
 
     fn row(key: &str, title: &str, size: u64) -> Row {
         Row { key: key.into(), path: format!("/roms/{title}.sms"), title: title.into(), system: "sms".into(), size, error: None,

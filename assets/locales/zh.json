@@ -1113,6 +1113,7 @@
     "panel_ignored": "已跳过",
     "panel_failed": "错误",
     "panel_left": "等待中",
+    "panel_refused": "不支持",
     "panel_time": "大约时间",
     "panel_elapsed": "已用时间",
     "converting_elapsed": "正在转换… {elapsed}（通常 {typical}）",

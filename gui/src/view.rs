@@ -189,7 +189,6 @@ pub enum Target {
     Log,
     LogBar,
     TipArrow,
-    Info,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
     /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
@@ -249,9 +248,6 @@ pub struct Layout {
     pub pill: Option<Rect>,
     /// The queue at a glance (progress.rs).
     pub progress: Option<crate::progress::Card>,
-    pub info: Rect,
-    pub info_lines: Vec<String>,
-    pub info_elided: bool,
     pub tip: Option<Rect>,
     pub tip_lines: Vec<String>,
     pub tip_arrow: Rect,
@@ -321,17 +317,6 @@ pub fn video_display(ui: &Ui) -> [String; 2] {
 
 pub fn language_display(ui: &Ui) -> String {
     ui.languages.iter().find(|(code, _)| *code == ui.language).map(|(_, name)| name.clone()).unwrap_or_default()
-}
-
-/// The left panel's text: the status, then (a blank line between) the selected game's line.
-pub fn info_text(ui: &Ui) -> String {
-    let status = ui.status_text();
-    let detail = ui.detail_text();
-    match (status.trim().is_empty(), detail.trim().is_empty()) {
-        (false, false) => format!("{}\n\n{}", status.trim(), detail.trim()),
-        (false, true) => status.trim().to_string(),
-        _ => detail.trim().to_string(),
-    }
 }
 
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
@@ -478,48 +463,26 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
     l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
     let foot_y = l.language_field.y;
+    // no sentence of its own under the card: the window says what happens in the log, as it happens (Arthur, 16 December 2026)
     ui.carded.set(!ui.queue.rows.is_empty());
-    let mut info = info_text(ui);
-    let spoken = if info.trim().is_empty() { 0 } else { line + s.px(8.0) };         // a status keeps its first line at least
     let gap = s.px(if l.pill.is_some() { 6.0 } else { 12.0 });
-    l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - spoken - y - gap);
+    l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - y - gap);
     match &l.progress {
         Some(card) => y = card.rect.bottom(),
-        None => {
-            ui.carded.set(false);
-            info = info_text(ui);
-        }
+        None => ui.carded.set(false),
     }
-    let info_top = y + s.px(8.0);
-    let mut lines = text.wrap(&info, panel_w - 2, style);
     let tip_text = ui.strings.t(&format!("daily_tip_{}", ui.tip + 1));
     let arrow = s.px(12.0);
     let pad = (s.px(8.0), s.px(6.0));
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
     let tip_h = tip_lines.len() as i32 * line + 2 * pad.1 + 2;
-    let text_h = lines.len() as i32 * line;
     let tip_top = foot_y - s.px(8.0) - tip_h;
-    if area_h >= s.px(TIP_AREA) && info_top + text_h + s.px(8.0) <= tip_top {
+    if area_h >= s.px(TIP_AREA) && y + s.px(16.0) <= tip_top {
         l.tip = Some(Rect::new(edge, tip_top, panel_w, tip_h));
         let cell = l.tip.unwrap();
         l.tip_arrow = Rect::new(cell.right() - 1 - pad.0 - arrow, cell.bottom() - 1 - pad.1 - arrow, arrow, arrow);
         l.tip_lines = tip_lines;
     }
-    let room = (l.tip.map_or(foot_y, |tip| tip.y) - s.px(8.0) - info_top).max(line);
-    let fits = (room / line.max(1)).max(1) as usize;
-    if lines.len() > fits {
-        lines.truncate(fits);
-        // the « … » ends a sentence, never the empty line between the status and the detail
-        while lines.len() > 1 && lines.last().is_some_and(|line| line.trim().is_empty()) {
-            lines.pop();
-        }
-        let last = lines.pop().unwrap_or_default();
-        let shortened = text.elide(&format!("{last} …"), panel_w - 2, style);
-        lines.push(if shortened.ends_with(" …") || shortened.ends_with('…') { shortened } else { format!("{shortened} …") });
-        l.info_elided = true;
-    }
-    l.info = Rect::new(edge, info_top, panel_w, lines.len() as i32 * line);
-    l.info_lines = lines;
     // --- the list over the log
     let split_x = edge + panel_w + s.px(12.0);
     let split_w = (width - edge - split_x).max(s.px(200.0));
@@ -669,9 +632,6 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     }
     if l.progress.as_ref().is_some_and(|card| !card.info.is_empty() && card.info.inset(-4, -4).contains(x, y)) {
         return Some(Target::TimeInfo);
-    }
-    if l.info.contains(x, y) {
-        return Some(Target::Info);
     }
     if l.heading.contains(x, y) {
         let placed: Vec<(i32, i32)> = l.columns.iter().map(|&(_, at, w)| (at, w)).collect();
@@ -903,11 +863,6 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     if let Some(card) = &l.progress {
         crate::progress::paint(ui, card, ui.hover == Some(Target::TimeInfo), p);
     }
-    let mut y = l.info.y;
-    for text in &l.info_lines {
-        p.text.draw(p.c, text, l.info.x, y, style, pal.text);
-        y += line;
-    }
     if let Some(cell) = l.tip {
         p.c.fill(cell, pal.subtle_border);
         p.c.fill(cell.inset(1, 1), pal.field);
@@ -1089,6 +1044,17 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
                     c.fill(Rect::new(area.x + left, row.y, right - left, line), pal.selected);
                     ink = pal.text;
                 }
+            }
+            // the welcome resting at the top keeps its colours: the logo in gold, the message's prefix in gold and its words in the text's
+            let head = ui.log.head.as_ref().filter(|_| ink == pal.muted);
+            if head.is_some_and(|head| head.is_logo(row.line)) {
+                ink = pal.gold;
+            } else if let Some(head) = head.filter(|head| head.message == Some(row.line)) {
+                let rest = if head.offline { pal.muted } else { pal.text };
+                let gold = if head.offline { 0 } else { crate::welcome::PREFIX.len().saturating_sub(row.start).min(row.text.len()) };
+                let x = area.x + p.text.draw(c, &row.text[..gold], area.x, row.y, style, pal.gold);
+                p.text.draw(c, &row.text[gold..], x, row.y, style, rest);
+                continue;
             }
             p.text.draw(c, &row.text, area.x, row.y, style, ink);
         }
@@ -1578,7 +1544,6 @@ mod tests {
         let last_button = l.buttons.iter().filter(|(btn, _)| matches!(btn, Btn::ConvertAll | Btn::Convert | Btn::Pause | Btn::Stop | Btn::Retry))
             .map(|(_, rect)| rect.bottom()).max().unwrap_or(0);
         assert!(last_button <= l.system_field.y, "the buttons end above the machine list: {last_button} / {:?}", l.system_field);
-        assert!(l.info.bottom() <= l.language_field.y, "the words end above the language");
     }
 
     #[test]
