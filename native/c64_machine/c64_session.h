@@ -4,7 +4,7 @@
  *
  * A C interface, so that the player (with the host kit) and the conversion's headless runs share one session. Everything the host does
  * happens between two calls of rr_c64_frame, where the machine stands at an instruction boundary of its 6510, a few cycles after the end
- * of the picture (.build/c64-study/LOOP-DESIGN-1B.md has the proof that this loop is the core's own, bit for bit): the inputs, the disk
+ * of the picture (this loop is the core's own, bit for bit): the inputs, the disk
  * changes, the saves and the loads. Nothing of this PC (its clock, its files, its speed) reaches the machine.
  *
  * The start is the player's own gesture, scripted: the first disk goes in the drive, the start command is typed at BASIC's READY, then RUN

@@ -1,6 +1,6 @@
 # Commodore 64
 
-**Status: supported (on the owner's play test of 16 December 2026; in development since 3 December 2026; it comes with 1.15.2).** The profile `c64`
+**Status: supported (on the owner's play test of 16 December 2026; started on 3 December 2026; it comes with 1.15.2).** The profile `c64`
 converts Commodore 64 games that come on the disks of a 1541 drive (D64 and G64 images), or single programs (`.prg`, `.t64`), with the player's
 own four ROMs. The 6510 runs on code generated from our own cycle tables, equal to Peddle's frame by frame; what the report counts as native is
 smaller than what that code runs, and the page says by how much ([section 5](#5-the-five-measures)). The gates and their evidence, with what is

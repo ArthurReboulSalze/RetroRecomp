@@ -1662,7 +1662,7 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_steps.c',
         'native/cdi_machine/cdi_steps.h',
     ),
-    # The Commodore 64 (in development): its converter modules, the machine session and player on VirtualC64's core (staged and adapted by
+    # The Commodore 64: its converter modules, the machine session and player on VirtualC64's core (staged and adapted by
     # c64_core from its own file list) and its host-kit adapter (host role, from the profile).
     ('c64',): (
         'native/hostkit/words/c64.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
@@ -1679,7 +1679,7 @@ INPUTS = _resolve({
         'retrorecomp.c64_conversion',
         'retrorecomp.c64_core',
         'retrorecomp.c64_cpu_forms',
-    'retrorecomp.c64_shapes',
+        'retrorecomp.c64_shapes',
         'retrorecomp.c64_disk',
         'retrorecomp.c64_firmware',
         'retrorecomp.c64_routes',

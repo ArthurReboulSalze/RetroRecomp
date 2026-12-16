@@ -63,8 +63,7 @@ MULTIPLAYER_NOTE = (
 # of 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with their status: no gauge, no
 # multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is in
 # development (Arthur, 6 December 2026: work started in December, a first game runs in private tests, it is in no installation).
-# The Commodore 64 left it on 13 December 2026: its experimental profile joined the registry (disks of the 1541 drive, developer-only), so the
-# unlisted profiles below list it. Nothing is on the list now; the rows stay for the next machine that is only studied.
+# The Commodore 64 left it on 13 December 2026, when its profile joined the registry. Nothing is on the list now; the rows stay for the next machine that is only studied.
 COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
 COMING_PROGRESS = {'Sega Saturn': 60}

@@ -5,7 +5,7 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 
 ## Playlists and shared names
 
-- **`.m3u` playlists** go to the machine of their first listed file: PlayStation discs (all the discs are read), Commodore 64 disks (developer only), MSX2+ and X68000
+- **`.m3u` playlists** go to the machine of their first listed file: PlayStation discs (all the discs are read), Commodore 64 disks, MSX2+ and X68000
   disk sets. A playlist of a Mega-CD, PC Engine CD or CD-i disc is said
   not to be read yet. A listed file that is not there is named.
 - **A disc is one row.** In a folder, a CUE sheet stands for the disc: the BIN tracks it names, and the `.img` beside a `.ccd`, are not listed as games. A file you
@@ -30,7 +30,7 @@ A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name o
 
 One sentence per format, in the eight interface languages, in a single drop, a folder drop (one line per format with a count), a scan and
 the command line: `.fds`; `.adf`, `.adz`, `.dms`, Amiga `.ipf` (only WHDLoad `.lha`/`.lzh` are read); `.hdf`; C64 `.crt` and
-`.tap` (the `.d64`, `.g64`, `.prg` and `.t64` files are the Commodore 64's, developer only); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
+`.tap` (the `.d64`, `.g64`, `.prg` and `.t64` files are the Commodore 64's); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
 A machine that later lists one of these extensions in its profile is asked first, and the sentence is no longer said.
 
 ## Patches (hacks and translations)

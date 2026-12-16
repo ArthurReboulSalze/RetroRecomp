@@ -53,7 +53,7 @@ MAX_REQUESTED_JOBS = 64
 LIGHT_MB, MEDIUM_MB, HEAVY_MB = 1024, 2048, 4096
 LIGHT = ('sms', 'gg', 'gb', 'gbc', 'nes', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'scummvm')
 MEDIUM = ('md', 'snes', 'pce', 'x68', 'amiga', 'a1200', 'atarist', 'ng')
-# The Commodore 64 (in development) stays in the default heavy class: its C++ core has no measured figure yet.
+# The Commodore 64 stays in the default heavy class: its C++ core has no measured figure yet.
 # Machines whose runs share one graphics card: no more than this many conversions at once until an A/B is measured.
 GPU_BOUND = {'n64': 4}
 # Conversions together may count on this share of the physical memory.

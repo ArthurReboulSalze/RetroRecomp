@@ -116,7 +116,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
-| Commodore 64 (in development) | [here](#commodore-64-in-development) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
+| Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
 | PlayStation, Nintendo 64 | [sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) | [Nintendo 64](NINTENDO_64.md#4-in-the-game), [PlayStation](PLAYSTATION.md#1-what-is-converted) |
 
 ### Capcom CPS-1
@@ -593,13 +593,13 @@ buttons are buttons 1 and 2; a click of the middle button releases it, a left cl
 same pointer (a direction as fast as the stick pushed to the end); S and D, or A and B of a pad, are buttons 1 and 2. The player's own menu comes first: press
 PLAY CD-I.
 
-### Commodore 64 (in development)
+### Commodore 64
 
-The Commodore 64 is not offered in any installation yet. In play, **player 1's joystick is in control port 2** (where the games for one player
+In play, **player 1's joystick is in control port 2** (where the games for one player
 read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game. The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
 The keyboard is read by position: **Escape** is RUN/STOP, **Tab** CTRL, the left **Ctrl** (and left Alt) the Commodore key, **Page Up** RESTORE, **F1 to F8** the
 machine's f1 to f8 (an even one is SHIFT with the key before it), and the cursor keys are its two cursor keys. **Ctrl+Alt+Page Up / Page Down** change the disk of the set, the
-blank save disk last. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
+blank save disk last; a game on several disks says so at start, and the help lists both keys first. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
 While the first program loads (a minute or more on the real drive) the player fast-forwards by itself; any input stops it for a moment.
 
 ### The mouse of a computer
