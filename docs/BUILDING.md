@@ -155,7 +155,9 @@ Linux: Retro-Anvil for every machine when it is installed; the system's compiler
 to fall back. Each one keeps its own build folders (`-llvm`, `-anvil` suffixes) and its own SDL install key (the kit's carries its
 number: a new kit's SDL2 is never mistaken for an older one).
 
-**The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL; when the SDL of the current settings
+**The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL (installs in `.deps/SDL-installs`, beside the
+source checkout `.deps/SDL` and never inside it, so that a prebuilt one placed first never stops the clone; the
+build folders stay in the checkout); when the SDL of the current settings
 (`sdl_install_key`: revision, flags, toolchain) is missing and the kit holds one built for exactly that key, it is copied there
 with its marker written last, and nothing configures or compiles SDL. Measured before (15 December 2026, development timings on
 a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llvm-mingw, 72 s and 9 s with Debian's gcc, out of

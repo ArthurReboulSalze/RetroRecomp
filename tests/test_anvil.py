@@ -154,7 +154,9 @@ class PrebuiltSdlTests(Scratch):
             fake_sdl(anvil.windows_sdl_directory(), platforms.sdl_install_key())
             prefix = platforms.sdl_install()
             self.assertTrue(platforms.sdl_install_current(prefix))
-            self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL'))
+            self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL-installs'))
+            # Never inside the source checkout's folder: core.follow_pin must still be able to clone SDL there.
+            self.assertFalse((deps / '.deps/SDL').exists())
         with patch('retrorecomp.paths.ROOT', deps / 'other'), patch.object(toolchain, 'active', return_value=toolchain.MSVC):
             self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))   # Visual Studio: none prebuilt
 

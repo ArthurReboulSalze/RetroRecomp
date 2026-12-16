@@ -210,6 +210,9 @@ other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#ret
 - **Windows:** the same llvm-mingw, CMake and Ninja as before, nothing downloaded again; a prebuilt SDL2 (the library the
   converter would build, same compiler and settings) replaces the SDL build of a first conversion, about two minutes of
   CMake checks (Alex Kidd, a first conversion, PC quiet: 20 s instead of 136 to 139 s).
+- **The SDL2 installs** move from inside the SDL source folder (`.deps/SDL/install-…`) to `.deps/SDL-installs/`, so a
+  prebuilt SDL2 put in place before the sources are fetched never stops their download. An install of the same settings
+  already there is moved, not built again.
 - **Without git** (Linux), the pinned sources come as archives of their commits, checked against the tree each commit holds
   (`assets/anvil-sources.json`), with no history to download. A checkout git made keeps using git.
 - **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
