@@ -246,7 +246,7 @@ class RecipeDocumentTest(Environment):
         from retrorecomp.systems import get_profile
         profile, rom = get_profile('sms'), types.SimpleNamespace(sha256=SHA, data=PROGRAM)
         learning = {'native_profiles': {'pending_windows': 0, 'windows_over_limit': 0}}
-        self.assertIn('functions', self.refused('record', recipes._sega_paths, profile, rom, {'backend': 'functions'}))
+        self.assertIn('Functions core', self.refused('record', recipes._sega_paths, profile, rom, {'backend': 'functions'}))
         for name in ('pending_windows', 'windows_over_limit'):
             report = {'backend': 'banked', 'learning': {'native_profiles': {**learning['native_profiles'], name: 2}}}
             self.refused('record', recipes._sega_paths, profile, rom, report)
