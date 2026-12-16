@@ -469,6 +469,8 @@
     "cdi_set": "这组光盘中有一个无法读取",
     "audio_cd": "音频光盘，没有游戏 · 不转换",
     "audio_cd_system": "音频光盘",
+    "missing_digital_video": "需要 Digital Video",
+    "missing_digital_video_detail": "Digital Video 扩展卡尚不支持。游戏可能停在自身的“无扩展卡”画面，或在没有影片的情况下运行。",
     "cdi_set_why": "此游戏包含 {log} 个光盘：游戏中用“更换光盘”(N) 更换；重置后启动当前光盘。",
     "cdi_dvc_why": "此游戏包含 MPEG 视频：需要 Digital Video 扩展卡，本程序不支持。其影片或整个游戏无法运行。",
     "ipf_amiga": "Amiga 磁盘 · 未转换",

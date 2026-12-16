@@ -469,6 +469,8 @@
     "cdi_set": "セットのディスクが読めません",
     "audio_cd": "オーディオCD、ゲームなし・変換されません",
     "audio_cd_system": "オーディオCD",
+    "missing_digital_video": "Digital Video が必要",
+    "missing_digital_video_detail": "Digital Video カートリッジはまだエミュレートされません。ゲームは「カートリッジなし」の画面で止まるか、映像なしで動きます。",
     "cdi_set_why": "このゲームは {log} ディスクをすべて含みます。ゲーム中に「ディスクを交換」(N) で交換し、リセットするとそのディスクが起動します。",
     "cdi_dvc_why": "このゲームには MPEG ビデオがあります。Digital Video カートリッジが必要ですが、エミュレートされません。映像、またはゲーム全体が動きません。",
     "ipf_amiga": "Amiga ディスク · 未変換",

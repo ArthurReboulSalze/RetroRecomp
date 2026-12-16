@@ -44,6 +44,8 @@ pub struct Game {
     pub gun: bool,
     pub reportless: bool,
     pub rebuilt: bool,
+    /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
+    pub missing_hardware: Vec<String>,
     pub target: String,
     /// When its executable last changed (ns): the front-end's « newest export first ».
     pub modified: i64,
@@ -66,6 +68,7 @@ impl Game {
             key: text("key"), executable: text("executable"), system: text("system"), identity: text("identity"), title: text("title"),
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
+            missing_hardware: value.get("missing_hardware").arr().iter().map(|id| id.str().to_string()).collect(),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
         }
     }
@@ -371,6 +374,10 @@ impl Games {
         } else if game.rebuilt {
             text = format!("{text}\n{}", strings.t("rebuilt_detail"));
         }
+        for id in &game.missing_hardware {
+            // First: the line under the list is cut at its end, and the path before it can be long.
+            text = format!("{}\n{text}", strings.t(&format!("missing_{id}_detail")));
+        }
         text
     }
 
@@ -390,7 +397,8 @@ pub fn cell_text(game: &Game, column: GCol, strings: &Strings, systems: &HashMap
             if version.is_empty() { "—".into() } else { version.clone() }
         }
         GCol::Hints => game.hints.to_string(),
-        GCol::Status => strings.t(&game.status_key()),
+        GCol::Status => game.missing_hardware.iter()
+            .fold(strings.t(&game.status_key()), |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
     }
 }
 
@@ -964,6 +972,13 @@ mod tests {
         let chip = game("B", "snes", "chip", false);
         assert_eq!(chip.status_key(), "game_chip");
         assert!(!chip.attention());
+    }
+
+    #[test]
+    fn a_need_the_report_names_stays_in_the_conversion_column() {
+        let row = Game::from_json(&Json::parse(r#"{"status":"covered","missing_hardware":["digital_video"]}"#).unwrap());
+        let cell = cell_text(&row, GCol::Status, &Strings::default(), &HashMap::new());
+        assert_eq!(cell, "game_covered · missing_digital_video");
     }
 
     /// The Play view at `size`, the cover `width` units wide (0: the usual), a cover of `cover` pixels, in `language`.

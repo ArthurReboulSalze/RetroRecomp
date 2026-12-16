@@ -469,6 +469,8 @@
     "cdi_set": "Un disco del set non è leggibile",
     "audio_cd": "CD audio, senza gioco · non convertito",
     "audio_cd_system": "CD audio",
+    "missing_digital_video": "serve Digital Video",
+    "missing_digital_video_detail": "Cartuccia Digital Video: non ancora emulata. Il gioco può fermarsi sulla sua schermata «manca la cartuccia», o funzionare senza i filmati.",
     "cdi_set_why": "Questo gioco contiene {log} dischi: cambia disco in gioco con «Cambia disco» (N); un reset avvia il disco inserito.",
     "cdi_dvc_why": "Questo gioco contiene video MPEG: richiede la cartuccia Digital Video, che non è emulata. I suoi filmati, o tutto il gioco, non funzioneranno.",
     "ipf_amiga": "Disco Amiga · non convertito",

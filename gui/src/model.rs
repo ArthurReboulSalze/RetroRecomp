@@ -452,6 +452,11 @@ impl RowTexts<'_> {
             return row.clock.clone();
         }
         let mut text = self.strings.t(&row.status);
+        if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
+            for id in row.result.get("missing_hardware").arr() {
+                text = format!("{text} · {}", self.strings.t(&format!("missing_{}", id.str())));
+            }
+        }
         if row.status == "error" {
             let message = row.result.get("message").display();
             if !message.trim().is_empty() {
@@ -517,6 +522,10 @@ impl RowTexts<'_> {
                     text += &format!(" · {}", strings.f("route_verdict_interpreted", &[("percent", found.get("interpreted_percent").num().round().into())]));
                 }
             }
+        }
+        // What the game needs and is not emulated comes first: the line is cut at its end.
+        for id in result.get("missing_hardware").arr().iter().rev() {
+            text = format!("{} · {text}", strings.t(&format!("missing_{}_detail", id.str())));
         }
         format!("{text} · {}", self.video(row))
     }
@@ -641,6 +650,19 @@ mod tests {
         assert_eq!(queue.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["a", "c", "d"]);
         assert_eq!(queue.selected_keys(), ["d"], "the rest of the selection stays");
         assert_eq!(Row::status_of(&Json::parse(r#"{"status":"something new"}"#).unwrap()), "error", "an unknown end is never shown as a success");
+    }
+
+    #[test]
+    fn a_need_the_conversion_reports_is_said_on_the_row_and_under_the_list() {
+        let (strings, systems) = (Strings::default(), HashMap::new());
+        let texts = RowTexts { strings: &strings, systems: &systems };
+        let mut game = row("a", "alpha", 1);
+        game.result = Json::parse(r#"{"status":"success","missing_hardware":["digital_video"]}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "created · missing_digital_video", "never a plain « Created »");
+        assert!(texts.detail(&game, &[]).starts_with("missing_digital_video_detail · "));
+        game.status = "waiting".into();
+        assert_eq!(texts.status(&game, &[]), "waiting", "queued again, it says its turn only");
     }
 
     #[test]

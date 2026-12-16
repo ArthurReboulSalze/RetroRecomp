@@ -509,6 +509,15 @@ class _OutputNames:
             self.owners[target.name.casefold()] = {identity}
 
 
+def _missing_hardware(report_path) -> dict:
+    """The result's `missing_hardware`, from a finished report that names hardware the game needs and is not emulated."""
+    try:
+        found = json.loads(report_path.read_text(encoding='utf-8')).get('missing_hardware')
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {'missing_hardware': found} if found else {}
+
+
 def _convert_one(index: int, item: BatchItem, count: int, system, game_output: Path,
                  reports: Path, target: Path, previous_executables: list[Path],
                  emit, options: dict) -> dict:
@@ -586,7 +595,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
             from .msu1_pack import place_for
             place_for(system.id, item.path, target, item.title, item.sha256, emit)
-            result.update(status='current', executable=str(target), report=str(report_path))
+            result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
             return result
         # Only the player shell changed and no new paths were found: rebuild
         # from the paths already learned, checked on the quick routes only.
@@ -774,6 +783,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             upgraded=bool(inherited), pending_install=pending, **summary)
         if found:
             result['route_verdict'] = found
+        if report.get('missing_hardware'):
+            result['missing_hardware'] = report['missing_hardware']
         if shared_used:
             result['shared_paths'] = shared_used
         line = timings.describe(report.get('timings'))
@@ -1024,7 +1035,8 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                                 emit(f"{item.title} : {result['message']}")
                             elif previous_export and not overwrite:
                                 result.update(status='existing', executable=str(previous_export),
-                                    message='Jeu déjà généré ; remplacement désactivé.')
+                                    message='Jeu déjà généré ; remplacement désactivé.', **_missing_hardware(
+                                        previous_export.parent / 'datas/reports' / item.key / 'conversion-report.json'))
                                 seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             else:

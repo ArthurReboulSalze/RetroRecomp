@@ -84,6 +84,8 @@ def prepare_item(item, set_aside, output):
                 pending_install=pending, **summary)
             if isinstance(report.get('route_verdict'), dict):
                 prepared['result']['route_verdict'] = report['route_verdict']
+            if report.get('missing_hardware'):
+                prepared['result']['missing_hardware'] = report['missing_hardware']
             prepared['status'] = ('pending_install' if pending else
                                   'created_look' if 'route_verdict' in prepared['result'] else
                                   'created_experimental' if report.get('status') == 'experimental' else 'created')

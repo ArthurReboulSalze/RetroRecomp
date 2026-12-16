@@ -88,7 +88,8 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 - **The Digital Video cartridge** (MPEG films): a stage of its own, later. The engine's model of it and its MPEG decoders are not compiled. A disc that
   needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
-  says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway.
+  says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway. The report also names the missing hardware
+  (`missing_hardware`), which the window says on the game's row (« Ready · needs Digital Video ») and in « My games ».
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 
