@@ -1,6 +1,6 @@
 # VirtualC64, Peddle, reSID and LZ4 (the Commodore 64 machine)
 
-The Commodore 64 profile (experimental: [COMMODORE_64.md](../docs/COMMODORE_64.md)) runs its games on the core of
+The Commodore 64 profile ([COMMODORE_64.md](../docs/COMMODORE_64.md)) runs its games on the core of
 [VirtualC64](https://github.com/dirkwhoffmann/virtualc64) by Dirk W. Hoffmann, pinned at
 [`0e724e1ccf7610ad4bf363d2ea9549f3e9671b02`](https://github.com/dirkwhoffmann/virtualc64/tree/0e724e1ccf7610ad4bf363d2ea9549f3e9671b02)
 (`retrorecomp/c64_core.py`, `REVISION`). The converter fetches that revision into the workspace on the first conversion; no file of it is
