@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 import hashlib
+import tempfile
 import unittest
 import zipfile
 import zlib
@@ -240,11 +241,18 @@ class DiscScanTests(MixedFolder):
         self.assertEqual(sorted(path.name for path in files if path.name not in names and path.suffix != '.bin'), [])
         lone = [self.root / 'psxgame.bin']
         self.assertEqual(expand_paths(lone, lambda key, **values: key)[0], lone, 'a track given without its sheet stays a row')
+        rip = [self.root / f'rip{suffix}' for suffix in ('.ccd', '.img', '.sub')]
+        (self.root / 'rip.ccd').write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
+        for path in rip[1:]:
+            path.write_bytes(bytes(2352))
+        self.assertEqual(expand_paths(rip, lambda key, **values: key)[0], rip[:1], 'a CloneCD set is its control file')
 
     def test_a_disc_scanned_again_is_named_without_reading_it(self):
         from retrorecomp import batch, disc_digests
-        self.stack.enter_context(patch.object(disc_digests, '_store', side_effect=lambda name=disc_digests.NAME: self.root / 'datas' / name))
+        datas = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))     # never in the discs' folder: its date is a raw image's key
+        self.stack.enter_context(patch.object(disc_digests, '_store', side_effect=lambda name=disc_digests.NAME: datas / name))
         self.stack.enter_context(patch.object(disc_digests, '_cache', {}))
+        self.stack.callback(disc_digests.flush)
         self.stack.enter_context(patch.object(disc_digests, 'fast_digest', return_value=None))
         discs = {path: machine for path, machine in self.expected.items()
                  if 'disc' in get_profile(machine).media_kinds and path.suffix in ('.cue', '.iso')}

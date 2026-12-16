@@ -211,7 +211,7 @@ def _key(path) -> str:
 
 def sheet_tracks(roms) -> set:
     """The files of a disc that a listed sheet already stands for: the tracks a CUE sheet names (`FILE "Game (Track 1).bin"`) and the
-    `.img` beside a CloneCD `.ccd` of the same name. The sheet is the disc, and it is the row the player converts; a track listed
+    `.img` and `.sub` beside a CloneCD `.ccd` of the same name. The sheet is the disc, and it is the row the player converts; a track listed
     beside it would be one more row, refused as "no recognized cartridge header" (a PC Engine CD of three tracks gave three).
     Read from the sheet's own text, 64 KiB at most, and compared by name without touching the disk; a sheet that cannot be read
     hides nothing. Only what one walk or one drop found is hidden: a track dropped without its sheet is a row of its own
@@ -221,9 +221,9 @@ def sheet_tracks(roms) -> set:
     for sheet in roms:
         suffix = sheet.suffix.casefold()
         if suffix == '.ccd':
-            image = listed.get(_key(sheet.with_suffix('.img')))
-            if image is not None:
-                hidden.add(image)
+            for image in (listed.get(_key(sheet.with_suffix(part))) for part in ('.img', '.sub')):
+                if image is not None:
+                    hidden.add(image)
         elif suffix == '.cue':
             try:
                 with sheet.open('rb') as source:

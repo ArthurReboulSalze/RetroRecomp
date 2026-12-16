@@ -13,6 +13,8 @@ reader took ten seconds a disc, on one core, again each time the same file was a
   digest, size and video hint), by the files it is read from with their sizes and dates, and by the converter's code: a scan of the
   same files again (the window opened again, its ROMS folder, the same drop) names the disc without opening it (a player's 12 CD-i
   discs, 16 December 2026: reopening took as long as the import). Only a scan asks (batch.identify_all); a conversion reads.
+  Both stores are written for the discs of a moment at once (`flush`: FLUSH_AFTER, FLUSH_MOST, the process's exit), over what the
+  file holds then; an entry lost to another process writing at the same moment costs one reading.
 - `bind` also shares a CHD's tables between the readers that open the same file in one process: each machine's recognition opened it
   again and decoded its map in Python, about half of a CHD's import over the network.
 
@@ -22,6 +24,7 @@ module: it says which disc a file is, and puts nothing into a game."""
 from __future__ import annotations
 
 from collections import OrderedDict
+import atexit
 import contextlib
 import contextvars
 import hashlib
@@ -49,13 +52,18 @@ REVISION = 1
 # Raised when what is remembered of a disc file (IDENTITY_FIELDS, the files it is read from) changes.
 IDENTITY_REVISION = 1
 IDENTITY_FIELDS = (('system', str), ('sha256', str), ('size', int), ('video_hint', str))
+FLUSH_AFTER = 2.0               # seconds a newly remembered disc waits for the next ones before the store is written
+FLUSH_MOST = 64                 # entries that wait at most
 PARSED_MOST = 8                 # CHD tables kept in one process: the discs a scan reads side by side, and a few more
 _LOCK = threading.Lock()
 _PARSED_LOCK = threading.Lock()
 _SCANNING = contextvars.ContextVar('scanning', default=False)
 _unavailable = False            # the tool could not be built in this process: not tried again for each disc
-_cache: dict = {}               # each store as last read: {name: (its size and date, its revision, its contents)}
-_parsed: OrderedDict = OrderedDict()   # (CHD path, size, date): its tables, as cd_chd.Chd._parse leaves them
+_cache: dict = {}               # each store as last read: {its path: (its size and date, its revision, its contents)}
+_pending: dict = {}             # entries not written yet: {store path: (its name, revision, {key: entry})}
+_timer = None                   # the write of the waiting entries, FLUSH_AFTER after the first
+_hooked = False                 # the waiting entries are written at the process's exit
+_parsed: OrderedDict = OrderedDict()   # (CHD path, its file's device, number, size and date): its tables, as cd_chd.Chd._parse leaves them
 _code: str | None = None        # the converter's code identity (`code_identity`), once per process
 
 
@@ -212,16 +220,16 @@ def revision() -> str | None:
     return hashlib.sha256('\0'.join([str(REVISION), *forms]).encode()).hexdigest()[:16]
 
 
-def _load(name: str = NAME, rev: str | None = None) -> dict:
+def _load(name: str = NAME, rev: str | None = None, store: Path | None = None) -> dict:
     """The entries of a store remembered with this revision (read again only when the file or the revision changed)."""
     rev = revision() if name == NAME else rev
-    store = _store(name)
+    store = store or _store(name)
     try:
         stat = store.stat()
         seen = (stat.st_size, stat.st_mtime_ns)
     except OSError:
         return {}
-    cached = _cache.get(name)
+    cached = _cache.get(str(store))
     if cached is not None and cached[:2] == (seen, rev):
         return cached[2]
     try:
@@ -229,12 +237,21 @@ def _load(name: str = NAME, rev: str | None = None) -> dict:
     except (OSError, ValueError):
         data = None
     discs = data.get('discs') if isinstance(data, dict) and data.get('revision') == rev and rev else None
-    _cache[name] = (seen, rev, discs if isinstance(discs, dict) else {})
-    return _cache[name][2]
+    _cache[str(store)] = (seen, rev, discs if isinstance(discs, dict) else {})
+    return _cache[str(store)][2]
+
+
+def _entry(name: str, rev: str | None, key: str):
+    """One remembered entry, the ones still waiting to be written included."""
+    with _LOCK:
+        waiting = _pending.get(str(_store(name)))
+        if waiting is not None and waiting[1] == rev and key in waiting[2]:
+            return waiting[2][key]
+    return _load(name, rev).get(key)
 
 
 def _known(key: str, files: list) -> str | None:
-    entry = _load().get(key)
+    entry = _entry(NAME, revision(), key)
     if isinstance(entry, dict) and entry.get('files') == files and isinstance(entry.get('digest'), str) and len(entry['digest']) == 64:
         return entry['digest']
     return None
@@ -245,18 +262,59 @@ def _remember(key: str, files: list, digest: str) -> None:
 
 
 def _write(name: str, rev: str | None, key: str, entry: dict) -> None:
-    from .library import _atomic_text_write
+    """Keep an entry; the store is written with the others that come within FLUSH_AFTER seconds (or FLUSH_MOST of them, or at the
+    process's exit): written whole for each disc, a scan of a large library spent most of its time there."""
+    global _timer, _hooked
     if rev is None:
         return
     with _LOCK:
-        data = dict(_load(name, rev))
+        store = str(_store(name))
+        waiting = _pending.get(store)
+        if waiting is not None and waiting[1] != rev:
+            _flush_one(store)
+            waiting = None
+        if waiting is None:
+            waiting = _pending[store] = (name, rev, {})
+        waiting[2].pop(key, None)
+        waiting[2][key] = entry
+        if not _hooked:
+            atexit.register(flush)
+            _hooked = True
+        if len(waiting[2]) >= FLUSH_MOST:
+            _flush_one(store)
+        elif _timer is None:
+            _timer = threading.Timer(FLUSH_AFTER, flush)
+            _timer.daemon = True
+            _timer.start()
+
+
+def flush() -> None:
+    """Write every entry still waiting (the timer, the exit, and a test before it reads a store do it)."""
+    global _timer
+    with _LOCK:
+        if _timer is not None:
+            _timer.cancel()
+            _timer = None
+        for store in list(_pending):
+            _flush_one(store)
+
+
+def _flush_one(store: str) -> None:
+    """Write one store's waiting entries over what the file holds now (another process may have added some); under _LOCK."""
+    from .library import _atomic_text_write
+    name, rev, entries = _pending.pop(store)
+    path = Path(store)
+    data = dict(_load(name, rev, path))
+    for key, entry in entries.items():
         data.pop(key, None)
         data[key] = entry
-        for old in list(data)[:max(0, len(data) - MOST)]:
-            del data[old]
-        with contextlib.suppress(OSError):
-            _store(name).parent.mkdir(parents=True, exist_ok=True)
-            _atomic_text_write(_store(name), lambda file: json.dump({'revision': rev, 'discs': data}, file, separators=(',', ':')))
+    for old in list(data)[:max(0, len(data) - MOST)]:
+        del data[old]
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_text_write(path, lambda file: json.dump({'revision': rev, 'discs': data}, file, separators=(',', ':')))
+        stat = path.stat()
+        _cache[store] = ((stat.st_size, stat.st_mtime_ns), rev, data)     # not parsed again by the next write
 
 
 # --- what a scan remembers of a whole disc file ------------------------------------------------------------------------
@@ -287,7 +345,10 @@ def _named_by(path: Path, depth: int = 0) -> set:
         for disc in psx_disc.read_m3u(path):
             found |= _named_by(Path(disc), 1)
     elif suffix in ('.bin', '.img', '.iso'):
-        found |= {path.with_suffix('.cue'), path.with_suffix('.ccd')}
+        # A raw image is read as the disc of a sheet that names it, whatever that sheet's name (psx.described_by_sheet asks every
+        # sheet of the folder): the folder itself (a sheet that arrives or leaves) and each of its sheets (one edited to name it).
+        found |= {path.with_suffix('.cue'), path.with_suffix('.ccd'), path.parent}
+        found |= {sheet for sheet in path.parent.iterdir() if sheet.suffix.casefold() in ('.cue', '.ccd')}
     return found
 
 
@@ -338,13 +399,13 @@ def known_identity(path, selected: str = '') -> dict | None:
     """What a scan learned of `path` (IDENTITY_FIELDS) when every file it is read from is as it was then, with the same code; None
     otherwise. Nothing of the disc is read: a `stat` of each file."""
     rev = identity_revision()
-    entry = _load(IDENTITIES, rev).get(_identity_key(path, selected)) if rev else None
+    entry = _entry(IDENTITIES, rev, _identity_key(path, selected)) if rev else None
     if not isinstance(entry, dict) or not isinstance(entry.get('files'), list) or not entry['files']:
         return None
     try:
         if [_state(Path(file[0])) for file in entry['files']] != entry['files']:
             return None
-    except (OSError, TypeError, IndexError, ValueError):
+    except (OSError, TypeError, IndexError, KeyError, ValueError):     # a damaged entry: read again, and written anew
         return None
     item = entry.get('item')
     if not isinstance(item, dict) or any(type(item.get(name)) is not kind for name, kind in IDENTITY_FIELDS):
@@ -368,11 +429,11 @@ def remember_identity(path, selected: str, files: list | None, item) -> None:
 # --- a CHD's tables, decoded once a process ----------------------------------------------------------------------------
 def _shared_parse(chd) -> None:
     """`cd_chd.Chd._parse`, the tables of a file already decoded in this process given again: the same attributes, never read twice
-    while the file keeps its size and date (each disc machine's recognition opens the same CHD)."""
+    while the open file is the same one with the same size and date (each disc machine's recognition opens the same CHD)."""
     try:
-        stat = chd.path.stat()
-        key = (str(chd.path), stat.st_size, stat.st_mtime_ns)
-    except OSError:
+        stat = os.fstat(chd._file.fileno())       # the file this reader opened, not whatever the path names a moment later
+        key = (str(chd.path), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    except (OSError, AttributeError, ValueError):
         return _PARSE(chd)
     with _PARSED_LOCK:
         state = _parsed.get(key)

@@ -1,7 +1,9 @@
 """A disc's digest by several threads and remembered between scans (retrorecomp/disc_digests.py): always the first reader's value."""
+import json
 import os
 from pathlib import Path
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -18,6 +20,7 @@ class Digests(unittest.TestCase):
         patcher = patch.object(disc_digests, '_store', side_effect=lambda name=disc_digests.NAME: self.dir / 'datas' / name)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.addCleanup(disc_digests.flush)
 
     def of(self, path, compute=None):
         disc = psx_disc.open_disc(path)
@@ -114,6 +117,12 @@ class Digests(unittest.TestCase):
         with patch.object(disc_digests, '_PARSE', side_effect=disc_digests._PARSE) as decoded:
             cd_chd.Chd(self.chd).close()
             decoded.assert_called_once()                       # a file that changed is decoded again
+            other = self.dir / 'other.chd'                     # another file put in its place, of the same size and date
+            other.write_bytes(self.chd.read_bytes())
+            os.utime(other, ns=(1, 1))
+            os.replace(other, self.chd)
+            cd_chd.Chd(self.chd).close()
+            self.assertEqual(decoded.call_count, 2)
 
     def facts_of(self, path):
         disc = psx_disc.open_disc(path)
@@ -133,10 +142,14 @@ class Identities(unittest.TestCase):
         (self.dir / 'g.bin').write_bytes(bytes(SECTOR * 20))
         (self.dir / 'g.cue').write_text('FILE "g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
         (self.dir / 'raw.iso').write_bytes(bytes(2048 * 20))
-        for name, value in (('_store', lambda name=disc_digests.NAME: self.dir / 'datas' / name), ('_cache', {})):
+        datas = tempfile.TemporaryDirectory()                  # beside the discs' folder, never in it: its date is part of a raw image's key
+        self.addCleanup(datas.cleanup)
+        self.datas = Path(datas.name)
+        for name, value in (('_store', lambda name=disc_digests.NAME: self.datas / name), ('_cache', {})):
             patcher = patch.object(disc_digests, name, side_effect=value) if callable(value) else patch.object(disc_digests, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.addCleanup(disc_digests.flush)                     # before the patches and the folders go
         self.reads = 0
 
         def read_rom(path):
@@ -169,6 +182,23 @@ class Identities(unittest.TestCase):
         self.scan('raw.iso')                                     # a sheet beside a raw image is how the shared reader reads it
         self.assertEqual(self.reads, 4)
 
+    def test_a_sheet_of_any_name_that_comes_to_name_a_raw_track_is_seen(self):
+        track = 'Game (Track 1).bin'
+        (self.dir / track).write_bytes(bytes(SECTOR * 20))
+        self.scan(track)
+        self.scan(track)
+        self.assertEqual(self.reads, 1)
+        # psx.described_by_sheet reads every sheet of the folder: a new one of another name makes the track a file of that sheet
+        (self.dir / 'Game.cue').write_text(f'FILE "{track}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.scan(track)
+        self.assertEqual(self.reads, 2)
+        # and a sheet already there, edited to name it
+        (self.dir / 'Game.cue').write_text('FILE "g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.scan(track)
+        os.utime(self.dir / 'Game.cue', ns=(5, 5))
+        self.scan(track)
+        self.assertEqual(self.reads, 4)
+
     def test_a_conversion_reads_what_it_converts(self):
         self.scan()
         batch.identify(self.dir / 'g.cue')
@@ -190,17 +220,57 @@ class Identities(unittest.TestCase):
         self.disc.media_kinds = ('disc',)
         with patch.object(batch, 'profile_for_path', side_effect=UnsupportedConsoleError('no')):
             self.assertTrue(self.scan().unknown)
-        self.assertFalse((self.dir / 'datas' / disc_digests.IDENTITIES).exists())
+        disc_digests.flush()
+        self.assertFalse((self.datas / disc_digests.IDENTITIES).exists())
+
+    def test_the_store_is_written_once_for_the_discs_of_a_moment(self):
+        from retrorecomp import library
+        store = self.datas / disc_digests.IDENTITIES
+        with patch.object(library, '_atomic_text_write', side_effect=library._atomic_text_write) as written:
+            for name in ('a', 'b', 'c'):
+                (self.dir / f'{name}.chd').write_bytes(b'MComprHD')
+                self.scan(f'{name}.chd')
+            self.assertFalse(store.exists(), 'waiting for the next ones')
+            self.scan('a.chd')
+            self.assertEqual(self.reads, 3, 'what waits is known already')
+            other = {'revision': disc_digests.identity_revision(), 'discs': {'another process': {'files': [], 'item': {}}}}
+            store.write_text(json.dumps(other), encoding='utf-8')
+            disc_digests.flush()
+            self.assertEqual(written.call_count, 1)
+            self.assertEqual(len(json.loads(store.read_text(encoding='utf-8'))['discs']), 4, "and another process's entry kept")
+            with patch.object(disc_digests, 'FLUSH_MOST', 2):
+                for name in ('d', 'e'):
+                    (self.dir / f'{name}.chd').write_bytes(b'MComprHD')
+                    self.scan(f'{name}.chd')
+            self.assertEqual(written.call_count, 2, 'a full batch is written at once')
+        with patch.object(disc_digests, 'FLUSH_AFTER', 0.05):
+            (self.dir / 'f.chd').write_bytes(b'MComprHD')
+            self.scan('f.chd')
+            deadline = time.monotonic() + 10
+            while disc_digests._pending and time.monotonic() < deadline:
+                time.sleep(0.02)
+        self.assertEqual(len(json.loads(store.read_text(encoding='utf-8'))['discs']), 7, 'and the last ones a moment later')
 
     def test_a_damaged_or_foreign_entry_is_read_again(self):
         self.scan()
-        store = self.dir / 'datas' / disc_digests.IDENTITIES
+        disc_digests.flush()
+        store = self.datas / disc_digests.IDENTITIES
         store.write_text(store.read_text(encoding='utf-8').replace('"pal"', '7'), encoding='utf-8')
         self.scan()
         self.assertEqual(self.reads, 2)
+        disc_digests.flush()
         store.write_text('[1, 2', encoding='utf-8')
         self.scan()
         self.assertEqual(self.reads, 3)
+        disc_digests.flush()
+        data = json.loads(store.read_text(encoding='utf-8'))
+        for entry in data['discs'].values():
+            entry['files'] = [{'a': 1}, *entry['files']]          # an element no reader writes: the entry is damaged, never fatal
+        store.write_text(json.dumps(data), encoding='utf-8')
+        self.assertFalse(self.scan().error)
+        self.assertEqual(self.reads, 4)
+        self.scan()
+        self.assertEqual(self.reads, 4, 'and written anew')
 
 
 if __name__ == '__main__':
