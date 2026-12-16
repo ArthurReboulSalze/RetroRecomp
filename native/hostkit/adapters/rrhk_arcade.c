@@ -307,7 +307,7 @@ const RrhkMachine *rrhk_adapter(void)
         if (!turned) { fprintf(stderr, "Not enough memory for the picture.\n"); exit(3); }
         seconds = (double)board->frames_denominator / board->frames_numerator;
         machine = (RrhkMachine){
-            .ini_section = board->ini_section, .console_name = board->name, .crt_style = RRHK_CRT_ARCADE, .table_players = RRHK_MAX_PLAYERS, .players = players,
+            .ini_section = board->ini_section, .console_name = board->name, .crt_style = RRHK_CRT_ARCADE, .arcade = true, .table_players = RRHK_MAX_PLAYERS, .players = players,
             .actions = actions, .action_count = ROWS, .up = ROW_UP, .down = ROW_DOWN, .left = ROW_LEFT, .right = ROW_RIGHT, .start = ARCADE_START,
             .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,

@@ -13,9 +13,9 @@
  * other files of the kit use these names. A mismatch is a negative array size. */
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
-     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 4 == RR_COMBO_ROWS && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
-     RRHK_COMBO_LOOK == RR_COMBO_LOOK && RRHK_COMBO_MODE == RR_COMBO_MODE &&
-     RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
+     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 5 == RR_COMBO_ROWS && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
+     RRHK_COMBO_LOOK == RR_COMBO_LOOK && RRHK_COMBO_MODE == RR_COMBO_MODE && RRHK_COMBO_BACK == RR_COMBO_BACK &&
+     RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX && RRHK_COMBO_OPTIONS == RR_COMBO_OPTIONS && RRHK_COMBO_FIRE == RR_COMBO_FIRE && RRHK_COMBO_SAVE == RR_COMBO_SAVE && RRHK_COMBO_LOAD == RR_COMBO_LOAD) ? 1 : -1];
 
 /* The options list (D57, Arthur's G2-G4 and G10, 6 December 2026: one list in three titled parts, the graphics rows inside it): the
  * kit keeps every row here, each with its part, and draws them itself, the parts' titles and a row's note as lines of their own
@@ -48,6 +48,21 @@ void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const ch
     snprintf(text, sizeof text, rr_tr(format), value);       /* as rr_option_row formats it */
     add_row(rows, key, text);
 }
+/* 16 December 2026: a row that wears a hotkey's key (« F3 Filter: … »): the key the player set instead, or none when cleared. */
+static void hotkey_option_row(RrhkOptionRows *rows, int row, int key, int icon, const char *format, const char *value) {
+    char body[160], text[80];
+    const char *words = rr_tr(format);
+    const size_t first = strcspn(words, " ");                  /* the row's own key, the format's first word in every language */
+    char token[16];
+    snprintf(token, sizeof token, "%.*s", (int)(first < sizeof token ? first : sizeof token - 1), words);
+    /* the value first, then the key: a player's key name is never a format (review M6) */
+    snprintf(body, sizeof body, words, value);
+    char named[160];
+    snprintf(text, sizeof text, "%s", rrhk_key_text(body, token, row, named, sizeof named));
+    const int before = rows->count;
+    add_row(rows, key, text);
+    if (icon >= 0 && rows->count > before) rows->icons[before] = icon < RR_ICON_COUNT ? icon : -1;
+}
 /* 1.7.5: the same row with its own icon (RR_ICON_ROW_*), for a machine's row the kit cannot choose one for by its key. */
 void rrhk_option_row_icon(RrhkOptionRows *rows, int key, int icon, const char *format, const char *value) {
     const int before = rows->count;
@@ -64,11 +79,26 @@ void rrhk_option_row_run(RrhkOptionRows *rows, int key, int icon, const char *fo
 }
 
 static void host_actions_start(void);      /* D44, below */
+/* D68's Frame keys on this machine, its row's default (16 December 2026: they can be moved): Ctrl+F4; Ctrl+Shift+F4 on a computer with
+ * F1 to F10 of its own (Ctrl+F4 is its F4 there); Ctrl+Alt+C where the machine's keyboard uses Ctrl itself (`kit_keys_alt`). */
+static bool keys_fixed_here(void);
+static void frame_default(void) {
+    const RrhkMachine *m = rrhk.machine;
+    int keys[3] = {SDL_SCANCODE_LCTRL, SDL_SCANCODE_F4, 0};
+    if (m && m->kit_keys_alt) { keys[1] = SDL_SCANCODE_LALT; keys[2] = SDL_SCANCODE_C; }
+    else if (m && rrhk_fkeys_guest()) { keys[1] = SDL_SCANCODE_LSHIFT; keys[2] = SDL_SCANCODE_F4; }     /* as it acts now (review M9) */
+    if (memcmp(keys, rr_options.key_default[RR_COMBO_FRAME], sizeof keys)) rr_options_key_default(RR_COMBO_FRAME, keys);
+    /* a computer's or an arcade board's keys: the defaults, whatever a save holds (Arthur, 16 December 2026) */
+    rr_options.keys_fixed = keys_fixed_here();
+    for (int c = 0; c < RR_COMBO_ROWS && rr_options.keys_fixed; ++c)
+        if (rr_combo_fixed(c, false)) memcpy(rr_options.combo[c].key, rr_options.key_default[c], sizeof rr_options.combo[c].key);
+}
 void rrhk_options_init(const wchar_t *console) {
     /* D36: the game's profile when the shell resolved one (rrhk.ini_file is then that file), else the base file */
     rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
     host_actions_start();
+    frame_default();
     snprintf(rr_options.frame_key, sizeof rr_options.frame_key, "%s", rrhk_frame_key_name());     /* D68 */
 }
 /* D36, 3 December 2026: the F2 settings switch reads every option again from the file now in use (rrhk.ini_file), as a start on it
@@ -97,6 +127,7 @@ void rrhk_options_reload(const wchar_t *console) {
     rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
     rr_options.focus_at = kept.focus_at; rr_options.keyboard_guest = kept.keyboard_guest;
     memcpy(rr_options.frame_key, kept.frame_key, sizeof rr_options.frame_key);
+    frame_default();
     rr_options.old_keys = rr_options.old_keys || kept.old_keys;
     rr_options.renderer = kept.renderer;
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
@@ -107,7 +138,7 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_opti
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
     /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart but on Ctrl + F1 to F12, every other key is the guest's */
     rr_options.keyboard_guest = rrhk.machine && rrhk.machine->keyboard_pad && !rrhk.machine->keyboard_pad();
-    if (rrhk.machine) snprintf(rr_options.frame_key, sizeof rr_options.frame_key, "%s", rrhk_frame_key_name());     /* D68 */
+    if (rrhk.machine) { frame_default(); snprintf(rr_options.frame_key, sizeof rr_options.frame_key, "%s", rrhk_frame_key_name()); }   /* D68 */
     const bool used = rr_options_event(event, menu, binding_capture);
     rrhk_options_notice();
     /* 1.9.0: the Options combination (Guide by default) opens and closes the F2 tiles, as F2 does. */
@@ -142,7 +173,183 @@ static bool keys_taken(const int keys[3]) {
     if (m->kit_keys_alt && ctrl && alt && c) return true;          /* D68: the Spectrum's Frame */
     return m->machine_fkeys > 0 && alt && fkey && !ctrl;
 }
-static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken};
+/* Arthur, 16 December 2026: the hotkeys' keyboard keys move on the consoles and the handhelds only; a computer (keyboard_pad: its keyboard
+ * is the guest's) and an arcade board keep them fixed, saved entries unread. A fixed row is named as it acts there: a computer's kit chords
+ * (D55: Ctrl+Tab, Ctrl+Alt+Tab where Ctrl is a guest key), its function keys under Ctrl while F1 to F10 are its own (R26), Frame's own. */
+static bool keys_fixed_here(void) { const RrhkMachine *m = rrhk.machine; return m && (m->keyboard_pad || m->arcade); }
+static void fixed_keys(int row, char *out, size_t size) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!size) return;
+    out[0] = 0;
+    if (row == RR_COMBO_FRAME) { snprintf(out, size, "%s", rrhk_frame_key_name()); return; }
+    const int *keys = rr_options.key_default[row];
+    bool fkey = false, chord = false;
+    for (int i = 0; i < 3; ++i) {
+        fkey |= keys[i] >= SDL_SCANCODE_F1 && keys[i] <= SDL_SCANCODE_F12;
+        chord |= keys[i] == SDL_SCANCODE_TAB || keys[i] == SDL_SCANCODE_GRAVE || keys[i] == SDL_SCANCODE_BACKSPACE;
+    }
+    /* the kit's chords do nothing while the whole keyboard is the computer's (the F1 page hides them then too, third review) */
+    if (m && m->keyboard_pad && chord && rr_options.keyboard_guest) { snprintf(out, size, "-"); return; }
+    const char *before = !m || !m->keyboard_pad ? "" : chord ? (m->kit_keys_alt ? "Ctrl+Alt+" : "Ctrl+") : fkey && rrhk_fkeys_guest() ? "Ctrl+" : "";
+    size_t used = (size_t)snprintf(out, size, "%s", before);
+    for (int i = 0; i < 3 && used < size; ++i) {
+        int k = keys[i];
+        if (!k) continue;
+        /* the Spectrum's kit chords are Ctrl+Alt+T and Ctrl+Alt+R (rrhk_kit_chord), never Tab nor Backspace (third review M3) */
+        if (m && m->keyboard_pad && m->kit_keys_alt) k = k == SDL_SCANCODE_TAB ? SDL_SCANCODE_T : k == SDL_SCANCODE_BACKSPACE ? SDL_SCANCODE_R : k;
+        const char *name = k == SDL_SCANCODE_LSHIFT || k == SDL_SCANCODE_RSHIFT ? "Shift" : k == SDL_SCANCODE_GRAVE ? "`" :   /* as F1 names it */
+                           rr_tr(rr_keyboard_name((SDL_Scancode)k));
+        const int wrote = snprintf(out + used, size - used, "%s%s", used && out[used - 1] != '+' ? "+" : "", name);
+        if (wrote < 0) break;
+        used += (size_t)wrote;
+    }
+}
+/* The game control (player * RRHK_MAX_ACTIONS + action) whose key these keys take: a modifier a control has, or, without Ctrl or Alt, a
+ * key a control has; -1: none. */
+static int key_control(const int keys[3]) {
+    const RrhkMachine *m = rrhk.machine;
+    /* the game still reads a key a hotkey has with Ctrl (review M10): asked */
+    for (int i = 0; i < 3; ++i) {
+        if (!keys[i]) continue;
+        for (int p = 0; p < m->table_players; ++p) for (int a = 0; a < m->action_count; ++a)     /* left and right alike (third review) */
+            if (rrhk.keys[p][a] != SDL_SCANCODE_UNKNOWN && rr_key_alike((int)rrhk.keys[p][a], keys[i])) return p * RRHK_MAX_ACTIONS + a;
+    }
+    return -1;
+}
+static const char *control_label(int control) {
+    static char named[96];       /* « Jump (P2) » for another player's (review nit) */
+    const int p = control / RRHK_MAX_ACTIONS;
+    const char *name = rr_tr(rrhk.machine->actions[control % RRHK_MAX_ACTIONS].name);
+    if (!p) return name;
+    snprintf(named, sizeof named, "%s (P%d)", name, p + 1);
+    return named;
+}
+static bool control_free(int control) { return rrhk_free_key(control / RRHK_MAX_ACTIONS, control % RRHK_MAX_ACTIONS); }
+static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken, fixed_keys, key_control, control_label, control_free};
+
+/* ---- 16 December 2026: the table's keyboard keys, as the kit's own keys (rrhk_events.c) ---- */
+/* `key` completes this row's keys: one of them, the others held (a modifier as `mod` says, the others as seen). How many it has, 0: no. */
+static int keys_complete(const int *keys, int key, Uint16 mod) {
+    int count = 0;
+    bool mine = false;
+    for (int i = 0; i < 3; ++i) {
+        const int k = keys[i];
+        if (!k) continue;
+        ++count;
+        if (rr_key_alike(k, key)) { mine = true; continue; }
+        const bool held = k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL ? (mod & KMOD_CTRL) != 0 :
+                          k == SDL_SCANCODE_LSHIFT || k == SDL_SCANCODE_RSHIFT ? (mod & KMOD_SHIFT) != 0 :
+                          k == SDL_SCANCODE_LALT || k == SDL_SCANCODE_RALT ? (mod & KMOD_ALT) != 0 :
+                          k == SDL_SCANCODE_LGUI || k == SDL_SCANCODE_RGUI ? (mod & KMOD_GUI) != 0 : rr_key_held(k);
+        if (!held) return 0;
+    }
+    return mine ? count : 0;
+}
+/* Review M11: a game control captured on a key that is a row's alone takes it from there, cleared and written, and the notice says from
+ * which (« Moved from Quick save »). The row, -1: none. */
+int rrhk_hotkey_give(int key) {
+    const int alone[3] = {key, 0, 0};
+    if (rr_options.keys_fixed) return -1;     /* a computer's or an arcade board's Screenshot keeps its key, as before D69 (third review) */
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) {
+        /* only a row the player gave that key: a default (Tab, Backspace, `) stays the kit's, as before D69 (the control wins while it has
+         * it), second review N2 */
+        if (!rrhk_hotkey_moved(c) || !rr_same_keys(rr_options.combo[c].key, alone)) continue;
+        rr_combo_clear(c, false);
+        if (rr_combo_set(c, false)) return -1;          /* not written: nothing said, nothing taken */
+        snprintf(rr_options.status, sizeof rr_options.status, rr_tr("Moved from %s"), rr_combo_name(c));
+        rr_options.notice = 1;
+        rrhk_options_notice();
+        return c;
+    }
+    return -1;
+}
+/* Alt+F4 is the window's close: no row on F4 without Alt in its keys takes it (review nit). */
+static bool window_close(const int *keys, int key, Uint16 mod) {
+    if (key != SDL_SCANCODE_F4 || !(mod & KMOD_ALT)) return false;
+    for (int i = 0; i < 3; ++i) if (keys[i] == SDL_SCANCODE_LALT || keys[i] == SDL_SCANCODE_RALT) return false;
+    return true;
+}
+int rrhk_hotkey_count(int row, int key, Uint16 mod) {
+    if (row < 0 || row >= RR_COMBO_ROWS || key <= 0 || key >= SDL_NUM_SCANCODES || window_close(rr_options.combo[row].key, key, mod)) return 0;
+    return keys_complete(rr_options.combo[row].key, key, mod);
+}
+int rrhk_hotkey_row(int key, Uint16 mod) {
+    int row = -1, most = 0;
+    if (key <= 0 || key >= SDL_NUM_SCANCODES) return -1;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) {
+        if (c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT) continue;   /* their own paths (game_options.h) */
+        const int count = rrhk_hotkey_count(c, key, mod);
+        if (count > most) { most = count; row = c; }
+    }
+    /* third review M1: Quit, Restart or Screenshot completing as many keys or more is that press's (Quit asks first): no row too */
+    for (int c = 0; c < RR_COMBO_ROWS && row >= 0; ++c)
+        if ((c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT) && rr_options.combo[c].key[0] &&
+            keys_complete(rr_options.combo[c].key, key, mod) >= most) return -1;
+    return row;
+}
+/* A row moved away whose default keys this press completes (the longest; `count`: how many keys): its old keys do nothing now (review M5). */
+int rrhk_hotkey_old_row(int key, Uint16 mod, int *count) {
+    int row = -1;
+    *count = 0;
+    if (key <= 0 || key >= SDL_NUM_SCANCODES) return -1;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) {
+        if (c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT || !rrhk_hotkey_moved(c)) continue;
+        const int *old = rr_options.key_default[c];
+        const int n = window_close(old, key, mod) ? 0 : keys_complete(old, key, mod);
+        if (n > *count) { *count = n; row = c; }
+    }
+    return row;
+}
+bool rrhk_hotkey_moved(int row) {
+    return row >= 0 && row < RR_COMBO_ROWS && !rr_same_keys(rr_options.combo[row].key, rr_options.key_default[row]) &&
+           (rr_key_count(rr_options.combo[row].key) || rr_key_count(rr_options.key_default[row]));
+}
+int rrhk_hotkey_key(int row) { return row >= 0 && row < RR_COMBO_ROWS ? (int)rr_combo_info[row].fixed_key : 0; }
+/* The keys the player gave a row, as every text names them (« Ctrl+J », « Shift+F5 »; nothing when cleared). False: the row keeps its
+ * default keys, and the text its own name for them (with the computers' Ctrl, rrhk_ctrl_keys). */
+bool rrhk_hotkey_name(int row, char *out, size_t size) {
+    if (!size) return false;
+    out[0] = 0;
+    if (!rrhk_hotkey_moved(row)) return false;
+    size_t used = 0;
+    for (int i = 0; i < 3; ++i) {
+        const int k = rr_options.combo[row].key[i];
+        if (!k) continue;
+        const char *name = k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL ? "Ctrl" : k == SDL_SCANCODE_LSHIFT || k == SDL_SCANCODE_RSHIFT ? "Shift" :
+                           k == SDL_SCANCODE_LALT || k == SDL_SCANCODE_RALT ? "Alt" : k == SDL_SCANCODE_LGUI || k == SDL_SCANCODE_RGUI ? "Win" :
+                           rr_tr(rr_keyboard_name((SDL_Scancode)k));
+        const int wrote = snprintf(out + used, size - used, "%s%s", used ? "+" : "", name);
+        if (wrote < 0 || (size_t)wrote >= size - used) break;
+        used += (size_t)wrote;
+    }
+    return true;
+}
+/* A text that names a row's default key (`key`, « F2 » in « F2: aim the gun with the pad »): the player's keys in its place, or, cleared, the
+ * text without it (« aim… » after its « : », « Quick save » without its « (F8) »). The text itself while the row keeps its defaults. */
+const char *rrhk_key_text(const char *text, const char *key, int row, char *out, size_t size) {
+    char name[64];
+    const char *at = strstr(text, key);
+    if (!rrhk_hotkey_name(row, name, sizeof name) || !at || !size) return text;
+    const size_t before = (size_t)(at - text);
+    const char *after = at + strlen(key);
+    if (name[0]) { snprintf(out, size, "%.*s%s%s", (int)before, text, name, after); return out; }
+    size_t cut = before;
+    if (cut && text[cut - 1] == '(' && *after == ')') { --cut; ++after; }          /* « (F8) » */
+    while (cut && text[cut - 1] == ' ') --cut;
+    while (*after == ':' || *after == ' ') ++after;                                  /* « F2: », « F3 » */
+    snprintf(out, size, "%.*s%s%s", (int)cut, text, cut && *after ? " " : "", after);
+    return out;
+}
+/* For an adapter's own texts (hostkit.h): the menu's key in a text that names F2, as the player set it. */
+const char *rrhk_menu_key_text(const char *text, char *out, size_t size) { return rrhk_key_text(text, "F2", RR_COMBO_OPTIONS, out, size); }
+/* The row's keys hold Ctrl or Alt (a chord: never a game control's key alone). */
+bool rrhk_hotkey_chord(int row) {
+    for (int i = 0; i < 3 && row >= 0 && row < RR_COMBO_ROWS; ++i) {
+        const int k = rr_options.combo[row].key[i];
+        if (k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL || k == SDL_SCANCODE_LALT || k == SDL_SCANCODE_RALT) return true;
+    }
+    return false;
+}
 bool rrhk_pad_mask(int p, unsigned *held) {
     *held = 0;
     if (!rr_options.focused || p < 0 || p >= RRHK_MAX_PLAYERS || !rrhk.pads[p]) return false;
@@ -251,6 +458,7 @@ bool rrhk_options_autofire(int menu) { return acted(RR_COMBO_FIRE, player1_only(
 bool rrhk_options_look(int menu) { return acted(RR_COMBO_LOOK, player1_only(rr_options_look, menu)); }
 bool rrhk_options_display(int menu) { return acted(RR_COMBO_MODE, player1_only(rr_options_display, menu)); }
 bool rrhk_options_frame(int menu) { return acted(RR_COMBO_FRAME, player1_only(rr_options_frame, menu)); }
+bool rrhk_options_look_back(int menu) { return acted(RR_COMBO_BACK, player1_only(rr_options_look_back, menu)); }
 /* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
  * (rr_options_host_fkey's rule), and no other key with the full typing. */
 bool rrhk_options_screenshot(int menu) {
@@ -459,16 +667,16 @@ static RrhkOptionRows option_rows(void) {
         if (inert) snprintf(name, sizeof name, rr_tr("%s (not at this size)"), rrhk_filter_name(rrhk.filter));
         else snprintf(name, sizeof name, "%s", rrhk_filter_name(rrhk.filter));
         /* F3 walks these looks here too (15 December 2026): the row wears its key, as on every machine */
-        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options, RR_ICON_ROW_FILTER, "F3 Filter: %s", name);
+        hotkey_option_row(&d, RR_COMBO_LOOK, RRHK_KEY_GFX_ROW + options, RR_ICON_ROW_FILTER, "F3 Filter: %s", name);
         rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 1, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
         rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 2, RR_ICON_ROW_FILTER, "CRT picture: %s", rrhk_crt_picture_name(rrhk.crt_picture));
     } else {
-        rrhk_option_row(&d, SDL_SCANCODE_F3, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
+        hotkey_option_row(&d, RR_COMBO_LOOK, SDL_SCANCODE_F3, -1, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
         /* D35: the looks' styles, kept per machine */
         rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
     }
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
-    rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
+    hotkey_option_row(&d, RR_COMBO_MODE, SDL_SCANCODE_F4, -1, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
      * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
     /* An ON / OFF row (Arthur, 7 December 2026), with no note: it says what it does; OFF borderless, ON the game's rate are said
@@ -493,7 +701,7 @@ static RrhkOptionRows option_rows(void) {
     if (rrhk_profile_switch_offered())
         rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
     rrhk_option_row(&d, SDL_SCANCODE_F7, "F7 Language: %s", rr_language_name(rrhk.language));
-    rrhk_option_row(&d, SDL_SCANCODE_F6, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
+    hotkey_option_row(&d, RR_COMBO_FIRE, SDL_SCANCODE_F6, -1, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
     machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
@@ -528,7 +736,7 @@ static RrhkOptionRows option_rows(void) {
         if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = m->precision_note ? m->precision_note : "Everything exact, without the shortcuts.";
     }
     machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
-    rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
+    hotkey_option_row(&d, RR_COMBO_MAX, SDL_SCANCODE_GRAVE, -1, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
     if (d.count && d.keys[d.count - 1] == SDL_SCANCODE_GRAVE) d.run[d.count - 1] = true;   /* the pace is the session's */
     if (rrhk_hints_kept()) rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));      /* no row on a machine that records nothing */
     /* 1.9.0: quitting is the F2 menu's last tile (the one "Quit? No / Yes"), no longer a row of this page (1.7.6 to 1.8.0). */
@@ -811,8 +1019,10 @@ unsigned rrhk_combo_triggers(int index) {
     return ((pad & RR_PAD_R2) ? 1u : 0u) | ((pad & RR_PAD_L2) ? 2u : 0u);
 }
 void rrhk_combo_clear(int index, bool gamepad) { rr_combo_clear(index, gamepad); }
+void rrhk_combo_default(int index, bool gamepad) { rr_combo_default(index, gamepad); rrhk_options_notice(); }   /* one row's defaults */
 /* 1.7.6: the combination's row has the page's own footer (Enter, Delete): not a fixed key, no capture under way. */
 bool rrhk_combo_plain(int index, bool gamepad) { return !rr_options.capture && !rr_options.move_to && !rr_combo_fixed(index, gamepad); }
+bool rrhk_combo_fixed(int index, bool gamepad) { return index >= 0 && index < RR_COMBO_ROWS && rr_combo_fixed(index, gamepad); }   /* drawn greyed */
 bool rrhk_combo_moving(void) { return rr_options.move_to != 0; }      /* « move it here? » waits for its answer */
 /* 1.7.6: Restore defaults on player 1's page: every combination of that page as a first start gives it (no keys; the pad's
  * defaults), written as such. */
@@ -823,10 +1033,17 @@ void rrhk_combo_restore(bool gamepad) {
         RrCombo *combo = &rr_options.combo[c];
         if (!gamepad) {
             const wchar_t *const *entries = rr_combo_info[c].keys;
-            if (rr_options_store(entries[0], rr_combo_info[c].key_default) && rr_options_store(entries[1], 0) && rr_options_store(entries[2], 0)) {
-                memset(combo->key, 0, sizeof combo->key);
-                combo->key[0] = rr_combo_info[c].key_default;
+            const int *keys = rr_options.key_default[c];
+            if (c == RR_COMBO_FRAME) {
+                /* Frame's default is the machine's as it acts now (M9): its entries go, so that it follows the F keys option (second
+                 * review N4: a written Ctrl+F4 became a « moved » Frame once the F keys went back to the computer) */
+                bool gone = rr_options.file[0] && rrhk_write_ready();
+                for (int i = 0; i < 3 && gone; ++i) gone = rr_ini_set(rr_options.section, entries[i], NULL, rr_options.file);
+                if (gone) memcpy(combo->key, keys, sizeof combo->key);
+                continue;
             }
+            if (rr_options_store(entries[0], keys[0]) && rr_options_store(entries[1], keys[1]) && rr_options_store(entries[2], keys[2]))
+                memcpy(combo->key, keys, sizeof combo->key);
         } else if (rr_options_store(rr_combo_info[c].pad, (int)rr_combo_info[c].pad_default)) combo->pad = (int)rr_combo_info[c].pad_default;
     }
     rr_options.status[0] = 0;

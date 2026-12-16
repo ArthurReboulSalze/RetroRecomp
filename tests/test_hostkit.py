@@ -260,8 +260,8 @@ class SoundAndSpeedTests(unittest.TestCase):
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
         # the keys of Pause and Change disc, the Tab hold, and M / backquote; and the multiplayer session's refusal of the
         # backquote and Change disc keys, which asks the same question; the Backspace hold of Rewind (D53); what the F1 page names (D66). Their pad buttons are
-        # D44's (rrhk_pad_taken, rrhk_pad_longer)
-        self.assertEqual(events.count('rrhk_options_component('), 8)
+        # D44's (rrhk_pad_taken, rrhk_pad_longer); and a Max speed the player moved (D69, its own key)
+        self.assertEqual(events.count('rrhk_options_component('), 9)
         self.assertIn('rrhk_pad_taken(p, pad) || rrhk_pad_longer(p, pad, held, true)', events)
 
     def test_the_new_strings_are_in_every_locale(self):

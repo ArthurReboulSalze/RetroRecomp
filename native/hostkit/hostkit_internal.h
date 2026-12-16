@@ -14,11 +14,16 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_SHOT 7
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
+#define RRHK_COMBO_SAVE 2
+#define RRHK_COMBO_LOAD 3
+#define RRHK_COMBO_OPTIONS 6
+#define RRHK_COMBO_FIRE 8
 #define RRHK_COMBO_REWIND 9   /* D53: the tenth combination, after the nine every machine shows; only where rewind is offered */
 #define RRHK_COMBO_LOOK 10    /* 15 December 2026: what F3 (a press) and F4 (held 0.25 s) do, on the pad, after Rewind; every machine shows them */
 #define RRHK_COMBO_MODE 11
 #define RRHK_COMBO_FRAME 12   /* D68: « Frame on this screen » on the pad (held 0.25 s), Ctrl+F4 on the keyboard */
-#define RRHK_COMBO_ALL 13     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
+#define RRHK_COMBO_BACK 13    /* Arthur, 16 December 2026: the previous look (a press), Shift+F3 on the keyboard */
+#define RRHK_COMBO_ALL 14     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
 int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
 int rrhk_combo_at(int shown);     /* the table's row of the shown-th combination of those pages, -1 past them */
 
@@ -103,6 +108,7 @@ void rrhk_shot_grab(const RrhkRun *run, SDL_Renderer *ren, const SDL_Rect *dst);
  * picture's texture fails. For F3, the 3D machines' Filter row, and any row that changes the look. */
 bool rrhk_step_look(RrhkRun *run, int step);
 bool rrhk_next_look(RrhkRun *run);       /* events.c: F3 and its pad combination, the next look and its notice */
+bool rrhk_previous_look(RrhkRun *run);   /* events.c: Shift+F3 and its pad combination, the previous look and its notice */
 void rrhk_hub_display_note(char *out, size_t size);   /* menu.c: the Display tile's « Space / X: fit the picture » */
 void rrhk_hub_frame_note(char *out, size_t size);     /* menu.c: the Display tile's « Ctrl+F4 / Y: frame the picture » (D68) */
 
@@ -238,6 +244,9 @@ double rrhk_picture_shape(void);         /* video.c: width over height as Fit sh
 bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
 void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
+void rrhk_combo_default(int index, bool gamepad);   /* 16 December 2026: the selected row alone back to its defaults (Home, the pad's Y) */
+bool rrhk_combo_row_selected(void);                  /* menu.c: the selected row of a control page is one of player 1's combinations */
+bool rrhk_combo_fixed(int index, bool gamepad);      /* options.c: a row whose keys this machine keeps fixed (drawn greyed) */
 const wchar_t *rrhk_autofire_section(void);
 void rrhk_open_pads(void);
 void rrhk_close_pads(void);
@@ -529,6 +538,26 @@ bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, 
 bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look (a press) and F4's display mode (held 0.25 s) on player 1's pad */
 bool rrhk_options_display(int menu);
 bool rrhk_options_frame(int menu);         /* D68: player 1's pad combination, held 0.25 s */
+bool rrhk_options_look_back(int menu);     /* 16 December 2026: the previous look on player 1's pad, a press */
+/* 16 December 2026: every row of the table on keys the player chooses (rrhk_options.c). The row a real key press completes (the longest),
+ * -1: none (Quit, Restart and Screenshot keep their own paths); whether its keys are no longer the default ones; the key the kit's own
+ * handling knows it by (F8 for Quick save...); whether they hold Ctrl or Alt. */
+int rrhk_hotkey_row(int key, Uint16 mod);
+int rrhk_hotkey_give(int key);     /* a control captured on a row's key alone takes it from that row (review M11); the row, -1: none */
+int rrhk_hotkey_count(int row, int key, Uint16 mod);         /* how many of the row's keys the press completes, 0: none */
+int rrhk_hotkey_old_row(int key, Uint16 mod, int *count);    /* a moved row whose default keys the press completes (review M5) */
+bool rrhk_hotkey_moved(int row);
+int rrhk_hotkey_key(int row);
+bool rrhk_hotkey_chord(int row);
+bool rrhk_hotkey_name(int row, char *out, size_t size);     /* the player's keys (« Ctrl+J », "" cleared); false: the defaults */
+const char *rrhk_key_text(const char *text, const char *key, int row, char *out, size_t size);  /* a text naming a row's default key, as the player has it */
+/* The texts that name a hotkey's key, each as the player set it (for the drawing and the self-tests): the Display tile's line, a save
+ * slot's name (0: the quick save), the start's « F1: Help | F2: Menu » (its length), the gun's notice. */
+void rrhk_hub_display_title(char *out, size_t size);
+void rrhk_saves_slot_label(char *out, size_t size, int slot);
+int rrhk_start_keys(char *line, size_t size, bool own_f1);
+const char *rrhk_gun_hint(char *out, size_t size);
+bool rrhk_free_key(int player, int action);   /* input.c: a control's key taken for a hotkey (« move it here? »), kept */
 /* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
  * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad
  * around `pad`, whole in `held` or (whole false) bound at all; a row of the table that has exactly this combination and acts first. */
