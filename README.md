@@ -78,7 +78,7 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 | How many players, and how? | [Multiplayer by machine](docs/MULTIPLAYER.md#machines) · [host and join](docs/MULTIPLAYER.md#hosting-and-joining) |
 | What does a frame cost? | [CPU time figures](docs/PERFORMANCE.md#the-figures) (not latency) |
 | What has been checked? | [Qualification matrix](docs/QUALIFICATION.md#progress-through-the-qualification-list) · [what each measure proves](docs/COMPATIBILITY.md#separate-validation-areas) |
-| Do I have to convert again after an update? | [When a game is upgraded](docs/UPGRADES.md#when-an-export-is-upgraded) |
+| Do I have to convert again after an update? | [When a game is upgraded](docs/UPGRADES.md#when-an-export-is-upgraded) · [do I need my ROM?](docs/FAQ.md#do-i-need-my-rom-to-update-a-game) |
 | How do I script it? | [Commands](docs/COMMAND_LINE.md#commands) · [exit codes](docs/COMMAND_LINE.md#exit-codes) · [with an AI agent](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent) |
 | Where is the code, and how do I test it? | [Repository map](docs/AGENTS_GUIDE.md#map-of-the-repository) · [checks without a ROM](docs/AGENTS_GUIDE.md#checks-that-need-no-rom) · [pitfalls](docs/AGENTS_GUIDE.md#rules-that-are-easy-to-break) |
 | Which licence? | [Components and terms](THIRD_PARTY_NOTICES.md#components-terms-and-notices) · [engines by machine](docs/UPSTREAMS.md#the-pins) · [their licences](docs/UPSTREAMS.md#role-licence-what-we-compile-and-the-last-review) |
