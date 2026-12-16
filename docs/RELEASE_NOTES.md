@@ -1,7 +1,8 @@
 # RetroRecomp v1.15.2 — the Commodore 64, selectable cores, the pad in the window
 
-**Converted again, once: every game.** What a conversion is made of changed on every system, so your next batch converts the library again. Each game keeps
-what it had already learned ([UPGRADES.md](UPGRADES.md#exports-of-1151-in-1152)).
+**Most games are converted again, once,** by your next batch. **Those of six systems are only refreshed,** quickly, from the paths they already know:
+Game Boy, Game Boy Color, Nintendo 64, Amiga, Amiga 1200 and Atari ST. Each game keeps what it had already learned
+([UPGRADES.md](UPGRADES.md#exports-of-1151-in-1152)).
 
 Saves, settings and covers stay. Quick states (F8) of 1.15.1 may be refused: save inside the game first. For multiplayer, every PC needs 1.15.2.
 
