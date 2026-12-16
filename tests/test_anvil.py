@@ -204,8 +204,8 @@ from unittest.mock import patch
 sys.path.insert(0, sys.argv[3])
 from retrorecomp import anvil, toolchain, updater
 tools, log = Path(sys.argv[1]), Path(sys.argv[2])
-def note(text):
-    with log.open('a', encoding='utf-8') as out:
+def note(text):                       # one file per process: two appends at once can lose a line on Windows
+    with (log / f'{os.getpid()}.txt').open('a', encoding='utf-8') as out:
         out.write(f'{os.getpid()} {text}\n')
 def archive(temp, *arguments, **options):
     note('download'); time.sleep(1.5); return Path(temp) / 'kit.tar.xz'
@@ -217,19 +217,20 @@ with patch.object(toolchain, 'tools_directory', return_value=tools), patch.objec
         patch.object(updater, 'unpack_kit', side_effect=unpack), patch.object(updater, '_verify_linux_kit'), \
         patch.object(updater, 'install_object_store'), patch.object(updater, 'use_installed_tools'):
     note('ready')                                     # both processes start the install together
-    while log.read_text(encoding='utf-8').count(' ready') < 2:
+    while len(list(log.glob('*.txt'))) < 2:
         time.sleep(0.02)
     updater.install_anvil(lambda *arguments: None)
 note('installed ' + str(anvil.installed(tools / f'retro-anvil-{anvil.KIT}')))
 """
-        log = Path(self.directory.name) / 'log.txt'
+        log = Path(self.directory.name) / 'log'
+        log.mkdir()
         root = str(Path(__file__).resolve().parents[1])
         environment = {**os.environ, 'RETRO_RECOMP_DATA_DIR': str(Path(self.directory.name) / 'datas')}
         runs = [subprocess.Popen([sys.executable, '-B', '-c', child, str(self.tools), str(log), root], env=environment,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(2)]
         outputs = [run.communicate(timeout=120)[0] for run in runs]
         self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
-        lines = log.read_text(encoding='utf-8').splitlines()
+        lines = [line for path in log.glob('*.txt') for line in path.read_text(encoding='utf-8').splitlines()]
         self.assertEqual(sum(line.endswith(' download') for line in lines), 1, lines)
         self.assertEqual(sum(line.endswith(' installed True') for line in lines), 2, lines)
         self.assertTrue(anvil.installed(self.tools / f'retro-anvil-{anvil.KIT}'))
