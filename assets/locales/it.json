@@ -1428,6 +1428,7 @@
     "front_end_search_done": "Copertine trovate per {found} giochi su {total}",
     "front_end_search_later": "Limite orario di GitHub raggiunto: cerca di nuovo dopo le {time}",
     "front_end_leave": "Esci dal front-end",
+    "front_end_hint_quit": "Esci",
     "front_end_quit": "Esci dall'applicazione",
     "front_end_quit_question": "Uscire da Retro-Recomp?",
     "start_front_end": "Avvia Retro-Recomp in modalità Front-end",

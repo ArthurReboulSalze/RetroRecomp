@@ -1149,25 +1149,15 @@ impl App {
         self.ui.wall.pad_keys.push(key);
     }
 
-    /// L3 and R3 held (front_end.GridPad), outside the front-end: « Quit Retro-Recomp? », never at once, No chosen as in the
+    /// L3 and R3 held (front_end.GridPad), in the front-end as outside it: « Quit Retro-Recomp? », never at once, No chosen as in the
     /// games (HOST_KIT D16); a running line or update is named: quitting stops it. A room open asks the room's own question.
     pub(crate) fn pad_quit(&mut self) {
-        let ui = &self.ui;
-        let note = match ui.closing(false) {
-            crate::app::Closing::Room => {
+        match quit_card(&self.ui) {
+            Some(dialog) => self.ui.overlay = Some(Overlay::Dialog(dialog)),
+            None => {
                 self.mp_may_close(crate::mp_app::MAct::CloseApp);
-                return;
             }
-            crate::app::Closing::Line => ui.tr("pad_quit_line"),
-            crate::app::Closing::Update => ui.tr("pad_quit_update"),
-            crate::app::Closing::Now => String::new(),
-        };
-        let choices = vec![
-            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
-            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
-        ];
-        let dialog = Dialog::new(ui.tr("front_end_quit_question"), note, choices, Action::None);
-        self.ui.overlay = Some(Overlay::Dialog(dialog));
+        }
         self.redraw();
     }
 
@@ -1861,10 +1851,10 @@ impl App {
         }
         let menu = self.ui.wall.menu.is_some();
         match button {
-            // L3 and R3 held, as in the games: the front-end's own « Quit Retro-Recomp? » (its menu's Quit)
+            // L3 and R3 held, as in the games: the window's own quit card, the same in the front-end (Arthur, 16 December 2026)
             "quit" => {
                 self.ui.wall.menu = None;
-                self.wall_act(WAct::Quit);
+                self.pad_quit();
             }
             "move" => self.wall_step(dx, dy),
             "a" => self.wall_accept(),
@@ -1934,6 +1924,22 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
         (true, false, true) => PadTarget::List,
         (true, false, false) => PadTarget::Queue,
     }
+}
+
+/// The quit card of the pad's L3 + R3 (App::pad_quit): Yes quits, No is chosen; what quitting stops is named. None: a room is
+/// open, whose own question comes instead.
+pub(crate) fn quit_card(ui: &Ui) -> Option<Dialog> {
+    let note = match ui.closing(false) {
+        crate::app::Closing::Room => return None,
+        crate::app::Closing::Line => ui.tr("pad_quit_line"),
+        crate::app::Closing::Update => ui.tr("pad_quit_update"),
+        crate::app::Closing::Now => String::new(),
+    };
+    let choices = vec![
+        Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
+        Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+    ];
+    Some(Dialog::new(ui.tr("front_end_quit_question"), note, choices, Action::None))
 }
 
 /// The part shown (None: Options), and the one LB (-1) or RB (1) goes to; None when it would stay where it is.
@@ -2121,13 +2127,17 @@ mod tests {
         app.ui.games.playing = Some("a game".into());
         assert!(!pad_acts(&app.ui), "a game runs: the pad is the game's");
         app.ui.games.playing = None;
-        // the front-end asks its own question, No chosen
+        // the front-end shows the same card (Arthur, 16 December 2026), its own menu closed; the pad then answers the card there too
         app.ui.wall.open = true;
+        app.ui.converting = true;
         app.pad_event("quit", 0, 0);
-        let menu = app.ui.wall.menu.as_ref().expect("the front-end's question");
-        assert_eq!(menu.heading, app.ui.strings.t("front_end_quit_question"));
-        assert_eq!(menu.index, 1, "No chosen");
-        assert!(app.ui.overlay.is_none());
+        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the same card in the front-end") };
+        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
+        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_line"));
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::None)), "No is chosen first");
+        assert!(app.ui.wall.menu.is_none());
+        app.pad_event("b", 0, 0);
+        assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
     }
 
     #[test]

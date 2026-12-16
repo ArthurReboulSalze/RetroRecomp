@@ -1428,6 +1428,7 @@
     "front_end_search_done": "Обложки найдены для {found} из {total} игр",
     "front_end_search_later": "Часовой лимит GitHub исчерпан: повтори поиск после {time}",
     "front_end_leave": "Выйти из фронтенда",
+    "front_end_hint_quit": "Выход",
     "front_end_quit": "Выйти из приложения",
     "front_end_quit_question": "Выйти из Retro-Recomp?",
     "start_front_end": "Запускать Retro-Recomp в режиме фронтенда",

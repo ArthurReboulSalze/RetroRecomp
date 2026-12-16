@@ -168,7 +168,7 @@ fn preview() {
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
              ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
-             ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
+             ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
              ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
@@ -186,7 +186,7 @@ fn preview() {
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
-                                          | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip"
+                                          | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "wall-quit" | "wall-deck"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
@@ -662,6 +662,11 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         let row = |label: &str| MenuRow { label: ui.strings.t(label), enabled: true, act: WAct::Nothing, note: Some(ui.strings.t("front_end_delete_note")) };
         let heading = ui.strings.f("front_end_delete_question", &[("title", "Alex Kidd in Miracle World".into())]);
         wall.menu = Some(WallMenu::new(heading, vec![row("delete_game_confirm"), row("knowledge_cancel")], 1, true));
+    } else if name == "wall-quit" {
+        // L3 + R3 in the front-end: the window's own quit card over the wall, a line running
+        wall.menu = None;
+        ui.converting = true;
+        ui.overlay = crate::wall_app::quit_card(ui).map(crate::overlay::Overlay::Dialog);
     } else if name == "wall-question" {
         let rows = vec![MenuRow { label: "Yes".into(), enabled: true, act: WAct::Nothing, note: None },
                         MenuRow { label: "No".into(), enabled: true, act: WAct::Nothing, note: None }];
