@@ -583,8 +583,6 @@ pub struct FrontEnd {
     pub facts: HashMap<String, Vec<String>>,
     pub pad: bool,
     pub pad_enabled: bool,
-    /// The last turn's pad_acts: the reader is asked for when it rises.
-    pub pad_wanted: bool,
     pub badge: (usize, Option<Instant>),
     /// The last layout's grid and the wall's height: the keys move and page with them.
     pub grid: Grid,

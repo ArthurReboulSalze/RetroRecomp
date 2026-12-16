@@ -848,17 +848,17 @@ impl App {
     /// player's report, 16 December 2026: « the pad no longer moves through the interface »). Every turn of the loop.
     pub(crate) fn pad_gate(&mut self) {
         let enabled = pad_acts(&self.ui);
-        if !self.ui.wall.pad {
-            // the bridge's reader opens the first time they show (the pad takes its light then, D61); one that did not open is
-            // asked again the next time they come back (the window in front again, the list shown again)
-            if enabled && !self.ui.wall.pad_wanted {
-                self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
-            }
-        } else if enabled != self.ui.wall.pad_enabled {
-            self.ui.wall.pad_enabled = enabled;
-            self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
+        if enabled == self.ui.wall.pad_enabled {
+            return;
         }
-        self.ui.wall.pad_wanted = enabled;
+        self.ui.wall.pad_enabled = enabled;
+        // the bridge's reader opens the first time they show (the pad takes its light then, D61); it keeps trying by itself
+        // afterwards and says so (`pad_ready`)
+        if enabled && !self.ui.wall.pad {
+            self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
+        }
+        // sent whether or not a library is open: it only says whether the reader's events count
+        self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
     }
 
     /// A pad's event: the front-end's, else the list's (up and down move, LB and RB a page, A plays).
@@ -1026,7 +1026,6 @@ impl App {
             WPending::Pad => {
                 if matches!(answer.get("available"), Json::Bool(_)) {
                     self.ui.wall.pad = answer.get("available").bool();
-                    self.ui.wall.pad_enabled = false;
                 }
             }
             WPending::Apply(keys) => {
@@ -1137,6 +1136,9 @@ impl App {
             "pad" => {
                 let button = event.get("button").str().to_string();
                 self.pad_event(&button, event.get("dx").num() as i32, event.get("dy").num() as i32);
+            }
+            "pad_ready" => {
+                self.ui.wall.pad = true;
             }
             _ => return false,
         }
@@ -1533,13 +1535,14 @@ pub(crate) enum PadTarget {
     Nothing,
 }
 
-/// The list takes the pad only with nothing over it: a dialog, a panel (help, report, notes), Options, the box-art, memory-card
-/// or board view, a modal of multiplayer. Nothing is ever launched from behind one of them.
+/// The list takes the pad only with nothing over it: a dialog, a menu, a panel (help, report, notes), Options, the box-art,
+/// memory-card or board view, a modal of multiplayer; and not while the player types (the search, a chat). Nothing is ever
+/// launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays from it as Enter does.
 pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     if ui.wall.open {
         PadTarget::Wall
     } else if ui.games.open && !ui.options_open && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none()
-        && ui.memory.is_none() && ui.board.is_none() && !ui.mp.modal()
+        && ui.memory.is_none() && ui.board.is_none() && !ui.mp.modal() && ui.games.editing.is_none() && ui.mp.editing.is_none()
     {
         PadTarget::List
     } else {
@@ -1577,6 +1580,9 @@ mod tests {
         ui.options_open = true;
         assert_eq!(pad_target(&ui), PadTarget::Nothing, "Options take the keys first");
         ui.options_open = false;
+        ui.games.editing = Some(crate::form::Editing::new("search".into(), ""));
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "the player types in the search field: nothing moves or launches");
+        ui.games.editing = None;
         ui.wall.open = true;
         assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
         ui.wall.open = false;

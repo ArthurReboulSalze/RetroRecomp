@@ -14,6 +14,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
+import traceback
 
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
@@ -171,7 +172,7 @@ class FrontEndServices:
             self.pad_on.clear()
             return {'available': False}
         if self.pad_thread is not None and self.pad_thread.is_alive():
-            return {'available': True}
+            return {'available': self.pad_controller is not None}
         self.pad_closing.clear()
         opened = queue.SimpleQueue()
         self.pad_thread = threading.Thread(target=self.pad_reader, args=(opened,), daemon=True, name='retro-recomp-pad')
@@ -190,44 +191,53 @@ class FrontEndServices:
 
     def pad_reader(self, opened):
         """Every PAD_EVERY while the window lives. The gamepad library is opened, polled and closed on this one thread, as SDL
-        asks; `opened` says whether it opened. A failed poll does not end the reader: the library is opened again every
-        PAD_REOPEN, until it answers."""
-        from .front_end import GridPad
-        from .player_gamepad import Controller
-        pad = GridPad()
-        controller = None
-        try:
-            controller = self.pad_controller = Controller(light=self.pad_light())
-        except (OSError, AttributeError):
-            return
-        finally:
-            opened.put(controller is not None)      # whatever happened: op_pad waits for it
+        asks. `opened` says whether the first opening worked. Nothing ends the reader but the window: after a failure it waits
+        PAD_REOPEN and opens the library again (`pad_ready` says it did), so a library that opens and then fails every poll
+        costs one opening per PAD_REOPEN, not a busy loop."""
+        controller, answered, first, failing = None, False, True, False
         try:
             while not self.pad_closing.is_set():
                 try:
-                    events = pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set())
-                except OSError:
-                    controller.close()
-                    controller = self.pad_controller = None
-                    while controller is None and not self.pad_closing.wait(PAD_REOPEN):
-                        try:
-                            controller = self.pad_controller = Controller(light=self.pad_light())
-                        except (OSError, AttributeError):
-                            controller = None
                     if controller is None:
-                        return
-                    pad = GridPad()             # at rest first, as at the start
-                    continue
-                for event in events:
-                    if isinstance(event, tuple):
-                        self.channel.event('pad', button='move', dx=event[1], dy=event[2])
-                    else:
-                        self.channel.event('pad', button=event, dx=0, dy=0)
-                self.pad_closing.wait(PAD_EVERY)
+                        from .front_end import GridPad
+                        from .player_gamepad import Controller
+                        controller = self.pad_controller = Controller(light=self.pad_light())
+                        pad = GridPad()             # at rest first, as at the start
+                        if not first:
+                            self.channel.event('pad_ready')
+                    if not answered:
+                        answered = True
+                        opened.put(True)
+                    first = False
+                    for event in pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set()):
+                        if isinstance(event, tuple):
+                            self.channel.event('pad', button='move', dx=event[1], dy=event[2])
+                        else:
+                            self.channel.event('pad', button=event, dx=0, dy=0)
+                    self.pad_closing.wait(PAD_EVERY)
+                except Exception:       # whatever failed (library, driver, a ctypes error): never the end of the reader
+                    if not failing:
+                        failing = True  # said once: a library that keeps failing does not fill the log
+                        traceback.print_exc()
+                    first = False
+                    if not answered:
+                        answered = True
+                        opened.put(False)
+                    controller = self.pad_close(controller)
+                    self.pad_closing.wait(PAD_REOPEN)
         finally:
-            self.pad_controller = None
-            if controller is not None:
+            self.pad_close(controller)
+            if not answered:
+                opened.put(False)       # op_pad waits for it
+
+    def pad_close(self, controller):
+        self.pad_controller = None
+        if controller is not None:
+            try:
                 controller.close()
+            except Exception:
+                traceback.print_exc()
+        return None
 
     def front_end_close(self):
         self.wall_stop.set()
