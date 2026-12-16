@@ -55,9 +55,10 @@ class GitFrontError(Exception):
 class Unrecorded(GitFrontError):
     """A revision (or a tag) the sources file has no record of: the system's git takes it when there is one."""
 
-    def __init__(self, text: str, revision: str = ''):
+    def __init__(self, text: str, revision: str = '', repo: str = ''):
         super().__init__(text)
         self.revision = revision
+        self.repo = repo           # whose revision: the checkout's own, or a submodule's (update_submodules takes those)
 
 
 # --------------------------------------------------------------------------- the tree digest (shared with the tool)
@@ -149,7 +150,7 @@ def source_entry(sources: dict, repo: str, revision: str) -> dict:
     entry = sources.get('sources', {}).get(f'{repo}@{revision}')
     if not isinstance(entry, dict):
         raise Unrecorded(f'Retro-Anvil has no record of {repo} at {revision[:12]}: only the pinned revisions are served. '
-                         'Install git, or use the converter of the same release as this kit.', revision)
+                         'Install git, or use the converter of the same release as this kit.', revision, repo)
     return entry
 
 
@@ -484,11 +485,29 @@ def update_submodules(checkout: Checkout, sources: dict, paths=(), recursive=Fal
         if repo is None:
             raise GitFrontError(f"submodule {module['path']}: {module['url']} is not on GitHub")
         root = checkout.root / module['path']
+        if system_git() and (root / '.git' / 'HEAD').is_file():
+            # A submodule git took over earlier (a revision the sources file did not record): git keeps it.
+            for arguments in (['fetch', '--depth', '1', 'origin', module['revision']], ['checkout', '--detach', module['revision']],
+                              *([['submodule', 'update', '--init', '--recursive']] if recursive else [])):
+                if hand_over(arguments, root):
+                    raise GitFrontError(f"git {' '.join(arguments[:2])} failed in {root}")
+            continue
         inner = Checkout(root) if (root / '.git' / STATE).is_file() else None
         if inner is None or inner.head != module['revision'] or not inner.state.get('files'):
             root.mkdir(parents=True, exist_ok=True)
             inner = Checkout.create(root, module['url'], repo)
-            inner.checkout(module['revision'], sources)
+            try:
+                inner.checkout(module['revision'], sources)
+            except Unrecorded:
+                if not system_git():
+                    raise
+                # The submodule's own checkout and remote become git's, never the parent's (it keeps its files).
+                become_git(inner, module['revision'])
+                for arguments in (['checkout', '--detach', module['revision']],
+                                  *([['submodule', 'update', '--init', '--recursive']] if recursive else [])):
+                    if hand_over(arguments, root):
+                        raise GitFrontError(f"git {' '.join(arguments[:2])} failed in {root}")
+                continue
         if recursive:
             update_submodules(inner, sources, (), recursive=True)
 
@@ -746,7 +765,7 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
     try:
         return COMMANDS[name](checkout, rest, sources, out)
     except Unrecorded as error:
-        if not system_git() or not error.revision:
+        if not system_git() or not error.revision or error.repo != checkout.repo:
             raise
         become_git(checkout, error.revision, configs)
         return hand_over(arguments, cwd, configs)

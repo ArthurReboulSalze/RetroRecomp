@@ -32,6 +32,12 @@ class FreshnessTests(unittest.TestCase):
     def run_batch(self,**options):
         return convert_batch([self.item],self.output,emit=lambda _:None,**options)['games'][0]
 
+    def test_a_machine_that_publishes_itself_never_does_in_the_batch(self):
+        """The Master System and the Game Gear publish their own executable only outside the batch (publish_result): in the
+        batch, the batch publishes it, after the glibc check of Retro-Anvil's builds (anvil.check_glibc_ceiling)."""
+        self.run_batch()
+        self.assertIs(self.compiler_mock.call_args.kwargs['publish_result'], False)
+
     def test_another_toolchain_upgrades_the_export_and_never_moves_the_game_part(self):
         """An export built by another toolchain (a Linux game built offline with gcc, then Retro-Anvil installed) is not
         current: its host part differs, its game part does not, so it is built again without rediscovery."""

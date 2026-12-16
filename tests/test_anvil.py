@@ -103,6 +103,17 @@ class LinuxKitTests(Scratch):
         self.assertNotIn('\r', script)
 
 
+@unittest.skipUnless(os.name == 'nt', 'the Windows branch of toolchain.identity reads os.name')
+class WindowsIdentityTests(unittest.TestCase):
+    def test_the_identity_is_the_next_build_s_even_before_the_tools_are_there(self):
+        with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': ''}), \
+                patch.object(toolchain, 'portable_installed', return_value=False):
+            self.assertEqual(toolchain.active(), toolchain.MSVC)            # nothing installed yet
+            self.assertEqual(toolchain.identity(), toolchain.LLVM)          # but llvm-mingw builds the next game
+        with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'msvc'}):
+            self.assertEqual(toolchain.identity(), toolchain.MSVC)
+
+
 @unittest.skipIf(os.name == 'nt', 'the Linux branches of toolchain read os.name')
 class LinuxToolchainTests(Scratch):
     def test_configure_arguments_suffix_and_receipt(self):
@@ -259,6 +270,8 @@ class GlibcCeilingTests(Scratch):
         self.assertEqual(anvil.glibc_needed(self.write('b', tiny_elf(['GLIBC_2.38', 'GLIBC_2.2.5']))), (2, 38))
         self.assertIsNone(anvil.glibc_needed(self.write('c', b'MZ not an elf')))
         self.assertIsNone(anvil.glibc_needed(self.write('d', b'\x7fELF' + bytes(10))))
+        self.assertIsNone(anvil.glibc_needed(self.write('e', b'\x7fELF')))
+        self.assertIsNone(anvil.glibc_needed(self.write('f', b'')))
 
     def test_a_kit_build_above_the_ceiling_is_never_published(self):
         newer = self.write('game', tiny_elf(['GLIBC_2.34']))
@@ -269,6 +282,21 @@ class GlibcCeilingTests(Scratch):
             anvil.check_glibc_ceiling(self.write('ok', tiny_elf(['GLIBC_2.28'])))
         with patch.object(toolchain, 'active', return_value=toolchain.NATIVE):
             anvil.check_glibc_ceiling(newer)                # the system's gcc builds for its own system
+
+    def test_only_the_batch_starts_a_machine_s_conversion(self):
+        """So every published game passes check_glibc_ceiling (batch._convert_one): a machine's convert, which may publish
+        by itself (converter_publishes), is called from the batch only, which then passes publish_result=False."""
+        import re
+        root = Path(__file__).resolve().parents[1]
+        call = re.compile(r'\b(?:system|profile|get_profile\([^)]*\))\.convert\(')
+        callers = sorted(path.relative_to(root).as_posix() for path in [root / 'RetroRecomp.py', *(root / 'retrorecomp').rglob('*.py')]
+                         if call.search(path.read_text(encoding='utf-8')))
+        self.assertEqual(callers, ['retrorecomp/batch.py'])
+        from retrorecomp.systems.registry import all_profiles
+        publishing = sorted(profile.id for profile in all_profiles() if profile.converter_publishes)
+        self.assertEqual(publishing, ['gg', 'sms'])
+        text = (root / 'retrorecomp/batch.py').read_text(encoding='utf-8')
+        self.assertIn("if system.converter_publishes:\n            settings['publish_result'] = False", text)
 
     def test_scummvm_takes_the_kit_flags_on_linux(self):
         from retrorecomp import scummvm_build

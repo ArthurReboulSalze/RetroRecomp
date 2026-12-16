@@ -295,7 +295,7 @@ def glibc_needed(path: Path) -> tuple[int, ...] | None:
         data = Path(path).read_bytes()
     except OSError:
         return None
-    if data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1 or len(data) < 64:
+    if len(data) < 64 or data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1:
         return None
     try:
         shoff, = struct.unpack_from('<Q', data, 0x28)

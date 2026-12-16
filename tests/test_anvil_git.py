@@ -223,6 +223,38 @@ class GitFrontTests(unittest.TestCase):
         self.assertFalse((engine / 'old.c').exists())
         self.assertEqual((engine / 'keep.c').read_bytes(), b'k2\n')
 
+    def test_an_unrecorded_submodule_revision_makes_the_submodule_git_s_never_the_parent(self):
+        """A nested submodule at a revision the sources file lacks: its own folder and remote go to git; the parent keeps
+        its files and its front state."""
+        inner = [{'path': 'deep', 'url': 'https://github.com/owner/deep.git', 'revision': REV_B}]
+        self.publish('owner/deep', REV_B, {'deep.h': b'#define D 1\n'}, record=False)
+        self.publish('owner/core', REV_SUB, {'core.h': b'#define C 1\n'}, submodules=inner)
+        self.publish('owner/engine', REV_A, {'main.c': b'x\n'},
+                     submodules=[{'path': 'external/core', 'url': 'https://github.com/owner/core.git', 'revision': REV_SUB}])
+        self.git('clone', 'https://github.com/owner/engine.git', 'engine')
+        engine = self.base / 'engine'
+        self.git('-C', str(engine), 'checkout', '--detach', REV_A)
+        with self.assertRaises(GitFrontError):                   # no git: refused
+            self.git('submodule', 'update', '--init', '--recursive', cwd=engine)
+        deep = engine / 'external/core/deep'
+        with patch.dict(os.environ, {'RETRO_RECOMP_ANVIL_SYSTEM_GIT': '/usr/bin/git'}), \
+                patch.object(anvil_git, 'hand_over', return_value=0) as handed:
+            self.assertEqual(self.git('submodule', 'update', '--init', '--recursive', cwd=engine)[0], 0)
+        self.assertEqual([(call.args[0], call.args[1]) for call in handed.call_args_list],
+                         [(['init', '--quiet'], deep), (['remote', 'add', 'origin', 'https://github.com/owner/deep.git'], deep),
+                          (['fetch', '--depth', '1', 'origin', REV_B], deep), (['checkout', '--detach', REV_B], deep),
+                          (['submodule', 'update', '--init', '--recursive'], deep)])
+        self.assertEqual((engine / 'main.c').read_bytes(), b'x\n')
+        self.assertEqual((engine / 'external/core/core.h').read_bytes(), b'#define C 1\n')
+        self.assertEqual(self.git('-C', str(engine), 'rev-parse', 'HEAD')[1].strip(), REV_A)
+        (deep / '.git').mkdir(exist_ok=True)
+        (deep / '.git' / 'HEAD').write_text('ref: refs/heads/main\n', encoding='utf-8')   # git's repository now
+        with patch.dict(os.environ, {'RETRO_RECOMP_ANVIL_SYSTEM_GIT': '/usr/bin/git'}), \
+                patch.object(anvil_git, 'hand_over', return_value=0) as handed:
+            self.git('submodule', 'update', '--init', '--recursive', cwd=engine)
+        self.assertEqual({call.args[1] for call in handed.call_args_list}, {deep})
+        self.assertNotIn(['init', '--quiet'], [call.args[0] for call in handed.call_args_list])
+
     def test_submodules_relative_urls_recursion_and_ls_tree(self):
         inner = [{'path': 'deep', 'url': 'https://github.com/owner/deep.git', 'revision': REV_B}]
         self.publish('owner/deep', REV_B, {'deep.h': b'#define D 1\n'})
