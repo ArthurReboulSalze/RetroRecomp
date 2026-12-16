@@ -25,7 +25,7 @@ wireframe cubes that cross the stage and bounce at its edges. It is drawn twenty
 effects by itself, from full to light, then minimal, and the choice is remembered.
 
 The logo stands in the band at the top of the page, with the sound button. The machines have their boxes and links (boards built on the same projects share one), then come what Retro-Recomp
-brings itself, its contributors, the Retro-Recomp lettering (it opens the site), the thanks, the links to the notices, to ChipLoom and to the site, and last the site's address. A component that a licence page names and no box does is in the notices. The list glides by itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
+brings itself, its contributors, the Retro-Recomp lettering (it opens the site), the thanks, the links to the notices and to ChipLoom, and last the site's address, which opens it. A component that a licence page names and no box does is in the notices. The list glides by itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
 key moves it by hand before it glides on.
 
 The three supplied ChipLoom compositions are original four-channel `M.K.` MOD
