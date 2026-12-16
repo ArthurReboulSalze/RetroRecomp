@@ -123,13 +123,13 @@ class CreditsTests(unittest.TestCase):
 
 
 class Projects(unittest.TestCase):
-    def test_the_boxes_name_what_the_eleven_machines_of_1_15_0_are_built_on_in_every_language(self):
+    def test_the_boxes_name_what_the_machines_of_1_15_0_and_1_15_2_are_built_on_in_every_language(self):
         import re
         from retrorecomp.i18n import LANGUAGES, tr
         from retrorecomp.upstreams import MACHINE_UPSTREAMS
         source = (Path(__file__).resolve().parents[1] / 'gui/src/credits.rs').read_text(encoding='utf-8')
         named = {name for name, _, _ in re.findall(r'\("([^"]+/[^"]+)", "(https://[^"]+)", "(credits_[a-z0-9_]+)"\)', source)}
-        for system in ('cdi', 'megacd', 's32x', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'konami', 'gx400'):
+        for system in ('cdi', 'megacd', 's32x', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'konami', 'gx400', 'c64'):
             self.assertEqual({upstream.repo for upstream in MACHINE_UPSTREAMS[system]} - named, set(), system)
         for role in set(re.findall(r'"(credits_[a-z0-9_]+)"\),', source)):
             for language in LANGUAGES:

@@ -130,6 +130,9 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("mstan/gbarecomp", "https://github.com/mstan/gbarecomp", "credits_recompiler"),
         ("mstan/arm-recomp-core", "https://github.com/mstan/arm-recomp-core", "credits_arm_core"),
     ]),
+    ("Commodore 64", &[
+        ("dirkwhoffmann/virtualc64", "https://github.com/dirkwhoffmann/virtualc64", "credits_c64_hardware"),
+    ]),
     ("Commodore Amiga", &[
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
         ("temisu/ancient", "https://github.com/temisu/ancient", "credits_amiga_crunchmania"),
