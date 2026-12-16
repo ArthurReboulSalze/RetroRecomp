@@ -147,15 +147,21 @@ class Preferences(unittest.TestCase):
     def test_games_at_once_per_console_are_checked_before_anything_is_saved(self):
         host = bridge()
         values = {'passes': '3', 'frames': '3600', 'jobs': '0', 'console_jobs/sms': ' 8 ', 'console_jobs/ng': '2', 'console_jobs/x68': ''}
+        written = []
+
+        def update(change):     # the Options save's change, made to the file as it is (paths.update_preferences)
+            written.append(change({'kept': 'by another version'}))
+            return written[-1]
         with patch.object(core_budget, 'max_conversions', return_value=8), \
                 patch('retrorecomp.ui_bridge_options.read_preferences', return_value={'kept': 'by another version'}), \
-                patch('retrorecomp.ui_bridge_options.save_preferences') as save, patch('retrorecomp.cover_settings.save_settings'):
+                patch('retrorecomp.ui_bridge_options.update_preferences', side_effect=update) as save, \
+                patch('retrorecomp.cover_settings.save_settings'):
             for bad in ('0', '9', 'two', '-1', '2.5'):
                 with self.assertRaises(ValueError, msg=bad):
                     host.op_save_options({**values, 'console_jobs/ng': bad})
             save.assert_not_called()
             host.op_save_options(values)
-        prefs = save.call_args.args[0]
+        prefs = written[-1]
         self.assertEqual(prefs['console_jobs'], {'sms': 8, 'ng': 2})
         self.assertEqual(prefs['kept'], 'by another version', 'a save never loses what it does not know')
         self.assertNotIn('console_jobs', run_options(prefs))

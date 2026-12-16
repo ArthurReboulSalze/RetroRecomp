@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 
 LAUNCHER_VARIABLE = 'RETRO_RECOMP_LAUNCHER'
 
@@ -211,10 +212,48 @@ def load_preferences() -> dict:
         return {}
 
 
+# One writer at a time in this process: the bridge's background workers (the update check, the ROM lookup, the ROM folders, the
+# account) write the preferences while the Options save reads, changes and writes them (coherence pass of 1.15.2).
+_PREFERENCES_LOCK = threading.RLock()
+
+
+def update_preferences(change) -> dict:
+    """Read, change and write the preferences under one lock, so that a change is made to the latest file and no other write
+    lands between its read and its write. `change(latest)` gives the whole preferences to write, or None to write nothing.
+    PreferencesUnreadable (the file kept as it is) or an OSError of the write as save_preferences. Gives what the file holds."""
+    with _PREFERENCES_LOCK:
+        latest = read_preferences()
+        value = change(dict(latest))
+        if value is None:
+            return latest
+        save_preferences(value)
+        return value
+
+
+def preferences_change(before: dict, after: dict):
+    """The change that took `before` to `after` (keys set, changed or removed), as a change for update_preferences: applied to the
+    latest preferences, it keeps what another writer changed meanwhile in the keys it did not touch."""
+    missing = object()
+    changed = {key: value for key, value in after.items() if before.get(key, missing) != value}
+    removed = [key for key in before if key not in after]
+
+    def apply(latest: dict) -> dict:
+        merged = {**latest, **changed}
+        for key in removed:
+            merged.pop(key, None)
+        return merged
+    return apply
+
+
 def save_preferences(value: dict) -> None:
     """Write the preferences, in place of the file. Refused (PreferencesUnreadable, the file kept byte for byte) when the file is
     there but cannot be read: every writer goes through here, and a writer that merged its values into load_preferences' {}
-    would otherwise write over every other setting."""
+    would otherwise write over every other setting. A writer that merges into the file uses update_preferences."""
+    with _PREFERENCES_LOCK:
+        _save_preferences(value)
+
+
+def _save_preferences(value: dict) -> None:
     read_preferences()
     value = dict(value)
     if value.get('output'):

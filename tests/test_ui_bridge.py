@@ -184,7 +184,7 @@ class BridgeTest(unittest.TestCase):
             self.window.close()
         self.assertEqual(json.loads(file.read_text(encoding='utf-8')), kept)
         # a data folder that cannot be written: the window starts all the same, the reset waits for the next start
-        with mock.patch('retrorecomp.ui_bridge.save_preferences', side_effect=PermissionError('read-only')):
+        with mock.patch('retrorecomp.paths._save_preferences', side_effect=PermissionError('read-only')):
             self.window = Conversation()
             hello = self.window.ask('hello')
             self.assertEqual((hello.get('error'), hello['theme']), (None, 'ocean'))
@@ -283,6 +283,49 @@ class BridgeTest(unittest.TestCase):
         self.window.close()
         file.write_text(json.dumps(good), encoding='utf-8')      # the next tests start from what they had
         self.window = Conversation()
+
+    def test_a_write_between_a_read_and_its_write_is_never_lost(self):
+        # coherence pass of 1.15.2: the background workers (the update check, a ROM lookup, the ROM folders, the account) write
+        # the preferences while the Options save reads, changes and writes them; every write is made to the latest file
+        import threading
+        import time
+        from unittest import mock
+        from retrorecomp import paths
+        from retrorecomp.paths import load_preferences, update_preferences
+        mark = str(time.time_ns())               # this run's own values: the scratch preferences outlive a run
+        # one writer at a time: a second one, started while the first holds the file, waits and merges into its result
+        def first(latest):
+            other = threading.Thread(target=update_preferences, args=(lambda now: {**now, 'second': mark},))
+            other.start()
+            time.sleep(0.3)                     # unlocked, the second would write here and be lost under the first
+            started.append(other)
+            return {**latest, 'first': mark}
+        started = []
+        update_preferences(first)
+        started[0].join(10)
+        self.assertEqual((load_preferences().get('first'), load_preferences().get('second')), (mark, mark))
+        # the Options save: a background write between its read and its write is kept, and the save's own changes too
+        values = self.window.ask('options')['values']
+        root = paths.preferred_games_root
+        hooked = []
+
+        def background_write_meanwhile(preferences):
+            # once, right after the save's read (it asks the games folder again after its write)
+            if not hooked:
+                hooked.append(True)
+                writer = threading.Thread(target=self.window_writes, args=({'update_seen': mark},))
+                writer.start()
+                writer.join(10)
+            return root(preferences)
+        with mock.patch.object(paths, 'preferred_games_root', background_write_meanwhile):
+            self.assertNotIn('error', self.window.ask('save_options', values={**values, 'passes': '4'}))
+        saved = load_preferences()
+        self.assertEqual((saved.get('update_seen'), saved['passes'], saved['first'], saved['second']), (mark, 4, mark, mark))
+
+    def window_writes(self, values):
+        """A background worker of the bridge writing the preferences (ui_bridge.set_preferences's path)."""
+        from retrorecomp.paths import update_preferences
+        update_preferences(lambda latest: {**latest, **values})
 
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)

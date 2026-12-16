@@ -28,7 +28,7 @@ from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
     ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
-    preferred_games_root, read_preferences, save_preferences, selected_bios_path,
+    preferred_games_root, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
 from .queue_import import (
@@ -254,15 +254,9 @@ def reset_look_once() -> dict:
     the look over it would lose every other preference (save_preferences refuses it too; the hello tells the player). A file that
     cannot be written (a read-only data folder) leaves the reset for the next start: the window starts all the same."""
     try:
-        found = read_preferences()
-    except PreferencesUnreadable:
-        return load_preferences()
-    reset = reset_look(found)
-    if reset is not None:
-        try:
-            save_preferences(reset)
-        except OSError:
-            pass
+        update_preferences(reset_look)
+    except OSError:
+        pass
     return load_preferences()
 
 
@@ -436,8 +430,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         `preferences_pending` for the next save that works (this one or the Options save), and the player is told once."""
         pending = {**self.preferences_pending, **values}
         try:
-            saved = {**read_preferences(), **pending}
-            save_preferences(saved)
+            saved = update_preferences(lambda latest: {**latest, **pending})
         except OSError as error:
             self.preferences_pending = pending
             self.saved = {**self.saved, **values}

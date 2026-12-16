@@ -11,7 +11,8 @@ from . import box_art_cache, core_budget
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
-from .paths import PreferencesUnreadable, console_options, games_root, load_preferences, read_preferences, save_preferences
+from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, read_preferences,
+                    update_preferences)
 
 # The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
 COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('beta_channel', False), ('start_front_end', False),
@@ -261,11 +262,13 @@ class OptionsServices:
                 save_settings(chosen)
         except KeyringError:
             raise ValueError(self.tr('cover_unlock_failed')) from None
+        # what this save changed, merged into the file as it is now: a background writer's change made since the read above (the
+        # update check, a ROM lookup) is kept (coherence pass of 1.15.2)
         try:
-            save_preferences(prefs)
+            written = update_preferences(preferences_change(saved, prefs))
         except OSError as error:            # unreadable (left as it is) or not writable: the page stays open and says why
             raise OSError(self.preferences_words(error)) from None
-        self.saved, self.preferences_pending = prefs, {}
+        self.saved, self.preferences_pending = written, {}
         self.sending_chosen(saved.get('send_after_batch', True) is not False, prefs['send_after_batch'])
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
             threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()
