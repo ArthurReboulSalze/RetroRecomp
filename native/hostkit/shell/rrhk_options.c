@@ -837,7 +837,7 @@ const char *rrhk_combo_hint(int index, bool gamepad) { return rr_combo_hint(inde
 const char *rrhk_filter_name(int filter) { return rr_option_filter_name(filter); }
 /* D35: the stored ids (scanlines.h): CRT 0 soft, 1 sharp, 2 arcade, 3 light; LCD 0 real screen, 1 grid */
 const char *rrhk_crt_style_name(int style) {
-    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade", "Light"};
+    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade", "Light", "Hyllian"};
     return rr_tr(names[style >= 0 && style < RR_CRT_STYLES ? style : 0]);
 }
 const char *rrhk_crt_picture_name(int picture) {

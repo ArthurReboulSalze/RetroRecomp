@@ -4,7 +4,7 @@
  * GLSL 1.20 that rrhk_crts.inc uses: each pixel cut in sixths, its R G B columns walking into the neighbours', its top and bottom
  * sixths blending with the rows above and below and darkened by the rows' depth, as SameBoy draws them. The pixels are read
  * exactly (SameBoy asks for nearest filtering: here each read is a texel's centre) and never past the picture's edge.
- * Notice: licenses/sameboy-lcd.md. Included by rrhk_crt_shader.inc only; staged beside the shell (retrorecomp/hostkit.py).
+ * Notice: licenses/crt-lottes.md. Included by rrhk_crt_shader.inc only; staged beside the shell (retrorecomp/hostkit.py).
  *
  * Inputs (rrhk_crt_shader.inc lcd_constants): rr_in = the picture's width, height, 1/width, 1/height; rr_out = the output
  * rectangle; rr_map = the picture's share of its texture; rr_look = SameBoy's COLOR_LOW, COLOR_HIGH, SCANLINE_DEPTH (the panel's,

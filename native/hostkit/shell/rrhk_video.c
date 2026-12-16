@@ -13,7 +13,7 @@
 #include "runtime_i18n.h"
 #include "display_settings.h"
 #include "hostkit/hostkit_internal.h"
-#define RRHK_LCD_ON_CARD 1           /* the LCD styles SameBoy and Authentic GBC on the card too (rrhk_crt_shader.inc) */
+#define RRHK_KIT_SHADERS 1           /* SameBoy, Authentic GBC and Hyllian on the card too (rrhk_crt_shader.inc) */
 #include "rrhk_crt_shader.inc"     /* D35 stage 2: the CRT looks on the graphics card */
 
 /* Scale2x into a store of store_w x store_h source pixels (the target is twice that, store_w * 2 pixels a row). */

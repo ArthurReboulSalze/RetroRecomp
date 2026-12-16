@@ -511,7 +511,7 @@ native/hostkit/hostkit.h native/hostkit/hostkit_internal.h native/hostkit/hostki
 native/hostkit/shell/rrhk_audio.c native/hostkit/shell/rrhk_events.c native/hostkit/shell/rrhk_input.c
 native/hostkit/shell/rrhk_main.c native/hostkit/shell/rrhk_menu.c native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pointer.c native/hostkit/shell/rrhk_ring.c native/hostkit/shell/rrhk_session.inc
-native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_lcd_sameboy.inc native/hostkit/shell/rrhk_lcd_gbc.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
+native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_lcd_sameboy.inc native/hostkit/shell/rrhk_lcd_gbc.inc native/hostkit/shell/rrhk_crt_hyllian.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
 native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_light.inc native/hostkit/shell/rrhk_flash.inc native/hostkit/shell/rrhk_fit.inc native/hostkit/shell/rrhk_help.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc native/hostkit/shell/rrhk_saves.inc native/hostkit/shell/rrhk_pack.inc
 native/hostkit/shell/rrhk_timing.c
 native/hostkit/shell/rrhk_video.c

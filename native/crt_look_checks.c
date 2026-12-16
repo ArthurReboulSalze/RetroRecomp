@@ -109,7 +109,7 @@ static void style_checks(void) {
     CHECK(arcade->warp_x < soft->warp_x && arcade->warp_y < soft->warp_y && arcade->mask_flat == 1 && arcade->glow > soft->glow);
     /* light: the fourth number, shallower gaps and a fainter mask than any other, hardly any darkening at the edges */
     const RrCrtStyle *light = rr_crt_style(RR_CRT_LIGHT);
-    CHECK(RR_CRT_SOFT == 0 && RR_CRT_SHARP == 1 && RR_CRT_ARCADE == 2 && RR_CRT_LIGHT == 3 && RR_CRT_STYLES == 4 && light == &rr_crt_styles[3]);
+    CHECK(RR_CRT_SOFT == 0 && RR_CRT_SHARP == 1 && RR_CRT_ARCADE == 2 && RR_CRT_LIGHT == 3 && RR_CRT_HYLLIAN == 4 && RR_CRT_STYLES == 5 && light == &rr_crt_styles[3]);
     for (int style = RR_CRT_SOFT; style <= RR_CRT_ARCADE; ++style) {
         const RrCrtStyle *other = rr_crt_style(style);
         CHECK(light->depth < other->depth && light->thin < other->thin && light->thin > 0.5f && light->vignette < other->vignette);
@@ -200,7 +200,7 @@ static void cycle_checks(void) {
         } while (look != 0 && length < 40);
         CHECK(length == (lcd ? RR_MENU_LOOKS : RR_MENU_LOOKS - 2));
         CHECK(filters == (lcd ? (1 << RR_FILTERS) - 1 : ((1 << RR_FILTERS) - 1) & ~(1 << RR_FILTER_LCD)));   /* every filter */
-        CHECK(crt == (1 << 2 * RR_CRT_STYLES) - 1);                                              /* every style, flat and curved */
+        CHECK(crt == (1 << 2 * RR_CRT_HYLLIAN) - 1);               /* every style of F3's, flat and curved (Hyllian: the row's only) */
     }
     CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 3 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(99, 0, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_REAL) == RR_MENU_LOOKS - 1);
@@ -212,17 +212,17 @@ static void cycle_checks(void) {
     CHECK(rr_lcd_on_card(RR_LCD_SAMEBOY) && rr_lcd_on_card(RR_LCD_GBC));
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
     /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, soft, sharp, arcade), both ways */
-    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
+    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_HYLLIAN};
     int met[RR_CRT_STYLES], count = 0;
     for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1), ++length) {
         const int style = rr_menu_look_style(look);
         if (style >= 0 && rr_menu_look_filter(look) != RR_FILTER_LCD && (count == 0 || met[count - 1] != style)) { CHECK(count < RR_CRT_STYLES); if (count < RR_CRT_STYLES) met[count++] = style; }
     }
-    CHECK(count == RR_CRT_STYLES);
-    for (int i = 0; i < RR_CRT_STYLES; ++i) {
-        CHECK(met[i] == styles[i]);
-        CHECK(rr_menu_style_step(met[i], 1, 0, RR_CRT_STYLES) == met[(i + 1) % RR_CRT_STYLES]);
-        CHECK(rr_menu_style_step(met[i], -1, 0, RR_CRT_STYLES) == met[(i + RR_CRT_STYLES - 1) % RR_CRT_STYLES]);
+    CHECK(count == RR_CRT_HYLLIAN);                                       /* F3 meets the four of its table */
+    for (int i = 0; i < count; ++i) CHECK(met[i] == styles[i]);
+    for (int i = 0; i < RR_CRT_STYLES; ++i) {                             /* the row then walks Hyllian, after F3's */
+        CHECK(rr_menu_style_step(styles[i], 1, 0, RR_CRT_STYLES) == styles[(i + 1) % RR_CRT_STYLES]);
+        CHECK(rr_menu_style_step(styles[i], -1, 0, RR_CRT_STYLES) == styles[(i + RR_CRT_STYLES - 1) % RR_CRT_STYLES]);
     }
     CHECK(rr_menu_style_step(-1, 1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT && rr_menu_style_step(RR_CRT_STYLES, -1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT);
     /* the « LCD style » row: the soft screen, the real one (F3's), then the grid, SameBoy and Authentic GBC (by their numbers), both ways */

@@ -5,7 +5,7 @@
  * four nearest pixels rasterised into each output pixel with the anti-banding blur, in linear light, as Authentic GBC draws them.
  * The GLSL 1.30 pieces became the common subset (modf split, the four reads unrolled, the rotation table an if chain, rotation 0);
  * the reads never pass the picture's edge.
- * Notice: licenses/authentic-gbc.md. Included by rrhk_crt_shader.inc only; staged beside the shell (retrorecomp/hostkit.py).
+ * Notice: licenses/crt-lottes.md. Included by rrhk_crt_shader.inc only; staged beside the shell (retrorecomp/hostkit.py).
  *
  * Inputs (rrhk_crt_shader.inc lcd_constants): rr_in = the picture's width, height, 1/width, 1/height; rr_out = the output
  * rectangle; rr_map = the picture's share of its texture; rr_look = the subpixel rendering for the player's own screen (0 off,

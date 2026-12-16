@@ -334,6 +334,7 @@ static const char *const rr_translations[][5] = {
     {"Home","Debut","Inizio","Inicio","Pos1"},
     {"Horizontal","Horizontal","Orizzontale","Horizontal","Horizontal"},
     {"Horizontal and vertical","Horizontal et vertical","Orizzontale e verticale","Horizontal y vertical","Horizontal und vertikal"},
+    {"Hyllian","Hyllian","Hyllian","Hyllian","Hyllian"},
     {"Insert","Inser","Ins","Insert","Einfg"},
     {"Internal resolution","Resolution interne","Risoluzione interna","Resolucion interna","Interne Aufloesung"},
     {"Interpreter fallback used","Secours interprete utilise","Interprete di riserva usato","Se uso el interprete de respaldo","Interpreter-Fallback verwendet"},

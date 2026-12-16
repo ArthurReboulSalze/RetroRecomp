@@ -23,6 +23,10 @@ renderer whose pass draws: drawn by the card, the picture there and inside the r
 picture nor the other style nor the real screen, the real screen's slow response kept, Direct3D 11 and OpenGL agreeing; with the
 pass off (or on Direct3D 12) each draws exactly the real screen.
 
+Hyllian (RETRORECOMP_HOST_TEST_CRT_STYLE=4, 16 December 2026), flat and curved: drawn by the card with its own shader, the
+picture there and its brightness kept, unlike every other style's, the curved corner black, the 4x picture's stripes kept,
+Direct3D 11 and OpenGL agreeing; with the pass off, stage 1's stand-in.
+
 The 3D machines (D35, 30 November 2026): the probe's picture drawn four times larger for its 224 lines, with a graphics page
 (CRT_PROBE_SCALE=4), its stripes one pixel of that larger picture wide. The pass keeps the internal resolution: in every style,
 flat and curved, the picture is there, the stripes keep some contrast (none before: the pass rebuilt the picture on the
@@ -73,6 +77,7 @@ def build(project: Path) -> Path:
 
 
 STYLES = ('soft', 'sharp', 'arcade', 'light')
+HYLLIAN = 4                                       # scanlines.h RR_CRT_HYLLIAN
 LCD_CARD = ((3, 'sameboy'), (4, 'gbc'))           # the LCD styles on the card (scanlines.h RR_LCD_SAMEBOY, RR_LCD_GBC)
 LCD_CARD_FLOOR = {'sameboy': 0.6, 'gbc': 0.4}     # their brightness against the plain picture's, at least
 
@@ -207,6 +212,21 @@ def run_checks(project: Path | None = None) -> dict:
                   f'{label}: the real screen\'s slow response kept ({dark["mean"] if dark and dark.get("read") else None})')
         if len(runs) == 2:
             check(runs['sameboy']['block'] != runs['gbc']['block'], f'{driver} lcd: each style its own picture')
+    # Hyllian (16 December 2026): its own shader, flat and curved, at 1x and on a 3D machine's 4x picture
+    for driver in result['drawn']:
+        for scale in (1, 4):
+            plain, _ = probe_run(exe, box, driver, 0, scale=scale)
+            for look, name in ((4, 'flat'), (5, 'curved')):
+                label = f'{driver} hyllian {name} {scale}x'
+                run_, log = probe_run(exe, box, driver, look, crt_style=HYLLIAN, scale=scale)
+                check('CRT look: drawn by the graphics card' in log and ', Hyllian' in log, f'{label}: drawn by its own shader')
+                if not plain or not look_checks(label, run_, plain, 0.6, name == 'curved'):
+                    continue
+                result['blocks'][f'{driver}-hyllian-{name}-{scale}'] = run_['block']
+                others = [result['blocks'].get(f'{driver}-{name}-{style}') for style in STYLES] if scale == 1 else []
+                check(run_['block'] not in others, f'{label}: its own picture')
+                if scale == 4:
+                    check(run_['detail'] > 0.03, f'{label}: the stripes keep their contrast ({run_["detail"]:.4f})')
     # the 3D machines: a picture drawn at 4x keeps its internal resolution under the pass
     for driver in result['drawn']:
         plain4, _ = probe_run(exe, box, driver, 0, scale=4)
@@ -286,6 +306,11 @@ def run_checks(project: Path | None = None) -> dict:
             low, high = min(blocks.values()), max(blocks.values())
             check(high - low <= 0.05 * high, f'stage 1 {name}: the renderers agree ({blocks})')
     if {'direct3d11', 'opengl'} <= set(result['drawn']):
+        for name in ('flat', 'curved'):
+            for scale in (1, 4):
+                a, b = result['blocks'].get(f'direct3d11-hyllian-{name}-{scale}'), result['blocks'].get(f'opengl-hyllian-{name}-{scale}')
+                if a and b:
+                    check(abs(a - b) <= 0.02 * max(a, b), f'hyllian {name} {scale}x: Direct3D 11 and OpenGL agree ({a} vs {b})')
         for _, name in LCD_CARD:
             a, b = result['blocks'].get(f'direct3d11-lcd-{name}'), result['blocks'].get(f'opengl-lcd-{name}')
             if a and b:

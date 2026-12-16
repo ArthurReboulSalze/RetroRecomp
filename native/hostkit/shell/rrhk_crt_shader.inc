@@ -10,29 +10,52 @@
  * run. Presentation only: it reads the finished picture; nothing reaches the machine, its state or the netplay digest.
  * The same pass draws the two LCD styles on the card (16 December 2026, scanlines.h rr_lcd_cards): SameBoy (rrhk_lcd_sameboy.inc)
  * and Authentic GBC (rrhk_lcd_gbc.inc), each its own pixel shader beside CRTS', on CRTS' vertex shader, texture and states,
- * compiled at the first frame that asks for it; one the driver refuses leaves that style to the real screen, never CRTS. Their
- * sources come in with RRHK_LCD_ON_CARD (rrhk_video.c): the Adventure runtime's copy of this file (scummvm_build.KIT_FILES) has
- * no LCD and carries none of them.
+ * compiled at the first frame that asks for it; one the driver refuses leaves that style to the real screen, never CRTS. So does
+ * the CRT style « Hyllian » (rrhk_crt_hyllian.inc, flat and curved): refused, the stage-1 look is drawn. Their sources come in
+ * with RRHK_KIT_SHADERS (rrhk_video.c): the Adventure runtime's copy of this file (scummvm_build.KIT_FILES) carries none.
  * Included by rrhk_video.c only; staged beside the shell (retrorecomp/hostkit.py SHELL_INCLUDED). */
 #include <stdio.h>
 #include "rrhk_crts.inc"
 
-/* The pass's pixel shaders: CRTS flat and curved, then the LCD styles on the card */
-enum { CRT_PROGRAM_FLAT, CRT_PROGRAM_CURVED, CRT_PROGRAM_SAMEBOY, CRT_PROGRAM_GBC, CRT_PROGRAMS };
-static const char *const crt_lcd_names[2] = {"SameBoy", "Authentic GBC"};
-#ifdef RRHK_LCD_ON_CARD
+/* The pass's pixel shaders: CRTS flat and curved, then the ones made when first asked: the LCD styles and Hyllian */
+enum { CRT_PROGRAM_FLAT, CRT_PROGRAM_CURVED, CRT_PROGRAM_SAMEBOY, CRT_PROGRAM_GBC, CRT_PROGRAM_HYLLIAN, CRT_PROGRAM_HYLLIAN_CURVED,
+       CRT_PROGRAMS };
+#define CRT_EXTRAS (CRT_PROGRAMS - CRT_PROGRAM_SAMEBOY)
+static const char *const crt_extra_names[CRT_EXTRAS] = {"SameBoy", "Authentic GBC", "Hyllian", "Hyllian curved"};
+/* The entry points: CRTS' vertex stage, a pixel stage of their own (HLSL: rr_ps; GLSL: main) */
+#define CRT_HLSL_MAIN(function) \
+    "struct RrV { float4 pos : SV_Position; float2 uv : TEXCOORD0; };\n" \
+    "float4 rr_ps(RrV v) : SV_Target { return float4(" function "(v.uv * rr_out.xy), 1.0); }\n"
+#define CRT_GLSL_MAIN(function) "void main() { gl_FragColor = vec4(" function "(rr_uv * rr_out.xy), 1.0); }\n"
+#ifdef RRHK_KIT_SHADERS
 #include "rrhk_lcd_sameboy.inc"
 #include "rrhk_lcd_gbc.inc"
-static const char *crt_lcd_body(int program) { return program == CRT_PROGRAM_SAMEBOY ? rrhk_lcd_sameboy_body : rrhk_lcd_gbc_body; }
-#else
-static const char *crt_lcd_body(int program) { (void)program; return NULL; }
+#include "rrhk_crt_hyllian.inc"
 #endif
-/* The LCD styles' entry points: CRTS' vertex stage, their own rr_lcd */
-static const char crt_lcd_hlsl_main[] =
-    "struct RrV { float4 pos : SV_Position; float2 uv : TEXCOORD0; };\n"
-    "float4 rr_ps(RrV v) : SV_Target { return float4(rr_lcd(v.uv * rr_out.xy), 1.0); }\n";
-static const char crt_lcd_glsl_main[] =
-    "void main() { gl_FragColor = vec4(rr_lcd(rr_uv * rr_out.xy), 1.0); }\n";
+static bool crt_program_hyllian(int program) { return program == CRT_PROGRAM_HYLLIAN || program == CRT_PROGRAM_HYLLIAN_CURVED; }
+/* An extra program's pixel source after CRTS' head, in parts (warp: the RR_WARP define, GLSL; the HLSL compile passes it as a
+ * macro); 0: not in this build. Hyllian reads CRTS' own mask (rrhk_crts_body). */
+static int crt_extra_parts(int program, const char *parts[4], const char *warp, bool glsl) {
+#ifdef RRHK_KIT_SHADERS
+    if (crt_program_hyllian(program)) {
+        parts[0] = program == CRT_PROGRAM_HYLLIAN_CURVED ? warp : "";
+        parts[1] = rrhk_crts_body;
+        parts[2] = rrhk_hyllian_body;
+        parts[3] = glsl ? CRT_GLSL_MAIN("rr_hyllian") : CRT_HLSL_MAIN("rr_hyllian");
+        return 4;
+    }
+    parts[0] = program == CRT_PROGRAM_SAMEBOY ? rrhk_lcd_sameboy_body : rrhk_lcd_gbc_body;
+    parts[1] = glsl ? CRT_GLSL_MAIN("rr_lcd") : CRT_HLSL_MAIN("rr_lcd");
+    return 2;
+#else
+    (void)program; (void)parts; (void)warp; (void)glsl; return 0;
+#endif
+}
+/* Hyllian's parameters (its own defaults) */
+#define CRT_HYLLIAN_SHARPNESS 1.0f
+#define CRT_HYLLIAN_MASK 0.5f
+#define CRT_HYLLIAN_SCANLINES 0.72f
+#define CRT_HYLLIAN_BRIGHTBOOST 1.5f
 
 typedef struct RrhkCrtPass {
     int state;                     /* 0 not tried, 1 ready, -1 unavailable for this run */
@@ -51,7 +74,7 @@ typedef struct RrhkCrtPass {
     struct ID3D11ShaderResourceView *view;
 #endif
     unsigned program[CRT_PROGRAMS], gl_texture;   /* OpenGL */
-    int lcd_state[2];              /* the LCD styles' shaders: 0 not tried, 1 ready, -1 refused for this run */
+    int extra_state[CRT_EXTRAS];   /* the shaders made when first asked: 0 not tried, 1 ready, -1 refused for this run */
 } RrhkCrtPass;
 static RrhkCrtPass crt_pass;
 
@@ -114,18 +137,31 @@ static void lcd_constants(float out[CRT_CONSTANTS], int width, int height, int t
     memcpy(out + 12, program == CRT_PROGRAM_SAMEBOY ? look : gbc, sizeof look);
 }
 
-/* The constants of the program drawn: CRTS' (lines, the CRT style) or an LCD style's (style: the panel) */
+/* Hyllian's constants: CRTS' grid, output, texture share, warp and detail, with Hyllian's parameters (no gaps where no CRT look
+ * draws them: crt_constants' rule) */
+static void hyllian_constants(float out[CRT_CONSTANTS], int width, int height, int tex_w, int tex_h, int lines, const SDL_Rect *dst,
+                              int program) {
+    crt_constants(out, width, height, tex_w, tex_h, lines, dst, program == CRT_PROGRAM_HYLLIAN_CURVED, RR_CRT_HYLLIAN);
+    const float in_h = out[1];
+    const bool gaps = in_h <= (float)RR_CRT_FINE_LINES && (float)dst->h >= 2.0f * in_h;
+    out[12] = CRT_HYLLIAN_SHARPNESS; out[13] = CRT_HYLLIAN_MASK;
+    out[14] = gaps ? CRT_HYLLIAN_SCANLINES : 0.0f; out[15] = CRT_HYLLIAN_BRIGHTBOOST;
+}
+
+/* The constants of the program drawn: CRTS' or Hyllian's (lines, the CRT style) or an LCD style's (style: the panel) */
 static void pass_constants(float out[CRT_CONSTANTS], int width, int height, int tex_w, int tex_h, int lines, const SDL_Rect *dst,
                            int program, int style) {
-    if (program >= CRT_PROGRAM_SAMEBOY) lcd_constants(out, width, height, tex_w, tex_h, dst, program, style);
+    if (crt_program_hyllian(program)) hyllian_constants(out, width, height, tex_w, tex_h, lines, dst, program);
+    else if (program >= CRT_PROGRAM_SAMEBOY) lcd_constants(out, width, height, tex_w, tex_h, dst, program, style);
     else crt_constants(out, width, height, tex_w, tex_h, lines, dst, program == CRT_PROGRAM_CURVED, style);
 }
 
-/* An LCD style's shader the driver refused: that style draws the real screen for the rest of the run, CRTS is untouched */
-static void lcd_refused(int program, const char *why) {
-    crt_pass.lcd_state[program - CRT_PROGRAM_SAMEBOY] = -1;
-    fprintf(stderr, "[host] LCD look: the graphics card's %s shader is unavailable (%s): the real screen is drawn instead\n",
-            crt_lcd_names[program - CRT_PROGRAM_SAMEBOY], why);
+/* A shader the driver refused: its style draws without the card (the real screen, the stage-1 CRT look) for the rest of the run,
+ * CRTS is untouched */
+static void crt_extra_refused(int program, const char *why) {
+    crt_pass.extra_state[program - CRT_PROGRAM_SAMEBOY] = -1;
+    fprintf(stderr, "[host] %s look: the graphics card's %s shader is unavailable (%s): drawn without it\n",
+            crt_program_hyllian(program) ? "CRT" : "LCD", crt_extra_names[program - CRT_PROGRAM_SAMEBOY], why);
 }
 
 /* ---------------------------------------------------------------- Direct3D 11 ---------------------------------------------- */
@@ -150,7 +186,7 @@ static void crt_d3d_release(void) {
     CRT_RELEASE(crt_pass.view); CRT_RELEASE(crt_pass.texture);
 #undef CRT_RELEASE
     crt_pass.tex_w = crt_pass.tex_h = 0;
-    crt_pass.lcd_state[0] = crt_pass.lcd_state[1] = 0;
+    memset(crt_pass.extra_state, 0, sizeof crt_pass.extra_state);
 }
 
 /* A CPU rasterizer behind Direct3D 11 (no graphics driver: VMs, some remote sessions): DXGI's adapter 0x1414:0x8C. */
@@ -271,27 +307,31 @@ static bool crt_d3d_upload(ID3D11Device *device, ID3D11DeviceContext *context, c
     return true;
 }
 
-/* An LCD style's pixel shader, made at the first frame that asks for it (CRTS' head, the style's body, rr_ps). */
-static bool crt_d3d_lcd(ID3D11Device *device, int program) {
-    int *state = &crt_pass.lcd_state[program - CRT_PROGRAM_SAMEBOY];
+/* An extra program's pixel shader, made at the first frame that asks for it (CRTS' head, its parts, rr_ps). */
+static bool crt_d3d_extra(ID3D11Device *device, int program) {
+    int *state = &crt_pass.extra_state[program - CRT_PROGRAM_SAMEBOY];
     if (*state) return *state > 0;
-    if (!crt_lcd_body(program)) { lcd_refused(program, "not in this build"); return false; }
-    const char *parts[3] = {rrhk_crts_hlsl_head, crt_lcd_body(program), crt_lcd_hlsl_main};
-    size_t sizes[3], total = 0;
-    for (int i = 0; i < 3; ++i) total += sizes[i] = strlen(parts[i]);
+    const char *parts[5] = {rrhk_crts_hlsl_head};
+    const int count = 1 + crt_extra_parts(program, parts + 1, "", false);
+    if (count == 1) { crt_extra_refused(program, "not in this build"); return false; }
+    size_t sizes[5], total = 0;
+    for (int i = 0; i < count; ++i) total += sizes[i] = strlen(parts[i]);
     char *source = (char *)SDL_malloc(total + 1);
-    if (!source) { lcd_refused(program, "no memory"); return false; }
-    for (size_t i = 0, at = 0; i < 3; at += sizes[i], ++i) memcpy(source + at, parts[i], sizes[i]);
+    if (!source) { crt_extra_refused(program, "no memory"); return false; }
+    for (size_t i = 0, at = 0; i < (size_t)count; at += sizes[i], ++i) memcpy(source + at, parts[i], sizes[i]);
     source[total] = 0;
+    const D3D_SHADER_MACRO warp[] = {{"RR_WARP", "1"}, {NULL, NULL}};
     ID3DBlob *code = NULL;
-    bool ok = crt_d3d_compiler && crt_d3d_compile(crt_d3d_compiler, source, total, "rr_ps", "ps_4_0", NULL, &code);
+    bool ok = crt_d3d_compiler && crt_d3d_compile(crt_d3d_compiler, source, total, "rr_ps", "ps_4_0",
+                                                   program == CRT_PROGRAM_HYLLIAN_CURVED ? warp : NULL, &code);
     SDL_free(source);
     if (ok) ok = SUCCEEDED(ID3D11Device_CreatePixelShader(device, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code),
                                                           NULL, &crt_pass.ps[program]));
     if (code) ID3D10Blob_Release(code);
-    if (!ok) { lcd_refused(program, "the Direct3D 11 shader was refused"); return false; }
+    if (!ok) { crt_extra_refused(program, "the Direct3D 11 shader was refused"); return false; }
     *state = 1;
-    fprintf(stderr, "[host] LCD look: drawn by the graphics card (Direct3D 11, %s)\n", crt_lcd_names[program - CRT_PROGRAM_SAMEBOY]);
+    fprintf(stderr, "[host] %s look: drawn by the graphics card (Direct3D 11, %s)\n", crt_program_hyllian(program) ? "CRT" : "LCD",
+            crt_extra_names[program - CRT_PROGRAM_SAMEBOY]);
     return true;
 }
 
@@ -310,7 +350,7 @@ static bool crt_d3d_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, i
                          int style) {
     ID3D11Device *device = SDL_RenderGetD3D11Device(ren);
     if (!device) { crt_unavailable("no Direct3D 11 device"); return false; }
-    if (!crt_d3d_ready(device) || (program >= CRT_PROGRAM_SAMEBOY && !crt_d3d_lcd(device, program))) { ID3D11Device_Release(device); return false; }
+    if (!crt_d3d_ready(device) || (program >= CRT_PROGRAM_SAMEBOY && !crt_d3d_extra(device, program))) { ID3D11Device_Release(device); return false; }
     ID3D11DeviceContext *context = NULL;
     ID3D11Device_GetImmediateContext(device, &context);
     bool drawn = false;
@@ -492,7 +532,7 @@ static void crt_gl_release(void) {
     for (int i = 0; i < CRT_PROGRAMS; ++i) if (crt_pass.program[i]) { gl.DeleteProgram(crt_pass.program[i]); crt_pass.program[i] = 0; }
     if (crt_pass.gl_texture) { gl.DeleteTextures(1, &crt_pass.gl_texture); crt_pass.gl_texture = 0; }
     crt_pass.tex_w = crt_pass.tex_h = 0;
-    crt_pass.lcd_state[0] = crt_pass.lcd_state[1] = 0;
+    memset(crt_pass.extra_state, 0, sizeof crt_pass.extra_state);
 }
 
 /* CRTS' vertex stage and a fragment stage made of `parts`, linked: the program, or 0 (said on stderr) */
@@ -530,15 +570,17 @@ static bool crt_gl_create(void) {
     return true;
 }
 
-/* An LCD style's program, made at the first frame that asks for it (CRTS' vertex stage and head, the style's body). */
-static bool crt_gl_lcd(int program) {
-    int *state = &crt_pass.lcd_state[program - CRT_PROGRAM_SAMEBOY];
+/* An extra program, made at the first frame that asks for it (CRTS' vertex stage and head, its parts). */
+static bool crt_gl_extra(int program) {
+    int *state = &crt_pass.extra_state[program - CRT_PROGRAM_SAMEBOY];
     if (*state) return *state > 0;
-    if (!crt_lcd_body(program)) { lcd_refused(program, "not in this build"); return false; }
-    const char *fragment[] = {rrhk_crts_glsl_head, crt_lcd_body(program), crt_lcd_glsl_main};
-    if (!(crt_pass.program[program] = crt_gl_link(fragment, 3))) { lcd_refused(program, "the OpenGL shader was refused"); return false; }
+    const char *parts[5] = {rrhk_crts_glsl_head};
+    const int count = 1 + crt_extra_parts(program, parts + 1, "#define RR_WARP 1\n", true);
+    if (count == 1) { crt_extra_refused(program, "not in this build"); return false; }
+    if (!(crt_pass.program[program] = crt_gl_link(parts, count))) { crt_extra_refused(program, "the OpenGL shader was refused"); return false; }
     *state = 1;
-    fprintf(stderr, "[host] LCD look: drawn by the graphics card (OpenGL, %s)\n", crt_lcd_names[program - CRT_PROGRAM_SAMEBOY]);
+    fprintf(stderr, "[host] %s look: drawn by the graphics card (OpenGL, %s)\n", crt_program_hyllian(program) ? "CRT" : "LCD",
+            crt_extra_names[program - CRT_PROGRAM_SAMEBOY]);
     return true;
 }
 
@@ -553,7 +595,7 @@ static bool crt_gl_ready(void) {
 
 static bool crt_gl_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst, int lines, int which,
                         int style) {
-    if (!crt_gl_ready() || (which >= CRT_PROGRAM_SAMEBOY && !crt_gl_lcd(which))) return false;
+    if (!crt_gl_ready() || (which >= CRT_PROGRAM_SAMEBOY && !crt_gl_extra(which))) return false;
     int out_w = 0, out_h = 0;
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
     /* save what the pass sets */
@@ -641,7 +683,7 @@ static bool crt_gl_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, in
 static bool crt_pass_draw_program(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst,
                                   int lines, int program, int style) {
     if (crt_pass.state < 0 || !pixels || width <= 0 || height <= 0 || dst->w <= 0 || dst->h <= 0) return false;
-    if (program >= CRT_PROGRAM_SAMEBOY && crt_pass.lcd_state[program - CRT_PROGRAM_SAMEBOY] < 0) return false;
+    if (program >= CRT_PROGRAM_SAMEBOY && crt_pass.extra_state[program - CRT_PROGRAM_SAMEBOY] < 0) return false;
     SDL_RendererInfo info;
     if (SDL_GetRendererInfo(ren, &info) != 0 || !info.name) return false;
 #ifdef _WIN32
@@ -662,10 +704,18 @@ static bool crt_pass_draw_program(SDL_Renderer *ren, const uint32_t *pixels, int
     return crt_gl_draw(ren, pixels, width, height, pitch, dst, lines, program, style);
 }
 
-/* The CRT look drawn by the graphics card (CRTS, flat or curved, in the CRT style) */
+/* The CRT look drawn by the graphics card, flat or curved, in the CRT style: CRTS, or for Hyllian its own shader (in the
+ * builds that carry it) */
+static int crt_look_program(bool curved, int style) {
+#ifdef RRHK_KIT_SHADERS
+    if (style == RR_CRT_HYLLIAN) return curved ? CRT_PROGRAM_HYLLIAN_CURVED : CRT_PROGRAM_HYLLIAN;
+#endif
+    (void)style;
+    return curved ? CRT_PROGRAM_CURVED : CRT_PROGRAM_FLAT;
+}
 static bool rrhk_crt_pass_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst,
                                int lines, bool curved, int style) {
-    return crt_pass_draw_program(ren, pixels, width, height, pitch, dst, lines, curved ? CRT_PROGRAM_CURVED : CRT_PROGRAM_FLAT, style);
+    return crt_pass_draw_program(ren, pixels, width, height, pitch, dst, lines, crt_look_program(curved, style), style);
 }
 
 /* An LCD style on the graphics card (scanlines.h rr_lcd_on_card) for the machine's panel. false: not drawn (the real screen then). */
@@ -677,23 +727,25 @@ bool rrhk_lcd_pass_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, in
                                  lcd_style == RR_LCD_SAMEBOY ? CRT_PROGRAM_SAMEBOY : CRT_PROGRAM_GBC, panel);
 }
 
-/* A run that opens on a CRT look, or an LCD style on the card (lcd_style; any other value: none), compiles the pass's shaders here,
- * before its first frame, instead of in that frame (the compile takes about a tenth of a second); any other run compiles them at
- * the first frame that asks (F3), as before. */
-void rrhk_crt_pass_prepare(SDL_Renderer *ren, int lcd_style) {
+/* A run that opens on a CRT look or an LCD style on the card compiles the pass's shaders here, before its first frame, instead of
+ * in that frame (the compile takes about a tenth of a second); any other run compiles them at the first frame that asks (F3), as
+ * before. lcd_style: the LCD style opened on, or -1; crt_style: the CRT style opened on, or -1. */
+void rrhk_crt_pass_prepare(SDL_Renderer *ren, int lcd_style, int crt_style, bool curved) {
     SDL_RendererInfo info;
     if (crt_pass.state < 0 || SDL_GetRendererInfo(ren, &info) != 0 || !info.name) return;
-    const int program = !rr_lcd_on_card(lcd_style) ? -1 : lcd_style == RR_LCD_SAMEBOY ? CRT_PROGRAM_SAMEBOY : CRT_PROGRAM_GBC;
+    int program = -1;
+    if (rr_lcd_on_card(lcd_style)) program = lcd_style == RR_LCD_SAMEBOY ? CRT_PROGRAM_SAMEBOY : CRT_PROGRAM_GBC;
+    else if (crt_style >= 0 && crt_program_hyllian(crt_look_program(curved, crt_style))) program = crt_look_program(curved, crt_style);
 #ifdef _WIN32
     if (!strcmp(info.name, "direct3d11")) {
         ID3D11Device *device = SDL_RenderGetD3D11Device(ren);
         if (!device) return;
-        if (crt_d3d_ready(device) && program >= 0) crt_d3d_lcd(device, program);
+        if (crt_d3d_ready(device) && program >= 0) crt_d3d_extra(device, program);
         ID3D11Device_Release(device);
         return;
     }
 #endif
-    if (!strcmp(info.name, "opengl") && crt_gl_ready() && program >= 0) crt_gl_lcd(program);
+    if (!strcmp(info.name, "opengl") && crt_gl_ready() && program >= 0) crt_gl_extra(program);
 }
 
 /* The pass's resources, before the renderer goes (close_run). */

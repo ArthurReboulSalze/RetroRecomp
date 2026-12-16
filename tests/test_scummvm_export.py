@@ -1582,7 +1582,11 @@ class CrtLight(unittest.TestCase):
         self.assertIn('_crtStylePopUp->appendEntry(text(kStyleLight), 3);', added)
         styles = int(re.search(r'RRCRT_STYLES = (\d+)', added).group(1))
         kit = (ASSETS / 'native' / 'scanlines.h').read_text(encoding='utf-8')
-        self.assertEqual(styles, int(re.search(r'#define RR_CRT_STYLES (\d+)', kit).group(1)))
+        # every style of the kit's up to Hyllian, which the player shell alone draws (its shader is not in the Adventure runtime:
+        # HOST_KIT D35, 16 December 2026)
+        names = [name.strip() for name in re.search(r'enum \{ (RR_CRT_SOFT[^}]*) \};', kit).group(1).split(',')]
+        self.assertEqual(styles, names.index('RR_CRT_HYLLIAN'))
+        self.assertEqual(names[styles:], ['RR_CRT_HYLLIAN'])
         for language, text in (('fr', 'L\\xC3\\xA9" "ger'), ('de', 'Leicht'), ('es', 'Ligero'), ('it', 'Leggero')):
             catalogue = json.loads((ASSETS / 'assets' / 'locales' / f'{language}.json').read_text(encoding='utf-8'))
             self.assertIn(f'"{text}"', added)

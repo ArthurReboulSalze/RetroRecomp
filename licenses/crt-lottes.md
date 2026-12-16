@@ -1,7 +1,7 @@
-# CRTS (crt-lottes-fast), SameBoy LCD and Authentic GBC
+# CRTS (crt-lottes-fast), Hyllian, SameBoy LCD and Authentic GBC
 
-The shaders of the looks' graphics-card pass: CRTS for the CRT looks, SameBoy LCD and Authentic GBC for two LCD styles
-(below).
+The shaders of the looks' graphics-card pass: CRTS for the CRT looks, Hyllian for the CRT style of that name, SameBoy LCD
+and Authentic GBC for two LCD styles (below).
 
 ## CRTS (crt-lottes-fast)
 
@@ -40,6 +40,43 @@ For more information, please refer to <http://unlicense.org/>
 Retro-Recomp's port keeps CRTS' 8-tap filter, warp, masks, tone map and saturation option. The numbers each CRT style
 hands it (soft, sharp, arcade: `native/scanlines.h`), the mask's larger cells on tall screens and the gain after the mask
 are Retro-Recomp's own (MIT), as are the LCD looks drawn without the graphics card.
+
+## Hyllian (the CRT style « Hyllian »)
+
+Hyllian's crt-hyllian-fast (ported to GLSL by metallic77), as carried by RetroArch; ported by Retro-Recomp to the same pass in
+`native/hostkit/shell/rrhk_crt_hyllian.inc` (host kit decision D35, 16 December 2026).
+
+Source: https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/crt/shaders/hyllian/crt-hyllian-fast.glsl
+
+The file states its licence as follows:
+
+Hyllian's CRT Shader
+with cgwg's magenta/green dotmask
+ported to GLSL by metallic77
+
+Copyright (C) 2011-2015 Hyllian - sergiogdb@gmail.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+**The dot mask is Retro-Recomp's own (CRTS).** The original's mask lines are credited to cgwg and match the GNU GPL shader
+crt-geom; Retro-Recomp's port does not use them. It draws the mask by calling CRTS' `rr_mask` (public domain, above) with two
+of its mask kinds in turn.
 
 ## SameBoy LCD (the LCD style « SameBoy »)
 

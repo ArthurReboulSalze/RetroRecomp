@@ -46,9 +46,12 @@ static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
  *   Arcade: a cabinet monitor: thinner beams with deeper gaps, a strong slot mask (coarser on tall screens), more saturation
  *   and glow, brighter, and a slighter curve.
  *   Light (3 December 2026, a player asked for something subtler): shallow gaps, a faint mask, the light they take given back
- *   (gain, boost), almost no darkening toward the edges; the soft style's curve. */
-#define RR_CRT_STYLES 4
-enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT };
+ *   (gain, boost), almost no darkening toward the edges; the soft style's curve.
+ *   Hyllian (16 December 2026): drawn by the graphics card with its own shader (rrhk_crt_hyllian.inc: Hyllian's
+ *   crt-hyllian-fast with CRTS' mask); the numbers below are its stage-1 stand-in (strong scanlines, a half-dark mask,
+ *   sharp rows across), and its CRTS fields are read only by a build without that shader. */
+#define RR_CRT_STYLES 5
+enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT, RR_CRT_HYLLIAN };
 typedef struct RrCrtStyle {
     double sigma, depth;              /* stage 1: the beam's Gaussian (of a line) and how dark its gaps go */
     int boost, glow;                  /* stage 1: the added copies' colour mod (of 255): brightness, glow */
@@ -65,6 +68,7 @@ static const RrCrtStyle rr_crt_styles[RR_CRT_STYLES] = {
     {0.24, 0.80, 115, 24, 204, 0, 1, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.65f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.20, 0.85, 230, 96, 150, 1, 1, false, 0.04, 0.35, 0.018, 0.024, 0.90f, -3.0f, 0.40f, 3.0f, 3.0f, 1.15f, 1.30f, true},
     {0.30, 0.30, 40,  16, 236, 0, 1, false, 0.04, 0.12, 0.031, 0.041, 0.58f, -3.5f, 0.88f, 1.0f, 3.0f, 1.00f, 1.08f, false},
+    {0.24, 0.72, 140, 24, 150, 0, 0, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.50f, 1.0f, 3.0f, 1.00f, 1.00f, false},
 };
 static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT]; }
 /* The mask's cell size in output pixels: 1, or with coarse_mask one more per 1,000 rows of the picture's rectangle. */

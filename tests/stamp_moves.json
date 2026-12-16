@@ -64,8 +64,8 @@
    "roles": [
     "host"
    ],
-   "why": "LCD styles on the graphics card (SameBoy, Authentic GBC): two new shell files beside the looks' pass (rrhk_lcd_sameboy.inc, rrhk_lcd_gbc.inc), the pass, scanlines.h, the options and the catalogue changed; the shader notice page gained their notices. The Adventure runtime's copy of the pass changed too (it draws no LCD).",
-   "change": "docs/UPGRADES.md, « LCD styles on the graphics card (1.15.2) »"
+   "why": "Looks on the graphics card (the CRT style Hyllian, the LCD styles SameBoy and Authentic GBC): three new shell files beside the looks' pass (rrhk_crt_hyllian.inc, rrhk_lcd_sameboy.inc, rrhk_lcd_gbc.inc), the pass, scanlines.h, the options and the catalogue changed; the shader notice page gained their notices. The Adventure runtime's copy of the pass changed too (it draws no LCD).",
+   "change": "docs/UPGRADES.md, « Looks on the graphics card (1.15.2) »"
   }
  ]
 }
