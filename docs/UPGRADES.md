@@ -197,6 +197,47 @@ A game's title no longer takes the box of « title: subtitle » on the arcade bo
 the saved downloads). Such a saved box is looked for again when the game's cover is next looked up. The cover modules are
 host inputs: host stamps move on every machine; no game or build stamp does.
 
+## Every machine: Retro-Anvil, the build kit (1.15.2)
+
+The converter's own build tools take a name, **Retro-Anvil**, and Linux gets them too (GitHub issue 18: SteamOS, Bazzite and
+other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#retro-anvil) says what the kit holds.
+
+- **Linux:** a conversion no longer needs gcc, CMake, Ninja, git or the SDL development packages of the system. The converter
+  downloads one pinned archive, about 67 MB (560 MB once installed), into its tools folder (no sudo) and compiles every game with **Zig aimed at glibc
+  2.28**, with a prebuilt static SDL2 that loads X11, Wayland and the sound servers when the game starts. A game converted this
+  way runs on any x86-64 Linux with glibc 2.28 or newer, not only on systems as recent as the one that converted it. The
+  system's own tools are used only when the kit cannot be fetched (offline); the log says so.
+- **Windows:** the same llvm-mingw, CMake and Ninja as before, nothing downloaded again; a prebuilt SDL2 (the library the
+  converter would build, same compiler and settings) replaces the SDL build of a first conversion, about two minutes of
+  CMake checks.
+- **Without git** (Linux), the pinned sources come as archives of their commits, checked against the tree each commit holds
+  (`assets/anvil-sources.json`), with no history to download. A checkout git made keeps using git.
+- **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
+  CPC) or Game Boy no longer clones the Master System engine nor compiles its translator.
+
+**Converted again** (their game stamps move): the Mega Drive, the Super Nintendo, the 32X, the Mega-CD, the NES, the Neo Geo,
+the CPS-1, the CPS-2, the PC Engine, the PC Engine CD, the PlayStation, the CD-i, the System 16, 18, 24 and 32, the X Board, the
+Y Board, the Konami boards and the GX400. The clang optimisation step of the hardware code (link-time optimisation and a
+profile of a short training run) now runs on Linux too, and its code is shared by these machines' builds (`console16_optimization`,
+and `nes_runtime` and `nes_optimization` for the NES): their exports are converted again in full by the next batch, and what
+they learned is kept and used (Arthur, 15 December 2026: once, so that it never has to be done again). On Windows these games come
+out exactly as before (checked byte for byte on Sonic and Super Mario Bros.): they are converted again only because the stamp is
+shared with Linux.
+
+**Every other machine** is upgraded: `toolchain`, `platforms` and the new `anvil` are build inputs, so its exports are rebuilt from
+the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
+
+**The toolchain that built an export** is now part of its receipt (`build_toolchain` in the host part of the request,
+`toolchain.identity()`: `anvil-1`, `native`, `llvm` or `msvc`). An export another toolchain built is upgraded, never current: a
+Linux game converted offline with the system's gcc is rebuilt by the kit once the kit is installed, so that it starts on a
+Steam Deck too. Its game part does not change. Every export of 1.15.1 is upgraded by 1.15.2 anyway (the build inputs above), so
+the new key costs no extra conversion.
+
+On Linux every game is now compiled by clang (Zig) instead of gcc: same game code, other machine code, the same pictures and
+evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.80,
+Super Mario Bros. 0.97, Sonic 1.00 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
+Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
+
 ## Selectable cores (1.15.2)
 
 A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The

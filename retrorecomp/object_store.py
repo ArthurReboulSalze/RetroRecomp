@@ -44,6 +44,12 @@ CCACHE_URL = (f'https://github.com/ccache/ccache/releases/download/v{CCACHE_VERS
               f'ccache-{CCACHE_VERSION}-windows-x86_64.zip')
 CCACHE_SHA256 = 'c845c3d65be81954c75659145a522a793a27586bf940c5dcfe18af33fa1a67dd'
 CCACHE_BYTES = 1855889
+# Linux, with Retro-Anvil only (the kit's Zig): the static build of the same version, fetched from ccache's own release like the
+# Windows one (a GPL program the kit itself does not carry).
+CCACHE_LINUX_URL = (f'https://github.com/ccache/ccache/releases/download/v{CCACHE_VERSION}/'
+                    f'ccache-{CCACHE_VERSION}-linux-x86_64-musl-static.tar.xz')
+CCACHE_LINUX_SHA256 = 'd553fac006ed93a37342cee9228cf4e13dd66690fa1a8075c54c7bace9b72ae6'
+CCACHE_LINUX_BYTES = 1597944
 STAMP = 'retro-recomp-tool.json'          # the same marker as the portable compiler's folders (toolchain.STAMP)
 
 DEFAULT_GB = 5
@@ -62,8 +68,12 @@ _INSTALL_TRIED = False
 
 
 def supported() -> bool:
-    """Whether this system has a pinned ccache (Windows x86-64 for now)."""
-    return os.name == 'nt'
+    """Whether this system has a pinned ccache: Windows x86-64 (beside the portable compiler), and Linux with Retro-Anvil,
+    fetched beside it, the same ccache version."""
+    if os.name == 'nt':
+        return True
+    from . import anvil
+    return anvil.installed()
 
 
 def tool_folder() -> Path:
@@ -73,15 +83,16 @@ def tool_folder() -> Path:
 
 def executable() -> Path | None:
     """The pinned ccache when it is installed completely (its marker names this version and archive), else None."""
-    if not supported():
-        return None                      # Linux: not pinned yet (docs/BUILDING.md); builds go without the cache
+    if os.name != 'nt' and not supported():
+        return None                      # Linux without Retro-Anvil: the system's gcc goes without the cache
     folder = tool_folder()
     try:
         stamp = json.loads((folder / STAMP).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    program = folder / 'ccache.exe'
-    if not isinstance(stamp, dict) or stamp.get('version') != CCACHE_VERSION or stamp.get('sha256') != CCACHE_SHA256:
+    program = folder / ('ccache.exe' if os.name == 'nt' else 'ccache')
+    pinned = CCACHE_SHA256 if os.name == 'nt' else CCACHE_LINUX_SHA256
+    if not isinstance(stamp, dict) or stamp.get('version') != CCACHE_VERSION or stamp.get('sha256') != pinned:
         return None
     return program if program.is_file() else None
 
@@ -155,7 +166,7 @@ def activate(environ=None) -> dict:
         if name not in values:
             target.pop(name, None)
     target.update(values)
-    if not values and environ is None and os.name == 'nt' and settings()['enabled']:
+    if not values and environ is None and supported() and settings()['enabled']:
         install_in_background()
     return values
 

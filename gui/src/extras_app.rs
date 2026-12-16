@@ -770,8 +770,9 @@ impl App {
             // tools present, shared pieces not built yet: prepared now, behind the progress panel
             format!("{}\n\n{}", with_note(ui.tr("deps_intro")), ui.tr("deps_question"))
         } else {
-            let text = if answer.get("windows").bool() {
-                let items: Vec<String> = ["git", "compiler"].iter().filter(|key| missing.get(key).bool())
+            // Windows: portable Git and the compiler; Linux: Retro-Anvil, the converter's own build kit (no sudo, no package).
+            let text = if answer.get("windows").bool() || missing.get("anvil").bool() {
+                let items: Vec<String> = ["git", "compiler", "anvil"].iter().filter(|key| missing.get(key).bool())
                     .map(|key| ui.tr(&format!("tools_item_{key}"))).collect();
                 ui.strings.f("tools_intro", &[("items", Arg::S(format!("\n• {}", items.join("\n• "))))])
             } else if !missing.get("packages").arr().is_empty() {

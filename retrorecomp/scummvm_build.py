@@ -389,6 +389,21 @@ def _configure(cmake, source: Path, build: Path, generator: str, flags: list, cw
     marker.write_text(wanted, encoding='utf-8')
 
 
+def _anvil_arguments() -> list[str]:
+    """Linux with Retro-Anvil: the kit's CMake arguments (compilers, archiver, strip), without its linker flags, which
+    _linux_linker_flags joins to the decoders' folder. Nothing with the system's tools."""
+    from . import anvil, toolchain
+    if toolchain.active() != toolchain.ANVIL:
+        return []
+    return [word for word in anvil.cmake_arguments() if not word.startswith('-DCMAKE_EXE_LINKER_FLAGS=')]
+
+
+def _linux_linker_flags(linker: str) -> str:
+    from . import anvil, toolchain
+    kit = anvil.LINKER_FLAGS if toolchain.active() == toolchain.ANVIL else ''
+    return ' '.join(part for part in (kit, linker) if part)
+
+
 def _make_writable(function, path, _error) -> None:
     os.chmod(path, 0o666)       # the read-only pack files of a git checkout
     function(path)
@@ -879,7 +894,9 @@ def _build_runtime(family: str, emit: Callable[[str], None], started: Callable[[
                   if os.name == 'nt'
                   # Linux: the generated CMake asks pkg-config for SDL (a hard REQUIRED) before find_package; the converter's own
                   # SDL and FreeType are reached through the shim and the prefix, as on Windows (which has no pkg-config).
-                  else ['-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE', *([f'-DCMAKE_EXE_LINKER_FLAGS={linker}'] if linker else [])]),
+                  # With Retro-Anvil, its compilers, archiver and linker flags (--strip-all), as every machine's games.
+                  else [*_anvil_arguments(), '-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE',
+                        *([f'-DCMAKE_EXE_LINKER_FLAGS={_linux_linker_flags(linker)}'] if _linux_linker_flags(linker) else [])]),
                 *decoder_flags,
                 f'-DCMAKE_PREFIX_PATH={freetype.as_posix()}', f'-DSDL2_DIR={_sdl_shim(family_dir / "sdl2").as_posix()}'],
                root, log)

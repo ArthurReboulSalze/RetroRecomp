@@ -70,7 +70,13 @@ def sdl_install_key() -> str:
     """What the static SDL2 is built with: revision (core.SDL_REV), build flags and toolchain."""
     from . import toolchain
     from .core import SDL_REV
-    return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={toolchain.active()}"
+    kind = toolchain.active()
+    if kind == toolchain.ANVIL:
+        # Retro-Anvil's prebuilt SDL2 comes with its kit: a new kit brings its own (other back ends, another compiler), so the
+        # SDL2 a previous kit put in place is never taken for it. The Windows and gcc keys are unchanged.
+        from .anvil import KIT
+        kind = f'{kind}-{KIT}'
+    return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={kind}"
 
 
 def _sdl_folder(kind: str) -> Path:
@@ -81,9 +87,18 @@ def _sdl_folder(kind: str) -> Path:
     return ROOT / '.deps/SDL' / f'{kind}{toolchain.suffix()}-{digest}'
 
 
-def sdl_install() -> Path:
-    """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key)."""
-    return _sdl_folder('install')
+def sdl_install(fetch: bool = True) -> Path:
+    """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key).
+
+    When it is missing and Retro-Anvil holds a prebuilt one made for exactly this key, that one is put in place first
+    (anvil.place_prebuilt_sdl): every machine reaches SDL through here, so none configures and compiles it then. A
+    prebuilt one made for other settings is left aside, and the converter builds SDL itself as before; so does
+    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one."""
+    prefix = _sdl_folder('install')
+    if not sdl_install_current(prefix):
+        from . import anvil, toolchain
+        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch)
+    return prefix
 
 
 def sdl_build_folder() -> Path:

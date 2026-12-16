@@ -284,8 +284,9 @@ class PackingBuildRoleTests(unittest.TestCase):
     def test_packing_is_a_build_input_of_every_console(self):
         self.assertEqual(inputs.role('retrorecomp.packing'), 'build')
         # scummvm_build is the build input of the Adventure (ScummVM) runtime only (owned by 'scummvm'); platforms (the target,
-        # the CMake arguments, the static SDL2's build) is one since stamp algorithm v3.
-        self.assertEqual(inputs.BUILD_MODULES, frozenset(('toolchain', 'packing', 'scummvm_build', 'platforms')))
+        # the CMake arguments, the static SDL2's build) is one since stamp algorithm v3; anvil (Retro-Anvil: which compiler and
+        # tools, and the prebuilt SDL2) since 1.15.2.
+        self.assertEqual(inputs.BUILD_MODULES, frozenset(('toolchain', 'packing', 'scummvm_build', 'platforms', 'anvil')))
         for system in sorted(inputs.SYSTEMS):
             for unit, rows in inputs.per_unit(inputs.input_fingerprints, system).items():
                 self.assertIn('retrorecomp.packing', dict(rows), (system, unit))

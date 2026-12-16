@@ -121,6 +121,117 @@ Matching those checks does not establish full-game coverage, physical hardware
 fidelity or measured controller/audio latency. The current development host is
 Debian 13/glibc 2.41; older distributions require separate build/compatibility work.
 
+## Retro-Anvil
+
+Retro-Anvil is the converter's own build kit (1.15.2): what compiles a game, pinned, kept in `datas/tools` beside the
+converter, installed without administrator rights or sudo (`retrorecomp/anvil.py`, a build input).
+
+| | Windows x64 | Linux x86-64 |
+|---|---|---|
+| Compiler | llvm-mingw 20261006 (clang, lld, `windres`, UCRT) | Zig 0.17.1 (`zig cc` / `zig c++`: clang, lld, libc++), aimed at `x86_64-linux-gnu.2.28`, CPU `baseline` |
+| CMake, Ninja | 4.4.4, 1.13.2 | 4.4.4, 1.13.2 |
+| SDL2 | prebuilt static 2.32.10 (`core.SDL_REV`), same compiler and settings as the converter's own build | prebuilt static 2.32.10, X11, Wayland, ALSA, PulseAudio, KMSDRM, Vulkan, udev, D-Bus loaded when a game starts (`SDL_*_SHARED`) |
+| Also | MinGit, when git is missing | the X11 headers a game includes (Xlib, XInput2, Xfixes, xorgproto), `pkg-config`, `cc` `c++` `ar` `ranlib` `strip` wrappers, a `git` front |
+| Fetched as | the upstream archives (llvm-mingw, CMake, Ninja), plus `retro-anvil-sdl-1-windows-x86_64.zip` | one archive, `retro-anvil-1-linux-x86_64.tar.xz` |
+| Compiled-code cache | ccache 4.14.3 from ccache's release | ccache 4.14.3 (static build) from ccache's release |
+
+The kit's own two files are the assets of one release per kit version of its own repository, [RetroRecomp-anvil](https://github.com/ArthurReboulSalze/RetroRecomp-anvil) (tag `anvil-1` for kit 1), independent of the converter's releases; each holds the licence texts of everything in it (`licenses/README.md` in the Linux archive, `NOTICE.md` in the Windows one). Every archive is pinned by size and SHA-256 in `anvil.py`, `toolchain.py` and `object_store.py`; an unpacked kit is moved into
+place only after it has compiled and run a C and a C++ program (on Linux through CMake and Ninja, linked with its SDL2).
+`RETRO_RECOMP_ANVIL_ARCHIVE=<file>` installs from a local copy instead of the download (the release check, offline use).
+
+**Why glibc 2.28.** A game built on a recent system with its gcc asks for that system's glibc (2.41 on Debian 13) and does not
+start on an older one. Zig carries the headers and symbol lists of every glibc, so the kit aims at a fixed one: 2.28, the floor
+of manylinux_2_28 (RHEL 8, Debian 10) and of the Steam Linux Runtime 2 « soldier »; SteamOS 3, Bazzite and the Steam Linux
+Runtime 3 « sniper » (2.31) are above it. Lower gains nothing (the converter itself needs 2.38, [LINUX.md](LINUX.md)) and takes
+functions the engines use (`memfd_create` 2.27, `getrandom` 2.25). The CPU is plain x86-64, as with gcc: Zig's own default
+would be the converting PC's processor. Before a game the kit built is published, the batch reads the glibc versions its
+program asks for (`anvil.check_glibc_ceiling`, from the ELF's `.gnu.version_r`, before packing): above 2.28, nothing is
+published and the error names the version, so a system library or header that leaked into a build never reaches a Steam Deck.
+The games of the kit measured ask for 2.27 at most; the same games built by Debian 13's gcc ask for 2.38.
+
+**Which compiler builds.** Windows: Retro-Anvil, or Visual Studio when asked for by name (`RETRO_RECOMP_TOOLCHAIN=msvc`).
+Linux: Retro-Anvil for every machine when it is installed; the system's compiler and packages only when the kit cannot be fetched
+(offline, an ARM computer) or when asked for by name (`RETRO_RECOMP_TOOLCHAIN=system`); `RETRO_RECOMP_TOOLCHAIN=anvil` refuses
+to fall back. Each one keeps its own build folders (`-llvm`, `-anvil` suffixes) and its own SDL install key (the kit's carries its
+number: a new kit's SDL2 is never mistaken for an older one).
+
+**The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL; when the SDL of the current settings
+(`sdl_install_key`: revision, flags, toolchain) is missing and the kit holds one built for exactly that key, it is copied there
+with its marker written last, and nothing configures or compiles SDL. Measured before (15 December 2026, development timings on
+a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llvm-mingw, 72 s and 9 s with Debian's gcc, out of
+about 162 s for a first Master System conversion on Windows. Two builds of the Windows library from two folders differ only in
+each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`). `RETRO_RECOMP_PREBUILT_SDL=0` turns the
+prebuilt SDL2 off on both systems: SDL is configured and compiled again as before, which gives the same library. The window's
+status query never downloads the Windows one; the first conversion or the tools install does.
+
+**The git front.** The kit puts its own `git` first on PATH: a short script that hands the command to the converter
+(`RetroRecomp.py _anvil-git`, `retrorecomp/anvil_git.py`), so that a Linux system without git (SteamOS) can convert. It carries
+out only what the converter's modules use (clone, init, remote add, fetch, checkout, update-ref, rev-parse, status, cat-file,
+submodule update, ls-tree, clean, apply, archive, describe; `tests/test_anvil_git.py` fails when a module starts using another)
+and serves each pinned commit from GitHub's archive of it, without history (SDL: about 9 MB instead of 160 MB). When the
+system has git, the front hands it a checkout git made, a new `git init` and any revision the sources file does not record
+(a pin that moved before the file was written again: the checkout becomes a git repository of the same remote), with the
+`-c` options it was given; without git, that revision is refused and nothing is changed. `assets/anvil-sources.json` records, for each pinned commit and its submodules, the digest of the
+tree `git archive` gives (paths, links, executable bits, bytes): an archive that gives another tree is refused and nothing is
+changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it again after a pin moves. A checkout git made
+is handed to the system's git unchanged. `git apply` of the front applies text patches exactly as git does (checked on the ten
+ScummVM patches: the same 33 files).
+
+**What a Linux game built with the kit is** (Alex Kidd, 15 December 2026): compiled by clang 22.1.8 (Zig 0.17.1), it asks for
+`GLIBC_2.27` at most and needs only `libc`, `libm`, `libpthread` and `libdl`; the same game built with Debian 13's gcc asked for
+`GLIBC_2.38`. Programs are linked stripped (`-Wl,--strip-all`, as Windows' `-s`): Zig's runtime carries debug sections, and
+`zig objcopy` cannot strip these programs afterwards, so the kit's `strip` has nothing left to do. Nothing of the converter
+reads a game's symbols.
+
+**A SteamOS-like check, not a Steam Deck test** (15 December 2026): five games built with the kit (Master System, Mega Drive,
+Super Nintendo, Game Boy Advance, NES; their raw executables, before UPX) were started by the loader of the Steam Linux Runtime 3
+« sniper » with its libraries only (glibc 2.31), hidden and without sound: each ran its 600 frames, and its pictures were the
+same as on Debian 13. The same Mega Drive game built with Debian's gcc does not start there (it asks for `GLIBC_2.38`). Not
+covered: X11, Wayland, sound and pads (SDL loads them when a game opens them; the check used SDL's dummy drivers), and a real
+Steam Deck.
+
+**LLVM's compiler-rt builtins.** Zig's own `compiler_rt` is one object that also defines `memcmp`, `bcmp`, `memcpy`, `memset` and
+libm functions (`sin`, `exp`, `log`...). A program that needs any helper only it defines (libc++'s 128-bit division, `__divti3`)
+pulled that object, and its copies then replaced the glibc's in the whole program: measured on a Game Boy game, the validation ran
+24 times slower (99 % of the time in Zig's byte-by-byte `bcmp`), and math routines other than the libm's could change results. The
+kit therefore carries LLVM compiler-rt 22.1.8 (the version of Zig's clang) built by itself, one function per archive member and no
+libc function, and its `cc` and `c++` append it to every link, so the helpers come from it and the glibc keeps its functions; the
+recipe checks it on a C++ program that needs `__divti3`. The profile runtime of the same source is in the kit too (`-fprofile-instr-generate`).
+
+**Link-time optimisation and profiles on Linux** (1.15.2). The Mega Drive (and the 32X through it), the Super Nintendo and the
+NES optimise their hardware code across files and with the profile of a short training run on the game. That step used to be
+gcc's on Linux and clang's on Windows (`console16_optimization`, `nes_runtime`, `nes_optimization`); since 1.15.2 the clang step
+runs on Linux too, with the kit's `llvm-profdata` (LLVM 22.1.8, built by the recipe) and its profile runtime (the wrappers add
+`-u __llvm_profile_runtime`, and uncompressed names, which the kit's zlib-free `llvm-profdata` reads). The Windows-only options
+(COFF time stamps, lld's call-graph sort) stay under `WIN32`: Windows games are byte for byte what they were (checked on Sonic and
+Super Mario Bros.). CMake's archiver for link-time optimisation is the kit's `ar` (LLVM's), named to CMake (the Neo Geo's hardware
+library).
+
+**Speed of the games** (16 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, pinned to one core, PC
+not quiet: development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures and evidence on both sides; gcc with
+its LTO and profile where the machine has them, the kit with clang's. The three profile machines: medians of seven runs taken in
+turn, gcc then the kit, so that a change of load falls on both (kit 1); the others: medians of five runs, each side in a row.
+
+| Game | gcc (ms per frame) | Retro-Anvil (ms per frame) | Ratio |
+|---|---|---|---|
+| Super Nintendo, Super Mario World (profile) | 5.653 | 4.550 | 0.80 |
+| NES, Super Mario Bros. (profile) | 1.966 | 1.910 | 0.97 |
+| Mega Drive, Sonic the Hedgehog (profile) | 2.289 | 2.299 | 1.00 (pairs 0.92 to 1.02: equal within the noise) |
+| Master System, Alex Kidd | 0.423 | 0.414 | 0.98 |
+| PC Engine, Bomberman '93 | 2.991 | 2.992 | 1.00 |
+| CPS-1, Final Fight | 1.076 | 1.099 | 1.02 |
+| Game Boy Advance, Kirby: Nightmare in Dream Land | 1.637 | 1.679 | 1.03 |
+| Neo Geo, Metal Slug | 2.346 | 2.491 | 1.06 |
+| Game Boy, Kirby's Dream Land | 0.687 | 0.748 | 1.09 |
+
+Before the profile step reached Linux, the kit's Sonic cost 4.25 ms and Super Mario World 8.33 ms (1.93 and 1.62 times gcc's).
+The Game Boy and the Neo Geo have no profile step on Linux on either side; the Neo Geo's Windows clang profile
+(`neogeo_optimization`) could follow the same way.
+
+**Not shipped prebuilt, on purpose:** the translators (SmsRecomp, GenesisRecomp, NESRecomp and the others). They are built from
+the pinned engines with Retro-Recomp's own patches, which are game inputs; a prebuilt copy would tie the kit to every patch.
+They take a few seconds each.
+
 ## Windows x64 prerequisites
 
 **Packaged converter:** before the first conversion, Retro-Recomp checks for
@@ -488,7 +599,8 @@ objects and profiles go first so that `.build/object-store` stays under that siz
 of it, the profiles under 5 %); « Clear the cache » empties it. Turned off, the launcher stays and `CCACHE_DISABLE` is
 set: CMake records the launcher in every folder it configures, shared helpers included, so a folder never points at a
 missing program. `RETRO_RECOMP_OBJECT_STORE=0` turns it off for one process; a test run has it off unless its test sets
-`RETRO_RECOMP_OBJECT_STORE=1`. Linux builds go without it for now (no pinned Linux archive yet). The cache changes how
+`RETRO_RECOMP_OBJECT_STORE=1`. Linux builds use it with [Retro-Anvil](#retro-anvil) since 1.15.2 (the static ccache of the same
+version, from ccache's release); with the system's gcc they go without it. The cache changes how
 long a build takes, never what it builds: like `core_budget`, `object_store` is hashed by no stamp.
 
 ## Box-art cache

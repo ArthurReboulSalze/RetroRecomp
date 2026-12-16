@@ -37,6 +37,17 @@ def shared_pieces_unreachable(error: str) -> bool:
     return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
 
 
+def shared_sdl_ready(fetch: bool = False) -> bool:
+    """The static SDL2 of the current settings is installed (Retro-Anvil's prebuilt one is put in place by sdl_install when
+    it is missing): the conversions can start, and the batch prepares the Z80 chain itself, only for a game that needs it.
+    A status query never downloads (`fetch` False); the install the player asked for may fetch the Windows one."""
+    from .platforms import sdl_install, sdl_install_current
+    try:
+        return sdl_install_current(sdl_install(fetch=fetch))
+    except Exception:
+        return False
+
+
 def update_fields(update) -> dict | None:
     """What the window shows of a software update."""
     if update is None:
@@ -263,7 +274,7 @@ class ExtrasServices:
         from .core import dependencies_ready
         note = self.first_use_note()
         if not missing:
-            return {'ready': dependencies_ready(), 'missing': {}, 'note': note}
+            return {'ready': dependencies_ready() or shared_sdl_ready(), 'missing': {}, 'note': note}
         return {'ready': False, 'missing': {key: list(value) if isinstance(value, (list, tuple, set)) else value
                                             for key, value in missing.items()},
                 'windows': os.name == 'nt', 'note': note}
@@ -291,10 +302,26 @@ class ExtrasServices:
                     updater.install_git(progress)
                 if missing.get('compiler'):
                     updater.install_toolchain(progress)
+            elif missing.get('anvil'):
+                try:
+                    updater.install_anvil(progress)
+                except updater.ToolInstallError as error:
+                    # The kit could not be fetched (offline, a refused download): the system's own tools convert as before,
+                    # and the log says so. Missing packages are offered as before the kit (apt or dnf through pkexec, or the
+                    # sudo command to run); anything else that is missing, the player hears why.
+                    fallback = updater.system_build_tools_missing()
+                    if fallback and not fallback.get('packages'):
+                        raise
+                    self.log(self.tr('anvil_fallback_system', error=str(error)))
+                    if fallback:
+                        missing = {**missing, 'packages': fallback['packages']}
+                        updater.install_linux_packages(fallback['packages'], progress)
             elif missing.get('packages'):
                 updater.install_linux_packages(missing['packages'], progress)
             from .core import dependencies, dependencies_ready, reset_stop
-            if not dependencies_ready():
+            # Retro-Anvil's prebuilt SDL2 is put in place here (platforms.sdl_install): the shared pieces of the Z80 chain are
+            # then prepared by the batch, only for a game that needs them.
+            if not dependencies_ready() and not shared_sdl_ready(fetch=True):
                 reset_stop()
                 step('deps_step_start')
                 dependencies(emit=step)

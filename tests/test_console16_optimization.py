@@ -181,7 +181,8 @@ class HardwareOptimizationTests(unittest.TestCase):
         # Two links of the same objects gave different executables while lld ordered functions by the
         # profile's call graph (SNES, Zelda: four exes in six links); plain objects carried a compile time.
         from retrorecomp.console16_optimization import CMAKE
-        clang = CMAKE.split('elseif(WIN32 AND RR16_CLANG_PGO')[1]
+        clang = CMAKE.split('elseif(RR16_CLANG_PGO AND')[1]                  # Windows and Linux (Retro-Anvil) since 1.15.2
+        self.assertIn('if(WIN32)\n    target_link_options(game PRIVATE -Wl,--Xlink=', clang)     # a COFF option: Windows only
         self.assertIn('target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)', clang)
         self.assertIn('target_compile_options(game PRIVATE -mno-incremental-linker-compatible)', clang)
         # Outside the profile's mode tests: it holds for the instrumented link too.

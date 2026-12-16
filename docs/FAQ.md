@@ -259,7 +259,7 @@ games: [what to do](INSTALLING.md#windows-security-warnings).
 
 ### Does it run on Linux, Bazzite or a Steam Deck?
 
-Linux yes, on a 64-bit PC with [glibc 2.41 or newer](INSTALLING.md#linux-x86-64). I test on Debian 13, and Fedora 45 was tried in
+Linux yes, on a 64-bit PC with [glibc 2.38 or newer](INSTALLING.md#linux-x86-64). I test on Debian 13, and Fedora 45 was tried in
 WSL. A player says it works well on Bazzite, [where the build tools go in a container](LINUX.md). I haven't tested a Steam Deck. A
 handheld PC under Windows takes the Windows version.
 

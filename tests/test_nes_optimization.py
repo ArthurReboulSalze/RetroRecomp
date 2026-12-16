@@ -272,7 +272,8 @@ class GatingTests(unittest.TestCase):
         # The CMake text is an f-string of prepare_host: read as the file it writes (doubled braces are single ones).
         text = inspect.getsource(nes_runtime.prepare_host).replace('{{', '{').replace('}}', '}')
         block = text.split('option(RR_NES_CLANG_PGO')[1].split("'''")[0]
-        self.assertIn('WIN32 AND RR_NES_CLANG_PGO', block)               # OFF unless the conversion asks for it
+        self.assertIn('if(RR_NES_CLANG_PGO AND', block)                  # OFF unless the conversion asks for it; Windows and Linux
+        self.assertIn('if(WIN32)\n        target_link_options(game PRIVATE -Wl,--Xlink=', block)   # COFF options: Windows only
         self.assertIn('target_compile_options(nes_hardware PRIVATE "-fprofile-instr-generate=', block)
         self.assertIn('target_link_options(game PRIVATE "-fprofile-instr-generate=', block)
         self.assertIn('-fprofile-instr-use=${RR_NES_PROFILE_DATA}', block)

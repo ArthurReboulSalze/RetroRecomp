@@ -20,6 +20,8 @@
     "import_reading": "ゲームを読み込み中… {done} / {total}",
     "tools_title": "ビルドツール",
     "tools_intro": "ゲームを変換するため、Retro-Recomp はこのコンピューター上でコンパイルします。ROM がコンピューターの外に出ることはありません。まだ必要なもの：{items}\n\n変換済みゲームを遊ぶだけなら、これらは不要です。",
+    "tools_item_anvil": "Retro-Anvil（Retro-Recomp のビルドキット：コンパイラ、CMake、Ninja、SDL2。約 70 MB をダウンロード、Retro-Recomp の隣に 560 MB をインストール。パスワードもシステムパッケージも不要）",
+    "anvil_fallback_system": "Retro-Anvil をダウンロードできませんでした（{error}）。システムのビルドツールを使います。",
     "tools_item_git": "Git（ポータブル版、40 MB、Retro-Recomp の隣にインストール）",
     "tools_item_compiler": "C/C++ ビルドツール：コンパイラ、リンカー、CMake、Ninja（ダウンロード約 245 MB、Retro-Recomp の隣に約 380 MB をインストール。管理者権限は不要）",
     "tools_intro_linux": "ゲームを変換するため、Retro-Recomp はこのコンピューター上でコンパイルします。ROM がコンピューターの外に出ることはありません。{count} 個のシステムパッケージ（コンパイラー、CMake、Git、SDL 開発ファイル）が必要です：\n{packages}\n\n変換済みゲームを遊ぶだけなら、これらは不要です。",

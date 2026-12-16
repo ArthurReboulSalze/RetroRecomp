@@ -20,6 +20,8 @@
     "import_reading": "Spiele werden gelesen… {done} / {total}",
     "tools_title": "Build-Werkzeuge",
     "tools_intro": "Zum Konvertieren kompiliert Retro-Recomp die Spiele auf diesem Computer: deine ROMs verlassen ihn nie. Es fehlt noch:{items}\n\nZum Spielen konvertierter Spiele braucht es nichts davon.",
+    "tools_item_anvil": "Retro-Anvil, das Build-Kit von Retro-Recomp: Compiler, CMake, Ninja und SDL2 (etwa 70 MB Download, 560 MB neben Retro-Recomp installiert; kein Passwort, kein Systempaket)",
+    "anvil_fallback_system": "Retro-Anvil konnte nicht geladen werden ({error}): die Build-Werkzeuge des Systems werden verwendet.",
     "tools_item_git": "Git, portabel (40 MB, neben Retro-Recomp installiert)",
     "tools_item_compiler": "Die C/C++-Build-Werkzeuge: Compiler, Linker, CMake und Ninja (etwa 245 MB Download, 380 MB neben Retro-Recomp installiert; keine Administratorrechte nötig)",
     "tools_intro_linux": "Zum Konvertieren kompiliert Retro-Recomp die Spiele auf diesem Computer: deine ROMs verlassen ihn nie. Es braucht {count} Systempakete (Compiler, CMake, Git und die SDL-Entwicklungsdateien):\n{packages}\n\nZum Spielen konvertierter Spiele braucht es nichts davon.",

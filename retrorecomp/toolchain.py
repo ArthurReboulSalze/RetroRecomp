@@ -1,9 +1,10 @@
 """Which C toolchain builds the games on this computer.
 
-Windows has two: the portable one (llvm-mingw clang with CMake and Ninja, kept
-in datas/tools by the converter's installer, no administrator rights) and a
-Visual Studio Build Tools installation, which stays a fallback. Linux compiles
-with the distribution's GCC and Ninja and never reaches this module's choice.
+Windows has two: the portable one, Retro-Anvil (llvm-mingw clang with CMake and Ninja, kept in datas/tools by the
+converter's installer, no administrator rights; retrorecomp/anvil.py), and a Visual Studio Build Tools installation,
+asked for by name only. Linux has two as well: Retro-Anvil (Zig aimed at glibc 2.28, CMake, Ninja and a prebuilt SDL2,
+in datas/tools, no sudo), the one every player gets, and the distribution's own compiler and packages, the fallback when
+the kit cannot be fetched (RETRO_RECOMP_TOOLCHAIN=system asks for it by name).
 """
 from __future__ import annotations
 
@@ -17,7 +18,10 @@ from pathlib import Path
 
 LLVM = 'llvm'
 MSVC = 'msvc'
-NATIVE = 'native'
+NATIVE = 'native'          # Linux: the system's compiler and packages
+ANVIL = 'anvil'            # Linux: Retro-Anvil's Zig
+SYSTEM = 'system'          # RETRO_RECOMP_TOOLCHAIN=system: asks for NATIVE on Linux
+
 
 # Pinned portable tools. The installer (updater.install_toolchain) downloads
 # these exact archives and checks their SHA-256 before unpacking.
@@ -110,7 +114,7 @@ def visual_studio() -> tuple[Path, str] | None:
 
 def requested() -> str | None:
     value = os.environ.get('RETRO_RECOMP_TOOLCHAIN', '').strip().lower()
-    return value if value in (LLVM, MSVC) else None
+    return value if value in (LLVM, MSVC, ANVIL, SYSTEM) else None
 
 
 def select() -> Selection:
@@ -119,7 +123,7 @@ def select() -> Selection:
     developer's or the CI's choice), never because it happens to be installed: nobody needs Visual Studio (the owner's
     rule), and a silent fallback built a player's Game Boy Advance recompiler as Debug (GitHub issue 1, 1.7.8)."""
     if os.name != 'nt':
-        return Selection(NATIVE, Path(shutil.which('cmake') or 'cmake'), 'Ninja')
+        return select_linux()
     if requested() == MSVC:
         studio = visual_studio()
         if studio:
@@ -132,8 +136,22 @@ def select() -> Selection:
                          'CMake, Ninja) when a conversion starts.')
 
 
+def select_linux() -> Selection:
+    """Linux: Retro-Anvil when it is installed (one path for every player, the one the checks run with), the system's
+    compiler otherwise or when asked for by name (RETRO_RECOMP_TOOLCHAIN=system); RETRO_RECOMP_TOOLCHAIN=anvil refuses
+    to fall back."""
+    from . import anvil
+    wanted = requested()
+    if wanted != SYSTEM and anvil.installed():
+        anvil.prepare_path()
+        return Selection(ANVIL, anvil.cmake(), 'Ninja')
+    if wanted == ANVIL:
+        raise ToolchainError('RETRO_RECOMP_TOOLCHAIN=anvil asks for Retro-Anvil, which is not installed.')
+    return Selection(NATIVE, Path(shutil.which('cmake') or 'cmake'), 'Ninja')
+
+
 def active() -> str:
-    """'llvm', 'msvc' or 'native'; 'msvc' also when nothing is installed yet."""
+    """'llvm' or 'msvc' (Windows; 'msvc' also when nothing is installed yet), 'anvil' or 'native' (Linux)."""
     try:
         return select().kind
     except ToolchainError:
@@ -152,7 +170,11 @@ def cmake_arguments() -> list[str]:
     if os.name != 'nt':
         # LIBDIR=lib: CMake's GNUInstallDirs default is lib64 on Fedora and its relatives, and the converter looks for
         # what a CMake install leaves (the static SDL2 above all) in lib/ on every system. A deviation can never loop.
-        return ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib']
+        common = ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib']
+        if select().kind == ANVIL:
+            from . import anvil
+            return [*common, *anvil.cmake_arguments()]
+        return common
     if select().kind != LLVM:
         return ['-A', 'x64']
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -171,15 +193,34 @@ def cmake_arguments() -> list[str]:
 
 def suffix() -> str:
     """Folder suffix for caches that two toolchains must not share."""
-    return '-llvm' if os.name == 'nt' and active() == LLVM else ''
+    kind = active()
+    if os.name == 'nt':
+        return '-llvm' if kind == LLVM else ''
+    return '-anvil' if kind == ANVIL else ''
 
 
 def describe() -> dict:
     """Receipt fields: which compiler built an export."""
     kind = active()
     if kind == LLVM:
+        # Unchanged since 1.5.0: console16_optimization keys its recorded profiles with it.
         return {'kind': LLVM, 'compiler': f'llvm-mingw {LLVM_MINGW_VERSION}', 'cmake': CMAKE_VERSION, 'ninja': NINJA_VERSION}
+    if kind == ANVIL:
+        from . import anvil
+        return {'kind': ANVIL, **anvil.describe()}
     return {'kind': kind}
+
+
+def identity() -> str:
+    """Which toolchain builds the games now, for the export receipts (freshness.request_parts): 'anvil-<kit>' (Linux,
+    Retro-Anvil), 'native' (Linux, the system's compiler), 'llvm' or 'msvc' (Windows). An export built by another one is
+    not current: it is upgraded (built again from its project, no rediscovery), so a game built offline with the system's
+    gcc is rebuilt by the kit once the kit is there."""
+    kind = active()
+    if kind == ANVIL:
+        from . import anvil
+        return f'{ANVIL}-{anvil.KIT}'
+    return kind
 
 
 def reset_incompatible_cache(command, cwd=None) -> None:
@@ -218,5 +259,12 @@ def reset_incompatible_cache(command, cwd=None) -> None:
             stale = True
     if os.name == 'nt' and compiler and cached_compiler and Path(cached_compiler).as_posix().lower() != Path(compiler).as_posix().lower():
         stale = True
+    # Linux: a folder configured by Retro-Anvil's compiler and now by the system's (no compiler named), or the reverse, or
+    # by another kit: CMake would keep the compiler it found first.
+    if os.name != 'nt' and cached_compiler:
+        if compiler:
+            stale = stale or Path(cached_compiler) != Path(compiler)
+        else:
+            stale = stale or Path(cached_compiler).is_relative_to(tools_directory())
     if stale:
         shutil.rmtree(build, ignore_errors=True)
