@@ -14,7 +14,7 @@ use crate::view::Target;
 use crate::wall_draw::{entry_label, Tool, WHit};
 use crate::cover_cache::{self, Disk};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -50,6 +50,8 @@ pub struct Decoded {
     pub generation: usize,
     /// The PNG the cover was read from.
     pub path: String,
+    /// The PNG could not be read at all (removed from the box-art cache meanwhile): not a PNG without a picture.
+    pub missing: bool,
     pub remembered: Option<HashMap<String, String>>,
 }
 
@@ -91,9 +93,59 @@ enum Work {
 pub struct Decoder {
     shared: Arc<(Mutex<Queue>, Condvar)>,
     generation: Arc<AtomicUsize>,
-    /// The view the jobs behind the screen were planned for: (shelf, first and end of the tiles shown, size, generation, how
-    /// many covers' PNGs were known).
-    planned: Option<(String, usize, usize, (i32, i32), usize, usize)>,
+    planner: Planner,
+}
+
+/// The view the jobs behind the screen are planned for: shelf, first and end of the tiles shown, size, generation.
+type View = (String, usize, usize, (i32, i32), usize);
+
+/// New PNGs known (the services' answers, one a game) plan the jobs behind the screen again at most this often: once an
+/// answer, a shelf of 2,400 games would be gone over 2,400 times on the window's thread.
+const KNOWN_PAUSE: Duration = Duration::from_millis(500);
+/// The rest of the shelf is made for the disk once the size has stayed this long: not for every size a resize goes through.
+const STEADY: Duration = Duration::from_millis(1500);
+
+/// When the jobs behind the screen are planned again (wall_covers): at once for another view, after KNOWN_PAUSE for PNGs
+/// learnt since, and with the rest of the shelf for the disk once the size is STEADY.
+#[derive(Default)]
+struct Planner {
+    view: Option<View>,
+    known: usize,
+    at: Option<Instant>,
+    /// The size shown and since when.
+    size: Option<((i32, i32), Instant)>,
+    /// The rest of the shelf was planned for this view.
+    rest: bool,
+    /// What the last call left to do, and when it is due.
+    next: Option<Instant>,
+}
+
+impl Planner {
+    /// Whether to plan again now: None, or Some(with the rest of the shelf for the disk).
+    fn due(&mut self, view: &View, known: usize, now: Instant) -> Option<bool> {
+        if self.size.is_none_or(|(size, _)| size != view.3) {
+            self.size = Some((view.3, now));
+        }
+        let steady_at = self.size.map_or(now, |(_, since)| since + STEADY);
+        let steady = now >= steady_at;
+        let learnt_at = self.at.map_or(now, |at| at + KNOWN_PAUSE);
+        let plan = if self.view.as_ref() != Some(view) {
+            true
+        } else if known != self.known {
+            now >= learnt_at
+        } else {
+            steady && !self.rest
+        };
+        if plan {
+            self.view = Some(view.clone());
+            (self.known, self.at, self.rest) = (known, Some(now), steady);
+        }
+        // a wake for what waits: the PNGs learnt meanwhile, the rest of the shelf once the size is steady
+        let learnt = (known != self.known).then(|| self.at.map_or(now, |at| at + KNOWN_PAUSE));
+        let rest = (!self.rest).then_some(steady_at);
+        self.next = learnt.into_iter().chain(rest).min();
+        plan.then_some(self.rest)
+    }
 }
 
 impl Drop for Decoder {
@@ -116,13 +168,14 @@ impl Decoder {
             let mut disk = folder.map(|folder| Disk::open(folder, cover_cache::limit(limit)));
             let mut remembered = disk.as_ref().map(Disk::paths).unwrap_or_default();
             let first = Decoded { key: String::new(), cover: None, ratio: None, generation: usize::MAX, path: String::new(),
-                                  remembered: Some(remembered.clone()) };
+                                  missing: false, remembered: Some(remembered.clone()) };
             if proxy.send_event(UserEvent::Cover(Box::new(first))).is_err() {
                 return;
             }
             let mut dirty = false;
-            // the pictures made for the disk alone this run: not read again when the view is planned anew
-            let mut made: HashSet<(String, (i32, i32))> = HashSet::new();
+            // the pictures made for the disk alone this run, at the size shown last: not read again when the view is planned anew
+            let mut made: HashSet<String> = HashSet::new();
+            let mut made_size = (0, 0);
             loop {
                 let (queue, wake) = &*inbox;
                 // what to do next, taken under the lock; the disk is touched once it is let go
@@ -181,22 +234,26 @@ impl Decoder {
                         continue;
                     }
                 };
-                if job.generation != current.load(Ordering::Relaxed) || !job.send && (disk.is_none() || made.contains(&(job.path.clone(), job.bound))) {
+                if job.bound != made_size {
+                    made.clear();
+                    made_size = job.bound;
+                }
+                if job.generation != current.load(Ordering::Relaxed) || !job.send && (disk.is_none() || made.contains(&job.path)) {
                     continue;
                 }
-                let (cover, ratio) = scaled(&job, disk.as_mut());
+                let (cover, ratio, missing) = scaled(&job, disk.as_mut());
                 if cover.is_some() {
-                    made.insert((job.path.clone(), job.bound));
+                    made.insert(job.path.clone());
                 }
                 if job.send {
-                    let done = Decoded { key: job.key, cover, ratio, generation: job.generation, path: job.path, remembered: None };
+                    let done = Decoded { key: job.key, cover, ratio, generation: job.generation, path: job.path, missing, remembered: None };
                     if proxy.send_event(UserEvent::Cover(Box::new(done))).is_err() {
                         return;
                     }
                 }
             }
         }).ok();
-        Decoder { shared, generation, planned: None }
+        Decoder { shared, generation, planner: Planner::default() }
     }
 
     /// The jobs still waiting behind the screen, taken back (the view changed): their keys.
@@ -238,14 +295,22 @@ impl Decoder {
     }
 }
 
-/// A job's pictures: from the disk when they were made before, else read from the PNG, scaled, and kept on the disk.
-fn scaled(job: &Job, mut disk: Option<&mut Disk>) -> (Option<Cover>, Option<f32>) {
-    let Some(file) = std::fs::read(&job.path).ok() else { return (None, None) };
+/// A job's pictures: from the disk when they were made before, else read from the PNG, scaled, and kept on the disk; and
+/// whether the PNG could not be read at all. A thumbnail of the services read here is marked as used, as their own reads mark
+/// it (box_art_cache.py keeps the most recently used).
+fn scaled(job: &Job, mut disk: Option<&mut Disk>) -> (Option<Cover>, Option<f32>, bool) {
+    let Some(file) = std::fs::read(&job.path).ok() else { return (None, None, true) };
+    let source = Path::new(&job.path);
+    if source.parent().and_then(Path::file_name).is_some_and(|folder| folder == cover_cache::THUMBNAILS) {
+        if let Ok(opened) = std::fs::File::options().write(true).open(source) {
+            let _ = opened.set_modified(SystemTime::now());
+        }
+    }
     let name = cover_cache::name(cover_cache::digest(&file), job.bound, job.share);
     if let Some(kept) = disk.as_deref_mut().and_then(|disk| disk.read(&name)).and_then(|bytes| cover_cache::decode(&bytes, job.bound)) {
-        return (Some(kept.0), Some(kept.1));
+        return (Some(kept.0), Some(kept.1), false);
     }
-    let Some(image) = crate::png::decode(&file).filter(|image| image.width > 0 && image.height > 0) else { return (None, None) };
+    let Some(image) = crate::png::decode(&file).filter(|image| image.width > 0 && image.height > 0) else { return (None, None, false) };
     let size = (image.width as i32, image.height as i32);
     let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
     let scale = |bound: (i32, i32)| -> Image {
@@ -257,7 +322,7 @@ fn scaled(job: &Job, mut disk: Option<&mut Disk>) -> (Option<Cover>, Option<f32>
     if let Some(disk) = disk {
         disk.write(&name, &cover_cache::encode(&cover, ratio));
     }
-    (Some(cover), Some(ratio))
+    (Some(cover), Some(ratio), false)
 }
 
 /// What a left press holds in the front-end: the covers, or the strip of consoles.
@@ -1004,10 +1069,8 @@ impl App {
                 if let Some(system) = done.key.strip_prefix(&icon_key("")) {
                     let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
                     wall.covers.icons.insert(system.to_string(), Some(cartridge));
-                } else if wall.covers.paths.contains_key(&done.key) {
-                    wall.covers.paths.insert(done.key, None);
-                } else {
-                    wall.covers.guesses.remove(&done.key);      // the last opening's PNG is gone: the services will say
+                } else if wall.covers.unreadable(&done.key, done.missing) {
+                    wall.asked_view = None;
                 }
             }
         }
@@ -1106,8 +1169,9 @@ impl App {
             wall.badge.1 = None;
             self.redraw();
         }
-        // the green tick goes away by itself
-        self.ui.wall.badge.1
+        // the green tick goes away by itself; the covers behind the screen are planned again when due
+        let planned = self.wall_decoder.as_ref().and_then(|decoder| decoder.planner.next).filter(|at| *at > now);
+        self.ui.wall.badge.1.into_iter().chain(planned).min()
     }
 
     /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
@@ -1153,8 +1217,9 @@ impl App {
         // for the disk only (cover_cache.rs)
         let generation = self.wall_decoder.as_ref().map_or(0, |decoder| decoder.generation.load(Ordering::Relaxed));
         let known = self.ui.wall.covers.paths.len() + self.ui.wall.covers.guesses.len();
-        let plan = (self.ui.wall.shelf_id().to_string(), visible.start, visible.end, bound, generation, known);
-        let replan = self.wall_decoder.as_ref().is_some_and(|decoder| decoder.planned.as_ref() != Some(&plan));
+        let view: View = (self.ui.wall.shelf_id().to_string(), visible.start, visible.end, bound, generation);
+        let due = self.wall_decoder.as_mut().and_then(|decoder| decoder.planner.due(&view, known, Instant::now()));
+        let (replan, with_rest) = (due.is_some(), due == Some(true));
         if replan {
             if let Some(decoder) = &self.wall_decoder {
                 for key in decoder.withdraw() {
@@ -1180,9 +1245,13 @@ impl App {
             let before = (0..visible.start).rev();
             let order: Vec<usize> = after.clone().take(2 * screen).chain(before.clone().take(screen))
                 .chain(after.skip(2 * screen)).chain(before.skip(screen)).collect();
+            let near_count = room.min(3 * screen);
             for (rank, at) in order.into_iter().enumerate() {
+                if rank >= near_count && !with_rest {
+                    break;
+                }
                 if let Some(job) = wanted(at) {
-                    if rank < room.min(3 * screen) { near.push(job) } else { rest.push(job) }
+                    if rank < near_count { near.push(job) } else { rest.push(job) }
                 }
             }
         }
@@ -1190,7 +1259,6 @@ impl App {
             return;
         }
         let Some(decoder) = &mut self.wall_decoder else { return };
-        decoder.planned = Some(plan);
         let generation = decoder.generation.load(Ordering::Relaxed);
         let job = |(key, path): (String, String), share: f32, send: bool| Job { key, path, bound, share, generation, send };
         let urgent: Vec<Job> = jobs.into_iter().map(|pair| job(pair, 1.0, true)).chain(icons.into_iter().map(|pair| job(pair, ICON_SHARE, true))).collect();
@@ -1787,8 +1855,49 @@ pub(crate) fn pad_acts(ui: &Ui) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{pad_acts, pad_target, wall_bounded, PadTarget};
+    use super::{pad_acts, pad_target, wall_bounded, PadTarget, Planner, View, KNOWN_PAUSE, STEADY};
     use crate::app::Ui;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_large_shelf_is_planned_a_few_times_not_once_an_answer() {
+        // 2,400 games answered one every 2 ms, a tick each: the shelf is gone over a few times, not 2,400
+        let (mut planner, start) = (Planner::default(), Instant::now());
+        let view: View = ("all".into(), 0, 24, (150, 208), 0);
+        let (mut plans, mut with_rest) = (0, 0);
+        let mut last = start;
+        for known in 0..=2400 {
+            last = start + Duration::from_millis(2 * known as u64);
+            if let Some(rest) = planner.due(&view, known, last) {
+                plans += 1;
+                with_rest += rest as usize;
+            }
+        }
+        assert!(plans <= 4800 / KNOWN_PAUSE.as_millis() as usize + 2, "{plans} plans for 2,400 answers");
+        assert_eq!(plans - with_rest, 3, "the rest of the shelf once the size had stayed {STEADY:?} (the plans at 0, 0.5 and 1 s go without)");
+        // the last answers are planned when their pause is over (the window wakes then), and nothing waits after that
+        let wake = planner.next.expect("the answers after the last plan wait");
+        assert!(wake > last && wake <= last + KNOWN_PAUSE);
+        assert_eq!(planner.due(&view, 2400, wake), Some(true));
+        assert_eq!(planner.next, None);
+        assert_eq!(planner.due(&view, 2400, wake + Duration::from_secs(5)), None, "nothing new: never again");
+    }
+
+    #[test]
+    fn a_resize_writes_the_shelf_to_disk_for_the_size_it_stops_at_only() {
+        let (mut planner, start) = (Planner::default(), Instant::now());
+        // a drag through 30 sizes: each planned at once for the covers near the screen, none for the disk
+        for step in 0..30 {
+            let view: View = ("all".into(), 0, 24, (120 + step, 166 + step), step as usize);
+            assert_eq!(planner.due(&view, 2400, start + Duration::from_millis(16 * step as u64)), Some(false));
+        }
+        let view: View = ("all".into(), 0, 24, (149, 195), 29);
+        let stopped = start + Duration::from_millis(16 * 29);
+        assert_eq!(planner.due(&view, 2400, stopped + STEADY / 2), None);
+        assert_eq!(planner.next, Some(stopped + STEADY), "woken when the size is steady");
+        assert_eq!(planner.due(&view, 2400, stopped + STEADY), Some(true), "then the rest of the shelf, once");
+        assert_eq!(planner.due(&view, 2400, stopped + STEADY * 2), None);
+    }
 
     #[test]
     fn the_pad_moves_the_list_of_converted_games_too_and_waits_while_a_game_runs() {

@@ -491,6 +491,14 @@ missing program. `RETRO_RECOMP_OBJECT_STORE=0` turns it off for one process; a t
 `RETRO_RECOMP_OBJECT_STORE=1`. Linux builds go without it for now (no pinned Linux archive yet). The cache changes how
 long a build takes, never what it builds: like `core_budget`, `object_store` is hashed by no stamp.
 
+## Box-art cache
+
+The window's covers have two bounds, kept apart. **On disk**, **Options › Disk space › Box art cache** sets one size, 128 to
+4,096 MB (1,024 by default), for the services' thumbnails (`datas/ui-thumbnails`, 60 %, `retrorecomp/box_art_cache.py`) and the
+covers the window scaled to its slots (`datas/wall-covers`, 40 %, `gui/src/cover_cache.rs`); full, each folder loses its least
+recently used pictures down to 90 % of its share, and « Clear the cache » empties both. **In memory**, the window keeps at most
+96 MB of scaled covers (`MEMORY_BYTES` in `gui/src/wall.rs`), whatever the setting. Presentation only: no stamp reads either folder.
+
 ## Pinned game dependencies
 
 | Dependency | Revision |

@@ -17,6 +17,8 @@ use std::time::SystemTime;
 
 /// In the converter's data folder.
 pub const FOLDER: &str = "wall-covers";
+/// The services' thumbnails, the PNGs the covers are read from (box_art_cache.py).
+pub const THUMBNAILS: &str = "ui-thumbnails";
 /// The box-art cache of Options › Disk space (box_art_cache.py): one size in MB for the services' thumbnails and these
 /// pictures, the thumbnails taking THUMBNAILS_SHARE of it; about 2,400 covers in each at the default.
 pub const DEFAULT_MB: u64 = 1024;
@@ -86,7 +88,9 @@ pub fn decode(bytes: &[u8], bound: (i32, i32)) -> Option<(Cover, f32)> {
     let (normal, grown) = ((word(1)? as usize, word(2)? as usize), (word(3)? as usize, word(4)? as usize));
     let ratio = f32::from_bits(word(5)?);
     let pixels = bytes.get(28..)?;
-    if pixels.len() != (normal.0 * normal.1 + grown.0 * grown.1) * 4 {
+    // sizes read from a file: a damaged one never overflows (it is refused)
+    let count = normal.0.checked_mul(normal.1)?.checked_add(grown.0.checked_mul(grown.1)?)?;
+    if Some(pixels.len()) != count.checked_mul(4) {
         return None;
     }
     let mut words = pixels.chunks_exact(4).map(|px| u32::from_le_bytes([px[0], px[1], px[2], px[3]]));
@@ -95,30 +99,46 @@ pub fn decode(bytes: &[u8], bound: (i32, i32)) -> Option<(Cover, f32)> {
     Some((cover, ratio))
 }
 
-/// The pictures on disk: their sizes and when each was last used, read once from the folder.
+/// A write cut short is removed at the next opening, unless it is this recent: another instance of the window may be writing it.
+const PART_AGE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Over its bound, the folder is trimmed to this share of it (box_art_cache.py's TRIM). It is measured again before (another
+/// instance of the window may write to it too), and after every tenth of its bound written here.
+const TRIM: f64 = 0.9;
+
+/// The pictures on disk: their sizes and when each was last used, read from the folder at the opening and before each trim.
 pub struct Disk {
     folder: PathBuf,
     files: HashMap<String, (u64, SystemTime)>,
     total: u64,
     limit: u64,
+    /// Written here since the folder was last measured.
+    unmeasured: u64,
 }
 
 impl Disk {
     pub fn open(folder: PathBuf, limit: u64) -> Disk {
-        let mut files = HashMap::new();
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(meta) = entry.metadata() else { continue };
-            if name.ends_with(SUFFIX) && meta.is_file() {
-                files.insert(name, (meta.len(), meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
-            } else if name.ends_with(".part") {
-                let _ = std::fs::remove_file(entry.path());       // a write cut short
-            }
-        }
-        let total = files.values().map(|(size, _)| size).sum();
-        let mut disk = Disk { folder, files, total, limit };
+        let mut disk = Disk { folder, files: HashMap::new(), total: 0, limit, unmeasured: 0 };
+        disk.measure(true);
         disk.trim();
         disk
+    }
+
+    /// The pictures in the folder as they are now; at the opening, the writes cut short (older than PART_AGE) go.
+    fn measure(&mut self, opening: bool) {
+        self.files.clear();
+        self.unmeasured = 0;
+        let now = SystemTime::now();
+        for entry in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = entry.metadata() else { continue };
+            let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            if name.ends_with(SUFFIX) && meta.is_file() {
+                self.files.insert(name, (meta.len(), modified));
+            } else if opening && name.ends_with(".part") && now.duration_since(modified).is_ok_and(|age| age >= PART_AGE) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        self.total = self.files.values().map(|(size, _)| size).sum();
     }
 
     #[cfg(test)]
@@ -172,6 +192,7 @@ impl Disk {
         self.forget(name);
         self.files.insert(name.to_string(), (bytes.len() as u64, SystemTime::now()));
         self.total += bytes.len() as u64;
+        self.unmeasured += bytes.len() as u64;
         self.trim();
     }
 
@@ -182,7 +203,15 @@ impl Disk {
     }
 
     fn trim(&mut self) {
-        while self.total > self.limit {
+        if self.total <= self.limit && self.unmeasured <= self.limit / 10 {
+            return;
+        }
+        self.measure(false);
+        if self.total <= self.limit {
+            return;
+        }
+        let target = (self.limit as f64 * TRIM) as u64;
+        while self.total > target {
             let Some(oldest) = self.files.iter().min_by_key(|(_, (_, used))| *used).map(|(name, _)| name.clone()) else { break };
             let _ = std::fs::remove_file(self.folder.join(&oldest));
             self.forget(&oldest);
@@ -255,6 +284,12 @@ mod tests {
         let bytes = encode(&cover(3, 4, (3, 4)), 0.7);
         assert!(decode(&bytes[..bytes.len() - 1], (3, 4)).is_none(), "cut short");
         assert!(decode(b"PNG", (3, 4)).is_none());
+        // a damaged header's sizes overflow: refused, never a panic
+        let mut huge = bytes.clone();
+        for at in 1..5 {
+            huge[4 + at * 4..8 + at * 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        }
+        assert!(decode(&huge, (3, 4)).is_none());
     }
 
     #[test]
@@ -262,33 +297,61 @@ mod tests {
         let folder = scratch("evict");
         let picture = encode(&cover(8, 8, (8, 8)), 1.0);        // 28 + 4 * (64 + 90) bytes
         let size = picture.len() as u64;
-        let mut disk = Disk::open(folder.clone(), size * 3);
-        for at in 0..3 {
-            disk.write(&format!("{at}{SUFFIX}"), &picture);
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        let file = |at: usize| format!("{at}{SUFFIX}");
+        let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut disk = Disk::open(folder.clone(), size * 10);
+        for at in 0..10 {
+            disk.write(&file(at), &picture);
+            pause();
         }
-        assert!(disk.read(&format!("0{SUFFIX}")).is_some(), "the first one used again");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        disk.write(&format!("3{SUFFIX}"), &picture);
-        assert_eq!(disk.total(), size * 3);
-        assert!(disk.read(&format!("1{SUFFIX}")).is_none(), "the least recently used went");
-        for kept in [0, 2, 3] {
-            assert!(disk.read(&format!("{kept}{SUFFIX}")).is_some());       // used in this order
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+        assert_eq!(disk.total(), size * 10, "at the bound, nothing goes");
+        assert!(disk.read(&file(0)).is_some(), "the first one used again");
+        pause();
+        disk.write(&file(10), &picture);
+        assert_eq!(disk.total(), size * 9, "over the bound: trimmed to 90 % of it");
+        assert!(disk.read(&file(1)).is_none() && disk.read(&file(2)).is_none(), "the least recently used went");
+        assert!(disk.read(&file(0)).is_some());
+        pause();
         // the order of use is read again from the folder at the next start
         drop(disk);
-        let mut again = Disk::open(folder.clone(), size * 2);
-        assert_eq!(again.total(), size * 2, "trimmed to a smaller bound");
-        assert!(again.read(&format!("0{SUFFIX}")).is_none(), "the least recently used of the last run");
-        assert!(again.read(&format!("3{SUFFIX}")).is_some());
+        let mut again = Disk::open(folder.clone(), size * 5);
+        assert_eq!(again.total(), size * 4, "trimmed to 90 % of a smaller bound");
+        assert!(again.read(&file(3)).is_none(), "the least recently used of the last run");
+        assert!(again.read(&file(10)).is_some());
         // a smaller size chosen in Options: the least recently used go at once; « Clear »: all of them
-        again.set_limit(size);
+        again.set_limit(size * 2);
         assert_eq!(again.total(), size);
-        assert!(again.read(&format!("3{SUFFIX}")).is_some(), "the one just used stays");
+        assert!(again.read(&file(10)).is_some(), "the one just used stays");
         again.clear();
         assert_eq!(again.total(), 0);
         assert_eq!(std::fs::read_dir(&folder).unwrap().flatten().filter(|entry| entry.file_name().to_string_lossy().ends_with(SUFFIX)).count(), 0);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn another_window_writing_to_the_folder_is_counted_and_left_alone() {
+        let folder = scratch("two");
+        let picture = encode(&cover(8, 8, (8, 8)), 1.0);
+        let size = picture.len() as u64;
+        std::fs::create_dir_all(&folder).unwrap();
+        // a write cut short a while ago goes; one being made now by another window stays
+        let (old, young) = (folder.join("old.part"), folder.join("young.part"));
+        std::fs::write(&old, b"cut").unwrap();
+        std::fs::write(&young, b"being written").unwrap();
+        let long_ago = SystemTime::now() - std::time::Duration::from_secs(120);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(long_ago).unwrap();
+        let mut disk = Disk::open(folder.clone(), size * 4);
+        assert!(!old.exists() && young.exists());
+        // pictures the other window wrote: measured before trimming, so the folder stays within the bound
+        disk.write("mine.cover", &picture);
+        for at in 0..4 {
+            std::fs::write(folder.join(format!("theirs{at}{SUFFIX}")), &picture).unwrap();
+        }
+        disk.write("mine2.cover", &picture);
+        let on_disk: u64 = std::fs::read_dir(&folder).unwrap().flatten().filter(|entry| entry.file_name().to_string_lossy().ends_with(SUFFIX))
+            .map(|entry| entry.metadata().unwrap().len()).sum();
+        assert!(on_disk <= size * 4, "{on_disk} bytes over a bound of {}", size * 4);
+        assert_eq!(disk.total(), on_disk);
         let _ = std::fs::remove_dir_all(&folder);
     }
 

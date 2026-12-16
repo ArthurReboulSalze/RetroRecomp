@@ -28,8 +28,10 @@ pub const MIN_COLUMNS: usize = 4;
 pub const MAX_COLUMNS: usize = 12;
 /// The chosen cover grows a little, around the middle of its bottom edge.
 pub const FOCUS_GROWTH: f32 = 1.08;
-/// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's).
-const KEEP_BYTES: usize = 96 << 20;
+/// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's). A fixed
+/// bound of the window's memory, apart from the box-art cache of Options › Disk space, which bounds the files on disk
+/// (cover_cache.rs, box_art_cache.py).
+const MEMORY_BYTES: usize = 96 << 20;
 pub const MENU_SLOTS: usize = 7;
 pub const MAX_QUERY: usize = 40;
 /// The search's keyboard (gamepad, mouse): letters in order, digits, then space (two cells), delete and done.
@@ -494,6 +496,8 @@ pub struct Covers {
     pub guesses: HashMap<String, String>,
     /// The PNG each picture kept was made from.
     pub sources: HashMap<String, String>,
+    /// Games whose PNG could not be read once (removed from the box-art cache meanwhile): asked of the services again, once.
+    pub lost: HashSet<String>,
 }
 
 /// What a machine's icon is kept under among the covers' pictures: no game's key (a file's path) starts so.
@@ -507,10 +511,11 @@ impl Covers {
         self.bytes += (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
         self.images.insert(key.clone(), cover);
         self.used.push_back(key);
-        while self.bytes > KEEP_BYTES {
+        while self.bytes > MEMORY_BYTES {
             let Some(old) = self.used.pop_front() else { break };
             if let Some(cover) = self.images.remove(&old) {
                 self.bytes -= (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
+                self.sources.remove(&old);
             }
         }
     }
@@ -537,7 +542,23 @@ impl Covers {
     pub fn room(bound: (i32, i32)) -> usize {
         let grown = bound.0 as f32 * bound.1 as f32 * FOCUS_GROWTH * FOCUS_GROWTH;
         let each = ((bound.0 * bound.1).max(1) as f32 + grown) * 4.0;
-        (KEEP_BYTES as f32 / each) as usize
+        (MEMORY_BYTES as f32 / each) as usize
+    }
+    /// A game's PNG gave no picture. The last opening's guess: forgotten, the services will say. A PNG the services gave that is
+    /// gone (their thumbnail removed by « Clear » or a smaller box-art cache): forgotten, once, and true: ask them again, they
+    /// make it anew. Otherwise the game has no cover.
+    pub fn unreadable(&mut self, key: &str, missing: bool) -> bool {
+        if !self.paths.contains_key(key) {
+            self.guesses.remove(key);
+            return false;
+        }
+        if missing && self.lost.insert(key.to_string()) {
+            self.paths.remove(key);
+            self.asked.remove(key);
+            return true;
+        }
+        self.paths.insert(key.to_string(), None);
+        false
     }
     /// Forget a game's cover entirely (a new one was given, or « Refresh »): it is read again.
     pub fn forget(&mut self, key: &str) {
@@ -548,6 +569,7 @@ impl Covers {
         self.asked.remove(key);
         self.decoding.remove(key);
         self.guesses.remove(key);
+        self.lost.remove(key);
     }
     /// Everything read again (after a scan); the PNGs known so far are read first while the services answer.
     pub fn clear(&mut self) {
@@ -756,6 +778,36 @@ mod tests {
     use super::*;
 
     const WORDS: [&str; 4] = ["Favourites", "Search", "All machines", "Shoot"];
+
+    #[test]
+    fn a_thumbnail_removed_meanwhile_is_asked_again_once() {
+        let mut covers = Covers::default();
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        covers.asked.insert("/export/a".into());
+        // « Clear » removed the services' PNG: the path is forgotten and the services are asked again
+        assert!(covers.unreadable("/export/a", true));
+        assert!(!covers.paths.contains_key("/export/a") && !covers.asked.contains("/export/a"));
+        // they gave the same PNG and it is still not there: no cover, no third ask
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        assert!(!covers.unreadable("/export/a", true));
+        assert_eq!(covers.paths.get("/export/a"), Some(&None));
+        // a PNG read but holding no picture: no cover; a guess of the last opening that is gone: the services will say
+        covers.paths.insert("/export/b".into(), Some("b.png".into()));
+        assert!(!covers.unreadable("/export/b", false));
+        assert_eq!(covers.paths.get("/export/b"), Some(&None));
+        covers.guesses.insert("/export/c".into(), "c.png".into());
+        assert!(!covers.unreadable("/export/c", true));
+        assert!(!covers.guesses.contains_key("/export/c") && !covers.paths.contains_key("/export/c"));
+        // a picture pushed out of memory forgets its source too
+        covers.sources.insert("/export/d".into(), "d.png".into());
+        covers.used.push_back("/export/d".into());
+        covers.images.insert("/export/d".into(), Cover { normal: Image { width: 1, height: 1, pixels: vec![0] },
+                                                         grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) });
+        covers.bytes = MEMORY_BYTES;
+        covers.keep("/export/e".into(), Cover { normal: Image { width: 1, height: 1, pixels: vec![0] },
+                                                grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) });
+        assert!(!covers.images.contains_key("/export/d") && !covers.sources.contains_key("/export/d"));
+    }
 
     fn game(title: &str, system: &str, favorite: bool) -> Game {
         Game { key: format!("/{system}/{title}"), title: title.into(), system: system.into(), favorite, identity: "0".repeat(64),
