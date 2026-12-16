@@ -196,6 +196,11 @@ def _cpc(path: Path) -> list:
     return [(found.option, found.label, (found.rank,), found.sha256)] if found else []
 
 
+def _c64(path: Path) -> list:
+    from .c64_firmware import identify_all
+    return [(f.option, f.label, (f.rank,), f.sha256) for f in identify_all(path)]
+
+
 def _msx_main(path: Path) -> list:
     from .msx_cbios import is_cbios
     from .msx_conversion import _main_rom
@@ -313,6 +318,7 @@ def _checks() -> dict:
         'zxs': Check(_sizes(0x4000, 0x8000), _zxs),
         'coleco': Check(_sizes(0x2000), _coleco),
         'cpc': Check(_sizes(0x8000, 0x4000), _cpc),
+        'c64': Check(_sizes(0x1000, 0x2000, 0x4000), _c64),
     }
 
 
@@ -355,6 +361,10 @@ RECOGNISERS = {
     'cpc_system': Recogniser(CHECKS['cpc'], 'cpc_firmware.identify: SHA-1 of the system ROMs (MAME 0.289), one 32 KiB file or the '
                                             '16 KiB OS half with the BASIC half beside it'),
     'cpc_amsdos': Recogniser(CHECKS['cpc'], 'cpc_firmware.identify: SHA-1 of the AMSDOS ROM (MAME 0.289)'),
+    'c64_kernal': Recogniser(CHECKS['c64'], 'c64_firmware.identify_all: SHA-1 of the KERNAL 901227-03, or of the C64C 16 KiB ROM (BASIC then KERNAL)'),
+    'c64_basic': Recogniser(CHECKS['c64'], 'c64_firmware.identify_all: SHA-1 of the BASIC 901226-01, or of the C64C 16 KiB ROM (BASIC then KERNAL)'),
+    'c64_chars': Recogniser(CHECKS['c64'], 'c64_firmware.identify_all: SHA-1 of the 4 KiB character ROM'),
+    'c64_drive': Recogniser(CHECKS['c64'], 'c64_firmware.identify_all: SHA-1 of the 1541 ROM, one 16 KiB file or its two 8 KiB halves of one folder'),
 }
 
 

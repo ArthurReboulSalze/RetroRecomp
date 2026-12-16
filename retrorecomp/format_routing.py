@@ -3,8 +3,9 @@
 One table (`FORMATS`) holds every format the converter knows by name and does not read, each with its reason (an interface sentence in
 the eight languages: i18n `fmt_*`) and, for a name several machines share, the test of the bytes that tells whose it is:
 
-* `.fds` `.adf` `.adz` `.dms` `.hdf` `.d64` `.t64` `.g64` `.crt` `.7z` `.rar` `.mds` `.mdf` `.nrg` `.cdt` `.cas` `.ndd` `.sgx`: read by no machine.
+* `.fds` `.adf` `.adz` `.dms` `.hdf` `.t64` `.crt` `.7z` `.rar` `.mds` `.mdf` `.nrg` `.cdt` `.cas` `.ndd` `.sgx`: read by no machine.
   A machine that one day lists the extension in its profile is asked first: the sentence is then no longer said.
+  The Commodore 64 reads `.d64` and `.g64` disks and `.prg` and `.t64` programs (its profile lists them); its cartridges and tapes are not read yet.
 * `.tap` (a C64 tape against a ZX Spectrum one), `.sna`
   (an Amstrad CPC snapshot against a ZX Spectrum one), `.dim` (an Atari ST disk against an X68000 one), `.st` (a Sufami Turbo cartridge
   against an Atari ST disk) and `.dsk` (a Spectrum +3 disk, or neither a CPC disk nor an MSX one): the bytes decide, and a file that is another machine's
@@ -105,7 +106,7 @@ FORMATS: dict[str, Format] = {
     '.fds': Format('fmt_fds'),
     '.adf': Format('fmt_amiga_disk'), '.adz': Format('fmt_amiga_disk'), '.dms': Format('fmt_amiga_disk'),
     '.hdf': Format('fmt_hdf'),
-    '.d64': Format('fmt_c64'), '.t64': Format('fmt_c64'), '.g64': Format('fmt_c64'), '.crt': Format('fmt_c64'),
+    '.crt': Format('fmt_c64'),
     '.tap': Format('fmt_c64', _starts(C64_TAPE_MAGIC)),
     '.7z': Format('fmt_archive'), '.rar': Format('fmt_archive'),
     '.mds': Format('fmt_disc_image'), '.mdf': Format('fmt_disc_image'), '.nrg': Format('fmt_disc_image'),

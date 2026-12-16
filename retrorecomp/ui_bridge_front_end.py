@@ -6,17 +6,21 @@ its menus, its on-screen keyboard and every sentence it shows live in Rust (gui/
 Covers cross as PNG files (ui_bridge_games.thumbnail), one `wall_cover` event each, read by a single worker in the order the
 window asks (the covers on screen first); a new request replaces what was still waiting. Box-art searches run one at a time
 (`wall_find`): the window keeps the queue of the ones waiting. The gamepad is read by a thread of its own every 40 ms while
-the front-end shows (`pad`): front_end.GridPad turns the pads' state into events, and the window says when they must not act
-(`pad_enable`: another window in front, a game running)."""
+the window lives (`pad`, asked at its start): front_end.GridPad turns the pads' state into events for the front-end and the
+list of converted games, and the window says when they must not act (`pad_enable`: another window in front, a game
+running)."""
 from __future__ import annotations
 
+import queue
 import threading
 import time
+import traceback
 
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
 
 PAD_EVERY = 0.04
+PAD_REOPEN = 1.0        # a failed poll: the gamepad library is opened again this often, until it answers
 
 
 class FrontEndServices:
@@ -168,44 +172,72 @@ class FrontEndServices:
             self.pad_on.clear()
             return {'available': False}
         if self.pad_thread is not None and self.pad_thread.is_alive():
-            return {'available': True}
-        from .paths import PAD_LIGHTS
-        from .player_gamepad import Controller
-        light = self.saved.get('pad_light')
-        try:
-            controller = Controller(light=light if light in PAD_LIGHTS else 'orange')
-        except (OSError, AttributeError):
-            return {'available': False}
+            return {'available': self.pad_controller is not None}
         self.pad_closing.clear()
-        self.pad_thread = threading.Thread(target=self.pad_reader, args=(controller,), daemon=True, name='retro-recomp-pad')
+        opened = queue.SimpleQueue()
+        self.pad_thread = threading.Thread(target=self.pad_reader, args=(opened,), daemon=True, name='retro-recomp-pad')
         self.pad_thread.start()
-        return {'available': True}
+        return {'available': opened.get()}
+
+    def pad_light(self):
+        from .paths import PAD_LIGHTS
+        light = self.saved.get('pad_light')
+        return light if light in PAD_LIGHTS else 'orange'
 
     def op_pad_enable(self, on):
         """The pads act (True) or wait (False: another window in front, a game running, a dialog of the system)."""
         (self.pad_on.set if on else self.pad_on.clear)()
         return {}
 
-    def pad_reader(self, controller):
-        from .front_end import GridPad
-        pad = GridPad()
-        self.pad_controller = controller
+    def pad_reader(self, opened):
+        """Every PAD_EVERY while the window lives. The gamepad library is opened, polled and closed on this one thread, as SDL
+        asks. `opened` says whether the first opening worked. Nothing ends the reader but the window: after a failure it waits
+        PAD_REOPEN and opens the library again (`pad_ready` says it did), so a library that opens and then fails every poll
+        costs one opening per PAD_REOPEN, not a busy loop."""
+        controller, answered, first, failing = None, False, True, False
         try:
             while not self.pad_closing.is_set():
                 try:
-                    events = pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set())
-                except OSError:
-                    self.channel.event('pad_lost')
-                    return
-                for event in events:
-                    if isinstance(event, tuple):
-                        self.channel.event('pad', button='move', dx=event[1], dy=event[2])
-                    else:
-                        self.channel.event('pad', button=event, dx=0, dy=0)
-                self.pad_closing.wait(PAD_EVERY)
+                    if controller is None:
+                        from .front_end import GridPad
+                        from .player_gamepad import Controller
+                        controller = self.pad_controller = Controller(light=self.pad_light())
+                        pad = GridPad()             # at rest first, as at the start
+                        if not first:
+                            self.channel.event('pad_ready')
+                    if not answered:
+                        answered = True
+                        opened.put(True)
+                    first = False
+                    for event in pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set()):
+                        if isinstance(event, tuple):
+                            self.channel.event('pad', button='move', dx=event[1], dy=event[2])
+                        else:
+                            self.channel.event('pad', button=event, dx=0, dy=0)
+                    self.pad_closing.wait(PAD_EVERY)
+                except Exception:       # whatever failed (library, driver, a ctypes error): never the end of the reader
+                    if not failing:
+                        failing = True  # said once: a library that keeps failing does not fill the log
+                        traceback.print_exc()
+                    first = False
+                    if not answered:
+                        answered = True
+                        opened.put(False)
+                    controller = self.pad_close(controller)
+                    self.pad_closing.wait(PAD_REOPEN)
         finally:
-            self.pad_controller = None
-            controller.close()
+            self.pad_close(controller)
+            if not answered:
+                opened.put(False)       # op_pad waits for it
+
+    def pad_close(self, controller):
+        self.pad_controller = None
+        if controller is not None:
+            try:
+                controller.close()
+            except Exception:
+                traceback.print_exc()
+        return None
 
     def front_end_close(self):
         self.wall_stop.set()

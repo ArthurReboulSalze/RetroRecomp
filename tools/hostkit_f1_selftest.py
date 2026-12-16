@@ -130,7 +130,7 @@ MACHINES = {
     'coleco': Machine(BANKED + '#include "coleco_machine.h"\nstatic uint64_t banked_fallback_steps;\nsize_t cv_snap_bound(void); size_t cv_snap_save(void *, size_t); bool cv_snap_load(const void *, size_t); uint64_t cv_snap_digest(void);\n#include "hostkit/adapters/rrhk_coleco.inc"\n', dim=(12,), folders=('coleco_machine', 'tms9918', 'sn76489'), own={5: 'Less flicker'}),
     'sg1000': Machine(BANKED + '#include "sg1000_machine.h"\nstatic uint64_t banked_fallback_steps;\nsize_t sg_snap_bound(void); size_t sg_snap_save(void *, size_t); bool sg_snap_load(const void *, size_t); uint64_t sg_snap_digest(void);\n#include "hostkit/adapters/rrhk_sg1000.inc"\n', dim=(12,), folders=('sg1000_machine', 'tms9918', 'sn76489'), own={5: 'Less flicker'}),
     'amiga': computer('amiga'), 'atarist': computer('atarist'), 'msx': computer('msx'),
-    'cpc': computer('cpc'), 'zxs': computer('zxs', dim=(12,)),
+    'cpc': computer('cpc'), 'zxs': computer('zxs', dim=(12,)), 'c64': computer('c64'),
     'x68k': Machine('#include <SDL.h>\n#define main rr_unused_frontend_main\n#include "x68000_reference/reference_host.c"\n#undef main\n', defines=('SDL_MAIN_HANDLED',), folders=('x68000_reference', 'x68000_machine'),
                     deps=LIBRETRO, own=COMPUTER_KEYS),
     'gb': game_boy(False), 'gbc': game_boy(True),
@@ -302,8 +302,8 @@ def catalogue() -> set[str]:
     return {key for section, table in french.items() if section.startswith('runtime') for key in table}
 
 
-SAME_OPTIONS = {'Auto', 'Amiga', 'Atari ST', 'Amstrad CPC'}
-SAME = {'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade'}
+SAME_OPTIONS = {'Auto', 'Amiga', 'Atari ST', 'Amstrad CPC', 'Commodore 64'}
+SAME = {'Tab', 'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade'}
 
 
 def main(argv=None) -> int:

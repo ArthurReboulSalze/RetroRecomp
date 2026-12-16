@@ -1127,5 +1127,14 @@ mod tests {
         assert_eq!(games.depth_coins(&shared, "thorough"), EXTENDED_COINS + THOROUGH_COINS);
         games.explored = Some(Explored { games: HashSet::from(["md:x".to_string()]), ..Explored::default() });
         assert!(!games.to_explore(&shared));
+
+        // « Games to explore » is a filter of the converted games: what is chosen there is a game of the list, which Enter,
+        // a double click and the pad's A play
+        games.explored = None;
+        games.list = vec![other, shared];
+        games.state = EXPLORE;
+        games.refilter(&Strings::default(), &HashMap::new(), &[]);
+        games.selected = games.list.iter().map(|game| game.key.clone()).collect();
+        assert_eq!(games.chosen_keys(), vec![games.list[1].key.clone()], "the shown row is that game of the list");
     }
 }

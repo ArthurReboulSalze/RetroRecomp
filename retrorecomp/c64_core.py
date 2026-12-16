@@ -1,27 +1,31 @@
-"""VirtualC64's core at its pin, reduced to our own explicit file list and adapted (stage 1a of the Commodore 64; MIT script).
+"""VirtualC64's core at its pin, reduced to our own explicit file list and adapted: the machine of the Commodore 64's games (MIT module).
 
-    python -B tools/c64_core/stage.py --clone <clone of dirkwhoffmann/virtualc64> --out <folder>
-
-The core (Dirk W. Hoffmann) is taken under the MPL-2.0, its CPU Peddle is MIT, reSID is GPL-2.0-or-later. `core_files.txt` names
-every file that is copied; nothing else leaves the clone. Each edit below must find its pinned text exactly once, so another
-revision fails loudly. An edit of an MPL-2.0 file stays MPL-2.0. `check_stage` refuses a staged tree that holds a file, or the
-text, of what must never be compiled in: the MEGA65 Open ROMs (LGPL-3), xdms, zip and miniz, json, httplib, the Amiga, Atari ST
-and PC disk types, the shell and the network servers. The tree is read from the clone's objects: no download, no checkout.
+The core (Dirk W. Hoffmann) is taken under the MPL-2.0, its CPU Peddle is MIT, reSID is GPL-2.0-or-later, so an exported Commodore 64 game
+is distributed under the GPL. `native/c64_machine/core/core_files.txt` names every file that is copied; nothing else leaves the checkout.
+Each edit below must find its pinned text exactly once, so another revision fails loudly. An edit of an MPL-2.0 file stays MPL-2.0.
+`check_stage` refuses a staged tree that holds a file, or the text, of what must never be compiled in: the MEGA65 Open ROMs (LGPL-3), xdms,
+zip and miniz, json, httplib, the Amiga, Atari ST and PC disk types, the shell and the network servers. The tree is read from the
+checkout's git objects, so the state of its working files does not matter.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-REVISION = '0e724e1ccf7610ad4bf363d2ea9549f3e9671b02'     # 25 November 2026
-FILE_LIST = HERE / 'core_files.txt'
-STUBS = HERE / 'stubs'
+from . import c64_cpu_forms, c64_shapes
+from .paths import ASSETS, ROOT
 
+REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
+REVISION = '0e724e1ccf7610ad4bf363d2ea9549f3e9671b02'     # 25 November 2026
+FOLDER = ASSETS / 'native/c64_machine/core'
+FILE_LIST = FOLDER / 'core_files.txt'
+STUBS = FOLDER / 'stubs'
+
+HIDDEN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 OURS = '// Retro-Recomp modification (under this file\'s own licence): '
 
 # (file, pinned text, what replaces it)
@@ -88,6 +92,10 @@ EDITS = [
     ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    sid->rr_load(rrWhole);\n'),
     ('Components/SID/ReSID.cpp', '    st = sid->read_state();\n    serialize(worker);\n',
      '    st = sid->read_state();\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
+    # The samples the SID made since the end of the picture: in no snapshot of the core, so the session carries them itself.
+    ('Components/SID/SID.h', '    // The audio stream\n    SampleStream stream;\n',
+     'public:\n\n    ' + OURS + 'read by the session that saves the machine between two frames.\n'
+     '    // The audio stream\n    SampleStream stream;\n\nprivate:\n'),
     # No PNG writer (miniz).
     ('Ports/VideoPort.cpp', '#include "utl/gfx/Images.h"\n', ''),
     ('Ports/VideoPort.cpp',
@@ -125,8 +133,36 @@ EDITS = [
      '    void rrDrives();\n'
      '    void rrRest();\n'
      '    // Runs until frame reaches target, then on to the next instruction boundary.\n'
-     '    void rrRunFrame(u64 target);\n\n'
+     '    void rrRunFrame(u64 target);\n'
+     '    // The instructions (and interrupt entries) rrRunFrame ran on Peddle. The host\'s counter, not the machine\'s: in no snapshot.\n'
+     '    u64 rrInstructions = 0;\n'
+     '    // Stage 1d, the native 6510: instructions run by the generated code (rr_native/RRNative.inc) instead of Peddle. Off until the host turns it on.\n'
+     '    bool rrNative = false;\n'
+     '    u64 rrNativeInstructions = 0;\n'
+     '    u64 rrFrameTarget = 0;     // the frame rrRunFrame runs to, for the fetch that waits for RDY (it ends the frame there, as the loop does)\n'
+     '    bool rrNativeInstruction();\n'
+     '    // The table of shapes (retrorecomp/c64_shapes.py): taught by a run (rrTeach) or loaded; the counters of what the generated code ran, by what the table says.\n'
+     '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
+     '    bool rrTeach = false;\n'
+     '    // What stayed on Peddle while the generated code runs: interrupt entries, instructions taken with a flag or a break point pending, and the opcodes it does not write.\n'
+     '    u64 rrEntries = 0, rrFlagged = 0, rrPeddleOps[256] = { };\n'
+     '    u64 rrNativeObserved = 0, rrNativeSwept = 0, rrNativeReused = 0, rrRomNative = 0, rrRomInterpreted = 0, rrFastGame = 0;\n'
+     '    void rrShapesAttach();\n'
+     '    bool rrShapesLoad(const u8 *data, size_t size);\n'
+     '    std::vector<u8> rrShapesSave();\n\n'
      'private:\n'),
+    ('Components/C64.h', '#include "Memory.h"\n', '#include "Memory.h"\n#include "rr_native/RRShapes.h"\n'),
+    # The memory marks the pages of the table that are written (the generated code's writes and Peddle's alike come through these three).
+    ('Components/Memory/Memory.h', '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n',
+     '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n\n'
+     '    ' + OURS + 'stage 1d, the table of shapes: where its marks are (set by the host), not part of any snapshot.\n'
+     '    u8 *rrOpAt = nullptr;\n    u8 *rrDirty = nullptr;\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
+     'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
+     'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[0] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+    ('Components/Memory/Memory.cpp', 'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (trace.enabled) trace.record(0x100 + sp, true);\n',
+     'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (rrOpAt && rrOpAt[0x100 + sp]) rrDirty[1] = 1;\n    if (trace.enabled) trace.record(0x100 + sp, true);\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
      '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
@@ -156,14 +192,53 @@ EDITS = [
      '        }\n'
      '    }\n'
      '    if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n}\n\n'
+     '#include "rr_native/RRNative.inc"\n\n'
      'void\nC64::rrRunFrame(u64 target)\n{\n'
+     '    rrFrameTarget = target;\n'
      '    while (frame < target || !cpu.inFetchPhase()) {\n'
+     '        if (rrTeach && cpu.inFetchPhase() && !cpu.doIrq && !cpu.doNmi) { RRMem view{mem}; rrShapes->record(cpu.reg.pc, mem.spypeek(cpu.reg.pc), view); }\n'
+     '        if (rrNative && cpu.inFetchPhase() && rrNativeInstruction()) continue;\n'
      '        rrBefore();\n'
+     '        bool rrFetch = cpu.inFetchPhase();\n'
+     '        bool rrEntry = rrFetch && (cpu.doIrq || cpu.doNmi);\n'
      '        cpu.execute<CPURevision::MOS_6510>();\n'
+     '        if (rrFetch && !cpu.inFetchPhase()) { rrInstructions++; if (rrEntry) rrEntries++; else if (rrNative) rrFlagged++; }\n'
      '        rrDrives();\n'
      '        rrRest();\n'
      '    }\n}\n\n'
      'void\nC64::processFlags()\n{\n'),
+    # The instructions of the drive's 6502, counted the same way.
+    ('Peripherals/Drive/Drive.h', '    std::unique_ptr<FloppyDisk> diskToInsert;\n',
+     '    std::unique_ptr<FloppyDisk> diskToInsert;\n\n'
+     '    ' + OURS + 'the instructions this drive\'s 6502 ran. The host\'s counter: in no snapshot.\n'
+     '    u64 rrInstructions = 0;\n\n'
+     '    ' + OURS + 'a state that carries the disk apart (as a delta against the image it started from): the snapshot, its size and its checksum leave the\n'
+     '    // inserted disk out, and a load puts a blank one there for the host to fill. Set by the host around one save, one size or one load.\n'
+     '    bool rrLean = false;\n'),
+    ('Peripherals/Drive/Drive.cpp', '            cpu.execute<CPURevision::MOS_6502>();\n',
+     '            bool rrFetch = cpu.inFetchPhase();\n'
+     '            cpu.execute<CPURevision::MOS_6502>();\n'
+     '            if (rrFetch && !cpu.inFetchPhase()) rrInstructions++;\n'),
+    # A snapshot taken while a disk change is under way: the checksum covers the disk waiting to go in, but the snapshot did not carry it, so
+    # the load was refused (SNAP_CORRUPTED). It carries it now.
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Add the ROM size\n',
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    worker.count += sizeof(bool);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Add the ROM size\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n',
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '        disk = std::make_unique<FloppyDisk>(worker);\n',
+     '        disk = rrLean ? std::make_unique<FloppyDisk>() : std::make_unique<FloppyDisk>(worker);\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '        disk = nullptr;\n    }\n\n    // Load the ROM if it is contained in the snapshot\n',
+     '        disk = nullptr;\n    }\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    bool rrWaiting; worker << rrWaiting;\n'
+     '    diskToInsert = rrWaiting ? std::make_unique<FloppyDisk>(worker) : nullptr;\n\n'
+     '    // Load the ROM if it is contained in the snapshot\n'),
+    ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Save the ROM if applicable\n',
+     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n\n'
+     '    ' + OURS + 'the disk waiting to go in.\n'
+     '    worker << bool(diskToInsert);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Save the ROM if applicable\n'),
 ]
 
 # The original loop, which must stay byte for byte as pinned (the exact path, rule 13): from computeFrame(bool) to the end of executeCycle.
@@ -197,7 +272,7 @@ FORBIDDEN_TEXT = (b'basic_generic', b'kernel_generic', b'chargen_openroms', b'mz
                   b'PolyForm', b'noncommercial')
 
 
-class StageError(Exception):
+class StageError(ValueError):
     pass
 
 
@@ -231,7 +306,7 @@ def read_clone(clone: Path, names: list[str] | None = None) -> dict[str, bytes]:
     """The core's files at the pin, from the clone's objects (no checkout, no network)."""
     names = listed() if names is None else names
     done = subprocess.run(['git', '-c', 'core.autocrlf=false', '-C', str(clone), 'archive', '--format=tar', REVISION, 'VCCore'],
-                          capture_output=True, env={**__import__('os').environ, 'GIT_NO_LAZY_FETCH': '1'})
+                          capture_output=True, env={**os.environ, 'GIT_NO_LAZY_FETCH': '1'}, creationflags=HIDDEN)
     if done.returncode:
         raise StageError(f'the clone cannot give {REVISION}: {done.stderr.decode(errors="replace").strip()}')
     with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
@@ -261,6 +336,8 @@ def stage(clone: Path, out: Path) -> str:
     """Write the adapted core into `out` (only what changed) and return its digest."""
     files = adapt(read_clone(clone))
     files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
+    files['rr_native/RRNative.inc'] = c64_cpu_forms.source().encode('utf-8')
+    files['rr_native/RRShapes.h'] = c64_shapes.header_text().encode('utf-8')
     out.mkdir(parents=True, exist_ok=True)
     for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
         path.unlink()
@@ -277,9 +354,43 @@ def stage(clone: Path, out: Path) -> str:
     return digest.hexdigest()
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--clone', type=Path, required=True)
-    parser.add_argument('--out', type=Path, required=True)
-    arguments = parser.parse_args()
-    print(f'{len(listed())} files, digest {stage(arguments.clone, arguments.out)}')
+def adaptation_digest() -> str:
+    """What the staged core depends on: the pin, the file list, the edits, the cuts and our stubs. Nothing of the checkout is read."""
+    value = hashlib.sha256(b'c64-core-adaptation-v1\0' + REVISION.encode())
+    for name in listed():
+        value.update(b'\0' + name.encode())
+    for rows in (EDITS, CUTS):
+        for row in rows:
+            value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
+    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
+    for path in sorted(STUBS.iterdir()):
+        value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
+    for name in ('CMakeLists.txt', 'folders.cmake'):
+        value.update((FOLDER / name).read_bytes().replace(b'\r\n', b'\n'))
+    return value.hexdigest()
+
+
+def source(emit=print) -> Path:
+    """A shallow repository of VirtualC64 under `.deps` that holds the pinned revision, fetched when it is not there (about 20 MB). Never
+    checked out (some of its file names do not exist on Windows): the files are read from git's objects, so there is nothing to edit."""
+    from .core import ConversionError, run
+    target = ROOT / '.deps' / 'virtualc64'
+
+    def git(*arguments):
+        return run(['git', '-C', target, *arguments])
+
+    if not (target / '.git').exists():
+        target.mkdir(parents=True, exist_ok=True)
+        git('init', '--quiet')
+        git('remote', 'add', 'origin', REPOSITORY)
+    try:
+        git('cat-file', '-e', REVISION + '^{commit}')
+    except ConversionError:
+        emit('Commodore 64: fetching VirtualC64 at its pinned revision.')
+        try:
+            git('fetch', '--depth', '1', 'origin', REVISION)
+        except ConversionError as error:
+            raise ConversionError(f'VirtualC64: cannot fetch its pinned revision {REVISION[:12]}: check the connection, then run the '
+                                  f'conversion again. ({error})') from error
+    git('update-ref', '--no-deref', 'HEAD', REVISION)
+    return target

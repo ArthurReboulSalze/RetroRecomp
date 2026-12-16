@@ -21,6 +21,9 @@ from .x68000_media import DISK_EXTENSIONS
 # set keeps the identity of the equivalent M3U. It lives here, outside the fingerprinted compiler modules, so it never
 # changes an exported game's stamp.
 DISK_TAG = re.compile(r'\(\s*dis[kc]\s+(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?\s*\)', re.I)
+# A file named by its number alone (« Maniac Mansion/Disk 1.d64 »), read as a set member only for a machine whose profile says so
+# (`disk_set_by_folder`): its folder then names the game.
+BARE_DISK = re.compile(r'(?:dis[kc]|side)[\s_-]*(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?', re.I)
 MAX_SET_DISKS = 10
 # The line a generated M3U carries when its disks are another machine's than the X68000's (whose M3U, the first kind, keeps
 # the bytes it always had and is recognised by its extension).
@@ -35,6 +38,7 @@ class DiskSetKind:
     suffixes: tuple
     folder: str
     marked: bool
+    by_folder: bool = False     # files named by their number alone are a set too, under their folder's name
 
 
 def disk_set_kinds() -> tuple:
@@ -45,7 +49,7 @@ def disk_set_kinds() -> tuple:
     for profile in ALL_PROFILES:
         declared = getattr(profile, 'disk_set', None)
         if declared:
-            kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True))
+            kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False))))
     return tuple(kinds)
 
 
@@ -94,10 +98,10 @@ class DiskSets:
     incomplete: list = field(default_factory=list)
 
 
-def disk_tag(name):
-    """(prefix, dump flags, number, total) of a disk named as part of a set."""
+def disk_tag(name, by_folder=False):
+    """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too."""
     stem = Path(name).stem
-    match = DISK_TAG.search(stem)
+    match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
     if not match:
         return None
     value = match.group(1)
@@ -172,7 +176,7 @@ def disk_sets(paths, directory=None):
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
     for path in paths:
         kind = disk_kind(path)
-        tag = disk_tag(path.name) if kind else None
+        tag = disk_tag(path.name, kind.by_folder) if kind else None
         if not tag or not path.is_file():
             continue
         name = _normalized(path)
@@ -189,8 +193,8 @@ def disk_sets(paths, directory=None):
         if key not in groups:
             groups[key] = {}
             for sibling in [path, *folders[parent]]:
-                other = disk_tag(sibling.name)
                 same = disk_kind(sibling)
+                other = disk_tag(sibling.name, bool(same and same.by_folder))
                 if (other and same and same.profile == kind.profile
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
@@ -231,7 +235,7 @@ def disk_sets(paths, directory=None):
         kind = by_profile[key[3]]
         folder = directory or data_directory() / kind.folder
         try:
-            result.append(_write_playlist(folder, (prefix + flags) or 'Disks', files, kind.profile if kind.marked else None))
+            result.append(_write_playlist(folder, (prefix + flags) or (kind.by_folder and files[0].parent.name) or 'Disks', files, kind.profile if kind.marked else None))
             grouped += 1
         except OSError:
             result.extend(files)

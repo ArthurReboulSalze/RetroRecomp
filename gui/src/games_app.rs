@@ -637,6 +637,19 @@ impl App {
         self.games_request("reconvert", fields, GPending::Reconvert);
     }
 
+    /// The gamepad on the list of converted games, as the Tk window had it: up and down move the chosen game, LB and RB a page,
+    /// A plays it (wall_app's pad_event, when the window is in front and no game runs).
+    pub(crate) fn games_pad(&mut self, button: &str, dy: i32) {
+        let rows = self.layout.games.as_ref().map_or(1, |l| l.rows_shown.max(1)) as i32;
+        match button {
+            "move" if dy != 0 => self.move_game(dy.signum()),
+            "lb" => self.move_game(-rows),
+            "rb" => self.move_game(rows),
+            "a" if self.ui.games.playing.is_none() => self.play(),
+            _ => {}
+        }
+    }
+
     fn play(&mut self) {
         let keys = self.ui.games.chosen_keys();
         if let [key] = &keys[..] {
