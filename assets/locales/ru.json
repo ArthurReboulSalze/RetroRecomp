@@ -545,6 +545,7 @@
     "missing_games": "Файлы не найдены",
     "search": "Поиск",
     "games_count": "Игр: {count}",
+    "pad_tip": "Геймпад: {buttons}",
     "label_colon": ": ",
     "saved_hints_short": "Подсказки",
     "games_count_one": "Игр: {count}",

@@ -545,6 +545,7 @@
     "missing_games": "文件缺失",
     "search": "搜索",
     "games_count": "{count} 个游戏",
+    "pad_tip": "手柄：{buttons}",
     "label_colon": "：",
     "saved_hints_short": "线索",
     "games_count_one": "{count} 个游戏",

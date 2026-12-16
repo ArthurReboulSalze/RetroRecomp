@@ -182,10 +182,11 @@ fn preview() {
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
-             ("queue-stopped", 1120, 940, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false)];
+             ("queue-stopped", 1120, 940, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
+             ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
-                                          | "wall" | "wall-least" | "wall-icons"
+                                          | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
@@ -412,6 +413,12 @@ fn preview() {
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
         ui.tooltip = None;
+        // the band's tiles say their pad button (wall_app.pad_event): Recomp. in the queue, the front-end's tile over the list
+        if let Some(btn) = match name { "tile-tip" => Some(Btn::Queue), "games-tip" => Some(Btn::FrontEnd), _ => None } {
+            let rect = layout.band.tiles.iter().find(|(tile, _)| *tile == btn).map(|(_, rect)| *rect).unwrap();
+            let at = (rect.x + rect.w / 2, rect.bottom() - 4);
+            ui.tooltip = ui.tooltip_for(Target::Button(btn), false, "").map(|text| (text, at));
+        }
         if name == "options-themes-list" {
             let column = &layout.options.as_ref().unwrap().columns[0];
             let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {

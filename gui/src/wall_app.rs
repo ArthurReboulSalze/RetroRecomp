@@ -1105,12 +1105,47 @@ impl App {
         self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
     }
 
-    /// A pad's event: the front-end's, else the list's (up and down move, LB and RB a page, A plays).
+    /// A pad's event: the front-end's own mapping, else the converter's (Arthur, 16 December 2026: « juste à la manette, pouvoir
+    /// revenir dans le front-end et switcher sur la partie récomp »). In every part of the converter LB and RB go to the part
+    /// before or after (Recomp., Play, Multiplayer), Start opens the front-end and Y switches « Visible on the network »; in a
+    /// list the directions move, L2 and R2 a page, and A plays the chosen game in Play.
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
-        match pad_target(&self.ui) {
-            PadTarget::Wall => self.wall_pad(button, dx, dy),
-            PadTarget::List => self.games_pad(button, dy),
-            PadTarget::Nothing => {}
+        let target = pad_target(&self.ui);
+        match (target, button) {
+            (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
+            (PadTarget::Nothing, _) => {}
+            (_, "lb") => self.pad_part(-1),
+            (_, "rb") => self.pad_part(1),
+            (_, "start") => self.toggle_front_end(),
+            (_, "y") => self.mp_visible(),
+            (PadTarget::List, _) => self.games_pad(button, dy),
+            (PadTarget::Queue, "move") if dy != 0 => self.move_selection(dy.signum()),
+            (PadTarget::Queue, "l2" | "r2") => {
+                let rows = self.layout.rows_shown.max(1) as i32;
+                self.move_selection(if button == "l2" { -rows } else { rows });
+            }
+            _ => {}
+        }
+    }
+
+    /// LB and RB: the part of the converter before or after the one shown, in the band's order, without going round; from
+    /// Options, LB goes to Recomp. and RB to Play.
+    fn pad_part(&mut self, step: i32) {
+        let Some(part) = pad_part_after(&self.ui, step) else { return };
+        match part {
+            Part::Recomp => self.show_games(false),
+            Part::Play => {
+                self.show_games(true);
+                if self.ui.multi_shown() {
+                    self.mp_fold();
+                }
+            }
+            Part::Multi => {
+                self.show_games(true);
+                if !self.ui.multi_shown() {
+                    self.mp_tile();
+                }
+            }
         }
     }
 
@@ -1824,37 +1859,71 @@ fn wall_bounded(to: i32, height: i32, view_h: i32) -> i32 {
     to.clamp(0, (height - view_h).max(0))
 }
 
-/// Where a pad's event goes: the front-end, the list of converted games, or nowhere.
-#[derive(Debug, PartialEq)]
+/// Where a pad's event goes: the front-end, the converter's list of games (Play, with or without the Multiplayer pane), its
+/// queue (Recomp.), Options (only the buttons that change part), or nowhere.
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub(crate) enum PadTarget {
     Wall,
     List,
+    Queue,
+    Options,
     Nothing,
 }
 
-/// The list takes the pad only with nothing over it: a dialog, a menu, a panel (help, report, notes), Options, the box-art,
-/// memory-card or board view, a modal of multiplayer; and not while the player types (the search, a chat). Nothing is ever
-/// launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays from it as Enter does.
+/// The parts of the converter LB and RB go through, in the band's order.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(crate) enum Part {
+    Recomp,
+    Play,
+    Multi,
+}
+
+/// The converter takes the pad only with nothing over it: a dialog, a menu, a panel (help, report, notes), the box-art,
+/// memory-card or board view, a modal of multiplayer; and not while the player types (the search, a chat, a field of
+/// Options). Nothing is ever launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays
+/// from it as Enter does.
 pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     if ui.wall.open {
-        PadTarget::Wall
-    } else if ui.games.open && !ui.options_open && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none()
-        && ui.memory.is_none() && ui.board.is_none() && !ui.mp.modal() && ui.games.editing.is_none() && ui.mp.editing.is_none()
-    {
-        PadTarget::List
-    } else {
-        PadTarget::Nothing
+        return PadTarget::Wall;
+    }
+    let free = ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none() && ui.memory.is_none()
+        && ui.board.is_none() && !ui.mp.modal() && ui.games.editing.is_none() && ui.mp.editing.is_none()
+        && ui.options.editing.is_none();
+    match (free, ui.options_open, ui.games.open) {
+        (false, _, _) => PadTarget::Nothing,
+        (true, true, _) => PadTarget::Options,
+        (true, false, true) => PadTarget::List,
+        (true, false, false) => PadTarget::Queue,
     }
 }
 
-/// The pads act while the window is in front, no game runs, and the front-end or the list of converted games shows.
+/// The part shown (None: Options), and the one LB (-1) or RB (1) goes to; None when it would stay where it is.
+pub(crate) fn pad_part_after(ui: &Ui, step: i32) -> Option<Part> {
+    const PARTS: [Part; 3] = [Part::Recomp, Part::Play, Part::Multi];
+    let shown = if ui.options_open {
+        None
+    } else if ui.multi_shown() {
+        Some(2)
+    } else if ui.games.open {
+        Some(1)
+    } else {
+        Some(0)
+    };
+    let next = match shown {
+        None => if step < 0 { 0 } else { 1 },
+        Some(at) => (at as i32 + step).clamp(0, PARTS.len() as i32 - 1) as usize,
+    };
+    (shown != Some(next)).then_some(PARTS[next])
+}
+
+/// The pads act while the window is in front, no game runs, and the front-end or a part of the converter shows.
 pub(crate) fn pad_acts(ui: &Ui) -> bool {
     pad_target(ui) != PadTarget::Nothing && ui.wall.focused_window && ui.games.playing.is_none()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{pad_acts, pad_target, wall_bounded, PadTarget, Planner, View, KNOWN_PAUSE, STEADY};
+    use super::{pad_acts, pad_part_after, pad_target, wall_bounded, PadTarget, Part, Planner, View, KNOWN_PAUSE, STEADY};
     use crate::app::Ui;
     use std::time::{Duration, Instant};
 
@@ -1903,8 +1972,8 @@ mod tests {
         // a player's report (16 December 2026): the Tk window's list took the pad (up and down, A plays), the Rust window's did not
         let mut ui = Ui::default_for_tests();
         ui.wall.focused_window = true;
-        assert_eq!(pad_target(&ui), PadTarget::Nothing, "the queue and its log take no pad");
-        assert!(!pad_acts(&ui));
+        assert_eq!(pad_target(&ui), PadTarget::Queue, "Recomp.: the queue");
+        assert!(pad_acts(&ui));
         ui.games.open = true;
         assert_eq!(pad_target(&ui), PadTarget::List);
         assert!(pad_acts(&ui));
@@ -1916,8 +1985,14 @@ mod tests {
         assert!(!pad_acts(&ui), "another window is in front");
         ui.wall.focused_window = true;
         ui.options_open = true;
-        assert_eq!(pad_target(&ui), PadTarget::Nothing, "Options take the keys first");
+        assert_eq!(pad_target(&ui), PadTarget::Options, "Options: only the buttons that change part");
+        ui.options.editing = Some(crate::form::Editing::new("output".into(), ""));
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "a field of Options is being typed in");
+        ui.options.editing = None;
         ui.options_open = false;
+        ui.extras.panels.push(crate::extras_app::Panel::Help(Default::default()));
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "a panel over the list");
+        ui.extras.panels.clear();
         ui.games.editing = Some(crate::form::Editing::new("search".into(), ""));
         assert_eq!(pad_target(&ui), PadTarget::Nothing, "the player types in the search field: nothing moves or launches");
         ui.games.editing = None;
@@ -1925,6 +2000,23 @@ mod tests {
         assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
         ui.wall.open = false;
         assert!(pad_acts(&ui), "the front-end left: the list takes the pad at once");
+    }
+
+    #[test]
+    fn lb_and_rb_go_through_recomp_play_and_multiplayer_without_going_round() {
+        // Arthur, 16 December 2026: « quand on n'est pas sur le front-end, avec R1 et R2 on peut switcher »
+        let mut ui = Ui::default_for_tests();
+        assert_eq!(pad_part_after(&ui, -1), None, "Recomp. is the first part");
+        assert_eq!(pad_part_after(&ui, 1), Some(Part::Play));
+        ui.games.open = true;
+        assert_eq!(pad_part_after(&ui, -1), Some(Part::Recomp));
+        assert_eq!(pad_part_after(&ui, 1), Some(Part::Multi));
+        ui.multi.open = true;
+        assert_eq!(pad_part_after(&ui, -1), Some(Part::Play), "the pane folds");
+        assert_eq!(pad_part_after(&ui, 1), None, "Multiplayer is the last part");
+        ui.options_open = true;
+        assert_eq!(pad_part_after(&ui, -1), Some(Part::Recomp), "from Options, LB: Recomp.");
+        assert_eq!(pad_part_after(&ui, 1), Some(Part::Play), "from Options, RB: Play");
     }
 
     #[test]
