@@ -77,6 +77,10 @@ _PATH_HELP = {
     'zxs_rom128': 'ZX Spectrum: your own 128K ROM (one 32 KiB image, or the editor ROM with the BASIC ROM beside it); without it the Amstrad ROMs are fetched from their pinned source.',
     'cpc_system': 'Amstrad CPC: your own system ROM (32 KiB, the OS and BASIC of a CPC 6128 or 664); never shipped.',
     'cpc_amsdos': 'Amstrad CPC: your own AMSDOS ROM (16 KiB); never shipped.',
+    'c64_kernal': 'Commodore 64: your own KERNAL ROM (8 KiB, or the 16 KiB C64C ROM that holds BASIC and KERNAL); checked by its hash, never shipped.',
+    'c64_basic': 'Commodore 64: your own BASIC ROM (8 KiB, or the 16 KiB C64C ROM that holds BASIC and KERNAL); checked by its hash, never shipped.',
+    'c64_chars': 'Commodore 64: your own character ROM (4 KiB); checked by its hash, never shipped.',
+    'c64_drive': 'Commodore 64: your own 1541 drive ROM (16 KiB, or its two 8 KiB halves in one folder); checked by its hash, never shipped.',
 }
 _FLAG_HELP = {
     'convert': {

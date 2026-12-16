@@ -74,7 +74,7 @@ class UnreadFormats(Folder):
 
     def test_a_known_format_nobody_reads_is_named_with_its_reason(self):
         for suffix, key in (('.fds', 'fmt_fds'), ('.adf', 'fmt_amiga_disk'), ('.adz', 'fmt_amiga_disk'), ('.dms', 'fmt_amiga_disk'),
-                            ('.hdf', 'fmt_hdf'), ('.d64', 'fmt_c64'), ('.t64', 'fmt_c64'), ('.g64', 'fmt_c64'), ('.crt', 'fmt_c64'),
+                            ('.hdf', 'fmt_hdf'), ('.crt', 'fmt_c64'),
                             ('.7z', 'fmt_archive'), ('.rar', 'fmt_archive'), ('.mds', 'fmt_disc_image'), ('.mdf', 'fmt_disc_image'),
                             ('.nrg', 'fmt_disc_image'), ('.cdt', 'fmt_cdt'), ('.cas', 'fmt_cas'), ('.ndd', 'fmt_ndd'),
                             ('.sgx', 'fmt_sgx')):
@@ -120,7 +120,7 @@ class UnreadFormats(Folder):
         self.assertNotIn(ROUTER.id, [profile.id for profile in registry.all_profiles()])
 
     def test_a_folder_says_one_line_per_format_with_its_number(self):
-        for name in ('a.fds', 'b.fds', 'c.fds', 'd.adf', 'e.adz', 'f.d64'):
+        for name in ('a.fds', 'b.fds', 'c.fds', 'd.adf', 'e.adz', 'f.crt'):
             self.write(name, folder='games')
         self.write('keep.gb', folder='games')
         logs = []

@@ -293,6 +293,105 @@ class Gamepad(unittest.TestCase):
         self.assertEqual(pad.update([(mask('a'), 0, 0)], 0.7), [])                # not armed again until at rest
 
 
+
+class PadReader(unittest.TestCase):
+    """The bridge's reader of the pads (ui_bridge_front_end.pad_reader) outlives every failure (16 December 2026: a player's
+    Xbox pad over Bluetooth, gone from the converter's menus until it was started again), and never spins on one."""
+
+    def reader(self, opening, seconds=5.0, reopen=0.01, stop_after=None):
+        """Run the reader with `opening(light)` as the gamepad library; (events, first answer, its thread)."""
+        import queue
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+        from retrorecomp import ui_bridge_front_end as services
+
+        events = []
+        closing, on = threading.Event(), threading.Event()
+        on.set()
+        bridge = SimpleNamespace(pad_closing=closing, pad_on=on, pad_light=lambda: 'off', pad_controller=None,
+                                 channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))))
+        bridge.pad_close = services.FrontEndServices.pad_close.__get__(bridge)
+        self.closing = closing
+        answer = queue.SimpleQueue()
+        with mock.patch.object(services, 'PAD_REOPEN', reopen), mock.patch.object(services, 'PAD_EVERY', 0.001), \
+                mock.patch('retrorecomp.player_gamepad.Controller', opening), mock.patch('traceback.print_exc') as said:
+            reader = threading.Thread(target=services.FrontEndServices.pad_reader, args=(bridge, answer), daemon=True)
+            reader.start()
+            if stop_after is not None:
+                closing.wait(stop_after)
+                closing.set()
+            reader.join(seconds)
+        self.assertFalse(reader.is_alive())
+        self.assertIsNone(bridge.pad_controller)
+        self.said = said.call_count
+        return events, answer.get_nowait(), reader
+
+    def library(self, *polls, log=None):
+        """A stand-in library: each poll gives the next of `polls` (an exception is raised); after the last, the reader stops."""
+        import threading
+        case, remaining = self, iter(polls)
+
+        class Library:
+            def __init__(self, light):
+                if log is not None:
+                    log.append(('open', light, threading.get_ident()))
+
+            def poll(self):
+                if log is not None:
+                    log.append(('poll', threading.get_ident()))
+                value = next(remaining, None)
+                if value is None:
+                    case.closing.set()
+                    return []
+                if isinstance(value, Exception):
+                    raise value
+                return value
+
+            def close(self):
+                if log is not None:
+                    log.append(('close', threading.get_ident()))
+
+        return Library
+
+    def test_a_failed_poll_opens_the_library_again_and_the_pad_acts(self):
+        import ctypes
+        for failure in (OSError('Controller polling failed.'), ctypes.ArgumentError('bad handle'), RuntimeError('driver')):
+            log = []
+            events, first, reader = self.reader(self.library(failure, [(0, 0, 0)], [(mask('a'), 0, 0)], log=log))
+            self.assertTrue(first, 'the window is told the library opened')
+            self.assertEqual(events, [('pad_ready', {}), ('pad', {'button': 'a', 'dx': 0, 'dy': 0})],
+                             'A acts once the pad was at rest again')
+            self.assertEqual({entry[-1] for entry in log}, {reader.ident}, 'SDL: opened, polled and closed on one thread')
+            self.assertEqual([entry[0] for entry in log if entry[0] != 'poll'], ['open', 'close', 'open', 'close'])
+
+    def test_a_library_that_opens_and_always_fails_is_not_a_busy_loop(self):
+        log = []
+        failing = self.library(*[OSError('no')] * 100000, log=log)
+        events, first, _ = self.reader(failing, reopen=0.05, stop_after=0.5)
+        opens = sum(entry[0] == 'open' for entry in log)
+        self.assertLessEqual(opens, 12, 'one opening per PAD_REOPEN')
+        self.assertGreaterEqual(opens, 2, 'and it keeps trying')
+        self.assertEqual(self.said, 1, 'logged once, not at every try')
+
+    def test_a_first_opening_that_fails_is_answered_and_tried_again(self):
+        working = self.library([(0, 0, 0)])
+        for failure in (OSError('no library'), ImportError('no module'), ValueError('odd')):
+            tries = []
+
+            def opening(light):
+                tries.append(light)
+                if len(tries) == 1:
+                    raise failure
+                return working(light)
+
+            working = self.library([(0, 0, 0)])
+            events, first, _ = self.reader(opening)
+            self.assertFalse(first, 'op_pad is answered, not left waiting')
+            self.assertEqual(events, [('pad_ready', {})], 'the window is told once it opens')
+            self.assertEqual(len(tries), 2)
+
+
 class MemoryFile(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

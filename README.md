@@ -4,12 +4,12 @@
     <img src="MEDIAS/RetroRecomp_header_light.png?v=68deebe9ce81" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
-<p align="center"><strong>Static recompiler for 32 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
+<p align="center"><strong>Static recompiler for 33 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/release-1.15.1-d4a737" alt="Release version 1.15.1">
-  <img src="https://img.shields.io/badge/recompiled_machines-32-626262" alt="32 statically recompiled machines">
+  <img src="https://img.shields.io/badge/recompiled_machines-33-626262" alt="33 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
   <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
@@ -140,7 +140,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Machines
 
-32 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
+33 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 New in 1.15.1: Japanese Mega-CD discs start on the first model's BIOS too, every list groups the systems by family, and the in-game
 menus put F3 and F4 on the pad. The Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
@@ -185,6 +185,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | **Computers** | | | | |
 | [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
 | [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
+| [Commodore 64](docs/COMMODORE_64.md) | supported | `█████` 90 % | Advanced rollback | not measured |
 | [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.99 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced rollback | [Win 1.99 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [MSX](docs/MSX.md) | supported | `█████` 93 % | Advanced rollback | [Win 0.29 ms](docs/PERFORMANCE.md#the-figures) |
@@ -196,7 +197,6 @@ The lines not marked « supported » are still to come, and no installation offe
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~60 % † | — | — |
-| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~50 % † | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
