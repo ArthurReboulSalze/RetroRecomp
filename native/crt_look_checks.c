@@ -208,6 +208,11 @@ static void cycle_checks(void) {
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GRID) == RR_MENU_LOOKS - 1);     /* the grid: F3 goes on to sharp */
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SAMEBOY) == RR_MENU_LOOKS - 1);  /* the styles on the card too */
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GBC) == RR_MENU_LOOKS - 1);
+    /* Hyllian, flat or curved, is after F3's CRT looks: F3 goes on to the start of the cycle, or to the LCD on a handheld */
+    for (int filter = RR_FILTER_CRT_FLAT; filter <= RR_FILTER_CRT_CURVED; ++filter) {
+        const int at = rr_menu_look_at(filter, RR_CRT_HYLLIAN, RR_LCD_REAL);
+        CHECK(at == RR_MENU_LOOKS - 3 && rr_menu_look_step(at, 1, 0) == 0 && rr_menu_look_step(at, 1, 1) == RR_MENU_LOOKS - 2);
+    }
     CHECK(!rr_lcd_on_card(RR_LCD_REAL) && !rr_lcd_on_card(RR_LCD_GRID) && !rr_lcd_on_card(RR_LCD_SOFT) && !rr_lcd_on_card(RR_LCD_STYLES));
     CHECK(rr_lcd_on_card(RR_LCD_SAMEBOY) && rr_lcd_on_card(RR_LCD_GBC));
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);

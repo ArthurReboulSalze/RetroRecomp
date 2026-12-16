@@ -14,7 +14,8 @@
  *   rr_out  = output rectangle: width, height, 1/width, 1/height
  *   rr_map  = the picture's share of its texture (x, y), warp (x, y; RR_WARP only)
  *   rr_look = Hyllian's SHARPNESS (1), MASK_INTENSITY (0.5), SCANLINES (0.72; 0 where no look draws gaps), BRIGHTBOOST (1.5)
- *   rr_more.w = detail, as CRTS': 0 a 2D picture on the console's grid, 1 a 3D machine's internal resolution, -n mip level n */
+ *   rr_more.x = half a row of the picture (the curve's rows past it are kept on it); rr_more.w = detail, as CRTS': 0 a 2D
+ *               picture on the console's grid, 1 a 3D machine's internal resolution, -n mip level n */
 static const char rrhk_hyllian_body[] =
     "float3 rr_hy_at(float2 cell, float y) {\n"
     "  float x = clamp(cell.x, 0.0, rr_in.x - 1.0);\n"
@@ -38,7 +39,7 @@ static const char rrhk_hyllian_body[] =
     "  float detail = max(rr_more.w, 0.0);\n"
     "  float row = clamp(floor(uv.y * rr_in.y), 0.0, rr_in.y - 1.0);\n"
     "  float y = (row + 0.5) * rr_in.w;\n"
-    "  y += (uv.y - y) * detail;\n"
+    "  y += (clamp(uv.y, rr_more.x, 1.0 - rr_more.x) - y) * detail;\n"    /* the curve can leave the picture */
     "  float step_x = 1.0 / rr_look.x;\n"
     "  float3 c0 = rr_hy_at(float2(cell.x - step_x, cell.y), y);\n"
     "  float3 c1 = rr_hy_at(cell, y);\n"

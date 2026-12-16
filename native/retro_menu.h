@@ -38,13 +38,20 @@ static inline int rr_menu_look_part(int look, int part) {
 }
 static inline int rr_menu_look_filter(int look) { return rr_menu_look_part(look, 0); }
 static inline int rr_menu_look_style(int look) { return rr_menu_look_part(look, 1); }
-/* The look a filter and its style show (the CRT style for a CRT look, the LCD style for the LCD); the filter's last look when its
- * style is none of the table's (the LCD grid: F3 goes on to sharp); 0, sharp, for an unknown filter. */
+/* The look a filter and its style show (the CRT style for a CRT look, the LCD style for the LCD). A style F3 never sets counts
+ * as the last look of its kind, so F3 goes on past them: the LCD styles on the card and the grid as the last LCD look (F3 goes on
+ * to sharp), the CRT style Hyllian, flat or curved, as the last CRT look (F3 goes on to the LCD on a handheld, sharp elsewhere).
+ * 0, sharp, for an unknown filter. */
 static inline int rr_menu_look_at(int filter, int crt_style, int lcd_style) {
     const int style = filter == 6 ? lcd_style : crt_style;
     int last = 0;
+    const bool crt = filter == 4 || filter == 5;
     for (int look = 0; look < RR_MENU_LOOKS; ++look) {
-        if (rr_menu_look_filter(look) != filter) continue;
+        const int of = rr_menu_look_filter(look);
+        if (of != filter) {
+            if (crt && (of == 4 || of == 5)) last = look;    /* the flat and curved looks interleave: the block's last */
+            continue;
+        }
         if (rr_menu_look_style(look) < 0 || rr_menu_look_style(look) == style) return look;
         last = look;
     }

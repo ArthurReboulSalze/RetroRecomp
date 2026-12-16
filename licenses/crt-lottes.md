@@ -120,8 +120,14 @@ Authentic GBC v2.2 by fishku, its single-pass version, as carried by RetroArch; 
 `native/hostkit/shell/rrhk_lcd_gbc.inc` (host kit decision D35, 16 December 2026). The subpixel rendering for the player's own
 screen is off, the shader's default; the numbers each handheld's panel hands it are Retro-Recomp's (`native/scanlines.h`).
 
-Source: https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/handheld/shaders/authentic_gbc/authentic_gbc_single_pass.glsl
-(its copyright and licence are in the main file beside it, `authentic_gbc.glsl`, at the same revision):
+The code ported is the single-pass file:
+https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/handheld/shaders/authentic_gbc/authentic_gbc_single_pass.glsl
+
+That file states no licence of its own: its line 3 reads « See the main shader file for copyright and other information. ».
+The licence is stated by the main file of the same directory and revision:
+https://github.com/libretro/glsl-shaders/blob/69d34290a8bb300764b7fcf4171c820874c6e09a/handheld/shaders/authentic_gbc/authentic_gbc.glsl
+
+Its header reads:
 
 Authentic GBC by fishku
 Copyright (C) 2024-2025

@@ -268,7 +268,7 @@ def run_checks(project: Path | None = None) -> dict:
             check(False, f'{driver} stage 1 4x: the plain picture reads back')
         for look, name, floor in ((4, 'flat', 0.4), (5, 'curved', 0.3)):
             runs = {}
-            for index, style in enumerate(STYLES):
+            for index, style in enumerate((*STYLES, 'hyllian')):     # Hyllian (style 4): its stand-in without the card
                 run_, log = probe_run(exe, box, driver, look, stage1=True, crt_style=index)
                 check('drawn by the graphics card' not in log, f'{driver} stage 1 {name} {style}: drawn without the pass')
                 if look_checks(f'{driver} stage 1 {name} {style}', run_, plain, floor, name == 'curved'):

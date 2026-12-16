@@ -877,7 +877,8 @@ X68000 too, without asking again**.
       two differ by at most 1 of 255, except at exact integer scales (Sonic 2 at 9x), where the original's own column
       rounding leaves seams and ours alternates everywhere. As the original is written, on an NVIDIA card it reads mostly
       the row above (its coordinate falls between two rows and the card's rounding chooses); ours reads the row it draws.
-      Not in F3 (the row walks light, soft, sharp, arcade, Hyllian). Without the pass (Direct3D 12, software, a refused
+      Not in F3 (the row walks light, soft, sharp, arcade, Hyllian); F3 from it goes on past the CRT looks, to the LCD on a
+      handheld and to sharp elsewhere. Without the pass (Direct3D 12, software, a refused
       shader) stage 1 draws its stand-in: strong scanlines and a half-dark mask. A 3D machine's picture keeps its internal
       resolution, or with « Console resolution » is averaged, as under CRTS. The Adventure (ScummVM) executables do not offer
       it: their runtime draws CRTS only.

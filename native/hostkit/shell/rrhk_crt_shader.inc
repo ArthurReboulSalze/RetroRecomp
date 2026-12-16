@@ -146,6 +146,7 @@ static void hyllian_constants(float out[CRT_CONSTANTS], int width, int height, i
     const bool gaps = in_h <= (float)RR_CRT_FINE_LINES && (float)dst->h >= 2.0f * in_h;
     out[12] = CRT_HYLLIAN_SHARPNESS; out[13] = CRT_HYLLIAN_MASK;
     out[14] = gaps ? CRT_HYLLIAN_SCANLINES : 0.0f; out[15] = CRT_HYLLIAN_BRIGHTBOOST;
+    out[16] = 0.5f / (float)height;                 /* rr_more.x: CRTS' saturation slot, unused by Hyllian */
 }
 
 /* The constants of the program drawn: CRTS' or Hyllian's (lines, the CRT style) or an LCD style's (style: the panel) */

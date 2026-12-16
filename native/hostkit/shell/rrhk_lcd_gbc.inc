@@ -1,6 +1,7 @@
 /* The LCD look « Authentic GBC » on the graphics card (HOST_KIT D35, stage 2, 16 December 2026): Authentic GBC v2.2 by fishku,
  * public domain (CC0), Copyright (C) 2024-2025 (libretro/glsl-shaders `handheld/shaders/authentic_gbc/authentic_gbc_single_pass.glsl`,
- * read at 69d34290a8bb), ported by Retro-Recomp into the common subset of HLSL (ps_4_0) and GLSL 1.20 that rrhk_crts.inc uses:
+ * read at 69d34290a8bb; that file sends to `authentic_gbc.glsl` beside it, which states the
+ * licence), ported by Retro-Recomp into the common subset of HLSL (ps_4_0) and GLSL 1.20 that rrhk_crts.inc uses:
  * the Game Boy Color's subpixels drawn as shapes (two rectangles each, for the notch, sizes counted on a photo of the panel), the
  * four nearest pixels rasterised into each output pixel with the anti-banding blur, in linear light, as Authentic GBC draws them.
  * The GLSL 1.30 pieces became the common subset (modf split, the four reads unrolled, the rotation table an if chain, rotation 0);
