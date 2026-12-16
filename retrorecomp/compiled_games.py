@@ -26,7 +26,7 @@ SHA = re.compile('[0-9a-f]{64}')
 MAX_JSON = 16 * 1024 * 1024
 MAX_GAMES = 50000
 SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states'}
-STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified'}
+STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified','unknown_core'}
 
 
 def read_json(path, limit=MAX_JSON):
@@ -545,7 +545,10 @@ def _refresh(game, preferences=None, *, verify_binary=False):
             game.hints += len(rows)
             previous = old if identity == identities[0] else old.get('aes', {})
             new |= hashlib.sha256(encode(sorted(rows), game.system, identity)).hexdigest() != previous.get('fingerprint')
-    game.status = ('changed' if changed else 'new_hints' if new else 'unreadable' if game.feedback_error
+    # Built with a core this version no longer has: said as such, never judged as the primary core's export.
+    from . import machine_cores
+    removed = bool(report) and machine_cores.unknown_core(game.system, report)
+    game.status = ('changed' if changed else 'unknown_core' if removed else 'new_hints' if new else 'unreadable' if game.feedback_error
                    else 'fallback' if game.tested_fallback else 'chip' if game.tested_chip
                    else 'covered' if game.hints else 'no_hints')
     return game

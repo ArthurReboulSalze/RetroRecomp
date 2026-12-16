@@ -76,6 +76,32 @@ def core_memories(system: str, rom) -> list:
             for core in offered]
 
 
+def manifest_core(system: str, rom_sha256: str, manifest: Path, asked: str | None):
+    """The core whose library `memory --import-manifest` writes into: --core; else the one that built the export the manifest
+    comes from (the conversion-report.json beside it, when it is this ROM's); else the one saved in Options, by the rule of
+    the window (machine_cores.chosen). None for a machine without cores; ValueError for a core this version does not have."""
+    from . import machine_cores
+    from .paths import load_preferences
+    if not machine_cores.cores(system):
+        return None
+    if asked:
+        return machine_cores.named(system, asked)
+    try:
+        report = json.loads((manifest.parent / 'conversion-report.json').read_text(encoding='utf-8'))
+        beside = report['rom']['sha256'] == rom_sha256
+    except (OSError, ValueError, KeyError, TypeError):
+        beside = False
+    if beside:
+        core = machine_cores.core_of_report(system, report)
+        if core is None:
+            raise ValueError(f'{manifest.name} comes from an export built with a core this version does not have: '
+                             'say which core takes it with --core.')
+        return core
+    saved = load_preferences()
+    name = machine_cores.option_name(system)
+    return machine_cores.chosen(system, {name: saved.get(name), 'backend': machine_cores.former_backend(saved)})
+
+
 def core_games() -> list:
     """The games learned by the cores that are not their machine's primary one (the primary's are `memory`'s own list)."""
     from . import machine_cores

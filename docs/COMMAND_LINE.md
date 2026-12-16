@@ -56,7 +56,9 @@ applies to the machines that have it, and a command none of whose games has it i
 `--gg-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former name of `--core` for
 these two machines. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
-not have. `memory` reads the library of every core (`cores` for one ROM, `core_games` in the list). A recipe (`recipe make`) exists for RR-Banked exports only.
+not have. `memory` reads the library of every core (`cores` for one ROM, `core_games` in the list);
+`memory ROM --import-manifest FILE` writes into one of them: `--core`'s, else that of the export the manifest comes from (the
+report beside it), else the core chosen in Options. A recipe (`recipe make`) exists for RR-Banked exports only.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
@@ -88,7 +90,7 @@ retro-recomp games [--system ID]... [--status STATUS]... [--scan]
 ```
 
 `--system` takes the machine ids (`sms`, `gg`, `gb`, `md`, ...); `--status` one of `covered`, `fallback`, `no_hints`, `new_hints`,
-`changed`, `missing`, `unreadable`, `unverified`, `chip` (only the cartridge's own chip ran interpreted). `--scan` first runs the window's Scan games over the default folders and the
+`changed`, `missing`, `unreadable`, `unverified`, `unknown_core` (built with a core this version no longer has), `chip` (only the cartridge's own chip ran interpreted). `--scan` first runs the window's Scan games over the default folders and the
 folders you added; an empty list is scanned once on its own. Each row: title, machine, core (for a machine with more than one), version, status, scan level, executable,
 report path, and whether custom settings are on.
 

@@ -590,6 +590,7 @@
     "game_changed": "実行ファイル変更 · 要確認",
     "game_unreadable": "記録を読めません · 要確認",
     "game_unverified": "認識できない実行ファイル",
+    "game_unknown_core": "不明なコア · 要確認",
     "game_reportless": "レポートなし",
     "reportless_listed": "レポートなしで一覧に表示したゲーム {count} 本（「レポートなし」）：{folder} フォルダーもコピーしてね",
     "reportless_unlisted": "レポートなしで見つかったゲーム {count} 本（一覧には表示されません）：{names}。{folder} フォルダーもコピーしてね",

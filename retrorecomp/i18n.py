@@ -757,6 +757,7 @@ STRINGS = {
     'game_changed': ('Executable changed · review', 'Exécutable modifié · à examiner'),
     'game_unreadable': ('Feedback unreadable · review', 'Relevé illisible · à examiner'),
     'game_unverified': ('Unrecognized executable', 'Exécutable non reconnu'),
+    'game_unknown_core': ('Unknown core · review', 'Cœur inconnu · à examiner'),
     'game_reportless': ('Report missing', 'Rapport absent'),
     'reportless_listed': ('{count} games listed without their report (“Report missing”): copy their {folder} folder too', '{count} jeux listés sans leur rapport (« Rapport absent ») : copie aussi leur dossier {folder}'),
     'reportless_unlisted': ('{count} games found without their report, not listed: {names}. Copy their {folder} folder too', '{count} jeux trouvés sans leur rapport, non listés : {names}. Copie aussi leur dossier {folder}'),

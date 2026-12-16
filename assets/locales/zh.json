@@ -590,6 +590,7 @@
     "game_changed": "可执行文件已更改 · 请检查",
     "game_unreadable": "记录无法读取 · 请检查",
     "game_unverified": "无法识别的可执行文件",
+    "game_unknown_core": "未知核心 · 请检查",
     "game_reportless": "缺少报告",
     "reportless_listed": "已列出 {count} 个没有报告的游戏（“缺少报告”）：请把它们的 {folder} 文件夹也复制过来",
     "reportless_unlisted": "找到 {count} 个没有报告的游戏，未列出：{names}。请把它们的 {folder} 文件夹也复制过来",

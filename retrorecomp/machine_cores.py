@@ -222,14 +222,22 @@ def unit_of_report(system: str, report: dict) -> str:
 
 def core_of_report(system: str, report: dict) -> Core | None:
     """The core a finished conversion was built with; None for a machine without cores, and for a report that names a core
-    the machine no longer declares. A report of 1.15.1 or before names its mode by `backend` only."""
+    (or, in 1.15.1 or before, only its mode, `backend`) the machine no longer declares: an unknown core, never the primary."""
     declared = cores(system)
     if not declared:
         return None
     name = report.get('core')
     if isinstance(name, str):
         return next((core for core in declared if core.id == name), None)
-    return by_backend(system, report.get('backend')) or declared[0]
+    mode = report.get('backend')
+    if isinstance(mode, str) and mode and any(core.backend for core in declared):
+        return by_backend(system, mode)
+    return declared[0]
+
+
+def unknown_core(system: str, report: dict) -> bool:
+    """Whether a finished conversion was built with a core this version no longer declares."""
+    return bool(cores(system)) and core_of_report(system, report) is None
 
 
 def foreign_upstreams(system: str, unit: str = '') -> frozenset:
