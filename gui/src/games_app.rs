@@ -156,6 +156,18 @@ impl App {
         }
     }
 
+    /// The header's wordmark (Arthur, 16 December 2026): no longer the site, but home. Recomp. as the window first shows it:
+    /// the list at its top, the log open at its usual share and following its last line. The column widths stay the player's.
+    pub(crate) fn go_home(&mut self) {
+        self.show_games(false);
+        if self.ui.home_parts() {
+            self.grip_kept(crate::grip::Grip::Log);
+        }
+        self.ui.hover = None;
+        self.ui.tooltip = None;
+        self.redraw();
+    }
+
     // --- answers ------------------------------------------------------------------------------------------------------
 
     pub(crate) fn games_answer(&mut self, pending: GPending, answer: &Json, error: Option<String>) {

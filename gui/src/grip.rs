@@ -15,6 +15,8 @@ const THICK: f32 = 4.0;
 pub const ROW: f32 = 12.0;
 /// The most of the split the list takes: the log keeps its least height in the tallest window (1 was a folded log).
 pub const LOG_MOST: f32 = 0.99;
+/// The list's usual share of the split, as the window first shows it (and as the header's wordmark puts it back).
+pub const LOG_USUAL: f32 = 0.5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Grip {
@@ -80,6 +82,16 @@ pub fn paint(ui: &Ui, grip: Grip, rect: Rect, p: &mut Paint) {
 }
 
 impl Ui {
+    /// Recomp.'s parts where the window first puts them (the header's wordmark): the list at its top, the log following its
+    /// last line, open at its usual share. True when the log's place changed, to be kept.
+    pub(crate) fn home_parts(&mut self) -> bool {
+        self.table_first = 0;
+        self.log.scroll = 0;
+        let moved = self.log_hidden || self.log_share != LOG_USUAL;
+        (self.log_hidden, self.log_share) = (false, LOG_USUAL);
+        moved
+    }
+
     fn folded(&self, grip: Grip) -> bool {
         match grip {
             Grip::Log => self.log_hidden,
@@ -244,5 +256,16 @@ mod tests {
             assert!(!ui.let_go(Held { moved: false, ..held }) && !ui.folded(grip), "{grip:?}: and a press on an open one does nothing");
         }
         assert!(Layout::default().grip(Grip::Log).is_none(), "the log's handle only while the queue is on screen");
+    }
+
+    #[test]
+    fn home_puts_the_list_and_the_log_back_where_the_window_starts() {
+        let mut ui = Ui::new();
+        assert!(!ui.home_parts(), "nothing moved: nothing to keep");
+        (ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share) = (12, 7, true, 0.3);
+        assert!(ui.home_parts());
+        assert_eq!((ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share), (0, 0, false, LOG_USUAL));
+        ui.table_first = 4;
+        assert!(!ui.home_parts() && ui.table_first == 0, "the scroll alone is not a preference");
     }
 }

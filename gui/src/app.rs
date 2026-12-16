@@ -244,7 +244,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, log_share: 0.5, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -481,7 +481,7 @@ impl Ui {
                 format!("{}\n{}", crate::view::video_display(self)[0], self.tr(key))
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
-            Target::Wordmark => crate::extras::SITE_URL.trim_end_matches('/').to_string(),
+            Target::Wordmark => self.tr("tip_home"),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
@@ -859,10 +859,10 @@ impl App {
         }
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.rounded = answer.get("rounded_corners").bool();
-        let split = answer.get("log_split").opt_num().unwrap_or(0.5);
+        let split = answer.get("log_split").opt_num().unwrap_or(crate::grip::LOG_USUAL as f64);
         if !ui.ready {      // an early start's window may have been pulled and folded since
             ui.log_hidden = answer.get("log_closed").bool();
-            ui.log_share = if split >= 0.999 { 0.5 } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
+            ui.log_share = if split >= 0.999 { crate::grip::LOG_USUAL } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
@@ -1780,7 +1780,7 @@ impl App {
         self.ui.mp.editing = None;
         if target == Some(Target::Wordmark) {
             if button == MouseButton::Left {
-                crate::local::open_page(crate::extras::SITE_URL);
+                self.go_home();
             }
             return;
         }
