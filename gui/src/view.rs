@@ -973,7 +973,7 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
         }
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), title_h), &ui.strings.t("empty_title"), title, pal.text);
         y += title_h + p.px(2.0);
-        p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), hint_h), &ui.strings.t("empty_hint"), hint, pal.muted);
+        p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), hint_h), &ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" }), hint, pal.muted);
     }
 }
 

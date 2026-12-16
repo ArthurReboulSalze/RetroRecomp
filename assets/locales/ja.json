@@ -128,6 +128,7 @@
     "leaderboard_first": "ランキングのトップです。",
     "empty_title": "ROMがありません",
     "empty_hint": "ROMやフォルダーをここにドロップ",
+    "empty_hint_no_drop": "「ROMを追加…」から始めよう",
     "drop_added": "ROMを{count}本追加しました。変換できます。",
     "console_choice_set_aside": "{title}: {detected} と認識されたため、{detected} 用に変換します。機種メニュー（{chosen}）はヘッダーのないファイルにだけ使われます。この行を表示しないには「自動」にしてください。",
     "drop_unreadable": "一部のファイルやフォルダーを読み取れませんでした。",

@@ -128,6 +128,7 @@
     "leaderboard_first": "你在排行榜第一。",
     "empty_title": "列表中没有 ROM",
     "empty_hint": "将 ROM 或文件夹拖到此处开始",
+    "empty_hint_no_drop": "用“添加 ROM…”开始",
     "drop_added": "已添加 {count} 个 ROM，可以开始转换。",
     "console_choice_set_aside": "{title}：识别为 {detected}，因此按 {detected} 转换。平台菜单（{chosen}）只对没有文件头的文件起作用；设为“自动”即可不再显示此行。",
     "drop_unreadable": "部分文件或文件夹无法读取。",

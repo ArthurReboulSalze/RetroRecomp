@@ -288,8 +288,9 @@ impl Ui {
         if stage.str() == "base_done" {
             self.before_prep = None;
             if !self.stopping {
+                // the status only: every way to update the base writes this line itself (ui_bridge_extras op_update_base, a
+                // batch's preparation, Knowledge › Sync), and the log had it twice (a player's 1.15.1 screenshot, 16 December 2026)
                 self.status = ("base_updated".into(), json_args(figures));
-                self.status_to_log(true);
             }
             return;
         }
@@ -725,6 +726,9 @@ impl App {
             let mut builder = winit::event_loop::EventLoop::<UserEvent>::with_user_event();
             #[cfg(windows)]
             winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+            // a test runs off the main thread, which winit refuses on Linux too unless told (the tests failed there, 16 December 2026)
+            #[cfg(target_os = "linux")]
+            winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
             let event_loop = builder.build().ok()?;
             let proxy = event_loop.create_proxy();
             std::mem::forget(event_loop);
@@ -2929,8 +2933,11 @@ mod protocol_tests {
         ui.preparation(&Json::Str("base_ask".into()), &figures);
         ui.preparation(&Json::Null, &figures);
         assert_eq!(ui.status.0, "ready", "a base update outside a batch never leaves « batch running »");
+        ui.strings.set([("base_updated".to_string(), "updated to {version}".to_string())].into_iter().collect());
+        let before = ui.log.lines.len();
         ui.preparation(&Json::Str("base_done".into()), &Json::parse(r#"{"version":2,"size":"1 KiB"}"#).unwrap());
         assert_eq!(ui.status.0, "base_updated");
+        assert_eq!(ui.log.lines.len(), before, "the services write that line: the window never writes it a second time");
     }
 
     #[test]

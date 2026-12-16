@@ -128,6 +128,7 @@
     "leaderboard_first": "Sei in testa alla classifica!",
     "empty_title": "Nessuna ROM in elenco",
     "empty_hint": "Trascina qui ROM o cartelle per iniziare",
+    "empty_hint_no_drop": "Usa «Aggiungi ROM…» per iniziare",
     "drop_added": "{count} ROM aggiunte. Pronte per la conversione.",
     "console_choice_set_aside": "{title}: riconosciuto come {detected}, quindi viene convertito per {detected}. Il menu dei sistemi ({chosen}) decide solo per i file senza intestazione; impostalo su Automatico per non vedere più questa riga.",
     "drop_unreadable": "Alcuni file o cartelle trascinati non sono leggibili.",

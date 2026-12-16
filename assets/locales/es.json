@@ -128,6 +128,7 @@
     "leaderboard_first": "Encabezas la clasificación.",
     "empty_title": "No hay ROMs en la lista",
     "empty_hint": "Arrastra ROMs o carpetas aquí para empezar",
+    "empty_hint_no_drop": "Usa «Añadir ROMs…» para empezar",
     "drop_added": "{count} ROMs añadidas. Listas para convertir.",
     "console_choice_set_aside": "{title}: reconocido como {detected}, así que se convierte para {detected}. El menú de sistemas ({chosen}) solo decide para archivos sin cabecera; ponlo en Automático para dejar de ver esta línea.",
     "drop_unreadable": "No se pudieron leer algunos archivos o carpetas.",
