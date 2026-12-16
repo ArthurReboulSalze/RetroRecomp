@@ -103,19 +103,24 @@ class DiskSets:
     claimed: list = field(default_factory=list)
 
 
-def disk_tag(name, by_folder=False):
-    """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too."""
+def disk_tag(name, by_folder=False, disc=False):
+    """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too.
+    `disc`: of a CD (a kind with `claims`), named as Redump does: every group after the number tells an edition apart (a region, a
+    revision), so two editions are never one set, and « I » is a Roman numeral, not a ninth disc."""
     stem = Path(name).stem
     match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
     if not match:
         return None
     value = match.group(1)
+    if disc and value.casefold() == 'i':
+        return None
     number = int(value) if value.isdigit() else ord(value.casefold()) - ord('a') + 1
     total = int(match.group(2)) if match.group(2) else None
     if number < 1 or (total is not None and not number <= total <= MAX_SET_DISKS):
         return None
     # "[a]" alternate dumps form their own set, never mixed with the originals.
-    flags = ''.join(re.findall(r'\[[^\]]*\]', stem[match.end():]))
+    rest = stem[match.end():]
+    flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)) if disc else ''.join(re.findall(r'\[[^\]]*\]', rest))
     return stem[:match.start()].rstrip(), flags, number, total
 
 
@@ -125,21 +130,37 @@ def _normalized(path):
 
 
 def playlist_disks(path):
-    """Disks a player's own M3U names, resolved like the console reader."""
+    """Disks a player's own M3U names, in its order, resolved like the console reader."""
     try:
         if path.stat().st_size > 32768:
-            return set()
+            return []
         lines = path.read_text(encoding='utf-8-sig').splitlines()
     except (OSError, ValueError):
-        return set()
-    disks = set()
+        return []
+    disks = {}
     for line in lines:
         line = line.strip()
         if not line or line.startswith('#') or '\x00' in line or '://' in line:
             continue
         value = Path(line)
-        disks.add(_normalized(value if value.is_absolute() else path.parent / value))
-    return disks
+        disks[_normalized(value if value.is_absolute() else path.parent / value)] = None
+    return list(disks)
+
+
+def _kept_by(playlist):
+    """The files a player's own M3U keeps out of the queue. A suffix several machines share (a CUE sheet, a CHD) is kept out only when
+    that machine claims those discs: another machine may read no playlist at all, and its discs are queued as they were."""
+    kept, shared = set(), {}
+    for disk in playlist_disks(playlist):
+        kind = disk_kind(disk)
+        if kind and kind.claims:
+            shared.setdefault(kind.profile, (kind, []))[1].append(disk)
+        else:
+            kept.add(disk)
+    for kind, disks in shared.values():
+        if kind.claims([Path(disk) for disk in disks]):
+            kept.update(disks)
+    return kept
 
 
 def _write_playlist(directory, name, disks, marker=None):
@@ -175,13 +196,13 @@ def disk_sets(paths, directory=None):
     covered = set()
     for path in paths:
         if path.suffix.casefold() == '.m3u' and path.is_file():
-            covered |= playlist_disks(path)
+            covered |= _kept_by(path)
     groups, membership, listed, folders = {}, {}, set(), {}
     kinds = disk_set_kinds()
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
     for path in paths:
         kind = disk_kind(path)
-        tag = disk_tag(path.name, kind.by_folder) if kind else None
+        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims)) if kind else None
         if not tag or not path.is_file():
             continue
         name = _normalized(path)
@@ -199,14 +220,14 @@ def disk_sets(paths, directory=None):
             groups[key] = {}
             for sibling in [path, *folders[parent]]:
                 same = disk_kind(sibling)
-                other = disk_tag(sibling.name, bool(same and same.by_folder))
+                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims))
                 if (other and same and same.profile == kind.profile
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
                     groups[key].setdefault(_normalized(sibling), (*other, sibling))
         membership[name] = key
         listed.add(name)
-    result, emitted = [], set()
+    result, emitted, left = [], set(), set()
     grouped, incomplete, claimed = 0, [], []
     by_profile = {kind.profile: kind for kind in kinds}
     for path in paths:
@@ -214,7 +235,7 @@ def disk_sets(paths, directory=None):
         if name in covered:
             continue
         key = membership.get(name)
-        if key is None:
+        if key is None or key in left:
             result.append(path)
             continue
         if key in emitted:
@@ -227,20 +248,26 @@ def disk_sets(paths, directory=None):
         totals = {disk[3] for disk in disks if disk[3]}
         total = max(totals or numbers)
         kind = by_profile[key[3]]
-        if len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS or (kind.claims and not kind.claims(files)):
+        clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS
+        if kind.claims and (clash or not kind.claims(files)):
+            left.add(key)                 # not this machine's set: each of its files stays where it was in the queue
+            result.append(path)
+            continue
+        if clash:
             result.extend(file for file in files if _normalized(file) in listed)
             continue
         prefix, flags = disks[0][0], disks[0][1]
+        name = (prefix + flags).strip()
         missing = sorted(set(range(1, total + 1)) - set(numbers))
         if missing:
             # Full name: an alternate dump's flags tell it from a complete set.
-            incomplete.append(((prefix + flags) or files[0].stem, missing, total))
+            incomplete.append((name or files[0].stem, missing, total))
         if len(files) == 1:
             result.append(files[0])
             continue
         folder = directory or data_directory() / kind.folder
         try:
-            result.append(_write_playlist(folder, (prefix + flags) or (kind.by_folder and files[0].parent.name) or 'Disks', files, kind.profile if kind.marked else None))
+            result.append(_write_playlist(folder, name or (kind.by_folder and files[0].parent.name) or 'Disks', files, kind.profile if kind.marked else None))
             grouped += 1
             if kind.claims:
                 claimed.append((kind.profile, prefix, len(files)))

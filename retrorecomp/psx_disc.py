@@ -548,7 +548,7 @@ def read_chd(path: Path) -> Disc:
     odd = next((t for t in chd.tracks if t.type not in _CHD_MODES), None)
     if odd is not None:
         chd.close()
-        raise DiscError(f'{path.name}: track {odd.number} is {odd.type}, a CHD track mode the PlayStation reader does not take')
+        raise DiscError(f'{path.name}: track {odd.number} is {odd.type}, a CHD track mode this disc reader does not take')
     places = cd_chd.layout(chd.tracks)
     spans, sector = [], 0
     for place in places:
@@ -687,7 +687,7 @@ def open_disc(path: Path, index: int = 0) -> Disc:
         if sheet is not None:
             return open_disc(sheet)
         return read_raw_image(path)
-    raise DiscError(f'{path.name}: not a disc image the PlayStation reader knows')
+    raise DiscError(f'{path.name}: not a disc image this reader knows')
 
 
 def disc_count(path: Path) -> int:

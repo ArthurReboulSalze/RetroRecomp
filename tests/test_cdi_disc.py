@@ -239,7 +239,7 @@ class DiscSetTests(Scratch):
         self.assertEqual((item.discs, item.path), (2, first.resolve()))
         self.assertEqual(self.queue([self.folder])[0], files)          # the folder gives the same one row
 
-    def test_an_unreadable_disc_of_the_set_is_said_on_a_cd_i_row(self):
+    def test_an_unreadable_disc_of_the_set_never_shows_as_an_unknown_system(self):
         for broken in (2, 1):
             with self.subTest(broken):
                 game = f'Broken {broken}'
@@ -248,8 +248,11 @@ class DiscSetTests(Scratch):
                 files, _ = self.queue(discs)
                 self.assertEqual(len(files), 1)
                 row = batch.identify(files[0])
+                if broken == 2:            # the game holds disc 1 only, which reads
+                    self.assertEqual((row.system, row.error), ('cdi', ''))
+                    continue
                 self.assertEqual((row.system, row.refusal, row.unknown), ('cdi', 'cdi_set', False))
-                self.assertIn(f'Disc {broken} of 2', row.error)
+                self.assertIn('Disc 1 of 2', row.error)
                 self.assertIn('missing', row.error)
 
     def test_a_set_of_another_machine_is_left_as_its_files(self):
@@ -260,6 +263,67 @@ class DiscSetTests(Scratch):
         playlist = self.folder / 'Own.m3u'
         playlist.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
         self.assertIsNone(rom_sources.playlist_owner(playlist))        # a shared suffix names no machine
+
+    def other(self, name: str, system: bytes = b'PLAYSTATION') -> Path:
+        """Another machine's disc."""
+        return write_cue(self.folder, label(b'CD001', system), name=name)
+
+    def test_the_queue_of_another_machine_is_what_it_was(self):
+        """A CUE sheet is every disc machine's: a player's own M3U takes its discs out of the queue only when they are CD-i's (a machine
+        that reads no playlist would be left with none), and a set that is not the CD-i's keeps the order of the drop."""
+        second, alone, first = self.other('Night (Disc 2)'), self.other('Beta'), self.other('Night (Disc 1)')
+        self.assertEqual(self.queue([second, alone, first]), [[second, alone, first], []])
+        playlist = self.folder / 'Night.m3u'
+        playlist.write_text(f'{first.name}\n{second.name}\n', encoding='utf-8')
+        single = self.folder / 'Beta.m3u'
+        single.write_text(f'{alone.name}\n', encoding='utf-8')
+        dropped = [first, second, alone, playlist, single]
+        self.assertEqual(rom_sources.disk_sets(dropped).paths, dropped)
+
+    def test_a_players_own_cd_i_playlist_stands_for_its_discs(self):
+        discs = [self.disc(1), self.disc(2)]
+        playlist = self.folder / 'Mine.m3u'
+        playlist.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
+        self.assertEqual(rom_sources.disk_sets([*discs, playlist]).paths, [playlist])
+
+    def test_two_editions_are_never_one_set(self):
+        for names in (('Game (Disc 1) (USA)', 'Game (Disc 2) (Japan)'), ('Rev (Europe) (Disc 1) (Rev A)', 'Rev (Europe) (Disc 2)')):
+            with self.subTest(names):
+                discs = [write_cue(self.folder, label(), name=name) for name in names]
+                sets = rom_sources.disk_sets(discs)
+                self.assertEqual((sets.paths, sets.grouped), (discs, 0))
+        same = [write_cue(self.folder, label(), name=f'One (Disc {number}) (Rev A)') for number in (1, 2)]
+        self.assertEqual(rom_sources.disk_sets(same).grouped, 1)
+        # Floppies keep their rule: what follows the number says what is on the disk, not which game it is.
+        self.assertEqual(rom_sources.disk_tag('Game (Disk 1 of 2)(System).dim')[:2], ('Game', ''))
+
+    def test_a_lone_roman_numeral_is_not_a_ninth_disc(self):
+        disc = write_cue(self.folder, label(), name='Saga (Disc I)')
+        sets = rom_sources.disk_sets([disc])
+        self.assertEqual((sets.paths, sets.incomplete), ([disc], []))
+
+    def test_the_first_disc_decides_the_set(self):
+        """Only disc 1 goes into the game: what the other discs are never takes it away."""
+        video = label(b'CD001', b'CD-RTOS CD-BRIDGE')
+        # disc 2 is a CD-i disc that cannot be converted: one row, disc 1
+        first, second = self.disc(1, game='Extra'), self.disc(2, sector=video, game='Extra')
+        files, _ = self.queue([first, second])
+        row = batch.identify(files[0])
+        self.assertEqual((len(files), row.system, row.error, row.sha256), (1, 'cdi', '', cdi.read_input(first).sha256))
+        # disc 2 is another machine's: not one game, each disc its own row
+        first, second = self.disc(1, game='Mixed'), self.other('Mixed (Disc 2)')
+        self.assertEqual(self.queue([first, second]), [[first, second], []])
+        self.assertEqual(batch.identify(first).error, '')
+        # disc 1 cannot be converted while disc 2 can: each on its own, as before
+        first, second = self.disc(1, sector=video, game='Bonus'), self.disc(2, game='Bonus')
+        self.assertEqual(self.queue([first, second]), [[first, second], []])
+        self.assertEqual(batch.identify(second).error, '')
+        # no disc can be converted: one row with the reason of disc 1
+        discs = [self.disc(number, sector=video, game='Film') for number in (1, 2)]
+        files, _ = self.queue(discs)
+        row = batch.identify(files[0])
+        self.assertEqual((len(files), row.system, row.refusal), (1, 'cdi', 'cdi_bridge'))
+        self.assertIn('Disc 1 of 2', row.error)
 
     def test_a_players_own_playlist_of_cd_i_discs_is_read(self):
         discs = [self.disc(1), self.disc(2)]

@@ -103,13 +103,13 @@ class PhilipsCdiProfile(SystemProfile):
             raise ConsoleMismatchError('Detected Philips CD-i; choose Automatic or Philips CD-i.', self.id)
         return self
 
-    # The numbered discs of one game (« (Disc 1) », « (Disc 2) ») are one entry, an M3U (rom_sources.disk_sets), when one of them is a
-    # CD-i disc: a CUE sheet or a CHD is also other machines' disc, so the suffix alone says nothing.
+    # The numbered discs of one game (« (Disc 1) », « (Disc 2) ») are one entry, an M3U (rom_sources.disk_sets), when their content
+    # says they are a CD-i game's (cdi.claims_set): a CUE sheet or a CHD is also other machines' disc, so the suffix says nothing.
     disk_set = (('.cue', '.chd'), 'cdi-sets')
 
     def disk_set_claims(self, paths) -> bool:
-        from ..cdi import recognise
-        return self.available() and any(recognise(path) is True for path in paths)
+        from ..cdi import claims_set
+        return self.available() and claims_set(paths)
 
     def identify_playlist(self, path: Path, selected_system: str | None):
         """A set of discs (an M3U) of this machine: itself, its refusal, or None when no disc of it is the CD-i's."""

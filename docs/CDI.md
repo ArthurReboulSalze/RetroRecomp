@@ -52,11 +52,18 @@ label and the directories of the Green Book on top of the converter's common dis
 
 A sheet that names its tracks `CDI/2352` or `CDI/2336` (Redump's CD-i sheets do) is read as the Mode 2 sectors they are.
 
-**Games on several discs.** Discs of one folder named « (Disc 1) », « (Disc 2) » whose set holds a CD-i disc are one entry, a playlist written under
+**Games on several discs.** Discs of one folder named « (Disc 1) », « (Disc 2) » whose content is a CD-i game's are one entry, a playlist written under
 `datas/cdi-sets` (the files stay where they are); a player's own M3U of CD-i discs is read the same way. The converted game holds the **first disc** and
 says so in the queue, the conversion's log and its report (`disc.set`). Changing disc in the game is not built: nothing here has proved that a game takes a
-swapped disc, and the one two-disc game known to us needs the Digital Video cartridge. A set with a disc that cannot be read is refused as a whole, naming
-the disc and the reason.
+swapped disc, and the one two-disc game known to us needs the Digital Video cartridge.
+
+- **One set, one edition**: whatever follows the disc number in the name (a region, a revision) is part of it, so two editions are never merged. A lone
+  « I » is read as a Roman numeral, not as a ninth disc.
+- **The first disc decides**, since it alone goes into the game: a later disc that cannot be read or converted does not hold it back. If the first disc
+  cannot be converted and no other can, the set is one refused row with its reason.
+- **Each file stays its own row** when a disc of the set is another machine's (it opens and holds no CD-i program), or when the first disc is a CD-i disc
+  that cannot be converted while a later one can.
+- A player's own M3U of **another machine's** CUE or CHD files takes nothing out of the queue: those discs are listed as before.
 
 Refused, with the reason, on a row that says « Philips CD-i » (never « Unknown system »):
 

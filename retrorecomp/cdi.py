@@ -58,22 +58,46 @@ def _why_not(path: Path) -> str:
     return 'not a CD-i disc'
 
 
+def _readable(path: Path) -> bool:
+    """Whether the disc opens at all, whatever it is."""
+    try:
+        cdi_disc.open_disc(path).close()
+    except (cdi_disc.DiscError, OSError, ValueError):
+        return False
+    return True
+
+
+def claims_set(paths) -> bool:
+    """Whether the numbered discs of one name (in their order) are one CD-i game. Not when one of them is a readable disc of another
+    machine, nor when the first is a CD-i disc that cannot be converted while a later one can: then each is queued on its own, as
+    before. An unreadable disc does not undo the set: alone, it would name no machine. Another machine's set costs one disc opened."""
+    verdicts = []
+    for path in paths:
+        verdict = recognise(path)
+        if verdict is None and _readable(path):
+            return False
+        verdicts.append(verdict)
+    if not verdicts or all(verdict is None for verdict in verdicts):
+        return False
+    return verdicts[0] is None or verdicts[0] is True or True not in verdicts
+
+
 def recognise_set(path: Path, *, marked: bool = False):
-    """`recognise` for the discs of one game: None when none of them is a CD-i disc (a playlist the queue did not write for the CD-i),
-    True when all are, else the refusal of the set, which names the first disc at fault: a disc of a CD-i game never ends as unknown."""
+    """`recognise` for the discs of one game, decided by the first, the only one a converted game holds: True when it can be converted
+    (whatever the others are), else its refusal, which names it. None when no disc is a CD-i disc (a playlist the queue did not write
+    for the CD-i)."""
     try:
         members = set_members(path)
     except (cdi_disc.DiscError, OSError, ValueError) as error:
         return cdi_disc.Refusal('cdi_set', f'{error}.') if marked else None
-    verdicts = [recognise(member) for member in members]
-    if not marked and all(verdict is None for verdict in verdicts):
+    verdict = recognise(members[0])
+    if verdict is True:
+        return True
+    if verdict is not None:
+        return cdi_disc.Refusal(verdict.key, f'Disc 1 of {len(members)}, {verdict}')
+    if not marked and all(recognise(member) is None for member in members[1:]):
         return None
-    for number, (member, verdict) in enumerate(zip(members, verdicts), 1):
-        if verdict is None:
-            return cdi_disc.Refusal('cdi_set', f'Disc {number} of {len(members)}, {member.name}: {_why_not(member)}.')
-        if verdict is not True:
-            return cdi_disc.Refusal(verdict.key, f'Disc {number} of {len(members)}, {verdict}')
-    return True
+    return cdi_disc.Refusal('cdi_set', f'Disc 1 of {len(members)}, {members[0].name}: {_why_not(members[0])}.')
 
 
 @dataclass
