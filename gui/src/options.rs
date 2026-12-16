@@ -903,8 +903,8 @@ fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
     f.y += f.px(2.0);
 }
 
-/// Column 2: the window's appearance at its top (Arthur, 16 December 2026: above the box art), then box art, the account,
-/// disk space.
+/// Column 2: the window's appearance, then the account (Arthur, 16 December 2026: both above the box art), box art, disk
+/// space.
 fn second(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
@@ -937,6 +937,27 @@ fn second(ui: &Ui, f: &mut Flow) {
         custom_rows(ui, f, free);
     }
     f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
+    f.end();
+    // the account: who is signed in, signing in or out, the account's pages on the site
+    f.section(t("options_account"));
+    let (available, email) = &o.account;
+    let status = if !available { t("account_coming") } else if let Some(email) = email {
+        ui.strings.f("account_signed_as", &[("email", Arg::S(email.clone()))])
+    } else { t("account_invite") };
+    f.paragraph(&status, false);
+    let sign = t(if email.is_some() { "account_sign_out" } else { "account_sign_in" });
+    f.line(vec![Piece::Button(Act::AccountSign, sign, *available && free, None),
+                Piece::Button(Act::AccountSite, t("account_open_site"), *available, None)]);
+    if email.is_some() {
+        // the RR coins, spent in the site's shop; the converter only draws what the account equips
+        let coins = o.coins.map_or("–".to_string(), |coins| crate::looks::compact_number(coins, &ui.language, 100_000));
+        f.space(4.0);
+        f.line(vec![Piece::Label(ui.strings.f("account_balance", &[("coins", Arg::S(coins))])),
+                    Piece::Button(Act::AccountShop, t("account_shop_site"), true, tip(&ui.strings, "tip_account_shop")),
+                    Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
+        f.space(4.0);
+        f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
+    }
     f.end();
     f.section(t("options_boxart"));
     for (key, label, hint) in [("use_cover", "icon", "tip_icon"), ("icon_tags", "icon_tags", "tip_icon_tags"),
@@ -980,27 +1001,6 @@ fn second(ui: &Ui, f: &mut Flow) {
     }
     if o.credential_error {
         f.paragraph(&t("cover_unlock_failed"), false);
-    }
-    f.end();
-    // the account: who is signed in, signing in or out, the account's pages on the site
-    f.section(t("options_account"));
-    let (available, email) = &o.account;
-    let status = if !available { t("account_coming") } else if let Some(email) = email {
-        ui.strings.f("account_signed_as", &[("email", Arg::S(email.clone()))])
-    } else { t("account_invite") };
-    f.paragraph(&status, false);
-    let sign = t(if email.is_some() { "account_sign_out" } else { "account_sign_in" });
-    f.line(vec![Piece::Button(Act::AccountSign, sign, *available && free, None),
-                Piece::Button(Act::AccountSite, t("account_open_site"), *available, None)]);
-    if email.is_some() {
-        // the RR coins, spent in the site's shop; the converter only draws what the account equips
-        let coins = o.coins.map_or("–".to_string(), |coins| crate::looks::compact_number(coins, &ui.language, 100_000));
-        f.space(4.0);
-        f.line(vec![Piece::Label(ui.strings.f("account_balance", &[("coins", Arg::S(coins))])),
-                    Piece::Button(Act::AccountShop, t("account_shop_site"), true, tip(&ui.strings, "tip_account_shop")),
-                    Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
-        f.space(4.0);
-        f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
     }
     f.end();
     // disk space
