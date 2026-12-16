@@ -32,6 +32,7 @@ Short answers, with a link to the page that says more. « I » is Arthur, who ma
 - [The base update fails. Am I blocked?](#the-base-update-fails-am-i-blocked)
 - [A game fails or is slow. What do I send, and where?](#a-game-fails-or-is-slow-what-do-i-send-and-where)
 - [Do I have to convert again after an update?](#do-i-have-to-convert-again-after-an-update)
+- [Do I need my ROM to update a game?](#do-i-need-my-rom-to-update-a-game)
 
 **Playing**
 
@@ -186,8 +187,28 @@ waits on your PC (20 at most, for 30 days) and goes at a later start.
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
 need a quick rebuild. 1.15.0 is the exception: yes, every game has to be converted again, once
-([what to do](UPGRADES.md#exports-of-1121-in-1150)). You often don't need the ROM any more, the converter takes it back from the game. The game's own
+([what to do](UPGRADES.md#exports-of-1121-in-1150)). On most machines you [don't need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
 saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
+
+### Do I need my ROM to update a game?
+
+On most machines, no. When your file isn't on the PC any more, the converter takes the ROM, disc or disks back from the game you
+already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
+On these it can't, so keep your file:
+
+<!-- needs-original -->
+| Machine | Why the converter can't take the original back |
+| --- | --- |
+| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
+| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
+| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
+| Konami 68000, Konami GX400 | The same |
+| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
+<!-- /needs-original -->
+
+One case on top: an Amiga, Adventure (ScummVM) or PC Engine CD (CUE sheet) game converted before 1.15.0, and never converted
+since, asks for its original once more. After that it doesn't. When a game can't give its file back for another reason (no room
+on the disk for a disc), the converter says so and asks for the folder.
 
 ## Playing
 

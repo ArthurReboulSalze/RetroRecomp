@@ -692,8 +692,23 @@ naming the player's own file as its source, and keeps its identity, so its saves
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
-(too old, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
-image, not the file), arcade and Neo Geo.
+(too old, no room), the log says so and the file is asked for as before.
+
+**Needs the original to reconvert or update** (keep your file):
+
+<!-- needs-original -->
+| Machine | Why the converter can't take the original back |
+| --- | --- |
+| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
+| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
+| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
+| Konami 68000, Konami GX400 | The same |
+| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
+<!-- /needs-original -->
+
+The « older ones » of the first table are exports made before 1.15.0 and never converted since: an Amiga, Adventure (ScummVM)
+or PC Engine CD (CUE sheet) game like that asks for its original once. Converting it again records the proof, and it never asks
+again. Every other machine of that table takes its original back from any of its exports.
 
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000, CD-i and Mega-CD. The Amiga and Atari ST game stamps move
 (their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD and Adventure ones (their
