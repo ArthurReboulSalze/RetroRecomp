@@ -181,7 +181,7 @@ class ChoiceTests(unittest.TestCase):
                              ('gb_core', 'choice', ('alpha', 'beta'), None, True, 'option_core'))
             self.assertIn(('gb', 'gb_core'), {(profile.id, key.name) for profile, key in console_options('choice')})
             from retrorecomp.ui_bridge_options import OptionsServices
-            page = OptionsServices.machine_page(SimpleNamespace(tr=str.upper), get_profile('gb'), {}, ())
+            page = OptionsServices.machine_page(SimpleNamespace(tr=str.upper, language='en'), get_profile('gb'), {}, ())
             entry = next(entry for entry in page['options'] if entry['name'] == 'gb_core')
             self.assertEqual(entry['choices'], [{'value': 'alpha', 'key': None, 'text': 'Alpha · OPTION_CORE_RECOMMENDED'},
                                                 {'value': 'beta', 'key': None, 'text': 'Beta · OPTION_CORE_EXPERIMENTAL'}])
