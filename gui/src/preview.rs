@@ -136,7 +136,7 @@ fn preview() {
         Some((background.to_string(), accent.to_string()))
     });
     if let Some((background, accent)) = &custom {
-        if let (Some(background), Some(accent)) = (crate::theme::parse_hex(background), crate::theme::parse_hex(accent)) {
+        if let (Some(background), Some(accent)) = (crate::theme::parse_colour(background), crate::theme::parse_colour(accent)) {
             ui.pal = crate::theme::Palette::custom(background, accent);
         }
     }

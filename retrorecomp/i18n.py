@@ -1826,8 +1826,9 @@ STRINGS = {
     'theme_background': ('Background', 'Fond'),
     'theme_accent': ('Accent', 'Accent'),
     'theme_pick_colour': ('Choose…', 'Choisir…'),
-    'tip_theme_hex': ('A colour as #RRGGBB.', 'Une couleur en #RRGGBB.'),
+    'tip_theme_hex': ('A colour as #RRGGBB, #RGB or rgb(r, g, b).', 'Une couleur en #RRGGBB, #RGB ou rgb(r, g, b).'),
     'theme_accent_moved': ('Accent shown as {colour} to stay readable.', 'Accent affiché en {colour} pour rester lisible.'),
+    'theme_colour_invalid': ('Not a colour: the last one is kept.', 'Pas une couleur : la dernière est gardée.'),
     # Applying a player's own patch, a ROM hack or a translation, to a copy of their dump (rom_patch.py, 4 December 2026).
     'apply_patch': ('Apply a hack / translation…', 'Appliquer un hack / une traduction…'),
     'apply_patch_as': ('Apply a hack as a {machine} game…', 'Appliquer un hack comme jeu {machine}…'),

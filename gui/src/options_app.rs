@@ -89,7 +89,7 @@ impl App {
             Pending::NativeColour(key) => {
                 if error.is_some() || !answer.get("available").bool() {
                     self.ui.options.no_colour_dialog = true; // the hex field only, from then on
-                } else if let Some(colour) = crate::theme::parse_hex(answer.get("colour").str()) {
+                } else if let Some(colour) = crate::theme::parse_colour(answer.get("colour").str()) {
                     self.ui.options.set_text(&key, crate::theme::hex(colour));
                     self.custom_colour_changed();
                 }
@@ -303,7 +303,7 @@ impl App {
 
     /// The custom theme's two colours as the Options page holds them, when both are colours.
     fn custom_colours(&self) -> Option<(crate::theme::Rgb, crate::theme::Rgb)> {
-        let colour = |key| crate::theme::parse_hex(self.ui.options.text(key));
+        let colour = |key| crate::theme::parse_colour(self.ui.options.text(key));
         colour("theme_background").zip(colour("theme_accent"))
     }
 

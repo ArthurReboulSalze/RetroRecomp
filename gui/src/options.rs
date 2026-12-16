@@ -754,13 +754,16 @@ fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
         }
         f.y += f.control + f.px(6.0);
     }
-    let (background, accent) = (crate::theme::parse_hex(o.text("theme_background")), crate::theme::parse_hex(o.text("theme_accent")));
+    let (background, accent) = (crate::theme::parse_colour(o.text("theme_background")), crate::theme::parse_colour(o.text("theme_accent")));
     if let (Some(background), Some(accent)) = (background, accent) {
         let shown = crate::theme::readable_accent(background, accent);
         if shown != accent {
             let words = ui.strings.f("theme_accent_moved", &[("colour", Arg::S(crate::theme::hex(shown)))]);
             f.paragraph(&words, true);
         }
+    } else {
+        // the window keeps the last two colours that were colours, and so does the save
+        f.paragraph(&t("theme_colour_invalid"), true);
     }
     f.y += f.px(2.0);
 }
@@ -1037,7 +1040,7 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     p.text_centred(rect.inset(p.px(6.0), 0), label, style, if widget.enabled { pal.text } else { pal.disabled });
                 }
                 Kind::Swatch { key } => {
-                    let colour = crate::theme::parse_hex(ui.options.text(key));
+                    let colour = crate::theme::parse_colour(ui.options.text(key));
                     p.c.round_rect(rect, p.px(4.0), colour.unwrap_or(pal.field));
                     p.c.round_frame(rect, p.px(4.0), 1, pal.border);
                 }

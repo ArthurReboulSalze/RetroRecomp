@@ -213,7 +213,11 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 **The window's custom theme (1.15.2)** moves no stamp: Options › Appearance › « Custom » takes two colours, the background and the
 accent, and derives the rest (`gui/src/theme.rs`, `Palette::custom`; an accent that would not read is moved just enough, and the page
 says so). They are saved as `theme_custom`, a window preference no converter reads; a saved value that is not two colours shows the
-default theme, and a random start never picks the custom one.
+default theme, and a random start never picks the custom one. The colours are typed as `#RRGGBB`, `#RGB` or `rgb(r, g, b)` and saved
+as `#RRGGBB`; the pair is written only once the custom theme is chosen or its colours changed. Back in 1.15.1, `theme = "custom"`
+shows the default palette (`Palette::named` falls back to the first preset) and its Options list the first theme; an Options save
+there that leaves the theme alone keeps both keys, and one that picks a preset keeps the pair (the preferences are saved from a
+copy of the stored ones), so coming back to 1.15.2 finds the custom colours again.
 
 ## The Commodore 64 (1.15.2)
 

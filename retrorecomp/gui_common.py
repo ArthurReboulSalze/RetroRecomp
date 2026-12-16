@@ -134,9 +134,20 @@ CUSTOM_THEME_START = ('#232323', '#D4A737')
 
 
 def hex_colour(value) -> str | None:
-    """'#1a2b3c' or '1A2B3C' as '#1A2B3C'; None when it is not six hex digits."""
-    digits = value.strip().lstrip('#') if isinstance(value, str) else ''
-    return '#' + digits.upper() if len(digits) == 6 and all(c in '0123456789abcdefABCDEF' for c in digits) else None
+    """A colour as the player may type it ('#1a2b3c', '1A2B3C', '#abc', 'rgb(26, 43, 60)') as '#1A2B3C'; None for anything else.
+    The window reads the same forms (gui/src/theme.rs, parse_colour)."""
+    text = value.strip().lower() if isinstance(value, str) else ''
+    if text.startswith('rgb(') and text.endswith(')'):
+        channels = [part.strip() for part in text[4:-1].split(',')]
+        if len(channels) != 3 or not all(part.isascii() and part.isdigit() and int(part) <= 255 for part in channels):
+            return None
+        return '#' + ''.join(f'{int(part):02X}' for part in channels)
+    digits = text[1:] if text.startswith('#') else text
+    if not digits or not all(c in '0123456789abcdef' for c in digits):
+        return None
+    if len(digits) == 3:
+        digits = ''.join(c * 2 for c in digits)
+    return '#' + digits.upper() if len(digits) == 6 else None
 
 
 def custom_theme(saved: dict) -> list[str] | None:

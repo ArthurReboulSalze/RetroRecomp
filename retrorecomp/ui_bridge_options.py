@@ -200,9 +200,10 @@ class OptionsServices:
         prefs['object_store_gb'] = int(size) if size.isdigit() and int(size) >= 1 else object_store.DEFAULT_GB
         theme = _text(values.get('theme')) or 'retro'
         prefs['theme'], prefs['theme_random'] = theme, flag('theme_random')
-        # the custom theme's colours: kept when both fields are colours; a custom theme left without them is the default one
+        # the custom theme's colours: kept when both fields are colours and the theme is the custom one or they were changed (the
+        # starting pair is never written for a player who never chose it); a custom theme left without them is the default one
         colours = [hex_colour(values.get('theme_background')), hex_colour(values.get('theme_accent'))]
-        if all(colours):
+        if all(colours) and (theme == CUSTOM_THEME or colours != (custom_theme(saved) or list(CUSTOM_THEME_START))):
             prefs['theme_custom'] = colours
         elif theme == CUSTOM_THEME and not custom_theme(saved):
             prefs['theme'] = 'retro'
