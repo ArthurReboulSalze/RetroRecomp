@@ -2,7 +2,8 @@
 
 The kit puts a short `git` script on PATH (anvil.prepare_path) that hands every git command here
 (`RetroRecomp.py _anvil-git ...`). It answers only the commands the converter's modules use to keep a pinned checkout
-(clone, fetch, checkout, rev-parse, status, cat-file, submodule update, ls-tree, clean, apply) and serves each revision
+(clone, init, remote add, fetch, checkout, update-ref, rev-parse, status, cat-file, submodule update, ls-tree, clean, apply,
+archive, describe) and serves each revision
 from GitHub's archive of that commit (`codeload.github.com/<owner>/<repo>/tar.gz/<commit>`), with no history. Every
 archive is checked against `assets/anvil-sources.json`: the digest of the files the commit holds (each path, whether it is
 a link or an executable, and its bytes, from the archive's own entries) and its submodules, written by
@@ -10,14 +11,18 @@ a link or an executable, and its bytes, from the archive's own entries) and its 
 a conversion compiles are the ones git would have checked out.
 
 A checkout this front made carries `.git/retro-anvil.json` instead of a git repository. A checkout git made (an
-existing `.deps`) is handed to the system's git (anvil.SYSTEM_GIT_VARIABLE) unchanged. Any other command says it is not
-supported and fails, so a future module that needs more fails clearly (tests/test_anvil_git.py lists the commands).
+existing `.deps`) is handed to the system's git (anvil.SYSTEM_GIT_VARIABLE) unchanged, `-c` options included. A revision the
+sources file does not record (a pin moved before the file was written again) goes to the system's git when there is one:
+the front's checkout becomes a git repository of the same remote (`git init`, `remote add`), the revision is fetched, and
+the command runs there; without git it fails and says to install git. Any other command says it is not supported and
+fails, so a future module that needs more fails clearly (tests/test_anvil_git.py lists the commands).
 
 An interface module: it moves no stamp; the bytes it places are the pinned commit's, checked.
 """
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -45,6 +50,14 @@ class GitFrontError(Exception):
     def __init__(self, text: str, code: int = 128):
         super().__init__(text)
         self.code = code
+
+
+class Unrecorded(GitFrontError):
+    """A revision (or a tag) the sources file has no record of: the system's git takes it when there is one."""
+
+    def __init__(self, text: str, revision: str = ''):
+        super().__init__(text)
+        self.revision = revision
 
 
 # --------------------------------------------------------------------------- the tree digest (shared with the tool)
@@ -135,8 +148,8 @@ def resolve_url(parent: str, url: str) -> str:
 def source_entry(sources: dict, repo: str, revision: str) -> dict:
     entry = sources.get('sources', {}).get(f'{repo}@{revision}')
     if not isinstance(entry, dict):
-        raise GitFrontError(f'Retro-Anvil has no record of {repo} at {revision[:12]}: only the pinned revisions are served. '
-                            'Install git, or use the converter of the same release as this kit.')
+        raise Unrecorded(f'Retro-Anvil has no record of {repo} at {revision[:12]}: only the pinned revisions are served. '
+                         'Install git, or use the converter of the same release as this kit.', revision)
     return entry
 
 
@@ -290,14 +303,33 @@ def system_git() -> str:
     return os.environ.get(SYSTEM_GIT_VARIABLE, '')
 
 
-def hand_over(arguments: list[str], directory: Path) -> int:
-    """Run the system's git with the same command (a checkout git made, a clone of something not on GitHub)."""
+def hand_over(arguments: list[str], directory: Path, configs=()) -> int:
+    """Run the system's git with the same command (a checkout git made, a clone of something not on GitHub), with the
+    `-c name=value` options it was given (`configs`: the words after each -c)."""
     import subprocess
     program = system_git()
     if not program:
         raise GitFrontError('git is not installed, and Retro-Anvil serves only the pinned GitHub sources: '
                             + ' '.join(arguments[:3]))
-    return subprocess.run([program, *arguments], cwd=directory).returncode
+    options = [word for value in configs for word in ('-c', value)]
+    return subprocess.run([program, *options, *arguments], cwd=directory).returncode
+
+
+def become_git(checkout: 'Checkout', revision: str, configs=()) -> None:
+    """Make a front checkout a git repository of the same remote holding `revision` (fetched, not checked out), so that
+    the system's git carries out the command the front could not (a revision the sources file does not record)."""
+    url = checkout.state.get('url', '')
+    if not url:
+        raise GitFrontError('this checkout names no remote: nothing to fetch the revision from')
+    for item in checkout.root.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item, onexc=_writable)
+        else:
+            item.unlink()
+    for arguments in (['init', '--quiet'], ['remote', 'add', 'origin', url], ['fetch', '--depth', '1', 'origin', revision]):
+        if hand_over(arguments, checkout.root, configs):
+            raise GitFrontError(f'git {arguments[0]} failed in {checkout.root} (the system git took over a revision '
+                                f'Retro-Anvil has no record of: {revision[:12]})')
 
 
 def _options(arguments: list[str], valued: tuple[str, ...]) -> tuple[dict, list[str]]:
@@ -334,14 +366,13 @@ def command_clone(arguments: list[str], cwd: Path, sources: dict, out) -> int:
         return hand_over(['clone', *arguments], cwd)
     if target.exists() and any(target.iterdir()):
         raise GitFrontError(f"destination path '{folder}' already exists and is not an empty directory.")
+    branch = options.get('--branch') or options.get('-b')
+    if branch and f'{repo}@{branch}' not in sources.get('tags', {}):
+        raise Unrecorded(f'Retro-Anvil has no record of {repo} {branch}.')
     target.mkdir(parents=True, exist_ok=True)
     made = Checkout.create(target, url, repo)
-    branch = options.get('--branch') or options.get('-b')
     if branch:
-        revision = sources.get('tags', {}).get(f'{repo}@{branch}')
-        if not revision:
-            raise GitFrontError(f'Retro-Anvil has no record of {repo} {branch}.')
-        made.checkout(revision, sources)
+        made.checkout(sources['tags'][f'{repo}@{branch}'], sources)
     return 0
 
 
@@ -491,10 +522,71 @@ def command_apply(checkout: Checkout, arguments: list[str], sources: dict, out) 
     return 0
 
 
+def command_init(directory: Path, arguments: list[str], out) -> int:
+    """`init [--quiet]`: an empty checkout with no remote yet (the Commodore 64's VirtualC64, c64_core.source)."""
+    _, positional = _options(arguments, ())
+    target = directory / positional[0] if positional else directory
+    if not (target / '.git' / STATE).is_file():
+        target.mkdir(parents=True, exist_ok=True)
+        Checkout.create(target, '', '')
+    return 0
+
+
+def command_remote(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
+    if len(arguments) != 3 or arguments[:2] != ['add', 'origin']:
+        raise GitFrontError('remote: Retro-Anvil supports `remote add origin <url>` only')
+    url = arguments[2]
+    repo = github_repo(url)
+    if checkout.state.get('url'):
+        raise GitFrontError('error: remote origin already exists.', code=3)
+    if repo is None:
+        raise GitFrontError(f'remote: {url} is not on GitHub')
+    checkout.state.update(url=url, repo=repo)
+    checkout.save()
+    return 0
+
+
+def command_update_ref(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
+    """`update-ref [--no-deref] HEAD <commit>`: the commit's files are placed (checked), as the front keeps no objects."""
+    _, positional = _options(arguments, ())
+    if len(positional) != 2 or positional[0] != 'HEAD' or not re.fullmatch(r'[0-9a-f]{40}', positional[1]):
+        raise GitFrontError('update-ref: Retro-Anvil supports `update-ref [--no-deref] HEAD <commit>` only')
+    revision = positional[1]
+    if revision != checkout.head or not checkout.archive_file().is_file():
+        checkout.checkout(revision, sources)
+    return 0
+
+
+def command_archive(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
+    """`archive --format=tar <commit> [<path>...]` of the checked-out commit, written to standard output: the files of
+    the pinned archive below the paths, without the archive's top folder (as git gives them)."""
+    options, positional = _options(arguments, ())
+    if options.get('--format', 'tar') != 'tar' or set(options) - {'--format'} or not positional:
+        raise GitFrontError('archive: Retro-Anvil supports `archive --format=tar <commit> [<path>...]` only')
+    revision, paths = positional[0], [word for word in positional[1:] if word != '--']
+    if revision not in (checkout.head, 'HEAD') or not checkout.archive_file().is_file():
+        if re.fullmatch(r'[0-9a-f]{40}', revision):
+            source_entry(sources, checkout.repo, revision)    # unrecorded: the system's git takes it
+        raise GitFrontError(f'archive: {revision[:12]} is not the checked-out commit of this folder')
+    buffer = io.BytesIO()
+    with tarfile.open(checkout.archive_file(), 'r:gz') as source, tarfile.open(fileobj=buffer, mode='w', format=tarfile.PAX_FORMAT) as made:
+        for member in source:
+            path = strip_top(member.name)
+            if not path or member_kind(member) is None or (paths and not any(_below(path, prefix) for prefix in paths)):
+                continue
+            member.name = path
+            made.addfile(member, source.extractfile(member) if member.isfile() else None)
+    target = getattr(out, 'buffer', out)
+    target.write(buffer.getvalue())
+    target.flush()
+    return 0
+
+
 COMMANDS = {'checkout': command_checkout, 'fetch': command_fetch, 'rev-parse': command_rev_parse,
             'status': command_status, 'cat-file': command_cat_file, 'ls-tree': command_ls_tree, 'describe': command_describe,
-            'submodule': command_submodule, 'clean': command_clean, 'apply': command_apply}
-SUPPORTED = ('clone', *COMMANDS)
+            'submodule': command_submodule, 'clean': command_clean, 'apply': command_apply, 'remote': command_remote,
+            'update-ref': command_update_ref, 'archive': command_archive}
+SUPPORTED = ('clone', 'init', *COMMANDS)
 
 
 # --------------------------------------------------------------------------- git apply, for text patches
@@ -612,10 +704,12 @@ def _locate(lines: list[bytes], old: list[bytes], expected: int) -> int | None:
 def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None = None) -> int:
     out = out or sys.stdout
     cwd = Path(cwd or os.getcwd())
-    arguments = list(argv)
+    arguments, configs = list(argv), []
     while arguments and arguments[0] in ('-C', '-c'):
         if arguments[0] == '-C':
             cwd = cwd / arguments[1] if not Path(arguments[1]).is_absolute() else Path(arguments[1])
+        else:
+            configs.append(arguments[1])
         arguments = arguments[2:]
     if not arguments:
         raise GitFrontError('usage: git <command>')
@@ -626,20 +720,36 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
     if name not in SUPPORTED:
         # A checkout of the front is never handed to the system's git: it would look for a repository in the folders above.
         if system_git() and find_root(cwd)[1] != 'anvil':
-            return hand_over(arguments, cwd)
+            return hand_over(arguments, cwd, configs)
         raise GitFrontError(f'git {name}: not supported by Retro-Anvil (install git for this command)')
+    sources = sources if sources is not None else load_sources()
     if name == 'clone':
         target = [word for word in _options(rest, ('--depth', '--branch', '-b', '--filter', '--origin', '-o'))[1]
                   if word != '--']
         if target and github_repo(target[0]) is None:
-            return hand_over(arguments, cwd)
-        return command_clone(rest, cwd, sources if sources is not None else load_sources(), out)
+            return hand_over(arguments, cwd, configs)
+        try:
+            return command_clone(rest, cwd, sources, out)
+        except Unrecorded:
+            if not system_git():
+                raise
+            return hand_over(arguments, cwd, configs)
+    if name == 'init':
+        # With git on the computer, a new repository is git's own (it may hold anything); without, the front's.
+        return hand_over(arguments, cwd, configs) if system_git() else command_init(cwd, rest, out)
     root, kind = find_root(cwd)
     if kind == 'git' or (kind == '' and system_git()):
-        return hand_over(arguments, cwd)
+        return hand_over(arguments, cwd, configs)
     if root is None:
         raise GitFrontError('not a git repository (or any of the parent directories): .git')
-    return COMMANDS[name](Checkout(root), rest, sources if sources is not None else load_sources(), out)
+    checkout = Checkout(root)
+    try:
+        return COMMANDS[name](checkout, rest, sources, out)
+    except Unrecorded as error:
+        if not system_git() or not error.revision:
+            raise
+        become_git(checkout, error.revision, configs)
+        return hand_over(arguments, cwd, configs)
 
 
 def main(argv: list[str]) -> int:

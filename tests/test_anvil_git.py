@@ -115,6 +115,72 @@ class GitFrontTests(unittest.TestCase):
         self.assertEqual(self.git('-C', str(engine), 'status', '--porcelain', '--untracked-files=no')[1], ' M src/main.c\n')
         self.assertEqual(self.git('-C', str(engine), 'status', '--porcelain', '--', '.', ':(exclude)src')[1], '')
 
+    def git_bytes(self, *arguments, cwd=None):
+        class Out(io.StringIO):
+            pass
+        out = Out()
+        out.buffer = io.BytesIO()
+        code = run(list(arguments), cwd=cwd or self.base, out=out, sources=self.sources)
+        return code, out.buffer.getvalue()
+
+    def test_the_commodore_64_sequence_init_remote_fetch_update_ref_archive(self):
+        """c64_core.source and read_clone: an empty repository, its remote, a shallow fetch, HEAD set, then `git archive`."""
+        self.publish('dirkwhoffmann/virtualc64', REV_A, {'VCCore/a.cpp': b'int a;\n', 'VCCore/sub/b.h': b'#pragma once\n',
+                                                         'Other/c.txt': b'x\n'})
+        core = self.base / 'virtualc64'
+        self.assertEqual(self.git('-C', str(core), 'init', '--quiet')[0], 0)
+        self.assertTrue((core / '.git').exists())
+        self.assertEqual(self.git('-C', str(core), 'remote', 'add', 'origin',
+                                  'https://github.com/dirkwhoffmann/virtualc64.git')[0], 0)
+        self.assertEqual(self.git('-C', str(core), 'cat-file', '-e', REV_A + '^{commit}')[0], 1)
+        self.assertEqual(self.git('-C', str(core), 'fetch', '--depth', '1', 'origin', REV_A)[0], 0)
+        self.assertEqual(self.git('-C', str(core), 'cat-file', '-e', REV_A + '^{commit}')[0], 0)
+        self.assertEqual(self.git('-C', str(core), 'update-ref', '--no-deref', 'HEAD', REV_A)[0], 0)
+        self.assertEqual(self.git('-C', str(core), 'update-ref', '--no-deref', 'HEAD', REV_A)[0], 0)
+        self.assertEqual(len(self.downloads), 1)
+        code, data = self.git_bytes('-c', 'core.autocrlf=false', '-C', str(core), 'archive', '--format=tar', REV_A, 'VCCore')
+        self.assertEqual(code, 0)
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            files = {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+        self.assertEqual(files, {'VCCore/a.cpp': b'int a;\n', 'VCCore/sub/b.h': b'#pragma once\n'})
+        with self.assertRaises(GitFrontError):
+            self.git_bytes('-C', str(core), 'archive', '--format=zip', REV_A)
+        with self.assertRaises(GitFrontError):
+            self.git('-C', str(core), 'remote', 'add', 'origin', 'https://github.com/dirkwhoffmann/virtualc64.git')
+
+    def test_with_git_on_the_computer_init_is_git_s_and_options_are_passed_on(self):
+        real = self.base / 'real'
+        (real / '.git').mkdir(parents=True)
+        (real / '.git' / 'HEAD').write_text('ref: refs/heads/main\n', encoding='utf-8')
+        with patch.dict(os.environ, {'RETRO_RECOMP_ANVIL_SYSTEM_GIT': '/usr/bin/git'}), \
+                patch.object(anvil_git, 'hand_over', return_value=0) as handed:
+            self.git('-C', str(self.base / 'new'), 'init', '--quiet')
+            self.git('-c', 'core.autocrlf=false', '-C', str(real), 'archive', '--format=tar', REV_A, 'VCCore')
+        self.assertEqual(handed.call_args_list[0].args[:1], (['init', '--quiet'],))
+        self.assertFalse((self.base / 'new' / '.git' / anvil_git.STATE).exists())
+        self.assertEqual(handed.call_args_list[1].args, (['archive', '--format=tar', REV_A, 'VCCore'], real, ['core.autocrlf=false']))
+
+    def test_a_revision_not_recorded_goes_to_the_system_git_when_there_is_one(self):
+        """A pin moved before the sources file was written again: git takes the checkout over instead of « install git »."""
+        self.publish('owner/engine', REV_A, {'a.c': b'1\n'})
+        self.git('clone', 'https://github.com/owner/engine.git', 'engine')
+        engine = self.base / 'engine'
+        self.git('-C', str(engine), 'checkout', REV_A)
+        with self.assertRaises(GitFrontError):                   # no git: refused, nothing changed
+            self.git('-C', str(engine), 'checkout', REV_B)
+        self.assertEqual((engine / 'a.c').read_bytes(), b'1\n')
+        with patch.dict(os.environ, {'RETRO_RECOMP_ANVIL_SYSTEM_GIT': '/usr/bin/git'}), \
+                patch.object(anvil_git, 'hand_over', return_value=0) as handed:
+            self.assertEqual(self.git('-c', 'x.y=z', '-C', str(engine), 'checkout', '--detach', REV_B)[0], 0)
+            self.git('clone', '--branch', 'v9', 'https://github.com/owner/engine.git', 'other')
+        commands = [call.args[0] for call in handed.call_args_list]
+        self.assertEqual(commands, [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/owner/engine.git'],
+                                    ['fetch', '--depth', '1', 'origin', REV_B], ['checkout', '--detach', REV_B],
+                                    ['clone', '--branch', 'v9', 'https://github.com/owner/engine.git', 'other']])
+        self.assertTrue(all(call.args[2] == ['x.y=z'] for call in handed.call_args_list[:4]))
+        self.assertEqual(list(engine.iterdir()), [])             # the front's files and state went: git's repository now
+        self.assertFalse((self.base / 'other').exists())
+
     def test_describe_answers_what_git_said_of_the_commit_and_nothing_else(self):
         self.publish('libsdl-org/SDL', REV_A, {'CMakeLists.txt': b'project(SDL2)\n'})
         self.sources['sources'][f'libsdl-org/SDL@{REV_A}']['describe'] = 'release-2.32.10-0-g5d2495703'
@@ -284,13 +350,13 @@ class GitCommandsTests(unittest.TestCase):
     def test_every_git_command_of_the_converter_is_one_the_front_carries_out(self):
         """The front answers a fixed list of commands; a module that starts using another must extend it (or say why)."""
         found = set()
-        call = re.compile(r"""(?:\[\s*['"]git['"]\s*,(?:\s*['"]-C['"]\s*,\s*[^,]+,)?|\bgit\()\s*['"]([a-z][a-z-]*)['"]""")
+        call = re.compile(r"""(?:\[\s*['"]git['"]\s*,(?:\s*['"]-c['"]\s*,\s*[^,]+,)*(?:\s*['"]-C['"]\s*,\s*[^,]+,)?|\bgit\()"""
+                          r"""\s*['"]([a-z][a-z-]*)['"]""")
         for path in (ROOT / 'retrorecomp').rglob('*.py'):
             if path.name in ('anvil_git.py', 'upstreams.py', 'cli_doctor.py'):
                 continue                       # the front itself; the registry and doctor read checkouts, never on a player's path
             found |= set(call.findall(path.read_text(encoding='utf-8')))
-        # `archive` is the Saturn's, whose Linux build is pending (systems profile linux='pending').
-        self.assertEqual(sorted(found - set(anvil_git.SUPPORTED) - {'archive'}), [])
+        self.assertEqual(sorted(found - set(anvil_git.SUPPORTED)), [])
 
 
 if __name__ == '__main__':

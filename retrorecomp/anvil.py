@@ -166,8 +166,10 @@ def prepare_path(environ=None) -> None:
     """Put the kit's programs first on PATH (cc, c++, cmake, ninja, pkg-config...) and its `git` after them.
 
     The kit's `git` comes before the system's too: a new checkout is then an archive of the pinned revision, without
-    history (SDL: about 9 MB instead of 160 MB), and the front hands a checkout git made itself to the system's git
-    (SYSTEM_GIT_VARIABLE), so an existing `.deps` keeps working. The variables tell the front how to reach the converter."""
+    history (SDL: about 9 MB instead of 160 MB). The front hands to the system's git (SYSTEM_GIT_VARIABLE), when there is
+    one, a checkout git made itself (an existing `.deps` keeps working), a new `git init`, and any revision the sources
+    file does not record (anvil_git.Unrecorded: a pin that moved before the file was written again), so a computer with git
+    never gets « install git ». The variables tell the front how to reach the converter."""
     environ = os.environ if environ is None else environ
     entries = [entry for entry in environ.get('PATH', '').split(os.pathsep) if entry]
     front = kit_directory() / GIT_FRONT

@@ -84,6 +84,12 @@
    "describe": "v5.1-1-g6b213ea3",
    "submodules": []
   },
+  "dirkwhoffmann/virtualc64@0e724e1ccf7610ad4bf363d2ea9549f3e9671b02": {
+   "digest": "33442aca4525b75559f928ff350df371d73d99f5a1aa553bd51b4c8283d179fb",
+   "files": 1265,
+   "describe": "0e724e1",
+   "submodules": []
+  },
   "freetype/freetype@42608f77f20749dd6ddc9e0536788eaad70ea4b5": {
    "digest": "78b3b6f091fe69178b9906ffa146c77e09b8f1f7417cf952f0de199cd56bad09",
    "files": 734,

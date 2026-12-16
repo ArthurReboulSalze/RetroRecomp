@@ -159,11 +159,14 @@ a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llv
 about 162 s for a first Master System conversion on Windows. Two builds of the Windows library from two folders differ only in
 each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`).
 
-**The git front.** A Linux system without git (SteamOS) gets the kit's `git` on PATH: a short script that hands the command to
-the converter (`RetroRecomp.py _anvil-git`, `retrorecomp/anvil_git.py`). It carries out only what the converter's modules
-use (clone, fetch, checkout, rev-parse, status, cat-file, submodule update, ls-tree, clean, apply; `tests/test_anvil_git.py`
-fails when a module starts using another) and serves each pinned commit from GitHub's archive of it, without history (SDL:
-about 9 MB instead of 160 MB). `assets/anvil-sources.json` records, for each pinned commit and its submodules, the digest of the
+**The git front.** The kit puts its own `git` first on PATH: a short script that hands the command to the converter
+(`RetroRecomp.py _anvil-git`, `retrorecomp/anvil_git.py`), so that a Linux system without git (SteamOS) can convert. It carries
+out only what the converter's modules use (clone, init, remote add, fetch, checkout, update-ref, rev-parse, status, cat-file,
+submodule update, ls-tree, clean, apply, archive, describe; `tests/test_anvil_git.py` fails when a module starts using another)
+and serves each pinned commit from GitHub's archive of it, without history (SDL: about 9 MB instead of 160 MB). When the
+system has git, the front hands it a checkout git made, a new `git init` and any revision the sources file does not record
+(a pin that moved before the file was written again: the checkout becomes a git repository of the same remote), with the
+`-c` options it was given; without git, that revision is refused and nothing is changed. `assets/anvil-sources.json` records, for each pinned commit and its submodules, the digest of the
 tree `git archive` gives (paths, links, executable bits, bytes): an archive that gives another tree is refused and nothing is
 changed. `tools/retro_anvil_sources.py --deps <a .deps at the pins>` writes it again after a pin moves. A checkout git made
 is handed to the system's git unchanged. `git apply` of the front applies text patches exactly as git does (checked on the ten
