@@ -97,6 +97,8 @@ pub enum Act {
     AccountSite,
     AccountShop,
     AccountItems,
+    /// The system's colour dialog for a custom theme's colour (`theme_background`, `theme_accent`).
+    PickColour(String),
 }
 
 #[derive(Clone, Debug)]
@@ -110,6 +112,8 @@ pub enum Kind {
     Choice { pick: Pick, entries: Vec<String>, chosen: usize },
     Button { act: Act, label: String },
     Spinner,
+    /// The colour of the hex field `key` (the custom theme's rows).
+    Swatch { key: String },
 }
 
 #[derive(Clone, Debug)]
@@ -146,6 +150,8 @@ impl Placed {
 #[derive(Default)]
 pub struct Options {
     pub values: HashMap<String, Val>,
+    /// The converter said there is no colour dialog here: the custom theme's rows keep their hex fields only.
+    pub no_colour_dialog: bool,
     pub machines: Vec<Machine>,
     pub machine: String,
     pub levels: Vec<String>,
@@ -713,11 +719,53 @@ fn common(ui: &Ui, f: &mut Flow) {
     f.end();
     f.section(t("options_appearance"));
     f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
-    let names: Vec<String> = crate::theme::names().map(str::to_string).collect();
+    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
+    names.push(crate::theme::CUSTOM.into());
     let (themes, chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
     f.line(vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))]);
+    if o.text("theme") == crate::theme::CUSTOM {
+        custom_rows(ui, f, free);
+    }
     f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
     f.end();
+}
+
+/// The custom theme's two colours (1.15.2): a label, a swatch, the hex field and the system's colour dialog, one row each; a line
+/// when the accent was moved to read on the background.
+fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
+    let o = &ui.options;
+    let t = |key: &str| ui.strings.t(key);
+    let rows = [("theme_background", t("theme_background")), ("theme_accent", t("theme_accent"))];
+    let widest = rows.iter().map(|(_, label)| f.text.width(label, f.style)).max().unwrap_or(0).min((f.right - f.left) / 3);
+    let pick = t("theme_pick_colour");
+    let gap = f.px(8.0);
+    for (key, label) in rows {
+        let label = f.text.elide(&label, widest, f.style);
+        f.push(Rect::new(f.left, f.y, widest, f.control), Kind::Text { lines: vec![label], muted: false }, true, None);
+        let mut x = f.left + widest + f.px(12.0);
+        f.push(Rect::new(x, f.y + f.px(3.0), f.control - f.px(6.0), f.control - f.px(6.0)), Kind::Swatch { key: key.into() }, true, None);
+        x += f.control + gap;
+        let field = f.text.width("#DDDDDD", f.style) + f.px(18.0);
+        f.push(Rect::new(x, f.y, field, f.control), Kind::Field { key: key.into(), secret: false }, free, tip(&ui.strings, "tip_theme_hex"));
+        x += field + gap;
+        let w = f.text.width(&pick, f.style) + f.px(24.0);
+        if !o.no_colour_dialog && x + w <= f.right {
+            f.push(Rect::new(x, f.y, w, f.control), Kind::Button { act: Act::PickColour(key.into()), label: pick.clone() }, free, None);
+        }
+        f.y += f.control + f.px(6.0);
+    }
+    let (background, accent) = (crate::theme::parse_colour(o.text("theme_background")), crate::theme::parse_colour(o.text("theme_accent")));
+    if let (Some(background), Some(accent)) = (background, accent) {
+        let shown = crate::theme::readable_accent(background, accent);
+        if shown != accent {
+            let words = ui.strings.f("theme_accent_moved", &[("colour", Arg::S(crate::theme::hex(shown)))]);
+            f.paragraph(&words, true);
+        }
+    } else {
+        // the window keeps the last two colours that were colours, and so does the save
+        f.paragraph(&t("theme_colour_invalid"), true);
+    }
+    f.y += f.px(2.0);
 }
 
 /// Column 2: box art, the account, disk space.
@@ -990,6 +1038,11 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                 Kind::Button { label, .. } => {
                     p.button_face(rect, Look::Plain, state);
                     p.text_centred(rect.inset(p.px(6.0), 0), label, style, if widget.enabled { pal.text } else { pal.disabled });
+                }
+                Kind::Swatch { key } => {
+                    let colour = crate::theme::parse_colour(ui.options.text(key));
+                    p.c.round_rect(rect, p.px(4.0), colour.unwrap_or(pal.field));
+                    p.c.round_frame(rect, p.px(4.0), 1, pal.border);
                 }
                 Kind::Spinner => {
                     let radius = (rect.h as f32 / 2.0 - p.px(5.0) as f32).max(3.0);

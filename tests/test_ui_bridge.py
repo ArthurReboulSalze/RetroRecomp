@@ -214,6 +214,7 @@ class BridgeTest(unittest.TestCase):
         self.assertNotIn('error', answer)
         self.assertFalse(answer['output_changed'])
         saved = load_preferences()
+        self.assertNotIn('theme_custom', saved, 'the custom theme\'s starting pair is not written for a player who never chose it')
         self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
         self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
@@ -229,6 +230,29 @@ class BridgeTest(unittest.TestCase):
         save_preferences(saved)
         self.assertFalse(saved['compress_games'])
         self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
+        # the custom theme (1.15.2): its two colours are saved, sent with the hello, and a value that is not two colours is none
+        self.assertEqual((carried['theme_background'], carried['theme_accent']), ('#232323', '#D4A737'))
+        custom = self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
+        self.assertNotIn('error', custom)
+        kept = load_preferences()
+        self.assertEqual((kept['theme'], kept.get('theme_custom')), ('retro', None), 'a custom theme without two colours is the default')
+        self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': '9a6700'})
+        self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'])
+        self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
+        self.assertEqual((load_preferences()['theme'], load_preferences()['theme_custom']), ('custom', ['#F5F0E1', '#9A6700']),
+                         'a colour typed wrong keeps the last pair')
+        self.window.ask('save_options', values={**carried, 'theme': 'ocean', 'theme_background': '#f5f0e1', 'theme_accent': '9a6700'})
+        self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'], 'another theme leaves the pair as it was')
+        self.assertEqual(self.window.ask('hello')['theme_custom'], ['#F5F0E1', '#9A6700'])
+        self.assertEqual(self.window.ask('options')['values']['theme_accent'], '#9A6700')
+        from retrorecomp.gui_common import custom_theme, hex_colour
+        for typed, colour in (('#abc', '#AABBCC'), (' RGB(26, 43,60) ', '#1A2B3C'), ('1a2b3c', '#1A2B3C')):
+            self.assertEqual(hex_colour(typed), colour, typed)
+        for wrong in ('#12345', '##123456', 'rgb(1,2)', 'rgb(256,0,0)', 'rgb(+1,2,3)', 'rgb(1,2,3', '', None, 12):
+            self.assertIsNone(hex_colour(wrong), wrong)
+        for wrong in (['#F5F0E1'], ['#F5F0E1', 'gold'], '#F5F0E1', None):
+            self.assertIsNone(custom_theme({'theme_custom': wrong}), wrong)
+        save_preferences(saved)
         again = self.window.ask('options')['values']
         self.assertEqual((again['passes'], again['scan_passes/nes'], Path(again['rom_paths/nes'])), ('5', '2', Path('/somewhere/roms').absolute()))
         invalid = STRINGS['invalid_limits'][0]

@@ -74,6 +74,7 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     };
     set(&mut answer, "theme_random", random.into());
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
+    set(&mut answer, "theme_custom", saved.get("theme_custom").clone());
     set(&mut answer, "rounded_corners", (!matches!(saved.get("rounded_corners"), Json::Bool(false))).into());
     let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(0.5);
     set(&mut answer, "log_split", Json::Num(split));

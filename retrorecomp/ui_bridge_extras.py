@@ -739,6 +739,14 @@ class ExtrasServices:
         return native_dialog.pick(kind, str(title or ''), str(start or ''), patterns if isinstance(patterns, list) else [],
                                   bool(multiple), int(owner) if isinstance(owner, (int, float)) else 0, str(all_files or 'All files'))
 
+    @background
+    def op_native_colour(self, colour='', title='', owner=0):
+        """The system's colour dialog for the custom theme (Options): ChooseColor on Windows, zenity or kdialog on Linux, starting
+        from `colour` ('#RRGGBB'). The answer: {'available': False} when there is none (the hex field only), else
+        {'available': True, 'colour': '#RRGGBB'}, empty when the player cancelled (native_dialog.pick_colour)."""
+        from . import native_dialog
+        return native_dialog.pick_colour(str(colour or ''), str(title or ''), int(owner) if isinstance(owner, (int, float)) else 0)
+
     # --- the firmware search of a folder -------------------------------------------------------------------------------
     @background
     def op_firmware_search(self, folder, current=None):

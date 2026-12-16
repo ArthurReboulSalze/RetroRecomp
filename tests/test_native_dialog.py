@@ -2,6 +2,7 @@
 
 The Windows test builds the real Explorer dialog object, reads its options back and releases it (nothing appears); the
 rest is the command lines of zenity and kdialog and the rule that a test run never opens a dialog."""
+import ctypes
 import os
 import sys
 import tempfile
@@ -63,6 +64,18 @@ class NativeDialogTests(unittest.TestCase):
             self.assertEqual(os.path.normcase(os.path.realpath(native_dialog._item_path(item))), os.path.normcase(folder))
         finally:
             native_dialog._release(item)
+
+    def test_the_colour_dialog_reads_every_answer_and_never_opens_in_a_test(self):
+        self.assertEqual(native_dialog.pick_colour('#112233', 'Accent'), {'available': False, 'colour': ''})
+        for answer, colour in (('#1a2b3c\n', '#1A2B3C'), ('#11aa22bb33cc', '#112233'), ('rgb(26,43,60)', '#1A2B3C'),
+                               ('rgba(26, 43, 60, 0.5)', '#1A2B3C'), ('', None), ('rgb(300,0,0)', None), ('#12345', None)):
+            self.assertEqual(native_dialog.colour_of(answer), colour, answer)
+        self.assertEqual(native_dialog.linux_colour_command('zenity', '#112233', 'Accent'),
+                         ['zenity', '--color-selection', '--color=#112233', '--title=Accent'])
+        self.assertEqual(native_dialog.linux_colour_command('kdialog', '#112233', ''), ['kdialog', '--getcolor', '--default', '#112233'])
+        dialog = native_dialog.colour_dialog('#112233', 0)
+        self.assertEqual(dialog.rgbResult, 0x332211, 'COLORREF is 0x00BBGGRR')
+        self.assertEqual(dialog.lStructSize, ctypes.sizeof(native_dialog._ChooseColour))
 
     @unittest.skipUnless(sys.platform == 'win32', 'the Explorer dialog')
     def test_a_network_path_makes_a_shell_item_or_none_never_an_error(self):

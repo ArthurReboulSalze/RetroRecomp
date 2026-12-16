@@ -92,6 +92,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
                          'theme', 'theme_random', 'theme_last',
+                         # The custom theme's two colours, [background, accent] as '#RRGGBB' (Options, 1.15.2), window only.
+                         'theme_custom',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
@@ -124,6 +126,38 @@ def random_theme(saved: dict) -> bool:
     the first theme too, so a file that names it is no choice. The window reads the preferences the same way (gui/src/local.rs)."""
     chosen = saved.get('theme_random')
     return chosen if isinstance(chosen, bool) else (saved.get('theme') or 'retro') == 'retro'
+
+
+CUSTOM_THEME = 'custom'
+# The colours the custom theme starts from before the player chose any: the default look's background and gold.
+CUSTOM_THEME_START = ('#232323', '#D4A737')
+
+
+def hex_colour(value) -> str | None:
+    """A colour as the player may type it ('#1a2b3c', '1A2B3C', '#abc', 'rgb(26, 43, 60)') as '#1A2B3C'; None for anything else.
+    The window reads the same forms (gui/src/theme.rs, parse_colour)."""
+    text = value.strip().lower() if isinstance(value, str) else ''
+    if text.startswith('rgb(') and text.endswith(')'):
+        channels = [part.strip() for part in text[4:-1].split(',')]
+        if len(channels) != 3 or not all(part.isascii() and part.isdigit() and int(part) <= 255 for part in channels):
+            return None
+        return '#' + ''.join(f'{int(part):02X}' for part in channels)
+    digits = text[1:] if text.startswith('#') else text
+    if not digits or not all(c in '0123456789abcdef' for c in digits):
+        return None
+    if len(digits) == 3:
+        digits = ''.join(c * 2 for c in digits)
+    return '#' + digits.upper() if len(digits) == 6 else None
+
+
+def custom_theme(saved: dict) -> list[str] | None:
+    """The custom theme's [background, accent] (Options, 1.15.2), or None when the saved value is not two colours: the window
+    then shows the default theme (gui/src/theme.rs, Palette::of)."""
+    pair = saved.get('theme_custom')
+    if not isinstance(pair, list) or len(pair) != 2:
+        return None
+    colours = [hex_colour(colour) for colour in pair]
+    return colours if all(colours) else None
 
 
 def restart_needed(started: dict, current: dict) -> bool:

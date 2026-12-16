@@ -130,6 +130,16 @@ fn preview() {
     if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
         ui.pal = crate::theme::Palette::named(&theme);
     }
+    // RETRO_RECOMP_PREVIEW_CUSTOM=#101820,#F2AA4C: the custom theme of these two colours (background, accent), Options showing it
+    let custom = std::env::var("RETRO_RECOMP_PREVIEW_CUSTOM").ok().and_then(|pair| {
+        let (background, accent) = pair.split_once(',')?;
+        Some((background.to_string(), accent.to_string()))
+    });
+    if let Some((background, accent)) = &custom {
+        if let (Some(background), Some(accent)) = (crate::theme::parse_colour(background), crate::theme::parse_colour(accent)) {
+            ui.pal = crate::theme::Palette::custom(background, accent);
+        }
+    }
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
     // RETRO_RECOMP_PREVIEW_SECONDS: the moment the moving names are stopped at
@@ -335,6 +345,11 @@ fn preview() {
         if ui.options_open {
             let machine = match name { "options-neogeo" => "ng", "options-megacd" => "megacd", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
+            if let Some((background, accent)) = &custom {
+                ui.options.set_text("theme", crate::theme::CUSTOM.into());
+                ui.options.set_text("theme_background", background.clone());
+                ui.options.set_text("theme_accent", accent.clone());
+            }
             ui.options.statuses.insert("discoveries".into(), ui.strings.t("discoveries_cache_done"));
             let zone = |zone: &str, held: &str| ui.strings.f("firmware_zone", &[("zone", Arg::S(ui.strings.t(zone))), ("held", Arg::S(held.into()))]);
             let held = [zone("firmware_zone_jp", &ui.strings.f("firmware_zone_too_old", &[("version", Arg::S("1.00p".into()))])),
@@ -344,6 +359,9 @@ fn preview() {
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });
             ui.options.scroll = if name == "options-least" { [0, 200, 0] } else { [0; 3] };
+            if custom.is_some() {
+                ui.options.scroll[0] = 560; // the first column at its Appearance section
+            }
         }
         let s = Scale(scale);
         let mut layout = view::layout(&ui, &mut text, s, (width, height));

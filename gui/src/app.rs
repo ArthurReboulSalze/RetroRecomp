@@ -95,6 +95,8 @@ pub(crate) enum Pending {
     SaveOptions,
     Estimate(String),
     Paste,
+    /// The system's colour dialog for the custom theme's field `key` (native_dialog.pick_colour).
+    NativeColour(String),
     Discoveries,
     SpaceFree(String),
     Games(crate::games_app::GPending),
@@ -823,7 +825,7 @@ impl App {
                     }
                 }
             }
-            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::SpaceFree(_) => {
+            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::NativeColour(_) | Pending::Discoveries | Pending::SpaceFree(_) => {
                 self.options_answer(pending, &answer, error);
             }
             Pending::Games(pending) => self.games_answer(pending, &answer, error),

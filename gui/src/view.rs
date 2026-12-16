@@ -1356,9 +1356,8 @@ mod tests {
     #[test]
     fn a_tile_reads_in_every_theme_and_every_state() {
         use crate::band::{colours, mark, shown, touch, Mark};
-        use crate::theme::{names, Palette};
-        for name in names() {
-            let pal = Palette::named(name);
+        use crate::theme::{custom_samples, names, Palette};
+        for (name, pal) in names().map(|name| (name.to_string(), Palette::named(name))).chain(custom_samples()) {
             let mut u = ui();
             let mut looks = Vec::new();
             // at rest, under the pointer, held: the present page's tile (Recomp.) and another (Play)

@@ -1,4 +1,4 @@
-"""The system's own dialog to choose a folder or files, for the window's pickers.
+"""The system's own dialog to choose a folder or files, for the window's pickers, and a colour, for the custom theme.
 
 The window (gui/) draws a picker of its own, but it only knows what the program can list itself: no network place of
 Windows (a NAS reached by \\\\server\\share), none of what a file manager adds. The system's dialog knows them all, so the window asks
@@ -73,6 +73,86 @@ def pick(kind: str, title: str = '', start: str = '', patterns=(), multiple: boo
     if chosen is None:
         return {'available': False, 'paths': []}
     return {'available': True, 'paths': chosen}
+
+
+def pick_colour(colour: str = '', title: str = '', owner: int = 0) -> dict:
+    """Ask the player for a colour, starting from `colour` ('#RRGGBB'): Windows' ChooseColor, else zenity or kdialog. The
+    answer: {'available': False} when there is no dialog, else {'available': True, 'colour': '#RRGGBB'} ('' when cancelled)."""
+    if not available():
+        return {'available': False, 'colour': ''}
+    start = colour_of(colour) or '#D4A737'
+    try:
+        if sys.platform == 'win32':
+            chosen = _windows_colour(start, int(owner or 0))
+        else:
+            tool = _linux_tool()
+            if not tool:
+                return {'available': False, 'colour': ''}
+            done = subprocess.run(linux_colour_command(tool, start, title), capture_output=True, text=True, timeout=3600)
+            chosen = colour_of(done.stdout) if done.returncode == 0 else ''
+    except Exception:  # a dialog that failed to start: the hex field only
+        return {'available': False, 'colour': ''}
+    return {'available': True, 'colour': chosen or ''}
+
+
+def colour_of(text: str) -> str | None:
+    """A colour as the dialogs answer it, as '#RRGGBB': '#1a2b3c', '#11aa22bb33cc' (older zenity), 'rgb(26,43,60)' or
+    'rgba(26,43,60,1)'; None when it is none of them."""
+    text = text.strip() if isinstance(text, str) else ''
+    if text.startswith('rgb'):
+        parts = text[text.find('(') + 1:text.rfind(')')].split(',')[:3]
+        try:
+            channels = [round(float(part)) for part in parts]
+        except ValueError:
+            return None
+        return '#%02X%02X%02X' % tuple(channels) if len(channels) == 3 and all(0 <= c <= 255 for c in channels) else None
+    digits = text.lstrip('#')
+    if not digits or any(c not in '0123456789abcdefABCDEF' for c in digits):
+        return None
+    if len(digits) == 12:
+        digits = digits[0:2] + digits[4:6] + digits[8:10]
+    return '#' + digits.upper() if len(digits) == 6 else None
+
+
+def linux_colour_command(tool: str, colour: str, title: str) -> list[str]:
+    """The command line of zenity or kdialog for a colour."""
+    if tool == 'zenity':
+        return ['zenity', '--color-selection', f'--color={colour}'] + ([f'--title={title}'] if title else [])
+    return ['kdialog'] + (['--title', title] if title else []) + ['--getcolor', '--default', colour]
+
+
+class _ChooseColour(ctypes.Structure):
+    # CHOOSECOLORW (commdlg.h)
+    _fields_ = [('lStructSize', wintypes.DWORD), ('hwndOwner', wintypes.HWND), ('hInstance', wintypes.HWND),
+                ('rgbResult', wintypes.DWORD), ('lpCustColors', ctypes.POINTER(wintypes.DWORD)), ('Flags', wintypes.DWORD),
+                ('lCustData', wintypes.LPARAM), ('lpfnHook', ctypes.c_void_p), ('lpTemplateName', wintypes.LPCWSTR)]
+
+
+CC_RGBINIT, CC_FULLOPEN = 0x1, 0x2
+_custom_colours = (wintypes.DWORD * 16)(*([0xffffff] * 16))  # the dialog's 16 custom boxes, kept for the session
+
+
+def colour_dialog(colour: str, owner: int) -> _ChooseColour:
+    """The CHOOSECOLORW the dialog is shown with (COLORREF is 0x00BBGGRR)."""
+    value = int(colour.lstrip('#'), 16)
+    dialog = _ChooseColour()
+    dialog.lStructSize = ctypes.sizeof(_ChooseColour)
+    dialog.hwndOwner = owner or None
+    dialog.rgbResult = ((value & 0xff) << 16) | (value & 0xff00) | ((value >> 16) & 0xff)
+    dialog.lpCustColors = ctypes.cast(_custom_colours, ctypes.POINTER(wintypes.DWORD))
+    dialog.Flags = CC_RGBINIT | CC_FULLOPEN
+    return dialog
+
+
+def _windows_colour(colour: str, owner: int) -> str:
+    dialog = colour_dialog(colour, owner)
+    choose = ctypes.windll.comdlg32.ChooseColorW
+    choose.argtypes = [ctypes.POINTER(_ChooseColour)]
+    choose.restype = wintypes.BOOL
+    if not choose(ctypes.byref(dialog)):
+        return ''  # cancelled
+    value = dialog.rgbResult
+    return '#%02X%02X%02X' % (value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff)
 
 
 # --- Windows ---------------------------------------------------------------------------------------------------------

@@ -86,6 +86,14 @@ impl App {
                     self.enter_front_end(false);
                 }
             }
+            Pending::NativeColour(key) => {
+                if error.is_some() || !answer.get("available").bool() {
+                    self.ui.options.no_colour_dialog = true; // the hex field only, from then on
+                } else if let Some(colour) = crate::theme::parse_colour(answer.get("colour").str()) {
+                    self.ui.options.set_text(&key, crate::theme::hex(colour));
+                    self.custom_colour_changed();
+                }
+            }
             Pending::Estimate(key) => {
                 self.ui.options.estimates.insert(key, answer.get("text").str().to_string());
             }
@@ -288,9 +296,25 @@ impl App {
 
     /// The window's colours, kept as the last shown so that a random start takes another.
     pub(crate) fn show_theme(&mut self, name: &str) {
-        self.ui.pal = Palette::named(name);
+        self.ui.pal = Palette::of(name, self.custom_colours());
         self.ui.theme = name.to_string();
         self.request("preferences", obj([("values", obj([("theme_last", name.into())]))]), Pending::Ignore);
+    }
+
+    /// The custom theme's two colours as the Options page holds them, when both are colours.
+    fn custom_colours(&self) -> Option<(crate::theme::Rgb, crate::theme::Rgb)> {
+        let colour = |key| crate::theme::parse_colour(self.ui.options.text(key));
+        colour("theme_background").zip(colour("theme_accent"))
+    }
+
+    /// A custom colour typed or picked: the window takes it at once, once both fields are colours.
+    fn custom_colour_changed(&mut self) {
+        if self.ui.options.text("theme") == crate::theme::CUSTOM {
+            if let Some((background, accent)) = self.custom_colours() {
+                self.ui.pal = Palette::custom(background, accent);
+                self.ui.theme = crate::theme::CUSTOM.into();
+            }
+        }
     }
 
     /// Another theme than the one shown, by chance.
@@ -303,8 +327,13 @@ impl App {
     /// hello comes after an early start's, and again after an update).
     pub(crate) fn start_theme(&mut self, answer: &Json, early: bool) {
         if !answer.get("theme_random").bool() {
-            let name = answer.get("theme").str().to_string();
-            self.ui.pal = Palette::named(&name);
+            // a custom theme without its two colours is the default one (gui_common.custom_theme)
+            let custom = crate::theme::custom_pair(answer.get("theme_custom"));
+            let name = match (answer.get("theme").str(), custom) {
+                (crate::theme::CUSTOM, None) => crate::theme::DEFAULT.to_string(),
+                (name, _) => name.to_string(),
+            };
+            self.ui.pal = Palette::of(&name, custom);
             self.ui.theme = name;
         } else {
             if self.ui.theme.is_empty() {
@@ -416,6 +445,11 @@ impl App {
             Act::AccountSite => self.account_act(crate::account_app::AAct::Site("/account")),
             Act::AccountShop => self.account_act(crate::account_app::AAct::Site("/account#shop")),
             Act::AccountItems => self.account_act(crate::account_app::AAct::Site("/account#items")),
+            Act::PickColour(key) => {
+                let fields = obj([("colour", self.ui.options.text(&key).to_string().into()), ("title", t(self, &key).into()),
+                                  ("owner", Json::Num(self.owner_handle()))]);
+                self.request("native_colour", fields, Pending::NativeColour(key));
+            }
             // the search of a folder comes with a later step of the Rust window
             Act::FirmwareSearch => self.firmware_pick(),
         }
@@ -517,6 +551,9 @@ impl App {
         let mut text = self.ui.options.text(&edit.key).to_string();
         let result = edit.key(&mut text, key, typed, control, self.mods.shift_key(), secret);
         self.ui.options.set_text(&edit.key, text);
+        if edit.key.starts_with("theme_") {
+            self.custom_colour_changed();
+        }
         match result {
             Edit::Done => {
                 self.look_at_firmware();
