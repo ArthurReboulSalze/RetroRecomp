@@ -833,9 +833,9 @@ def _download(url: str, destination: Path, progress, *, limit: int, label: str) 
 
 
 def _download_retried(url: str, destination: Path, progress, *, limit: int, label: str, attempts: int = 3,
-                      wait: float = 3) -> None:
+                      wait: float = 3, step=None) -> None:
     """_download, a refused or broken connection tried again (waiting a little longer each time), as the git front does;
-    a wrong size is never retried."""
+    a wrong size is never retried. `step(key, **values)` says each new try (« trying again (2/3) »)."""
     import time
     for attempt in range(attempts):
         try:
@@ -844,6 +844,8 @@ def _download_retried(url: str, destination: Path, progress, *, limit: int, labe
         except ToolInstallError as error:
             if not isinstance(error.__cause__, (urllib.error.URLError, OSError)) or attempt == attempts - 1:
                 raise
+            if step is not None:
+                step('tools_step_retry', name=label, attempt=attempt + 2, attempts=attempts)
             time.sleep(wait * (attempt + 1))
 
 
@@ -1038,7 +1040,7 @@ def _file_matches(path: Path, size: int, digest: str) -> bool:
     return hasher.hexdigest() == digest
 
 
-def _kit_archive(temp: Path, progress, label: str, asset: str, digest: str, size: int, suffix: str) -> Path:
+def _kit_archive(temp: Path, progress, label: str, asset: str, digest: str, size: int, suffix: str, step=None) -> Path:
     """The kit archive: a local copy (anvil.ARCHIVE_VARIABLE) or the release asset, checked by size and SHA-256 when the
     asset is pinned. A local copy of a kit not published yet is taken as it is (the release check, a developer)."""
     from . import anvil
@@ -1051,7 +1053,7 @@ def _kit_archive(temp: Path, progress, label: str, asset: str, digest: str, size
         raise ToolInstallError(f'{label}: this release has no published kit to download.')
     else:
         archive = temp / asset
-        _download_retried(anvil.RELEASE_URL + asset, archive, progress, limit=size + 1, label=label)
+        _download_retried(anvil.RELEASE_URL + asset, archive, progress, limit=size + 1, label=label, step=step)
     if digest and not _file_matches(archive, size, digest):
         raise ToolInstallError(f'{label}: the download does not match its expected checksum.')
     return archive
@@ -1092,16 +1094,25 @@ def _verify_linux_kit(root: Path) -> None:
                 raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} failed: {result.stdout.strip()[-400:]}')
 
 
-def unpack_kit(archive: Path, staged: Path) -> None:
+def unpack_kit(archive: Path, staged: Path, step=None, total: int = 0) -> None:
     """Unpack the kit's .tar.xz below its single top folder. A hard link names its target by its path in the archive,
-    top folder included: it loses the folder too, or it would point at nothing."""
+    top folder included: it loses the folder too, or it would point at nothing. Read as a stream (getmembers would first
+    decompress all of it, a silent wait); `step('tools_step_unpack', done=, total=)` follows the bytes written, at most a
+    few times a second, `total` being the installed size the kit pins (anvil.LINUX_INSTALLED_BYTES)."""
     import tarfile
+    import time
+    from . import anvil
+    written, told, top = 0, 0.0, None
     with tarfile.open(archive, 'r:xz') as package:
-        members = package.getmembers()
-        top = members[0].name.split('/', 1)[0] + '/' if members else ''
-        for member in members:
+        for member in package:
+            if top is None:
+                top = member.name.split('/', 1)[0] + '/'
             if not member.name.startswith(top) or member.name == top.rstrip('/'):
                 continue
+            written += member.size if member.isfile() else 0
+            if step is not None and time.monotonic() - told >= 0.25:
+                told = time.monotonic()
+                step('tools_step_unpack', name=anvil.NAME, done=written, total=max(total, written))
             member.name = member.name[len(top):]
             if member.islnk():
                 if not member.linkname.startswith(top):
@@ -1110,9 +1121,10 @@ def unpack_kit(archive: Path, staged: Path) -> None:
             package.extract(member, staged, filter='data')
 
 
-def install_anvil(progress) -> Path:
+def install_anvil(progress, step=None) -> Path:
     """Retro-Anvil for Linux: one pinned archive (Zig, CMake, Ninja, ccache, SDL2...) unpacked in datas/tools, checked by
-    compiling with it, and moved into place only then. No sudo, nothing outside that folder."""
+    compiling with it, and moved into place only then. No sudo, nothing outside that folder. `progress` follows the
+    download; `step(key, **values)` says what comes after it (unpacking, with the bytes written; checking)."""
     import tarfile
     from . import anvil
     if anvil.installed():
@@ -1122,16 +1134,19 @@ def install_anvil(progress) -> Path:
     label = anvil.NAME
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         archive = _kit_archive(Path(temp), progress, label, anvil.LINUX_ASSET, anvil.LINUX_SHA256, anvil.LINUX_BYTES,
-                               '-linux-x86_64.tar.xz')
+                               '-linux-x86_64.tar.xz', step=step)
         staged = Path(temp) / 'kit'
-        progress(label, 0, 0)
+        if step is not None:
+            step('tools_step_unpack', name=label, done=0, total=anvil.LINUX_INSTALLED_BYTES)
         try:
-            unpack_kit(archive, staged)
+            unpack_kit(archive, staged, step, anvil.LINUX_INSTALLED_BYTES)
         except (tarfile.TarError, OSError, EOFError) as error:
             raise ToolInstallError(f'{label}: the archive cannot be unpacked ({error}).') from error
         if not anvil.installed(staged):
             raise ToolInstallError(f'{label}: the archive is not the kit this converter expects '
                                    f'({anvil.NAME} {anvil.KIT}, glibc {anvil.GLIBC}).')
+        if step is not None:
+            step('tools_step_check', name=label)
         _verify_linux_kit(staged)
         if target.exists():
             shutil.rmtree(target)
@@ -1144,7 +1159,7 @@ def install_anvil(progress) -> Path:
     return target
 
 
-def install_windows_sdl(progress) -> Path | None:
+def install_windows_sdl(progress, step=None) -> Path | None:
     """Retro-Anvil's prebuilt SDL2 for Windows (the same library the converter would build with the pinned llvm-mingw), in
     datas/tools; platforms.sdl_install puts it in place of a build. None when the release has none published."""
     import zipfile
@@ -1156,8 +1171,9 @@ def install_windows_sdl(progress) -> Path | None:
         return None
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
-        archive = _kit_archive(Path(temp), progress, 'SDL2', anvil.WINDOWS_SDL_ASSET, anvil.WINDOWS_SDL_SHA256,
-                               anvil.WINDOWS_SDL_BYTES, '-windows-x86_64.zip')
+        # The label is what the window says: « Downloading SDL2 (Retro-Anvil)… x / 1.4 MB ».
+        archive = _kit_archive(Path(temp), progress, f'SDL2 ({anvil.NAME})', anvil.WINDOWS_SDL_ASSET, anvil.WINDOWS_SDL_SHA256,
+                               anvil.WINDOWS_SDL_BYTES, '-windows-x86_64.zip', step=step)
         staged = Path(temp) / 'sdl'
         _unpack(archive, staged, lambda name: True, 'SDL2')
         if not (staged / anvil.SDL_MANIFEST).is_file() or not (staged / 'lib/libSDL2.a').is_file():

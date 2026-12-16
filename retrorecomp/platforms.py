@@ -79,25 +79,48 @@ def sdl_install_key() -> str:
     return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={kind}"
 
 
+# Where the SDL2 installs live (1.15.2): beside the SDL source checkout (.deps/SDL), never inside it. A prebuilt SDL2 put in place
+# before any checkout (Retro-Anvil) made `.deps/SDL` a folder that is not a git checkout, and core.follow_pin then refused to
+# clone SDL there: a new installation could not convert a game of the Z80 chain. The build folders stay in the checkout, where
+# core.ensure_sdl builds (it needs the sources there anyway).
+SDL_INSTALLS = 'SDL-installs'
+
+
 def _sdl_folder(kind: str) -> Path:
     import hashlib
     from . import toolchain
     from .paths import ROOT
     digest = hashlib.sha256(sdl_install_key().encode()).hexdigest()[:8]
-    return ROOT / '.deps/SDL' / f'{kind}{toolchain.suffix()}-{digest}'
+    return ROOT / '.deps' / (SDL_INSTALLS if kind == 'install' else 'SDL') / f'{kind}{toolchain.suffix()}-{digest}'
 
 
-def sdl_install(fetch: bool = True) -> Path:
+def _move_earlier_install(prefix: Path) -> None:
+    """An install of the same settings a release before 1.15.2 made inside the checkout (.deps/SDL/<same name>) is moved
+    to `prefix` rather than built again. Nothing happens when it is incomplete, or when the move fails (it is then built)."""
+    earlier = prefix.parent.parent / 'SDL' / prefix.name
+    if prefix.exists() or not sdl_install_current(earlier):
+        return
+    try:
+        prefix.parent.mkdir(parents=True, exist_ok=True)
+        earlier.rename(prefix)
+    except OSError:
+        pass
+
+
+def sdl_install(fetch: bool = True, progress=None, step=None) -> Path:
     """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key).
 
     When it is missing and Retro-Anvil holds a prebuilt one made for exactly this key, that one is put in place first
     (anvil.place_prebuilt_sdl): every machine reaches SDL through here, so none configures and compiles it then. A
     prebuilt one made for other settings is left aside, and the converter builds SDL itself as before; so does
-    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one."""
+    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one; `progress` and `step` show
+    that download and the placing in the window (the tools install)."""
     prefix = _sdl_folder('install')
     if not sdl_install_current(prefix):
+        _move_earlier_install(prefix)
+    if not sdl_install_current(prefix):
         from . import anvil, toolchain
-        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch)
+        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch, progress=progress, step=step)
     return prefix
 
 

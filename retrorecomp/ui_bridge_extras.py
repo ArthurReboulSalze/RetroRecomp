@@ -37,13 +37,14 @@ def shared_pieces_unreachable(error: str) -> bool:
     return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
 
 
-def shared_sdl_ready(fetch: bool = False) -> bool:
+def shared_sdl_ready(fetch: bool = False, progress=None, step=None) -> bool:
     """The static SDL2 of the current settings is installed (Retro-Anvil's prebuilt one is put in place by sdl_install when
     it is missing): the conversions can start, and the batch prepares the Z80 chain itself, only for a game that needs it.
-    A status query never downloads (`fetch` False); the install the player asked for may fetch the Windows one."""
+    A status query never downloads (`fetch` False); the install the player asked for may fetch the Windows one, and shows it
+    (`progress`, `step`: the download and the placing)."""
     from .platforms import sdl_install, sdl_install_current
     try:
-        return sdl_install_current(sdl_install(fetch=fetch))
+        return sdl_install_current(sdl_install(fetch=fetch, progress=progress, step=step))
     except Exception:
         return False
 
@@ -292,10 +293,15 @@ class ExtrasServices:
                 last['at'] = now
                 self.channel.event('tools_progress', label=label, done=done, total=total)
 
-        def step(text):
+        def step(text, done=None, total=None, **values):
+            # A step of the install: its words (an interface string with its values, or a known log line), and for one that
+            # can be counted (unpacking the kit) the bytes so far and in all, which a progress strip can draw as a bar.
             key = DEPENDENCY_STEPS.get(text, text)
-            self.channel.event('tools_progress', step=self.tr(key) if key in STRINGS else log_text(key, self.language))
+            shown = self.tr(key, **values) if key in STRINGS else log_text(key, self.language)
+            counted = {'done': done, 'total': total} if total else {}
+            self.channel.event('tools_progress', step=shown, **counted)
         self.tools_running = True
+        step('tools_step_preparing')              # at once: the player sees the install start before any byte arrives
         try:
             if os.name == 'nt':
                 if missing.get('git'):
@@ -304,7 +310,7 @@ class ExtrasServices:
                     updater.install_toolchain(progress)
             elif missing.get('anvil'):
                 try:
-                    updater.install_anvil(progress)
+                    updater.install_anvil(progress, step)
                 except updater.ToolInstallError as error:
                     # The kit could not be fetched (offline, a refused download): the system's own tools convert as before,
                     # and the log says so. Missing packages are offered as before the kit (apt or dnf through pkexec, or the
@@ -313,6 +319,7 @@ class ExtrasServices:
                     if fallback and not fallback.get('packages'):
                         raise
                     self.log(self.tr('anvil_fallback_system', error=str(error)))
+                    step('tools_step_fallback')
                     if fallback:
                         missing = {**missing, 'packages': fallback['packages']}
                         updater.install_linux_packages(fallback['packages'], progress)
@@ -321,7 +328,7 @@ class ExtrasServices:
             from .core import dependencies, dependencies_ready, reset_stop
             # Retro-Anvil's prebuilt SDL2 is put in place here (platforms.sdl_install): the shared pieces of the Z80 chain are
             # then prepared by the batch, only for a game that needs them.
-            if not dependencies_ready() and not shared_sdl_ready(fetch=True):
+            if not dependencies_ready() and not shared_sdl_ready(fetch=True, progress=progress, step=step):
                 reset_stop()
                 step('deps_step_start')
                 dependencies(emit=step)

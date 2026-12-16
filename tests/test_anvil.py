@@ -154,7 +154,9 @@ class PrebuiltSdlTests(Scratch):
             fake_sdl(anvil.windows_sdl_directory(), platforms.sdl_install_key())
             prefix = platforms.sdl_install()
             self.assertTrue(platforms.sdl_install_current(prefix))
-            self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL'))
+            self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL-installs'))
+            # Never inside the source checkout's folder: core.follow_pin must still be able to clone SDL there.
+            self.assertFalse((deps / '.deps/SDL').exists())
         with patch('retrorecomp.paths.ROOT', deps / 'other'), patch.object(toolchain, 'active', return_value=toolchain.MSVC):
             self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))   # Visual Studio: none prebuilt
 
@@ -235,6 +237,89 @@ class KitInstallTests(Scratch):
         self.assertEqual(packages.call_args.args[0], ['cmake'])
         self.assertEqual(answer, {'ok': True})
         self.assertIn('anvil_fallback_system', logged)
+
+
+class InstallProgressTests(Scratch):
+    """What the window (its progress strip) is told while the build tools come: a first step at once, the download's bytes,
+    then unpacking with its bytes, checking, a new try, the system's tools; the prebuilt SDL2's download on Windows."""
+
+    def bridge(self):
+        from types import SimpleNamespace
+        self.events = []
+        return SimpleNamespace(channel=SimpleNamespace(event=lambda name, **fields: self.events.append((name, fields))),
+                               tr=lambda key, **values: key, log=lambda text: None, refresh_first_use=lambda: None,
+                               tools_running=False)
+
+    def test_the_first_step_comes_at_once_then_every_step_of_the_kit(self):
+        from retrorecomp import updater
+        from retrorecomp.ui_bridge_extras import ExtrasServices
+        bridge, seen_before = self.bridge(), []
+
+        def install(progress, step):
+            seen_before.extend(self.events)
+            progress('Retro-Anvil', 50, 100)
+            step('tools_step_unpack', name='Retro-Anvil', done=5, total=10)
+            step('tools_step_check', name='Retro-Anvil')
+
+        with patch('os.name', 'posix'), patch.object(updater, 'install_anvil', side_effect=install), \
+                patch('retrorecomp.core.dependencies_ready', return_value=True):
+            self.assertEqual(ExtrasServices.op_tools_install(bridge, {'anvil': True}), {'ok': True})
+        self.assertEqual(seen_before, [('tools_progress', {'step': 'tools_step_preparing'})])
+        fields = [fields for name, fields in self.events if name == 'tools_progress']
+        self.assertIn({'label': 'Retro-Anvil', 'done': 50, 'total': 100}, fields)
+        self.assertIn({'step': 'tools_step_unpack', 'done': 5, 'total': 10}, fields)
+        self.assertIn({'step': 'tools_step_check'}, fields)
+
+    def test_the_fallback_to_the_system_s_tools_is_said(self):
+        from retrorecomp import updater
+        from retrorecomp.ui_bridge_extras import ExtrasServices
+        bridge = self.bridge()
+        with patch('os.name', 'posix'), patch.object(updater, 'install_anvil', side_effect=updater.ToolInstallError('offline')), \
+                patch.object(updater, 'system_build_tools_missing', return_value={}), \
+                patch('retrorecomp.core.dependencies_ready', return_value=True):
+            ExtrasServices.op_tools_install(bridge, {'anvil': True})
+        self.assertIn(('tools_progress', {'step': 'tools_step_fallback'}), self.events)
+
+    def test_unpacking_counts_the_bytes_and_a_new_try_is_said(self):
+        import io
+        import tarfile
+        import urllib.error
+        from retrorecomp import updater
+        archive = Path(self.directory.name) / 'kit.tar.xz'
+        with tarfile.open(archive, 'w:xz') as made:
+            for index in range(3):
+                info = tarfile.TarInfo(f'retro-anvil-1/bin/f{index}')
+                info.size = 1000
+                made.addfile(info, io.BytesIO(bytes(1000)))
+        steps = []
+        updater.unpack_kit(archive, Path(self.directory.name) / 'staged', lambda key, **values: steps.append((key, values)), 3000)
+        self.assertEqual(steps[0][0], 'tools_step_unpack')
+        self.assertEqual(steps[0][1]['total'], 3000)
+        self.assertLessEqual(steps[-1][1]['done'], 3000)
+        tries = []
+
+        def flaky(url, destination, progress, *, limit, label):
+            if len(tries) < 2:
+                raise updater.ToolInstallError('refused') from urllib.error.URLError('reset')
+
+        with patch.object(updater, '_download', side_effect=flaky), patch('time.sleep'):
+            updater._download_retried('u', Path('x'), None, limit=1, label='Retro-Anvil',
+                                      step=lambda key, **values: tries.append((key, values)))
+        self.assertEqual(tries, [('tools_step_retry', {'name': 'Retro-Anvil', 'attempt': 2, 'attempts': 3}),
+                                 ('tools_step_retry', {'name': 'Retro-Anvil', 'attempt': 3, 'attempts': 3})])
+
+    def test_the_windows_sdl_download_and_its_placing_are_shown(self):
+        from retrorecomp.ui_bridge_extras import shared_sdl_ready
+        deps = Path(self.directory.name) / 'root'
+        progress, steps = (lambda *arguments: None), []
+        step = lambda key, **values: steps.append(key)
+        with patch('retrorecomp.paths.ROOT', deps), patch.object(toolchain, 'active', return_value=toolchain.LLVM), \
+                patch.object(toolchain, 'suffix', return_value='-llvm'):
+            source = fake_sdl(Path(self.directory.name) / 'fetched', platforms.sdl_install_key())
+            with patch.object(anvil, '_fetch_windows_sdl_once', return_value=source) as fetched:
+                self.assertTrue(shared_sdl_ready(fetch=True, progress=progress, step=step))
+        self.assertEqual(fetched.call_args.args, (progress, step))
+        self.assertEqual(steps, ['tools_step_place_sdl'])
 
 
 def tiny_elf(versions) -> bytes:

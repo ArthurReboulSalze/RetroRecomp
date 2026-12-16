@@ -1,4 +1,5 @@
 """The static SDL2 of the games (1.6.7): its source folder is mapped to `SDL`, and each build setting has its own install."""
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +36,22 @@ class SdlInstallTests(unittest.TestCase):
         if marker:
             (prefix / platforms.SDL_INSTALL_MARKER).write_text(platforms.sdl_install_key() + '\n', encoding='utf-8')
 
+    def test_the_installs_live_beside_the_checkout_and_an_earlier_one_is_moved(self):
+        """1.15.2: a prebuilt SDL2 put in place before any checkout must not make `.deps/SDL` a folder git cannot clone
+        into; an install of the same settings an earlier release made inside the checkout is moved, not built again."""
+        self.assertEqual(self.prefix.parent, self.root / '.deps' / platforms.SDL_INSTALLS)
+        self.assertEqual(platforms.sdl_build_folder().parent, self.source)
+        earlier = self.source / self.prefix.name
+        self.install(earlier)
+        self.assertFalse(self.prefix.exists())
+        self.assertTrue(platforms.sdl_install_current(platforms.sdl_install()))
+        self.assertFalse(earlier.exists())
+        unfinished = self.source / self.prefix.name
+        shutil.rmtree(self.prefix)
+        self.install(unfinished, marker=False)                 # never moved: it is built again
+        self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))
+        self.assertTrue(unfinished.exists())
+
     def test_the_source_folder_is_mapped_to_sdl_and_a_path_with_a_space_is_quoted(self):
         self.assertEqual(platforms.sdl_compiler_flags(Path('C:/Retro/.deps/SDL')),
                          ['-DCMAKE_C_FLAGS=-ffile-prefix-map=C:/Retro/.deps/SDL=SDL'])
@@ -49,7 +66,8 @@ class SdlInstallTests(unittest.TestCase):
         self.assertIn(platforms.SDL_BUILD_FLAGS, key)
         self.assertRegex(self.prefix.name, r'^install-llvm-[0-9a-f]{8}$')
         self.assertEqual(platforms.sdl_build_folder().name, self.prefix.name.replace('install', 'build', 1))
-        self.assertEqual(self.prefix.parent, self.source)
+        self.assertEqual(self.prefix.parent, self.root / '.deps' / platforms.SDL_INSTALLS)     # beside the checkout (1.15.2)
+        self.assertEqual(platforms.sdl_build_folder().parent, self.source)
         with patch.object(platforms, 'SDL_BUILD_FLAGS', 'path-map-2'):
             self.assertNotEqual(platforms.sdl_install(), self.prefix)
         with patch('retrorecomp.toolchain.active', return_value='msvc'):

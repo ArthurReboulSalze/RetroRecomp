@@ -236,9 +236,10 @@ def toolchain_llvm() -> str:
     return LLVM
 
 
-def _fetch_windows_sdl_once() -> Path | None:
+def _fetch_windows_sdl_once(progress=None, step=None) -> Path | None:
     """An installation whose portable tools came before Retro-Anvil: its prebuilt SDL2 (about 2 MB) is fetched the first
-    time SDL is needed, once per session; offline or refused, SDL is compiled as before."""
+    time SDL is needed, once per session; offline or refused, SDL is compiled as before. `progress` and `step`: what the
+    window shows of it (updater.install_windows_sdl)."""
     global _FETCH_TRIED
     from .paths import running_tests
     if _FETCH_TRIED or running_tests():
@@ -246,7 +247,7 @@ def _fetch_windows_sdl_once() -> Path | None:
     _FETCH_TRIED = True
     try:
         from .updater import install_windows_sdl
-        return install_windows_sdl(lambda *arguments: None)
+        return install_windows_sdl(progress or (lambda *arguments: None), step)
     except Exception:
         return None
 
@@ -260,21 +261,24 @@ def prebuilt_sdl_enabled() -> bool:
     return os.environ.get(PREBUILT_SDL_VARIABLE, '1').strip() != '0'
 
 
-def place_prebuilt_sdl(prefix: Path, key: str, kind: str, fetch: bool = True) -> bool:
+def place_prebuilt_sdl(prefix: Path, key: str, kind: str, fetch: bool = True, progress=None, step=None) -> bool:
     """Put the kit's prebuilt SDL2 at `prefix` (platforms.sdl_install, when the SDL2 of the current settings is missing).
     True when it was placed. Never raises: without it the converter builds SDL itself, as before. `fetch`: an installation
-    without the Windows one may download it (about 2 MB) now; a status query passes False and never downloads."""
+    without the Windows one may download it (about 2 MB) now; a status query passes False and never downloads.
+    `progress(label, done, total)` and `step(key, **values)`: what the window shows (the tools install)."""
     if not prebuilt_sdl_enabled():
         return False
     source = prebuilt_sdl(kind)
     if source is None and kind == toolchain_llvm() and fetch:
-        source = _fetch_windows_sdl_once()
+        source = _fetch_windows_sdl_once(progress, step)
     if source is None:
         return False
     with _SDL_LOCK:
         from .platforms import sdl_install_current
         if sdl_install_current(prefix):
             return True
+        if step is not None:
+            step('tools_step_place_sdl')
         try:
             return place_sdl(source, prefix, key)
         except OSError:
