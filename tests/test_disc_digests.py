@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -226,16 +225,30 @@ class Identities(unittest.TestCase):
     def test_the_store_is_written_once_for_the_discs_of_a_moment(self):
         from retrorecomp import library
         store = self.datas / disc_digests.IDENTITIES
-        with patch.object(library, '_atomic_text_write', side_effect=library._atomic_text_write) as written:
+        armed = []
+
+        class Timer:                                            # the delayed write, fired by the test, never by the clock
+            def __init__(self, delay, function):
+                self.delay, self.function, self.daemon = delay, function, False
+                armed.append(self)
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                pass
+        with patch.object(disc_digests.threading, 'Timer', Timer), \
+                patch.object(library, '_atomic_text_write', side_effect=library._atomic_text_write) as written:
             for name in ('a', 'b', 'c'):
                 (self.dir / f'{name}.chd').write_bytes(b'MComprHD')
                 self.scan(f'{name}.chd')
+            self.assertEqual([timer.delay for timer in armed], [disc_digests.FLUSH_AFTER], 'one write armed for the three')
             self.assertFalse(store.exists(), 'waiting for the next ones')
             self.scan('a.chd')
             self.assertEqual(self.reads, 3, 'what waits is known already')
             other = {'revision': disc_digests.identity_revision(), 'discs': {'another process': {'files': [], 'item': {}}}}
             store.write_text(json.dumps(other), encoding='utf-8')
-            disc_digests.flush()
+            armed[0].function()
             self.assertEqual(written.call_count, 1)
             self.assertEqual(len(json.loads(store.read_text(encoding='utf-8'))['discs']), 4, "and another process's entry kept")
             with patch.object(disc_digests, 'FLUSH_MOST', 2):
@@ -243,12 +256,11 @@ class Identities(unittest.TestCase):
                     (self.dir / f'{name}.chd').write_bytes(b'MComprHD')
                     self.scan(f'{name}.chd')
             self.assertEqual(written.call_count, 2, 'a full batch is written at once')
-        with patch.object(disc_digests, 'FLUSH_AFTER', 0.05):
             (self.dir / 'f.chd').write_bytes(b'MComprHD')
             self.scan('f.chd')
-            deadline = time.monotonic() + 10
-            while disc_digests._pending and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.assertEqual(written.call_count, 2)
+            armed[-1].function()                                # the write armed after the first one, when it comes
+            self.assertEqual(written.call_count, 3)
         self.assertEqual(len(json.loads(store.read_text(encoding='utf-8'))['discs']), 7, 'and the last ones a moment later')
 
     def test_a_damaged_or_foreign_entry_is_read_again(self):
