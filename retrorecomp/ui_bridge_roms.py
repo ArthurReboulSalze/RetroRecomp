@@ -20,7 +20,7 @@ class RomFolderServices:
 
     @background
     def op_rom_library(self):
-        return rom_folder_map.state(self.saved)
+        return rom_folder_map.state(self.saved, self.language)
 
     @background
     def op_rom_library_set(self, root=None, model=None, folders=None):
@@ -44,7 +44,7 @@ class RomFolderServices:
             changes['rom_folder_names'] = names
         if changes:
             self.set_preferences(changes)
-        return rom_folder_map.state(self.saved)
+        return rom_folder_map.state(self.saved, self.language)
 
     @background
     def op_rom_library_list(self, inside=''):
@@ -54,7 +54,7 @@ class RomFolderServices:
     def op_rom_library_create(self, ids):
         done, failed = rom_folder_map.create(self.saved, [str(system) for system in ids])
         return {'created': done, 'failed': [{'id': system, 'error': error} for system, error in failed],
-                **rom_folder_map.state(self.saved)}
+                **rom_folder_map.state(self.saved, self.language)}
 
     @background
     def op_rom_library_add(self, system):

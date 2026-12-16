@@ -400,6 +400,13 @@ shell move (`tests/stamp_moves.json`), so their exports are upgraded, not conver
 runtime is built again once, its copy of the looks' pass having changed (it draws no LCD). An earlier export reads the new LCD
 styles as the real screen, and the CRT style Hyllian as the machine's default.
 
+**Machines by maker (1.15.2)** moves no stamp: every list of machines the window shows (the header menu, Options, Compiled
+Games' filter, Game memory, the ROM folders sheet, the firmware search, the front-end's tabs) gives each machine's name without
+its maker (« NES », « CPS-1 », « Cartes 68000 », translated as it is a word) under its maker's sub-heading inside its family, numbers
+by value (the Amiga 500 before the 1200); the Neo Geo says « MVS ou AES, au choix en jeu (F11) » as a tooltip. The names and makers
+are presentation data in `console_menu.py` (`MENU_LABELS`, `MAKER`, every registered machine has one); `profile.name`, which names
+folders, reports, covers and stamps, and the games list's « Système » column are unchanged.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

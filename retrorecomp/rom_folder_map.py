@@ -162,20 +162,22 @@ def mapped_folders(preferences: dict, system: str, cache: dict | None = None) ->
     return found
 
 
-def state(preferences: dict) -> dict:
-    """What the window's sheet shows: the root, the family, and each machine's folder."""
+def state(preferences: dict, language: str = 'en') -> dict:
+    """What the window's sheet shows: the root, the family, and each machine's folder, the machines in the order every list of
+    the window shows them (console_menu: by family, then maker, then name) with their name, family and maker."""
+    from .console_menu import alphabetical, family, machine_tip, maker, menu_label
     root = root_path(preferences)
     root_ok = bool(root) and root.is_dir()
     cache: dict = {}
     custom = custom_names(preferences)
     machines = []
-    for profile in ALL_PROFILES:
-        if in_development(profile):
-            continue
+    shown = lambda profile: menu_label(profile, language)
+    for profile in alphabetical([profile for profile in ALL_PROFILES if not in_development(profile)], shown):
         names = candidate_names(preferences, profile.id)
         found = [hit for name in names if (hit := find_folder(root, name, cache))] if root_ok else []
         folder = found[0][1] if found else (names[0] if names else '')
-        machines.append({'id': profile.id, 'name': profile.name, 'folder': folder, 'custom': profile.id in custom,
+        machines.append({'id': profile.id, 'name': profile.name, 'label': shown(profile), 'family': family(profile),
+                         'maker': maker(profile), 'tip': machine_tip(profile, language), 'folder': folder, 'custom': profile.id in custom,
                          'exists': bool(found), 'shared': bool(folder) and is_shared(preferences, folder),
                          'others': [hit[1] for hit in found[1:]]})
     return {'root': str(root) if root else '', 'root_ok': root_ok, 'model': model(preferences), 'models': models(),

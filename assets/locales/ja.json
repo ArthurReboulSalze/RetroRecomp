@@ -1411,6 +1411,8 @@
     "family_arcade": "アーケード",
     "family_computer": "パソコン",
     "family_adventure": "アドベンチャー",
+    "machine_konami": "68000基板",
+    "tip_machine_ng": "MVSかAES、ゲーム中に選択 (F11)",
     "front_end_search_open": "ゲームを検索…",
     "front_end_favorites_empty": "お気に入りはまだありません。ゲームの操作から追加してください。",
     "front_end_search_hint": "タイトルを入力：すべての機種を検索します。",

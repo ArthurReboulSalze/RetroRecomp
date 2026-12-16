@@ -148,6 +148,8 @@ class SharedFolderTests(Tree):
 
 
 class Host(RomFolderServices):
+    language = 'en'
+
     def __init__(self):
         self.saved = {}
         self.scans = []

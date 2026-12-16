@@ -192,6 +192,11 @@ pub struct Dropdown {
     /// Headings drawn above some items (the families of the machines' lists): (the item it stands over, its words). They take a row
     /// each and cannot be picked; the items keep their indices.
     pub groups: Vec<(usize, String)>,
+    /// Sub-headings under them (the machines' makers: Arthur, 16 December 2026), drawn after the group's heading over the same item,
+    /// indented and quieter. A row each too, never picked.
+    pub makers: Vec<(usize, String)>,
+    /// A word on some items (a machine's: the Neo Geo's MVS or AES), shown as a tooltip while the pointer is on the item.
+    pub tips: Vec<(usize, String)>,
     hover: Option<usize>,
     first: usize,
     frame: Rect,
@@ -200,27 +205,42 @@ pub struct Dropdown {
 }
 
 const DROPDOWN_ROWS: usize = 14;
+/// How much further in the machines are drawn under their maker's sub-heading.
+const MAKER_INDENT: f32 = 12.0;
 
 impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
         // the first row shown is set at the first layout, once the headings are known (`usize::MAX` until then)
-        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
+        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), tips: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
                    shown: 0 }
     }
 
-    /// The list's rows: a heading (its words) or an item (its index). `first` and `shown` count these rows.
-    fn rows(&self) -> Vec<Result<usize, &str>> {
-        let mut rows = Vec::with_capacity(self.items.len() + self.groups.len());
+    /// The list's rows: a heading (its words, and whether it is a maker's sub-heading) or an item (its index). `first` and `shown`
+    /// count these rows.
+    fn rows(&self) -> Vec<Result<usize, (&str, bool)>> {
+        let mut rows = Vec::with_capacity(self.items.len() + self.groups.len() + self.makers.len());
         for index in 0..self.items.len() {
-            rows.extend(self.groups.iter().filter(|(at, _)| *at == index).map(|(_, words)| Err(words.as_str())));
+            rows.extend(self.groups.iter().filter(|(at, _)| *at == index).map(|(_, words)| Err((words.as_str(), false))));
+            rows.extend(self.makers.iter().filter(|(at, _)| *at == index).map(|(_, words)| Err((words.as_str(), true))));
             rows.push(Ok(index));
         }
         rows
     }
 
+    /// The tooltip of the item under the pointer, if it has one.
+    pub fn tip(&self) -> Option<&str> {
+        let hover = self.hover?;
+        self.tips.iter().find(|(at, _)| *at == hover).map(|(_, words)| words.as_str())
+    }
+
+    /// The headings over item `index`: its group's and its maker's.
+    fn headings_over(&self, index: usize) -> usize {
+        self.groups.iter().chain(&self.makers).filter(|(at, _)| *at == index).count()
+    }
+
     /// The row an item is drawn on.
     fn row_of(&self, index: usize) -> usize {
-        index + self.groups.iter().filter(|(at, _)| *at <= index && *at < self.items.len()).count()
+        index + self.groups.iter().chain(&self.makers).filter(|(at, _)| *at <= index && *at < self.items.len()).count()
     }
 
     fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
@@ -229,7 +249,8 @@ impl Dropdown {
         let heading = Style::ui(s.pt(8.0));
         let widest = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0);
         let widest = self.groups.iter().map(|(_, words)| text.width(words, heading)).fold(widest, i32::max);
-        let width = widest + s.px(28.0);
+        let widest = self.makers.iter().map(|(_, words)| text.width(words, heading) + s.px(10.0)).fold(widest, i32::max);
+        let width = widest + s.px(28.0) + if self.makers.is_empty() { 0 } else { s.px(MAKER_INDENT) };
         let foot_w = self.footer.as_ref().map_or(0, |(_, words)| text.width(words, style) + s.px(44.0));
         let foot = if self.footer.is_some() { self.row + s.px(7.0) } else { 0 };
         let width = width.max(foot_w).max(self.anchor.w).min(window.0 - 4);
@@ -265,9 +286,10 @@ impl Dropdown {
             let rect = Rect::new(self.frame.x + 1, self.frame.y + 1 + slot as i32 * self.row, self.frame.w - 2 - bar, self.row);
             let index = match row {
                 Ok(index) => *index,
-                Err(words) => {
+                Err((words, maker)) => {
                     let small = p.ui(8.0);
-                    p.text_left(Rect::new(rect.x + p.px(6.0), rect.y, rect.w - p.px(10.0), rect.h), words, small, pal.gold);
+                    let (indent, ink) = if *maker { (p.px(10.0), pal.muted) } else { (p.px(6.0), pal.gold) };
+                    p.text_left(Rect::new(rect.x + indent, rect.y, rect.w - indent - p.px(4.0), rect.h), words, small, ink);
                     continue;
                 }
             };
@@ -277,7 +299,9 @@ impl Dropdown {
                 p.c.fill(rect, pal.selected);
             }
             let ink = if lit { pal.gold_hover } else { pal.text };
-            p.text_left(Rect::new(rect.x + p.px(8.0), rect.y, rect.w - p.px(12.0), rect.h), item, style, ink);
+            // under the makers' sub-headings, the machines one step further in: family, maker, machine
+            let indent = p.px(8.0) + if self.makers.is_empty() { 0 } else { p.px(MAKER_INDENT) };
+            p.text_left(Rect::new(rect.x + indent, rect.y, rect.w - indent - p.px(4.0), rect.h), item, style, ink);
         }
         if scrolls {
             let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row);
@@ -349,7 +373,7 @@ impl Dropdown {
         if next < self.items.len() {
             // the heading over the first item of a group comes into view with it
             let row = self.row_of(next);
-            let top = if self.groups.iter().any(|(at, _)| *at == next) { row - 1 } else { row };
+            let top = row - self.headings_over(next);
             if top < self.first {
                 self.first = top;
             } else if row >= self.first + self.shown.max(1) {
@@ -1102,5 +1126,13 @@ mod outside_tests {
         list.hover = Some(1);
         list.key(&Key::Named(NamedKey::ArrowDown));
         assert_eq!(list.hover, Some(2));
+        // a maker's sub-heading under the family's: a row of its own too, and the keys bring both into view
+        list.makers = vec![(1, "Nintendo".into()), (2, "Capcom".into())];
+        assert_eq!(list.rows().len(), 7);
+        assert_eq!(list.rows()[1..3], [Err(("Home consoles", false)), Err(("Nintendo", true))]);
+        assert_eq!((list.row_of(1), list.row_of(2)), (3, 6));
+        (list.first, list.shown, list.hover) = (6, 1, Some(2));
+        list.key(&Key::Named(NamedKey::ArrowUp));
+        assert_eq!((list.hover, list.first), (Some(1), 1), "the family and the maker over NES come into view with it");
     }
 }

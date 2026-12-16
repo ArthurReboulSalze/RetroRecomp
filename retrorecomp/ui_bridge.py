@@ -339,17 +339,19 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if server:
                 self.instance_server = server
                 serve_instance(server, lambda: self.channel.event('raise'))
-        from .console_menu import alphabetical, family, menu_label
+        from .console_menu import alphabetical, family, machine_tip, maker, menu_label
         output, _ = preferred_games_root(self.saved)
         from .multiplayer_services import handheld
         from .netplay.lobby_check import session_capable
         from .platforms import target_id
-        systems = [{'id': profile.id, 'label': menu_label(profile), 'name': profile.name,
+        shown = lambda profile: menu_label(profile, self.language)
+        systems = [{'id': profile.id, 'label': shown(profile), 'name': profile.name, 'tip': machine_tip(profile, self.language),
                     'video_modes': list(profile.video_modes),
                     'fallback_display': getattr(profile, 'fallback_display', 'cycles'),
                     'session': session_capable(profile.id), 'memory': memory_layout(profile),
-                    'handheld': list(handheld(profile.id)), 'family': family(profile)}
-                   for profile in alphabetical(PROFILES)]
+                    'handheld': list(handheld(profile.id)), 'family': family(profile),
+                    'maker': maker(profile)}
+                   for profile in alphabetical(PROFILES, shown)]
         mode = self.saved.get('system_mode', 'auto')
         if mode not in ('auto', *(profile.id for profile in PROFILES)):
             mode = 'auto'

@@ -21,6 +21,10 @@ use winit::keyboard::{Key, NamedKey};
 pub struct Machine {
     pub id: String,
     pub name: String,
+    /// The name every list shows (console_menu.menu_label), its family and maker (the sheet's headings, as in the menus).
+    pub label: String,
+    pub family: String,
+    pub maker: String,
     /// Its folder inside the main one: typed, or the model's; empty when neither names one.
     pub folder: String,
     pub custom: bool,
@@ -97,9 +101,14 @@ impl Roms {
             .map(|model| (model.get("id").str().to_string(), model.get("label").str().to_string())).collect();
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
             id: machine.get("id").str().to_string(), name: machine.get("name").str().to_string(),
+            label: machine.get("label").str().to_string(), family: machine.get("family").str().to_string(),
+            maker: machine.get("maker").str().to_string(),
             folder: machine.get("folder").str().to_string(), custom: machine.get("custom").bool(), exists: machine.get("exists").bool(),
         }).collect();
-        self.machines.sort_by_cached_key(|machine| machine.name.to_lowercase());
+        // the converter's order, every list's (console_menu.alphabetical); an older answer without families by name
+        if self.machines.iter().any(|machine| machine.family.is_empty()) {
+            self.machines.sort_by_cached_key(|machine| machine.name.to_lowercase());
+        }
         if self.before.is_none() {
             self.before = Some(self.choices());
         }
@@ -319,7 +328,23 @@ impl Roms {
         let row_h = control + p.px(6.0);
         self.view = Rect::new(inner.x, y, inner.w - bar_w, (check_top - p.px(12.0) - y).max(row_h));
         self.bar = Rect::new(inner.right() - bar_w, y, bar_w, self.view.h);
-        self.content = row_h * self.machines.len() as i32;
+        // the machines by family, then maker, under their headings as in the menus (Arthur, 16 December 2026)
+        let heading_h = small_line + p.px(8.0);
+        let mut lines: Vec<(Option<(String, bool)>, usize)> = Vec::new();
+        let mut last = ("", "");
+        for (index, machine) in self.machines.iter().enumerate() {
+            let here = (machine.family.as_str(), machine.maker.as_str());
+            if !here.0.is_empty() && here.0 != last.0 {
+                lines.push((Some((t(&format!("family_{}", here.0)), false)), index));
+            }
+            if !here.1.is_empty() && here != last {
+                lines.push((Some((here.1.to_string(), true)), index));
+            }
+            last = here;
+            lines.push((None, index));
+        }
+        let makers = self.machines.iter().any(|machine| !machine.maker.is_empty());
+        self.content = lines.iter().map(|(heading, _)| if heading.is_some() { heading_h } else { row_h }).sum();
         self.scroll = self.scroll.clamp(0, self.most());
         let mut rows = Hits::default();
         rows.hover = self.hits.hover.clone();
@@ -327,17 +352,29 @@ impl Roms {
         let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
         p.c.clipped(view, |c| {
             let mut p = Paint { c, text, icons, pal, s };
-            for (index, machine) in self.machines.iter().enumerate() {
-                let top = view.y + index as i32 * row_h - self.scroll;
-                if top + row_h <= view.y || top >= view.bottom() {
+            let mut top = view.y - self.scroll;
+            for (heading, index) in &lines {
+                let height = if heading.is_some() { heading_h } else { row_h };
+                let here = top;
+                top += height;
+                if here + height <= view.y || here >= view.bottom() {
                     continue;
                 }
+                if let Some((words, maker)) = heading {
+                    let (indent, ink) = if *maker { (p.px(12.0), pal.muted) } else { (p.px(4.0), pal.gold) };
+                    p.text_left(Rect::new(view.x + indent, here + p.px(4.0), folder_x, small_line), words, small, ink);
+                    continue;
+                }
+                let (index, top) = (*index, here);
+                let machine = &self.machines[index];
                 let row = Rect::new(view.x, top, view.w, row_h);
                 if index % 2 == 1 {
                     p.c.fill(row, pal.odd_row);
                 }
-                let (inset, name_room) = (p.px(4.0), folder_x - p.px(14.0));
-                let name = p.text.elide(&machine.name, name_room, body);
+                let inset = p.px(4.0) + if makers { p.px(20.0) } else { 0 };
+                let name_room = folder_x - inset - p.px(10.0);
+                let shown = if machine.label.is_empty() { &machine.name } else { &machine.label };
+                let name = p.text.elide(shown, name_room, body);
                 p.text_left(Rect::new(row.x + inset, row.y, folder_x, row.h), &name, body, pal.text);
                 let cell = Rect::new(row.x + folder_x, row.y + p.px(3.0), state_x - p.px(12.0) - row.x - folder_x, control);
                 let room = cell.w - p.px(14.0);

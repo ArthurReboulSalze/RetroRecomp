@@ -1411,6 +1411,8 @@
     "family_arcade": "Аркадные автоматы",
     "family_computer": "Компьютеры",
     "family_adventure": "Приключения",
+    "machine_konami": "Платы 68000",
+    "tip_machine_ng": "MVS или AES, выбор в игре (F11)",
     "front_end_search_open": "Найти игру…",
     "front_end_favorites_empty": "Избранного пока нет. Добавьте игру через её действия.",
     "front_end_search_hint": "Введите название: поиск идёт по всем консолям.",
