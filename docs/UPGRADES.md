@@ -209,7 +209,7 @@ other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#ret
   system's own tools are used only when the kit cannot be fetched (offline); the log says so.
 - **Windows:** the same llvm-mingw, CMake and Ninja as before, nothing downloaded again; a prebuilt SDL2 (the library the
   converter would build, same compiler and settings) replaces the SDL build of a first conversion, about two minutes of
-  CMake checks.
+  CMake checks (Alex Kidd, a first conversion, PC quiet: 20 s instead of 136 to 139 s).
 - **Without git** (Linux), the pinned sources come as archives of their commits, checked against the tree each commit holds
   (`assets/anvil-sources.json`), with no history to download. A checkout git made keeps using git.
 - **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
@@ -235,8 +235,8 @@ the new key costs no extra conversion.
 
 On Linux every game is now compiled by clang (Zig) instead of gcc: same game code, other machine code, the same pictures and
 evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.80,
-Super Mario Bros. 0.97, Sonic 1.00 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
-Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
+Super Mario Bros. 0.96, Sonic 1.00 times gcc's, PC quiet), except the Game Boy (1.09) and the Neo Geo (1.07), which have no profile
+step on Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
 
 ## Selectable cores (1.15.2)
 
