@@ -266,12 +266,18 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
              NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
+    # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
+    preferences_pending: dict = {}
+    preferences_told = False
+
     def __init__(self, channel: Channel):
         from .compiled_games import Inventory
         self.channel = channel
         self.saved = reset_look_once()
         self.preferences_told = False
-        self.language = language_code(self.saved.get('language'))
+        # what the window's own writes left only in memory, the file refusing them: merged into the next save that works
+        self.preferences_pending: dict = {}
+        self.language = language_code(self.saved.get('language') or self.start_language())
         self.items: dict[str, BatchItem] = {}
         self.results: dict[str, dict] = {}
         self.next_key = 0
@@ -413,19 +419,36 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {}
 
     def set_preferences(self, values: dict):
-        """The window's preferences changed: merged into the file as it is on disk. When that file cannot be read, nothing is
-        written (save_preferences refuses it): this run keeps the values, and the player is told once."""
+        """The window's preferences changed: merged into the file as it is on disk. When that file cannot be read (save_preferences
+        refuses it) or written (a read-only folder, a lock), nothing is written: this run keeps the values, they wait in
+        `preferences_pending` for the next save that works (this one or the Options save), and the player is told once."""
+        pending = {**self.preferences_pending, **values}
         try:
-            self.saved = {**read_preferences(), **values}
-            save_preferences(self.saved)
-        except PreferencesUnreadable as error:
+            saved = {**read_preferences(), **pending}
+            save_preferences(saved)
+        except OSError as error:
+            self.preferences_pending = pending
             self.saved = {**self.saved, **values}
             self.preferences_refused(error)
+            return
+        self.saved, self.preferences_pending = saved, {}
 
-    def preferences_words(self, error: PreferencesUnreadable) -> str:
-        return self.tr('preferences_unreadable', path=str(error.path))
+    def start_language(self) -> str | None:
+        """The language the window last showed (its start file), for a start whose preferences name none: a settings file that
+        cannot be read is told in the player's language, not the default one."""
+        try:
+            language = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8')).get('language')
+        except (OSError, ValueError, AttributeError):
+            return None
+        return language if isinstance(language, str) else None
 
-    def preferences_refused(self, error: PreferencesUnreadable):
+    def preferences_words(self, error: OSError) -> str:
+        """Why the settings were not written: the file cannot be read (left as it is), or it cannot be written."""
+        if isinstance(error, PreferencesUnreadable):
+            return self.tr('preferences_unreadable', path=str(error.path))
+        return self.tr('preferences_unwritable', path=str(data_directory() / 'Retro-Recomp.json'))
+
+    def preferences_refused(self, error: OSError):
         """Tell the player, once a run, that the settings file cannot be read and so is left as it is (Arthur, 16 December 2026:
         never drop the settings without a word)."""
         if not self.preferences_told:

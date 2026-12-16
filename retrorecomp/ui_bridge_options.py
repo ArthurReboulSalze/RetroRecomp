@@ -192,7 +192,7 @@ class OptionsServices:
         output = _text(values.get('output')).strip() if custom else str(games_root())
         if not output:
             raise invalid
-        prefs = dict(saved)
+        prefs = {**saved, **self.preferences_pending}           # what the window's writes could not save before
         prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
                      # The former « extended » switch (gone in 1.15.2): its saved value is kept as it is, so that no machine's
                      # request moves; the Master System and the Game Gear read it once, as their Core choice (op_options).
@@ -263,9 +263,9 @@ class OptionsServices:
             raise ValueError(self.tr('cover_unlock_failed')) from None
         try:
             save_preferences(prefs)
-        except PreferencesUnreadable as error:
+        except OSError as error:            # unreadable (left as it is) or not writable: the page stays open and says why
             raise OSError(self.preferences_words(error)) from None
-        self.saved = prefs
+        self.saved, self.preferences_pending = prefs, {}
         self.sending_chosen(saved.get('send_after_batch', True) is not False, prefs['send_after_batch'])
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
             threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()

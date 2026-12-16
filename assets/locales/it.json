@@ -278,6 +278,7 @@
     "cover_api_link": "Documentazione / accesso API ↗",
     "cover_unlock_failed": "Archivio sicuro inaccessibile. Su Linux, apri e sblocca il portachiavi, poi riapri Opzioni. Su Windows, usa il tuo account originale o inserisci di nuovo le credenziali.",
     "preferences_unreadable": "Non è stato possibile leggere il file delle impostazioni: resta com’è e non è stato salvato nulla ({path}). Chiudi ciò che lo blocca (un antivirus, un editor) o correggilo, poi riprova.",
+    "preferences_unwritable": "Non è stato possibile salvare le impostazioni ({path}): questa sessione le conserva e le salva appena il file si può scrivere. Controlla che la cartella non sia di sola lettura o bloccata da un altro programma.",
     "options_ng_note": "Profilo cartucce Neo Geo supportato. Modalità migliorata attiva (F5). F11 riavvia in MVS arcade o AES console se il BIOS verificato include neo-epo.bin. Comandi, schermo intero, filtri e F8/F9 comuni. Nessun BIOS fornito o scaricato.",
     "ng_bios_label": "Archivio BIOS Neo Geo (ZIP)",
     "ng_bios_check": "Verifica BIOS",

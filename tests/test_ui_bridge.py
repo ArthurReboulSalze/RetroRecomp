@@ -238,6 +238,52 @@ class BridgeTest(unittest.TestCase):
         self.window.ask('preferences', values={'theme_last': 'lava'})
         self.assertEqual({key: load_preferences().get(key) for key in good}, {**good, 'theme_last': 'lava'})
 
+    def test_refused_preferences_wait_for_the_next_save_and_are_told_in_the_window_language(self):
+        # review of 16 December 2026: what a refused write kept in memory reached the file at the next save that worked; the
+        # notice in the window's language; a write that fails (read-only folder, lock) told the same way, not raised
+        from unittest import mock
+        from retrorecomp.i18n import tr
+        from retrorecomp.paths import data_directory, load_preferences
+        file = data_directory() / 'Retro-Recomp.json'
+        self.window.close()
+        good = load_preferences()
+        # an unreadable file, the window last shown in French: the notice is French
+        (data_directory() / 'window-start.json').write_text(json.dumps({'language': 'fr'}), encoding='utf-8')
+        file.write_bytes(b'{"half": ')
+        self.window = Conversation()
+        self.window.ask('hello')
+        notice = self.window.wait_for('notice', timeout=10)['text']
+        self.assertEqual(notice, tr('preferences_unreadable', 'fr', path=str(file)))
+        self.window.ask('preferences', values={'theme_last': 'lava', 'card_width': 250})
+        self.assertEqual(file.read_bytes(), b'{"half": ')
+        # readable again: the next write carries what waited
+        file.write_text(json.dumps(good), encoding='utf-8')
+        self.window.ask('preferences', values={'card_closed': True})
+        saved = load_preferences()
+        self.assertEqual((saved['theme_last'], saved['card_width'], saved['card_closed']), ('lava', 250, True))
+        self.window.close()
+        # a file that cannot be written: no exception, the « could not be saved » notice once, and the Options save carries what
+        # waited once the file can be written again
+        replace = os.replace
+        def refused(source, target, *args, **kwargs):
+            if str(target).endswith('Retro-Recomp.json'):
+                raise PermissionError('read-only')
+            return replace(source, target, *args, **kwargs)
+        self.window = Conversation()
+        self.window.ask('hello')
+        with mock.patch('retrorecomp.paths.os.replace', refused):
+            self.assertNotIn('error', self.window.ask('preferences', values={'theme_last': 'neon'}))
+            notice = self.window.wait_for('notice', timeout=10)['text']
+            self.assertEqual(notice, tr('preferences_unwritable', self.window.ask('hello')['language'], path=str(file)))
+            values = self.window.ask('options')['values']
+            self.assertIn(str(file), self.window.ask('save_options', values=values)['error'], 'the page stays open and says why')
+        self.assertEqual(load_preferences()['theme_last'], 'lava')
+        self.assertNotIn('error', self.window.ask('save_options', values=values))
+        self.assertEqual(load_preferences()['theme_last'], 'neon')
+        self.window.close()
+        file.write_text(json.dumps(good), encoding='utf-8')      # the next tests start from what they had
+        self.window = Conversation()
+
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
         self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)
