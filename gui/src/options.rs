@@ -257,7 +257,8 @@ impl Options {
         (!name.is_empty()).then_some(name)
     }
 
-    /// The saved theme of that name, case aside.
+    /// The saved theme of that name, case aside (to_lowercase, as gui_common.saved_themes compares them with str.lower: « Straße »
+    /// and « STRASSE » are two themes on both sides).
     pub fn saved_theme_named(&self, name: &str) -> Option<usize> {
         self.saved_themes.iter().position(|(saved, _)| saved.to_lowercase() == name.to_lowercase())
     }
@@ -1350,6 +1351,13 @@ mod tests {
         assert_eq!(Options::theme_name("  Deep   sea  "), Some("Deep sea".to_string()));
         assert_eq!(Options::theme_name(&"x".repeat(30)).map(|name| name.len()), Some(SAVED_THEME_NAME_MOST));
         assert_eq!(Options::theme_name("   "), None);
+        // names compared as the converter compares them (to_lowercase / str.lower): « Straße » and « STRASSE » are two themes
+        let mut names = Options::default();
+        names.keep_saved_theme("Straße".into(), (0, 0xffffff));
+        names.keep_saved_theme("STRASSE".into(), (0, 0xffffff));
+        names.keep_saved_theme("night".into(), (0, 0xffffff));
+        names.keep_saved_theme("NIGHT".into(), (0, 0xffffff));
+        assert_eq!(names.saved_themes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["Straße", "STRASSE", "NIGHT"]);
         ui.options.keep_saved_theme("night".into(), (0x000000, 0xffd700));
         ui.options.keep_saved_theme("Third".into(), (0x2d0a31, 0xff00aa));
         assert_eq!(ui.options.saved_themes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["night", "Paper", "Third"]);

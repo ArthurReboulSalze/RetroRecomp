@@ -147,6 +147,9 @@ class BridgeTest(unittest.TestCase):
             self.assertNotIn('error', self.window.ask('save_options', values={**values, **change}))
             self.assertNotIn('theme_saved_name', load_preferences(), change)
             self.assertEqual(self.window.ask('options')['values']['theme_saved_name'], '', change)
+        # names compared as the window compares them (str.lower / to_lowercase): « Straße » and « STRASSE » are two themes
+        pair = {'version': 1, 'themes': [{'name': name, 'colours': ['#000000', '#FFFFFF']} for name in ('Straße', 'STRASSE', 'NIGHT', 'night')]}
+        self.assertEqual([theme['name'] for theme in saved_themes({'theme_saved': pair})], ['Straße', 'STRASSE', 'NIGHT'])
         for other in ({'version': 2, 'themes': themes['themes']}, [], None, {'version': 1, 'themes': {}}):
             self.assertEqual(saved_themes({'theme_saved': other}), [], other)
         many = {'version': 1, 'themes': [{'name': f'T{index}', 'colours': ['#000000', '#FFFFFF']} for index in range(60)]}
@@ -154,6 +157,44 @@ class BridgeTest(unittest.TestCase):
         rust = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'options.rs').read_text(encoding='utf-8')
         self.assertIn(f'SAVED_THEME_NAME_MOST: usize = {SAVED_THEME_NAME_MOST};', rust)
         self.assertIn(f'SAVED_THEMES_MOST: usize = {SAVED_THEMES_MOST};', rust)
+
+    def test_the_look_reset_never_wipes_the_preferences_nor_stops_the_start(self):
+        # review of 16 December 2026: load_preferences gives {} on any read error, and the look reset wrote over it
+        from unittest import mock
+        from retrorecomp.paths import data_directory, load_preferences
+        file = data_directory() / 'Retro-Recomp.json'
+        self.window.close()
+        kept = {'language': 'en', 'theme': 'ocean', 'theme_saved': {'version': 1, 'themes': []}, 'passes': 4}
+        # a file that is there but not JSON (half written): left as it is
+        file.write_text('{"theme": "ocean", ', encoding='utf-8')
+        self.window = Conversation()
+        self.assertNotIn('error', self.window.ask('hello'))
+        self.assertEqual(file.read_text(encoding='utf-8'), '{"theme": "ocean", ')
+        self.window.close()
+        # a file locked at that start (an antivirus): nothing written, every preference still there
+        file.write_text(json.dumps(kept), encoding='utf-8')
+        read = Path.read_text
+        def locked(path, *args, **kwargs):
+            if path.name == 'Retro-Recomp.json':
+                raise PermissionError('locked')
+            return read(path, *args, **kwargs)
+        with mock.patch.object(Path, 'read_text', locked):
+            self.window = Conversation()
+            self.assertNotIn('error', self.window.ask('hello'))
+            self.window.close()
+        self.assertEqual(json.loads(file.read_text(encoding='utf-8')), kept)
+        # a data folder that cannot be written: the window starts all the same, the reset waits for the next start
+        with mock.patch('retrorecomp.ui_bridge.save_preferences', side_effect=PermissionError('read-only')):
+            self.window = Conversation()
+            hello = self.window.ask('hello')
+            self.assertEqual((hello.get('error'), hello['theme']), (None, 'ocean'))
+            self.window.close()
+        self.assertNotIn('look_reset', load_preferences())
+        # then a start that can: reset once, the rest kept
+        self.window = Conversation()
+        self.assertEqual(self.window.ask('hello')['theme'], 'custom')
+        after = load_preferences()
+        self.assertEqual((after['passes'], after['theme_saved'], after['look_reset']), (4, kept['theme_saved'], 1))
 
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)

@@ -244,6 +244,26 @@ class Messages:
             bridge.game_message(kind, rest)
 
 
+def reset_look_once() -> dict:
+    """The preferences, with the window's look reset once (gui_common.reset_look) when it is due. Nothing is written when the file
+    is there but cannot be read now (locked by an antivirus, half written, not JSON): load_preferences gives {} then, and writing
+    the look over it would lose every other preference. A file that cannot be written (a read-only data folder) leaves the reset
+    for the next start: the window starts all the same."""
+    try:
+        found = json.loads((data_directory() / 'Retro-Recomp.json').read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        found = {}
+    except (OSError, ValueError):
+        return load_preferences()
+    reset = reset_look(found) if isinstance(found, dict) else None
+    if reset is not None:
+        try:
+            save_preferences(reset)
+        except OSError:
+            pass
+    return load_preferences()
+
+
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
              NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
@@ -251,11 +271,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def __init__(self, channel: Channel):
         from .compiled_games import Inventory
         self.channel = channel
-        self.saved = load_preferences()
-        reset = reset_look(self.saved)
-        if reset is not None:
-            save_preferences(reset)
-            self.saved = load_preferences()
+        self.saved = reset_look_once()
         self.language = language_code(self.saved.get('language'))
         self.items: dict[str, BatchItem] = {}
         self.results: dict[str, dict] = {}

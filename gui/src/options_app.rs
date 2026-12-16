@@ -841,7 +841,13 @@ mod tests {
     #[test]
     fn a_saved_theme_is_kept_picked_from_the_list_and_deleted_through_the_page() {
         // Arthur, 16 December 2026: saving worked, but the saved theme could not be chosen in the list (nor deleted)
-        let Some(mut app) = App::for_tests() else { return };
+        // one shared event loop per test process (App::for_tests); it always builds on Windows, elsewhere a machine without a
+        // display (CI) has none, and the test says it skips
+        let Some(mut app) = App::for_tests() else {
+            assert!(!cfg!(windows), "an event loop builds on Windows");
+            eprintln!("SKIPPED: no event loop here, the Options page was not driven");
+            return;
+        };
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
         let answer = Json::parse(r##"{"values":{"theme":"custom","theme_background":"#232323","theme_accent":"#D4A737","theme_random":false,
