@@ -107,19 +107,20 @@ def _move_earlier_install(prefix: Path) -> None:
         pass
 
 
-def sdl_install(fetch: bool = True) -> Path:
+def sdl_install(fetch: bool = True, progress=None, step=None) -> Path:
     """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key).
 
     When it is missing and Retro-Anvil holds a prebuilt one made for exactly this key, that one is put in place first
     (anvil.place_prebuilt_sdl): every machine reaches SDL through here, so none configures and compiles it then. A
     prebuilt one made for other settings is left aside, and the converter builds SDL itself as before; so does
-    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one."""
+    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one; `progress` and `step` show
+    that download and the placing in the window (the tools install)."""
     prefix = _sdl_folder('install')
     if not sdl_install_current(prefix):
         _move_earlier_install(prefix)
     if not sdl_install_current(prefix):
         from . import anvil, toolchain
-        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch)
+        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch, progress=progress, step=step)
     return prefix
 
 
