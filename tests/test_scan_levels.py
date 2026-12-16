@@ -36,8 +36,15 @@ class ScanLevelTests(unittest.TestCase):
     def test_quick_runs_one_capped_pass(self):
         for console in sl.CONSOLES:
             plan = sl.plan_for(console, {console: {'level': 'quick', 'passes': 5, 'frames': 9000}})
-            self.assertEqual((plan.passes, plan.frames), (1, min(9000, sl.QUICK_FRAMES[console])), console)
+            self.assertEqual((plan.passes, plan.frames), (sl.MINIMUM_PASSES.get(console, 1), min(9000, sl.QUICK_FRAMES[console])), console)
         self.assertEqual(sl.plan_for('md', None, level='quick', frames=600).frames, 600)
+
+    def test_a_game_loaded_from_disk_into_ram_keeps_its_learning_pass(self):
+        """The System 24's programs come from the disk: in one pass nothing of them is native, and the conversion is refused."""
+        for level in sl.LEVELS:
+            self.assertEqual(sl.plan_for('sys24', {'sys24': {'passes': 1}}, level=level).passes, 2, level)
+        self.assertEqual(sl.plan_for('sys24', None, level='quick').passes, 2)
+        self.assertEqual(sl.plan_for('xboard', None, level='quick').passes, 1)
 
     def test_extended_and_thorough_differ_on_every_console(self):
         self.assertEqual(sl.console16_budget('extended', 3600)['demo_frames'], 12000)

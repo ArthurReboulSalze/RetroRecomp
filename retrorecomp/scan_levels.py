@@ -26,6 +26,9 @@ LEVELS = ('quick', 'standard', 'extended', 'thorough')
 CONSOLES = system_ids()
 DEFAULT_PASSES = 3
 DEFAULT_FRAMES = {profile.id: profile.default_frames for profile in ALL_PROFILES}
+# A machine whose games run from RAM, loaded from their disk: the first pass only learns that code and the second translates it, so no level runs it in fewer
+# (one pass ends with « ran no native step »). The loop stops early when nothing is left, as at any level: known paths cost no second pass.
+MINIMUM_PASSES = {'sys24': 2}
 # A quick scan caps the scenario length and runs a single pass.
 QUICK_FRAMES = {profile.id: profile.quick_frames for profile in ALL_PROFILES}
 LONG_ROUTE_FRAMES = 18000
@@ -100,6 +103,7 @@ def plan_for(console: str, console_scan=None, *, passes: int = DEFAULT_PASSES, f
     if chosen == 'quick':
         chosen_passes = 1
         chosen_frames = min(chosen_frames, QUICK_FRAMES[console])
+    chosen_passes = max(chosen_passes, MINIMUM_PASSES.get(console, 1))
     return ScanPlan(console, chosen, int(chosen_passes), int(chosen_frames))
 
 
