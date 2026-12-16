@@ -1,3 +1,83 @@
+# RetroRecomp v1.15.2 — the Commodore 64, selectable cores, the pad in the window
+
+**Converted again, once: every game.** What a conversion is made of changed on every system, so your next batch converts the library again. Each game keeps
+what it had already learned ([UPGRADES.md](UPGRADES.md#exports-of-1151-in-1152)).
+
+Saves, settings and covers stay. Quick states (F8) of 1.15.1 may be refused: save inside the game first. For multiplayer, every PC needs 1.15.2.
+
+**The window takes its new look once,** at the first start: a theme chosen before is not kept, pick it again in Options › Appearance.
+
+### Commodore 64
+
+- **Supported,** on the owner's play test of 16 December 2026: games on 1541 disks (D64 or G64, also in a ZIP, an M3U or numbered files) and single
+  programs (`.prg`, `.t64`), with your own four ROMs ([COMMODORE_64.md](COMMODORE_64.md)).
+- **The 6510 runs on code generated from our own tables,** on VirtualC64's core with the whole 1541 drive: PAL or NTSC, two players, quick states. Your
+  disk images are never changed. Exported games are under the GPL.
+- Not yet: tapes, cartridges, a second drive, the SID 8580, the Commodore 128. Native code, CPU fidelity, hardware fidelity, validation and latency are
+  given apart ([section 5](COMMODORE_64.md#5-the-five-measures)).
+
+### The window
+
+- **The pad drives it:** the list, the front-end and the dialogs. L3+R3 held asks to quit. Help (**?**) lists the buttons.
+- **Your own theme:** two colours, kept under a name. Square corners by default. A new app icon.
+- **Systems by maker** inside each family, names without the maker, numbers in order; the Neo Geo sits under SNK.
+- **Rename a game** (right-click): the list shows and sorts the new name.
+- **Downloads in one strip** of the toolbar while they run (paths database, build kit, update), each with its Cancel.
+- **Options:** Appearance, the Retro-Recomp account and the box art head the middle column; the covers kept on disk have a size limit.
+- **A button opens your ROM folder.** The window comes back at its size and place, and the log pane is a little lower.
+- **Status messages go to the log,** under the welcome block. The progress card gives true figures before a run.
+- **A click on the header's lettering goes home.** A settings file that cannot be read is never written over.
+
+### In the game
+
+- **Previous look:** Shift+F3, and a pad combination you can assign.
+- **Your keys, on consoles and handhelds:** every row's keys can be moved (Quick save, Fast forward, Rewind...). A key already in use asks before it moves;
+  Home, or the pad's Y, puts one row back. Computers and arcade boards keep theirs fixed, except Quit, Restart and Screenshot.
+- **New looks:** Hyllian in the CRT styles, between sharp and arcade; on handhelds, SameBoy and Authentic GBC, drawn by the graphics card.
+
+### Selectable cores
+
+- **The Master System and the Game Gear offer a choice of core** in their Options page: « RR-Banked » (default, recommended) and « Functions
+  (smsggrecomp, mstan) », kept as the reference engine. Each core keeps what it learns apart. The « Extended native coverage » box is gone.
+- **Command line:** `--core`, `--sms-core`, `--gg-core`; `games --json` is now schema 3.
+
+### Retro-Anvil and Linux
+
+- **Retro-Anvil, our own build kit.** On Linux, no system package to install: the converter offers one archive (about 67 MB, 560 MB installed) with Zig,
+  CMake, Ninja and SDL2. Its games ask for glibc 2.28 (the converter itself for 2.38). It is meant for SteamOS and Bazzite too (issue 18); we have not
+  tested a Steam Deck.
+- **From the command line on Linux,** `setup`, `convert` and `batch` install the kit too ([COMMAND_LINE.md](COMMAND_LINE.md)).
+- **On Windows,** the kit brings a ready-built SDL2. Each install step shows its progress.
+- **Linux games are now built by the kit's clang** instead of gcc ([BUILDING.md](BUILDING.md#retro-anvil)).
+- **ROMs can be dropped on the window on Wayland desktops:** it opens through X11 (XWayland) when it can; `RETRO_RECOMP_WAYLAND=1` keeps Wayland.
+
+### Discs
+
+- **Much quicker to scan:** a disc seen before is not read again, a CHD's map is decoded once, and the tracks of a dropped CUE are no rows of their own.
+  In a development timing, reopening 10 CD-i CHDs on a NAS went from 4.3 s to 0.6 s (not an official figure).
+- **CD-i games on several discs** are one row and one program with every disc: « Change disc » (N or the in-game menu), then reset. TOSEC names are read.
+  A game that asks for its second disc while it runs was not tried.
+- **Audio CDs** are listed as « Audio CD », on every disc system.
+- **Missing hardware is said on the row:** « Ready · needs Digital Video » for a CD-i game that needs that cartridge, which is not emulated yet.
+
+### Fixes
+
+- **Arcade box art:** a set no longer takes its sequel's box.
+- **Final Fight** in Test mode with other than 2 lives stayed on a black screen: a native STOP now waits for its interrupt (CPS-1, CPS-2, Neo Geo).
+- **The pad** moves the list of converted games again.
+- **An update** no longer seems frozen: a paths database already there is not downloaded again, and the download has a bar and a Cancel.
+
+### Speed and documents
+
+- **A short check on a quiet Windows PC** against 1.15.1 (one game per system) found about the same cost per frame: Super Nintendo +0.4 %, Mega Drive
+  +0.3 %, Master System +0.8 %, PlayStation +2.3 %. The timing rows of 1.15.1 are kept. Linux was not measured.
+- **Which systems still need your original files** to convert again is now said precisely ([FAQ](FAQ.md#do-i-need-my-rom-to-update-a-game)).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.1 — Japanese Mega-CD discs on the first model's BIOS, systems by family, quicker in-game menus
 
 **Converted again, once:** the games of six machines, the Mega Drive, the 32X, the Mega-CD, the NES, the Amiga and the Amiga 1200. Each keeps what it had

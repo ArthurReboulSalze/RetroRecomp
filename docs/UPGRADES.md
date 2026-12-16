@@ -7,8 +7,8 @@ rebuilt from the paths already learned, without replaying the exploration
 routes. Anything that can change which code a game runs, how it is translated
 or how it is validated still triggers a full conversion.
 
-Coming from 1.15.0? [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151) says what to do: six machines' games are converted again,
-the others are upgraded. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
+Coming from 1.15.1 or 1.15.0? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: every game is converted once
+more. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more, the same way.
 
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
@@ -184,6 +184,27 @@ and `native/platform_io.h` (every machine on the player shell compiles it; Scumm
 includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
+
+## Exports of 1.15.1 in 1.15.2
+
+**Every export of 1.15.1 is converted again in full, once,** by the next batch; what each game had already learned is kept and used.
+
+| Exports of 1.15.1 | What moves | In 1.15.2 |
+|---|---|---|
+| Master System, Game Gear, ColecoVision, SG-1000, MSX, MSX2, MSX2+, NES, Super Nintendo, Mega Drive, 32X, Mega-CD, PC Engine, PC Engine CD, PlayStation, CD-i, Neo Geo, CPS-1 (and CPS-1.5), CPS-2, System 16, 18, 24 and 32, X Board, Y Board, the Konami boards, GX400, X68000, Adventure (ScummVM) | the game, host and build stamps | converted again in full |
+| Game Boy, Game Boy Color, Game Boy Advance, Nintendo 64, Amiga, Amiga 1200, Atari ST, Amstrad CPC, ZX Spectrum | the host and build stamps only; the request no longer holds `backend` | converted again in full |
+
+The stamps are those of `tests/stamp_moves.json`, release 1.15.2. The second row is converted again because of the request and not of a stamp: every
+export made by 1.15.1, from the window or the command line, has `backend` in its game part, and 1.15.2 takes it out for every system but the Master
+System and the Game Gear ([held fixes](#held-fixes-folded-into-1152)). The Commodore 64 is new: no export to upgrade.
+
+- **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
+- **Quick states** (F8) are tied to the build that wrote them: one made by 1.15.1 may be refused cleanly. Save inside the game first.
+- **Multiplayer:** a room takes games and converters of the same release only. Update every PC, then convert the game on each.
+- **An export you do not convert again keeps working as it is**, with the faults of its release.
+
+The sections below say what changed. Each one names the stamps that its change moves **alone**: where one says « upgraded », it speaks of that change
+alone, not of the release.
 
 ## Names in the game list (1.15.2)
 
@@ -399,7 +420,8 @@ The others once listed beside them were already made in earlier releases (the de
   is a mode of the Master System / Game Gear build only, yet it sat in the request's game part of every machine
   (`gui_common.CONVERSION_KEYS`). `machine_cores.resolve` now drops it for a machine none of whose cores is such a mode. **No
   stamp moves**, but on every machine except the Master System and the Game Gear, an export whose request held `backend` (the
-  player's preferences had a value for it) is converted again in full once; its learned paths are kept and used. The NES, the
+  player's preferences had a value for it) is converted again in full once; its learned paths are kept and used. Every export of
+  1.15.1 held one, the window and the command line always having written it. The NES, the
   Game Boy, the Mega Drive and the Super Nintendo were handed the value as an argument and never read it: nothing they build changes.
 - **One list of damaged quick states for the machines on `state_envelope.h`.** The MSX, the SG-1000 and the ColecoVision
   conversions each carried a copy of the list the Amstrad CPC and the ZX Spectrum take from `retrorecomp/state_envelope.py`
