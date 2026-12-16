@@ -201,6 +201,18 @@ class RefusalTests(ZippedDiscs):
         with self.assertRaisesRegex(UnsupportedConsoleError, 'Windows cannot hold'):
             disc_zip.unpacked(archive)
 
+    def local_field(self, archive: Path, member: str, offset: int, value: int) -> None:
+        """Rewrite one 16-bit field of a member's local file header (the method at 8)."""
+        blob = bytearray(archive.read_bytes())
+        at = blob.index(b'PK\x03\x04')
+        while True:
+            name_length = int.from_bytes(blob[at + 26:at + 28], 'little')
+            if blob[at + 30:at + 30 + name_length].decode() == member:
+                blob[at + offset:at + offset + 2] = value.to_bytes(2, 'little')
+                archive.write_bytes(bytes(blob))
+                return
+            at = blob.index(b'PK\x03\x04', at + 4)
+
     def central_field(self, archive: Path, member: str, offset: int, value: int) -> None:
         """Rewrite one 16-bit field of a member's central directory record (the general flags at 8, the method at 10)."""
         blob = bytearray(archive.read_bytes())
@@ -223,6 +235,7 @@ class RefusalTests(ZippedDiscs):
     def test_a_compression_python_cannot_read_is_refused(self):
         archive = zip_disc(self.sheet('cdi'), self.player / 'ppmd.zip')
         self.central_field(archive, 'cdigame.bin', 10, 98)
+        self.local_field(archive, 'cdigame.bin', 8, 98)                 # both headers, or a newer zipfile refuses the mismatch first
         with self.assertRaisesRegex(UnsupportedConsoleError, 'compression the converter cannot read'):
             disc_zip.unpacked(archive)
 

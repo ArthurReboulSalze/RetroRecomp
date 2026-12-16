@@ -243,7 +243,7 @@ class DiscSetTests(Scratch):
         row = batch.identify(files[0])
         self.assertEqual((row.system, row.title, row.error), ('cdi', 'Two Discs', ''))
         item = cdi.read_input(files[0])
-        self.assertEqual((item.discs, item.members), (2, (first.resolve(), second.resolve())))
+        self.assertEqual((item.discs, tuple(m.resolve() for m in item.members)), (2, (first.resolve(), second.resolve())))   # 8.3 temp names
         self.assertEqual(row.sha256, item.sha256)                      # both discs make the game's identity; one disc keeps its own
         self.assertNotIn(item.sha256, (cdi.read_input(first).sha256, cdi.read_input(second).sha256))
         self.assertEqual(item.disc_sha256, cdi.read_input(first).sha256)
@@ -408,7 +408,7 @@ class DiscSetTests(Scratch):
         self.assertEqual(len(files), 1)
         row = batch.identify(files[0])
         self.assertEqual((row.system, row.error), ('cdi', ''))
-        self.assertEqual(cdi.read_input(files[0]).members, (game.resolve(), music.resolve()))
+        self.assertEqual(tuple(m.resolve() for m in cdi.read_input(files[0]).members), (game.resolve(), music.resolve()))
 
     def test_tosec_names_of_a_game_on_two_discs_are_one_row(self):
         discs = [self.disc(number, game='Unused') for number in (1, 2)]
