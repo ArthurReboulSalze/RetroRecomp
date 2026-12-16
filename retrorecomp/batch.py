@@ -99,7 +99,7 @@ def identify_all(path: Path, selected_system: str | None = None) -> list[BatchIt
     identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again.
     The file is recognised once: its games are asked for only when the machine's reader refused it as several (`refusal`)."""
     path = path.resolve()
-    first, system = _identified(path, selected_system)
+    first, system = _identified(path, selected_system, scan=True)
     if not first.refusal or system is None:
         return [first]
     games = source_variants(system, path)
@@ -132,9 +132,24 @@ def audio_cd(path: Path) -> bool:
         disc.close()
 
 
-def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = ''):
-    """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again."""
+def _remembers(system) -> bool:
+    """A machine whose files a scan names again without reading them (disc_digests.known_identity): a disc is read whole for its
+    identity; its title is the file's own name, never one the reading gives."""
+    return 'disc' in (getattr(system, 'media_kinds', None) or ()) and not system.title_from_romset
+
+
+def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = '', scan: bool = False):
+    """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again. `scan`: a disc file
+    a scan already identified, whose files did not change since, is named from what that scan remembered (disc_digests)."""
     title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+    files = None
+    if scan and system is None and not variant:
+        known = disc_digests.known_identity(path, selected_system or '')
+        profile = find_profile(known['system']) if known is not None else None
+        if profile is not None and _remembers(profile):
+            return BatchItem(path, patched_title(path) or title, profile.id, known['sha256'], known['size'],
+                             video_hint=known['video_hint'], selected_system=selected_system or ""), profile
+        files = disc_digests.input_files(path)      # as they are before the reading: a file that changes meanwhile is read again
     try:
         system = system or profile_for_path(path, selected_system)
         rom = read_source(system, path, variant)
@@ -148,9 +163,12 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
         with disc_digests.remembered():         # a disc is read whole for its identity: known at once when its files did not change
             identity = rom.sha256
-        return BatchItem(path, title, system.id, identity, byte_size,
+        item = BatchItem(path, title, system.id, identity, byte_size,
                          video_hint=system.default_video_mode(path),
-                         selected_system=selected_system or "", variant=variant), system
+                         selected_system=selected_system or "", variant=variant)
+        if files and _remembers(system):
+            disc_digests.remember_identity(path, selected_system or '', files, item)
+        return item, system
     except ConsoleMismatchError as exc:
         return BatchItem(path, title, system=exc.detected_system, error=str(exc),
                          selected_system=selected_system or "", skipped=True), None

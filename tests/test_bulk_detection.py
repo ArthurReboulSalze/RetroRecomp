@@ -9,12 +9,14 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 import hashlib
+import tempfile
 import unittest
 import zipfile
 import zlib
 
 from retrorecomp import (cps1_catalogue, cps2_catalogue, gx400_catalogue, konami_catalogue, sys16_catalogue, sys18_catalogue,
                          sys24_catalogue, sys32_catalogue, xboard_catalogue, yboard_catalogue)
+from retrorecomp.queue_import import expand_paths
 from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path, registry
 from retrorecomp.systems.registry import discover_games
 
@@ -224,6 +226,46 @@ class OneClaimantWhenListedTests(OneClaimantChecks, MixedFolder):
         with zipfile.ZipFile(path, 'w') as archive:
             archive.writestr('zipped.32x', bytes(s32x_image()))
         self.assertEqual(profile_for_path(path).id, 's32x')
+
+
+class DiscScanTests(MixedFolder):
+    """The discs of the folder dropped as their files, then scanned again as the window does when it opens (a player's 12 CD-i discs
+    of 121 files, 16 December 2026)."""
+
+    def test_a_drop_of_every_file_hides_the_tracks_its_sheets_name(self):
+        files = sorted(path for path in self.root.iterdir() if path.is_file())
+        names = {path.name for path in expand_paths(files, lambda key, **values: key)[0]}
+        for stem in ('megacdgame', 'cdigame', 'pcecdgame', 'psxgame'):
+            self.assertIn(stem + '.cue', names)
+        self.assertNotIn('psxgame.bin', names)
+        self.assertEqual(sorted(path.name for path in files if path.name not in names and path.suffix != '.bin'), [])
+        lone = [self.root / 'psxgame.bin']
+        self.assertEqual(expand_paths(lone, lambda key, **values: key)[0], lone, 'a track given without its sheet stays a row')
+        rip = [self.root / f'rip{suffix}' for suffix in ('.ccd', '.img', '.sub')]
+        (self.root / 'rip.ccd').write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
+        for path in rip[1:]:
+            path.write_bytes(bytes(2352))
+        self.assertEqual(expand_paths(rip, lambda key, **values: key)[0], rip[:1], 'a CloneCD set is its control file')
+
+    def test_a_disc_scanned_again_is_named_without_reading_it(self):
+        from retrorecomp import batch, disc_digests
+        datas = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))     # never in the discs' folder: its date is a raw image's key
+        self.stack.enter_context(patch.object(disc_digests, '_store', side_effect=lambda name=disc_digests.NAME: datas / name))
+        self.stack.enter_context(patch.object(disc_digests, '_cache', {}))
+        self.stack.callback(disc_digests.flush)
+        self.stack.enter_context(patch.object(disc_digests, 'fast_digest', return_value=None))
+        discs = {path: machine for path, machine in self.expected.items()
+                 if 'disc' in get_profile(machine).media_kinds and path.suffix in ('.cue', '.iso')}
+        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx'})
+        first = {path: batch.identify_all(path)[0] for path in discs}
+        with patch.object(batch, 'profile_for_path', side_effect=AssertionError('read again')), \
+                patch.object(batch, 'read_source', side_effect=AssertionError('read again')):
+            again = {path: batch.identify_all(path)[0] for path in discs}
+        for path, machine in discs.items():
+            with self.subTest(path.name):
+                self.assertEqual(first[path].system, machine, first[path].error)
+                self.assertEqual((again[path].system, again[path].sha256, again[path].size, again[path].video_hint, again[path].title),
+                                 (first[path].system, first[path].sha256, first[path].size, first[path].video_hint, first[path].title))
 
 
 class NotGamesTests(MixedFolder):
