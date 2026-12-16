@@ -23,7 +23,7 @@ from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, custom_theme,
                          random_theme, reset_look, run_options)
-from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
+from .i18n import STRINGS, catalog, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
@@ -108,7 +108,7 @@ def interface_strings(language: str) -> dict:
 def conversion_preferences(saved: dict) -> dict:
     """The window's preferences (gui_conversion.preferences) from the saved ones, each read with the window's default: what a
     run converts with. Unknown keys are kept, so a save never loses what another version wrote."""
-    from . import object_store
+    from . import machine_cores, object_store
     from .queue_state import normalize_console_jobs
     from .scan_levels import normalize as normalize_scan
     output, custom = preferred_games_root(saved)
@@ -116,7 +116,7 @@ def conversion_preferences(saved: dict) -> dict:
     values = dict(saved)
     values.update(
         output=str(output), custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
-        backend='banked' if extended_default(saved) else 'functions',
+        backend=machine_cores.former_backend(saved),
         gb_deep_validation=game_boy_validation_default(saved),
         console_scan=_scan_entries(normalize_scan(saved.get('console_scan'))),
         passes=saved.get('passes', 3) if isinstance(saved.get('passes', 3), int) else 3,

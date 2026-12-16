@@ -452,8 +452,8 @@ class EveryCoreOnTheCommandLineTests(unittest.TestCase):
                                                          report=str(report)))
                         self.assertEqual((row['core'], row['core_name']), (core.id, core.label))
                     host = simulation_identity.run_options(profile, {f'{system}_core': core.id})
-                    guest = netplay_recipe.conversion_options(netplay_recipe._options(profile, host), profile)
-                    guest['backend'] = first.backend or 'banked'         # as netplay_recipe.run_job passes it
+                    guest = netplay_recipe.job_keywords(
+                        {'system': system, 'options': netplay_recipe._options(profile, host)}, {f'{system}_core': other.id})
                     self.assertEqual(machine_cores.resolve(system, guest).id, core.id)
         return reached
 
@@ -469,6 +469,41 @@ class EveryCoreOnTheCommandLineTests(unittest.TestCase):
                 self.assertIn(core, reached)
             code, err, options = command_line(['convert', 'game', '--core', 'RR-Third'], systems=('gg',))
             self.assertEqual((code, options), (2, None), err)          # the Game Gear did not get that core
+
+
+class OneRuleTests(unittest.TestCase):
+    """The core of a player who never chose one comes from one function, for the window and the command line."""
+
+    def test_no_other_module_computes_it(self):
+        root = Path(__file__).resolve().parents[1]
+        users = sorted(path.relative_to(root).as_posix() for path in [root / 'RetroRecomp.py', *(root / 'retrorecomp').rglob('*.py')]
+                       if 'extended_default' in path.read_text(encoding='utf-8'))
+        self.assertEqual(users, ['retrorecomp/i18n.py', 'retrorecomp/machine_cores.py'],
+                         'call machine_cores.former_backend(saved) instead')
+
+
+class MemoryCommandTests(unittest.TestCase):
+    """`memory` reads the library of each core of a machine that has several."""
+
+    def test_each_core_and_its_own_library(self):
+        import json, os, tempfile
+        from retrorecomp.systems import get_profile
+        from tests.test_cli import run
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
+            path = Path(folder).resolve() / 'Game (Europe).sms'
+            path.write_bytes(bytes([7]) * 8192)
+            digest = get_profile('sms').read_rom(path).sha256
+            other = machine_cores.library_root('sms', machine_cores.cores('sms')[1]) / f'Game-{digest}'
+            other.mkdir(parents=True)
+            code, out, err = run('memory', path, '--json')
+            self.assertEqual(code, 0, err)
+            found = {entry['core']: entry['directory'] for entry in json.loads(out)['result']['cores']}
+            self.assertEqual(found['functions'], str(other))
+            self.assertNotEqual(found['banked'], str(other))
+            code, out, err = run('memory', '--json')
+            self.assertEqual(code, 0, err)
+            games = json.loads(out)['result']['core_games']
+            self.assertEqual([(game['system'], game['core'], game['sha256']) for game in games], [('sms', 'functions', digest)])
 
 
 class CoreCommandTests(unittest.TestCase):

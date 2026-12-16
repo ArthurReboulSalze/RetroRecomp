@@ -40,7 +40,6 @@ class OptionsServices:
         from .queue_state import normalize_console_jobs
         from .rom_sources import rom_folders
         from .paths import feedback_search_paths, selected_bios_path
-        from .i18n import extended_default
         from .packing import compression_from_preferences
         from .build_cleanup import managed_root
         saved = self.saved = load_preferences()
@@ -88,7 +87,7 @@ class OptionsServices:
                 values[key.name] = _text(saved.get(key.name, key.default))
                 if key.name in core_options and not values[key.name]:
                     # no core chosen yet: the one of the former switch (machine_cores.chosen reads the same `backend`)
-                    legacy = {'backend': 'banked' if extended_default(saved) else 'functions'}
+                    legacy = {'backend': machine_cores.former_backend(saved)}
                     values[key.name] = machine_cores.chosen(profile.id, legacy).id
             elif key.label:
                 if key.name == 'gb_deep_validation':
@@ -162,11 +161,10 @@ class OptionsServices:
     def op_save_options(self, values):
         """Save the page (gui_options.close_options): ValueError with the sentence to show when a number is out of its range
         or the games folder is empty, or when the keyring is locked; nothing is saved then."""
-        from . import object_store
+        from . import machine_cores, object_store
         from .cover_keyring import KeyringError
         from .cover_settings import FIELDS, load_settings, save_settings
         from .scan_levels import CONSOLES, LEVELS
-        from .i18n import extended_default
         invalid = ValueError(self.tr('invalid_limits'))
 
         def number(text, low, high, empty=None):
@@ -196,7 +194,7 @@ class OptionsServices:
         prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
                      # The former « extended » switch (gone in 1.15.2): its saved value is kept as it is, so that no machine's
                      # request moves; the Master System and the Game Gear read it once, as their Core choice (op_options).
-                     backend='banked' if extended_default(saved) else 'functions',
+                     backend=machine_cores.former_backend(saved),
                      passes=number(values.get('passes'), 1, 10), frames=number(values.get('frames'), 1, 10000),
                      jobs=number(values.get('jobs'), 0, core_budget.max_conversions()))
         for name, default in COMMON_FLAGS:

@@ -437,15 +437,28 @@ def apply_recipe(recipe, rom_path: Path, output: Path, *, language: str = 'en', 
         shutil.rmtree(work, ignore_errors=True)
 
 
+def job_keywords(recipe: dict, saved: dict) -> dict:
+    """The machines' options of a recipe's conversion: as the command line gives them (switches at their default, this player's
+    firmware paths, the choices at their default), the recipe's run-changing options over them, and the mode of the machine's
+    primary core ('' when it is no mode of its build): the recipe names the host's core only when it is another one."""
+    from .machine_cores import primary
+    from .paths import console_options
+    from .systems import get_profile
+    keywords = {key.name: bool(key.default) for _, key in console_options('flag')}
+    for _, key in console_options('path', 'choice'):
+        keywords[key.name] = saved.get(key.name) if key.kind == 'path' else key.default
+    keywords.update(conversion_options(recipe['options'], get_profile(recipe['system'])))
+    keywords['backend'] = getattr(primary(recipe['system']), 'backend', '')
+    return keywords
+
+
 def run_job(job_path: Path) -> int:
     """The conversion itself, in the process `apply_recipe` starts (RetroRecomp.py, INTERNAL_COMMAND): recipe mode
     is its environment, set before anything of the converter is read."""
     from . import knowledge, packing
     from .batch import convert_batch, identify
     from .knowledge_exchange import import_document
-    from .machine_cores import primary
-    from .paths import console_options, load_preferences
-    from .systems import get_profile
+    from .paths import load_preferences
     job = json.loads(Path(job_path).read_text(encoding='utf-8'))
     result = {'status': 'error', 'message': ''}
     try:
@@ -460,18 +473,10 @@ def run_job(job_path: Path) -> int:
         item.title = recipe['title']
         packing.set_compression(bool(job['compress']))
         saved = load_preferences()
-        # The machines' own options as the command line gives them: switches at their default, this player's
-        # firmware paths, the choices at their default; then the recipe's run-changing options over them.
-        keywords = {key.name: bool(key.default) for _, key in console_options('flag')}
-        for _, key in console_options('path', 'choice'):
-            keywords[key.name] = saved.get(key.name) if key.kind == 'path' else key.default
-        keywords.update(conversion_options(recipe['options'], get_profile(recipe['system'])))
-        # The host's core: the recipe names it when it is not the primary; else the primary, by its mode when it is one.
-        first = primary(recipe['system'])
         record = convert_batch([item], Path(job['output']), force=True, prepare_shared=True, emit=print,
-                               passes=1, scan_level='quick', backend=(first and first.backend) or 'banked', profile=None,
+                               passes=1, scan_level='quick', profile=None,
                                language=job['language'], boxart_dir=None, online_cover=False,
-                               use_cover=bool(job['cover']), icon_tags=True, **keywords)
+                               use_cover=bool(job['cover']), icon_tags=True, **job_keywords(recipe, saved))
         game = record['games'][0]
         result.update(status=game['status'], message=game.get('message', ''), report=game.get('report'),
                       executable=game.get('executable'))

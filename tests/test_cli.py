@@ -136,6 +136,10 @@ class Games(Fixture):
         found = {row['title']: (row['core'], row['core_name']) for row in json.loads(out)['result']['games']}
         self.assertEqual(found, {'Alex Kidd': ('functions', 'Functions (smsggrecomp, mstan)'),
                                  'Alex Kidd in Shinobi World': ('banked', 'RR-Banked'), 'Tetris': (None, None)})
+        Path(self.games['Alex Kidd'].report).write_text(json.dumps({'core': 'gone'}), encoding='utf-8')
+        _, out, _ = run('games', '--json', inventory=self.inventory)
+        gone = next(row for row in json.loads(out)['result']['games'] if row['title'] == 'Alex Kidd')
+        self.assertEqual((gone['core'], gone['core_name']), (None, None), 'a core this version does not declare')
         _, out, _ = run('games', inventory=self.inventory)
         self.assertIn('CORE', out)
         self.assertIn('RR-Banked', out)

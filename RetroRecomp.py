@@ -649,7 +649,8 @@ def main() -> int:
                     library_root(system.id) if system.id != 'sms' else None)
                 if args.import_manifest:
                     print(json.dumps(game.import_manifest(args.import_manifest), indent=2), file=sys.stderr if args.json else sys.stdout)
-                emit_json(json.dumps(game.summary(), indent=2, ensure_ascii=False))
+                result, each = game.summary(), cli_commands.core_memories(system.id, game.rom)
+                emit_json(json.dumps(result | ({'cores': each} if each else {}), indent=2, ensure_ascii=False))
             else:
                 if args.import_manifest:
                     parser.error("Provide a ROM to verify imported observations.")
@@ -658,7 +659,7 @@ def main() -> int:
                 from retrorecomp.neogeo_knowledge import list_memory as list_ng_memory
                 emit_json(json.dumps({"directory": str(library_root()), "games": list_games(),
                     "game_boy_traces": list_memory(), "nes_cycle_traces": list_nes_memory(),
-                    'neo_geo_memories':list_ng_memory()},
+                    'neo_geo_memories':list_ng_memory(), "core_games": cli_commands.core_games()},
                     indent=2, ensure_ascii=False))
         elif args.command in ("convert", "batch"):
             # Without --language: the window's language (the saved preference) for the messages and new game folders;

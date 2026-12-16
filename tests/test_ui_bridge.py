@@ -367,6 +367,18 @@ class BridgeTest(unittest.TestCase):
         self.assertTrue(answer['covers']['providers'])
         self.assertGreaterEqual(answer['max_jobs'], 1)
 
+    def test_the_window_asks_the_one_default_core_rule(self):
+        """Nothing chosen: the options page, its save and a run take machine_cores.former_backend, never a copy of it."""
+        from unittest import mock
+        from retrorecomp import machine_cores, ui_bridge
+        from retrorecomp.paths import load_preferences
+        with mock.patch.object(machine_cores, 'former_backend', return_value='functions'):
+            values = self.window.ask('options')['values']
+            self.assertEqual((values['sms_core'], values['gg_core']), ('functions', 'functions'))
+            self.assertNotIn('error', self.window.ask('save_options', values=values))
+            self.assertEqual(load_preferences()['backend'], 'functions')
+            self.assertEqual(ui_bridge.conversion_preferences({})['backend'], 'functions')
+
     def test_options_are_saved_with_the_window_checks(self):
         from retrorecomp.paths import load_preferences
         values = self.window.ask('options')['values']
