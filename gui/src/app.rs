@@ -619,6 +619,12 @@ pub struct App {
     pub(crate) early: bool,
     /// Options › « Start in Front-end mode » for an early start, taken once the window exists: (full screen).
     pub(crate) front_end_at_start: Option<bool>,
+    /// The window's last place and size in a window of its own (local::Geometry): what un-maximising gives back.
+    pub(crate) window_normal: Option<crate::local::Geometry>,
+    /// What the preferences keep of it, and when the place it was moved or sized to is to be kept (a second after the last
+    /// move: not a write at every step of a drag).
+    pub(crate) geometry_kept: Option<crate::local::Geometry>,
+    pub(crate) geometry_due: Option<Instant>,
 }
 
 /// The first number of the requests local.rs answers.
@@ -688,7 +694,7 @@ impl App {
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
-            front_end_at_start: None,
+            front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
         };
         match Text::load(&app.assets, false) {
             Ok(text) => app.text = Some(text),
@@ -1354,7 +1360,9 @@ impl App {
                     self.request("closing", Json::Obj(Vec::new()), Pending::Account(crate::account_app::APending::Closing));
                     return;
                 }
-                // the services stop the running line at once when they end (ui_bridge.Bridge.close)
+                // where the window is goes first, then the services stop the running line at once when they end
+                // (ui_bridge.Bridge.close)
+                self.keep_geometry();
                 if let Some(bridge) = &mut self.bridge {
                     bridge.quit();
                 }
@@ -2412,7 +2420,10 @@ impl App {
         if self.restart_due() {
             self.redraw();
         }
-        let mut wake: Option<Instant> = self.games_tick();
+        if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
+            self.keep_geometry();
+        }
+        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).min();
         // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
@@ -2561,6 +2572,19 @@ impl App {
             .with_title("Retro-Recomp")
             .with_inner_size(LogicalSize::new(1120f64.min(room_w), 940f64.min(room_h)))
             .with_min_inner_size(LogicalSize::new(1060f64.min(room_w), 530f64.min(room_h)));
+        // where it was last time, as it was (Arthur, 16 December 2026): set before it is created, so the first frame is already
+        // there; a place no screen holds any more is centred on the first one (local::placed)
+        let screens: Vec<crate::local::Screen> = event_loop.primary_monitor().into_iter().chain(event_loop.available_monitors())
+            .map(|monitor| crate::local::Screen { x: monitor.position().x, y: monitor.position().y, width: monitor.size().width,
+                                                  height: monitor.size().height, scale: monitor.scale_factor() })
+            .collect();
+        let kept = self.root.as_ref().and_then(|root| crate::local::saved_geometry(&crate::local::data_folder(root)));
+        if let Some(place) = kept.map(|kept| crate::local::placed(kept, &screens)) {
+            attributes = attributes.with_position(PhysicalPosition::new(place.x, place.y))
+                .with_inner_size(LogicalSize::new(place.width, place.height))
+                .with_maximized(place.maximized);
+            self.window_normal = Some(crate::local::Geometry { maximized: false, ..place });
+        }
         let scale = event_loop.primary_monitor().map_or(1.0, |monitor| monitor.scale_factor());
         attributes = attributes.with_window_icon(self.window_icon(if cfg!(windows) { 16.0 * scale } else { 64.0 }));
         #[cfg(windows)]
@@ -2595,6 +2619,39 @@ impl App {
         self.context = context.ok();
         self.surface = surface;
         self.window = Some(window);
+        self.geometry_kept = self.geometry_now().or(kept);
+    }
+
+    /// The window's place and size now (local::Geometry), None in full screen or minimised (nothing of those is kept).
+    pub(crate) fn geometry_now(&mut self) -> Option<crate::local::Geometry> {
+        let window = self.window.as_ref()?;
+        if window.fullscreen().is_some() || window.is_minimized() == Some(true) {
+            return None;
+        }
+        let maximized = window.is_maximized();
+        if !maximized {
+            let position = window.outer_position().ok()?;
+            let size = window.inner_size();
+            self.window_normal = Some(crate::local::Geometry::of_window((position.x, position.y), (size.width, size.height),
+                                                                        window.scale_factor(), false));
+        }
+        self.window_normal.map(|normal| crate::local::Geometry { maximized, ..normal })
+    }
+
+    /// Moved or sized: kept a second after the last change.
+    fn geometry_moved(&mut self) {
+        if self.window.is_some() {
+            self.geometry_due = Some(Instant::now() + Duration::from_secs(1));
+        }
+    }
+
+    /// The place and size go to the preferences when they changed (the bridge merges them into the file).
+    pub(crate) fn keep_geometry(&mut self) {
+        self.geometry_due = None;
+        if let Some(place) = self.geometry_now().filter(|place| Some(*place) != self.geometry_kept) {
+            self.geometry_kept = Some(place);
+            self.request("preferences", obj([("values", obj([(crate::local::WINDOW_KEY, place.to_json())]))]), Pending::Ignore);
+        }
     }
 }
 
@@ -2629,7 +2686,11 @@ impl ApplicationHandler<UserEvent> for App {
         match event {
             WindowEvent::CloseRequested => self.close_window(event_loop),
             WindowEvent::RedrawRequested => self.paint(),
-            WindowEvent::Resized(_) => self.redraw(),
+            WindowEvent::Resized(_) => {
+                self.geometry_moved();
+                self.redraw();
+            }
+            WindowEvent::Moved(_) => self.geometry_moved(),
             WindowEvent::Focused(focused) if !focused || !self.ui.ready => {
                 self.ui.wall.focused_window = focused;
                 self.wall_grab_dropped();       // its release may never come here

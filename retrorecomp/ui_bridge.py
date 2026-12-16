@@ -48,6 +48,9 @@ PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
 # the data folder. A cache: the hello that follows replaces it, so nothing here is ever the only copy of anything.
 START_FILE = 'window-start.json'
+# The list's usual share over the log (gui/src/grip.rs LOG_USUAL, the same number): the log about a quarter of the window's
+# split, as a first start and the header's wordmark show it.
+LOG_USUAL = 0.735
 # Hello fields that hold for one start only, never kept.
 START_SKIPPED = ('another', 'update_error')
 # Fields of a BatchItem the window shows or sends back.
@@ -365,7 +368,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
                 'rounded_corners': self.saved.get('rounded_corners') is True,
-                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,
+                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else LOG_USUAL,
                 # a share of 1 is how the first Rust windows kept a folded log
                 'log_closed': self.saved.get('log_closed') is True or split == 1,
                 'card_width': card if isinstance(card, (int, float)) and 100 <= card <= 4000 else 0,        # 0: the usual width

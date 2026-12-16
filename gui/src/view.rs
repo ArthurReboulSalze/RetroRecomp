@@ -22,6 +22,10 @@ const PANEL_GAP: f32 = 6.0;
 const SMALL: f32 = 46.0;
 const PANEL_BUTTONS: f32 = 146.0;      // three small buttons and their two gaps
 const LIST_MIN: f32 = 120.0;
+/// The log at its usual share shows at least this many lines of its text (the welcome's logo, its subtitle and three lines of
+/// the developer's message, welcome.rs), and the room around them.
+const LOG_USUAL_LINES: i32 = 10;
+const LOG_USUAL_ROOM: f32 = 34.0;
 const TALL_AREA: f32 = 520.0;
 const TIP_AREA: f32 = 560.0;
 const HEADING: f32 = 26.0;
@@ -524,10 +528,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let reference = room.max(s.px(TALL_AREA) - handle) as f32;
     let least = s.px(LIST_MIN);
     l.log_most = room - least;
+    let shared = (reference * ui.log_share).round() as i32;
+    // at its usual share the log never cuts the welcome's logo: it keeps the logo and three lines when the window is low
+    let shared = if ui.log_share == crate::grip::LOG_USUAL {
+        shared.min(room - LOG_USUAL_LINES * text.line_height(mono_style(s)) - s.px(LOG_USUAL_ROOM))
+    } else {
+        shared
+    };
     let list_h = if ui.log_hidden {
         room.max(least)         // folded: its handle alone, at the bottom edge
     } else {
-        ((reference * ui.log_share).round() as i32).max(least).min((room - s.px(crate::grip::Grip::Log.sizes().1)).max(least))
+        shared.max(least).min((room - s.px(crate::grip::Grip::Log.sizes().1)).max(least))
     };
     (l.split_room, l.split_reference) = (room, reference as i32);
     l.table = Rect::new(split_x, area_top, split_w, list_h);
@@ -1174,6 +1185,28 @@ mod tests {
         ui.ready = true;
         ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
         ui
+    }
+
+    #[test]
+    fn the_log_starts_about_200_pixels_high_in_arthurs_window_and_never_under_the_logo() {
+        // Arthur's picture (16 December 2026): a window of 1113 x 964, its inside 1113 x 932 under the title bar, the log some 200
+        // pixels high, the logo and two or three lines; a first start and the header's wordmark give that share
+        let mut text = text();
+        let ui = ui();
+        assert_eq!(ui.log_share, crate::grip::LOG_USUAL);
+        let l = layout(&ui, &mut text, Scale(1.0), (1113, 932));
+        assert!((180..=220).contains(&l.log.h), "the log is {} pixels high", l.log.h);
+        // larger windows keep about that share; the least window keeps the logo and three lines
+        let tall = layout(&ui, &mut text, Scale(1.0), (1113, 1300));
+        assert!(tall.log.h > l.log.h && tall.log.h < tall.table.h, "it grows with the window, the list stays the larger");
+        let floor = LOG_USUAL_LINES * text.line_height(mono_style(Scale(1.0))) + Scale(1.0).px(LOG_USUAL_ROOM);
+        for (height, scale) in [(530, 1.0), (640, 1.0), (1060, 2.0)] {
+            let s = Scale(scale);
+            let small = layout(&ui, &mut text, s, (1060 * scale as i32, height));
+            let floor_here = LOG_USUAL_LINES * text.line_height(mono_style(s)) + s.px(LOG_USUAL_ROOM);
+            assert!(small.log.h >= floor_here.min(small.split_room - s.px(LIST_MIN)), "{height} at {scale}: the logo is never cut");
+        }
+        assert!(floor <= l.log.h, "Arthur's size is above the floor: the share decides there");
     }
 
     fn rect_of(l: &Layout, btn: Btn) -> crate::gfx::Rect {
