@@ -241,8 +241,13 @@ class GatingTests(unittest.TestCase):
                 self.assertIsNone(module.clang_profile())
             (folder / 'llvm-mingw/bin/llvm-profdata.exe').unlink()
             self.assertIsNone(module.clang_profile())
-        with patch.object(module.os, 'name', 'posix'):
-            self.assertIsNone(module.clang_profile())
+        # Linux: the kit's own llvm-profdata under Retro-Anvil, nothing with the system's tools (whatever this computer has).
+        kit = folder / 'retro-anvil/bin/llvm-profdata'
+        with patch.object(module.os, 'name', 'posix'), patch('retrorecomp.anvil.llvm_profdata', return_value=kit):
+            with patch('retrorecomp.toolchain.active', return_value='system'):
+                self.assertIsNone(module.clang_profile())
+            with patch('retrorecomp.toolchain.active', return_value='anvil'):
+                self.assertEqual(module.clang_profile(), kit)
 
     def test_the_off_switch_and_other_platforms_leave_the_gcc_build_alone(self):
         project = Path(tempfile.mkdtemp())

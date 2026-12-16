@@ -600,7 +600,8 @@ class LinuxPackageCheckTests(unittest.TestCase):
         from retrorecomp import updater
         with patch('retrorecomp.updater.os.name', 'posix'), patch.object(updater, 'use_installed_tools'), \
                 patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/x'), \
-                patch.object(updater, '_linux_missing_packages', return_value=['cmake']):
+                patch.object(updater, '_linux_missing_packages', return_value=['cmake']), \
+                patch.object(updater, 'linux_kit_offered', return_value=False):          # without Retro-Anvil, installed or not
             self.assertEqual(updater.missing_build_tools(), {'packages': ['cmake']})
 
     def test_the_install_command_is_the_one_of_the_family(self):
@@ -730,7 +731,9 @@ class FedoraContainerTests(unittest.TestCase):
 
     def test_a_cmake_install_goes_to_lib_on_linux(self):
         from retrorecomp import toolchain
-        with patch('retrorecomp.toolchain.os.name', 'posix'):
+        from types import SimpleNamespace
+        with patch('retrorecomp.toolchain.os.name', 'posix'), \
+                patch('retrorecomp.toolchain.select', return_value=SimpleNamespace(kind=toolchain.NATIVE)):   # the system's tools
             self.assertEqual(toolchain.cmake_arguments(), ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
 
     def test_a_check_that_fails_after_the_build_names_the_missing_file(self):

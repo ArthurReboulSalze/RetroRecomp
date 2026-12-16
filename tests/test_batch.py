@@ -177,7 +177,9 @@ class BatchTests(unittest.TestCase):
         import RetroRecomp
         item = self.item('current-cli', 1)
         result = {'games': [{'status': 'current', 'executable': str(self.root / 'current-game')}]}
+        # Linux: never the real Retro-Anvil install from a test (cli_commands.ensure_build_tools; tests/test_cli.run).
         with patch('sys.argv', ['RetroRecomp.py', 'convert', str(item.path)]), \
+                patch('retrorecomp.cli_commands.ensure_build_tools'), \
                 patch('RetroRecomp.convert_batch', return_value=result), \
                 patch('RetroRecomp.save_game_language'):
             self.assertEqual(RetroRecomp.main(), 0)
@@ -198,6 +200,7 @@ class BatchTests(unittest.TestCase):
             with self.subTest(flag=flag, preference=preference), \
                     patch('sys.argv', argv + ([flag] if flag else [])), \
                     patch('RetroRecomp.load_preferences', return_value=preference), \
+                    patch('retrorecomp.cli_commands.ensure_build_tools'), \
                     patch('RetroRecomp.convert_batch', return_value=result) as convert, \
                     patch('RetroRecomp.save_game_language'), \
                     patch('retrorecomp.shared_batch.prepare', return_value=outcome) as prepare, \
@@ -946,7 +949,7 @@ class CommandLineLanguageTests(unittest.TestCase):
         with patch('sys.argv', argv), patch('RetroRecomp.load_preferences', return_value=preference or {}), \
                 patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', side_effect=convert), \
                 patch('retrorecomp.shared_batch.prepare', return_value=outcome), patch('retrorecomp.online.forget_shared'), \
-                patch('sys.stdout'), patch('sys.stderr'):
+                patch('retrorecomp.cli_commands.ensure_build_tools'), patch('sys.stdout'), patch('sys.stderr'):
             self.assertEqual(RetroRecomp.main(), 0)
         return seen, folder / 'datas' / 'Retro-Recomp.ini'
 

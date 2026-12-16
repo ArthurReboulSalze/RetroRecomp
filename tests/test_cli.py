@@ -19,12 +19,20 @@ from retrorecomp.platforms import target_id
 BASE = '[Interface]\nlanguage=fr\n\n[MasterSystem.Video]\nfilter=2\n'
 
 
+ENSURE_BUILD_TOOLS = cli_commands.ensure_build_tools
+
+
 def run(*argv, inventory=None):
-    """RetroRecomp.main() with this command line; (exit code, stdout text, stderr text)."""
+    """RetroRecomp.main() with this command line; (exit code, stdout text, stderr text).
+
+    Linux: `convert`, `batch`, `recipe apply` and `setup` never install Retro-Anvil from a test (a real download into the
+    real datas/tools, then on PATH for every later test): a test that checks that step patches ensure_build_tools itself."""
     import RetroRecomp
     out, err = io.StringIO(), io.StringIO()
     patches = [patch('sys.argv', ['RetroRecomp.py', *map(str, argv)]), contextlib.redirect_stdout(out),
                contextlib.redirect_stderr(err)]
+    if cli_commands.ensure_build_tools is ENSURE_BUILD_TOOLS:
+        patches.append(patch.object(cli_commands, 'ensure_build_tools'))
     if inventory is not None:
         patches.append(patch('retrorecomp.cli_commands.load_inventory', return_value=(inventory, {})))
     with contextlib.ExitStack() as stack:
@@ -634,17 +642,20 @@ class BuildKit(unittest.TestCase):
         linux.__dict__.update(real_os.__dict__)
         linux.name = 'posix'
         order = []
+        scratch = tempfile.TemporaryDirectory()                     # never an « out » folder in the checkout
+        self.addCleanup(scratch.cleanup)
+        output = Path(scratch.name) / 'out'
         with patch.object(RetroRecomp, 'os', linux), \
                 patch.object(netplay_recipe, 'read_recipe', return_value={}), \
                 patch.object(netplay_recipe, 'check_recipe', side_effect=lambda *a: order.append('check') or ({}, None)), \
                 patch.object(netplay_recipe, 'apply_recipe', return_value={'same': True}), \
                 patch.object(cli_commands, 'ensure_build_tools', side_effect=lambda *a, **k: order.append(('ensure', k))):
-            run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', 'out')
+            run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', output)
         self.assertEqual(order, ['check', ('ensure', {})])
         with patch.object(RetroRecomp, 'os', linux), patch.object(netplay_recipe, 'read_recipe', return_value={}), \
                 patch.object(netplay_recipe, 'check_recipe', side_effect=ValueError('another dump')), \
                 patch.object(cli_commands, 'ensure_build_tools') as ensured:
-            code, _, _ = run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', 'out')
+            code, _, _ = run('recipe', 'apply', 'game.recipe', 'game.sms', '--output', output)
         self.assertEqual(code, cli.REFUSED)
         ensured.assert_not_called()
 
@@ -654,8 +665,8 @@ class BuildKit(unittest.TestCase):
             code, _, _ = run('setup')
         self.assertEqual(code, 0)
         self.assertTrue(ensured.call_args.kwargs['explicit'])
-        with patch.object(cli_commands, 'ensure_build_tools') as ensured:
-            run('convert', 'no-such-game.sms')                     # read first: a file that is no game compiles nothing
+        with patch.object(cli_commands, 'ensure_build_tools') as ensured, tempfile.TemporaryDirectory() as output:
+            run('convert', 'no-such-game.sms', '--output', output)   # read first: a file that is no game compiles nothing
         self.assertFalse(cli_commands.needs_compiler(ensured.call_args.kwargs['items']))
         text = (Path(__file__).resolve().parents[1] / 'RetroRecomp.py').read_text(encoding='utf-8')
         self.assertEqual(text.count('cli_commands.ensure_build_tools(args, items='), 2)   # convert, batch (recipe apply: below)

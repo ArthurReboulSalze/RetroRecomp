@@ -164,7 +164,8 @@ class CommandLineTests(unittest.TestCase):
         with patch('sys.argv', argv), patch('RetroRecomp.load_preferences', return_value=preference), \
                 patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', side_effect=convert), \
                 patch('RetroRecomp.save_game_language'), patch('retrorecomp.shared_batch.prepare', return_value=outcome), \
-                patch('retrorecomp.online.forget_shared'), patch('sys.stdout'), patch('sys.stderr'):
+                patch('retrorecomp.online.forget_shared'), patch('retrorecomp.cli_commands.ensure_build_tools'), \
+                patch('sys.stdout'), patch('sys.stderr'):
             self.assertEqual(RetroRecomp.main(), 0)
         return seen
 

@@ -134,9 +134,15 @@ class HardwareOptimizationTests(unittest.TestCase):
             with patch('retrorecomp.toolchain.active', return_value='msvc'):
                 self.assertIsNone(module.clang_profile('snes'))
                 self.assertIsNone(module.clang_profile('md'))
-        with patch.object(module.os, 'name', 'posix'):
-            self.assertIsNone(module.clang_profile('snes'))
-            self.assertIsNone(module.clang_profile('md'))
+        # Linux: the kit's own llvm-profdata under Retro-Anvil, nothing with the system's tools (whatever this computer has).
+        kit = folder / 'retro-anvil/bin/llvm-profdata'
+        with patch.object(module.os, 'name', 'posix'), patch('retrorecomp.anvil.llvm_profdata', return_value=kit):
+            with patch('retrorecomp.toolchain.active', return_value='system'):
+                self.assertIsNone(module.clang_profile('snes'))
+                self.assertIsNone(module.clang_profile('md'))
+            with patch('retrorecomp.toolchain.active', return_value='anvil'):
+                self.assertEqual(module.clang_profile('snes'), kit)
+                self.assertIsNone(module.clang_profile('ng'))
 
     def test_a_trained_clang_profile_is_recorded_and_the_next_build_uses_it_without_training(self):
         """The compiled-code cache (object_store): the profile a training run measured is kept under the key of the game-side
