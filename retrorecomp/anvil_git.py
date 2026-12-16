@@ -270,20 +270,41 @@ def _writable(function, path, _info):
     function(path)
 
 
-def fetch_archive(url: str, destination: Path, attempts: int = 3) -> None:
-    """Download `url` to `destination`; a refused or broken connection is tried again (a wrong tree never is)."""
+# The most an archive of one commit may weigh: far above any pinned source (VirtualC64, the largest measured, is 22 MB; ScummVM's
+# tree a few hundred MB at most), so that a wrong answer or an endless stream never fills the disk.
+MAX_ARCHIVE_BYTES = 1 << 30
+
+
+def fetch_archive(url: str, destination: Path, attempts: int = 3, limit: int = MAX_ARCHIVE_BYTES) -> None:
+    """Download `url` to `destination`; a refused or broken connection is tried again (a wrong tree never is). More than
+    `limit` bytes (announced or received) is refused and nothing is kept."""
     from . import __version__
     destination.parent.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(request, timeout=60) as response, destination.open('wb') as out:
-                shutil.copyfileobj(response, out, 1 << 20)
+                if int(response.headers.get('Content-Length') or 0) > limit:
+                    raise _TooLarge()
+                received = 0
+                while block := response.read(1 << 20):
+                    received += len(block)
+                    if received > limit:
+                        raise _TooLarge()
+                    out.write(block)
             return
+        except _TooLarge:
+            destination.unlink(missing_ok=True)
+            raise GitFrontError(f'Download refused: {url} is larger than {limit // 1048576} MB.') from None
         except (urllib.error.URLError, OSError) as error:
             if attempt == attempts - 1:
+                destination.unlink(missing_ok=True)
                 raise GitFrontError(f'Download failed: {url} ({getattr(error, "reason", error)}).') from error
             time.sleep(3 * (attempt + 1))
+
+
+class _TooLarge(Exception):
+    pass
 
 
 # --------------------------------------------------------------------------- the commands
@@ -772,6 +793,10 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
 
 
 def main(argv: list[str]) -> int:
+    # This process downloads by itself (the converter starts it for every git command of a conversion): it finds the system's
+    # certificates as the converter does (tls_roots: SteamOS and other systems where OpenSSL cannot find its own).
+    from . import tls_roots
+    tls_roots.ensure()
     try:
         return run(argv)
     except GitFrontError as error:

@@ -337,6 +337,40 @@ class GitFrontTests(unittest.TestCase):
         self.assertEqual(handed.call_args.args[0], ['rev-parse', 'HEAD'])
 
 
+class DownloadTests(unittest.TestCase):
+    """The git front's own process: the system's certificates found as the converter finds them, and a cap on what it
+    downloads."""
+
+    def test_the_front_s_process_finds_the_system_s_certificates(self):
+        from retrorecomp import tls_roots
+        with patch.object(tls_roots, 'ensure') as ensured, patch('sys.stdout', io.StringIO()):
+            self.assertEqual(anvil_git.main(['--version']), 0)
+        ensured.assert_called_once_with()
+
+    def test_an_archive_above_the_cap_is_refused_and_nothing_is_kept(self):
+        class Response(io.BytesIO):
+            def __init__(self, data, announced=None):
+                super().__init__(data)
+                self.headers = {'Content-Length': str(len(data) if announced is None else announced)}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'a.tar.gz'
+            for response in (Response(b'x' * 10, announced=5000), Response(b'x' * 5000, announced=0)):
+                with patch('urllib.request.urlopen', return_value=response):
+                    with self.assertRaises(GitFrontError):
+                        anvil_git.fetch_archive('https://codeload.github.com/o/r/tar.gz/x', target, limit=1000)
+                self.assertFalse(target.exists())
+            with patch('urllib.request.urlopen', return_value=Response(b'y' * 900)):
+                anvil_git.fetch_archive('https://codeload.github.com/o/r/tar.gz/x', target, limit=1000)
+            self.assertEqual(target.read_bytes(), b'y' * 900)
+
+
 class PinnedSourcesTests(unittest.TestCase):
     def setUp(self):
         self.sources = anvil_git.load_sources()
