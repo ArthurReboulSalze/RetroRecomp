@@ -211,6 +211,18 @@ def describe() -> dict:
     return {'kind': kind}
 
 
+def identity() -> str:
+    """Which toolchain builds the games now, for the export receipts (freshness.request_parts): 'anvil-<kit>' (Linux,
+    Retro-Anvil), 'native' (Linux, the system's compiler), 'llvm' or 'msvc' (Windows). An export built by another one is
+    not current: it is upgraded (built again from its project, no rediscovery), so a game built offline with the system's
+    gcc is rebuilt by the kit once the kit is there."""
+    kind = active()
+    if kind == ANVIL:
+        from . import anvil
+        return f'{ANVIL}-{anvil.KIT}'
+    return kind
+
+
 def reset_incompatible_cache(command, cwd=None) -> None:
     """Delete a CMake build folder configured by another generator or compiler.
 

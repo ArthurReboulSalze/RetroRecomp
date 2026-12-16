@@ -47,7 +47,7 @@ GAME_KEYS_ADDED = {
 
 # Request settings that only shape the player shell or the published file.
 HOST_SETTINGS = frozenset(('language', 'icon_tags', 'online_cover', 'use_cover', 'prefer_3d',
-                           'cover_reference', 'cover', 'title', 'host_inputs', 'build_inputs'))
+                           'cover_reference', 'cover', 'title', 'host_inputs', 'build_inputs', 'build_toolchain'))
 
 
 def _hash(settings):
@@ -85,6 +85,10 @@ def request_parts(item, options):
     unsigned = unsigned_option_keys() | {'bios'}
     settings = {key: value for key, value in options.items() if key not in unsigned}
     settings['target'] = target_id()
+    # Which toolchain builds now (toolchain.identity, 1.15.2): in the host part, so an export another one built is upgraded
+    # (built again, no rediscovery), never current; a Linux game built offline with gcc is rebuilt once Retro-Anvil is there.
+    from .toolchain import identity
+    settings['build_toolchain'] = identity()
     # What discovery ran with: the machine's budget at the level converted (scan_levels.budget). The batch resolves the level,
     # passes and frames before it asks for the request; a budget change reconverts the exports of that machine and level only.
     from .scan_levels import LEVELS, budget

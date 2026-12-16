@@ -215,6 +215,12 @@ shared with Linux.
 **Every other machine** is upgraded: `toolchain`, `platforms` and the new `anvil` are build inputs, so its exports are rebuilt from
 the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
 
+**The toolchain that built an export** is now part of its receipt (`build_toolchain` in the host part of the request,
+`toolchain.identity()`: `anvil-1`, `native`, `llvm` or `msvc`). An export another toolchain built is upgraded, never current: a
+Linux game converted offline with the system's gcc is rebuilt by the kit once the kit is installed, so that it starts on a
+Steam Deck too. Its game part does not change. Every export of 1.15.1 is upgraded by 1.15.2 anyway (the build inputs above), so
+the new key costs no extra conversion.
+
 On Linux every game is now compiled by clang (Zig) instead of gcc: same game code, other machine code, the same pictures and
 evidence (checked on nine machines), and the same or a lower cost per frame on the machines measured (Super Mario World 0.80,
 Super Mario Bros. 0.97, Sonic 1.00 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on

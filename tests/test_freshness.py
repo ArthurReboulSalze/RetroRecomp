@@ -32,6 +32,24 @@ class FreshnessTests(unittest.TestCase):
     def run_batch(self,**options):
         return convert_batch([self.item],self.output,emit=lambda _:None,**options)['games'][0]
 
+    def test_another_toolchain_upgrades_the_export_and_never_moves_the_game_part(self):
+        """An export built by another toolchain (a Linux game built offline with gcc, then Retro-Anvil installed) is not
+        current: its host part differs, its game part does not, so it is built again without rediscovery."""
+        from retrorecomp import freshness
+        with patch('retrorecomp.toolchain.identity', return_value='native'):
+            before = freshness.request_parts(self.item, {'use_cover': False})
+        with patch('retrorecomp.toolchain.identity', return_value='anvil-1'):
+            after = freshness.request_parts(self.item, {'use_cover': False})
+        self.assertNotEqual(before['request'], after['request'])
+        self.assertNotEqual(before['host'], after['host'])
+        self.assertEqual(before['game'], after['game'])
+        self.assertFalse(self.run_batch()['upgraded'])
+        self.assertEqual(self.run_batch()['status'], 'current')
+        with patch('retrorecomp.toolchain.identity', return_value='other-toolchain'):
+            result = self.run_batch()
+        self.assertTrue(result['upgraded'])
+        self.assertEqual(self.compiler_mock.call_args.kwargs['scan_level'], 'quick')
+
     def test_unchanged_export_is_skipped_but_force_and_options_invalidate(self):
         self.assertEqual(self.run_batch()['status'],'success')
         self.assertEqual(self.run_batch()['status'],'current')
