@@ -841,11 +841,7 @@ mod tests {
     #[test]
     fn a_saved_theme_is_kept_picked_from_the_list_and_deleted_through_the_page() {
         // Arthur, 16 December 2026: saving worked, but the saved theme could not be chosen in the list (nor deleted)
-        let mut builder = winit::event_loop::EventLoop::<crate::app::UserEvent>::with_user_event();
-        #[cfg(windows)]
-        winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
-        let Ok(event_loop) = builder.build() else { return };
-        let mut app = App::bare(event_loop.create_proxy(), None);
+        let Some(mut app) = App::for_tests() else { return };
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
         let answer = Json::parse(r##"{"values":{"theme":"custom","theme_background":"#232323","theme_accent":"#D4A737","theme_random":false,

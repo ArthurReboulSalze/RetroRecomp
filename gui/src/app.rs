@@ -623,6 +623,24 @@ impl App {
 
     /// The window's state with its pictures and fonts, without the converter: `new` starts it; a test drives the pages without
     /// one (no bridge, so no preferences are read or written).
+    /// An App for the tests, without a window nor a bridge. winit gives one event loop per process: it is built once and kept
+    /// for the whole run, and every test shares its proxy (None where no event loop can be built).
+    #[cfg(test)]
+    pub(crate) fn for_tests() -> Option<App> {
+        use std::sync::{Mutex, OnceLock};
+        static PROXY: OnceLock<Option<Mutex<EventLoopProxy<UserEvent>>>> = OnceLock::new();
+        let proxy = PROXY.get_or_init(|| {
+            let mut builder = winit::event_loop::EventLoop::<UserEvent>::with_user_event();
+            #[cfg(windows)]
+            winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+            let event_loop = builder.build().ok()?;
+            let proxy = event_loop.create_proxy();
+            std::mem::forget(event_loop);
+            Some(Mutex::new(proxy))
+        }).as_ref()?.lock().ok()?.clone();
+        Some(App::bare(proxy, None))
+    }
+
     pub(crate) fn bare(proxy: EventLoopProxy<UserEvent>, root: Option<PathBuf>) -> App {
         // a packaged converter's assets are in its unpack folder: the one it names (retrorecomp/window.py), or the one this
         // program unpacked it to (runtime.rs)

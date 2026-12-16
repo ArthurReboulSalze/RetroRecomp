@@ -1111,6 +1111,10 @@ impl App {
     /// list the directions move, L2 and R2 a page, and A plays the chosen game in Play.
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
         let target = pad_target(&self.ui);
+        // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
+        if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a") {
+            self.ui.band_motion.lead(None, Instant::now());
+        }
         match (target, button) {
             (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
             (PadTarget::Nothing, _) => {}
@@ -1129,23 +1133,19 @@ impl App {
     }
 
     /// LB and RB: the part of the converter before or after the one shown, in the band's order, without going round; from
-    /// Options, LB goes to Recomp. and RB to Play.
-    fn pad_part(&mut self, step: i32) {
+    /// Options, LB goes to Recomp. and RB to Play. Play is the list alone: a Multiplayer pane left open (hidden under Recomp. or
+    /// Options) folds, whatever the page shown, so both ways land on the same Play; Multiplayer opens it as its tile does.
+    pub(crate) fn pad_part(&mut self, step: i32) {
         let Some(part) = pad_part_after(&self.ui, step) else { return };
         match part {
             Part::Recomp => self.show_games(false),
             Part::Play => {
                 self.show_games(true);
-                if self.ui.multi_shown() {
+                if self.ui.multi.open {
                     self.mp_fold();
                 }
             }
-            Part::Multi => {
-                self.show_games(true);
-                if !self.ui.multi_shown() {
-                    self.mp_tile();
-                }
-            }
+            Part::Multi => self.mp_open(None, self.ui.nearby_count > 0 && self.ui.visible),
         }
     }
 
@@ -2000,6 +2000,53 @@ mod tests {
         assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
         ui.wall.open = false;
         assert!(pad_acts(&ui), "the front-end left: the list takes the pad at once");
+    }
+
+    #[test]
+    fn lb_and_rb_change_the_part_shown_and_the_pane_follows_the_same_way_from_recomp_and_from_options() {
+        // review of spec/pad-window: RB from Recomp. folded a pane left open, RB from Options did not (its save still pending)
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.wall.focused_window = true;
+        app.pad_part(1);
+        assert!(app.ui.games.open && !app.ui.multi.open, "Recomp. → Play");
+        app.pad_part(1);
+        assert!(app.ui.multi_shown(), "Play → Multiplayer: the pane opens");
+        app.pad_part(1);
+        assert!(app.ui.multi_shown(), "Multiplayer is the last part");
+        app.pad_part(-1);
+        assert!(app.ui.games.open && !app.ui.multi.open, "Multiplayer → Play: the pane folds");
+        app.pad_part(-1);
+        assert!(!app.ui.games.open, "Play → Recomp.");
+        // a pane left open under Recomp. folds on the way to Play
+        app.ui.multi.open = true;
+        app.pad_part(1);
+        assert!(app.ui.games.open && !app.ui.multi.open, "Recomp. → Play: the list alone");
+        // from Options (its save answered later): RB lands on the same Play, LB on Recomp.
+        for (step, games) in [(1, true), (-1, false)] {
+            (app.ui.options_open, app.ui.games.open, app.ui.multi.open) = (true, false, true);
+            app.pad_part(step);
+            app.options_answer(crate::app::Pending::SaveOptions, &crate::json::Json::Obj(Vec::new()), None);
+            assert!(!app.ui.options_open, "Options saved and closed");
+            assert_eq!(app.ui.games.open, games, "from Options, step {step}");
+            if games {
+                assert!(!app.ui.multi.open, "the pane folds as from Recomp.");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pad_button_takes_back_the_bars_way_to_the_front_end() {
+        // review of spec/pad-window: Start, then LB, RB, Y or A before the bar arrived, still opened the front-end
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.wall.focused_window = true;
+        for button in ["lb", "rb", "y", "a"] {
+            app.ui.band_motion.lead(Some(2), Instant::now());
+            app.pad_event(button, 0, 0);
+            assert!(app.ui.band_motion.led().is_none(), "{button} gives the front-end up");
+        }
+        app.ui.band_motion.lead(Some(2), Instant::now());
+        app.pad_event("move", 0, 1);
+        assert!(app.ui.band_motion.led().is_some(), "a move in the list does not, as a click in it does not");
     }
 
     #[test]
