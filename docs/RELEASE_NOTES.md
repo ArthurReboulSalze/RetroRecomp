@@ -67,6 +67,7 @@ Saves, settings and covers stay. Quick states (F8) of 1.15.1 may be refused: sav
 - **Final Fight** in Test mode with other than 2 lives stayed on a black screen: a native STOP now waits for its interrupt (CPS-1, CPS-2, Neo Geo).
 - **The pad** moves the list of converted games again.
 - **System 24** games that load from disk convert at « quick » too.
+- **At start**, the games of the ROMS folder that are already converted are no longer queued again.
 - **An update** no longer seems frozen: a paths database already there is not downloaded again, and the download has a bar and a Cancel.
 
 ### Speed and documents
