@@ -354,17 +354,22 @@ def base_steps(say):
 
 
 def tool_steps(args, every: float = SYNC_EVERY):
-    """(progress, step) for updater.install_anvil, as the window's bridge gives them: the build tools' install said on the
-    command line. Plain English lines (one when a step begins, at most one every `every` seconds within a step, and the end of
-    a download); under --json, one JSON object a line, {"event": "tools_progress", ...} with the bridge's fields ("step", or
-    "label"; "done" and "total" when counted) and the string's "key". Both go where progress goes (cli.log_line: stderr
-    under --json), so stdout keeps the envelope alone."""
+    """(progress, step) for updater.install_kit_or_system, as the window's bridge gives them: the build tools' install said on
+    the command line. Plain lines in --language when the strings exist (English otherwise; « ... » for « … », which a console
+    may lack): one when a step begins, at most one every `every` seconds within a step, and the end of a download. Under
+    --json, one JSON object a line and nothing else, {"event": "tools_progress", ...} with the bridge's fields ("step", or
+    "label"; "done" and "total" when counted; "error" with the fallback) and the string's "key". Both go where progress goes
+    (cli.log_line: stderr under --json), so stdout keeps the envelope alone."""
     import json
     import sys
     from .i18n import tr
     as_json = getattr(args, 'json', False)
+    language = getattr(args, 'language', None) or 'en'
     say = cli.log_line(args)
     last = {'what': None, 'at': 0.0}
+
+    def words(key, **values) -> str:
+        return tr(key, language, **values).replace('\u2026', '...')
 
     def due(what, done=None, total=None) -> bool:
         now = time.monotonic()
@@ -374,64 +379,90 @@ def tool_steps(args, every: float = SYNC_EVERY):
         return True
 
     def megabytes(done, total) -> str:
-        return f'{done / 1048576:.1f} / {total / 1048576:.1f} MB'
+        return f'{done / 1048576:.1f} / {total / 1048576:.1f} MB' if total else f'{done / 1048576:.1f} MB'
 
     def progress(label, done, total):
-        if not total or not due(('download', label), done, total):
+        if not due(('download', label), done, total):
             return
         if as_json:
             print(json.dumps({'event': 'tools_progress', 'label': label, 'done': done, 'total': total}), file=sys.stderr, flush=True)
         else:
-            say(tr('tools_step_download', 'en', name=label).replace('\u2026', '...') + ' ' + megabytes(done, total))
+            say(words('tools_step_download', name=label) + ' ' + megabytes(done, total))
 
-    def step(key, done=None, total=None, **values):
+    def step(key, done=None, total=None, error=None, **values):
         if not due(key, done, total):
             return
-        text = tr(key, 'en', **values).replace('\u2026', '...')        # a console may lack the character
         if as_json:
-            counted = {'done': done, 'total': total} if total else {}
-            print(json.dumps({'event': 'tools_progress', 'key': key, 'step': text, **counted}), file=sys.stderr, flush=True)
+            fields = {'done': done, 'total': total} if total else {}
+            fields.update({'error': error} if error else {})
+            print(json.dumps({'event': 'tools_progress', 'key': key, 'step': words(key, **values), **fields}), file=sys.stderr,
+                  flush=True)
+        elif key == 'tools_step_fallback' and error:
+            say(words('anvil_fallback_system', error=error))          # why, in the same sentence as the window's log
         else:
-            say(text + (' ' + megabytes(done, total) if total else ''))
+            say(words(key, **values) + (' ' + megabytes(done, total) if total else ''))
     return progress, step
 
 
-def ensure_build_tools(args, explicit: bool = False, answer=input) -> None:
+def needs_compiler(items) -> bool:
+    """A queued game will be compiled: one a machine recognised, not skipped, not refused (every machine compiles, an emulated
+    one its runtime too). A run whose games are all refused needs no build tools."""
+    return any(item.system and not (getattr(item, 'skipped', False) or getattr(item, 'unknown', False) or item.error)
+               for item in items)
+
+
+def _terminal(stream) -> bool:
+    try:
+        return stream is not None and stream.isatty()     # stdin is None when its descriptor was closed at start
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def ensure_build_tools(args, explicit: bool = False, items=None, answer=input) -> None:
     """Linux: install Retro-Anvil, the converter's build kit, when this computer needs it (updater.missing_build_tools says
-    {'anvil': True}), as the window does through its bridge. `setup` (`explicit`) installs at once; `convert` and `batch` ask
-    first when a terminal is attached and --json is not given, and install without asking when no terminal is attached (a
-    script, an agent). The kit cannot be fetched: the system's tools convert when they are all there (said, as in the window),
-    else ConversionError « Missing Linux build tools » (exit 3, with the packages to install). Nothing on Windows, where the
-    portable tools are installed by the window, or when the kit is not offered (another processor, the system's tools asked)."""
+    {'anvil': True}), as the window does through its bridge, with the same fallback rule (updater.install_kit_or_system).
+
+    `setup` (`explicit`) installs at once. `convert`, `batch` and `recipe apply` (`items`: their queued games; nothing when
+    none will be compiled) install without asking when no terminal is attached (a script, an agent) or under --json; at a
+    terminal they use the system's tools when those are all there, without a question (run `setup` for the kit), and ask
+    only when the kit is really needed. A « no » (or Ctrl-D) takes the system's tools when they are all there. The kit cannot
+    come or is refused and the system's tools are not all there: ConversionError « Missing Linux build tools: <what> » (exit 3,
+    the packages named). Ctrl-C at the question stops the command (exit 130). Nothing on Windows, where the window installs
+    the portable tools, or when the kit is not offered (another processor, the system's tools asked for by name)."""
     import sys
-    if os.name == 'nt':
+    if os.name == 'nt' or (items is not None and not needs_compiler(items)):
         return
     from . import anvil, updater
     from .core import ConversionError
-    from .i18n import tr
     if not updater.missing_build_tools().get('anvil'):
         return
     progress, step = tool_steps(args)
-    if not explicit and not getattr(args, 'json', False) and sys.stdin.isatty() and sys.stderr.isatty():
-        question = (f'Retro-Recomp needs {anvil.NAME}, its build kit (about {anvil.LINUX_BYTES // 1048576} MB to download, '
-                    f'{anvil.LINUX_INSTALLED_BYTES // 1048576} MB installed beside it; no password, no system package). '
-                    'Download it now? [Y/n] ')
-        try:
-            reply = answer(question).strip().lower()
-        except EOFError:
-            reply = ''
-        if reply in ('n', 'no', 'non'):
-            raise ConversionError(f'Missing Linux build tools: {anvil.NAME} was not installed (run `setup` to install it).')
-    step('tools_step_preparing')
-    try:
-        updater.install_anvil(progress, step)
-    except updater.ToolInstallError as error:
-        missing = updater.system_build_tools_missing()
-        if missing:
-            raise ConversionError(f'Missing Linux build tools: {anvil.NAME} could not be installed ({error}), and the '
-                                  'system has not got the tools to convert without it.') from error
-        cli.log_line(args)(tr('anvil_fallback_system', 'en', error=str(error)))
-        step('tools_step_fallback')
+    use_kit = True
+    at_terminal = not getattr(args, 'json', False) and _terminal(sys.stdin) and _terminal(sys.stderr)
+    if not explicit and at_terminal:
+        if not updater.system_build_tools_missing():
+            use_kit = False                              # the kit is not needed: the system's tools convert, as before it
+        else:
+            question = (f'Retro-Recomp needs {anvil.NAME}, its build kit (about {anvil.LINUX_BYTES // 1048576} MB to download, '
+                        f'{anvil.LINUX_INSTALLED_BYTES // 1048576} MB installed beside it; no password, no system package). '
+                        'Download it now? [Y/n] ')
+            print(question, end='', file=sys.stderr, flush=True)      # where the player looks, even with stdout in a file
+            try:
+                reply = answer('').strip().lower()
+            except EOFError:
+                reply = 'n'                                  # Ctrl-D: no
+            except KeyboardInterrupt:
+                print('', file=sys.stderr)
+                raise SystemExit(130)
+            use_kit = reply not in ('n', 'no', 'non')
+    if use_kit:
+        step('tools_step_preparing')
+    outcome, missing, error = updater.install_kit_or_system(progress, step, use_kit=use_kit)
+    if outcome == 'missing':
+        named = ', '.join(missing.get('packages') or missing.get('commands') or ())
+        why = (f'{anvil.NAME} could not be installed: {error.rstrip(".")}' if error else
+               f'{anvil.NAME} was not installed: run `setup` to install it')
+        raise ConversionError(f'Missing Linux build tools: {named} ({why})')
     updater.use_installed_tools()
 
 

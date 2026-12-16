@@ -96,20 +96,33 @@ def _sdl_folder(kind: str) -> Path:
 
 def _move_earlier_install(prefix: Path) -> None:
     """An install of the same settings a release before 1.15.2 made inside the checkout (.deps/SDL/<same name>) is moved
-    to `prefix` rather than built again. Nothing happens when it is incomplete, or when the move fails (it is then built).
-    An unfinished folder at `prefix` (a build that stopped, a move an antivirus held) gives way to a complete earlier
-    install. Under anvil._SDL_LOCK, the lock of a prebuilt SDL2's placing, so the two never race for `prefix`."""
+    to `prefix` rather than built again. Nothing happens when it is incomplete, or when a move fails (it is then built).
+
+    Across processes, the earlier install is claimed first by one atomic rename to a folder of this process beside `prefix`:
+    only the process whose rename succeeds goes on, so a process that loses touches nothing. The winner then replaces an
+    unfinished folder at `prefix` (a build that stopped, a move an antivirus held) and renames its claim into place; when a
+    complete install appeared at `prefix` meanwhile, the claim is put back. Under anvil._SDL_LOCK too (the threads of one
+    process, and a prebuilt SDL2's placing)."""
+    import os
     import shutil
     from .anvil import _SDL_LOCK
     earlier = prefix.parent.parent / 'SDL' / prefix.name
     with _SDL_LOCK:
         if sdl_install_current(prefix) or not sdl_install_current(earlier):
             return
+        claim = prefix.with_name(f'{prefix.name}.claim-{os.getpid()}')
         try:
+            prefix.parent.mkdir(parents=True, exist_ok=True)
+            earlier.rename(claim)
+        except OSError:
+            return                                    # another process took it, or it cannot be moved: built if needed
+        try:
+            if sdl_install_current(prefix):
+                claim.rename(earlier)                 # another one is complete now: the earlier install goes back
+                return
             if prefix.exists():
                 shutil.rmtree(prefix)
-            prefix.parent.mkdir(parents=True, exist_ok=True)
-            earlier.rename(prefix)
+            claim.rename(prefix)
         except OSError:
             pass
 

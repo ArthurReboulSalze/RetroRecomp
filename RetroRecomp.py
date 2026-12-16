@@ -516,9 +516,10 @@ def main() -> int:
             # The converter's own build tools first on PATH (Retro-Anvil: Windows and Linux), as the window's bridge does.
             from retrorecomp.updater import use_installed_tools
             use_installed_tools()
-        if args.command in ("convert", "batch", "setup"):
-            # Linux: Retro-Anvil installed when it is missing, its steps said as in the window (cli_commands.ensure_build_tools).
-            cli_commands.ensure_build_tools(args, explicit=args.command == "setup")
+        if args.command == "setup":
+            # Linux: Retro-Anvil installed when it is missing, its steps said as in the window (cli_commands.ensure_build_tools);
+            # convert, batch and recipe apply do it once their games are read, only when one will be compiled.
+            cli_commands.ensure_build_tools(args, explicit=True)
         if args.command in (None, "gui"):
             from retrorecomp.updater import use_installed_tools
             from retrorecomp.window import launch
@@ -536,6 +537,9 @@ def main() -> int:
                 emit_json(json.dumps({name: made[name] for name in ('system', 'rom_sha256', 'name', 'title', 'options', 'identity')}
                                  | {'recipe': str(args.output)}, indent=2, ensure_ascii=False))
             else:
+                if os.name != 'nt':                # the ROM read only where the kit can be needed
+                    from retrorecomp.batch import identify
+                    cli_commands.ensure_build_tools(args, items=[identify(Path(args.rom))])
                 answer = netplay_recipe.apply_recipe(args.recipe, args.rom, args.output, language=args.language,
                                                      compress=args.compress, emit=lambda line: print(line, file=sys.stderr))
                 emit_json(json.dumps(answer, indent=2, ensure_ascii=False))
@@ -715,6 +719,7 @@ def main() -> int:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
+                cli_commands.ensure_build_tools(args, items=items)
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
@@ -788,6 +793,7 @@ def main() -> int:
                     raise ValueError('--patch-name, --patch-system and --patch-on-file go with --patch.')
                 # A file that holds several games (an Amiga archive of two installs) converts each of them; --title names a lone game.
                 items = identify_all(args.rom, None if args.system == 'auto' else args.system)
+                cli_commands.ensure_build_tools(args, items=items)
                 for item in items:
                     if args.title and len(items) == 1:
                         item.title = args.title
