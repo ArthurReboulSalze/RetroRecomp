@@ -16,6 +16,7 @@ has the same table:
 | **Y** | Visible on the network, on or off |
 | D-pad, left stick, **L2** / **R2** | Move in the list of games or in the conversion queue, a page with L2/R2 |
 | **A** | Play the selected game (Play) |
+| **L3+R3** held half a second | « Quit Retro-Recomp? », as in the games: No is chosen, the D-pad moves, **A** answers, **B** cancels. A running conversion or update is named: quitting stops it. The front-end asks the same, with its own card |
 
 The front-end keeps its own buttons, shown at the bottom of its screen and in
 the [table below](#front-end-180). The controller waits whenever a game is

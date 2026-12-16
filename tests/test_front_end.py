@@ -294,6 +294,30 @@ class Gamepad(unittest.TestCase):
 
 
 
+    def test_l3_and_r3_held_half_a_second_quit_once_as_in_the_games(self):
+        both = mask('l3', 'r3')
+        pad = fe.GridPad()
+        pad.update([(both, 0, 0)], 0.0)
+        self.assertEqual(pad.update([(both, 0, 0)], 1.0), [], 'held when the view opened: never')
+        pad.update([(0, 0, 0)], 1.1)                                             # at rest: armed
+        self.assertEqual(pad.update([(both, 0, 0)], 2.0), [])
+        self.assertEqual(pad.update([(both, 0, 0)], 2.0 + fe.QUIT_HOLD - 0.01), [], 'not yet')
+        self.assertEqual(pad.update([(both, 0, 0)], 2.0 + fe.QUIT_HOLD), ['quit'])
+        self.assertEqual(pad.update([(both, 0, 0)], 4.0), [], 'still held: once')
+        self.assertEqual(pad.update([(mask('l3'), 0, 0)], 4.1), [])               # one let go
+        self.assertEqual(pad.update([(both, 0, 0)], 4.2), [])
+        self.assertEqual(pad.update([(both, 0, 0)], 4.2 + fe.QUIT_HOLD), ['quit'], 'pressed again, asked again')
+        pad.update([(0, 0, 0)], 5.0)
+        self.assertEqual(pad.update([(mask('l3'), 0, 0)], 5.1), [])
+        self.assertEqual(pad.update([(mask('l3'), 0, 0)], 6.0), [], 'L3 alone: nothing')
+        self.assertEqual(pad.update([(mask('l3'), 0, 0), (mask('r3'), 0, 0)], 6.1), [])
+        self.assertEqual(pad.update([(mask('l3'), 0, 0), (mask('r3'), 0, 0)], 6.1 + fe.QUIT_HOLD), ['quit'],
+                         'as the bridge merges the pads, L3 on one and R3 on another count too')
+        pad.update([(0, 0, 0)], 7.0)
+        pad.update([(both, 0, 0)], 7.1)
+        self.assertEqual(pad.update([(both, 0, 0)], 7.1 + fe.QUIT_HOLD, enabled=False), [], 'a game runs: nothing')
+        self.assertEqual(pad.update([(both, 0, 0)], 9.0), [], 'and still held afterwards: nothing until let go')
+
 class PadReader(unittest.TestCase):
     """The bridge's reader of the pads (ui_bridge_front_end.pad_reader) outlives every failure (16 December 2026: a player's
     Xbox pad over Bluetooth, gone from the converter's menus until it was started again), and never spins on one."""

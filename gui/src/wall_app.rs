@@ -3,6 +3,7 @@
 //! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
 
 use crate::app::{Action, App, Drag, Pending, Ui, UserEvent};
+use crate::overlay::{Choice, Dialog};
 use crate::games_app::GPending;
 use crate::gfx::Image;
 use crate::json::{obj, Json};
@@ -1112,12 +1113,14 @@ impl App {
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
         let target = pad_target(&self.ui);
         // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
-        if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a") {
+        if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
             self.ui.band_motion.lead(None, Instant::now());
         }
         match (target, button) {
             (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
             (PadTarget::Nothing, _) => {}
+            (PadTarget::Dialog, _) => self.pad_dialog(button, dx, dy),
+            (_, "quit") => self.pad_quit(),
             (_, "lb") => self.pad_part(-1),
             (_, "rb") => self.pad_part(1),
             (_, "start") => self.toggle_front_end(),
@@ -1130,6 +1133,42 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// A dialog of the window (the closing card, a question): the directions move, A answers, B is Escape.
+    fn pad_dialog(&mut self, button: &str, dx: i32, dy: i32) {
+        let key = match button {
+            "move" if dx < 0 => NamedKey::ArrowLeft,
+            "move" if dx > 0 => NamedKey::ArrowRight,
+            "move" if dy < 0 => NamedKey::ArrowUp,
+            "move" => NamedKey::ArrowDown,
+            "a" => NamedKey::Enter,
+            "b" => NamedKey::Escape,
+            _ => return,
+        };
+        self.ui.wall.pad_keys.push(key);
+    }
+
+    /// L3 and R3 held (front_end.GridPad), outside the front-end: « Quit Retro-Recomp? », never at once, No chosen as in the
+    /// games (HOST_KIT D16); a running line or update is named: quitting stops it. A room open asks the room's own question.
+    pub(crate) fn pad_quit(&mut self) {
+        let ui = &self.ui;
+        let note = match ui.closing(false) {
+            crate::app::Closing::Room => {
+                self.mp_may_close(crate::mp_app::MAct::CloseApp);
+                return;
+            }
+            crate::app::Closing::Line => ui.tr("pad_quit_line"),
+            crate::app::Closing::Update => ui.tr("pad_quit_update"),
+            crate::app::Closing::Now => String::new(),
+        };
+        let choices = vec![
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+        ];
+        let dialog = Dialog::new(ui.tr("front_end_quit_question"), note, choices, Action::None);
+        self.ui.overlay = Some(Overlay::Dialog(dialog));
+        self.redraw();
     }
 
     /// LB and RB: the part of the converter before or after the one shown, in the band's order, without going round; from
@@ -1803,17 +1842,7 @@ impl App {
     /// The gamepad (front_end.GridPad's events): the wall, the search's keyboard, the menu, or a dialog of the window.
     pub(crate) fn wall_pad(&mut self, button: &str, dx: i32, dy: i32) {
         if self.ui.overlay.is_some() {
-            // a dialog of the window (the closing card, a question): the directions move, A answers, B is Escape
-            let key = match button {
-                "move" if dx < 0 => NamedKey::ArrowLeft,
-                "move" if dx > 0 => NamedKey::ArrowRight,
-                "move" if dy < 0 => NamedKey::ArrowUp,
-                "move" => NamedKey::ArrowDown,
-                "a" => NamedKey::Enter,
-                "b" => NamedKey::Escape,
-                _ => return,
-            };
-            self.ui.wall.pad_keys.push(key);
+            self.pad_dialog(button, dx, dy);
             return;
         }
         if self.ui.wall.editing && button != "move" {
@@ -1832,6 +1861,11 @@ impl App {
         }
         let menu = self.ui.wall.menu.is_some();
         match button {
+            // L3 and R3 held, as in the games: the front-end's own « Quit Retro-Recomp? » (its menu's Quit)
+            "quit" => {
+                self.ui.wall.menu = None;
+                self.wall_act(WAct::Quit);
+            }
             "move" => self.wall_step(dx, dy),
             "a" => self.wall_accept(),
             "b" => self.wall_back(),
@@ -1867,6 +1901,8 @@ pub(crate) enum PadTarget {
     List,
     Queue,
     Options,
+    /// A dialog of the window over the converter (the quit card, a question): the pad answers it, nothing behind it acts.
+    Dialog,
     Nothing,
 }
 
@@ -1886,9 +1922,12 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     if ui.wall.open {
         return PadTarget::Wall;
     }
+    let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
+    if matches!(ui.overlay, Some(Overlay::Dialog(_))) {
+        return if typing { PadTarget::Nothing } else { PadTarget::Dialog };
+    }
     let free = ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none() && ui.memory.is_none()
-        && ui.board.is_none() && !ui.mp.modal() && ui.games.editing.is_none() && ui.mp.editing.is_none()
-        && ui.options.editing.is_none();
+        && ui.board.is_none() && !ui.mp.modal() && !typing;
     match (free, ui.options_open, ui.games.open) {
         (false, _, _) => PadTarget::Nothing,
         (true, true, _) => PadTarget::Options,
@@ -2032,6 +2071,63 @@ mod tests {
                 assert!(!app.ui.multi.open, "the pane folds as from Recomp.");
             }
         }
+    }
+
+    #[test]
+    fn l3_and_r3_ask_to_quit_with_no_chosen_and_the_pad_answers_the_card() {
+        // Arthur, 16 December 2026: the games' Quit combination closes Retro-Recomp too, after a question, never at once
+        use crate::app::Action;
+        use crate::overlay::{Outcome, Overlay};
+        use winit::keyboard::{Key, NamedKey};
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.wall.focused_window = true;
+        app.pad_event("quit", 0, 0);
+        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the quit card") };
+        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
+        assert!(dialog.message.is_empty(), "nothing runs: nothing to say");
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::None)), "No is chosen first, as in the games");
+        dialog.key(&Key::Named(NamedKey::ArrowLeft));
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseNow)), "Yes quits");
+        assert!(matches!(dialog.key(&Key::Named(NamedKey::Escape)), Outcome::Act(Action::None)), "B (Escape) cancels");
+        // with the card up the pad answers it, and nothing behind it acts
+        assert_eq!(pad_target(&app.ui), PadTarget::Dialog);
+        assert!(pad_acts(&app.ui));
+        for (button, dx, dy, key) in [("move", -1, 0, NamedKey::ArrowLeft), ("move", 1, 0, NamedKey::ArrowRight), ("a", 0, 0, NamedKey::Enter),
+                                      ("b", 0, 0, NamedKey::Escape)] {
+            app.pad_event(button, dx, dy);
+            assert_eq!(app.ui.wall.pad_keys.pop(), Some(key), "{button}");
+        }
+        for button in ["lb", "rb", "start", "y", "quit"] {
+            app.pad_event(button, 0, 0);
+            assert!(app.ui.wall.pad_keys.is_empty() && !app.ui.games.open && !app.ui.wall.open, "{button} does nothing under the card");
+        }
+        // a running line is named on the card: quitting stops it
+        app.ui.overlay = None;
+        app.ui.converting = true;
+        app.pad_event("quit", 0, 0);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the quit card") };
+        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_line"));
+        (app.ui.overlay, app.ui.converting, app.ui.extras.updating) = (None, false, true);
+        app.pad_event("quit", 0, 0);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the quit card") };
+        assert_eq!(dialog.message, app.ui.strings.t("pad_quit_update"));
+        // the player types, or a game runs: no card
+        (app.ui.overlay, app.ui.extras.updating) = (None, false);
+        app.ui.games.open = true;
+        app.ui.games.editing = Some(crate::form::Editing::new("search".into(), ""));
+        app.pad_event("quit", 0, 0);
+        assert!(app.ui.overlay.is_none(), "typing in the search field");
+        app.ui.games.editing = None;
+        app.ui.games.playing = Some("a game".into());
+        assert!(!pad_acts(&app.ui), "a game runs: the pad is the game's");
+        app.ui.games.playing = None;
+        // the front-end asks its own question, No chosen
+        app.ui.wall.open = true;
+        app.pad_event("quit", 0, 0);
+        let menu = app.ui.wall.menu.as_ref().expect("the front-end's question");
+        assert_eq!(menu.heading, app.ui.strings.t("front_end_quit_question"));
+        assert_eq!(menu.index, 1, "No chosen");
+        assert!(app.ui.overlay.is_none());
     }
 
     #[test]
