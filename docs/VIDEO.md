@@ -56,14 +56,20 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
   between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
   light, a slighter curve) or **Light** (1.15.0: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
-  the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
-- **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default) or **Grid** (the cells above). The soft
+  the brightness of the plain picture) or **Hyllian** (1.15.2: Hyllian's CRT shader, MIT: a
+  sharp cubic filter, a soft scanline and a magenta and green mask; drawn by the graphics card, simpler without it). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
+- **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default), **Grid** (the cells above), **SameBoy** or
+  **Authentic GBC** (1.15.2, drawn by the graphics card: below). The soft
   screen keeps about a third of the real screen's effect and the colours of the picture (1.15.0). The real screen imitates
   the handheld's own panel: on the Game Boy, a dot matrix whose gaps show a pale screen behind dark dots; on the Game Boy
   Color and Game Boy Advance, a colour TFT with a dark matrix and red, green and blue columns in each pixel; on the Game
   Gear, a softer colour screen. Each keeps part of the last picture in the next, as those slow screens did: moving things
-  leave a short trail, and games that flicker sprites to show them half-transparent look as intended. The LCD looks are
+  leave a short trail, and games that flicker sprites to show them half-transparent look as intended. These three are
   drawn the same way on every graphics driver.
+  **SameBoy** (the LCD shader of the SameBoy emulator, MIT) splits each pixel into red, green and blue columns that blend
+  into their neighbours, with a faint line between rows; **Authentic GBC** (fishku's shader, public domain) draws the
+  Game Boy Color's own subpixels, their shapes measured on a photo of the screen. Both keep the real screen's trail and are
+  drawn by the graphics card (Direct3D 11 or OpenGL); without it, or under Variable refresh, the real screen is shown instead.
 
 F3 names the look with its style, for example « CRT curved - Arcade ».
 

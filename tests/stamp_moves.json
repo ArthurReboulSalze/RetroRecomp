@@ -180,6 +180,58 @@
    ],
    "why": "Arcade box art: a set no longer takes the box of another game (« title » against « title: subtitle »); the cover modules (artwork, cover_titles, cover_sources) are host inputs of every machine.",
    "change": "docs/UPGRADES.md, « Arcade: a set keeps its own box (1.15.2) »"
+  },
+  {
+   "release": "1.15.2",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Looks on the graphics card (the CRT style Hyllian, the LCD styles SameBoy and Authentic GBC): three new shell files beside the looks' pass (rrhk_crt_hyllian.inc, rrhk_lcd_sameboy.inc, rrhk_lcd_gbc.inc), the pass, scanlines.h, the options and the catalogue changed; the shader notice page gained their notices. The Adventure runtime's copy of the pass changed too (it draws no LCD).",
+   "change": "docs/UPGRADES.md, « Looks on the graphics card (1.15.2) »"
   }
  ]
 }

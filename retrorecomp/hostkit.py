@@ -21,6 +21,7 @@ SHELL = tuple(f'shell/rrhk_{name}.c' for name in
 # build list, so the machines that compile the kit from their own CMake file need no change.
 SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_session.inc includes the chat
                   'shell/rrhk_crt_shader.inc', 'shell/rrhk_crts.inc',   # rrhk_video.c: the CRT looks' GPU pass (D35)
+                  'shell/rrhk_lcd_sameboy.inc', 'shell/rrhk_lcd_gbc.inc', 'shell/rrhk_crt_hyllian.inc',   # rrhk_crt_shader.inc: more looks on the card (16 December 2026)
                   'shell/rrhk_fit.inc',   # rrhk_menu.c: « Fit the picture », the player's own size (D65, 13 December 2026)
                   'shell/rrhk_help.inc',   # rrhk_menu.c: the F1 page (D66, 14 December 2026)
                   'shell/rrhk_mice.inc',   # rrhk_pointer.c: two mice, one gun each (28 November 2026)

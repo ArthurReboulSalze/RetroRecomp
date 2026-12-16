@@ -13,6 +13,7 @@
 #include "runtime_i18n.h"
 #include "display_settings.h"
 #include "hostkit/hostkit_internal.h"
+#define RRHK_KIT_SHADERS 1           /* SameBoy, Authentic GBC and Hyllian on the card too (rrhk_crt_shader.inc) */
 #include "rrhk_crt_shader.inc"     /* D35 stage 2: the CRT looks on the graphics card */
 
 /* Scale2x into a store of store_w x store_h source pixels (the target is twice that, store_w * 2 pixels a row). */
@@ -433,6 +434,17 @@ void rrhk_present_picture(RrhkRun *run) {
         rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
+            rrhk_pointer_draw(ren, &dst);
+            return;
+        }
+    }
+    /* D35, 16 December 2026: the LCD styles SameBoy and Authentic GBC are drawn by the graphics card, over the real screen's
+     * response; where the card's pass cannot draw them, the real screen below (rrhk_look_style gives its panel) */
+    if (rrhk.filter == RR_FILTER_LCD && rr_lcd_on_card(rrhk.lcd_style) && !run->software && !run->crt_pass_off && style >= 0) {
+        const SDL_Rect dst = rrhk_game_rect(ren);
+        if (rrhk_lcd_pass_draw(ren, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width, &dst, rrhk.lcd_style,
+                               rr_lcd_kind(style))) {
+            rrhk_shot_grab(run, ren, &dst);
             rrhk_pointer_draw(ren, &dst);
             return;
         }

@@ -215,7 +215,7 @@ Shared Game Boy settings written with the old default keys by a release before 1
 mappings remain available.
 
 - **F1** help, **Shift+F1** reset, **P** pause, **F2** the keyboard and gamepad mapping layout and options.
-- **F3** cycles the looks: sharp pixels, Scale2x, xBR smooth, light and strong scanlines, the CRT styles and the LCD screens ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options also set the CRT style (Light, Soft, Sharp, Arcade) and the LCD style (Soft screen, Real screen, Grid). **F4** cycles window, integer pixel-perfect fullscreen, aspect-fit
+- **F3** cycles the looks: sharp pixels, Scale2x, xBR smooth, light and strong scanlines, the CRT styles and the LCD screens ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options also set the CRT style (Light, Soft, Sharp, Arcade, Hyllian) and the LCD style (Soft screen, Real screen, Grid, SameBoy, Authentic GBC). **F4** cycles window, integer pixel-perfect fullscreen, aspect-fit
   fullscreen and stretched fullscreen.
 - **F5** switches immediately between pseudo black-and-white monochrome (the default) and classic green, without a menu or a pause.
   The choice is persistent; holding F5 does not repeatedly toggle it. The palette choice applies to DMG games.

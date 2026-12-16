@@ -46,9 +46,12 @@ static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
  *   Arcade: a cabinet monitor: thinner beams with deeper gaps, a strong slot mask (coarser on tall screens), more saturation
  *   and glow, brighter, and a slighter curve.
  *   Light (3 December 2026, a player asked for something subtler): shallow gaps, a faint mask, the light they take given back
- *   (gain, boost), almost no darkening toward the edges; the soft style's curve. */
-#define RR_CRT_STYLES 4
-enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT };
+ *   (gain, boost), almost no darkening toward the edges; the soft style's curve.
+ *   Hyllian (16 December 2026): drawn by the graphics card with its own shader (rrhk_crt_hyllian.inc: Hyllian's
+ *   crt-hyllian-fast with CRTS' mask); the numbers below are its stage-1 stand-in (strong scanlines, a half-dark mask,
+ *   sharp rows across), and its CRTS fields are read only by a build without that shader. */
+#define RR_CRT_STYLES 5
+enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT, RR_CRT_HYLLIAN };
 typedef struct RrCrtStyle {
     double sigma, depth;              /* stage 1: the beam's Gaussian (of a line) and how dark its gaps go */
     int boost, glow;                  /* stage 1: the added copies' colour mod (of 255): brightness, glow */
@@ -65,6 +68,7 @@ static const RrCrtStyle rr_crt_styles[RR_CRT_STYLES] = {
     {0.24, 0.80, 115, 24, 204, 0, 1, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.65f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.20, 0.85, 230, 96, 150, 1, 1, false, 0.04, 0.35, 0.018, 0.024, 0.90f, -3.0f, 0.40f, 3.0f, 3.0f, 1.15f, 1.30f, true},
     {0.30, 0.30, 40,  16, 236, 0, 1, false, 0.04, 0.12, 0.031, 0.041, 0.58f, -3.5f, 0.88f, 1.0f, 3.0f, 1.00f, 1.08f, false},
+    {0.24, 0.72, 140, 24, 150, 0, 0, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.50f, 1.0f, 3.0f, 1.00f, 1.00f, false},
 };
 static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT]; }
 /* The mask's cell size in output pixels: 1, or with coarse_mask one more per 1,000 rows of the picture's rectangle. */
@@ -143,7 +147,8 @@ static uint32_t rr_lcd_texel(int x, int y, int dst_w, int dst_h, int src_w, int 
 }
 /* ---- The handhelds' "Real screen" LCD style (D35, 27 Nov 2026): the screen each handheld had, drawn from its picture ----
  * lcd_style ([<Console>.Video]): 0 real screen, 1 the grid above, 2 soft screen (Arthur, 7 December 2026: about 30 % of the real
- * screen, the colours kept); an unknown value is the real screen. The panel is the machine's (RrhkMachine.lcd_panel), never stored:
+ * screen, the colours kept), 3 SameBoy and 4 Authentic GBC (on the graphics card, below); an unknown value is the real screen.
+ * The panel is the machine's (RrhkMachine.lcd_panel), never stored:
  *   TFT (Game Boy Color, Game Boy Advance): a dark matrix between the cells, R G B columns in each, a little ghosting;
  *   STN (Game Gear): the same, softer, with the passive screen's slower response;
  *   DMG (Game Boy): a monochrome dot matrix whose gaps show the light screen behind the dots, and the slow response.
@@ -154,8 +159,8 @@ static uint32_t rr_lcd_texel(int x, int y, int dst_w, int dst_h, int src_w, int 
  * screen, the added copy giving the light back. The light kept depends on the picture (the added copy clips the light parts),
  * at three window pixels a cell: real screen 70 % before, 77 % now, soft 93 % of Mario Kart Super Circuit's title screen (the
  * shell's drawing, .build/lcd-soft); on white 57 %, 70 % and 86 %; on mid grey 81 %, 80 % and 96 % (docs/HOST_KIT.md D35). */
-#define RR_LCD_STYLES 3
-enum { RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SOFT };
+#define RR_LCD_STYLES 5
+enum { RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SOFT, RR_LCD_SAMEBOY, RR_LCD_GBC };
 enum { RR_PANEL_TFT, RR_PANEL_STN, RR_PANEL_DMG, RR_PANELS };
 typedef struct RrLcdPanel {
     int ghost;                     /* of 256: the last shown picture's share in the next */
@@ -173,6 +178,22 @@ static const RrLcdPanel rr_lcd_panels[2 * RR_PANELS] = {
     {35, 7, 0.865, 0.91, 30, 0, 0},
     {38, 7, 1.0, 1.0, 0, 21, 0xc8d0a8u},
 };
+/* The two LCD styles drawn by the graphics card (Arthur, 16 December 2026; HOST_KIT D35 « The LCD on the graphics card »):
+ * 3 SameBoy (LIJI32's LCD shader, MIT: rrhk_lcd_sameboy.inc) and 4 Authentic GBC (fishku's Game Boy Color subpixels, CC0:
+ * rrhk_lcd_gbc.inc). Where the card's pass cannot draw (rrhk_crt_shader.inc), the real screen is drawn instead; both keep the
+ * real screen's slow response (the panel's ghost). Their numbers, per panel: SameBoy's COLOR_LOW, COLOR_HIGH and SCANLINE_DEPTH,
+ * Authentic GBC's brightness and blur. SameBoy keeps its own numbers. Authentic GBC's brightness is its largest (1.0, its own
+ * default 0.6), tuned on real frames (16 December 2026, .build/lcd-gpu, the shell's own drawing against the plain picture at five
+ * window pixels a pixel): at 0.6 it kept 61 % of the light (Kirby's Dream Land, Super Mario Bros. Deluxe, Sonic on the Game
+ * Gear), at 1.0 77 to 78 %; SameBoy keeps 88 %, the real screen 83 % of the colour games. */
+typedef struct RrLcdCard { float low, high, depth, bright, blur; } RrLcdCard;
+static const RrLcdCard rr_lcd_cards[RR_PANELS] = {
+    {0.8f, 1.0f, 0.1f, 1.0f, 0.3f},       /* TFT (Game Boy Color, Game Boy Advance) */
+    {0.8f, 1.0f, 0.1f, 1.0f, 0.3f},       /* STN (Game Gear) */
+    {0.8f, 1.0f, 0.1f, 1.0f, 0.3f},       /* DMG (Game Boy) */
+};
+static bool rr_lcd_on_card(int lcd_style) { return lcd_style == RR_LCD_SAMEBOY || lcd_style == RR_LCD_GBC; }
+
 static int rr_lcd_kind(int key) { return key >= 0 && key < 2 * RR_PANELS ? key % RR_PANELS : RR_PANEL_TFT; }
 static const RrLcdPanel *rr_lcd_panel(int key) { return &rr_lcd_panels[key >= 0 && key < 2 * RR_PANELS ? key : RR_PANEL_TFT]; }
 

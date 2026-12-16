@@ -348,6 +348,14 @@ The others once listed beside them were already made in earlier releases (the de
   The CPS-1 and CPS-2 path cores move (`cps1_knowledge.NATIVE_INPUTS`), and so do their quick-state keys: a state made before is
   refused cleanly. Interpreter fallback is unchanged (0 interpreted 68000 instruction on the routes above).
 
+## Looks on the graphics card (1.15.2)
+
+The « CRT style » row gains **Hyllian** and the handhelds' « LCD style » row **SameBoy** and **Authentic GBC**, drawn by the graphics card
+([HOST_KIT D35](HOST_KIT.md#d35)). Their shaders are host files of the player shell: the host stamps of every machine on the
+shell move (`tests/stamp_moves.json`), so their exports are upgraded, not converted again; no game stamp moves. The Adventure
+runtime is built again once, its copy of the looks' pass having changed (it draws no LCD). An earlier export reads the new LCD
+styles as the real screen, and the CRT style Hyllian as the machine's default.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the

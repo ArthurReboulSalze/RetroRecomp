@@ -669,7 +669,7 @@ static void full_script(void) {
     case 54:    /* 4x stays saved; a damaged value for the next start */
         CHECK(ui->menu == 0 && ui->gfx[0] == 2 && ini(L"Test3D.Video", L"resolution") == 2);
         CHECK(rr_ini_set(L"Test3D.Video", L"dither", L"7", ui->ini_file));
-        CHECK(rr_ini_set(L"Test3D.Video", L"crt_style", L"4", ui->ini_file));   /* a style this build does not know (D35) */
+        CHECK(rr_ini_set(L"Test3D.Video", L"crt_style", L"5", ui->ini_file));   /* a style this build does not know (D35) */
         /* the triggers are L2 and R2 here: buttons of the pad, no longer the speed controls of player 1 */
         axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
         break;
@@ -788,7 +788,7 @@ static void reload_script(void) {
     case 0:
         CHECK(apply_count == 2 && applied[0].option == 0 && applied[0].value == 2 && applied[1].option == 1 && applied[1].value == 0);
         CHECK(scale == 4);
-        CHECK(rrhk_ui()->crt_style == 0);      /* 4 is no style: the machine's own (soft) */
+        CHECK(rrhk_ui()->crt_style == 0);      /* 5 is no style: the machine's own (soft) */
         /* a trigger binding is read back on a machine whose triggers are buttons */
         CHECK(rrhk_ui()->buttons[0][A_L1] == RRHK_PAD_LEFT_TRIGGER && rrhk_ui()->buttons[0][A_L2] == SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
         stop = true;
@@ -3769,11 +3769,11 @@ static int order_next_in(const int *order, int count, int style, int dir) {
     return order[(at + (dir < 0 ? count - 1 : 1)) % count];
 }
 static int order_next_style(int style, int dir) {
-    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
+    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_HYLLIAN};
     return order_next_in(order, RR_CRT_STYLES, style, dir);
 }
 static int order_next_lcd(int style, int dir) {
-    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SAMEBOY, RR_LCD_GBC};
     return order_next_in(order, RR_LCD_STYLES, style, dir);
 }
 static void look_order_script(void) {
