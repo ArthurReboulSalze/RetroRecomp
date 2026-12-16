@@ -293,14 +293,35 @@ def _saved_cover(directory: Path, key: str | None, system_id: str, prefer3d: boo
 
 
 def _borrowed(cover: dict, rom_path: Path, title: str, system_id: str, extra_titles: tuple[str, ...]) -> bool:
-    """A box an arcade set saved under its own ROM although its name is another game's (tmnt held the box of Turtles in
-    Time, 16 December 2026): searched again. Only a libretro box is known by its name."""
-    # A renamed file names no set (no extra title): its saved box cannot be judged and stays.
+    """A box an arcade set saved under its own ROM although it is proven another game's (tmnt held the box of Turtles in
+    Time, 16 December 2026): its name is not this set's and is another game's of the same catalogue. Anything less keeps
+    the saved box. Only a libretro box is known by its name; a renamed file names no set and cannot be judged."""
     if not _whole_titles(system_id) or not extra_titles or cover['source'] != 'libretro_cache':
         return False
     name = [cover['path'].name]
-    return not (choose_cover(name, rom_path.stem, title, system_id=system_id, extra_titles=extra_titles)
-                or _exact_fallback(name, profile_cover_fallback_titles(system_id, rom_path)))
+    if (choose_cover(name, rom_path.stem, title, system_id=system_id, extra_titles=extra_titles)
+            or _exact_fallback(name, profile_cover_fallback_titles(system_id, rom_path))):
+        return False
+    games = _catalogue_games(system_id)
+    family = {g['set']: g.get('parent') or g['set'] for g in games}
+    own = family.get(rom_path.stem.casefold())
+    for rom_set, parent in family.items():
+        if own is None or parent == own:
+            continue
+        other = profile_cover_titles(system_id, Path(rom_set + '.zip'))[:1]
+        if other and choose_cover(name, rom_set, other[0], system_id=system_id, extra_titles=other):
+            return True
+    return False
+
+
+def _catalogue_games(system_id: str) -> list[dict]:
+    """The sets of an arcade board's catalogue; none when it cannot be read (a saved box then stays)."""
+    from . import catalogue_record
+    from .systems import get_profile
+    try:
+        return catalogue_record.module_for(get_profile(system_id).catalogues.local_catalogue).games()
+    except Exception:  # noqa: BLE001 - a box is never worth a failed conversion
+        return []
 
 
 def _remember_cover(cover: dict, directory: Path, key: str | None, system_id: str,

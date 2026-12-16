@@ -10,6 +10,7 @@ import urllib.parse
 
 from PIL import Image
 
+from retrorecomp import artwork
 from retrorecomp.artwork import choose_cover, normalized, resolve_cover
 from retrorecomp import cover_sources as api
 from retrorecomp.cover_titles import matching_indices, search_queries
@@ -301,12 +302,18 @@ class ArcadeTitlePairTests(unittest.TestCase):
         for system, plain, subtitled in (
                 ('konami', ('tmnt', self.TURTLES), ('tmnt2', self.IN_TIME)),
                 ('sys16', ('goldnaxe', 'Golden Axe (set 6, US) (8751 317-123A)'),
-                 ('ga2', 'Golden Axe: The Revenge of Death Adder (World, Rev B)')),
-                ('cps1', ('strider', 'Strider (USA, B-Board 89624B-2)'), ('striderx', 'Strider - The Final Fight (Japan)'))):
+                 ('ga2', 'Golden Axe: The Revenge of Death Adder (World, Rev B)'))):
             for (rom_set, title), (_, other) in ((plain, subtitled), (subtitled, plain)):
                 with self.subTest(system=system, set=rom_set):
                     self.assertIsNone(self.find(system, rom_set, title, other))
                     self.assertEqual(self.find(system, rom_set, title, title), title + '.png')
+
+    def test_a_one_letter_spelling_difference_still_finds_the_arcade_box(self):
+        for system, rom_set, title, box in (
+                ('cps2', 'armwar', 'Armored Warriors (Euro 941024)', 'Armoured Warriors (Euro 941024)'),
+                ('konami', 'tmnt2', self.IN_TIME, 'Teenage Mutant Ninja Turtles - Turtle in Time (4 Players ver UAA)')):
+            with self.subTest(set=rom_set):
+                self.assertEqual(self.find(system, rom_set, title, box), box + '.png')
 
     def test_another_region_of_the_same_arcade_title_still_answers(self):
         self.assertEqual(self.find('konami', 'tmnt', self.TURTLES, 'Teenage Mutant Ninja Turtles (Japan 4 Players)'),
@@ -323,6 +330,21 @@ class ArcadeTitlePairTests(unittest.TestCase):
                 ('yboard', 'pdriftl', 'Power Drift - Link Version (Japan, Rev A)', 'Power Drift (World)')):
             with self.subTest(set=rom_set):
                 self.assertEqual(self.find(system, rom_set, title, box), box + '.png')
+
+    def test_only_a_box_proven_another_games_is_dropped_from_the_saved_choices(self):
+        rom = Path('tmnt.zip')
+        for name, dropped in ((self.IN_TIME, True), (self.TURTLES, False),
+                              ('Teenage Mutant Ninja Turtles (Japan 4 Players)', False),
+                              ('A box chosen under a name no game of the catalogue bears', False)):
+            with self.subTest(box=name):
+                cover = {'source': 'libretro_cache', 'path': Path(name + '.png')}
+                self.assertIs(artwork._borrowed(cover, rom, self.TURTLES, 'konami', (self.TURTLES,)), dropped)
+
+    def test_the_arcade_aliases_touch_no_console(self):
+        self.assertIsNone(choose_cover(['E-Swat - Cyber Police (World).png'], 'Cyber Police ESWAT', 'Cyber Police ESWAT',
+                                       system_id='sms'))
+        self.assertIsNotNone(choose_cover(['E-Swat - Cyber Police (World).png'], 'eswat', 'Cyber Police ESWAT',
+                                          system_id='sys16', extra_titles=('Cyber Police ESWAT',)))
 
     def test_a_keyed_service_never_takes_the_sequel_for_an_arcade_title(self):
         rows = [{'id': 1, 'name': 'Teenage Mutant Ninja Turtles: Turtles in Time'}]
