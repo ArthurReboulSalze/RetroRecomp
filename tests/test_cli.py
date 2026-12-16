@@ -62,7 +62,7 @@ class Envelope(unittest.TestCase):
         self.assertEqual(list(cli.envelope('games', 0, {'a': 1})),
                          ['schema', 'command', 'ok', 'exit_code', 'status', 'result', 'error'])
         refused = cli.envelope('play', cli.REFUSED, None, 'no such game')
-        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (2, False, 5, 'refused'))
+        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (3, False, 5, 'refused'))
         self.assertEqual(refused['error'], {'message': 'no such game'})
         self.assertEqual({0: 'ok', 1: 'failed', 2: 'usage', 3: 'missing_dependency', 4: 'conversion_failed', 5: 'refused',
                           6: 'network_unavailable'}, cli.EXIT_CODES)
@@ -115,7 +115,7 @@ class Games(Fixture):
     def test_the_list_has_stable_keys_and_filters(self):
         code, out, _ = run('games', '--json', inventory=self.inventory)
         answer = json.loads(out)
-        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 2, 3))
+        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 3, 3))
         row = answer['result']['games'][0]
         for key in ('title', 'system', 'machine', 'version', 'status', 'level', 'executable', 'report', 'custom_settings',
                     'custom_settings_ticked', 'custom_settings_profile', 'custom_settings_supported', 'exists', 'favorite'):
@@ -124,6 +124,23 @@ class Games(Fixture):
         self.assertEqual([g['title'] for g in json.loads(out)['result']['games']], ['Tetris'])
         code, out, _ = run('games', '--json', '--status', 'missing', inventory=self.inventory)
         self.assertEqual(json.loads(out)['result']['count'], 0)
+
+    def test_each_game_says_its_core(self):
+        """From its report: `core` from 1.15.2, `backend` before; none for a machine with one core or without a report."""
+        for title, report in (('Alex Kidd', {'core': 'functions', 'backend': 'functions'}),
+                              ('Alex Kidd in Shinobi World', {'backend': 'banked'})):
+            path = Path(self.games[title].report)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report), encoding='utf-8')
+        code, out, _ = run('games', '--json', inventory=self.inventory)
+        found = {row['title']: (row['core'], row['core_name']) for row in json.loads(out)['result']['games']}
+        self.assertEqual(found, {'Alex Kidd': ('functions', 'Functions (smsggrecomp, mstan)'),
+                                 'Alex Kidd in Shinobi World': ('banked', 'RR-Banked'), 'Tetris': (None, None)})
+        _, out, _ = run('games', inventory=self.inventory)
+        self.assertIn('CORE', out)
+        self.assertIn('RR-Banked', out)
+        _, out, _ = run('games', '--system', 'gb', inventory=self.inventory)
+        self.assertNotIn('CORE', out)
 
     def test_the_text_list_names_each_game(self):
         code, out, _ = run('games', inventory=self.inventory)

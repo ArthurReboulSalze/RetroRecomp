@@ -49,6 +49,13 @@ patch made on a headered dump.
 An arcade set (a ZIP romset) takes `--patch` once per file of the set it changes: a checked patch finds its file, an
 unchecked one is named after the file it is for (« 36.11f.ips »); the new set is identified by the machine's own reader.
 
+**Cores.** Some machines can be converted with more than one core (today the Master System and the Game Gear: `banked`, shown
+as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental). `convert` and `batch`
+use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
+applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core` and
+`--gg-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former name of `--core` for
+these two machines. `games` shows each game's core. A recipe (`recipe make`) exists for RR-Banked exports only.
+
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
 `inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
@@ -72,7 +79,7 @@ retro-recomp games [--system ID]... [--status STATUS]... [--scan]
 
 `--system` takes the machine ids (`sms`, `gg`, `gb`, `md`, ...); `--status` one of `covered`, `fallback`, `no_hints`, `new_hints`,
 `changed`, `missing`, `unreadable`, `unverified`, `chip` (only the cartridge's own chip ran interpreted). `--scan` first runs the window's Scan games over the default folders and the
-folders you added; an empty list is scanned once on its own. Each row: title, machine, version, status, scan level, executable,
+folders you added; an empty list is scanned once on its own. Each row: title, machine, core (for a machine with more than one), version, status, scan level, executable,
 report path, and whether custom settings are on.
 
 ### play
@@ -167,11 +174,11 @@ failure; scripts that test for 1 should test for non-zero.
 
 ## JSON
 
-`--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number (2 since 1.15.0:
-`sync` and `doctor` say how the shared base is kept).
+`--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number (3 since 1.15.2: `games` says
+each game's core; 2 since 1.15.0: `sync` and `doctor` say how the shared base is kept).
 
 ```json
-{"schema": 2, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
+{"schema": 3, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
 ```
 
 `status` is the name of the exit code (`game_exit` for a `play` whose game returned non-zero); `error` is `{"message": "..."}` when
@@ -179,7 +186,7 @@ failure; scripts that test for 1 should test for non-zero.
 
 | Command | `result` |
 |---|---|
-| `games` | `count`, `inventory`, `games[]`: `title system machine version compatible status level target executable report exists favorite identity hints custom_settings custom_settings_ticked custom_settings_profile custom_settings_supported` |
+| `games` | `count`, `inventory`, `games[]`: `title system machine core core_name version compatible status level target executable report exists favorite identity hints custom_settings custom_settings_ticked custom_settings_profile custom_settings_supported` |
 | `play` | `executable title exit_code timed_out headless custom_settings_profile log` |
 | `covers` | `dry_run candidates found not_found unavailable deferred github_limit_returns_at games[]` (`title system identity result`) |
 | `covers apply` | `dry_run would_change[] without_cover[] already_applied[] busy[] applied[] refused[]` |

@@ -18,6 +18,11 @@ core that is not the primary reads no shared or qualified path and sends none: i
 (`library_root`) until it becomes the primary, when the base's records of the former engine lapse to pending and are
 qualified again on the new engine revision (docs/COMPILATION_LIBRARY.md, « Qualified »). docs/NEW_MACHINE.md, « Adding a
 core », is the playbook.
+
+**The command line needs no edit for a new core** (Arthur, 16 December 2026): declare it in `CORES` and nowhere else. The
+`--core` and `--<machine>-core` flags, their help and refusals, `games`, the request, the identity and the recipe options all
+read this module; never name a machine, a core id or a `backend` value in the command line's code.
+`tests/test_machine_cores.py` (EveryCoreOnTheCommandLineTests) reaches every declared core, and one registered by the test.
 """
 from __future__ import annotations
 
@@ -97,6 +102,18 @@ def offered(system: str) -> tuple[Core, ...]:
     return declared[:1] + tuple(core for core in declared[1:] if is_available(core))
 
 
+def named(system: str, text: str) -> Core | None:
+    """The offered core a player names, by its id or by its name as the window shows it, in any case (a foreign core's name
+    also without its « (origin) »); None when the machine offers no core of that name."""
+    wanted = str(text).strip().casefold()
+    for core in offered(system):
+        name = core.label.casefold()
+        names = {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}
+        if wanted in names:
+            return core
+    return None
+
+
 def option_name(system: str) -> str:
     """The preference that holds a machine's chosen core: one name per machine, so that the choices never mix."""
     return f'{system}_core'
@@ -128,6 +145,14 @@ def option_keys(profile) -> tuple:
 def by_backend(system: str, backend: str) -> Core | None:
     """The core of a machine that runs a mode of its build (`Core.backend`), None when none does."""
     return next((core for core in cores(system) if core.backend and core.backend == backend), None)
+
+
+def former_backend(preferences: dict) -> str:
+    """The `backend` setting of a run that names none, as the window passes it: the value of the former Options checkbox of the
+    machines whose cores are modes of their build, which chooses the core of a player who never chose one."""
+    from .i18n import extended_default
+    recommended, other = (core.backend for core in SEGA8)
+    return recommended if extended_default(preferences) else other
 
 
 def label(system: str, core_id: str, tr=None) -> str:

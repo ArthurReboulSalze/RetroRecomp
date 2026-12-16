@@ -280,8 +280,8 @@ def _sega_paths(profile, rom, report: dict) -> tuple[dict, list]:
     the gameplay records together: `knowledge_build.build_record(offered=True)`), or the reason it cannot travel."""
     from .knowledge_build import build_record, engines
     _need(report.get('backend') == 'banked',
-          'This export was made with the functions backend, which leaves received paths aside '
-          '(systems.master_system.convert_checked): it has no recipe. Convert the game with the default backend.',
+          'This export was made with the Functions core, which leaves received paths aside '
+          '(systems.master_system.convert_checked): it has no recipe. Convert the game with the RR-Banked core.',
           'record')
     profiles = (report.get('learning') or {}).get('native_profiles') or {}
     _need(not profiles.get('pending_windows') and not profiles.get('windows_over_limit'),
@@ -443,6 +443,7 @@ def run_job(job_path: Path) -> int:
     from . import knowledge, packing
     from .batch import convert_batch, identify
     from .knowledge_exchange import import_document
+    from .machine_cores import primary
     from .paths import console_options, load_preferences
     from .systems import get_profile
     job = json.loads(Path(job_path).read_text(encoding='utf-8'))
@@ -465,8 +466,10 @@ def run_job(job_path: Path) -> int:
         for _, key in console_options('path', 'choice'):
             keywords[key.name] = saved.get(key.name) if key.kind == 'path' else key.default
         keywords.update(conversion_options(recipe['options'], get_profile(recipe['system'])))
+        # The host's core: the recipe names it when it is not the primary; else the primary, by its mode when it is one.
+        first = primary(recipe['system'])
         record = convert_batch([item], Path(job['output']), force=True, prepare_shared=True, emit=print,
-                               passes=1, scan_level='quick', backend='banked', profile=None,
+                               passes=1, scan_level='quick', backend=(first and first.backend) or 'banked', profile=None,
                                language=job['language'], boxart_dir=None, online_cover=False,
                                use_cover=bool(job['cover']), icon_tags=True, **keywords)
         game = record['games'][0]

@@ -39,7 +39,7 @@ from retrorecomp.paths import ROOT, save_game_language, games_root, load_prefere
 from retrorecomp.i18n import log_text
 from retrorecomp import conversion_counts
 from retrorecomp.batch import identify_all, convert_batch, system_output
-from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, profile_for_path
+from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, get_profile, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
 
@@ -110,13 +110,56 @@ def _option_flag(key) -> str:
     return '--' + key.name.replace('_', '-')
 
 
+def core_systems() -> tuple:
+    """The machines that offer a choice of cores on this installation."""
+    from retrorecomp.machine_cores import CORES, offered
+    shown = {profile.id for profile in available_profiles()}
+    return tuple(system for system in CORES if system in shown and len(offered(system)) > 1)
+
+
+def core_words(system: str) -> str:
+    """A machine's cores as --help lists them: each id with its name and what the window says of it."""
+    from retrorecomp.i18n import STRINGS
+    from retrorecomp.machine_cores import label, offered
+    return ', '.join(f"{core.id} ({label(system, core.id, lambda key: STRINGS[key][0]).replace(' · ', ', ')})"
+                     for core in offered(system))
+
+
+def core_list() -> str:
+    """Every machine's cores, the machines that share a list named together."""
+    groups = {}
+    for system in core_systems():
+        groups.setdefault(core_words(system), []).append(get_profile(system).name)
+    return '; '.join(f"{', '.join(machines)}: {words}" for words, machines in groups.items())
+
+
+def add_core_options(command) -> None:
+    """--core, and --backend, its former name for the machines whose cores are modes of their build."""
+    from retrorecomp.machine_cores import CORES, cores
+    command.add_argument('--core', metavar='NAME',
+        help='The core to convert with, for a machine that has more than one, by its id or its name. ' + core_list() +
+             '. Default: the core chosen in Options. Refused (exit 2) when none of the games has a machine with that core.')
+    modes = tuple(dict.fromkeys(core.backend for system in CORES for core in cores(system) if core.backend))
+    machines = ', '.join(get_profile(system).name for system in CORES if any(core.backend for core in cores(system)))
+    command.add_argument('--backend', choices=modes, default=None,
+        help=f'Former name of --core for {machines} ({" or ".join(modes)}); default: the core chosen in Options, '
+             'else what the former Options checkbox said.')
+
+
 def add_machine_options(command, *, developer: bool | None = None) -> None:
     """The firmware paths and choices every machine declares, as `--<id>-<firmware>` flags.
 
     ``developer`` keeps the options of the machines every installation carries (False) or of the developer-only
     ones (True); None adds all of them, in registration order."""
+    from retrorecomp.machine_cores import named, option_names
     for profile, key in console_options('path', 'choice'):
         if developer is not None and profile.developer_only != developer:
+            continue
+        if key.name in option_names():      # a machine's own core flag: an id or a name, as --core takes them
+            command.add_argument(_option_flag(key), choices=key.choices, default=None,
+                type=lambda text, system=profile.id: getattr(named(system, text), 'id', text),
+                help=f'{profile.name}: the core to convert with, {core_words(profile.id)}; default: the one chosen in '
+                     'Options. Ignored for other consoles.')
             continue
         from retrorecomp.i18n import STRINGS
         words = STRINGS[key.label][0] if key.label in STRINGS else key.label or key.name     # an interface key: its English words
@@ -158,6 +201,37 @@ def machine_keywords(args) -> dict:
             values[key.name] = None          # an explicit --backend chooses the core (machine_cores.chosen), not the saved one
         else:
             values[key.name] = given or saved.get(key.name, key.default)
+    return values
+
+
+def former_backend(args) -> str:
+    """The `backend` setting of a conversion: --backend, else the one the window passes (machine_cores.former_backend)."""
+    from retrorecomp import machine_cores
+    return args.backend or machine_cores.former_backend(load_preferences())
+
+
+def asked_cores(args, items, parser) -> dict:
+    """What --core adds to the `convert_batch` keywords, checked against the machines of the games to convert: an explicit
+    --core or --backend that none of them can follow is a usage error (exit 2), and so are two that disagree. A machine's own
+    --<id>-core wins over --core."""
+    from retrorecomp.machine_cores import CORES, cores, named, option_name
+    systems = sorted({item.system for item in items if item.system and not item.error})
+    names = lambda found: ', '.join(get_profile(system).name for system in found)
+    if not args.core:
+        if args.backend and systems and not any(core.backend for system in systems for core in cores(system)):
+            parser.error(f'--backend {args.backend} does not apply to {names(systems)}. ' + core_list() + '.')
+        return {}
+    taking = [system for system in systems if named(system, args.core)]
+    if (systems and not taking) or not any(named(system, args.core) for system in core_systems()):
+        parser.error(f'--core {args.core}: ' + (f'{names(systems)} has no such core. ' if systems else 'no such core. ')
+                     + core_list() + '.')
+    values = {option_name(system): named(system, args.core).id for system in CORES
+              if named(system, args.core) and not getattr(args, option_name(system), None)}
+    if args.backend and any(named(system, args.core).backend not in ('', args.backend) for system in taking):
+        parser.error(f'--core {args.core} and --backend {args.backend} ask for two different cores.')
+    others = [system for system in systems if system not in taking]
+    if others:
+        print(f'Retro-Recomp: --core {args.core} is left aside for {names(others)}.', file=sys.stderr)
     return values
 
 
@@ -330,8 +404,7 @@ def main() -> int:
     build.add_argument('--scan-level', choices=('quick', 'standard', 'extended', 'thorough'),
         help='Discovery scan level for every console (default: the per-console level saved in Options, '
              'else standard; --md-advanced-scan means thorough and --nes-advanced-scan extended).')
-    build.add_argument("--backend", choices=("functions", "banked"), default=None,
-        help="banked (default): extended native ROM coverage and learned RAM variants, Sega mapper.")
+    add_core_options(build)
     covers = build.add_mutually_exclusive_group()
     covers.add_argument("--cover", type=Path, help="Choose an icon image; takes priority over BoxArt.")
     covers.add_argument("--no-cover", action="store_true", help="Build without box art icons.")
@@ -355,9 +428,7 @@ def main() -> int:
     add_machine_options(batch)
     batch.add_argument("--output", type=Path, default=games_root(),
         help="Games root (default: Games beside the converter). Console folders are added automatically.")
-    batch.add_argument("--backend", choices=("functions", "banked"), default=None,
-        help="Master System / Game Gear engine (former switch): banked (default) or functions; --sms-core / --gg-core say it "
-             "per machine and win over it, and either wins over the core saved in Options.")
+    add_core_options(batch)
     batch.add_argument("--passes", type=int, default=3)
     batch.add_argument("--frames", type=int, default=3600)
     batch.add_argument("--jobs", type=int, default=0,
@@ -640,7 +711,7 @@ def main() -> int:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
-                machine = machine_keywords(args)
+                machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
                 # The shared base, as the window applies it: its qualified paths let a known game take the
@@ -670,7 +741,7 @@ def main() -> int:
                         emit=lambda text: log_to(log_text(text, args.language)),
                         jobs=args.jobs, prepare_shared=True, overwrite=not args.no_overwrite, force=args.force,
                         passes=args.passes, frames=args.frames,
-                        backend=args.backend or 'banked', language=args.language,
+                        backend=former_backend(args), language=args.language,
                         boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover, use_cover=not args.no_cover,
                         icon_tags=not args.no_icon_tags, **switch_keywords(args),
                         scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
@@ -717,18 +788,19 @@ def main() -> int:
                     if args.title and len(items) == 1:
                         item.title = args.title
                     item.cover = args.cover
+                asked = asked_cores(args, items, parser)
                 kept = {} if explicit_language or not items[0].system else game_languages(
                     [system_output(args.output or games_root(), items[0].system)])
                 try:
                     record = convert_batch(items, args.output or games_root(), profile=args.profile,
                         emit=lambda text: log_to(log_text(text, args.language)),
                         prepare_shared=True,
-                        passes=args.passes, frames=args.frames, backend=args.backend or 'banked', language=args.language,
+                        passes=args.passes, frames=args.frames, backend=former_backend(args), language=args.language,
                         boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover,
                         use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
                         **switch_keywords(args),
                         scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
-                        **machine_keywords(args),
+                        **{**machine_keywords(args), **asked},
                         standard_override=None if args.video_standard == 'auto' else args.video_standard)
                 finally:
                     for game_output, language in kept.items():
