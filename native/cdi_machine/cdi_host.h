@@ -16,6 +16,10 @@ unsigned rr_cdi_frame_index(void);
 const uint32_t *rr_cdi_pixels(int *width, int *height);               /* rows of CDI_SCREEN_W pixels */
 size_t rr_cdi_take_audio(int16_t *out, size_t capacity);              /* the last field's samples, left and right, once */
 uint64_t rr_cdi_interpreted(void);
+/* The discs of the game, and the change of the one in the drive (it takes the two seconds of the tray going out and in). */
+int rr_cdi_media_count(void);
+int rr_cdi_media_current(void);                                        /* from 0: the one in the drive, or on its way there */
+bool rr_cdi_media_select(int index);
 void rr_cdi_pointed(int moved[4]);                                  /* the last field's pointer: where the hand took it from (x, y) and to */
 
 /* Multiplayer (hostkit_session.h). */

@@ -738,8 +738,13 @@ def main() -> int:
                 from retrorecomp.rom_sources import disk_sets
                 from retrorecomp.i18n import tr
                 sets = disk_sets(paths)
-                if sets.grouped:
-                    print(tr('x68_sets_grouped', args.language, count=sets.grouped), file=sys.stderr)
+                if sets.grouped > len(sets.claimed):
+                    print(tr('x68_sets_grouped', args.language, count=sets.grouped - len(sets.claimed)), file=sys.stderr)
+                for profile, title, count, left_out in sets.claimed:
+                    if not left_out:
+                        print(tr(f'{profile}_set_queued', args.language, title=title, count=count), file=sys.stderr)
+                    for number, name, why in left_out:
+                        print(tr(f'{profile}_set_left_out', args.language, title=title, number=number, count=count, name=name, why=why), file=sys.stderr)
                 for title, missing, total in sets.incomplete:
                     print(tr('x68_set_incomplete', args.language, title=title,
                              missing=', '.join(map(str, missing)), total=total), file=sys.stderr)

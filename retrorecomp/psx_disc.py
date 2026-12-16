@@ -262,6 +262,8 @@ class Disc:
 # ---- containers -------------------------------------------------------------------------------------------------------
 
 _MODES = {'MODE1/2352': 2352, 'MODE2/2352': 2352, 'MODE1/2048': 2048, 'MODE2/2336': 2336, 'AUDIO': 2352}
+# The names some sheets give a CD-i track (Redump's CD-i sheets do): the same Mode 2 sectors, so the same disc and the same digest.
+_CUE_ALIASES = {'CDI/2352': 'MODE2/2352', 'CDI/2336': 'MODE2/2336'}
 
 
 def glob_escape(text: str) -> str:
@@ -301,7 +303,7 @@ def read_cue(path: Path) -> Disc:
         elif key == 'TRACK':
             if cur_file is None or len(tok) < 3:
                 raise DiscError(f'{path.name}: TRACK before FILE')
-            mode = tok[2].upper()
+            mode = _CUE_ALIASES.get(tok[2].upper(), tok[2].upper())
             if mode not in _MODES:
                 raise DiscError(f'{path.name}: track mode {mode} is not supported')
             cur_track = {'number': int(tok[1]), 'mode': mode, 'index': {}, 'pregap': 0, 'postgap': 0}
@@ -534,6 +536,12 @@ class _ChdSource:
 _CHD_MODES = {'MODE2_RAW': 'MODE2/2352', 'MODE1_RAW': 'MODE1/2352', 'AUDIO': 'AUDIO'}
 
 
+def audio_only(disc: Disc) -> bool:
+    """A disc with no data track at all: a soundtrack or a music CD, no game for any machine (a CD-i Ready disc looks so too and is
+    told apart by its own reader first)."""
+    return bool(disc.tracks) and all(track.mode == 'AUDIO' for track in disc.tracks)
+
+
 def read_chd(path: Path) -> Disc:
     """A CHD of a CD (version 4 or 5, any of its codecs), with the numbering of sectors of its CUE/BIN source (`cd_chd.layout`, shared
     with the PC Engine CD). A CHD with a parent, a GD-ROM or a track of a mode the PlayStation reader does not take is refused."""
@@ -546,7 +554,7 @@ def read_chd(path: Path) -> Disc:
     odd = next((t for t in chd.tracks if t.type not in _CHD_MODES), None)
     if odd is not None:
         chd.close()
-        raise DiscError(f'{path.name}: track {odd.number} is {odd.type}, a CHD track mode the PlayStation reader does not take')
+        raise DiscError(f'{path.name}: track {odd.number} is {odd.type}, a CHD track mode this disc reader does not take')
     places = cd_chd.layout(chd.tracks)
     spans, sector = [], 0
     for place in places:
@@ -685,7 +693,7 @@ def open_disc(path: Path, index: int = 0) -> Disc:
         if sheet is not None:
             return open_disc(sheet)
         return read_raw_image(path)
-    raise DiscError(f'{path.name}: not a disc image the PlayStation reader knows')
+    raise DiscError(f'{path.name}: not a disc image this reader knows')
 
 
 def disc_count(path: Path) -> int:

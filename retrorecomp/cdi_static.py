@@ -50,11 +50,31 @@ def modules_of(data: bytes) -> Iterator[bytes]:
         at = data.find(b'\x4a\xfc', at + (size or 2))
 
 
+def video_discs(pack: Path) -> list[int]:
+    """The discs (from 1) that hold MPEG video or sound, which only the Digital Video cartridge plays: told by the sector's own sub-header
+    (Form 2, video coded 0x0F or audio coded 0x7F; found on the one such disc in hand and on none of seven others, 16 December 2026)."""
+    found = []
+    with disc_pack.Reader(pack) as disc:
+        for number, (tracks, _) in enumerate(disc.pack.discs, 1):
+            for track in tracks:
+                if track.kind == 0 or track.sector_bytes != SECTOR:
+                    continue
+                for first in range(0, track.sectors, RUN):
+                    image = disc.sectors(track, first, min(RUN, track.sectors - first))
+                    if any(mode & 0x22 == 0x22 and coding == 0x0F or mode & 0x24 == 0x24 and coding == 0x7F
+                           for mode, coding in zip(image[18::SECTOR], image[19::SECTOR])):
+                        found.append(number)
+                        break
+                if found[-1:] == [number]:
+                    break
+    return found
+
+
 def modules_of_disc(pack: Path) -> Iterator[bytes]:
-    """The modules of the first disc's data sectors, each read through the sectors that follow it. Sectors of a real-time record (pictures, sound) and of Form 2 hold no
+    """The modules of the data sectors of the game's discs, each read through the sectors that follow it. Sectors of a real-time record (pictures, sound) and of Form 2 hold no
     module. The pack may be compressed or not: it is read by `disc_pack.Reader`."""
     with disc_pack.Reader(pack) as disc:
-        for track in disc.pack.discs[0][0]:
+        for track in (track for tracks, _ in disc.pack.discs for track in tracks):
             if track.kind == 0 or track.sector_bytes != SECTOR:
                 continue
             for number in range(0, track.sectors, RUN):

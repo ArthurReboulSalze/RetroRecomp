@@ -20,6 +20,13 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 APERTURES = ((0x000000, 0x080000), (0x200000, 0x280000), (0x400000, 0x480000))
 
 
+def _refused(verdict) -> UnsupportedConsoleError:
+    """A refusal that names the machine: the window's row says « Philips CD-i » and why, never « Unknown system »."""
+    refused = UnsupportedConsoleError(str(verdict))
+    refused.detected_system, refused.refusal = 'cdi', verdict.key
+    return refused
+
+
 class PhilipsCdiProfile(SystemProfile):
     id = 'cdi'
     name = 'Philips CD-i'
@@ -88,10 +95,31 @@ class PhilipsCdiProfile(SystemProfile):
         verdict = recognise(path)
         if verdict is None:
             return None
-        if isinstance(verdict, str):
-            raise UnsupportedConsoleError(verdict)
+        if verdict is not True:
+            raise _refused(verdict)
         if not self.available():
             raise UnsupportedConsoleError(f'{path.name}: a Philips CD-i disc; this installation does not carry the CD-i files.')
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Philips CD-i; choose Automatic or Philips CD-i.', self.id)
+        return self
+
+    # The numbered discs of one game (« (Disc 1) », « (Disc 2) ») are one entry, an M3U (rom_sources.disk_sets), when their content
+    # says they are a CD-i game's (cdi.claims_set): a CUE sheet or a CHD is also other machines' disc, so the suffix says nothing.
+    disk_set = (('.cue', '.chd'), 'cdi-sets')
+
+    def disk_set_claims(self, paths) -> bool:
+        from ..cdi import claims_set
+        return self.available() and claims_set(paths)
+
+    def identify_playlist(self, path: Path, selected_system: str | None):
+        """A set of discs (an M3U) of this machine: itself, its refusal, or None when no disc of it is the CD-i's."""
+        from ..cdi import recognise_set
+        from ..rom_sources import playlist_owner
+        verdict = recognise_set(path, marked=playlist_owner(path) == self.id)
+        if verdict is None:
+            return None
+        if verdict is not True:
+            raise _refused(verdict)
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Philips CD-i; choose Automatic or Philips CD-i.', self.id)
         return self

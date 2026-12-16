@@ -28,6 +28,14 @@ const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
 uint32_t rr_cdi_code_room(uint32_t address) { return 0x80000 - (address & 0x7ffff); }
 
 uint8_t *rr_cdi_nvram(cdi *m) { return m->nvram; }
+int rr_cdi_tray(const cdi *m) { return m->io.tray; }
+void rr_cdi_disc_attach(cdi *m, disc *d) { m->disc = d; m->cd.disc = d; }
+int rr_cdi_tray_move(cdi *m, int out) {
+    if (m->io.nin[2]) return 0;
+    slave_write(&m->io, 2, out ? 0x89 : 0x92);
+    if (out) rr_cdi_disc_attach(m, NULL);
+    return 1;
+}
 long long rr_cdi_clock(const cdi *m) { return m->clock; }
 
 static uint64_t fnv(uint64_t hash, const void *data, size_t size) {

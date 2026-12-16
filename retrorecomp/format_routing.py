@@ -36,7 +36,7 @@ DISC_SUFFIXES = ('.cue', '.ccd', '.bin', '.img', '.iso', '.chd', '.pbp')
 PLAYLIST_BYTES = 32768               # the most a playlist is read for (the readers' own bound)
 # Machines whose reader opens a playlist of discs whatever their extensions say (psx_disc.open_disc); the others are asked through
 # their own list of extensions: a machine that lists `.m3u` there reads playlists.
-PLAYLIST_MACHINES = frozenset(('psx',))
+PLAYLIST_MACHINES = frozenset(('psx', 'cdi'))
 
 
 class UnreadFormatError(UnsupportedConsoleError):
@@ -214,6 +214,13 @@ class FormatRouter:
         members = _members(path)
         if not members:
             return None                   # empty: the X68000's reader says so
+        from .rom_sources import playlist_owner
+        owner = playlist_owner(path)
+        # A machine that checks its own sets (the CD-i) takes a playlist marked with it before any disc is looked at: an unreadable
+        # first disc must not leave the set to nobody.
+        claimed = next((profile for profile in _registry().path_stage() if profile.id == owner), None)
+        if getattr(claimed, 'identify_playlist', None) is not None:
+            return claimed.identify_playlist(path, selected_system)
         first = members[0]
         suffix = first.suffix.casefold()
         key = unread_key(first, suffix, selected_system)
@@ -240,7 +247,8 @@ class FormatRouter:
             if not reads_playlists(found):
                 raise UnsupportedConsoleError(
                     f'{path.name} lists a {found.name} disc: {found.name} playlists are not read yet. Add the disc itself ({first.name}).')
-            return found
+            check = getattr(found, 'identify_playlist', None)
+            return found if check is None else check(path, selected_system)
         if refused is not None:
             raise refused
         raise UnsupportedConsoleError(f'{path.name} lists {first.name}, which is not a disc of a machine Retro-Recomp reads.')

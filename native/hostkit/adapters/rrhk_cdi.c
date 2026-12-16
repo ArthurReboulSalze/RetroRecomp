@@ -20,14 +20,17 @@
 #include "hostkit/words/cdi.inc"   /* its own game-menu words (rr_words_add) */
 
 #define PADS(button) {button, button, button, button}
-enum { ONE, TWO, UP, DOWN, LEFT, RIGHT, ACTIONS };
+#define NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
+enum { ONE, TWO, UP, DOWN, LEFT, RIGHT, DISC, ACTIONS };
 static const RrhkAction actions[ACTIONS] = {
     {"Button 1", L"Button1", RR_CDI_BUTTON_1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_A)},
     {"Button 2", L"Button2", RR_CDI_BUTTON_2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_B)},
     {"Up", L"Up", RR_CDI_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)},
     {"Down", L"Down", RR_CDI_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)},
     {"Left", L"Left", RR_CDI_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
-    {"Right", L"Right", RR_CDI_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}};
+    {"Right", L"Right", RR_CDI_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)},
+    /* A host-side action (bit 0), shown only by a game on several discs. */
+    {"Change disc", L"ChangeDisc", 0, RRHK_SYSTEM, SDLK_n, {SDL_SCANCODE_N, SDL_SCANCODE_UNKNOWN}, PADS(NO_PAD)}};
 
 /* ---- the mouse: captured while the game plays in a focused window; the middle button releases it, a click takes it back ---- */
 
@@ -146,6 +149,10 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
 }
 
 static int players(void) { return 1; }
+/* A game on one disc has no change to offer: no help line, and the key does nothing. */
+static int media_count(void) { const int count = rr_cdi_media_count(); return count > 1 ? count : 0; }
+/* A match keeps the disc it has: a change is one seat's own action, never part of the input every seat replays. */
+static bool media_select(int index) { return !rrhk_session_active() && rr_cdi_media_select(index); }
 static void reset(void) { rr_cdi_restart(); rrhk_autofire_reset(); }
 static void pause_machine(bool paused) { (void)paused; }
 static const uint32_t *pixels(void) { int w, h; return rr_cdi_pixels(&w, &h); }
@@ -189,6 +196,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = input_frame, .help_rows = help_rows,
             .analog_sticks = 1, .frame_start = frame_start, .event = pointer_event,
+            .host_media = 1 + DISC, .media_count = media_count, .media_current = rr_cdi_media_current, .media_select = media_select,
             .snap_bound = rr_cdi_snap_bound, .snap_save = rr_cdi_snap_save, .snap_load = rr_cdi_snap_load, .digest = rr_cdi_session_digest,
             .side_effects = rr_cdi_side_effects, .session_begin = rr_cdi_session_begin, .session_mouse = session_mouse,
             .session_save = rr_cdi_session_save, .session_save_put = rr_cdi_session_save_put, .session_save_commit = rr_cdi_session_save_commit,

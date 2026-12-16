@@ -23,6 +23,7 @@
 #include "runtime_feedback.h"
 #include "console16_state.h"
 #include "disc.h"
+#include "slave.h"
 #include "retro16_state_config.h"
 #include "runtime_i18n.h"
 
@@ -43,6 +44,8 @@ static int headless, frames, scripted, diagnostics, reference;
 static bool effects_allowed = true;
 static const char *report_path, *trace_path, *save_path, *load_path, *pcm_path, *capture_dir, *nvram_path, *observe_path, *disc_path, *handlers_path, *places_path;
 static unsigned save_at, capture_every = 600;
+static int start_disc = 1, change_to_disc, change_at, restart_at;       /* a run without a window: the discs of a game */
+static unsigned tray_changes;   /* the changes of disc the tray went through, out to closed (the report's; no part of a state) */
 static int state_loaded, load_rejected, save_failed;
 static FILE *trace_file, *pcm;
 static uint64_t pcm_hash = FNV_BASIS, image_hash = FNV_BASIS, samples, nonzero, nvram_start_hash;
@@ -56,8 +59,9 @@ static Input script[16384];
 static unsigned script_count, script_pos;
 static int script_buttons;
 
-/* Part of the states: what the pad has been doing (its pointer moves faster the longer a direction is held), and whether the last field was silent. */
-typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; } HostState;
+/* Part of the states: what the pad has been doing (its pointer moves faster the longer a direction is held), whether the last field was silent, the disc in the
+ * drive (from 0) and the change asked for (the disc's number from 1; 0: none). */
+typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; int32_t disc, change_to; } HostState;
 static HostState host = {.silent = 1};
 
 static wchar_t *wide(const char *text) {
@@ -109,8 +113,35 @@ static int64_t host_clock(void) {
     return t ? rr_cdi_seconds(t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec) : 0;
 }
 
-/* The power switched on, the disc in the tray, the battery memory as it was. */
+/* A change of disc as a hand does it: the tray out, the disc swapped, the tray in. The machine's slave reports each step, so its software sees it. */
+static void change_disc_step(void) {
+    if (!host.change_to) return;
+    const int tray = rr_cdi_tray(machine);
+    if (host.disc != host.change_to - 1) {
+        if (tray == SLAVE_TRAY_OPEN) {
+            if (!rr_cdi_disc_select(media, host.change_to - 1)) { host.change_to = 0; return; }
+            host.disc = host.change_to - 1;
+            cdi_set_disc(machine, media);
+        } else if (tray != SLAVE_TRAY_OPENING) rr_cdi_tray_move(machine, 1);
+    } else if (tray == SLAVE_TRAY_OPEN) rr_cdi_tray_move(machine, 0);
+    else if (tray == SLAVE_TRAY_CLOSED) {
+        host.change_to = 0;
+        tray_changes++;
+    }
+}
+
+int rr_cdi_media_count(void) { return media ? rr_cdi_disc_count(media) : 0; }
+int rr_cdi_media_current(void) { return host.change_to ? host.change_to - 1 : host.disc; }
+bool rr_cdi_media_select(int index) {
+    if (rr_cdi_media_count() < 2 || index < 0 || index >= rr_cdi_media_count() || index == rr_cdi_media_current()) return false;
+    host.change_to = index + 1;
+    return true;
+}
+
+/* The power switched on, the disc in the tray, the battery memory as it was. A change of disc asked for is done: the machine starts with the disc chosen. */
 static bool power_on(void) {
+    const int in_drive = rr_cdi_media_current();
+    if (!rr_cdi_disc_select(media, in_drive)) { snprintf(fault, sizeof fault, "the game has no such disc"); return false; }
     uint8_t kept[RR_CDI_NVRAM_BYTES] = {0};
     if (machine) {
         memcpy(kept, rr_cdi_nvram(machine), sizeof kept);
@@ -126,7 +157,7 @@ static bool power_on(void) {
     frame = 0;
     script_pos = 0;
     script_buttons = 0;
-    host = (HostState){.silent = 1};
+    host = (HostState){.silent = 1, .disc = in_drive};
     frame_audio_count = audio_read = 0;
     return true;
 }
@@ -279,6 +310,7 @@ static void take_sound(long long from) {
 int rr_cdi_host_frame(const RrCdiInput *in) {
     const long long from = rr_cdi_clock(machine);
     point(in);
+    change_disc_step();
     if (!cdi_run_frame(machine)) {
         RrCdiHashes at;
         rr_cdi_hashes(machine, &at);
@@ -373,6 +405,9 @@ bool rr_cdi_snap_load(const void *buffer, size_t size) {
     memcpy(&frame, in + 8, 4);
     memcpy(&host, in + 12, sizeof host);
     rr_cdi_state_load(machine, in + STATE_HEADER);
+    rr_cdi_disc_select(media, host.disc);
+    /* Between the tray going out and the new disc being in, the drive reads nothing. */
+    rr_cdi_disc_attach(machine, host.change_to && host.disc != host.change_to - 1 && rr_cdi_tray(machine) != SLAVE_TRAY_CLOSED ? NULL : media);
     script_buttons = 0;
     for (script_pos = 0; script_pos < script_count && script[script_pos].frame < frame; script_pos++) script_buttons = script[script_pos].buttons;
     frame_audio_count = audio_read = 0;
@@ -381,7 +416,8 @@ bool rr_cdi_snap_load(const void *buffer, size_t size) {
 uint64_t rr_cdi_session_digest(void) {
     uint64_t digest = machine ? rr_cdi_digest(machine) : 0;
     if (digest) digest = ((digest ^ frame) * FNV_PRIME ^ host.held) * FNV_PRIME;
-    return digest ? (((digest ^ (uint32_t)host.fx) * FNV_PRIME ^ (uint32_t)host.fy) * FNV_PRIME ^ host.silent) * FNV_PRIME : 0;
+    if (digest) digest = (((digest ^ (uint32_t)host.fx) * FNV_PRIME ^ (uint32_t)host.fy) * FNV_PRIME ^ host.silent) * FNV_PRIME;
+    return digest ? ((digest ^ (uint32_t)host.disc) * FNV_PRIME ^ (uint32_t)host.change_to) * FNV_PRIME : 0;
 }
 bool rr16_state_ready(void) { return true; }      /* a field ends between two instructions */
 uint8_t *rr16_state_capture(size_t *size) {
@@ -410,11 +446,11 @@ static int report(void) {
     fprintf(f, "{\"stage\":\"cdi\",\"frames\":%u,\"translated_instructions\":%llu,\"native_instructions\":%llu,\"interpreted_instructions\":%llu,\"reference\":%s,\"image_hash\":\"%016llx\","
                "\"pcm_hash\":\"%016llx\",\"pcm_samples\":%llu,\"nonzero_samples\":%llu,\"nonuniform_frames\":%u,\"pcm_rate\":%d,\"pcm_channels\":2,"
                "\"cpu_hash\":\"%016llx\",\"ram_hash\":\"%016llx\",\"clocks\":%lld,\"pc\":\"%06x\",\"state_loaded\":%s,\"load_rejected\":%s,\"save_failed\":%s,"
-               "\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\",\"nvram_notice\":%u,\"fault\":\"%s\"}\n",
+               "\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\",\"nvram_notice\":%u,\"discs\":%d,\"disc\":%d,\"tray_changes\":%u,\"fault\":\"%s\"}\n",
             frame, translated, native, interpreted, reference ? "true" : "false", (unsigned long long)image_hash, (unsigned long long)pcm_hash,
             (unsigned long long)samples, (unsigned long long)nonzero, nonuniform_frames, CDI_AUDIO_RATE, (unsigned long long)at.cpu,
             (unsigned long long)at.ram, at.clock, (unsigned)at.pc, state_loaded ? "true" : "false", load_rejected ? "true" : "false", save_failed ? "true" : "false",
-            (unsigned long long)nvram_start_hash, (unsigned long long)nvram_hash(), save.notice, fault);
+            (unsigned long long)nvram_start_hash, (unsigned long long)nvram_hash(), save.notice, rr_cdi_media_count(), rr_cdi_media_current() + 1, tray_changes, fault);
     const int okay = !ferror(f);
     return fclose(f) == 0 && okay;
 }
@@ -453,6 +489,10 @@ static int execute(int argc, char **argv) {
         else if (!strcmp(a, "--places")) places_path = argv[++i];
         else if (!strcmp(a, "--handlers")) handlers_path = argv[++i];
         else if (!strcmp(a, "--disc")) disc_path = argv[++i];
+        else if (!strcmp(a, "--start-disc")) start_disc = atoi(argv[++i]);
+        else if (!strcmp(a, "--change-disc")) change_to_disc = atoi(argv[++i]);
+        else if (!strcmp(a, "--change-at")) change_at = atoi(argv[++i]);
+        else if (!strcmp(a, "--restart-at")) restart_at = atoi(argv[++i]);
         else if (!strcmp(a, "--script")) { if (!load_script(argv[++i])) return 2; }
         else return 2;
     }
@@ -464,6 +504,8 @@ static int execute(int argc, char **argv) {
     if (!rom || rom_bytes != PLAYER_ROM_BYTES) return refuse("no player ROM in this executable");
     media = disc_open(disc_path, fault, sizeof fault, NULL, NULL);
     if (!media) return refuse(fault);
+    if (start_disc < 1 || start_disc > rr_cdi_disc_count(media)) return refuse("the game has no such disc");
+    host.disc = start_disc - 1;
     if (reference) rr_cdi_reference();
     if (observe_path) rr_cdi_observe();
     if (!power_on()) return refuse(fault);
@@ -484,7 +526,14 @@ static int execute(int argc, char **argv) {
     int ran = 1, host_result = 0;
     if (headless) {
         const RrCdiInput released = {0};
-        for (int n = 0; n < frames && ran; n++) ran = rr_cdi_host_frame(&released);
+        for (int n = 0; n < frames && ran; n++) {
+            if (change_to_disc && n == change_at) rr_cdi_media_select(change_to_disc - 1);
+            if (restart_at && n == restart_at) {       /* the check of a change of disc: the machine after it starts from a blank battery memory */
+                memset(rr_cdi_nvram(machine), 0, RR_CDI_NVRAM_BYTES);
+                rr_cdi_restart();
+            }
+            ran = rr_cdi_host_frame(&released);
+        }
     } else {
         host_result = rr_cdi_sdl_main(RR_CDI_TITLE, 1);
         ran = !fault[0];
