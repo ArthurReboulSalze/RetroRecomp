@@ -56,31 +56,11 @@ def journals_qualified(memory, report: dict) -> bool:
     return observations_qualified((memory.journal, memory.code_journal), report)
 
 
-def _sega_rows(rom, rows) -> tuple[set, set[bytes]]:
-    """feedback.sega_candidates for the given rows only."""
-    from .feedback import checksum
-    seeds, patterns = set(), set()
-    for row in rows:
-        pc, packed = row.address, row.auxiliary
-        if row.kind != 1 or pc > 0xffff or packed > 0xffffff or len(row.data) != 4:
-            continue
-        banks = [(packed >> (8*n)) & 255 for n in range(3)]
-        if pc + 255 < 0xc000:
-            data = bytes(rom.data[(addr if addr < 0x400 else
-                banks[addr >> 14] * 0x4000 + (addr & 0x3fff)) % len(rom.data)]
-                for addr in range(pc, pc+256))
-            if data[:4] == row.data:
-                seeds.add((pc, *banks, checksum(data)))
-                patterns.add(row.data)
-        if pc >= 0xc000:
-            patterns.add(row.data)
-    return seeds, patterns
-
-
 def _sega_offered(rom, system: str, memory) -> tuple[set, set[bytes]]:
     """Seeds and RAM windows that only other players offer this ROM (imported
     bank, shared observations). A conversion uses them, but an export shares
     them again only once this player's own journals hold them."""
+    from .core_records import sega_rows
     from .feedback import Observation, records
     from .knowledge import imported_observations, imported_record
     from .knowledge_exchange import _bundled
@@ -88,10 +68,10 @@ def _sega_offered(rom, system: str, memory) -> tuple[set, set[bytes]]:
     imported = imported_record(system, rom.sha256)
     rows = [Observation(kind, address, auxiliary, bytes(rom.data[offset:offset + length]))
             for kind, address, auxiliary, length, offset in imported_observations(system, rom.sha256)]
-    seeds, patterns = _sega_rows(rom, rows)
+    seeds, patterns = sega_rows(rom, rows)
     seeds |= {tuple(entry) for entry in imported.get('rom_entries', [])}
     patterns |= window_words(rom.data, (offset for (offset,) in imported.get('pattern_refs', [])))
-    own_seeds, own_patterns = _sega_rows(rom, records(system, rom.sha256, 1))
+    own_seeds, own_patterns = sega_rows(rom, records(system, rom.sha256, 1))
     bundled = _bundled(system, rom.sha256)
     own_seeds |= read_observations(memory.journal) | {tuple(e) for e in bundled.get('rom_entries', [])}
     own_patterns |= read_code_patterns(memory.code_journal) | window_words(rom.data, (offset for (offset,) in bundled.get('pattern_refs', [])))

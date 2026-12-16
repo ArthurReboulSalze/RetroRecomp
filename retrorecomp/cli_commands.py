@@ -68,13 +68,11 @@ def game_core(game):
 def core_memories(system: str, rom) -> list:
     """What each core of a machine that offers several learned of one ROM, each from its own library
     (machine_cores.library_root); empty for a machine with one core."""
-    from . import machine_cores
-    from .library import GameMemory
+    from . import core_records, machine_cores
     offered = machine_cores.offered(system)
     if len(offered) < 2:
         return []
-    return [{'core': core.id, 'core_name': core.label, **GameMemory(rom, machine_cores.library_root(system, core)).summary()}
-            for core in offered]
+    return [{'core': core.id, 'core_name': core.label, **core_records.memory(rom, core).summary()} for core in offered]
 
 
 def manifest_core(system: str, rom_sha256: str, manifest: Path, asked: str | None):

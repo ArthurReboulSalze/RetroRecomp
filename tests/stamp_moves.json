@@ -97,7 +97,7 @@
    "roles": [
     "game"
    ],
-   "why": "Selectable cores: the Master System / Game Gear converter (sega8_conversion) keeps each core's learned paths apart (machine_cores.library_root), so the Functions core no longer reads or writes the RR-Banked library; and a conversion reads the earlier exports and portable libraries of its own core only (import_previous), so observations never cross cores there.",
+   "why": "Selectable cores: the Master System / Game Gear converter (sega8_conversion) keeps each core's learned paths apart (machine_cores.library_root), so the Functions core no longer reads or writes the RR-Banked library; and a conversion reads the earlier exports and portable libraries of its own core only (import_previous), so observations never cross cores there; a game of another core than the primary writes its gameplay records under its core's name (runtime_feedback_config.h), and each core reads its own records and seeds only (retrorecomp/core_records.py), shared paths being the primary's.",
    "change": "docs/UPGRADES.md, « Selectable cores (1.15.2) »"
   },
   {

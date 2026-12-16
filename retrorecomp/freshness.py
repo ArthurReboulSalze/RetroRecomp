@@ -157,6 +157,11 @@ def feedback(report):
 
 def _no_new_hints(item, report, report_path, emit):
     previous = feedback(report)
+    from . import core_records, machine_cores
+    own = machine_cores.core_of_report(item.system, report)
+    if core_records.side(item.system, own):             # its core's records only
+        return core_records.ingest(item.system, previous['identity'], own, report_path.parent,
+                                   emit=emit)['fingerprint'] == previous['fingerprint']
     latest = ingest(item.system, previous['identity'], report_path.parent, emit=emit)
     if latest['fingerprint'] != previous['fingerprint']:
         return False

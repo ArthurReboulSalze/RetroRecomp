@@ -681,8 +681,8 @@ def main() -> int:
                 if core is None:        # one core, or nothing asked: the machine's own library, its primary core's
                     game = GameMemory(rom, library_root(system.id) if system.id != 'sms' else None)
                 else:
-                    from retrorecomp.machine_cores import library_root as core_library
-                    game = GameMemory(rom, core_library(system.id, core))
+                    from retrorecomp import core_records
+                    game = core_records.memory(rom, core)
                 if args.import_manifest:
                     added = game.import_manifest(args.import_manifest) | ({'core': core.id} if core else {})
                     print(json.dumps(added, indent=2), file=sys.stderr if args.json else sys.stdout)

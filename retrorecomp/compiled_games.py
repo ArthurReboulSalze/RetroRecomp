@@ -411,6 +411,7 @@ def watch_signature(game):
     """Stat-only signature of what a row shows: the EXE, its report and the
     gameplay feedback beside it or in the converter bank. No file is read."""
     from .feedback import private_file
+    from . import core_records, machine_cores
     executable = Path(game.executable)
     paths = [executable, Path(game.report) if game.report else None,
              executable.parent / 'datas/fallbacks' / f'{game.system}-{game.identity}.rrfb']
@@ -425,6 +426,18 @@ def watch_signature(game):
             parts.append(f'{stat.st_size}:{stat.st_mtime_ns}' if stat else '-')
         except OSError:
             parts.append('-')
+    # The records of a core that is not the primary, in the two feedback parts and only when they exist, so that the signature
+    # of every other game is unchanged.
+    for core in machine_cores.cores(game.system)[1:]:
+        try:
+            own = (executable.parent / 'datas/fallbacks' / core_records.file_name(game.system, game.identity, core),
+                   core_records.bank(game.system, game.identity, core))
+        except ValueError:
+            continue
+        for index, path in zip((2, 3), own):
+            if index < len(parts) and path.is_file():
+                stat = path.stat()
+                parts[index] += f',{stat.st_size}:{stat.st_mtime_ns}'
     return '|'.join(parts)
 
 
@@ -470,7 +483,8 @@ def refresh(game, preferences=None, *, verify_binary=False):
 
 
 def _refresh(game, preferences=None, *, verify_binary=False):
-    from .feedback import _load, private_file, encode, _retain, limit
+    from .feedback import _load, encode, limit
+    from . import core_records, machine_cores
     from .freshness import feedback, digest
     path = Path(game.executable)
     try:
@@ -527,8 +541,10 @@ def _refresh(game, preferences=None, *, verify_binary=False):
             continue
         records = {}
         dropped = 0
-        files = [private_file(game.system, identity)]
-        files += [root / 'datas/fallbacks' / f'{game.system}-{identity}.rrfb' for root in directories]
+        # The records of the core this export was made with, and no other's (core_records).
+        own = machine_cores.core_of_report(game.system, report)
+        files = [core_records.bank(game.system, identity, own)]
+        files += [root / 'datas/fallbacks' / core_records.file_name(game.system, identity, own) for root in directories]
         for file in dict.fromkeys(files):
             if not file.is_file():
                 continue
@@ -540,7 +556,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
             except (OSError, ValueError):
                 game.feedback_error = True
         if records:
-            rows, overflow, _ = _retain(game.system, identity,
+            rows, overflow, _ = core_records.retain(game.system, identity, own,
                 sorted(records,key=lambda row:(-records[row],row)),dropped)
             game.hints += len(rows)
             previous = old if identity == identities[0] else old.get('aes', {})

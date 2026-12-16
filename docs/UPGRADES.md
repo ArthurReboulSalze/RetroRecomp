@@ -263,6 +263,11 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   each game's `core` and `core_name`, so the `--json` envelope is **schema 3**: a script that checks `schema == 2` must accept 3.
 - A conversion reads the earlier exports and portable `datas/library` folders of its own core only: a report names its core
   (1.15.1: its `backend`; neither: the primary), and a portable library, which names none, is the primary's.
+- **Gameplay records are kept by core** (`retrorecomp/core_records.py`). An RR-Banked game writes
+  `datas/fallbacks/<system>-<dump>.rrfb` as before; a « Functions » game writes `<system>-<dump>.functions.rrfb`, and each core
+  reads only its own. A record made before 1.15.2 names no core and is RR-Banked's, also one a « Functions » export of 1.15.1
+  wrote. Paths shared by other players are RR-Banked's (only its conversions are ever shared), so « Functions » reads none:
+  the path base and the site are unchanged. Recording is switched off with F12 per game and per core.
 - A core saved in Options that a later version no longer has never refuses a conversion: the primary core converts, the player
   is told once, and the next save of the Options page replaces the saved value.
 - The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),
