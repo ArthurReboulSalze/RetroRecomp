@@ -210,6 +210,8 @@ pub enum Target {
     Multi,
     /// The wordmark and its motto: the site's home page.
     Wordmark,
+    /// The × of the downloads' strip in the toolbar.
+    StripCancel,
     // the header's account corner: the portrait, the name, the lines under it
     Portrait,
     PlayerName,
@@ -236,6 +238,9 @@ pub struct Layout {
     /// The four tiles and the radio sign, between the wordmark and the corner.
     pub band: crate::band::Band,
     pub buttons: Vec<(Btn, Rect)>,
+    /// The downloads' strip between the toolbar's two groups (strip.rs), when the row has room for it.
+    pub strip: Option<Rect>,
+    pub strip_scale: f32,
     pub panel: Rect,
     pub pill: Option<Rect>,
     /// The queue at a glance (progress.rs).
@@ -413,6 +418,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
         place_right(&mut l, btn, square, gap);
     }
+    (l.strip, l.strip_scale) = (crate::strip::place(s, x, right_x, bar_top, button_h), s.0);
     // --- the status line
     let foot = small_style(s);
     let foot_h = text.line_height(foot).max(s.px(12.0));
@@ -606,6 +612,11 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if let Some((btn, _)) = l.buttons.iter().find(|(btn, rect)| rect.contains(x, y) && (*btn != Btn::Report || ui.sending_available)) {
         return Some(Target::Button(*btn));
     }
+    if let Some(strip) = l.strip.filter(|_| ui.strip.shown().is_some()) {
+        if crate::strip::cancel_box(Scale(l.strip_scale), strip).contains(x, y) {
+            return Some(Target::StripCancel);
+        }
+    }
     if l.header.contains(x, y) {
         if let Some(btn) = l.band.hit(x, y).filter(|_| ui.ready) {
             return Some(Target::Button(btn));
@@ -708,6 +719,9 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
             continue;
         }
         paint_button(ui, p, btn, rect);
+    }
+    if let Some(strip) = l.strip {
+        crate::strip::paint(ui, strip, p, ui.hover == Some(Target::StripCancel));
     }
     if let Some(placed) = &l.options {
         crate::options::paint(ui, placed, p);

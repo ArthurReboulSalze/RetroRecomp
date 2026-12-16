@@ -232,6 +232,8 @@ pub struct Ui {
     pub multi: crate::mp_pane::Pane,
     /// The last click was in the pane: Enter, Delete, Tab and the page keys are its own (pane_takes).
     pub multi_held: bool,
+    /// The downloads under way, in the toolbar's strip (strip.rs).
+    pub strip: crate::strip::Strip,
 }
 
 impl Ui {
@@ -252,7 +254,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, rounded: false, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false,
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
         }
     }
 
@@ -271,7 +273,7 @@ impl Ui {
         let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
         // While the card shows, its panel says only what needs the player there (a fatal error, a stop on its way): the other sentences
         // go to the log as they come (set_status, preparation), never twice on screen (Arthur, 15 December 2026).
-        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait" | "downloading_update" | "updating_base");
+        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait" | "downloading_update" | "updating_base" | "tools_waiting");
         let text = if key == "batch_running" || card_says {
             String::new()
         } else {
@@ -490,6 +492,7 @@ impl Ui {
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
             Target::Wordmark => self.tr("tip_home"),
+            Target::StripCancel => self.tr("knowledge_cancel"),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
@@ -987,7 +990,10 @@ impl App {
                     self.ui.set_status("batch_running", Vec::new());
                 }
             }
-            "prep" => self.ui.preparation(event.get("stage"), event.get("figures")),
+            "prep" => {
+                self.ui.preparation(event.get("stage"), event.get("figures"));
+                self.ui.base_progress(event);
+            }
             "notice" => self.message(event.get("text").display()),
             "counts" => {
                 self.ui.counts = (event.get("running").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
@@ -999,6 +1005,9 @@ impl App {
             }
             "line_done" => {
                 self.ui.converting = false;
+                if std::mem::take(&mut self.ui.extras.update_waiting) {
+                    self.ask_restart();      // downloaded during the line: asked now that it has ended
+                }
                 self.ui.stopping = false;
                 self.ui.paused = false;
                 self.ui.held = false;
@@ -1681,7 +1690,7 @@ impl App {
                 Some(Target::Grip(_)) => CursorIcon::NsResize,
                 Some(Target::HeadingEdge(_) | Target::GHeadingEdge(_)) => CursorIcon::EwResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
-                Some(Target::Wordmark) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
+                Some(Target::Wordmark) | Some(Target::StripCancel) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
                 _ => CursorIcon::Default,
@@ -1794,6 +1803,13 @@ impl App {
             return;
         }
         self.ui.mp.editing = None;
+        if target == Some(Target::StripCancel) {
+            if button == MouseButton::Left {
+                self.strip_cancel();
+            }
+            self.redraw();
+            return;
+        }
         if target == Some(Target::Wordmark) {
             if button == MouseButton::Left {
                 self.go_home();
@@ -2399,6 +2415,10 @@ impl App {
         }
         if let Some(period) = self.panels_animated() {
             moving(period);
+        }
+        // a download without a known size: its bar goes to and fro
+        if self.ui.strip.moving() && self.layout.strip.is_some() {
+            moving(40);
         }
         if let Some(period) = every {
             let now = Instant::now();

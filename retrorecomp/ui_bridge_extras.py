@@ -195,6 +195,9 @@ class ExtrasServices:
                     result = {'error': str(exc) or type(exc).__name__}
         finally:
             self.updating = False
+        if result.get('cancelled'):
+            self.log(self.base_update_line(result))
+            return {'cancelled': True}
         if result.get('error'):
             from . import shared_batch
             problem = shared_batch.update_problem(result, self.tr) or result['error']
@@ -209,9 +212,10 @@ class ExtrasServices:
 
     @background
     def op_update_download(self):
-        """Download the update the last look found and start the helper that replaces this converter; the window closes
-        when this answers `started`. Only a frozen converter updates itself."""
-        from .updater import discard_update, prepare_update, start_update_helper
+        """Download the update the last look found and stage it; it answers `ready`, and the helper that replaces this
+        converter starts only when the player says so (op_update_restart): the download runs in the toolbar's strip while the
+        window stays in use (16 December 2026). Only a frozen converter updates itself."""
+        from .updater import discard_update, prepare_update
         update = self.update_found
         if update is None or self.beta_refused(update) or not getattr(sys, 'frozen', False):
             raise ValueError(self.tr('update_current'))
@@ -229,16 +233,34 @@ class ExtrasServices:
             if self.stop_update.is_set():
                 discard_update(job_dir, program())
                 return {'started': False}
-            try:
-                start_update_helper(job_dir, token)
-            except Exception:
-                discard_update(job_dir, program())
-                raise
         except Exception as exc:
             return {'started': False, 'error': update_error_text(exc, self.language)}
         finally:
             self.updating = False
+        self.update_ready = (job_dir, token)
+        return {'started': False, 'ready': True}
+
+    def op_update_restart(self):
+        """« Restart to update »: the helper that replaces this converter starts; the window closes when this answers
+        `started`. A helper that cannot start is said, and the staged update removed."""
+        from .updater import discard_update, start_update_helper
+        ready, self.update_ready = getattr(self, 'update_ready', None), None
+        if ready is None:
+            return {'started': False}
+        try:
+            start_update_helper(*ready)
+        except Exception as exc:
+            discard_update(ready[0], program())
+            return {'started': False, 'error': update_error_text(exc, self.language)}
         return {'started': True}
+
+    def op_update_discard(self):
+        """« Later »: the staged update goes (the next look offers it again); nothing of it stays on the disk."""
+        from .updater import discard_update
+        ready, self.update_ready = getattr(self, 'update_ready', None), None
+        if ready is not None:
+            discard_update(ready[0], program())
+        return {}
 
     def op_update_stop(self):
         """Closing during an update: its worker stops at its next step and removes what it downloaded."""
@@ -866,6 +888,8 @@ class ExtrasServices:
         deadline = time.monotonic() + UPDATE_STOP_WAIT
         while self.updating and time.monotonic() < deadline:
             time.sleep(0.05)
+        if getattr(self, 'update_ready', None) is not None:
+            self.op_update_discard()         # downloaded, never restarted: nothing stays
 
 
 ROLE_CHARACTERS = 160     # a folder of many images is described by its first ones

@@ -50,7 +50,7 @@ from .online_sharing import (  # noqa: F401
     _retry_claims, _claims_total, send_after_batch)
 from .online_base import (  # noqa: F401
     FETCH_BATCH, FETCH_LIMIT, FETCH_ROM_RECORDS, FETCH_ROUNDS, CURSORS_NAME, _cursor_value, _rom_keys, fetch_knowledge,
-    UpdateStopped, _told, _served_together, _cursors_path, _shared_state, _save_shared_state, sync_shared, BASE_FORMAT,
+    UpdateStopped, UpdateCancelled, _told, _served_together, _cursors_path, _shared_state, _save_shared_state, sync_shared, BASE_FORMAT,
     BASE_ROUTE, BASE_CHECK_EVERY, BASE_UPDATE_EVERY, BASE_DELTA_LIMIT, BASE_FULL_LIMIT, BASE_REJECTED_KEPT,
     BASE_IMPORT_BATCH, BASE_SITE_NAME, BASE_USE_NAME, BASE_DIRECT_HOSTS, BASE_DIRECT_SUFFIXES, BASE_DIRECT_PATH,
     _SHA256, _DELTA_FILE, _NETWORK_ERRORS, BASE_ERRORS, _is_count, _base_file, _text, _quarantined, _site_path, _site,

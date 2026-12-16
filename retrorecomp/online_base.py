@@ -115,6 +115,11 @@ class UpdateStopped(Exception):
     applied; what came of a complete base is kept for the next update, any other file is removed. It passes through every function of the update."""
 
 
+class UpdateCancelled(UpdateStopped):
+    """The player's Cancel on the base's progress panel (16 December 2026): nothing is applied and nothing of it is kept, not
+    even the beginning of a complete base; a batch whose preparation it stops goes on with the base already here."""
+
+
 def _told(progress, stage: str, done: int, total: int) -> None:
     """Where a long step of a batch's preparation stands, for the window (gui_sharing.preparation_progress):
     `progress(stage, done, total)`, called on the worker's thread; None hears nothing."""
@@ -408,6 +413,8 @@ def _error_code(error) -> str | None:
     file work, or None."""
     if error is None:
         return None
+    if isinstance(error, UpdateStopped):
+        return 'stopped'
     if isinstance(error, ServiceConnectionError):
         return 'offline'
     if isinstance(error, ServiceError):
@@ -530,6 +537,8 @@ def _fetch_full(item: dict, target: Path, arrived) -> int:
         return base_download.fetch(item['url'], target, item['bytes'], item['sha256'], agent=f'RetroRecomp/{__version__}',
                                    allowed=lambda url: _direct_ok(url, redirected=True), arrived=arrived,
                                    refused=lambda status: ServiceError(status or 200, 'download' if status else 'verify'))
+    except UpdateCancelled:
+        raise                                       # no half file: `_fetch_archive` removes it
     except (base_download.HostError, UpdateStopped):
         if target.stat().st_size:
             try:
@@ -775,7 +784,10 @@ def sync_base(rom_keys, now: float | None = None, enabled: bool = True, progress
     try:
         if enabled and service_url() and _update_due(now):
             update = {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': None}
-            caught = _run_update(update, progress, now)
+            try:
+                caught = _run_update(update, progress, now)
+            except UpdateCancelled as cancelled:
+                caught = cancelled                  # the player's Cancel: the base already here is used
             update['error'] = _error_code(caught)
             summary['update'] = {name: update[name] for name in ('version', 'previous', 'downloaded_bytes', 'source', 'error')}
             if isinstance(caught, ServiceConnectionError):
@@ -785,6 +797,8 @@ def sync_base(rom_keys, now: float | None = None, enabled: bool = True, progress
                 summary['note'] = 'no_base'
             elif update['error'] == 'format':
                 summary.update(note='format', format=update.get('format'))
+            elif isinstance(caught, UpdateCancelled):
+                pass
             elif caught is not None:
                 summary['error'] = caught
         base = settle_local_base(service_url())

@@ -200,16 +200,19 @@ class Messages:
                 reached = step_done if name in shared_batch.BASE_STEPS else step_total
                 figures = shared_batch.step_figures(name, reached, step_total)
                 bridge.log(bridge.tr('prep_took', step=bridge.tr('prep_' + name, **figures), seconds=round(now - started)))
-        figures = {}
+        figures, counts = {}, {}
         if stage == 'base_plan':
             bridge.log(shared_batch.plan_line(done, total, bridge.tr))
+            counts = {'done': 0, 'total': total['bytes']}           # the toolbar's strip: what it downloads
         elif stage == 'base_done':
             figures = {'version': done, 'size': shared_batch.byte_size(total)}
         elif stage is not None:
             figures = shared_batch.step_figures(stage, done, total)
             if stage in bridge.PREP_STEPS:
                 self.step = (stage, self.step[1] if self.step else now, done, total)
-        bridge.channel.event('prep', stage=stage, figures=figures)
+        if stage in shared_batch.BASE_STEPS and isinstance(done, int) and isinstance(total, int):
+            counts = {'done': done, 'total': total}                 # the strip's bar: the raw figures
+        bridge.channel.event('prep', stage=stage, figures=figures, **counts)
 
     def put(self, message):
         kind, rest = message[0], message[1:]
