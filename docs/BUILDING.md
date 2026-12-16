@@ -325,7 +325,7 @@ PC). The report's `packing.method` says `lzma` or `nrv`. (2) The portable linker
 (`-Wl,--no-insert-timestamp`, `toolchain.LLVM_LINKER_FLAGS`), so the same game built twice, in any folder, is byte for byte
 the same file; the static SDL2 is built with `-ffile-prefix-map` so that its source folder is written `SDL` in the library (three
 SDL files keep their name for assertions), and the install and the build folder are named after a key of the revision, the build flags and the toolchain
-(`.deps/SDL/install-llvm-<key>`, `platforms.sdl_install`), so that an SDL built another way is built again beside the old one, once, and never
+(`.deps/SDL-installs/install-llvm-<key>`, `platforms.sdl_install`), so that an SDL built another way is built again beside the old one, once, and never
 kept silently, overwritten or deleted (the `convert` and `batch` commands do it once, before the workers start). (3) Every Windows game carries an application manifest (`metadata.MANIFEST_XML`, resource 1 of type 24, in the
 resource script; not for the Visual Studio fallback, whose MSBuild embeds its own): it runs as the user who starts it, names Windows 7 to 11, and states the per-monitor DPI awareness the
 host already asks SDL for at start (`SDL_HINT_WINDOWS_DPI_AWARENESS` "permonitorv2"), nothing else. Whether any of this

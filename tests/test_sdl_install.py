@@ -52,6 +52,15 @@ class SdlInstallTests(unittest.TestCase):
         self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))
         self.assertTrue(unfinished.exists())
 
+    def test_an_unfinished_new_folder_gives_way_to_a_complete_earlier_install(self):
+        """A first move an antivirus held, then a build into SDL-installs that stopped: the complete earlier install is
+        still taken (no msvc rebuild of about two minutes)."""
+        earlier = self.source / self.prefix.name
+        self.install(earlier)
+        self.install(self.prefix, marker=False)                   # unfinished
+        self.assertTrue(platforms.sdl_install_current(platforms.sdl_install()))
+        self.assertFalse(earlier.exists())
+
     def test_the_source_folder_is_mapped_to_sdl_and_a_path_with_a_space_is_quoted(self):
         self.assertEqual(platforms.sdl_compiler_flags(Path('C:/Retro/.deps/SDL')),
                          ['-DCMAKE_C_FLAGS=-ffile-prefix-map=C:/Retro/.deps/SDL=SDL'])

@@ -301,8 +301,8 @@ class ExtrasServices:
             counted = {'done': done, 'total': total} if total else {}
             self.channel.event('tools_progress', step=shown, **counted)
         self.tools_running = True
-        step('tools_step_preparing')              # at once: the player sees the install start before any byte arrives
         try:
+            step('tools_step_preparing')          # at once: the player sees the install start before any byte arrives
             if os.name == 'nt':
                 if missing.get('git'):
                     updater.install_git(progress)

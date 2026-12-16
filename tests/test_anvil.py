@@ -307,6 +307,18 @@ class InstallProgressTests(Scratch):
                                       step=lambda key, **values: tries.append((key, values)))
         self.assertEqual(tries, [('tools_step_retry', {'name': 'Retro-Anvil', 'attempt': 2, 'attempts': 3}),
                                  ('tools_step_retry', {'name': 'Retro-Anvil', 'attempt': 3, 'attempts': 3})])
+        import errno
+        full = OSError(errno.ENOSPC, 'No space left on device')
+        tries.clear()
+
+        def no_room(url, destination, progress, *, limit, label):
+            raise updater.ToolInstallError('no room') from full
+
+        with patch.object(updater, '_download', side_effect=no_room) as once, patch('time.sleep'):
+            with self.assertRaises(updater.ToolInstallError):
+                updater._download_retried('u', Path('x'), None, limit=1, label='Retro-Anvil',
+                                          step=lambda key, **values: tries.append(key))
+        self.assertEqual((once.call_count, tries), (1, []))       # a full disk: no « trying again »
 
     def test_the_windows_sdl_download_and_its_placing_are_shown(self):
         from retrorecomp.ui_bridge_extras import shared_sdl_ready
