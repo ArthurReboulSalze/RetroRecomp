@@ -132,10 +132,10 @@ converter, installed without administrator rights or sudo (`retrorecomp/anvil.py
 | CMake, Ninja | 4.4.4, 1.13.2 | 4.4.4, 1.13.2 |
 | SDL2 | prebuilt static 2.32.10 (`core.SDL_REV`), same compiler and settings as the converter's own build | prebuilt static 2.32.10, X11, Wayland, ALSA, PulseAudio, KMSDRM, Vulkan, udev, D-Bus loaded when a game starts (`SDL_*_SHARED`) |
 | Also | MinGit, when git is missing | the X11 headers a game includes (Xlib, XInput2, Xfixes, xorgproto), `pkg-config`, `cc` `c++` `ar` `ranlib` `strip` wrappers, a `git` front |
-| Fetched as | the upstream archives (llvm-mingw, CMake, Ninja), plus `retro-anvil-sdl-1-windows-x86_64.zip` from the release | one archive, `retro-anvil-1-linux-x86_64.tar.xz`, from the release |
+| Fetched as | the upstream archives (llvm-mingw, CMake, Ninja), plus `retro-anvil-sdl-1-windows-x86_64.zip` | one archive, `retro-anvil-1-linux-x86_64.tar.xz` |
 | Compiled-code cache | ccache 4.14.3 from ccache's release | ccache 4.14.3 (static build) from ccache's release |
 
-Every archive is pinned by size and SHA-256 in `anvil.py`, `toolchain.py` and `object_store.py`; an unpacked kit is moved into
+The kit's own two files are the assets of one release per kit version of its own repository, [RetroRecomp-anvil](https://github.com/ArthurReboulSalze/RetroRecomp-anvil) (tag `anvil-1` for kit 1), independent of the converter's releases; each holds the licence texts of everything in it (`licenses/README.md` in the Linux archive, `NOTICE.md` in the Windows one). Every archive is pinned by size and SHA-256 in `anvil.py`, `toolchain.py` and `object_store.py`; an unpacked kit is moved into
 place only after it has compiled and run a C and a C++ program (on Linux through CMake and Ninja, linked with its SDL2).
 `RETRO_RECOMP_ANVIL_ARCHIVE=<file>` installs from a local copy instead of the download (the release check, offline use).
 
