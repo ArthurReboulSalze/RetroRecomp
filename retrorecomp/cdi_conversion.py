@@ -255,7 +255,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             standard_override=None, profile=None, cdi_player_rom=None, emit=print, **unused) -> Path:
     if not converter_available():
         raise ConversionError(NOT_YET)
-    item = cdi.read_input(path)
+    item = cdi.read_input(path)          # of a set of discs, the first: `item.path` is that disc
     rom = cdi.player_rom(cdi_player_rom)
     if rom is None:
         raise ConversionError('The Philips CD-i needs your own player ROM (a CD-i 220 F2 or a CD-i 200): choose it in Options (a file, a ZIP or a folder; '
@@ -293,6 +293,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         for name, _, text in plan:
             scripts[name] = checks / 'inputs' / (name + '.inputs')
             scripts[name].write_text(text, encoding='ascii', newline='\n')
+        if item.discs > 1:
+            emit(f'Philips CD-i: This game holds disc 1 of {item.discs} only: changing disc is not possible yet.')
         emit(f'Philips CD-i: scan level {level}, routes ' + ', '.join(f'{name} ({count} fields)' for name, count, _ in plan) + '.')
         phase = time.perf_counter()
         pack = checks / 'disc.pack'
@@ -415,7 +417,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
               'system': {'id': PHILIPS_CDI.id, 'name': PHILIPS_CDI.name, 'status': PHILIPS_CDI.status}, 'target': target_id(),
               'rom': item.metadata(), 'converted': True,
-              'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata()},
+              'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata(),
+                       **({'set': {'discs': item.discs, 'held': 1, 'change_disc': False}} if item.discs > 1 else {})},
               'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,

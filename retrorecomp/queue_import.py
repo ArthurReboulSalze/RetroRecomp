@@ -102,6 +102,8 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
         sets = disk_sets(entries)
         if sets.grouped:
             logs.append(tr('x68_sets_grouped', count=sets.grouped))
+        for profile, title, count in sets.claimed:
+            logs.append(tr(f'{profile}_set_queued', title=title, count=count))
         for title, missing, total in sets.incomplete:
             logs.append(tr('x68_set_incomplete', title=title,
                                 missing=', '.join(map(str, missing)), total=total))

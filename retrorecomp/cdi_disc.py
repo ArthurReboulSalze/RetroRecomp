@@ -14,8 +14,8 @@ Two kinds of file are the CD-i's but are refused, with the reason:
 * a CD-i Bridge disc (Video CD, Photo CD): a standard ISO 9660 label with the system `CD-RTOS CD-BRIDGE`. Its CD-i program only plays
   the pictures or the film.
 
-Known limits, each one of the common readers' or of a disc nobody here has had in hand (docs/CDI.md): a CUE sheet that names its tracks
-`CDI/2352` is not read, and a CD-i Ready disc (the program in the pregap of the first audio track) is not recognised.
+A CD-i Ready disc (the program in the pregap of the first audio track) is recognised by the label in that pregap and refused with its
+own reason: the converter does not build it (docs/CDI.md; tried on an authored disc only, none was in hand).
 """
 from __future__ import annotations
 
@@ -29,6 +29,15 @@ EXTENSIONS = ('.chd', '.cue', '.iso')
 LABEL_SECTOR = 16
 USER = 2048
 MAX_ENTRIES = 4096
+
+
+class Refusal(str):
+    """Why a disc that is the CD-i's is not converted: the sentence, and `key`, the interface string the window's row shows."""
+
+    def __new__(cls, key: str, text: str):
+        made = super().__new__(cls, text)
+        made.key = key
+        return made
 
 
 def _text(field: bytes) -> str:
@@ -111,19 +120,35 @@ LOST_SUBHEADERS = ('a CD-i disc whose sectors have lost their sub-headers (a dum
                    '2,352-byte sectors (CUE and BIN, or a CHD made from them)')
 
 
-def refusal(disc: psx_disc.Disc) -> str | None:
+def ready_label(disc: psx_disc.Disc) -> bool:
+    """A CD-i Ready disc: the first track is audio and its pregap holds the label (sector 16 of the pregap), as stored or, in a CHD,
+    with the two bytes of each sample swapped as for audio."""
+    track = disc.tracks[0]
+    if not track.audio or track.stored_pregap <= LABEL_SECTOR:
+        return False
+    raw = disc.raw(track.start - track.stored_pregap + LABEL_SECTOR)
+    swapped = bytearray(raw)
+    swapped[0::2], swapped[1::2] = raw[1::2], raw[0::2]
+    return any(sector[15] == 2 and sector[24:30] == b'\x01CD-I ' for sector in (raw, swapped))
+
+
+def refusal(disc: psx_disc.Disc) -> Refusal | None:
     """Why a disc that is the CD-i's cannot be converted; None when it can, or when it is not the CD-i's (`identity` then refuses it)."""
     try:
+        if ready_label(disc):
+            return Refusal('cdi_ready', 'a CD-i Ready disc (its program lies before the first audio track): not converted yet')
         sector = label_sector(disc)
     except DiscError:
         return None
     if sector[0] == 1 and sector[1:6] == b'CD001' and 'CD-BRIDGE' in _text(sector[8:40]):
-        return 'a CD-i Bridge disc (Video CD or Photo CD), not a CD-i game: not converted'
+        return Refusal('cdi_bridge', 'a CD-i Bridge disc (Video CD or Photo CD), not a CD-i game: not converted')
+    if sector[0] != 1 or sector[1:6] != b'CD-I ':
+        return None
     try:
         CdiLabel.parse(sector)
-    except DiscError:
-        return None
-    return None if disc.tracks[0].mode == 'MODE2/2352' else LOST_SUBHEADERS
+    except DiscError as error:
+        return Refusal('cdi_label', f'{error}, which the converter does not know: not converted')
+    return None if disc.tracks[0].mode == 'MODE2/2352' else Refusal('cdi_iso', LOST_SUBHEADERS)
 
 
 def listdir(disc: psx_disc.Disc, start: int) -> list[CdiFile]:

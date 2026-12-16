@@ -9,6 +9,7 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 - **Played by a person**: Hotel Mario (France) and Lemmings (Europe), by the owner, on pad, stick and mouse.
 - **Reach play on scripted routes, not played by a person**: CD-i Pinball, Link: The Faces of Evil, Rise of the Robots, Tetris, Zelda's Adventure, Burn:Cycle. They may still have faults only a player sees.
 - **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops. CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
+- **Games on several discs**: one row, one game, holding **disc 1 only**; changing disc in the game is not built (section 2). The 7th Guest, on two discs, also needs the Digital Video cartridge and does not run.
 - **Known limits**: one player's pointer (a two-player game that needs the second controller cannot be played by two); no keyboard; NTSC runs about 0.7 % slow; code not seen on the conversion's routes
   runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured. On Linux, three discs were converted on
   Debian 13 (WSL) with the traces of Windows; no game was played there.
@@ -49,18 +50,28 @@ Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN file
 by its extension: the label in sector 16 (`CD-I `, system `CD-RTOS`), which names the application the player starts. `retrorecomp/cdi_disc.py` reads the
 label and the directories of the Green Book on top of the converter's common disc readers (`psx_disc`, `cd_chd`).
 
-Refused, with the reason:
+A sheet that names its tracks `CDI/2352` or `CDI/2336` (Redump's CD-i sheets do) is read as the Mode 2 sectors they are.
+
+**Games on several discs.** Discs of one folder named « (Disc 1) », « (Disc 2) » whose set holds a CD-i disc are one entry, a playlist written under
+`datas/cdi-sets` (the files stay where they are); a player's own M3U of CD-i discs is read the same way. The converted game holds the **first disc** and
+says so in the queue, the conversion's log and its report (`disc.set`). Changing disc in the game is not built: nothing here has proved that a game takes a
+swapped disc, and the one two-disc game known to us needs the Digital Video cartridge. A set with a disc that cannot be read is refused as a whole, naming
+the disc and the reason.
+
+Refused, with the reason, on a row that says « Philips CD-i » (never « Unknown system »):
 
 - a dump of 2,048-byte sectors (a plain ISO): the CD-i interleaves sound, pictures and data, told apart by the sub-header of each sector, which such a
   dump has lost;
-- a CD-i Bridge disc (Video CD, Photo CD): its CD-i program only plays the film or the pictures.
+- a CD-i Bridge disc (Video CD, Photo CD): its CD-i program only plays the film or the pictures;
+- a CD-i Ready disc (the program in the pregap of the first audio track), recognised by the label in that pregap. Tried on an authored disc only;
+- a disc with the CD-i's label and another system name than CD-RTOS: none has been in hand.
 
 ## 3. What is left out, and why
 
 - **The Digital Video cartridge** (MPEG films): a stage of its own, later. The engine's model of it and its MPEG decoders are not compiled. A disc that
   needs it starts and shows its own message; nothing in the label says so beforehand.
-- **CD-i Ready** discs (the program in the pregap of the first audio track) are not recognised: none has been in hand. No disc with CD audio was read.
-- A CUE sheet that names its tracks `CDI/2352` is not read by the common reader.
+- **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
+- **Changing disc** during a game (section 2).
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 
 ## 4. The game

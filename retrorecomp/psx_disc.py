@@ -262,6 +262,8 @@ class Disc:
 # ---- containers -------------------------------------------------------------------------------------------------------
 
 _MODES = {'MODE1/2352': 2352, 'MODE2/2352': 2352, 'MODE1/2048': 2048, 'MODE2/2336': 2336, 'AUDIO': 2352}
+# The names some sheets give a CD-i track (Redump's CD-i sheets do): the same Mode 2 sectors, so the same disc and the same digest.
+_CUE_ALIASES = {'CDI/2352': 'MODE2/2352', 'CDI/2336': 'MODE2/2336'}
 
 
 def glob_escape(text: str) -> str:
@@ -301,7 +303,7 @@ def read_cue(path: Path) -> Disc:
         elif key == 'TRACK':
             if cur_file is None or len(tok) < 3:
                 raise DiscError(f'{path.name}: TRACK before FILE')
-            mode = tok[2].upper()
+            mode = _CUE_ALIASES.get(tok[2].upper(), tok[2].upper())
             if mode not in _MODES:
                 raise DiscError(f'{path.name}: track mode {mode} is not supported')
             cur_track = {'number': int(tok[1]), 'mode': mode, 'index': {}, 'pregap': 0, 'postgap': 0}

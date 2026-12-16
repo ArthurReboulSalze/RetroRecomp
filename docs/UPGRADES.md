@@ -363,6 +363,14 @@ its written half-tracks against the image it started from, about 290 KB instead 
 the disks the host's game wrote travel to the guests. The help lists the disk-change keys first, a game of several disks says it at start, and the sound is at the SID's full level. No installation had the machine before, so **no export and no published stamp
 moves**: only the Commodore 64's own files changed, and `tests/test_stamp_isolation.py` checks that no other machine's stamp moved.
 
+## CD-i games on several discs (1.15.2)
+
+A CUE sheet whose tracks are named `CDI/2352` or `CDI/2336` (Redump's CD-i sheets) is now read, with the digest of the same disc under `MODE2/2352`; it was
+refused before, so nothing read earlier changes. The common reader belongs to the PlayStation, the PC Engine CD, the Mega-CD, the Saturn, Adventure and the
+CD-i: their game stamps move with it, on top of the build stamps 1.15.2 already moves. On the CD-i, the discs of one game are one row and the converted game
+holds the first disc (changing disc is not built), and a disc the converter cannot take says why on a row of its own machine instead of « Unknown system »
+(a player's report of 16 December 2026, [CDI.md](CDI.md) section 2).
+
 ## Held fixes folded into 1.15.2
 
 Two clean-ups and one fix had waited for a release whose game stamps or requests move anyway, as 1.15.2's do (Arthur, 15 December 2026).

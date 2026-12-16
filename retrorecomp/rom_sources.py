@@ -39,6 +39,8 @@ class DiskSetKind:
     folder: str
     marked: bool
     by_folder: bool = False     # files named by their number alone are a set too, under their folder's name
+    # For suffixes several machines share (a CUE sheet, a CHD): given the files of a set, whether they are this machine's.
+    claims: object = None
 
 
 def disk_set_kinds() -> tuple:
@@ -49,7 +51,8 @@ def disk_set_kinds() -> tuple:
     for profile in ALL_PROFILES:
         declared = getattr(profile, 'disk_set', None)
         if declared:
-            kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False))))
+            kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False)),
+                                     getattr(profile, 'disk_set_claims', None)))
     return tuple(kinds)
 
 
@@ -83,7 +86,7 @@ def playlist_owner(path):
         if not line or line.startswith('#'):
             continue
         kind = disk_kind(line)
-        owners.add(kind.profile if kind else None)
+        owners.add(kind.profile if kind and not kind.claims else None)   # a shared suffix names no machine without the marker
     if len(owners) == 1:
         owner = owners.pop()
         return owner if owner and owner != 'x68' else None
@@ -96,6 +99,8 @@ class DiskSets:
     grouped: int = 0
     # (title, missing disk numbers, total) for sets named with gaps.
     incomplete: list = field(default_factory=list)
+    # (machine, title, discs) for the sets of a machine that claims them by content, for what the queue says of them.
+    claimed: list = field(default_factory=list)
 
 
 def disk_tag(name, by_folder=False):
@@ -202,7 +207,7 @@ def disk_sets(paths, directory=None):
         membership[name] = key
         listed.add(name)
     result, emitted = [], set()
-    grouped, incomplete = 0, []
+    grouped, incomplete, claimed = 0, [], []
     by_profile = {kind.profile: kind for kind in kinds}
     for path in paths:
         name = _normalized(path) if path.suffix.casefold() in suffixes else None
@@ -221,7 +226,8 @@ def disk_sets(paths, directory=None):
         numbers = [disk[2] for disk in disks]
         totals = {disk[3] for disk in disks if disk[3]}
         total = max(totals or numbers)
-        if len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS:
+        kind = by_profile[key[3]]
+        if len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS or (kind.claims and not kind.claims(files)):
             result.extend(file for file in files if _normalized(file) in listed)
             continue
         prefix, flags = disks[0][0], disks[0][1]
@@ -232,14 +238,15 @@ def disk_sets(paths, directory=None):
         if len(files) == 1:
             result.append(files[0])
             continue
-        kind = by_profile[key[3]]
         folder = directory or data_directory() / kind.folder
         try:
             result.append(_write_playlist(folder, (prefix + flags) or (kind.by_folder and files[0].parent.name) or 'Disks', files, kind.profile if kind.marked else None))
             grouped += 1
+            if kind.claims:
+                claimed.append((kind.profile, prefix, len(files)))
         except OSError:
             result.extend(files)
-    return DiskSets(result, grouped, incomplete)
+    return DiskSets(result, grouped, incomplete, claimed)
 
 
 def rom_folders(preferences):

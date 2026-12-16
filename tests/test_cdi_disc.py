@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from retrorecomp import cdi, cdi_conversion, cdi_disc, cdi_rom, core, firmware_search  # noqa: E402
+from retrorecomp import batch, cdi, cdi_conversion, cdi_disc, cdi_rom, core, firmware_search, queue_import, rom_sources  # noqa: E402
 from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path, registry  # noqa: E402
 
 FRAME, SECTOR, SYNC = 2448, 2352, b'\x00' + b'\xff' * 10 + b'\x00'
@@ -161,13 +161,45 @@ class DiscReaderTests(Scratch):
         self.assertIn('Bridge', cdi.recognise(write_cue(self.folder, label(b'CD001', b'CD-RTOS CD-BRIDGE'))))
 
     def test_another_machines_disc_is_left_alone(self):
-        for number, sector in enumerate((label(b'CD001', b'PLAYSTATION'), label(system=b'OTHER'), bytes(2048))):
+        for number, sector in enumerate((label(b'CD001', b'PLAYSTATION'), bytes(2048))):
             with self.subTest(number):
                 self.assertIsNone(cdi.recognise(write_cue(self.folder, sector, name=f'other{number}')))
         short = self.folder / 'short.iso'
         short.write_bytes(bytes(2048))
         self.assertIsNone(cdi.recognise(short))
         self.assertIsNone(cdi.recognise(self.folder / 'absent.chd'))
+
+    def test_a_sheet_naming_its_track_cdi_is_the_same_disc(self):
+        """Redump's CD-i sheets say CDI/2352: the same sectors, so the same disc and the same identity."""
+        plain = cdi.read_input(write_cue(self.folder, label(), name='plain'))
+        named = write_cue(self.folder, label(), mode='CDI/2352', name='named')
+        self.assertIs(cdi.recognise(named), True)
+        self.assertEqual(cdi.read_input(named).sha256, plain.sha256)
+
+    def test_a_cd_i_disc_never_ends_as_an_unknown_system(self):
+        """Every disc the CD-i cannot take names the machine and says why, in the window's row."""
+        ready = self.ready_disc('ready')
+        swapped = self.ready_disc('swapped', swap=True)                # as a CHD gives the pregap of an audio track
+        iso = self.folder / 'plain.iso'
+        iso.write_bytes(b''.join(user_sectors(label())))
+        for path, key, words in ((ready, 'cdi_ready', 'CD-i Ready'), (swapped, 'cdi_ready', 'CD-i Ready'),
+                                 (write_cue(self.folder, label(b'CD001', b'CD-RTOS CD-BRIDGE'), name='bridge'), 'cdi_bridge', 'Bridge'),
+                                 (write_cue(self.folder, label(system=b'OTHER'), name='label'), 'cdi_label', 'OTHER'),
+                                 (iso, 'cdi_iso', 'sub-headers')):
+            with self.subTest(path.name):
+                row = batch.identify(path)
+                self.assertEqual((row.system, row.refusal, row.unknown, row.skipped), ('cdi', key, False, False))
+                self.assertIn(words, row.error)
+
+    def ready_disc(self, name: str, swap: bool = False) -> Path:
+        """An audio first track whose pregap holds the label, as a CD-i Ready disc does."""
+        sectors = raw_sectors(label())
+        if swap:
+            sectors = [bytes(b for pair in zip(sector[1::2], sector[0::2]) for b in pair) for sector in sectors]
+        (self.folder / f'{name}.bin').write_bytes(b''.join(sectors) + bytes(SECTOR * 4))
+        sheet = self.folder / f'{name}.cue'
+        sheet.write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:00:{SECTORS:02d}\n', encoding='utf-8')
+        return sheet
 
     def test_a_damaged_directory_is_an_error_never_a_list(self):
         sheet = write_cue(self.folder, label())
@@ -179,6 +211,62 @@ class DiscReaderTests(Scratch):
         self.addCleanup(disc.close)
         with self.assertRaisesRegex(cdi_disc.DiscError, 'damaged directory'):
             cdi_disc.listdir(disc, ROOT)
+
+
+class DiscSetTests(Scratch):
+    """The discs of one game (« (Disc 1) », « (Disc 2) ») are one row; the converted game holds the first one."""
+
+    def disc(self, number: int, sector: bytes | None = None, mode: str = 'MODE2/2352', game: str = 'Two Discs (Europe)') -> Path:
+        name = f'{game} (Disc {number})'
+        data = bytearray(label() if sector is None else sector)
+        data[2000] = number                                  # the discs of a game differ
+        return write_cue(self.folder, bytes(data), mode=mode, name=name)
+
+    def queue(self, paths) -> list:
+        files, logs = queue_import.expand_paths(paths, lambda key, **values: (key, values))
+        return [files, logs]
+
+    def test_two_discs_are_one_row_of_the_first_disc(self):
+        first, second = self.disc(1), self.disc(2, mode='CDI/2352')
+        files, logs = self.queue([second, first])
+        self.assertEqual(len(files), 1)
+        self.assertEqual(files[0].suffix, '.m3u')
+        self.assertIn(('cdi_set_queued', {'title': 'Two Discs (Europe)', 'count': 2}), logs)
+        row = batch.identify(files[0])
+        self.assertEqual((row.system, row.title, row.error), ('cdi', 'Two Discs', ''))
+        self.assertEqual(row.sha256, cdi.read_input(first).sha256)
+        item = cdi.read_input(files[0])
+        self.assertEqual((item.discs, item.path), (2, first.resolve()))
+        self.assertEqual(self.queue([self.folder])[0], files)          # the folder gives the same one row
+
+    def test_an_unreadable_disc_of_the_set_is_said_on_a_cd_i_row(self):
+        for broken in (2, 1):
+            with self.subTest(broken):
+                game = f'Broken {broken}'
+                discs = [self.disc(1, game=game), self.disc(2, game=game)]
+                (self.folder / f'{game} (Disc {broken}).bin').unlink()
+                files, _ = self.queue(discs)
+                self.assertEqual(len(files), 1)
+                row = batch.identify(files[0])
+                self.assertEqual((row.system, row.refusal, row.unknown), ('cdi', 'cdi_set', False))
+                self.assertIn(f'Disc {broken} of 2', row.error)
+                self.assertIn('missing', row.error)
+
+    def test_a_set_of_another_machine_is_left_as_its_files(self):
+        discs = [self.disc(number, sector=label(b'CD001', b'PLAYSTATION'), game='Other') for number in (1, 2)]
+        files, logs = self.queue(discs)
+        self.assertEqual(files, discs)
+        self.assertEqual(logs, [])
+        playlist = self.folder / 'Own.m3u'
+        playlist.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
+        self.assertIsNone(rom_sources.playlist_owner(playlist))        # a shared suffix names no machine
+
+    def test_a_players_own_playlist_of_cd_i_discs_is_read(self):
+        discs = [self.disc(1), self.disc(2)]
+        playlist = self.folder / 'Mine.m3u'
+        playlist.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
+        row = batch.identify(playlist)
+        self.assertEqual((row.system, row.error, row.sha256), ('cdi', '', cdi.read_input(discs[0]).sha256))
 
 
 class PlayerRomTests(Scratch):

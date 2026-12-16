@@ -740,6 +740,8 @@ def main() -> int:
                 sets = disk_sets(paths)
                 if sets.grouped:
                     print(tr('x68_sets_grouped', args.language, count=sets.grouped), file=sys.stderr)
+                for profile, title, count in sets.claimed:
+                    print(tr(f'{profile}_set_queued', args.language, title=title, count=count), file=sys.stderr)
                 for title, missing, total in sets.incomplete:
                     print(tr('x68_set_incomplete', args.language, title=title,
                              missing=', '.join(map(str, missing)), total=total), file=sys.stderr)
