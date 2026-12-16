@@ -6,8 +6,8 @@ MEDIAS/RetroRecomp_logo_black.png, the same for a light page (Arthur's logo of 1
     python -B tools/prepare_logo.py --cartridge FILE.png        # first make the cartridge's picture from a new drawing
     python -B tools/prepare_logo.py --menu                      # print the in-game menu's bitmap (native/retro_menu.c)
 
-The application's icon stands on a dark plate: it is shown on light and dark desktops alike, where the white or the black
-letters alone would be lost. At 16, 20 and 24 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as
+The application's icon stands on a black plate (#000000): it is shown on light and dark desktops alike, where the white or
+the black letters alone would be lost. At 16, 20 and 24 pixels a scaled drawing turns to mud: those are drawn pixel by pixel here, as
 is the mark of the games' menu. In the window the logo has no plate and takes the theme's colours (gui/src/looks.rs). The
 README's headers and the other banners carry the lettering alone (Arthur, 14 December 2026).
 """
@@ -30,7 +30,10 @@ MARK, MARK_WIDTH = 'assets/Retro-Recomp-mark.png', 512
 CARTRIDGE = 'assets/Retro-Recomp-cartridge.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)
-PLATE = (24, 24, 24, 255)
+# Pure black, the logo larger and where Arthur put it on his picture of 16 December 2026 (Explorer's large icons): the drawing,
+# little squares included, is ICON_WIDTH of the plate wide, its box's left and top edges at ICON_LEFT and ICON_TOP of the side.
+PLATE = (0, 0, 0, 255)
+ICON_WIDTH, ICON_LEFT, ICON_TOP = 0.87, 0.0775, 0.155
 COLOURS = {'.': CLEAR, 'k': PLATE, 'w': (255, 255, 255, 255), 'g': (214, 163, 36, 255)}
 
 # The lettering's width in cells: each letter and the column after it, the last column left out.
@@ -164,27 +167,17 @@ def on_square(logo: Image.Image, side: int) -> Image.Image:
     return square
 
 
-def body(drawing: Image.Image) -> tuple[int, int, int, int]:
-    """The box of the two letters and their line in a trimmed logo: what is put in the middle of an icon. The little squares,
-    which stand past the mirrored R at its top right, do not count (Arthur, 14 December 2026)."""
-    alpha = drawing.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
-    width, height = drawing.size
-    left, _, right, _ = alpha.crop((0, height // 2, width, height)).getbbox()
-    _, top, _, _ = alpha.crop((0, 0, width // 3, height)).getbbox()
-    return left, top, right, height
-
-
 def plated(logo: Image.Image, size: int) -> Image.Image:
-    """The logo on its dark plate, which is drawn large and reduced for its round corners."""
+    """The logo on its black plate, which is drawn large and reduced for its round corners. The drawing is placed as on
+    Arthur's picture (ICON_LEFT, ICON_TOP), not by body(): the letters alone in the middle looked too high (16 December 2026)."""
     large = 8 * size
     image = Image.new('RGBA', (large, large), PLATE[:3] + (0,))
     ImageDraw.Draw(image).rounded_rectangle((0, 0, large - 1, large - 1), radius=round(large * 0.19), fill=PLATE)
     image = image.resize((size, size), Image.Resampling.LANCZOS)
     drawing = trimmed(logo)
-    width = round(size * (0.84 if size <= 48 else 0.78))
+    width = round(size * ICON_WIDTH)
     drawing = drawing.resize((width, round(drawing.height * width / drawing.width)), Image.Resampling.LANCZOS)
-    left, top, right, bottom = body(drawing)
-    image.alpha_composite(drawing, (round((size - left - right) / 2), round((size - top - bottom) / 2)))
+    image.alpha_composite(drawing, (round(size * ICON_LEFT), round(size * ICON_TOP)))
     return image
 
 
@@ -280,6 +273,16 @@ def make_cartridge(source: Path) -> None:
         ROOT / CARTRIDGE, optimize=True)
 
 
+def icons(logo: Image.Image) -> None:
+    """The application's icon: its PNG at every size and the .ico that holds them all."""
+    pictures = {size: icon(logo, size) for size in ICON_SIZES}
+    for size, picture in pictures.items():
+        picture.save(ROOT / f'assets/Retro-Recomp-icon-{size}.png', optimize=True)
+    largest = max(ICON_SIZES)
+    pictures[largest].save(ROOT / 'assets/Retro-Recomp.ico', sizes=[(n, n) for n in ICON_SIZES],
+                           append_images=[pictures[n] for n in ICON_SIZES if n != largest])
+
+
 def main() -> None:
     with Image.open(ROOT / MASTER) as source:
         logo = trimmed(source.convert('RGBA'))
@@ -287,12 +290,7 @@ def main() -> None:
     # the wide copy the site's builder reads
     logo.resize((960, round(logo.height * 960 / logo.width)), Image.Resampling.LANCZOS).save(
         ROOT / 'MEDIAS/RetroRecomp_logo_outlined.png', optimize=True)
-    pictures = {size: icon(logo, size) for size in ICON_SIZES}
-    for size, picture in pictures.items():
-        picture.save(ROOT / f'assets/Retro-Recomp-icon-{size}.png', optimize=True)
-    largest = max(ICON_SIZES)
-    pictures[largest].save(ROOT / 'assets/Retro-Recomp.ico', sizes=[(n, n) for n in ICON_SIZES],
-                           append_images=[pictures[n] for n in ICON_SIZES if n != largest])
+    icons(logo)
     banners()
     cartridge()
 
