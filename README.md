@@ -60,11 +60,6 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 <p align="center"><sub><em>The front-end: a wall of covers per machine, played with a gamepad or the mouse, full screen or in the window.</em></sub></p>
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Looks.jpg" alt="F3 looks on five converted games, each with a zoom on its pixels: curved CRT, flat sharp CRT, and the LCD screens of the Game Boy, Game Gear and Game Boy Advance" width="640">
-</p>
-<p align="center"><sub><em>F3 looks in every game: CRT curved or flat, and the handhelds' LCD screens (zooms on the pixels).</em></sub></p>
-
-<p align="center">
   <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="Compiled Games with the multiplayer pane under the list: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="860">
 </p>
 <p align="center"><sub><em>Multiplayer: a room, an invitation, and up to four players (sample players).</em></sub></p>
