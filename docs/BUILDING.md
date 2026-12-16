@@ -159,7 +159,9 @@ number: a new kit's SDL2 is never mistaken for an older one).
 (`sdl_install_key`: revision, flags, toolchain) is missing and the kit holds one built for exactly that key, it is copied there
 with its marker written last, and nothing configures or compiles SDL. Measured before (15 December 2026, development timings on
 a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llvm-mingw, 72 s and 9 s with Debian's gcc, out of
-about 162 s for a first Master System conversion on Windows. Two builds of the Windows library from two folders differ only in
+about 162 s for a first Master System conversion on Windows. Measured after, PC quiet (16 December 2026, development timings,
+Alex Kidd, cold: no SDL, no translator, no project, an empty library, the compiled-code cache off, sources already on disk):
+20.2 and 20.5 s with the prebuilt SDL2, 135.9 and 139.2 s when the converter builds it. Two builds of the Windows library from two folders differ only in
 each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`). `RETRO_RECOMP_PREBUILT_SDL=0` turns the
 prebuilt SDL2 off on both systems: SDL is configured and compiled again as before, which gives the same library. The window's
 status query never downloads the Windows one; the first conversion or the tools install does.
@@ -207,22 +209,23 @@ runs on Linux too, with the kit's `llvm-profdata` (LLVM 22.1.8, built by the rec
 Super Mario Bros.). CMake's archiver for link-time optimisation is the kit's `ar` (LLVM's), named to CMake (the Neo Geo's hardware
 library).
 
-**Speed of the games** (16 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, pinned to one core, PC
-not quiet: development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures and evidence on both sides; gcc with
-its LTO and profile where the machine has them, the kit with clang's. The three profile machines: medians of seven runs taken in
-turn, gcc then the kit, so that a change of load falls on both (kit 1); the others: medians of five runs, each side in a row.
+**Speed of the games** (16 December 2026, WSL Debian 13 on the reference PC, published games, 600 frames, pinned to one core:
+development timings, not [PERFORMANCE.md](PERFORMANCE.md) figures). Same pictures and evidence on both sides; gcc with its LTO and
+profile where the machine has them, the kit with clang's (kit 1). The five games marked *quiet*: PC quiet, normal priority, seven
+pairs taken in turn after a warm-up pair, gcc then the kit, nothing else running beside them; the ratio is the median of the
+pairs' ratios, with their lowest and highest. The others: PC not quiet, medians of five runs, each side in a row.
 
 | Game | gcc (ms per frame) | Retro-Anvil (ms per frame) | Ratio |
 |---|---|---|---|
-| Super Nintendo, Super Mario World (profile) | 5.653 | 4.550 | 0.80 |
-| NES, Super Mario Bros. (profile) | 1.966 | 1.910 | 0.97 |
-| Mega Drive, Sonic the Hedgehog (profile) | 2.289 | 2.299 | 1.00 (pairs 0.92 to 1.02: equal within the noise) |
+| Super Nintendo, Super Mario World (profile, quiet) | 5.162 | 4.148 | 0.80 (0.78 to 0.83) |
+| NES, Super Mario Bros. (profile, quiet) | 1.246 | 1.189 | 0.96 (0.91 to 0.99) |
+| Mega Drive, Sonic the Hedgehog (profile, quiet) | 2.185 | 2.179 | 1.00 (0.98 to 1.00) |
 | Master System, Alex Kidd | 0.423 | 0.414 | 0.98 |
 | PC Engine, Bomberman '93 | 2.991 | 2.992 | 1.00 |
 | CPS-1, Final Fight | 1.076 | 1.099 | 1.02 |
 | Game Boy Advance, Kirby: Nightmare in Dream Land | 1.637 | 1.679 | 1.03 |
-| Neo Geo, Metal Slug | 2.346 | 2.491 | 1.06 |
-| Game Boy, Kirby's Dream Land | 0.687 | 0.748 | 1.09 |
+| Neo Geo, Metal Slug (quiet) | 2.226 | 2.375 | 1.07 (1.05 to 1.09) |
+| Game Boy, Kirby's Dream Land (quiet) | 0.595 | 0.649 | 1.09 (1.03 to 1.12) |
 
 Before the profile step reached Linux, the kit's Sonic cost 4.25 ms and Super Mario World 8.33 ms (1.93 and 1.62 times gcc's).
 The Game Boy and the Neo Geo have no profile step on Linux on either side; the Neo Geo's Windows clang profile
