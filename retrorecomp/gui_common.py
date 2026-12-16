@@ -90,6 +90,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'online_blocked',
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners',
+                         # The box-art cache's size (Options › Disk space, box_art_cache.py): the window's pictures only.
+                         'box_art_cache_mb',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
                          'theme', 'theme_random', 'theme_last',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).

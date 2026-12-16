@@ -17,8 +17,25 @@ use std::time::SystemTime;
 
 /// In the converter's data folder.
 pub const FOLDER: &str = "wall-covers";
-/// The pictures kept, by their size on disk: some 900 covers at the window's usual size.
-pub const LIMIT: u64 = 256 << 20;
+/// The box-art cache of Options › Disk space (box_art_cache.py): one size in MB for the services' thumbnails and these
+/// pictures, the thumbnails taking THUMBNAILS_SHARE of it; about 2,400 covers in each at the default.
+pub const DEFAULT_MB: u64 = 1024;
+const LEAST_MB: u64 = 128;
+const MOST_MB: u64 = 4096;
+const THUMBNAILS_SHARE: f64 = 0.6;
+const PREFERENCE: &str = "box_art_cache_mb";
+
+/// This folder's share of a box-art cache of `mb`, in bytes.
+pub fn limit(mb: u64) -> u64 {
+    ((mb.clamp(LEAST_MB, MOST_MB) << 20) as f64 * (1.0 - THUMBNAILS_SHARE)) as u64
+}
+
+/// The size chosen in the preferences beside this folder (read on the decoder's thread), within its bounds.
+pub fn chosen_mb(folder: &Path) -> u64 {
+    let saved = folder.parent().and_then(|data| std::fs::read_to_string(data.join(crate::local::PREFERENCES_FILE)).ok())
+        .and_then(|text| crate::json::Json::parse(&text));
+    saved.and_then(|saved| saved.get(PREFERENCE).opt_num()).filter(|mb| *mb >= 1.0).map_or(DEFAULT_MB, |mb| (mb as u64).clamp(LEAST_MB, MOST_MB))
+}
 const MAGIC: &[u8; 4] = b"RRWC";
 /// The pictures' format and the way they are made: a change here gives every picture another name (the old ones age out).
 const FORMAT: u32 = 1;
@@ -107,6 +124,20 @@ impl Disk {
     #[cfg(test)]
     pub fn total(&self) -> u64 {
         self.total
+    }
+
+    /// Another bound (Options): lowered, the least recently used go now.
+    pub fn set_limit(&mut self, limit: u64) {
+        self.limit = limit;
+        self.trim();
+    }
+
+    /// Every picture removed (« Clear » in Options); the games' paths stay.
+    pub fn clear(&mut self) {
+        for name in std::mem::take(&mut self.files).into_keys() {
+            let _ = std::fs::remove_file(self.folder.join(name));
+        }
+        self.total = 0;
     }
 
     /// A picture's bytes, marked as just used.
@@ -251,16 +282,38 @@ mod tests {
         assert_eq!(again.total(), size * 2, "trimmed to a smaller bound");
         assert!(again.read(&format!("0{SUFFIX}")).is_none(), "the least recently used of the last run");
         assert!(again.read(&format!("3{SUFFIX}")).is_some());
+        // a smaller size chosen in Options: the least recently used go at once; « Clear »: all of them
+        again.set_limit(size);
+        assert_eq!(again.total(), size);
+        assert!(again.read(&format!("3{SUFFIX}")).is_some(), "the one just used stays");
+        again.clear();
+        assert_eq!(again.total(), 0);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().flatten().filter(|entry| entry.file_name().to_string_lossy().ends_with(SUFFIX)).count(), 0);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_size_is_read_from_the_preferences_and_shared_with_the_thumbnails() {
+        let data = scratch("preferences");
+        let folder = data.join(FOLDER);
+        assert_eq!(chosen_mb(&folder), DEFAULT_MB, "nothing saved");
+        std::fs::create_dir_all(&data).unwrap();
+        for (saved, mb) in [("2048", 2048), ("50", LEAST_MB), ("99999", MOST_MB), ("\"many\"", DEFAULT_MB)] {
+            std::fs::write(data.join(crate::local::PREFERENCES_FILE), format!(r#"{{"language":"fr","box_art_cache_mb":{saved}}}"#)).unwrap();
+            assert_eq!(chosen_mb(&folder), mb, "{saved}");
+        }
+        assert_eq!(limit(1000), 400 << 20, "the window's covers take 40 % of the size, the thumbnails 60 %");
+        assert_eq!(limit(1), limit(LEAST_MB));
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
     fn the_games_paths_are_remembered() {
         let folder = scratch("paths");
-        let disk = Disk::open(folder.clone(), LIMIT);
+        let disk = Disk::open(folder.clone(), limit(DEFAULT_MB));
         let paths: HashMap<String, String> = [("/export/a".to_string(), "C:/datas/ui-thumbnails/a.png".to_string())].into();
         disk.save_paths(&paths);
-        assert_eq!(Disk::open(folder.clone(), LIMIT).paths(), paths);
+        assert_eq!(Disk::open(folder.clone(), limit(DEFAULT_MB)).paths(), paths);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

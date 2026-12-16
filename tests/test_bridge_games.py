@@ -126,39 +126,79 @@ class Firmware(unittest.TestCase):
 
 
 class Thumbnails(unittest.TestCase):
-    """The pictures the window reads are bounded by their bytes on disk, the least recently used out first."""
+    """The box-art cache (Options › Disk space): one size for the services' thumbnails and the window's scaled covers, the
+    least recently used out first; lowering it trims at once; « Clear » empties both folders."""
+
+    @staticmethod
+    def png(shade):
+        import io
+        from PIL import Image
+        out = io.BytesIO()
+        Image.new('RGB', (40, 56), (shade, 255 - shade, 7)).save(out, format='PNG')
+        return out.getvalue()
 
     def test_the_least_recently_used_thumbnails_go_once_over_the_bound(self):
-        import io
         import os
         import time
-        from PIL import Image
-        from retrorecomp import ui_bridge_games
-
-        def png(shade):
-            out = io.BytesIO()
-            Image.new('RGB', (40, 56), (shade, 255 - shade, 7)).save(out, format='PNG')
-            return out.getvalue()
-
+        from retrorecomp import box_art_cache, ui_bridge_games
         with tempfile.TemporaryDirectory() as folder, patch.object(ui_bridge_games, 'data_directory', return_value=Path(folder)), \
-                patch.dict(ui_bridge_games._thumbnails_bytes, clear=True):
-            first = Path(ui_bridge_games.thumbnail(png(0)))
+                patch.dict(box_art_cache._counted, clear=True):
+            first = Path(ui_bridge_games.thumbnail(self.png(0)))
             size = first.stat().st_size
-            with patch.object(ui_bridge_games, 'THUMBNAILS_BYTES', size * 4 + size // 2):
+            with patch.object(box_art_cache, 'thumbnails_limit', return_value=size * 4 + size // 2):
                 paths = [first]
                 for shade in (1, 2):
-                    paths.append(Path(ui_bridge_games.thumbnail(png(shade))))
+                    paths.append(Path(ui_bridge_games.thumbnail(self.png(shade))))
                 old = time.time() - 100
                 for at, path in enumerate(paths):
                     os.utime(path, (old + at, old + at))
-                self.assertEqual(ui_bridge_games.thumbnail(png(0)), str(first), 'the same picture, the same file, marked used')
-                fourth = Path(ui_bridge_games.thumbnail(png(3)))
+                self.assertEqual(ui_bridge_games.thumbnail(self.png(0)), str(first), 'the same picture, the same file, marked used')
+                fourth = Path(ui_bridge_games.thumbnail(self.png(3)))
                 self.assertTrue(all(path.is_file() for path in (first, fourth, *paths[1:])), 'still under the bound')
-                Path(ui_bridge_games.thumbnail(png(4)))
+                ui_bridge_games.thumbnail(self.png(4))
                 self.assertFalse(paths[1].is_file(), 'the least recently used went first')
                 self.assertTrue(first.is_file(), 'a thumbnail read again stays')
                 kept = sum(item.stat().st_size for item in Path(folder, ui_bridge_games.THUMBNAILS).glob('*.png'))
-                self.assertLessEqual(kept, ui_bridge_games.THUMBNAILS_BYTES)
+                self.assertLessEqual(kept, size * 4 + size // 2)
+
+    def test_one_size_for_both_folders_saved_measured_lowered_and_cleared(self):
+        from retrorecomp import box_art_cache
+        self.assertEqual(box_art_cache.chosen_mb({}), box_art_cache.DEFAULT_MB)
+        self.assertEqual(box_art_cache.chosen_mb({'box_art_cache_mb': 50}), box_art_cache.LEAST_MB)
+        self.assertEqual(box_art_cache.chosen_mb({'box_art_cache_mb': 10 ** 6}), box_art_cache.MOST_MB)
+        self.assertEqual(box_art_cache.chosen_mb({'box_art_cache_mb': 'many'}), box_art_cache.DEFAULT_MB)
+        with tempfile.TemporaryDirectory() as folder, patch.object(box_art_cache, 'data_directory', return_value=Path(folder)), \
+                patch.dict(box_art_cache._counted, clear=True), patch.object(box_art_cache, '_chosen_mb', None):
+            thumbnails, covers = Path(folder, box_art_cache.THUMBNAILS), Path(folder, box_art_cache.COVERS)
+            thumbnails.mkdir()
+            covers.mkdir()
+            for at in range(4):
+                (thumbnails / f'{at}.png').write_bytes(b'p' * 1000)
+                (covers / f'{at}.cover').write_bytes(b'c' * 500)
+            (covers / 'paths.tsv').write_text('/export/a\ta.png', encoding='utf-8')
+            figures = box_art_cache.measure()
+            self.assertEqual(figures, {'used': 6000, 'thumbnail_each': 1000, 'cover_each': 500, 'share': box_art_cache.THUMBNAILS_SHARE})
+            # lowered: the thumbnails over their share go now (the window trims its own folder)
+            with patch.object(box_art_cache, 'thumbnails_limit', return_value=2500):
+                box_art_cache.choose(128)
+            self.assertEqual(len(list(thumbnails.glob('*.png'))), 2)
+            self.assertEqual(box_art_cache.clear(), 2000 + 2000)
+            self.assertEqual(list(thumbnails.iterdir()) + sorted(path.name for path in covers.iterdir()), ['paths.tsv'])
+
+    def test_the_options_page_offers_saves_and_clears_the_box_art_cache(self):
+        from retrorecomp import box_art_cache, ui_bridge_options
+        owner = host(converting=True)
+        with patch.object(ui_bridge_options, 'load_preferences', return_value={'box_art_cache_mb': 2048}):
+            values = owner.op_options()['values']
+        self.assertEqual(values.get('box_art_cache_mb'), '2048')
+        cleared = threading.Event()
+        owner.space_event = Mock()
+        owner.channel = Mock(event=Mock(side_effect=lambda name, **_: cleared.set() if name == 'cleaning_done' else None))
+        with patch.object(box_art_cache, 'clear', return_value=123) as clear, patch.object(box_art_cache, 'measure', return_value={'used': 0}):
+            self.assertEqual(owner.op_space_free('boxart'), {'started': True}, 'cleared while a conversion runs: no conversion reads it')
+            self.assertTrue(cleared.wait(5))
+        clear.assert_called_once()
+        owner.space_event.assert_called_with('boxart', phase='cleared', freed=123, used=0)
 
 
 class OneDefinition(unittest.TestCase):

@@ -71,7 +71,19 @@ struct Queue {
     urgent: VecDeque<Job>,
     later: VecDeque<Job>,
     paths: Vec<(String, Option<String>)>,
+    /// The box-art cache's size chosen in Options (MB), and « Clear »: the folder follows on the decoder's thread.
+    limit: Option<u64>,
+    clear: bool,
     stop: bool,
+}
+
+/// The decoder's next step.
+enum Work {
+    Job(Job),
+    Clear,
+    Limit(u64),
+    Save,
+    Stop,
 }
 
 /// One thread reads the covers' PNG files and scales them, or reads them scaled from the disk (cover_cache.rs); a job of an
@@ -100,7 +112,8 @@ impl Decoder {
         let generation = Arc::new(AtomicUsize::new(0));
         let (inbox, current) = (shared.clone(), generation.clone());
         std::thread::Builder::new().name("retro-recomp-covers".into()).spawn(move || {
-            let mut disk = folder.map(|folder| Disk::open(folder, cover_cache::LIMIT));
+            let limit = folder.as_deref().map_or(cover_cache::DEFAULT_MB, cover_cache::chosen_mb);
+            let mut disk = folder.map(|folder| Disk::open(folder, cover_cache::limit(limit)));
             let mut remembered = disk.as_ref().map(Disk::paths).unwrap_or_default();
             let first = Decoded { key: String::new(), cover: None, ratio: None, generation: usize::MAX, path: String::new(),
                                   remembered: Some(remembered.clone()) };
@@ -112,7 +125,8 @@ impl Decoder {
             let mut made: HashSet<(String, (i32, i32))> = HashSet::new();
             loop {
                 let (queue, wake) = &*inbox;
-                let job = {
+                // what to do next, taken under the lock; the disk is touched once it is let go
+                let work = {
                     let Ok(mut queue) = queue.lock() else { return };
                     loop {
                         for (key, path) in std::mem::take(&mut queue.paths) {
@@ -122,30 +136,50 @@ impl Decoder {
                             };
                         }
                         if queue.stop {
-                            break None;
+                            break Work::Stop;
+                        }
+                        if std::mem::take(&mut queue.clear) {
+                            break Work::Clear;
+                        }
+                        if let Some(mb) = queue.limit.take() {
+                            break Work::Limit(mb);
                         }
                         if let Some(job) = queue.urgent.pop_front().or_else(|| queue.later.pop_front()) {
-                            break Some(job);
+                            break Work::Job(job);
                         }
                         if dirty {
-                            break None;
+                            break Work::Save;
                         }
                         let Ok(waited) = wake.wait(queue) else { return };
                         queue = waited;
                     }
                 };
-                // the paths are written once the jobs are done, and at the end
-                if dirty && job.is_none() {
-                    if let Some(disk) = &disk {
-                        disk.save_paths(&remembered);
+                let job = match work {
+                    Work::Job(job) => job,
+                    Work::Clear => {
+                        if let Some(disk) = &mut disk {
+                            disk.clear();
+                        }
+                        made.clear();
+                        continue;
                     }
-                    dirty = false;
-                }
-                let Some(job) = job else {
-                    if inbox.0.lock().map_or(true, |queue| queue.stop) {
-                        return;
+                    Work::Limit(mb) => {
+                        if let Some(disk) = &mut disk {
+                            disk.set_limit(cover_cache::limit(mb));
+                        }
+                        continue;
                     }
-                    continue;
+                    Work::Save | Work::Stop => {
+                        // the paths are written once the jobs are done, and at the end
+                        if let (true, Some(disk)) = (dirty, &disk) {
+                            disk.save_paths(&remembered);
+                        }
+                        dirty = false;
+                        if matches!(work, Work::Stop) {
+                            return;
+                        }
+                        continue;
+                    }
                 };
                 if job.generation != current.load(Ordering::Relaxed) || !job.send && (disk.is_none() || made.contains(&(job.path.clone(), job.bound))) {
                     continue;
@@ -175,6 +209,22 @@ impl Decoder {
         if let Ok(mut queue) = self.shared.0.lock() {
             queue.urgent.extend(urgent);
             queue.later.extend(later);
+        }
+        self.shared.1.notify_one();
+    }
+
+    /// The box-art cache's size saved in Options: over the window's share of it, the least recently used covers go.
+    pub(crate) fn limit(&self, mb: u64) {
+        if let Ok(mut queue) = self.shared.0.lock() {
+            queue.limit = Some(mb);
+        }
+        self.shared.1.notify_one();
+    }
+
+    /// « Clear » of the box-art cache: every scaled cover on disk goes (those on screen stay until made again).
+    pub(crate) fn clear(&self) {
+        if let Ok(mut queue) = self.shared.0.lock() {
+            queue.clear = true;
         }
         self.shared.1.notify_one();
     }

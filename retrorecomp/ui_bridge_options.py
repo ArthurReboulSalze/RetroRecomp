@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import threading
 
-from . import core_budget
+from . import box_art_cache, core_budget
 from .gui_common import PROFILES, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
@@ -52,6 +52,7 @@ class OptionsServices:
         values['object_store'] = saved.get(object_store.PREFERENCE_ENABLED, True) is not False
         values['force'] = False
         values['object_store_gb'] = str(object_store.settings(saved)['gb'])
+        values[box_art_cache.PREFERENCE] = str(box_art_cache.chosen_mb(saved))
         values['theme'] = str(saved.get('theme') or 'retro')
         values['theme_random'] = random_theme(saved)
         values['front_end_menu'] = 'list' if saved.get('front_end_menu') == 'list' else 'wheel'
@@ -197,6 +198,8 @@ class OptionsServices:
         prefs['online_cover'] = flag('online_cover', True)
         size = _text(values.get('object_store_gb')).strip()
         prefs['object_store_gb'] = int(size) if size.isdigit() and int(size) >= 1 else object_store.DEFAULT_GB
+        prefs[box_art_cache.PREFERENCE] = number(values.get(box_art_cache.PREFERENCE), box_art_cache.LEAST_MB, box_art_cache.MOST_MB,
+                                                 empty=box_art_cache.DEFAULT_MB)
         theme = _text(values.get('theme')) or 'retro'
         prefs['theme'], prefs['theme_random'] = theme, flag('theme_random')
         prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
@@ -243,6 +246,9 @@ class OptionsServices:
         self.sending_chosen(saved.get('send_after_batch', True) is not False, prefs['send_after_batch'])
         if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
             threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()
+        if prefs[box_art_cache.PREFERENCE] != box_art_cache.chosen_mb(saved):
+            threading.Thread(target=box_art_cache.choose, args=(prefs[box_art_cache.PREFERENCE],), daemon=True,
+                             name='retro-recomp-box-art').start()
         # the other channel: what the last look offered is forgotten, the window looks again
         channel_changed = bool(saved.get('beta_channel')) != prefs['beta_channel']
         if channel_changed:
@@ -309,7 +315,12 @@ class OptionsServices:
                                  available=object_store.supported())
             except Exception as exc:
                 self.space_event('store', phase='error', error=str(exc))
-        for work in (disk, tools, store):
+        def box_art():
+            try:
+                self.space_event('boxart', phase='measured', **box_art_cache.measure())
+            except Exception as exc:
+                self.space_event('boxart', phase='error', error=str(exc))
+        for work in (disk, tools, store, box_art):
             threading.Thread(target=work, daemon=True, name='retro-recomp-space').start()
         return {}
 
@@ -325,7 +336,19 @@ class OptionsServices:
 
     def op_space_free(self, part):
         """Remove what the page offers (the player confirmed): the build folders no conversion uses, the build tools of a
-        packaged installation, or the compiled-code cache. No conversion starts meanwhile (`cleaning`)."""
+        packaged installation, the compiled-code cache, or the box-art cache. No conversion starts meanwhile (`cleaning`), except
+        while the box art goes: no conversion reads it."""
+        if part == 'boxart':
+            def clear():
+                try:
+                    freed = box_art_cache.clear()
+                    self.space_event('boxart', phase='cleared', freed=freed, **box_art_cache.measure())
+                except Exception as exc:
+                    self.space_event('boxart', phase='error', error=str(exc))
+                finally:
+                    self.channel.event('cleaning_done', part=part)
+            threading.Thread(target=clear, daemon=True, name='retro-recomp-box-art').start()
+            return {'started': True}
         if self.converting or getattr(self, 'cleaning', False):
             raise ValueError(self.tr('object_store_busy'))
         from . import build_cleanup, object_store

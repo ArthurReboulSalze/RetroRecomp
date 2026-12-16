@@ -90,6 +90,7 @@ pub enum Act {
     FreeDisk,
     RemoveTools,
     ClearStore,
+    ClearBoxArt,
     ClearDiscoveries,
     CoverLink(String),
     FirmwareSearch,
@@ -350,6 +351,19 @@ impl Options {
 }
 
 /// A size in megabytes under a gigabyte, else in gigabytes, as the language writes it (gui_options.size_text).
+/// The box-art cache's size before the page has it (box_art_cache.DEFAULT_MB).
+pub const BOX_ART_DEFAULT_MB: f64 = 1024.0;
+
+/// About how many covers `mb` of box-art cache holds: the folder that fills first decides (box_art_cache.py: the thumbnails
+/// take `share` of the size, the window's scaled covers the rest); rounded, as the line says « about ».
+pub fn covers_held(mb: f64, thumbnail: f64, cover: f64, share: f64) -> u64 {
+    let bytes = mb * 1_048_576.0;
+    let share = if share > 0.0 && share < 1.0 { share } else { 0.6 };
+    let count = (bytes * share / thumbnail.max(1.0)).min(bytes * (1.0 - share) / cover.max(1.0));
+    let step = if count >= 1000.0 { 100.0 } else { 10.0 };
+    ((count / step).round() * step) as u64
+}
+
 pub fn size_text(strings: &Strings, language: &str, bytes: f64) -> String {
     let megabytes = bytes / 1_048_576.0;
     if megabytes < 1024.0 {
@@ -424,6 +438,26 @@ pub fn space_words(ui: &Ui, part: &str) -> (String, String, bool) {
             let label = if ready { ui.strings.f("tools_space_remove_size", &[("size", Arg::S(size(figure("size"))))]) }
                         else { ui.strings.t("tools_space_remove") };
             (text, label, ready)
+        }
+        "boxart" => {
+            let text = match phase {
+                "clearing" => ui.strings.t("object_store_clearing"),
+                "error" => error(),
+                "measured" | "cleared" => {
+                    let chosen = o.text("box_art_cache_mb").trim().parse::<f64>().ok().filter(|mb| *mb > 0.0).unwrap_or(BOX_ART_DEFAULT_MB);
+                    let count = covers_held(chosen, figure("thumbnail_each"), figure("cover_each"), figure("share"));
+                    let held = ui.strings.f("box_art_cache_held", &[("count", Arg::N(count as f64))]);
+                    let used = if phase == "cleared" {
+                        ui.strings.f("object_store_cleared", &[("size", Arg::S(size(figure("freed"))))])
+                    } else {
+                        ui.strings.f("object_store_used", &[("size", Arg::S(size(figure("used"))))])
+                    };
+                    format!("{used} {held}")
+                }
+                _ => ui.strings.t("object_store_measuring"),
+            };
+            let ready = matches!(phase, "measured" | "cleared") && figure("used") > 0.0;
+            (text, ui.strings.t("object_store_clear"), ready)
         }
         _ => {
             let text = match phase {
@@ -809,6 +843,14 @@ fn second(ui: &Ui, f: &mut Flow) {
     f.line(vec![Piece::Label(t("object_store_size")),
                 Piece::Number("object_store_gb".into(), 1, 1_000_000, 5, free, tip(&ui.strings, "tip_object_store")),
                 Piece::Button(Act::ClearStore, label, ready && free, None)]);
+    f.y -= f.px(2.0);
+    f.paragraph(&status, true);
+    // the covers the window shows: its scaled ones and the services' thumbnails, one size for both (box_art_cache.py)
+    f.space(6.0);
+    let (status, label, ready) = space_words(ui, "boxart");
+    f.line(vec![Piece::Label(t("box_art_cache_size")),
+                Piece::Number("box_art_cache_mb".into(), 128, 4096, BOX_ART_DEFAULT_MB as i64, free, tip(&ui.strings, "tip_box_art_cache")),
+                Piece::Button(Act::ClearBoxArt, label, ready && free, None)]);
     f.y -= f.px(2.0);
     f.paragraph(&status, true);
     f.space(6.0);

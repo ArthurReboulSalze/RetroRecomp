@@ -142,7 +142,7 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
              ("pane-entry", 1120, 940, 1.0, false), ("pane-other", 1120, 940, 1.0, false), ("pane-warn", 1120, 940, 1.0, false), ("pane-host", 1120, 940, 1.0, false),
@@ -319,11 +319,14 @@ fn preview() {
             ui.options.statuses.insert("megacd_bios".into(), held);
             ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
+            ui.options.space.insert("boxart".into(), Json::parse(r#"{"phase":"measured","used":356515840,"thumbnail_each":262144,"cover_each":174080,"share":0.6}"#).unwrap());
             ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });
-            ui.options.scroll = if name == "options-least" { [0, 200, 0] } else { [0; 3] };
+            // « options-disk »: the second column at its end, where Disk space and the box-art cache are
+            ui.options.scroll = match name { "options-least" => [0, 200, 0], "options-disk" => [0, 100_000, 0], _ => [0; 3] };
         }
         let s = Scale(scale);
         let mut layout = view::layout(&ui, &mut text, s, (width, height));
+        crate::options::clamp_scrolls(&mut ui.options, &layout);
         if let Some(wall) = &layout.wall {
             let grid = wall.grid;
             // « wall-resizing »: the pictures made for slots a third smaller, drawn scaled while those of the new size come

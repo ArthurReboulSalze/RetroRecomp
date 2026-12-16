@@ -211,11 +211,12 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
   again, once.
 
 **Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
-the data folder (`wall-covers/`, at most 256 MB, the least recently used out first) with the PNG each game's cover came from:
-a later opening, a resize or a change of covers per row reads them back instead of decoding them again, and a size change
-keeps the old pictures drawn, scaled, until the new ones come. The folder may be deleted at any time; it is made again.
-The services' thumbnails (`ui-thumbnails/`) are now bounded by their bytes (768 MB, the least recently used out first) instead
-of a count of 400, so a library of 2,000 games and more no longer makes most of them again at each start.
+the data folder (`wall-covers/`) with the PNG each game's cover came from: a later opening, a resize or a change of covers per
+row reads them back instead of decoding them again, and a size change keeps the old pictures drawn, scaled, until the new ones
+come. **Options › Disk space › Box art cache** chooses one size for them and the services' thumbnails (`ui-thumbnails/`, no
+longer a count of 400): 128 to 4,096 MB, 1,024 by default, 60 % for the thumbnails and 40 % for the scaled covers (about as
+many of each, some 2,400 covers at the default); full, the least recently used go first, and a smaller size trims both folders
+at once. « Clear the cache » empties both; the pictures are made again as covers are shown.
 
 ## Exports of 1.15.0 in 1.15.1
 
