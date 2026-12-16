@@ -71,8 +71,8 @@ impl App {
                 // the front-end's first opening, so both values drew the wheel until the next start: 9 Dec 2026)
                 self.ui.follow_options();
                 // a smaller box-art cache: the window's scaled covers over it go at once, on the decoder's thread
-                if let (Some(decoder), Ok(mb)) = (&self.wall_decoder, self.ui.options.text("box_art_cache_mb").trim().parse::<u64>()) {
-                    decoder.limit(mb);
+                if let Some(decoder) = &self.wall_decoder {
+                    decoder.limit(crate::cover_cache::chosen(self.ui.options.text("box_art_cache_mb").trim().parse::<f64>().ok()));
                 }
                 self.ui.options_open = false;
                 self.ui.options.editing = None;

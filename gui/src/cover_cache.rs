@@ -19,24 +19,31 @@ use std::time::SystemTime;
 pub const FOLDER: &str = "wall-covers";
 /// The services' thumbnails, the PNGs the covers are read from (box_art_cache.py).
 pub const THUMBNAILS: &str = "ui-thumbnails";
-/// The box-art cache of Options › Disk space (box_art_cache.py): one size in MB for the services' thumbnails and these
-/// pictures, the thumbnails taking THUMBNAILS_SHARE of it; about 2,400 covers in each at the default.
+/// The box-art cache of Options › Disk space: one size in MB for the services' thumbnails and these pictures, the thumbnails
+/// taking THUMBNAILS_SHARE of it; about 2,400 covers in each at the default. The window's copy of box_art_cache.py's
+/// bounds and rule, tied to them by tests/test_bridge_games.py (the window reads the size before the services answer).
 pub const DEFAULT_MB: u64 = 1024;
-const LEAST_MB: u64 = 128;
-const MOST_MB: u64 = 4096;
-const THUMBNAILS_SHARE: f64 = 0.6;
+pub const LEAST_MB: u64 = 128;
+pub const MOST_MB: u64 = 4096;
+pub const THUMBNAILS_SHARE: f64 = 0.6;
 const PREFERENCE: &str = "box_art_cache_mb";
 
-/// This folder's share of a box-art cache of `mb`, in bytes.
+/// The size a saved or typed value stands for (box_art_cache.chosen): a number of 1 or more, whole MB within the bounds;
+/// anything else (none, 0, less, not a number) the default.
+pub fn chosen(value: Option<f64>) -> u64 {
+    value.filter(|mb| mb.is_finite() && *mb >= 1.0).map_or(DEFAULT_MB, |mb| (mb as u64).clamp(LEAST_MB, MOST_MB))
+}
+
+/// This folder's share of a box-art cache of `mb` (as `chosen` gives it), in bytes.
 pub fn limit(mb: u64) -> u64 {
     ((mb.clamp(LEAST_MB, MOST_MB) << 20) as f64 * (1.0 - THUMBNAILS_SHARE)) as u64
 }
 
-/// The size chosen in the preferences beside this folder (read on the decoder's thread), within its bounds.
+/// The size chosen in the preferences beside this folder (read on the decoder's thread).
 pub fn chosen_mb(folder: &Path) -> u64 {
     let saved = folder.parent().and_then(|data| std::fs::read_to_string(data.join(crate::local::PREFERENCES_FILE)).ok())
         .and_then(|text| crate::json::Json::parse(&text));
-    saved.and_then(|saved| saved.get(PREFERENCE).opt_num()).filter(|mb| *mb >= 1.0).map_or(DEFAULT_MB, |mb| (mb as u64).clamp(LEAST_MB, MOST_MB))
+    chosen(saved.and_then(|saved| saved.get(PREFERENCE).opt_num()))
 }
 const MAGIC: &[u8; 4] = b"RRWC";
 /// The pictures' format and the way they are made: a change here gives every picture another name (the old ones age out).
@@ -355,13 +362,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
+    /// A saved size and the MB it stands for, on both sides (box_art_cache.chosen); kept on one line.
+    const CASES: &str = r#"[[null, 1024], [0, 1024], [-5, 1024], [0.5, 1024], [1, 128], [50, 128], [128, 128], [1500.7, 1500], [4096, 4096], [99999, 4096], ["2048", 1024], ["many", 1024], [true, 1024]]"#;
+
     #[test]
     fn the_size_is_read_from_the_preferences_and_shared_with_the_thumbnails() {
         let data = scratch("preferences");
         let folder = data.join(FOLDER);
         assert_eq!(chosen_mb(&folder), DEFAULT_MB, "nothing saved");
         std::fs::create_dir_all(&data).unwrap();
-        for (saved, mb) in [("2048", 2048), ("50", LEAST_MB), ("99999", MOST_MB), ("\"many\"", DEFAULT_MB)] {
+        // one table for both sides: tests/test_bridge_games.py reads it here and gives it to box_art_cache.chosen
+        for case in crate::json::Json::parse(CASES).unwrap().arr() {
+            let (saved, mb) = (case.at(0).to_string(), case.at(1).num() as u64);
             std::fs::write(data.join(crate::local::PREFERENCES_FILE), format!(r#"{{"language":"fr","box_art_cache_mb":{saved}}}"#)).unwrap();
             assert_eq!(chosen_mb(&folder), mb, "{saved}");
         }
