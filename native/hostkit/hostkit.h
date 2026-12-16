@@ -308,6 +308,9 @@ typedef struct RrhkMachine {
      * default Fire): Ctrl+Alt+S (sound), Ctrl+Alt+`, Ctrl+Alt+T held (turbo), Ctrl+Alt+R held instead of the Ctrl forms
      * (rrhk_kit_chord; letters no Ctrl+Alt chord of the computers uses: H O Q K F M Y are taken) */
     bool kit_keys_alt;
+    /* An arcade board (16 December 2026): its keyboard keys of the kit's table stay fixed, as a computer's (a machine whose keyboard is the
+     * guest's: keyboard_pad); the player moves them on the consoles and the handhelds only. Its own keys (service, test) are its. */
+    bool arcade;
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
      * does not call rrhk_main: it calls rrhk_open, then rrhk_frame_done from the guest's frame callback, then rrhk_close.
@@ -668,6 +671,9 @@ enum { RRHK_KIT_NONE, RRHK_KIT_MUTE, RRHK_KIT_MAX, RRHK_KIT_FAST, RRHK_KIT_REWIN
 /* D68: the key of « Frame on this screen » on this machine (Ctrl+F4; Ctrl+Shift+F4 where a computer has F1 to F10; Ctrl+Alt+C with
  * `kit_keys_alt`): a computer's adapter keeps that press and its Ctrl from the guest, and lets the kit have it. */
 bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);
+/* An adapter's own text naming the menu's key (« F2: controls & options »): that key as the player set it, or the text without it when
+ * cleared (16 December 2026). */
+const char *rrhk_menu_key_text(const char *text, char *out, size_t size);
 static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
     const bool alt = m && m->kit_keys_alt;
     if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;

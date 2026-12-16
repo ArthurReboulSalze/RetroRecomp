@@ -57,8 +57,12 @@ static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SD
  * Shift+F4 there; on a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the Spectrum's SYMBOL SHIFT, its Fire on Right Ctrl), Ctrl+
  * Alt+C, as its other kit chords (Ctrl+Alt+F4 would close the window). Never with Alt otherwise (Alt+F4 closes the window). A computer's
  * adapter keeps that press and its modifiers from the guest. */
+static bool row_acts(int row, SDL_Scancode key);
 bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
     const RrhkMachine *m = rrhk.machine;
+    /* keys the player gave it (16 December 2026): those, never Alt+F4 (the window's close) */
+    if (rrhk_hotkey_moved(RRHK_COMBO_FRAME))      /* with the same checks as the other rows (review M3) */
+        return rrhk_hotkey_row(key, mod) == RRHK_COMBO_FRAME && !(key == SDL_SCANCODE_F4 && (mod & KMOD_ALT)) && row_acts(RRHK_COMBO_FRAME, key);
     if (!(mod & KMOD_CTRL)) return false;
     if (m && m->kit_keys_alt) return key == SDL_SCANCODE_C && (mod & KMOD_ALT) && !(mod & KMOD_SHIFT);
     if (key != SDL_SCANCODE_F4 || (mod & KMOD_ALT)) return false;
@@ -67,6 +71,8 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
 /* Its name, as the F1 page and the F2 pages write it. */
 const char *rrhk_frame_key_name(void) {
     const RrhkMachine *m = rrhk.machine;
+    static char moved[64];
+    if (rrhk_hotkey_name(RRHK_COMBO_FRAME, moved, sizeof moved)) return moved;      /* the player's keys, "" when cleared */
     return m && m->kit_keys_alt ? "Ctrl+Alt+C" : rrhk_fkeys_guest() ? "Ctrl+Shift+F4" : "Ctrl+F4";
 }
 bool rrhk_fit_held(void) { return (held.kind || rrhk_fit_analog()) && rrhk.menu == RRHK_MENU_FIT; }
@@ -343,10 +349,10 @@ static void settings_switch(RrhkRun *run) {
     rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
 }
 
-/* F3 and its pad combination: the next look this machine offers, named in the five game languages, a CRT or LCD look with its style
- * (D35). False when the picture's texture fails. */
-bool rrhk_next_look(RrhkRun *run) {
-    if (!rrhk_step_look(run, 1)) return false;
+/* F3 and its pad combination: the next look this machine offers (Shift+F3 and its own combination: the previous one, 16 December
+ * 2026), named in the five game languages, a CRT or LCD look with its style (D35). False when the picture's texture fails. */
+static bool named_look(RrhkRun *run, int step) {
+    if (!rrhk_step_look(run, step)) return false;
     char named[96];
     const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
     if (crt || rrhk.filter == RR_FILTER_LCD)
@@ -356,6 +362,8 @@ bool rrhk_next_look(RrhkRun *run) {
     rrhk_notice(named, 1800);
     return true;
 }
+bool rrhk_next_look(RrhkRun *run) { return named_look(run, 1); }
+bool rrhk_previous_look(RrhkRun *run) { return named_look(run, -1); }
 
 bool rrhk_set_filter(RrhkRun *run, int filter) {
     if (!filter_texture(run, filter)) return false;
@@ -438,9 +446,21 @@ static bool key_bound(SDL_Scancode key) {
 /* A kit key no control has and no Quit or Restart combination uses: what the F1 page names (D66). A computer's chord is its own. */
 bool rrhk_kit_key_free(SDL_Scancode key) { return (rrhk.machine->keyboard_pad || !key_bound(key)) && !rrhk_options_component(key, -1); }
 
-static bool sound_keys_open(void) {
+/* Whether a computer's whole keyboard is the machine's now (full typing). Its adapter also answers so while Ctrl and Alt are held (its own
+ * Ctrl+Alt shortcuts), which made every Ctrl+Alt chord of the kit see « full typing » on the press itself: the Spectrum's Ctrl+Alt+S, `, T,
+ * R and the keys a player moved there never acted (review of 16 December 2026, B2; the first part predates D69). The last answer before
+ * Ctrl and Alt are held is kept, as the F1 page does. */
+static Uint16 event_mod;            /* the modifiers of the key event in hand */
+static bool typing_whole(void) {
+    static bool typing;
     const RrhkMachine *m = rrhk.machine;
-    if (rrhk.capturing || (m->keyboard_pad && !m->keyboard_pad())) return false;
+    if (!m->keyboard_pad) return false;
+    const Uint16 mod = event_mod | (Uint16)SDL_GetModState();
+    if (!((mod & KMOD_CTRL) && (mod & KMOD_ALT))) typing = !m->keyboard_pad();
+    return typing;
+}
+static bool sound_keys_open(void) {
+    if (rrhk.capturing || typing_whole()) return false;
     return !rrhk.menu || rrhk.menu == RRHK_MENU_HELP || rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS;
 }
 
@@ -459,6 +479,27 @@ int rrhk_kit_press(SDL_Scancode key, Uint16 mod) {
     const int chord = rrhk_kit_chord(m, key, mod);
     if (chord) return chord;
     return rrhk.menu && bare && !key_bound(key) ? bare : RRHK_KIT_NONE;
+}
+/* 16 December 2026: the keys the player gave a row of the table (a console's or a handheld's: a computer's and an arcade board's stay
+ * fixed, rr_options.keys_fixed). A real press is that row's when it completes them (the longest; F3 and Shift+F3 are two rows); its key is
+ * then the one the kit's handling below knows the row by. Keys left at their default change nothing here (the kit's rules above stay
+ * whole). A key a row was moved from is that row's no more. */
+static bool row_acts(int row, SDL_Scancode key) {
+    if (!rrhk_hotkey_moved(row)) return true;
+    return rrhk_hotkey_chord(row) || !key_bound(key);      /* a control the game was given since keeps its key */
+}
+/* The kit key (RRHK_KIT_*) a press is, the player's keys first. */
+static int kit_of(SDL_Scancode key, Uint16 mod) {
+    const int row = rrhk_hotkey_row(key, mod);
+    if (row >= 0 && rrhk_hotkey_moved(row)) {
+        if (!row_acts(row, key)) return RRHK_KIT_NONE;
+        return row == RRHK_COMBO_FAST ? RRHK_KIT_FAST : row == RRHK_COMBO_MAX ? RRHK_KIT_MAX :
+               row == RRHK_COMBO_REWIND && rrhk.machine->rewind ? RRHK_KIT_REWIND : RRHK_KIT_NONE;
+    }
+    const int kit = rrhk_kit_press(key, mod);
+    if ((kit == RRHK_KIT_FAST && rrhk_hotkey_moved(RRHK_COMBO_FAST)) || (kit == RRHK_KIT_MAX && rrhk_hotkey_moved(RRHK_COMBO_MAX)) ||
+        (kit == RRHK_KIT_REWIND && rrhk_hotkey_moved(RRHK_COMBO_REWIND))) return RRHK_KIT_NONE;      /* moved away from this key */
+    return kit;
 }
 static SDL_Scancode fast_key = SDL_SCANCODE_UNKNOWN, rewind_key = SDL_SCANCODE_UNKNOWN;    /* the key each hold was begun with */
 
@@ -497,11 +538,12 @@ void rrhk_speed_combos(void) {
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
 static void speed_event(const SDL_Event *event) {
+    if (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) event_mod = event->key.keysym.mod;
     /* D63: another display, another usable area: the window snaps again (whatever Sync to display does below) */
     if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) rrhk_window_display_changed();
     const SDL_Scancode pressed = event->type == SDL_KEYDOWN || event->type == SDL_KEYUP ? event->key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
     if (event->type == SDL_KEYUP && pressed == fast_key) { rrhk.fast_hold &= ~HOLD_KEY; fast_key = SDL_SCANCODE_UNKNOWN; }
-    else if (event->type == SDL_KEYDOWN && !event->key.repeat && rrhk_kit_press(pressed, event->key.keysym.mod) == RRHK_KIT_FAST &&
+    else if (event->type == SDL_KEYDOWN && !event->key.repeat && kit_of(pressed, event->key.keysym.mod) == RRHK_KIT_FAST &&
              !rrhk.menu && !rrhk_session_on && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
         rrhk.fast_hold |= HOLD_KEY; fast_key = pressed;
     }
@@ -511,7 +553,7 @@ static void speed_event(const SDL_Event *event) {
                                                 event->window.event == SDL_WINDOWEVENT_RESTORED)) rrhk_refresh_focus();
     /* D53: Backspace held rewinds, where it is on and the key is no game control */
     if (event->type == SDL_KEYUP && pressed == rewind_key) { rrhk.rewind_hold &= ~HOLD_KEY; rewind_key = SDL_SCANCODE_UNKNOWN; }
-    else if (event->type == SDL_KEYDOWN && !event->key.repeat && rrhk_kit_press(pressed, event->key.keysym.mod) == RRHK_KIT_REWIND &&
+    else if (event->type == SDL_KEYDOWN && !event->key.repeat && kit_of(pressed, event->key.keysym.mod) == RRHK_KIT_REWIND &&
              !rrhk.menu && rrhk_rewind_on() && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
         rrhk.rewind_hold |= HOLD_KEY; rewind_key = pressed;
     }
@@ -625,6 +667,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                     b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
                     b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_X ? SDL_SCANCODE_DELETE :
+                    b == SDL_CONTROLLER_BUTTON_Y && rrhk_combo_row_selected() ? SDL_SCANCODE_HOME :       /* a combination's row: its defaults */
                     b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
         }
@@ -703,6 +746,7 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (!rrhk.gamepad_page && key > SDL_SCANCODE_UNKNOWN && key < SDL_NUM_SCANCODES &&
                      !(key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12)) {
                 rrhk_assign(rrhk.player, rrhk_action_row(), false, key); rrhk.capturing = 0;
+                rrhk_hotkey_give(key);          /* review M11: a key the player gave a hotkey alone becomes the control's, said */
             }
             continue;
         }
@@ -711,10 +755,31 @@ void rrhk_poll_events(RrhkRun *run) {
          * row the host sets, a key of a machine page that changes the run (DIP switches). Menus, bindings, filters, sound,
          * language and Quit stay this player's own. */
         const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
+        /* 16 December 2026: a row of the table on keys the player chose acts as its own key below (F8 Quick save...); the key it was
+         * moved from is no longer its. In play; Options' keys in the menus too, which they close. Frame keeps its own test. */
+        const Uint16 key_mod = event.type == SDL_KEYDOWN ? event.key.keysym.mod : 0;
+        if (event.type == SDL_KEYDOWN) event_mod = key_mod;
+        int hot = from_row || event.type != SDL_KEYDOWN ? -1 : rrhk_hotkey_row(key, key_mod);
+        if (hot >= 0 && !row_acts(hot, key)) hot = -1;
+        /* in a menu (review M2): keys that are no menu's (a chord, a function key) act there too, and the old ones give way the same;
+         * Options as well, never on a key a menu reads alone (third review M2: S saves in the Saves menu) */
+        const bool menu_ok = !rrhk.menu || (hot >= 0 && (rrhk_hotkey_chord(hot) || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12)));
+        /* the default keys of a row moved away, which the press completes more fully than any row's keys: nobody's now (review M5: Shift+F3,
+         * Ctrl+F4 too) */
+        int old_count = 0;
+        const int old = from_row || event.type != SDL_KEYDOWN || (rrhk.menu && !(key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12)) ? -1 :
+                        rrhk_hotkey_old_row(key, key_mod, &old_count);
+        if (old >= 0 && old_count > (hot >= 0 ? rrhk_hotkey_count(hot, key, key_mod) : 0)) {
+            if (m->key_event) m->key_event(&rrhk, key, &run->running);      /* a machine key, or nothing */
+            continue;
+        }
+        if (hot >= 0 && menu_ok && rrhk_hotkey_moved(hot) && hot != RRHK_COMBO_FRAME &&
+            hot != RRHK_COMBO_FAST && hot != RRHK_COMBO_REWIND && hot != RRHK_COMBO_MAX)
+            key = (SDL_Scancode)rrhk_hotkey_key(hot);        /* the speed rows go through kit_of */
         if (rrhk_session_on) {
             /* F8 / F9 go on to the request below: in a session the host's are for everyone (rrhk_session_state). */
             const bool refused =
-                ((from_row ? key == SDL_SCANCODE_GRAVE : rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MAX) &&
+                ((from_row ? key == SDL_SCANCODE_GRAVE : kit_of(key, event.key.keysym.mod) == RRHK_KIT_MAX) &&
                  (from_row || (sound_keys_open() && !rrhk_options_component(key, -1)))) ||
                 (media_pressed(&event, key) && !rrhk_options_component(key, -1)) ||
                 (rrhk_option_key_run(key) && (rrhk_session_guest() || key == SDL_SCANCODE_GRAVE)) ||
@@ -734,6 +799,15 @@ void rrhk_poll_events(RrhkRun *run) {
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (relaunches && !rrhk_session_guest() && rrhk_relaunch_ask(key)) continue;
+        }
+        /* third review B1: a moved Fast forward, Rewind, Max speed or Frame is its row alone, never its raw key in the branches below too
+         * (Fast forward on Shift+F8 saved as well; Max speed on F9 or Ctrl+M never toggled; Frame on Ctrl+F3 walked the looks). The two held
+         * ones were begun by speed_event. */
+        if (hot >= 0 && menu_ok && rrhk_hotkey_moved(hot) &&
+            (hot == RRHK_COMBO_FAST || hot == RRHK_COMBO_REWIND || hot == RRHK_COMBO_MAX || hot == RRHK_COMBO_FRAME)) {
+            if (hot == RRHK_COMBO_MAX && sound_keys_open() && !rrhk_options_component(key, -1)) toggle_max_speed();
+            else if (hot == RRHK_COMBO_FRAME) rrhk_fit_frame_press();
+            continue;
         }
         if (key == SDL_SCANCODE_F1 && (event.key.keysym.mod & KMOD_SHIFT)) {
             /* Shift+F1 restarts at once, without a confirmation; in multiplayer the host restarts everyone at the same frame. */
@@ -759,7 +833,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rr_feedback_toggle(); rrhk_notice(rrhk_ctrl_keys(rr_feedback_label(), named, sizeof named), 1800);
         }
         else if (key == SDL_SCANCODE_F3) {
-            if (!rrhk_next_look(run)) { run->running = false; break; }
+            const bool back = hot == RRHK_COMBO_BACK;       /* Shift+F3, or the keys the player gave Previous look */
+            if (!(back ? rrhk_previous_look(run) : rrhk_next_look(run))) { run->running = false; break; }
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
         } else if (key == RRHK_KEY_PAD_LIGHT && from_row) {
@@ -801,7 +876,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (key == SDL_SCANCODE_F8 || key == SDL_SCANCODE_F9) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
         } else if ((from_row ? key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE :
-                    (rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE || rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MAX)) &&
+                    (rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE || kit_of(key, event.key.keysym.mod) == RRHK_KIT_MAX)) &&
                    (from_row || (sound_keys_open() && !rrhk_options_component(key, -1)))) {
             if (from_row ? key == SDL_SCANCODE_M : rrhk_kit_press(key, event.key.keysym.mod) == RRHK_KIT_MUTE) toggle_mute(); else toggle_max_speed();
         } else if (rrhk.menu == RRHK_MENU_HELP) {      /* D66: rows, sections, screens */
@@ -849,6 +924,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 const int combo = rrhk_combo_at(rrhk_action_row() - m->action_count);
                 if (enter) rrhk_combo_start(combo, rrhk.gamepad_page != 0);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(combo, rrhk.gamepad_page != 0);
+                else if (key == SDL_SCANCODE_HOME) rrhk_combo_default(combo, rrhk.gamepad_page != 0);    /* this row alone (16 December 2026) */
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
             else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */

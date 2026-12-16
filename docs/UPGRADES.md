@@ -197,6 +197,18 @@ A game's title no longer takes the box of « title: subtitle » on the arcade bo
 the saved downloads). Such a saved box is looked for again when the game's cover is next looked up. The cover modules are
 host inputs: host stamps move on every machine; no game or build stamp does.
 
+## Every machine: Previous look, the kit's keys on the player's keys, Hyllian in F3 (1.15.2)
+
+Shift+F3 and a new pad row go to the previous look. On the consoles and the handhelds every row of the kit's table (Quick save, Quick
+load, the speed keys, Options, Autofire, Rewind, the looks, Display, Frame) takes keyboard keys the player chooses, Home or the pad's Y
+putting one row back; on the computers and the arcade boards these keys stay fixed ([HOST_KIT D69](HOST_KIT.md#d69)). A save without
+the new entries keeps today's keys exactly; nothing changes until a key is moved. F3 and the « CRT style » row walk Hyllian between
+sharp and arcade ([D35](HOST_KIT.md#d35)); the stored style numbers do not move.
+
+**Moves:** the **host stamp of every machine of the kit** (the kit's shell, the computers' and the arcade boards' adapters,
+`native/game_options.h`, `native/retro_menu.h`, `native/runtime_catalog.inc`), already declared for 1.15.2; no game stamp. An export is
+**upgraded**. The Adventure (ScummVM) executables keep their F3 walk without Hyllian (their runtime draws CRTS only).
+
 ## Every machine: Retro-Anvil, the build kit (1.15.2)
 
 The converter's own build tools take a name, **Retro-Anvil**, and Linux gets them too (GitHub issue 18: SteamOS, Bazzite and

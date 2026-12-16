@@ -352,7 +352,7 @@ static void views(void) {
     rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
     char value[80];
     assert(!rr_options.combo[RR_COMBO_LOOK].pad && !rr_options.combo[RR_COMBO_MODE].pad);
-    assert(!rr_combo_set(RR_COMBO_LOOK,true) && rr_combo_set(RR_COMBO_LOOK,false) && rr_combo_fixed(RR_COMBO_MODE,false));
+    assert(!rr_combo_set(RR_COMBO_LOOK,true) && rr_combo_set(RR_COMBO_LOOK,false) && !rr_combo_fixed(RR_COMBO_MODE,false));
     rr_combo_value(value,sizeof value,RR_COMBO_LOOK,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_F3)));
     rr_combo_value(value,sizeof value,RR_COMBO_MODE,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_F4)));
     rr_combo_value(value,sizeof value,RR_COMBO_MODE,true);assert(!strcmp(value,"Unassigned"));
@@ -381,15 +381,27 @@ static void views(void) {
     rr_combo_clear(RR_COMBO_LOOK,true);rr_combo_clear(RR_COMBO_MODE,true);
     rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_LOOK].pad && !rr_options.combo[RR_COMBO_MODE].pad);
     /* D68: Frame, the third view row: unassigned, Ctrl+F4 on the keyboard page (fixed), held a quarter of a second on the pad */
-    assert(!rr_options.combo[RR_COMBO_FRAME].pad && rr_combo_fixed(RR_COMBO_FRAME,false) && !strcmp(rr_combo_label(RR_COMBO_FRAME),"Frame"));
+    assert(!rr_options.combo[RR_COMBO_FRAME].pad && !rr_combo_fixed(RR_COMBO_FRAME,false) && !strcmp(rr_combo_label(RR_COMBO_FRAME),"Frame"));
+    /* its keys are the machine's (the host gives them: Ctrl+F4 here) */
+    {const int frame[3]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_F4,0};rr_options_key_default(RR_COMBO_FRAME,frame);}
     rr_combo_value(value,sizeof value,RR_COMBO_FRAME,false);
-    {char want[40];snprintf(want,sizeof want,"Ctrl+%s",rr_keyboard_name(SDL_SCANCODE_F4));assert(!strcmp(value,want));}
+    {char want[64];snprintf(want,sizeof want,"%s + %s",rr_keyboard_name(SDL_SCANCODE_LCTRL),rr_keyboard_name(SDL_SCANCODE_F4));assert(!strcmp(value,want));}
     assert(!strcmp(rr_combo_info[RR_COMBO_FRAME].hint,"Hold 0.25 s: frame the picture") && rr_combo_info[RR_COMBO_FRAME].hold_ms==250);
     bind_pad(RR_COMBO_FRAME,SEL,Y);assert(rr_ini_int(L"Fixture.Options",L"frame_pad",-1,rr_options.file)==((1<<SEL)|(1<<Y)));
     button(8,SEL,1);button(8,Y,1);assert(!rr_options_frame(0));now_ms+=249;assert(!rr_options_frame(0));
     now_ms+=1;assert(rr_options_frame(0) && !rr_options_display(0));now_ms+=1000;assert(!rr_options_frame(0));
     button(8,Y,0);button(8,SEL,0);assert(!rr_options_frame(0));
     rr_combo_clear(RR_COMBO_FRAME,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_FRAME].pad);
+    /* 16 December 2026: Previous look, after Frame in the table: unassigned on the pad, Shift+F3 on the keyboard (fixed), a press */
+    assert(RR_COMBO_BACK==RR_COMBO_FRAME+1 && RR_COMBO_ROWS==RR_COMBO_BACK+1 && !rr_options.combo[RR_COMBO_BACK].pad);
+    assert(!rr_combo_fixed(RR_COMBO_BACK,false) && !strcmp(rr_combo_label(RR_COMBO_BACK),"Previous look") && !rr_combo_info[RR_COMBO_BACK].hold_ms);
+    rr_combo_value(value,sizeof value,RR_COMBO_BACK,false);
+    {char want[64];snprintf(want,sizeof want,"%s + %s",rr_keyboard_name(SDL_SCANCODE_LSHIFT),rr_keyboard_name(SDL_SCANCODE_F3));assert(!strcmp(value,want));}
+    bind_pad(RR_COMBO_BACK,SEL,X);assert(rr_ini_int(L"Fixture.Options",L"look_back_pad",-1,rr_options.file)==((1<<SEL)|(1<<X)));
+    button(8,SEL,1);button(8,X,1);assert(rr_options_look_back(0) && !rr_options_look(0));now_ms+=1000;assert(!rr_options_look_back(0));
+    button(8,X,0);button(8,SEL,0);assert(!rr_options_look_back(0));
+    rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_BACK].pad==((1<<SEL)|(1<<X)));
+    rr_combo_clear(RR_COMBO_BACK,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_BACK].pad);
     /* the keyboard's Quick save and Quick load stay F8 and F9 (fixed, the host's keys): no hold there either */
     assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_SAVE,2)==250 && rr_combo_hold_ms(RR_COMBO_QUIT,1)==0);
 }
@@ -527,8 +539,55 @@ static void chords(void) {
     rr_combo_value(value,sizeof value,RR_COMBO_SAVE,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_F8)));
     rr_combo_value(value,sizeof value,RR_COMBO_LOAD,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_F9)));
     rr_combo_value(value,sizeof value,RR_COMBO_LOAD,true);assert(!strcmp(value,"Unassigned"));
-    rr_combo_start(RR_COMBO_SAVE,false);assert(!rr_options.capture && !strcmp(rr_options.status,"F8 and F9: fixed keys"));
-    rr_combo_clear(RR_COMBO_LOAD,false);assert(rr_combo_set(RR_COMBO_LOAD,false));
+    /* 16 December 2026: their keyboard keys move too (no host here: no game control, no computer rule). A reserved key is refused; another
+     * row's keys ask « move it here? »; a plain key is kept, written, read again; Restore-like defaults come back where the entries are gone. */
+    rr_combo_start(RR_COMBO_SAVE,false);assert(rr_options.capture==5);
+    key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_F1,1);key(SDL_SCANCODE_F1,0);
+    assert(!rr_options.capture && !strcmp(rr_options.status,"Reserved key or config unavailable") && rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8);
+    rr_combo_start(RR_COMBO_SAVE,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_F9,1);key(SDL_SCANCODE_F9,0);
+    assert(rr_options.move_to==RR_COMBO_SAVE+1 && !strcmp(rr_options.status,"Quick load uses it: move it here?"));
+    key(SDL_SCANCODE_ESCAPE,1);key(SDL_SCANCODE_ESCAPE,0);
+    assert(!rr_options.move_to && rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8 && rr_options.combo[RR_COMBO_LOAD].key[0]==SDL_SCANCODE_F9);
+    rr_combo_start(RR_COMBO_SAVE,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_K,1);key(SDL_SCANCODE_K,0);
+    assert(!rr_options.capture && rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_K && !rr_options.combo[RR_COMBO_SAVE].key[1]);
+    assert(rr_ini_int(L"Fixture.Options",L"quick_save_key0",-1,rr_options.file)==SDL_SCANCODE_K);
+    rr_combo_value(value,sizeof value,RR_COMBO_SAVE,false);assert(!strcmp(value,rr_keyboard_name(SDL_SCANCODE_K)));
+    rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_K);
+    /* the keyboard never waits a hold (the pad's quarter second is the pad's) */
+    assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_MODE,1)==0 && rr_combo_hold_ms(RR_COMBO_FRAME,1)==0);
+    /* the entries gone (a save of before): F8 again; Previous look's Shift+F3 is two keys, either Shift */
+    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"quick_save_key0":i==1?L"quick_save_key1":L"quick_save_key2",NULL,rr_options.file);
+    rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8);
+    assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_LSHIFT && rr_options.combo[RR_COMBO_BACK].key[1]==SDL_SCANCODE_F3);
+    key(SDL_SCANCODE_RSHIFT,1);assert(rr_keys_complete(&rr_options.combo[RR_COMBO_BACK],SDL_SCANCODE_F3)==2);key(SDL_SCANCODE_RSHIFT,0);
+    assert(rr_keys_complete(&rr_options.combo[RR_COMBO_LOOK],SDL_SCANCODE_F3)==1 && !rr_keys_complete(&rr_options.combo[RR_COMBO_BACK],SDL_SCANCODE_F3));
+    /* review of 16 December 2026, B1: Previous look (two keys by default) moved to one key comes back as that key alone; a stored value out
+     * of range is left out and the rest packed from the first slot */
+    rr_combo_start(RR_COMBO_BACK,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_K,1);key(SDL_SCANCODE_K,0);
+    assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_K && !rr_options.combo[RR_COMBO_BACK].key[1]);
+    rr_options_init(L"Fixture");
+    assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_K && !rr_options.combo[RR_COMBO_BACK].key[1] && !rr_options.combo[RR_COMBO_BACK].key[2]);
+    rr_ini_set(L"Fixture.Options",L"look_back_key0",L"99999",rr_options.file);rr_ini_set(L"Fixture.Options",L"look_back_key1",L"14",rr_options.file);
+    rr_options_init(L"Fixture");
+    assert(rr_options.combo[RR_COMBO_BACK].key[0]==14 && !rr_options.combo[RR_COMBO_BACK].key[1]);
+    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"look_back_key0":i==1?L"look_back_key1":L"look_back_key2",NULL,rr_options.file);
+    rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_BACK].key[0]==SDL_SCANCODE_LSHIFT && rr_options.combo[RR_COMBO_BACK].key[1]==SDL_SCANCODE_F3);
+    /* B3: Right Shift + F3 is Previous look's Left Shift + F3: asked, never taken beside it */
+    rr_combo_start(RR_COMBO_SAVE,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_RSHIFT,1);key(SDL_SCANCODE_F3,1);key(SDL_SCANCODE_F3,0);key(SDL_SCANCODE_RSHIFT,0);
+    assert(rr_options.move_to==RR_COMBO_SAVE+1 && !strcmp(rr_options.status,"Previous look uses it: move it here?"));
+    key(SDL_SCANCODE_ESCAPE,1);key(SDL_SCANCODE_ESCAPE,0);assert(!rr_options.move_to && rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8);
+    /* M1: the machines' own F5 and F11; M8: Options never on a key the menus read without Ctrl or Alt */
+    rr_combo_start(RR_COMBO_SAVE,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_F5,1);key(SDL_SCANCODE_F5,0);
+    assert(!strcmp(rr_options.status,"Reserved key or config unavailable") && rr_options.combo[RR_COMBO_SAVE].key[0]==SDL_SCANCODE_F8);
+    rr_combo_start(RR_COMBO_OPTIONS,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!strcmp(rr_options.status,"Reserved key or config unavailable") && rr_options.combo[RR_COMBO_OPTIONS].key[0]==SDL_SCANCODE_F2);
+    rr_combo_start(RR_COMBO_OPTIONS,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_LCTRL,0);
+    assert(rr_options.combo[RR_COMBO_OPTIONS].key[0]==SDL_SCANCODE_LCTRL && rr_options.combo[RR_COMBO_OPTIONS].key[1]==SDL_SCANCODE_RETURN);
+    rr_combo_clear(RR_COMBO_OPTIONS,false);
+    for (int i=0;i<3;++i) rr_ini_set(L"Fixture.Options",i==0?L"options_key0":i==1?L"options_key1":L"options_key2",NULL,rr_options.file);
+    rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_OPTIONS].key[0]==SDL_SCANCODE_F2);
+    rr_combo_clear(RR_COMBO_LOAD,false);assert(!rr_combo_set(RR_COMBO_LOAD,false));
+    rr_options_init(L"Fixture");assert(!rr_combo_set(RR_COMBO_LOAD,false));      /* a stored 0: cleared, not the default */
     now_ms=40000;assert(!rr_options_quick_save(menu) && !rr_options_quick_load(menu));
     /* A gamepad combination equal to another one names that row and asks « move it here? » (Quit is on Back alone here): B, and any other
      * button or key, keeps both as they were. */

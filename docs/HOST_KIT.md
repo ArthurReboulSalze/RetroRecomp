@@ -877,9 +877,10 @@ X68000 too, without asking again**.
       two differ by at most 1 of 255, except at exact integer scales (Sonic 2 at 9x), where the original's own column
       rounding leaves seams and ours alternates everywhere. As the original is written, on an NVIDIA card it reads mostly
       the row above (its coordinate falls between two rows and the card's rounding chooses); ours reads the row it draws.
-      Not in F3 (the row walks light, soft, sharp, arcade, Hyllian); F3 from it goes on past the CRT looks, to the LCD on a
-      handheld and to sharp elsewhere. Without the pass (Direct3D 12, software, a refused
-      shader) stage 1 draws its stand-in: strong scanlines and a half-dark mask. A 3D machine's picture keeps its internal
+      In F3 since the same day (Arthur): the CRT looks go by strength, light, soft, sharp, Hyllian, arcade, flat then curved
+      in each, and the « CRT style » row and Previous look (backwards) walk the same order; the stored numbers do not move
+      (`crt_style` 4 stays Hyllian). Without the pass (Direct3D 12, software, a refused shader) stage 1 draws its
+      stand-in, strong scanlines and a half-dark mask, at the same place in the walk. A 3D machine's picture keeps its internal
       resolution, or with « Console resolution » is averaged, as under CRTS. The Adventure (ScummVM) executables do not offer
       it: their runtime draws CRTS only.
     * **The LCD on the graphics card** (`lcd_style` 3 **SameBoy** and 4 **Authentic GBC**; Arthur, 16 December 2026, after
@@ -1749,6 +1750,56 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d69"></a>**D69 — The kit's table on the keys the player chooses, on the consoles and the handhelds; Previous look** (Arthur, 16 December 2026).
+  * **Previous look.** F3's list the other way round, wrapping: **Shift+F3** on the keyboard (Ctrl+Shift+F3 where F1 to F10 are a
+    computer's own, R26) and a **Previous look** row among player 1's pad combinations, under Picture, unassigned at first
+    (`look_back_pad`), at the press; the same name notice as F3. Kept last in the table (`RR_COMBO_BACK`): the stored entries and capture
+    ids of the others do not move.
+  * **Consoles and handhelds only.** The keyboard keys of the rows move on a console or a handheld. A computer (`keyboard_pad`: its keyboard
+    is the guest's: Amiga, Atari ST, C64, CPC, ZX Spectrum, MSX, X68000) and an arcade board (`RrhkMachine.arcade`: the Neo Geo, the CPS
+    boards, Sega's and Konami's) keep them fixed (Arthur, the same day: moving them there made the rules too complex). Their keyboard page
+    shows each row's keys as they act there, greyed, without capture, Delete or Home (`fixed_keys`: Ctrl+Tab, the Spectrum's Ctrl+Alt+T
+    and Ctrl+Alt+R, Ctrl + a function key while F1 to F10 are the computer's, Frame's own; « - » for the kit's chords while the whole
+    keyboard is the computer's); saved `<row>_key` entries are not read there (`rr_options.keys_fixed`), and a control captured there
+    never takes Screenshot's key, as before.
+    Quit, Restart and Screenshot stay the player's everywhere, as before, and the pad's rows on every machine. The kit's chords (D55, D68)
+    are unchanged. The split is the machine's description, never a list of names (`tests/test_hotkey_sides.py` checks each machine).
+  * **The keyboard keys of every row move** there (Quick save, Quick load, Fast forward, Max speed, Options, Autofire, Rewind, Picture,
+    Previous look, Display, Frame, beside Quit, Restart and Screenshot), on player 1's keyboard page, next to each row's pad entry: Enter
+    captures one key or a combination of up to three, Delete clears it, **Home** (or the pad's **Y**) puts the selected row alone back to its
+    own default (Frame: its entries deleted, so the machine's default follows; another row on those keys asks « move it here? »), Restore
+    defaults gives every row's back. Stored as `<row>_key0..2` in `[<Console>.Options]`; a missing entry is today's key (F8, F9, Tab, `, F2,
+    F6, Backspace, F3, Shift+F3, F4, and Frame's, D68), so an old save loads exactly as before, and a stored 0 is a cleared row. The keyboard
+    never waits a hold; the pad's holds stay. A modifier's left and right keys are one.
+  * **Refused or asked, as the pad's rows:** a key the kit or the machine keeps (Esc, F1, F5, F7, F11, F12, M, Alt+Enter, Alt+F4, a modifier
+    alone; Options never on a key the menus read without Ctrl or Alt) is refused (« Reserved key or config unavailable »); another row's keys
+    (a modifier's left and right are one) or a game control's key (with Ctrl too, the game still reading the key) ask « … uses it: move it
+    here? » (issue 6): Yes writes the row first, then frees it there (a control that cannot be written keeps its key), anything else keeps
+    both. A control captured later on a key the player gave a row alone takes it, and the notice says from which (« Moved from Autofire »,
+    only once the row's clear is written); a row's default key (Tab, Backspace, `) is never taken so: the control wins while it has it. Quit,
+    Restart and Screenshot keep their own rules. Keys left at their defaults keep every rule they had. A row's stored keys are its whole: no
+    default stays in a slot (Previous look moved to K is K alone).
+  * **How it acts** (`rrhk_hotkey_row`, `rrhk_events.c`): a press that completes a row's moved keys (the longest one, so F3 and Shift+F3 are
+    two rows; never Alt+F4 unless the keys hold Alt) acts as the row's own key below, with its conditions (multiplayer refusals, sound keys);
+    in a menu too when the keys are a chord or a function key (Options as well: a menu reads its letters). A moved Fast forward, Rewind, Max
+    speed or Frame is its row alone, never also its raw key (Fast forward on Shift+F8 does not save). One press is one action: Quit, Restart or
+    Screenshot completing as many keys or more takes it, a table row completing more takes it from them. The default keys of a row moved
+    away do nothing, Shift+F3 and Ctrl+F4 included, as soon as the press completes them more fully than any row's keys. A row at its
+    defaults changes nothing in that path.
+  * **The Spectrum's own chords** (older than D69, fixed with it): whether a computer's keyboard is the guest's is read as it was before Ctrl
+    and Alt were held; the adapter answers « full typing » while they are, which kept the Spectrum's Ctrl+Alt+S, `, T and R from ever acting.
+  * **Every text that names a hotkey's key names the player's** (« Ctrl+J », or nothing once cleared; `rrhk_hotkey_name`,
+    `rrhk_key_text`): the options rows (F3 Filter, F4 Display, F6 Autofire, ` Max speed), F1 (a moved row's function key dims and the row
+    gets its own line with its keys; a cleared one none), the F2 tiles' Display line and its Frame line, the quick save's name in the save
+    menu, the start's « F1: Help | F2: Menu », the gun's notice and the Game Boy's pause page.
+  * **Proof:** `tools/game_options_selftest.py` (Previous look's row; a reserved key refused, another row's keys asked, a key kept, written,
+    read back, the defaults back when the entries are gone, either Shift); capabilities `hotkeys_script` (Picture moved to a letter: it walks
+    the looks and F3 no longer does; F1 refused; a control's key asked; a computer's row fixed, no capture; Restore defaults; five rows moved
+    and one cleared, then every text above checked, and back), `hotkeys_review_script` (the Spectrum's Ctrl+Alt+S; a computer's and an arcade
+    board's rows fixed, a save's keys unread, named as they act; Home and the pad's Y on one row; Frame's entries deleted; the third review's
+    Frame on Ctrl+F3 and Max speed on Ctrl+F9 acting alone, Quit on Ctrl+K against Picture on Ctrl+Alt+K) and the full
+    script's Shift+F3 step; padkeys (each computer: a saved key unread, its rows fixed, Quit and Restart not, Ctrl+Shift+F3 the kit's).
+
 * <a id="d68"></a>**D68 — « Frame on this screen » in one press, kept for this game** (Arthur, 15 December 2026: « pouvoir mettre une autre
   touche, peut-être contrôle et une autre touche et un des autres boutons sur la manette [...] cropper automatiquement les bandes noires [...]
   ça serait dommage que ça soit appliqué sur toutes les consoles et qu'on doive le refaire à chaque fois »).

@@ -586,10 +586,11 @@ static void rr_gb_pause_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     rr_menu_text(ctx->renderer, ox, oy, unit, 14, 62, rrhk_tr("Game paused", "Jeu en pause"), RR_MENU_GOLD);
     rr_menu_text(ctx->renderer, ox, oy, unit, 14, 90, rrhk_tr("P: resume", "P : reprendre"), RR_MENU_GOLD);
     rr_menu_text(ctx->renderer, ox, oy, unit, 14, 118, rrhk_tr("Shift+F1: restart", "Maj+F1 : redemarrer"), RR_MENU_HINT);
-    rr_menu_text(ctx->renderer, ox, oy, unit, 14, 140, rrhk_tr("Gamepad shortcuts: see F2", "Raccourcis manette : voir F2"), RR_MENU_HINT);
+    char named[96];         /* the menu's key as the player set it (16 December 2026) */
+    rr_menu_text(ctx->renderer, ox, oy, unit, 14, 140, rrhk_menu_key_text(rrhk_tr("Gamepad shortcuts: see F2", "Raccourcis manette : voir F2"), named, sizeof named), RR_MENU_HINT);
     rr_menu_text(ctx->renderer, ox, oy, unit, 14, 152, has_interpreter_activity(g_registered_ctx) ?
         rrhk_tr("Interpreter fallback used", "Secours interprete utilise") : rrhk_tr("Native code", "Code natif"), RR_MENU_ACCENT);
-    rr_menu_text(ctx->renderer, ox, oy, unit, 14, 164, rrhk_tr("F1: help | F2: controls & options", "F1 : aide | F2 : commandes et options"), RR_MENU_HINT);
+    rr_menu_text(ctx->renderer, ox, oy, unit, 14, 164, rrhk_menu_key_text(rrhk_tr("F1: help | F2: controls & options", "F1 : aide | F2 : commandes et options"), named, sizeof named), RR_MENU_HINT);
 }
 
 /* D35: the real screen of the LCD look: a Color game on the Game Boy Color's TFT, any other on the Game Boy's dot matrix. */

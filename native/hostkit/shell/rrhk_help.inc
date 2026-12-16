@@ -156,18 +156,29 @@ static int help_kit_how(void) {       /* what a computer wants held with them */
 void rrhk_kit_row_cap(int key, char *out, size_t size) {
     help_key_name(out, size, key == SDL_SCANCODE_M && rrhk.machine->kit_keys_alt ? SDL_SCANCODE_S : key, help_kit_how());
 }
+/* 16 December 2026: a row of the table on keys the player chose: its own line in the machine's section, with those keys (or none when they
+ * were cleared); its function key's cell dims, the key no longer does it. True: moved. */
+static bool help_moved(RrhkHelp *h, int row, const char *text) {
+    char keys[64];
+    if (!rrhk_hotkey_name(row, keys, sizeof keys)) return false;
+    if (keys[0]) rrhk_help_input(h, RRHK_HELP_MACHINE, keys, text);
+    return true;
+}
 static void help_kit_keys(RrhkHelp *h) {
     const RrhkMachine *m = rrhk.machine;
     const bool computer = m->keyboard_pad != NULL, states = !rrhk_session_on || rrhk_session_states();
     const int ctrl = help_kit_how();
     for (int n = 1; n <= 12; ++n) rrhk_help_fkey(h, n, 0, NULL, NULL);
     rrhk_help_fkey(h, 1, 0, "Help", NULL);
-    rrhk_help_fkey(h, 2, 0, "Menu", NULL);
-    rrhk_help_fkey(h, 3, 0, "Picture", help_look());       /* every machine, the 3D ones too (15 December 2026) */
-    rrhk_help_fkey(h, 4, 0, "Display", NULL);
-    rrhk_help_fkey(h, 6, 0, "Autofire", rrhk.autofire ? "ON" : "OFF");
+    rrhk_help_fkey(h, 2, 0, help_moved(h, RRHK_COMBO_OPTIONS, "Menu") ? NULL : "Menu", NULL);
+    rrhk_help_fkey(h, 3, 0, help_moved(h, RRHK_COMBO_LOOK, "Picture") ? NULL : "Picture", help_look());   /* every machine, the 3D ones too (15 December 2026) */
+    rrhk_help_fkey(h, 4, 0, help_moved(h, RRHK_COMBO_MODE, "Display") ? NULL : "Display", NULL);
+    rrhk_help_fkey(h, 6, 0, help_moved(h, RRHK_COMBO_FIRE, "Autofire") ? NULL : "Autofire", rrhk.autofire ? "ON" : "OFF");
     rrhk_help_fkey(h, 7, 0, "Language", NULL);
-    if (states) { rrhk_help_fkey(h, 8, 0, "Save state", NULL); rrhk_help_fkey(h, 9, 0, "Load state", NULL); }
+    if (states) {
+        rrhk_help_fkey(h, 8, 0, help_moved(h, RRHK_COMBO_SAVE, "Save state") ? NULL : "Save state", NULL);
+        rrhk_help_fkey(h, 9, 0, help_moved(h, RRHK_COMBO_LOAD, "Load state") ? NULL : "Load state", NULL);
+    }
     char shot[64];
     rrhk_combo_value(shot, sizeof shot, RRHK_COMBO_SHOT, false);
     const bool shot_set = rrhk_combo_set(RRHK_COMBO_SHOT, false), shot_f10 = shot_set && !strcmp(shot, "F10");
@@ -177,16 +188,16 @@ static void help_kit_keys(RrhkHelp *h) {
     /* the four most used of the others, each while it answers; the pace is not a player's in a match, nor the restart a guest's */
     const SDL_Scancode fast = m->kit_keys_alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB, sound = m->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M,
                        back = m->kit_keys_alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE;
-    if (!rrhk_session_on && help_kit_key(fast)) help_other(h, fast, ctrl | RRHK_HELP_HELD, "Fast forward");
+    if (!rrhk_session_on && !help_moved(h, RRHK_COMBO_FAST, "Fast forward") && help_kit_key(fast)) help_other(h, fast, ctrl | RRHK_HELP_HELD, "Fast forward");
     if (help_kit_key(sound)) help_other(h, sound, ctrl, "Sound");
-    if (!rrhk_session_on && help_kit_key(SDL_SCANCODE_GRAVE)) help_other(h, SDL_SCANCODE_GRAVE, ctrl, "Max speed");
+    if (!rrhk_session_on && !help_moved(h, RRHK_COMBO_MAX, "Max speed") && help_kit_key(SDL_SCANCODE_GRAVE)) help_other(h, SDL_SCANCODE_GRAVE, ctrl, "Max speed");
     if (rrhk_chat_opens(false)) help_other(h, SDLK_y, (computer ? RRHK_HELP_CTRL | RRHK_HELP_ALT : 0) | RRHK_HELP_LETTER, "Chat");
     if (rrhk_restart_offered()) help_other(h, SDL_SCANCODE_F1, RRHK_HELP_SHIFT | help_fkey_how(1), "Restart");
 
     /* the machine's section: the kit's keys that depend on it first */
     if (menu_f12 && rrhk_hints_kept()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F12, RRHK_HELP_CTRL, "Fallback hints");
     if (shot_set && !shot_f10) rrhk_help_input(h, RRHK_HELP_MACHINE, shot, "Screenshot");
-    if (rrhk_rewind_on() && help_kit_key(back)) rrhk_help_key(h, RRHK_HELP_MACHINE, back, ctrl | RRHK_HELP_HELD, "Rewind");
+    if (rrhk_rewind_on() && !help_moved(h, RRHK_COMBO_REWIND, "Rewind") && help_kit_key(back)) rrhk_help_key(h, RRHK_HELP_MACHINE, back, ctrl | RRHK_HELP_HELD, "Rewind");
     for (int i = 0; i <= 1; ++i) {       /* Quit and Restart, the keyboard combinations the player set in F2: none at first; at the press */
         char keys[64];
         if (!rrhk_combo_set(i, false) || (i == 1 && !rrhk_restart_offered())) continue;
@@ -198,7 +209,11 @@ static void help_kit_keys(RrhkHelp *h) {
     if (help_controls_on_keys()) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_RETURN, RRHK_HELP_ALT, "Fullscreen");
     /* D68: « Frame on this screen » at once, kept for this game (Ctrl+Shift+F4 where Ctrl+F4 is a computer's F4, Ctrl+Alt+C on the
      * Spectrum); in a match too, on each PC for itself (display only) */
-    if (m->kit_keys_alt) rrhk_help_key(h, RRHK_HELP_MACHINE, SDLK_c, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Frame the picture");
+    /* 16 December 2026: F3's list backwards (the keys section's other row is full: four) */
+    if (!help_moved(h, RRHK_COMBO_BACK, "Previous look"))
+        rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F3, RRHK_HELP_SHIFT | help_fkey_how(3), "Previous look");
+    if (help_moved(h, RRHK_COMBO_FRAME, "Frame the picture")) {}
+    else if (m->kit_keys_alt) rrhk_help_key(h, RRHK_HELP_MACHINE, SDLK_c, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Frame the picture");
     else rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F4, RRHK_HELP_CTRL | (rrhk_fkeys_guest() ? RRHK_HELP_SHIFT : 0), "Frame the picture");
     rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_ESCAPE, 0, "Close / Quit");
 }

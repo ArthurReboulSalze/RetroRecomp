@@ -71,6 +71,8 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
   Game Boy Color's own subpixels, their shapes measured on a photo of the screen. Both keep the real screen's trail and are
   drawn by the graphics card (Direct3D 11 or OpenGL); without it, or under Variable refresh, the real screen is shown instead.
 
+F3 walks the CRT styles by strength: light, soft, sharp, Hyllian, arcade (1.15.2), flat then curved in each; the « CRT style »
+row goes in the same order, and Shift+F3 goes back. The Adventure (ScummVM) games keep their walk without Hyllian.
 F3 names the look with its style, for example « CRT curved - Arcade ».
 
 The CRT looks count the machine's own lines, not the rows of a raised internal resolution. Above 300 lines a frame

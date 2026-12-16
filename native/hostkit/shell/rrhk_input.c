@@ -607,6 +607,15 @@ bool rrhk_action_set_pad(int p, int action, unsigned pad) {
 
 /* Delete, Backspace or the pad's X on a binding row (every machine since 1.7.6): no key, no button. It is saved as such (key 0,
  * button -1), so the next start keeps the row empty instead of giving the default back. */
+bool rrhk_free_key(int p, int a) {
+    if (p < 0 || p >= RRHK_MAX_PLAYERS || a < 0 || a >= rrhk.machine->action_count) return false;
+    const SDL_Scancode had = rrhk.keys[p][a];
+    const bool kit = kit_key[p][a];
+    rrhk.keys[p][a] = SDL_SCANCODE_UNKNOWN; kit_key[p][a] = false;
+    if (store_entry(p, a, false)) return true;
+    rrhk.keys[p][a] = had; kit_key[p][a] = kit;      /* not written: the control keeps its key (review M7) */
+    return false;
+}
 void rrhk_clear_binding(void) {
     const int a = rrhk_action_row();
     if (a < 0 || a >= rrhk.machine->action_count) return;
@@ -1231,8 +1240,8 @@ void rrhk_widescreen_toggle(void) {
 }
 
 /* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
- * Both in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; the soft LCD screen, the real one, the grid;
- * Arthur, 7 December 2026). */
+ * Both in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, Hyllian, arcade; the soft LCD screen, the real one, the
+ * grid; Arthur, 7 and 16 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
     *value = rr_menu_style_step(*value, step, lcd, lcd ? RR_LCD_STYLES : RR_CRT_STYLES);

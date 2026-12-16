@@ -355,12 +355,14 @@ static void saves_loaded(RrhkRun *r) {
     rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0;
 }
 
-static void saves_slot_label(char *out, size_t size, int slot) {
+void rrhk_saves_slot_label(char *out, size_t size, int slot) {
     if (slot) snprintf(out, size, rr_tr("Slot %d"), slot);
     else {
         /* D55: « Ctrl+F8 » on a computer, whose F keys are its own (the key inside the label, every language's) */
         const char *text = rr_tr("Quick save (F8)"), *key = rrhk_fkeys_guest() ? strstr(text, "F8") : NULL;
-        if (key) snprintf(out, size, "%.*sCtrl+%s", (int)(key - text), text, key);
+        char named[96];
+        if (rrhk_hotkey_moved(RRHK_COMBO_SAVE)) snprintf(out, size, "%s", rrhk_key_text(text, "F8", RRHK_COMBO_SAVE, named, sizeof named));   /* the player's key */
+        else if (key) snprintf(out, size, "%.*sCtrl+%s", (int)(key - text), text, key);
         else snprintf(out, size, "%s", text);
     }
 }
@@ -595,7 +597,7 @@ static void saves_step_line(char *out, size_t size, bool back) {
     const SavesStep *step = saves_top(back);
     if (!step) { snprintf(out, size, "%s", rr_tr(back ? "Nothing to undo" : "Nothing to redo")); return; }
     char slot[40];
-    saves_slot_label(slot, sizeof slot, step->slot);
+    rrhk_saves_slot_label(slot, sizeof slot, step->slot);
     snprintf(out, size, rr_tr(step->kind == SAVES_STEP_SAVE ? (back ? "Undo: save, %s" : "Redo: save, %s") :
                               step->kind == SAVES_STEP_DELETE ? (back ? "Undo: delete, %s" : "Redo: delete, %s") :
                                                                 (back ? "Undo: load, %s" : "Redo: load, %s")), slot);
@@ -623,7 +625,7 @@ void rrhk_saves_draw(SDL_Renderer *ren) {
     saves_fill(ren, view, unit, RR_MENU_SHADE);
     saves_fill(ren, view, 0, 0, 0, 0);
     saves_picture(ren, chosen, view);
-    saves_slot_label(label, sizeof label, saves.selected);
+    rrhk_saves_slot_label(label, sizeof label, saves.selected);
     rr_menu_text_plain(ren, ox, oy, unit, 14, SAVES_VIEW_Y + 2, SAVES_VIEW_X - 18, label, RR_MENU_ACCENT);
     if (!chosen->state) rr_menu_text_fit(ren, ox, oy, unit, 14, SAVES_VIEW_Y + 14, SAVES_VIEW_X - 18, "Empty", RR_MENU_HINT);
     else if (!chosen->texture) rr_menu_text_fit(ren, ox, oy, unit, 14, SAVES_VIEW_Y + 14, SAVES_VIEW_X - 18, "No picture", RR_MENU_HINT);

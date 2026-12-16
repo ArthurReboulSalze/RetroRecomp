@@ -226,6 +226,8 @@ void rrhk_options_init(const wchar_t *console);
 void rrhk_menu_draw(SDL_Renderer *renderer);
 bool rr_menu_init(SDL_Renderer *renderer);
 void rrhk_options_keyboard(const char *machine, int count);
+bool rrhk_hotkey_moved(int row);      /* the kit's (rrhk_options.c): a computer's hotkeys stay fixed (16 December 2026) */
+bool rrhk_combo_fixed(int index, bool gamepad);
 
 static void frame(uint16_t p1, uint16_t p2) {
 #if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST) || defined(PADKEYS_C64)
@@ -369,6 +371,31 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
         held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState((SDL_Keymod)(with & KMOD_LSHIFT)); frame(0, 0);
         if (memcmp(given, shifted, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands the Frame key to the guest\n"); ++failures; }
         held[frame_key] = 0; key_event(SDL_KEYUP, frame_key, KMOD_NONE); held[SDL_SCANCODE_LSHIFT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    }
+    /* Previous look (D69): Ctrl+Shift+F3 reaches the kit on every computer, as Ctrl+Shift+F4 does (third review) */
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LSHIFT] = 1; SDL_SetModState((SDL_Keymod)(KMOD_LCTRL | KMOD_LSHIFT)); frame(0, 0);
+    if (key_event(SDL_KEYDOWN, SDL_SCANCODE_F3, (SDL_Keymod)(KMOD_LCTRL | KMOD_LSHIFT))) { fprintf(stderr, "FAIL Ctrl+Shift+F3 stops before the kit\n"); ++failures; }
+    key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE);
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LSHIFT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    /* Arthur, 16 December 2026: a computer's hotkeys keep their keyboard keys. A save holding Quick save on Ctrl+K (as a console's capture
+     * writes it) is not read here: the row stays on its default and fixed on the keyboard page; Quit, Restart and Screenshot are still the
+     * player's, as before. */
+    {   static wchar_t file[4096], kept_file[sizeof rrhk_ui()->ini_file / sizeof(wchar_t)];
+        if (rr_executable_directory(file, 4000)) {
+            wcscat(file, RR_SLASH_W L"padkeys-hotkeys.ini");
+            memcpy(kept_file, rrhk_ui()->ini_file, sizeof kept_file);
+            wcscpy(rrhk_ui()->ini_file, file);
+            rr_ini_set(L"Padkeys.Options", L"quick_save_key0", L"224", file);    /* Left Ctrl */
+            rr_ini_set(L"Padkeys.Options", L"quick_save_key1", L"14", file);     /* K */
+            rr_ini_set(L"Padkeys.Options", L"quick_save_key2", L"0", file);
+            rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+            if (rrhk_hotkey_moved(2)) { fprintf(stderr, "FAIL a computer reads a saved Quick save key\n"); ++failures; }
+            if (!rrhk_combo_fixed(2, false) || !rrhk_combo_fixed(4, false) || rrhk_combo_fixed(2, true)) { fprintf(stderr, "FAIL a computer's hotkey keys are not fixed\n"); ++failures; }
+            if (rrhk_combo_fixed(0, false) || rrhk_combo_fixed(1, false)) { fprintf(stderr, "FAIL a computer's keyboard Quit or Restart is fixed\n"); ++failures; }
+            for (int i = 0; i < 3; ++i) rr_ini_set(L"Padkeys.Options", i == 0 ? L"quick_save_key0" : i == 1 ? L"quick_save_key1" : L"quick_save_key2", NULL, file);
+            memcpy(rrhk_ui()->ini_file, kept_file, sizeof kept_file);
+            rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+        }
     }
     /* no chord of the kit is one the computers already use (the third review's B2): their Ctrl+Alt chords (x_event), the chat's,
      * nor a Ctrl+F key (the kit's own shortcuts, R26) */

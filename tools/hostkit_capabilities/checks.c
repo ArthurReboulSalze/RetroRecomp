@@ -38,6 +38,7 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "retro_menu.h"
+#include "retro_keyboard.h"
 #include "display_settings.h"
 #include "hostkit/hostkit_internal.h"
 #include "hostkit/hostkit_session.h"
@@ -476,11 +477,11 @@ static void full_script(void) {
         break;
     case 19:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
-        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 6);
+        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 7);
         CHECK(rrhk_deadzone_row() && !rrhk_device_row() && !rrhk_restore_row());
         CHECK(ui->deadzone[0] == 15);
-        /* 1.7.6: six combinations and Restore defaults: the page shows fourteen, the selected row (Up twice in one frame) the last */
-        CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 6 - 15);
+        /* 1.7.6: the combinations (one more with Previous look, 16 Dec 2026) and Restore defaults: the page shows fourteen, the selected row (Up twice in one frame) the last */
+        CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 7 - 15);
         key(SDL_SCANCODE_UP);      /* the Gamepad row is just above it */
         break;
     case 20:
@@ -494,7 +495,7 @@ static void full_script(void) {
         full.stick_deadzone = 99; rrhk_deadzone_step(0, true); CHECK(ui->deadzone[0] == 0);
         full.stick_deadzone = 0; rrhk_deadzone_step(0, true); CHECK(ui->deadzone[0] == 0 && ini(L"Test3D.Gamepad.Player1", L"deadzone") == 0);
         /* the window moves only when the selected row would leave it */
-        ui->row = ACTIONS + RRHK_COMBO_ROWS + 6 - 14; CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 6 - 15);
+        ui->row = ACTIONS + RRHK_COMBO_ROWS + 7 - 14; CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 7 - 15);
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);
         ui->row = 13; CHECK(rrhk_page_scroll() == 0);
         ui->row = 16; CHECK(rrhk_page_scroll() == 3);
@@ -823,16 +824,29 @@ static void plain_script(void) {
         break;
     case 4:     /* F3 walks the looks (G9), no page */
         CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style, ui->lcd_style), 1, 0)));
+        {   /* 16 December 2026: Shift+F3 walks them back (checked at the next step); the page shows Previous look under the next one */
+            const int base = RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0);
+            CHECK(rrhk_combo_at(base) == RRHK_COMBO_LOOK && rrhk_combo_at(base + 1) == RRHK_COMBO_BACK &&
+                  rrhk_combo_at(base + 2) == RRHK_COMBO_MODE && rrhk_combo_at(base + 3) == RRHK_COMBO_FRAME && rrhk_combo_at(base + 4) == -1);
+            SDL_Event event;
+            memset(&event, 0, sizeof event);
+            event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+            event.key.keysym.scancode = SDL_SCANCODE_F3; event.key.keysym.sym = SDLK_F3; event.key.keysym.mod = KMOD_LSHIFT;
+            SDL_PushEvent(&event);
+            event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+            SDL_PushEvent(&event);
+        }
         key(SDL_SCANCODE_C);
         rrhk_rumble(0, 9000, 9001, 10000);
         break;
     case 5:     /* no disc, no rumble */
         CHECK(disc_calls == 0 && rumble_calls == 0);
+        CHECK(ui->filter == plain_filter);       /* Shift+F3: the previous look, back where F3 started */
         to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         break;
     case 6:     /* no Stick dead zone row */
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1);
-        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 5);
+        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 6);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);     /* 1.7.6: Restore defaults, then the Gamepad row */
         break;
     case 7:
@@ -1141,7 +1155,7 @@ static void quick_script(void) {
         break;
     case 1:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
-        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 5);
+        CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 6);
         CHECK(!rrhk_combo_set(2, true) && !rrhk_combo_set(3, true) && rrhk_combo_set(2, false) && rrhk_combo_set(3, false));
         ui->row = QUICK_ROW; key(SDL_SCANCODE_RETURN);
         break;
@@ -1502,7 +1516,7 @@ static void pad_row_script(void) {
         break;
     case 1:     /* player 1's gamepad page has no machine row */
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
-        CHECK(rrhk_pad_rows_here() == 0 && rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 5 && rrhk_action_row() == ui->row);
+        CHECK(rrhk_pad_rows_here() == 0 && rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 6 && rrhk_action_row() == ui->row);
         key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);      /* player 2's keyboard page, then its gamepad page */
         break;
     case 2:
@@ -2434,6 +2448,441 @@ static RrhkMachine ring_machine;
 static RrhkAction coin_actions[ACTIONS];
 static bool always(void) { return true; }
 static bool never(void) { return false; }
+
+/* 16 December 2026: every row of the table on keys the player chooses. The look moved to K: K walks the looks, F3 does nothing more; a key
+ * the kit keeps is refused, a game control's asks « move it here? »; a computer's keys stay fixed (Arthur, 16 December 2026); Restore
+ * defaults gives F3 back. */
+static int hot_start_filter;
+static SDL_Scancode hot_key;          /* a letter no control of the game has */
+static char hot_name[80];
+static SDL_Scancode free_letter(void) {
+    const RrhkUi *ui = rrhk_ui();
+    for (int k = SDL_SCANCODE_B; k <= SDL_SCANCODE_Z; ++k) {
+        bool used = false;
+        for (int p = 0; p < ui->machine->table_players; ++p) for (int a = 0; a < ui->machine->action_count; ++a) used |= (int)ui->keys[p][a] == k;
+        if (!used && k != SDL_SCANCODE_M && k != SDL_SCANCODE_J && k != SDL_SCANCODE_L && k != SDL_SCANCODE_N && k != SDL_SCANCODE_S && k != SDL_SCANCODE_H && k != SDL_SCANCODE_P) return (SDL_Scancode)k;
+    }
+    return SDL_SCANCODE_UNKNOWN;
+}
+/* A capture of the look's keyboard keys and its keys pressed, in one step (a hidden window's focus may come and go between two) */
+static void capture_look(SDL_Scancode first, SDL_Scancode second) {
+    rrhk_combo_start(RRHK_COMBO_LOOK, false);
+    hold_key(SDL_SCANCODE_A, false);                       /* nothing held: armed */
+    hold_key(first, true);
+    if (second) hold_key(second, true);
+    if (second) hold_key(second, false);
+    hold_key(first, false);
+}
+static int hot_wait;
+/* A row's keyboard entries written as a save would hold them (0: cleared). */
+static void hot_keys(const wchar_t *row, int a, int b, int c) {
+    const int keys[3] = {a, b, c};
+    for (int i = 0; i < 3; ++i) {
+        wchar_t entry[48], value[16];
+        swprintf(entry, 48, L"%ls_key%d", row, i); swprintf(value, 16, L"%d", keys[i]);
+        CHECK(rr_ini_set(L"Test3D.Options", entry, value, rrhk_ui()->ini_file));
+    }
+}
+/* The F1 page's row with this text and a cap, in the machine's section (where a moved key has its own line), or in any (-1); NULL: none. */
+static const char *help_cap_in(int section, const char *text) {
+    static RrhkHelpRow rows[160];
+    const int count = rrhk_help_list(rows, 160);
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(rows[i].text, text) && rows[i].cap[0] && (section < 0 || rows[i].section == section)) return rows[i].cap;
+    return NULL;
+}
+static const char *help_cap(const char *text) { return help_cap_in(RRHK_HELP_MACHINE, text); }
+static const char *option_text(int key) { const int at = rrhk_option_index(key); return at < 0 ? "" : rrhk_option_text(at); }
+static void hot_texts_moved(void) {
+    char text[200], letter[16];
+    snprintf(letter, sizeof letter, "%s", SDL_GetScancodeName(hot_key));
+    /* the options rows */
+    snprintf(text, sizeof text, "%s Filter: ", letter);
+    CHECK(!strncmp(option_text(SDL_SCANCODE_F3), text, strlen(text)));
+    CHECK(!strncmp(option_text(SDL_SCANCODE_F4), "Ctrl+D Display: ", 16));
+    CHECK(!strncmp(option_text(SDL_SCANCODE_F6), "Autofire: ", 10));               /* cleared: no key at all */
+    CHECK(!strncmp(option_text(SDL_SCANCODE_GRAVE), "` Max speed: ", 13));          /* not moved: as before */
+    /* the F1 page: each moved row on its own line with the player's keys, the cleared one nowhere, the default ones as before */
+    rrhk_ui()->menu = RRHK_MENU_HELP; rrhk_help_top();
+    CHECK(help_cap("Picture") && !strcmp(help_cap("Picture"), letter));
+    CHECK(help_cap("Display") && !strcmp(help_cap("Display"), "Ctrl+D"));
+    CHECK(help_cap("Menu") && !strcmp(help_cap("Menu"), "Ctrl+O"));
+    CHECK(help_cap("Save state") && !strcmp(help_cap("Save state"), "Ctrl+S"));
+    CHECK(help_cap("Frame the picture") && !strcmp(help_cap("Frame the picture"), "Ctrl+Shift+F"));
+    CHECK(!help_cap("Autofire"));
+    CHECK(help_cap_in(-1, "Load state") && !strcmp(help_cap_in(-1, "Load state"), "F9"));
+    rrhk_ui()->menu = 0;
+    /* the F2 tiles' Display line and its Frame line, the quick save's name, the start's line and the gun's notice */
+    rrhk_hub_display_title(text, sizeof text); CHECK(!strncmp(text, "Ctrl+D Display: ", 16));
+    rrhk_hub_frame_note(text, sizeof text); CHECK(!strncmp(text, "Ctrl+Shift+F", 12) && !strstr(text, "F4"));
+    rrhk_saves_slot_label(text, sizeof text, 0); CHECK(!strcmp(text, "Quick save (Ctrl+S)"));
+    rrhk_start_keys(text, sizeof text, false); CHECK(strstr(text, "Ctrl+O: Menu") != NULL);
+    {   char named[120]; CHECK(!strcmp(rrhk_gun_hint(named, sizeof named), "Ctrl+O: aim the gun with the pad")); }
+}
+static void hot_texts_default(void) {
+    char text[200];
+    CHECK(!strncmp(option_text(SDL_SCANCODE_F3), "F3 Filter: ", 11) && !strncmp(option_text(SDL_SCANCODE_F6), "F6 Autofire: ", 13));
+    rrhk_hub_display_title(text, sizeof text); CHECK(!strncmp(text, "F4 Display: ", 12));
+    rrhk_saves_slot_label(text, sizeof text, 0); CHECK(!strcmp(text, "Quick save (F8)"));
+    rrhk_start_keys(text, sizeof text, false); CHECK(strstr(text, "F2: Menu") != NULL);
+    {   char named[120]; CHECK(!strcmp(rrhk_gun_hint(named, sizeof named), "F2: aim the gun with the pad")); }
+    rrhk_ui()->menu = RRHK_MENU_HELP; rrhk_help_top();
+    CHECK(!help_cap("Display") && !help_cap("Save state"));      /* back in the F-key grid, on no line of their own */
+    rrhk_ui()->menu = 0;
+}
+static bool hot_ready;
+/* A capture of any row's keyboard keys, pressed in one step. */
+static void capture_row(int row, SDL_Scancode a, SDL_Scancode b, SDL_Scancode c) {
+    rrhk_combo_start(row, false);
+    hold_key(SDL_SCANCODE_A, false);
+    hold_key(a, true); if (b) hold_key(b, true); if (c) hold_key(c, true);
+    if (c) hold_key(c, false); if (b) hold_key(b, false); hold_key(a, false);
+}
+/* A computer's own answer as its adapter gives it: « full typing » while Ctrl and Alt are held (x_keyboard_pad). */
+static bool ctrl_alt_typing(void) { const SDL_Keymod mod = SDL_GetModState(); return !((mod & KMOD_CTRL) && (mod & KMOD_ALT)); }
+static int review_wait;
+static bool review_ready;
+/* The reviews of 16 December 2026 of D69: B2 (the Spectrum's Ctrl+Alt keys act), a computer's and an arcade board's keys fixed (Arthur),
+ * M2 (a moved chord acts in a menu, its old key does not), M5 (old default keys give way), M6 (a key name with « % »), M9 (Frame's key as it
+ * acts), M10 (Ctrl + a game control's key asked on a console), M11 (a control takes a hotkey's key, said), the per-row default. */
+static void hotkeys_review_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    RrhkMachine *m = (RrhkMachine *)ui->machine;
+    char text[200];
+    const int next_look = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0));
+    if (review_wait && --review_wait) return;
+    if (!review_ready) { review_ready = true; review_wait = 6; return; }
+    switch (step++) {
+    case 0: {   /* B2: the Spectrum's way, Ctrl+Alt, its adapter saying « full typing » while they are held: its own Ctrl+Alt+S acts */
+        m->kit_keys_alt = true; m->keyboard_pad = ctrl_alt_typing;
+        hot_start_filter = rrhk_sound_muted();
+        SDL_SetModState(KMOD_LCTRL | KMOD_LALT);
+        key_with(SDL_SCANCODE_S, KMOD_LCTRL | KMOD_LALT); review_wait = 2;
+        break;
+    }
+    case 1:
+        CHECK(rrhk_sound_muted() != (bool)hot_start_filter);
+        key_with(SDL_SCANCODE_S, KMOD_LCTRL | KMOD_LALT); review_wait = 2;     /* back */
+        break;
+    case 2:
+        CHECK(rrhk_sound_muted() == (bool)hot_start_filter);
+        SDL_SetModState(KMOD_NONE);
+        /* Arthur, 16 December 2026: a computer's hotkeys keep their keys. A save's Picture on Ctrl+J is not read; the row is fixed (no capture,
+         * no default to give back), named as it acts; Quit stays the player's */
+        hot_keys(L"look", SDL_SCANCODE_LCTRL, SDL_SCANCODE_J, 0); rrhk_options_reload(m->ini_section);
+        CHECK(!rrhk_hotkey_moved(RRHK_COMBO_LOOK) && rrhk_combo_fixed(RRHK_COMBO_LOOK, false) && !rrhk_combo_fixed(RRHK_COMBO_LOOK, true));
+        CHECK(!rrhk_combo_fixed(0 /* Quit */, false) && !rrhk_combo_fixed(RRHK_COMBO_SHOT, false));
+        rrhk_combo_start(RRHK_COMBO_LOOK, false);
+        CHECK(!rrhk_combo_busy() && !strcmp(ui->status, "Fixed key"));
+        rrhk_combo_default(RRHK_COMBO_LOOK, false);
+        CHECK(ini(L"Test3D.Options", L"look_key1") == SDL_SCANCODE_J);           /* nothing written */
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;                               /* an event without Ctrl+Alt: not « full typing » */
+        break;
+    case 3:     /* named as they act there (third review M3: Ctrl+Alt+T and R, never Tab nor Backspace) */
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FAST, false); CHECK(!strcmp(text, "Ctrl+Alt+T"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_REWIND, false); CHECK(!strcmp(text, "Ctrl+Alt+R"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_MAX, false); CHECK(!strcmp(text, "Ctrl+Alt+`"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FRAME, false); CHECK(!strcmp(text, "Ctrl+Alt+C"));
+        m->kit_keys_alt = false; m->keyboard_pad = never;                        /* another computer, its whole keyboard the game's */
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;
+        break;
+    case 4:
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FAST, false); CHECK(!strcmp(text, "-"));   /* the kit's chords do nothing then */
+        m->keyboard_pad = always;                                                /* its controls on the keys: Ctrl alone */
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;
+        break;
+    case 5: {
+        const bool guest = rrhk_fkeys_guest();
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FAST, false); CHECK(!strcmp(text, "Ctrl+Tab"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_SAVE, false); CHECK(!strcmp(text, guest ? "Ctrl+F8" : "F8"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_BACK, false); CHECK(!strcmp(text, guest ? "Ctrl+Shift+F3" : "Shift+F3"));
+        m->keyboard_pad = NULL; m->arcade = true;                               /* an arcade board: the same, its keys plain */
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;
+        break;
+    }
+    case 6:
+        CHECK(rrhk_combo_fixed(RRHK_COMBO_LOOK, false) && !rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FAST, false); CHECK(!strcmp(text, "Tab"));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FRAME, false); CHECK(!strcmp(text, "Ctrl+F4"));
+        m->arcade = false; rrhk_options_reload(m->ini_section);                  /* a console reads the save */
+        CHECK(rrhk_hotkey_moved(RRHK_COMBO_LOOK) && !rrhk_combo_fixed(RRHK_COMBO_LOOK, false));
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;
+        break;
+    case 7:
+        rrhk_combo_restore(false);
+        CHECK(!rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        capture_row(RRHK_COMBO_BACK, SDL_SCANCODE_LCTRL, SDL_SCANCODE_L, 0); review_wait = 4;                   /* Previous look moved */
+        break;
+    case 8:
+        CHECK(ini(L"Test3D.Options", L"look_back_key0") == SDL_SCANCODE_LCTRL && ini(L"Test3D.Options", L"look_back_key1") == SDL_SCANCODE_L);
+        hot_start_filter = ui->filter;
+        key_with(SDL_SCANCODE_F3, KMOD_LSHIFT); review_wait = 2;               /* M5: its old Shift+F3 is nobody's (not the next look) */
+        break;
+    case 9:
+        CHECK(ui->filter == hot_start_filter);
+        rrhk_combo_clear(RRHK_COMBO_FRAME, false);
+        hot_start_filter = ui->fullscreen;
+        key_with(SDL_SCANCODE_F4, KMOD_LCTRL); review_wait = 2;                /* M5: Frame cleared, Ctrl+F4 is no display mode either */
+        break;
+    case 10:
+        CHECK(ui->fullscreen == hot_start_filter);
+        ui->menu = RRHK_MENU_PAUSE;                                              /* M2: in a menu, the moved chord acts, the old key does not */
+        hot_start_filter = ui->filter;
+        capture_row(RRHK_COMBO_LOOK, SDL_SCANCODE_LCTRL, SDL_SCANCODE_N, 0); review_wait = 4;
+        break;
+    case 11:
+        CHECK(ini(L"Test3D.Options", L"look_key1") == SDL_SCANCODE_N);
+        ui->menu = RRHK_MENU_PAUSE;
+        key(SDL_SCANCODE_F3); review_wait = 2;
+        break;
+    case 12:
+        CHECK(ui->filter == hot_start_filter);
+        ui->menu = RRHK_MENU_PAUSE;
+        key_with(SDL_SCANCODE_N, KMOD_LCTRL); review_wait = 2;
+        break;
+    case 13:
+        CHECK(ui->filter == next_look);
+        ui->menu = 0;
+        /* M10: on a console, Ctrl + a game control's key is asked */
+        capture_row(RRHK_COMBO_FIRE, SDL_SCANCODE_LCTRL, ui->keys[0][0], 0); review_wait = 4;
+        break;
+    case 14: {
+        char want[120];
+        snprintf(want, sizeof want, "%s uses it: move it here?", ui->machine->actions[0].name);
+        CHECK(rrhk_combo_moving() && !strcmp(ui->status, want));
+        key(SDL_SCANCODE_ESCAPE); review_wait = 2;
+        break;
+    }
+    case 15:
+        /* M6: a key whose name holds « % »: written as it is, never read as a format */
+        hot_key = free_letter();
+        CHECK(!rrhk_combo_moving());
+        capture_row(RRHK_COMBO_MODE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_KP_PERCENT, 0); review_wait = 4;
+        break;
+    case 16:
+        CHECK(ini(L"Test3D.Options", L"display_key1") == SDL_SCANCODE_KP_PERCENT);
+        rrhk_hub_display_title(text, sizeof text);
+        snprintf(hot_name, sizeof hot_name, "Ctrl+%s Display: ", rr_tr(rr_keyboard_name(SDL_SCANCODE_KP_PERCENT)));
+        CHECK(!strncmp(text, hot_name, strlen(hot_name)) && strstr(text, rrhk_display_name(ui->fullscreen)));
+        CHECK(!strncmp(option_text(SDL_SCANCODE_F4), hot_name, strlen(hot_name)));
+        /* M11: a control captured on a row's key alone takes it, and says from which */
+        CHECK(rrhk_hotkey_give(SDL_SCANCODE_KP_PERCENT) < 0);                    /* not alone: nothing */
+        capture_row(RRHK_COMBO_FIRE, hot_key, 0, 0); review_wait = 4;
+        break;
+    case 17:
+        CHECK(ini(L"Test3D.Options", L"autofire_key0") == hot_key);
+        CHECK(rrhk_hotkey_give(hot_key) == RRHK_COMBO_FIRE && ini(L"Test3D.Options", L"autofire_key0") == 0);
+        CHECK(!strcmp(ui->status, "Moved from Autofire"));
+        /* M9: Frame's default is the key that acts: a computer with F keys of its own whose F keys the player gave back to Retro-Recomp
+         * frames with Ctrl+F4, and its row says so */
+        CHECK(ini(L"Test3D.Options", L"frame_key0") == 0);       /* cleared at step 8 */
+        rrhk_combo_restore(false);
+        CHECK(ini(L"Test3D.Options", L"frame_key0") == -1000);   /* N4: Restore leaves Frame's default to the host, no entry */
+        m->machine_fkeys = 10; m->keyboard_pad = always;
+        rrhk_options_reload(m->ini_section);
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;                               /* any event: the default is looked at again */
+        break;
+    case 18: {
+        const bool guest = rrhk_fkeys_guest();
+        CHECK(rrhk_frame_key(SDL_SCANCODE_F4, guest ? KMOD_LCTRL | KMOD_LSHIFT : KMOD_LCTRL));
+        CHECK(!strcmp(rrhk_frame_key_name(), guest ? "Ctrl+Shift+F4" : "Ctrl+F4") && !rrhk_hotkey_moved(RRHK_COMBO_FRAME));
+        rrhk_combo_value(text, sizeof text, RRHK_COMBO_FRAME, false);
+        CHECK(!strcmp(text, rrhk_frame_key_name()));                            /* the computer's fixed row says it */
+        m->machine_fkeys = 0; m->keyboard_pad = NULL;
+        rrhk_options_reload(m->ini_section);
+        key(SDL_SCANCODE_LSHIFT); review_wait = 2;
+        break;
+    }
+    case 19:
+        /* Arthur, 16 December 2026: one row back to its own default, from the keyboard page: Picture moved, Home on its row */
+        CHECK(ui->menu == 0);
+        capture_row(RRHK_COMBO_LOOK, hot_key, 0, 0); review_wait = 4;
+        break;
+    case 20:
+        CHECK(ini(L"Test3D.Options", L"look_key0") == hot_key);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN); review_wait = 3;      /* player 1's keyboard page */
+        break;
+    case 21:
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && !ui->gamepad_page && ui->player == 0);
+        ui->row = rrhk_pad_rows_here() + ui->machine->action_count + RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0);   /* Picture's row */
+        CHECK(rrhk_combo_row_selected() && rrhk_combo_at(rrhk_action_row() - ui->machine->action_count) == RRHK_COMBO_LOOK);
+        key(SDL_SCANCODE_HOME); review_wait = 2;
+        break;
+    case 22:
+        CHECK(ini(L"Test3D.Options", L"look_key0") == SDL_SCANCODE_F3 && !rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        CHECK(!rrhk_hotkey_moved(RRHK_COMBO_FIRE) || ini(L"Test3D.Options", L"autofire_key0") == 0);   /* the others as they were */
+        /* on those keys already: asked, as a capture is */
+        capture_row(RRHK_COMBO_BACK, SDL_SCANCODE_F3, 0, 0); review_wait = 4;                    /* « Picture uses it » */
+        break;
+    case 23:
+        CHECK(rrhk_combo_moving());
+        key(SDL_SCANCODE_RETURN); review_wait = 2;                                                 /* moved: Previous look on F3 */
+        break;
+    case 24:
+        CHECK(ini(L"Test3D.Options", L"look_back_key0") == SDL_SCANCODE_F3 && ini(L"Test3D.Options", L"look_key0") == 0);
+        key(SDL_SCANCODE_HOME); review_wait = 2;                                                   /* Picture's own default: F3, Previous look's */
+        break;
+    case 25:
+        CHECK(rrhk_combo_moving() && !strcmp(ui->status, "Previous look uses it: move it here?"));
+        key(SDL_SCANCODE_ESCAPE); review_wait = 2;
+        break;
+    case 26:
+        CHECK(!rrhk_combo_moving() && ini(L"Test3D.Options", L"look_key0") == 0);
+        /* the pad's Y does the same on a combination's row; Frame's entries go, its default being the host's */
+        ui->row = rrhk_pad_rows_here() + ui->machine->action_count + RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 1;   /* Previous look's row */
+        CHECK(rrhk_combo_at(rrhk_action_row() - ui->machine->action_count) == RRHK_COMBO_BACK);
+        button(SDL_CONTROLLER_BUTTON_Y, true); review_wait = 2;
+        break;
+    case 27:
+        button(SDL_CONTROLLER_BUTTON_Y, false);
+        CHECK(!stick || (ini(L"Test3D.Options", L"look_back_key0") == SDL_SCANCODE_LSHIFT && ini(L"Test3D.Options", L"look_back_key1") == SDL_SCANCODE_F3));
+        hot_keys(L"frame", SDL_SCANCODE_LCTRL, SDL_SCANCODE_J, 0); rrhk_options_reload(m->ini_section);
+        CHECK(rrhk_hotkey_moved(RRHK_COMBO_FRAME));
+        rrhk_combo_default(RRHK_COMBO_FRAME, false);
+        CHECK(ini(L"Test3D.Options", L"frame_key0") == -1000 && !rrhk_hotkey_moved(RRHK_COMBO_FRAME));
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); review_wait = 3;
+        break;
+    case 28:
+        /* third review B1: a moved Frame or Max speed is its row alone. Frame on Ctrl+F3 frames, the look stays; Max speed on Ctrl+F9
+         * toggles, nothing loads */
+        ui->menu = 0;
+        capture_row(RRHK_COMBO_FRAME, SDL_SCANCODE_LCTRL, SDL_SCANCODE_F3, 0); review_wait = 4;
+        break;
+    case 29:
+        CHECK(ini(L"Test3D.Options", L"frame_key1") == SDL_SCANCODE_F3);
+        hot_start_filter = ui->filter;
+        key_with(SDL_SCANCODE_F3, KMOD_LCTRL); review_wait = 2;
+        break;
+    case 30:
+        CHECK(ui->filter == hot_start_filter);
+        ui->menu = 0;                                                             /* Frame's bar, if it opened one */
+        review_wait = 2;
+        break;
+    case 31:
+        capture_row(RRHK_COMBO_MAX, SDL_SCANCODE_LCTRL, SDL_SCANCODE_F9, 0); review_wait = 4;
+        break;
+    case 32:
+        CHECK(ini(L"Test3D.Options", L"max_speed_key1") == SDL_SCANCODE_F9 || ini(L"Test3D.Options", L"max_speed_key0") == SDL_SCANCODE_F9);
+        hot_start_filter = ui->max_speed;
+        key_with(SDL_SCANCODE_F9, KMOD_LCTRL); review_wait = 2;
+        break;
+    case 33:
+        CHECK((ui->max_speed != 0) != (hot_start_filter != 0));
+        key_with(SDL_SCANCODE_F9, KMOD_LCTRL); review_wait = 2;                  /* back */
+        break;
+    case 34:
+        CHECK((ui->max_speed != 0) == (hot_start_filter != 0));
+        /* third review M1: one press, one action: Quit on Ctrl + a letter, Picture on Ctrl+Alt + it; the longer one alone acts */
+        capture_row(0 /* Quit */, SDL_SCANCODE_LCTRL, hot_key, 0); review_wait = 4;
+        break;
+    case 35:
+        CHECK(ini(L"Test3D.Options", L"quit_key1") == hot_key || ini(L"Test3D.Options", L"quit_key0") == hot_key);
+        capture_row(RRHK_COMBO_LOOK, SDL_SCANCODE_LCTRL, SDL_SCANCODE_LALT, hot_key); review_wait = 4;
+        break;
+    case 36:
+        CHECK(ini(L"Test3D.Options", L"look_key2") == hot_key);
+        hot_start_filter = ui->filter;
+        hold_key(SDL_SCANCODE_LCTRL, true); hold_key(SDL_SCANCODE_LALT, true);       /* held, as game_options reads them */
+        key_with(hot_key, KMOD_LCTRL | KMOD_LALT); review_wait = 3;
+        break;
+    case 37:
+        hold_key(SDL_SCANCODE_LALT, false); hold_key(SDL_SCANCODE_LCTRL, false);
+        CHECK(ui->menu != RRHK_MENU_QUIT);
+        CHECK(ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0)));
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        rrhk_combo_clear(0, false); review_wait = 2;
+        break;
+    case 38:
+        CHECK(!rrhk_hotkey_moved(RRHK_COMBO_FRAME) || ini(L"Test3D.Options", L"frame_key1") == SDL_SCANCODE_F3);
+        rrhk_combo_restore(false);
+        CHECK(rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) && !rrhk_hotkey_moved(RRHK_COMBO_FRAME));
+        ui->menu = 0;                                      /* the frames run again: the run sees `stop` (a menu holds them) */
+        rrhk_combo_restore(false);                         /* the scripts after this one find the keys as a first start gives them */
+        for (int row = 0; row < RRHK_COMBO_ALL; ++row) CHECK(!rrhk_hotkey_moved(row));
+        stop = true;
+        break;
+    default: break;
+    }
+}
+static void hotkeys_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    RrhkMachine *m = (RrhkMachine *)ui->machine;
+    char value[80];
+    const int look_after = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0));
+    if (hot_wait && --hot_wait) return;                    /* a few frames for what was pushed */
+    if (!hot_ready) { hot_ready = true; hot_wait = 6; return; }     /* the window's first events (its focus) come first */
+    switch (step++) {
+    case 0:
+        hot_key = free_letter();
+        CHECK(hot_key != SDL_SCANCODE_UNKNOWN && ui->menu == 0 && !rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        hot_start_filter = ui->filter;
+        capture_look(hot_key, 0); hot_wait = 4;
+        break;
+    case 1:
+        CHECK(!rrhk_combo_busy() && ini(L"Test3D.Options", L"look_key0") == hot_key);
+        rrhk_combo_value(value, sizeof value, RRHK_COMBO_LOOK, false);
+        CHECK(!strcmp(value, SDL_GetScancodeName(hot_key)) && rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        key(hot_key); hot_wait = 2;
+        break;
+    case 2: CHECK(ui->filter == look_after); hot_start_filter = ui->filter; key(SDL_SCANCODE_F3); hot_wait = 2; break;   /* the key is the look's */
+    case 3: CHECK(ui->filter == hot_start_filter); capture_look(SDL_SCANCODE_F1, 0); hot_wait = 4; break;             /* F3 is nobody's now */
+    case 4:
+        CHECK(!rrhk_combo_busy() && !strcmp(ui->status, "Reserved key or config unavailable") && ini(L"Test3D.Options", L"look_key0") == hot_key);
+        CHECK(ui->keys[0][0] != SDL_SCANCODE_UNKNOWN);
+        capture_look(ui->keys[0][0], 0); hot_wait = 4;     /* the game's first control */
+        break;
+    case 5: {
+        char want[120];
+        snprintf(want, sizeof want, "%s uses it: move it here?", ui->machine->actions[0].name);
+        CHECK(rrhk_combo_moving() && !strcmp(ui->status, want));
+        key(SDL_SCANCODE_ESCAPE); hot_wait = 2;            /* kept as it was */
+        break;
+    }
+    case 6:
+        CHECK(!rrhk_combo_moving() && ini(L"Test3D.Options", L"look_key0") == hot_key && ui->keys[0][0] != SDL_SCANCODE_UNKNOWN);
+        m->keyboard_pad = always;                          /* a computer, its controls on the keys: its hotkeys' keys are fixed */
+        key(SDL_SCANCODE_LSHIFT); hot_wait = 2;
+        break;
+    case 7:
+        CHECK(!rrhk_hotkey_moved(RRHK_COMBO_LOOK) && rrhk_combo_fixed(RRHK_COMBO_LOOK, false));
+        capture_look(SDL_SCANCODE_LCTRL, SDL_SCANCODE_J); hot_wait = 4;
+        break;
+    case 8:
+        CHECK(!rrhk_combo_busy() && ini(L"Test3D.Options", L"look_key0") == hot_key);   /* no capture, nothing written */
+        m->keyboard_pad = NULL; rrhk_options_reload(ui->machine->ini_section);
+        CHECK(rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        hot_start_filter = ui->filter;
+        key(hot_key); hot_wait = 2;
+        break;
+    case 9:
+        CHECK(ui->filter == look_after);
+        rrhk_combo_restore(false);                         /* Restore defaults on player 1's keyboard page */
+        CHECK(ini(L"Test3D.Options", L"look_key0") == SDL_SCANCODE_F3 && !rrhk_hotkey_moved(RRHK_COMBO_LOOK));
+        CHECK(ini(L"Test3D.Options", L"look_back_key0") == SDL_SCANCODE_LSHIFT && ini(L"Test3D.Options", L"look_back_key1") == SDL_SCANCODE_F3);
+        hot_start_filter = ui->filter;
+        key(SDL_SCANCODE_F3); hot_wait = 2;
+        break;
+    case 10:
+        CHECK(ui->filter == look_after);
+        /* every text that names a hotkey's key names the player's (16 December 2026): five rows moved, Autofire cleared */
+        hot_keys(L"look", hot_key, 0, 0); hot_keys(L"display", SDL_SCANCODE_LCTRL, SDL_SCANCODE_D, 0);
+        hot_keys(L"options", SDL_SCANCODE_LCTRL, SDL_SCANCODE_O, 0); hot_keys(L"quick_save", SDL_SCANCODE_LCTRL, SDL_SCANCODE_S, 0);
+        hot_keys(L"frame", SDL_SCANCODE_LCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F); hot_keys(L"autofire", 0, 0, 0);
+        rrhk_options_reload(ui->machine->ini_section);
+        hot_texts_moved();
+        hot_keys(L"options", 0, 0, 0);                    /* the menu's keys cleared: the texts go without them */
+        rrhk_options_reload(ui->machine->ini_section);
+        {   char line[200], named[120];
+            rrhk_start_keys(line, sizeof line, false);
+            CHECK(!strstr(line, "Menu") && !strcmp(rrhk_gun_hint(named, sizeof named), "aim the gun with the pad"));
+        }
+        rrhk_combo_restore(false);                         /* and back: every text as before */
+        hot_texts_default();
+        stop = true;
+        break;
+    default: break;
+    }
+}
 static void help_at(int *height, int *first, int *room) { rrhk_help_layout(height, first, room); }
 static void help_page_script(void) {
     RrhkUi *ui = rrhk_ui();
@@ -3745,7 +4194,7 @@ static void begin(void (*next)(void)) { script = next; step = 0; stop = false; a
 
 /* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
  * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), the « CRT style » row, whose styles come in
- * the order F3 meets them (light, soft, sharp, arcade), and on a handheld the « LCD style » row (the soft screen, the real one,
+ * the order F3 meets them (light, soft, sharp, Hyllian, arcade), and on a handheld the « LCD style » row (the soft screen, the real one,
  * then the grid). On a 2D machine, a handheld with an LCD screen and a 3D machine with a graphics page (F3 opens it there). The
  * walk expected is worked out here from the table and the machine; each run ends where it began. */
 static const RrhkMachine *order_machine;
@@ -3769,7 +4218,7 @@ static int order_next_in(const int *order, int count, int style, int dir) {
     return order[(at + (dir < 0 ? count - 1 : 1)) % count];
 }
 static int order_next_style(int style, int dir) {
-    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_HYLLIAN};
+    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_HYLLIAN, RR_CRT_ARCADE};   /* 16 December 2026 */
     return order_next_in(order, RR_CRT_STYLES, style, dir);
 }
 static int order_next_lcd(int style, int dir) {
@@ -4840,6 +5289,15 @@ int main(int argc, char **argv) {
     begin(quick_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 20);
+    /* 6a. 16 December 2026: the table's keyboard keys moved, used, refused, restored */
+    begin(hotkeys_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 10);
+    /* 6b. the review of D69 */
+    begin(hotkeys_review_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 38);
+    plain.kit_keys_alt = false; plain.keyboard_pad = NULL; plain.machine_fkeys = 0;
     /* 6b. 1.8.2: the Pause on Start against the restart combination Start+Select. */
     plain.host_pause = 1 + A_ANALOG;
     begin(pause_combo_script);

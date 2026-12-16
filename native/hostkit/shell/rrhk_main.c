@@ -418,7 +418,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
         else if (profile == RRHK_PROFILE_MISSING || profile == RRHK_PROFILE_REFUSED)
             rrhk_notice(rr_tr("Custom settings not found: default settings"), 4500);
         else if (m->pointer && m->pointer_optional && !rrhk.pointer_speed)
-            rrhk_notice(rr_tr("F2: aim the gun with the pad"), 4500);   /* the gun is an option: the pad plays the game */
+        {   char named[96];         /* the gun is an option: the pad plays the game */
+            rrhk_notice(rrhk_gun_hint(named, sizeof named), 4500);
+        }
     }
     r->speed = 100;
     r->device_serial = rrhk_audio_device_serial();
@@ -574,8 +576,7 @@ static void draw_notices(RrhkRun *r) {
         const bool computer = m->keyboard_pad != NULL, guest_keyboard = computer && !m->keyboard_pad();
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
         const char *escape = rr_tr("Esc  Close / Quit");
-        int used = snprintf(line, sizeof line, "%s: %s | %s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"),
-                            own_f1 ? "Ctrl+F2" : "F2", rr_tr("Menu"));
+        int used = rrhk_start_keys(line, sizeof line, own_f1);
         if (!guest_keyboard && used > 0 && used < (int)sizeof line)
             snprintf(line + used, sizeof line - (size_t)used, " | %.*s: %s", (int)strcspn(escape, " "), escape, rr_tr("Quit"));
         rr_menu_plate(r->ren, ox, oy, unit, y, line, -1);
@@ -600,6 +601,17 @@ static void draw_notices(RrhkRun *r) {
     else if (r->fast) fast_sign(r, ox, oy, unit, y, now);      /* any other notice keeps the line */
 }
 
+/* 16 December 2026: the texts that name the menu's key, as the player set it (none when cleared). The start's first line: « F1: Help | F2: Menu »
+ * (Ctrl+ before them where a computer's F keys are its own), its length; and the notice of a game whose gun is an option. */
+int rrhk_start_keys(char *line, size_t size, bool own_f1) {
+    char menu_key[64];
+    if (!rrhk_hotkey_name(RRHK_COMBO_OPTIONS, menu_key, sizeof menu_key)) snprintf(menu_key, sizeof menu_key, "%s", own_f1 ? "Ctrl+F2" : "F2");
+    return menu_key[0] ? snprintf(line, size, "%s: %s | %s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"), menu_key, rr_tr("Menu"))
+                       : snprintf(line, size, "%s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"));
+}
+const char *rrhk_gun_hint(char *out, size_t size) {
+    return rrhk_key_text(rr_tr("F2: aim the gun with the pad"), "F2", RRHK_COMBO_OPTIONS, out, size);
+}
 /* Whether a frame reads port 2's word: not in a pointer game that does not keep player 2 (its gun is plugged there). One
  * rule for a live frame and for a frame run again after a correction (rrhk_session.inc): a machine keeps that word in its
  * state even when the game never reads it, so two rules make two seats differ. */
@@ -645,6 +657,7 @@ static bool begin_frame(RrhkRun *r) {
     /* Arthur, 15 December 2026: F3's look (a press) and F4's display mode (held a quarter of a second) on the pad, in play */
     const bool look = rrhk_options_look(rrhk.menu), display = rrhk_options_display(rrhk.menu);
     if (look && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_next_look(r)) r->running = false;     /* ended below, as F3 ends it */
+    if (rrhk_options_look_back(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_previous_look(r)) r->running = false;     /* Shift+F3's */
     if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
     if (rrhk_options_frame(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_fit_frame_press();     /* D68 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */

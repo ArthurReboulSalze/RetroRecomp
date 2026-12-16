@@ -45,10 +45,19 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* Player 1's combinations: the nine every machine has, Rewind (D53) where it is offered, then the look and the display mode (Arthur,
  * 15 December 2026); the table keeps Rewind's place where it is not shown. */
-int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 3; }      /* + Picture, Display, Frame (D68) */
+int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 4; }      /* + Picture, Previous look, Display, Frame (D68) */
 int rrhk_combo_at(int shown) {
     if (shown < 0 || shown >= rrhk_combo_rows()) return -1;
-    return shown < RRHK_COMBO_ROWS || rrhk_rewind_offered() ? shown : shown + 1;
+    const int at = shown < RRHK_COMBO_ROWS || rrhk_rewind_offered() ? shown : shown + 1;
+    /* the previous look under the next one (16 December 2026): the table keeps it last, the page shows it second of the four */
+    return at <= RRHK_COMBO_LOOK ? at : at == RRHK_COMBO_LOOK + 1 ? RRHK_COMBO_BACK : at - 1;
+}
+/* The selected row is one of player 1's combinations on a control page (the pad's Y puts it back to its defaults there). */
+bool rrhk_combo_row_selected(void) {
+    return rrhk.menu == RRHK_MENU_CONTROLS && !rrhk.player && !rrhk.capturing && !rrhk_restore_row() && !rrhk_device_row() &&
+           !rrhk_deadzone_row() && rrhk_action_row() >= rrhk.machine->action_count &&
+           rrhk_combo_at(rrhk_action_row() - rrhk.machine->action_count) >= 0 &&
+           rrhk_combo_plain(rrhk_combo_at(rrhk_action_row() - rrhk.machine->action_count), rrhk.gamepad_page != 0);     /* not a fixed key */
 }
 /* 1.7.6: every control page ends with Restore defaults. */
 int rrhk_page_rows(void) {
@@ -293,16 +302,23 @@ void rrhk_hub_display_note(char *out, size_t size) {
     else snprintf(keys, sizeof keys, "%s", rrhk_key_label(SDL_SCANCODE_SPACE));
     snprintf(out, size, rr_tr("%s: fit the picture"), keys);
 }
+/* The Display tile's line, « F4 Display: Windowed », its key as the player set it (16 December 2026). */
+void rrhk_hub_display_title(char *out, size_t size) {
+    const int display = rrhk.fullscreen >= 0 && rrhk.fullscreen < 4 ? rrhk.fullscreen : 0;
+    char body[160], named[160];
+    snprintf(body, sizeof body, rr_tr("F4 Display: %s"), rrhk_display_name(display));     /* the value first: a key name is no format (M6) */
+    snprintf(out, size, "%s", rrhk_key_text(body, "F4", RRHK_COMBO_MODE, named, sizeof named));
+}
 /* D68: the second line, « Ctrl+F4 / Y: frame the picture » (the key as F1 names it), or what the last Frame said. */
 void rrhk_hub_frame_note(char *out, size_t size) {
     const char *said = rrhk_fit_said();
     out[0] = 0;
     if (said) { snprintf(out, size, "%s", said); return; }
     char keys[48];
-    const char *ctrl = rrhk_frame_key_name();
-    if (rrhk.pads[0]) snprintf(keys, sizeof keys, "%s / %s", ctrl, rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_Y));
+    const char *ctrl = rrhk_frame_key_name();       /* the keys the player set (16 December 2026), none when cleared */
+    if (rrhk.pads[0]) snprintf(keys, sizeof keys, ctrl[0] ? "%s / %s" : "%.0s%s", ctrl, rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_Y));
     else snprintf(keys, sizeof keys, "%s", ctrl);
-    snprintf(out, size, rr_tr("%s: frame the picture"), keys);
+    if (keys[0]) snprintf(out, size, rr_tr("%s: frame the picture"), keys);
 }
 /* For the self-test and the drawing: the sub-page is open, the selected tile, the header (MENU, or CONTROLS on the sub-page). */
 bool rrhk_hub_in_controls(void) { return hub_controls; }
@@ -380,7 +396,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     rr_menu_box(ren, ox, oy, unit, 14, y, 228, 1, RR_MENU_SHADE, 255);
     const int kind = hub_kind(hub_tile);
     if (kind >= 0) snprintf(title, sizeof title, rr_tr(kind % 2 ? "Player %d - Gamepad" : "Player %d - Keyboard"), kind / 2 + 1);
-    else if (kind == HUB_DISPLAY) snprintf(title, sizeof title, rr_tr("F4 Display: %s"), rrhk_display_name(display));
+    else if (kind == HUB_DISPLAY) rrhk_hub_display_title(title, sizeof title);
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
     else if (kind == HUB_SAVES) snprintf(title, sizeof title, "%s", rr_tr("Saves"));
     else if (kind == HUB_HELP) snprintf(title, sizeof title, "%s", rr_tr("Help: the keys and the controls"));
@@ -732,7 +748,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 continue;
             }
             const char *name;
-            bool cap = false, waiting = false;      /* the value is a key or a button: drawn as a key cap */
+            bool cap = false, waiting = false, greyed = false;      /* the value is a key or a button: drawn as a key cap */
             int icon = RR_ICON_ROW_GENERIC;
             char letters[4] = "";
             if (r == rows - 1) {
@@ -757,7 +773,9 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 rrhk_combo_value(value, sizeof value, combo, rrhk.gamepad_page != 0);
                 name = rrhk_combo_label(combo);
                 icon = rrhk_combo_icon(combo);
-                cap = rrhk_combo_set(combo, rrhk.gamepad_page != 0) && !rrhk_combo_capturing(combo, rrhk.gamepad_page != 0);
+                /* a fixed key (a computer's, an arcade board's, 16 December 2026): greyed, no cap */
+                greyed = rrhk_combo_fixed(combo, rrhk.gamepad_page != 0);
+                cap = !greyed && rrhk_combo_set(combo, rrhk.gamepad_page != 0) && !rrhk_combo_capturing(combo, rrhk.gamepad_page != 0);
                 waiting = rrhk_combo_capturing(combo, rrhk.gamepad_page != 0);
             } else {
                 const SDL_GameControllerButton pad = rrhk.buttons[rrhk.player][a];
@@ -792,7 +810,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
             else if (column) rr_menu_text_plain(ren, ox, oy, unit, PAD_KEY_X + 2, y, PAD_KEY_WIDTH - 2, pressed, RR_MENU_HINT);
             if (cap && rr_menu_text_width(value) + 4 <= right - VALUE_X) rr_menu_keycap(ren, ox, oy, unit, VALUE_X, y, value);
             else if (waiting) rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X, value, RR_MENU_ACCENT);
-            else rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, right - 2 - VALUE_X, value, RR_MENU_GOLD);
+            else rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, right - 2 - VALUE_X, value, greyed ? RR_MENU_HINT : RR_MENU_GOLD);
         }
         {
             /* 1.7.6: Delete, Backspace or the pad's X clears any binding or combination; the hold a combination needs is said
@@ -801,6 +819,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
             const bool combo_row = !rrhk_restore_row() && !rrhk_device_row() && !rrhk_deadzone_row() && combo >= 0;
             const bool plain_combo = combo_row && rrhk_combo_plain(combo, rrhk.gamepad_page != 0);
             const char *hint = rrhk_restore_row() ? rr_tr("Enter / A: restore this page") :
+                plain_combo ? rr_tr(rrhk.gamepad_page ? "Enter: remap | X: clear | Y: default" : "Enter: remap | Del: clear | Home: default") :
                 rrhk_device_row() ? rr_tr("Enter: change gamepad | Delete: Automatic") :
                 rrhk_deadzone_row() ? rr_tr("Enter / A: change | X: clear") :
                 rrhk_pad_row_at(rrhk.row) ? rr_tr("Enter / A: change") :

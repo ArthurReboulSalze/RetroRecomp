@@ -1624,7 +1624,8 @@ class F3Looks(unittest.TestCase):
             for old, new in zip(removed, added):
                 table = table.replace(old, new)
         looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table)]
-        self.assertEqual(looks, [look for look in kit if look[0] != '6'])         # the same looks, without the LCD
+        # the same looks, without the LCD and Hyllian (style 4: the Adventure runtime draws CRTS only, HOST_KIT D35)
+        self.assertEqual(looks, [look for look in kit if look[0] != '6' and look[1] != '4'])
         self.assertIn('rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);', self.added)
         self.assertIn('rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());', self.added)
         self.assertIn('rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");', self.added)
@@ -1686,7 +1687,8 @@ class StyleOrder(unittest.TestCase):
         for _, style in kit:
             if style != '-1' and style not in order:
                 order.append(style)
-        self.assertEqual(order, ['3', '0', '1', '2'])          # Light, Soft, Sharp, Arcade
+        self.assertEqual(order, ['3', '0', '1', '4', '2'])     # Light, Soft, Sharp, Hyllian, Arcade (16 December 2026)
+        order.remove('4')                                       # not in the Adventure runtime (HOST_KIT D35)
         patch = (scummvm_build.PATCH_DIRECTORY / '0010-retrorecomp-style-order.patch').read_text(encoding='utf-8')
         names = {'0': 'Soft', '1': 'Sharp', '2': 'Arcade', '3': 'Light'}
         lines = [line[1:] for line in patch.splitlines() if line[:1] in ' +' and 'appendEntry(text(kStyle' in line]
