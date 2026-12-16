@@ -183,10 +183,10 @@ fn preview() {
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
-             ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false)];
+             ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
-                                          | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "wall-quit" | "wall-deck"
+                                          | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }

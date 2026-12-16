@@ -76,7 +76,7 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
     set(&mut answer, "theme_custom", if reset { Json::Null } else { saved.get("theme_custom").clone() });
     set(&mut answer, "rounded_corners", (!reset && matches!(saved.get("rounded_corners"), Json::Bool(true))).into());
-    let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(0.5);
+    let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(crate::grip::LOG_USUAL_SPLIT);
     set(&mut answer, "log_split", Json::Num(split));
     set(&mut answer, "log_closed", Json::Bool(saved.get("log_closed").bool() || split >= 0.999));
     set(&mut answer, "card_width", Json::Num(saved.get("card_width").opt_num().unwrap_or(0.0)));
@@ -93,6 +93,98 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
         set(&mut answer, key, matches!(saved.get(key), Json::Bool(true)).into());
     }
     Some(answer)
+}
+
+// --- the window's place and size --------------------------------------------------------------------------------------
+
+/// The key of the preferences that keeps the window's place and size (paths.save_preferences, through `preferences`).
+pub const WINDOW_KEY: &str = "window";
+/// The window's least size, in logical units (gui_window.LEAST_HEIGHT).
+pub const LEAST: (f64, f64) = (1060.0, 530.0);
+
+/// Where the window was when it was last in a window of its own (Arthur, 16 December 2026: it came back bigger and lower):
+/// the outer position in the desktop's physical pixels, the inner size in logical units at the scale of the screen it was on
+/// (so a 150 % screen gives it back the same pixels, never a little more each time), and whether it was maximised; maximised,
+/// the place and size are the last ones it had before, which un-maximising gives back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Geometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: f64,
+    pub height: f64,
+    pub maximized: bool,
+}
+
+impl Geometry {
+    pub fn from_json(value: &Json) -> Option<Geometry> {
+        let number = |key: &str| value.get(key).opt_num().filter(|number| number.is_finite());
+        let (x, y, width, height) = (number("x")?, number("y")?, number("width")?, number("height")?);
+        let sensible = |size: f64| (100.0..=20_000.0).contains(&size);
+        (x.abs() < 100_000.0 && y.abs() < 100_000.0 && sensible(width) && sensible(height)).then(|| Geometry {
+            x: x.round() as i32, y: y.round() as i32, width, height, maximized: matches!(value.get("maximized"), Json::Bool(true)),
+        })
+    }
+
+    pub fn to_json(self) -> Json {
+        // three decimals: the logical size of a physical one at 125, 150 or 175 % comes back to the same pixel
+        let short = |size: f64| Json::Num((size * 1000.0).round() / 1000.0);
+        Json::Obj(vec![("x".into(), Json::Num(self.x as f64)), ("y".into(), Json::Num(self.y as f64)), ("width".into(), short(self.width)),
+                       ("height".into(), short(self.height)), ("maximized".into(), self.maximized.into())])
+    }
+
+    /// From what the window says of itself: its outer position and inner size in physical pixels, and its scale.
+    pub fn of_window(position: (i32, i32), size: (u32, u32), scale: f64, maximized: bool) -> Geometry {
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        Geometry { x: position.0, y: position.1, width: size.0 as f64 / scale, height: size.1 as f64 / scale, maximized }
+    }
+}
+
+/// The place and size the preferences in `data` keep, if any (an older file has none: the window opens as it always did).
+pub fn saved_geometry(data: &Path) -> Option<Geometry> {
+    Geometry::from_json(read_json(&data.join(PREFERENCES_FILE))?.get(WINDOW_KEY))
+}
+
+/// A screen: its place and size on the desktop in physical pixels, and its scale.
+#[derive(Clone, Copy, Debug)]
+pub struct Screen {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+}
+
+impl Screen {
+    fn holds(&self, x: i32, y: i32) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.width as i32 && y < self.y + self.height as i32
+    }
+
+    /// The most the window may take there, in logical units: the screen less the taskbar and the frame, as at a first start.
+    fn room(&self) -> (f64, f64) {
+        (self.width as f64 / self.scale - 40.0, self.height as f64 / self.scale - 90.0)
+    }
+}
+
+/// Where the window opens from what was kept: there, when its title bar still lies on a screen; else (a screen unplugged, a
+/// smaller resolution) centred on the first screen. Never larger than that screen, never smaller than the least size the
+/// screen allows. No screen known (some Wayland desktops): as kept.
+pub fn placed(kept: Geometry, screens: &[Screen]) -> Geometry {
+    let Some(primary) = screens.first() else { return kept };
+    // a point of the title bar, a little in from its left end: the part the player grabs to move it back
+    let grab = (kept.x + 120, kept.y + 16);
+    let on = screens.iter().find(|screen| screen.holds(grab.0, grab.1));
+    let screen = on.unwrap_or(primary);
+    let (room_w, room_h) = screen.room();
+    let width = kept.width.min(room_w).max(LEAST.0.min(room_w));
+    let height = kept.height.min(room_h).max(LEAST.1.min(room_h));
+    let (x, y) = match on {
+        Some(_) => (kept.x, kept.y),
+        None => {
+            let (w, h) = ((width * screen.scale).round() as i32, (height * screen.scale).round() as i32);
+            (screen.x + (screen.width as i32 - w) / 2, (screen.y + (screen.height as i32 - h) / 2).max(screen.y))
+        }
+    };
+    Geometry { x, y, width, height, maximized: kept.maximized }
 }
 
 /// The requests answered here rather than by the converter.
@@ -380,6 +472,67 @@ mod tests {
     }
 
     #[test]
+    fn the_window_comes_back_where_it_was_and_the_same_size() {
+        use super::{placed, saved_geometry, Geometry, Screen, WINDOW_KEY};
+        let data = std::env::temp_dir().join(format!("rr-geometry-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        // an older preferences file: no place kept, the window opens as it always did
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"fr","log_split":0.6}"#).unwrap();
+        assert_eq!(saved_geometry(&data), None);
+        let kept = Geometry { x: 210, y: 64, width: 1113.0, height: 932.0, maximized: false };
+        std::fs::write(data.join(PREFERENCES_FILE), format!(r#"{{"language":"fr","{WINDOW_KEY}":{}}}"#, kept.to_json())).unwrap();
+        assert_eq!(saved_geometry(&data), Some(kept), "saved and read back as it was");
+        let screens = [Screen { x: 0, y: 0, width: 2560, height: 1440, scale: 1.0 }];
+        assert_eq!(placed(kept, &screens), kept, "on its screen: exactly there");
+        let maximized = Geometry { maximized: true, ..kept };
+        assert_eq!(placed(maximized, &screens), maximized, "maximised, with its last normal size for un-maximising");
+        // damaged values are not taken
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"window":{"x":"a","y":0,"width":1120,"height":940}}"#).unwrap();
+        assert_eq!(saved_geometry(&data), None);
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"window":{"x":0,"y":0,"width":0,"height":940}}"#).unwrap();
+        assert_eq!(saved_geometry(&data), None);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_place_no_screen_holds_any_more_is_centred_on_the_first_screen() {
+        use super::{placed, Geometry, Screen};
+        let primary = Screen { x: 0, y: 0, width: 1920, height: 1080, scale: 1.0 };
+        let right = Screen { x: 1920, y: 0, width: 2560, height: 1440, scale: 1.5 };
+        let on_right = Geometry { x: 2400, y: 100, width: 1200.0, height: 800.0, maximized: false };
+        assert_eq!(placed(on_right, &[primary, right]), on_right, "the second screen is there: kept");
+        let alone = placed(on_right, &[primary]);
+        assert_eq!((alone.width, alone.height), (1200.0, 800.0));
+        assert_eq!((alone.x, alone.y), ((1920 - 1200) / 2, (1080 - 800) / 2), "unplugged: centred on the first screen");
+        // a place far above every screen, and a size larger than the screen: within it, never under the least size it allows
+        let lost = Geometry { x: 300, y: -5000, width: 3000.0, height: 2000.0, maximized: false };
+        let back = placed(lost, &[primary]);
+        assert_eq!((back.width, back.height), (1920.0 - 40.0, 1080.0 - 90.0));
+        assert!(back.y >= 0 && back.x >= 0);
+        let small = Geometry { x: 10, y: 10, width: 400.0, height: 300.0, maximized: false };
+        assert_eq!((placed(small, &[primary]).width, placed(small, &[primary]).height), (1060.0, 530.0), "the least size");
+        assert_eq!(placed(small, &[]), small, "no screen known: as kept");
+    }
+
+    #[test]
+    fn a_scaled_screen_gives_back_the_same_pixels_every_start() {
+        // the inner size is kept in logical units at the screen's own scale, with three decimals: from physical pixels and back
+        // it is the same pixel, start after start, at 100 to 200 %
+        use super::Geometry;
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            for physical in [1060u32, 1113, 1590, 1681, 1919, 2003] {
+                let mut size = (physical, physical * 3 / 4);
+                for _ in 0..10 {
+                    let kept = Geometry::of_window((10, 20), size, scale, false);
+                    let read = Geometry::from_json(&kept.to_json()).unwrap();
+                    size = ((read.width * scale).round() as u32, (read.height * scale).round() as u32);
+                }
+                assert_eq!(size, (physical, physical * 3 / 4), "{scale} x, {physical} pixels");
+            }
+        }
+    }
+
+    #[test]
     fn the_start_takes_the_saved_hello_and_the_preferences_on_top() {
         let data = scratch("start");
         assert!(start_answer(&data, 1.0).is_none(), "a first start has nothing to open with");
@@ -394,7 +547,7 @@ mod tests {
         assert_eq!(answer.get("theme").str(), "dark");
         assert!(!answer.get("theme_random").bool(), "a theme chosen before the random mode stays");
         assert!(!answer.get("rounded_corners").bool());
-        assert_eq!(answer.get("log_split").num(), 0.5, "out of range: the default");
+        assert_eq!(answer.get("log_split").num(), crate::grip::LOG_USUAL_SPLIT, "out of range: the default");
         assert_eq!((answer.get("card_width").num(), answer.get("card_closed").bool()), (250.0, true));
         assert_eq!(answer.get("system_mode").str(), "nes");
         assert!(answer.get("start_front_end").bool());

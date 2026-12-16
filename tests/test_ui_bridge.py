@@ -375,6 +375,20 @@ class BridgeTest(unittest.TestCase):
         self.window.ask('preferences', values={'log_split': 1.0, 'log_closed': False})
         self.assertTrue(self.window.ask('hello')['log_closed'], 'a share of 1: folded by an earlier window')
 
+    def test_the_windows_place_is_kept_and_a_first_start_takes_the_usual_log(self):
+        # Arthur, 16 December 2026: the window's place and size (gui/src/local.rs reads them from the preferences at its start),
+        # merged like every preference; the log's usual share is the window's own (grip.rs LOG_USUAL)
+        from retrorecomp.paths import load_preferences
+        from retrorecomp.ui_bridge import LOG_USUAL
+        self.assertEqual(self.window.ask('hello')['log_split'], LOG_USUAL, 'nothing saved: the usual share')
+        place = {'x': 210, 'y': 64, 'width': 1113.0, 'height': 932.0, 'maximized': False}
+        self.window.ask('preferences', values={'window': place})
+        self.window.ask('preferences', values={'log_split': 0.4})
+        self.assertEqual(load_preferences()['window'], place, 'kept as the window sent it, beside the other preferences')
+        self.window.ask('preferences', values={'window': {**place, 'maximized': True}})
+        self.assertTrue(load_preferences()['window']['maximized'])
+        self.assertEqual(load_preferences()['log_split'], 0.4)
+
     def test_the_covers_width_and_whether_it_is_closed_are_kept(self):
         hello = self.window.ask('hello')
         self.assertEqual((hello['card_width'], hello['card_closed']), (0, False))

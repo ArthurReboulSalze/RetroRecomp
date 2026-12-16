@@ -15,8 +15,12 @@ const THICK: f32 = 4.0;
 pub const ROW: f32 = 12.0;
 /// The most of the split the list takes: the log keeps its least height in the tallest window (1 was a folded log).
 pub const LOG_MOST: f32 = 0.99;
-/// The list's usual share of the split, as the window first shows it (and as the header's wordmark puts it back).
-pub const LOG_USUAL: f32 = 0.5;
+/// The list's usual share of the split, as the window first shows it (and as the header's wordmark puts it back): the log
+/// about a quarter of it, some 200 pixels in a window of 1113 x 964 (Arthur's picture, 16 December 2026: the logo and two or
+/// three lines), and never lower than the logo with three lines (view.rs, LOG_USUAL_LINES). ui_bridge.LOG_USUAL is the same.
+pub const LOG_USUAL: f32 = 0.735;
+/// The same, as the preferences and the bridge write it.
+pub const LOG_USUAL_SPLIT: f64 = 0.735;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Grip {
@@ -226,6 +230,14 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bridge_starts_the_log_at_the_same_usual_share() {
+        // ui_bridge.LOG_USUAL is what a first start's hello carries: the same number, or the first start and the wordmark differ
+        let bridge = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../retrorecomp/ui_bridge.py")).unwrap();
+        assert!(bridge.contains(&format!("\nLOG_USUAL = {}\n", super::LOG_USUAL_SPLIT)), "ui_bridge.LOG_USUAL");
+        assert_eq!(super::LOG_USUAL, super::LOG_USUAL_SPLIT as f32);
+    }
 
     #[test]
     fn the_three_handles_follow_one_rule() {
