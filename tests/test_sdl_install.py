@@ -80,6 +80,29 @@ class SdlInstallTests(unittest.TestCase):
         self.assertTrue(earlier.exists())
         self.assertFalse(list(self.prefix.parent.glob('*.claim-*')))
 
+    def test_a_claim_left_by_a_crash_is_adopted_or_removed(self):
+        """A process that stopped between its two renames left `<name>.claim-<pid>`: complete, it becomes the install; else
+        it is removed. The claim of a process that still runs is left to it."""
+        complete = self.prefix.with_name(f'{self.prefix.name}.claim-424242')
+        self.install(complete)
+        with patch.object(platforms, '_process_running', return_value=True):
+            self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))
+        self.assertTrue(complete.exists())
+        with patch.object(platforms, '_process_running', return_value=False):
+            self.assertTrue(platforms.sdl_install_current(platforms.sdl_install()))
+        self.assertFalse(complete.exists())
+        unfinished = self.prefix.with_name(f'{self.prefix.name}.claim-424243')
+        self.install(unfinished, marker=False)
+        shutil.rmtree(self.prefix)
+        with patch.object(platforms, '_process_running', return_value=False):
+            platforms.sdl_install()
+        self.assertFalse(unfinished.exists())
+        import subprocess
+        import sys
+        ended = subprocess.run([sys.executable, '-c', 'import os; print(os.getpid())'], capture_output=True, text=True)
+        self.assertFalse(platforms._process_running(int(ended.stdout)))          # a process that has ended
+        self.assertTrue(platforms._process_running(__import__('os').getpid()))
+
     def test_the_source_folder_is_mapped_to_sdl_and_a_path_with_a_space_is_quoted(self):
         self.assertEqual(platforms.sdl_compiler_flags(Path('C:/Retro/.deps/SDL')),
                          ['-DCMAKE_C_FLAGS=-ffile-prefix-map=C:/Retro/.deps/SDL=SDL'])

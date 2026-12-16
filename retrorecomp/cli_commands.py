@@ -408,15 +408,18 @@ def tool_steps(args, every: float = SYNC_EVERY):
         return f'{done / 1048576:.1f} / {total / 1048576:.1f} MB' if total else f'{done / 1048576:.1f} MB'
 
     def progress(label, done, total):
-        if not due(('download', label), done, total):
-            return
+        if not due(('download', label), done, total) or (as_json and sys.stderr is None):
+            return                           # under --json with stderr closed: dropped, never on stdout (the envelope's)
         if as_json:
             print(json.dumps({'event': 'tools_progress', 'label': label, 'done': done, 'total': total}), file=sys.stderr, flush=True)
         else:
             say(words('tools_step_download', name=label) + ' ' + megabytes(done, total))
 
     def step(key, done=None, total=None, error=None, **values):
-        if not due(key, done, total):
+        if key == 'tools_step_fallback' and not error:
+            from .anvil import NAME
+            key, values = 'tools_step_system', {**values, 'name': NAME}   # nothing failed: the system's tools convert (`setup`: the kit)
+        if not due(key, done, total) or (as_json and sys.stderr is None):
             return
         if as_json:
             fields = {'done': done, 'total': total} if total else {}
@@ -444,6 +447,10 @@ def _terminal(stream) -> bool:
         return False
 
 
+# The answers that mean « no » to the kit's question, in the eight interface languages (Enter, or anything else, is yes).
+NO_ANSWERS = frozenset(('n', 'no', 'non', 'nein', 'nee', 'нет', 'н', 'いいえ', '否', '不'))
+
+
 def ensure_build_tools(args, explicit: bool = False, items=None, answer=input) -> None:
     """Linux: install Retro-Anvil, the converter's build kit, when this computer needs it (updater.missing_build_tools says
     {'anvil': True}), as the window does through its bridge, with the same fallback rule (updater.install_kit_or_system).
@@ -469,10 +476,10 @@ def ensure_build_tools(args, explicit: bool = False, items=None, answer=input) -
         if not updater.system_build_tools_missing():
             use_kit = False                              # the kit is not needed: the system's tools convert, as before it
         else:
-            question = (f'Retro-Recomp needs {anvil.NAME}, its build kit (about {anvil.LINUX_BYTES // 1048576} MB to download, '
-                        f'{anvil.LINUX_INSTALLED_BYTES // 1048576} MB installed beside it; no password, no system package). '
-                        'Download it now? [Y/n] ')
-            print(question, end='', file=sys.stderr, flush=True)      # where the player looks, even with stdout in a file
+            from .i18n import tr
+            question = tr('anvil_question', getattr(args, 'language', None) or 'en', name=anvil.NAME,
+                          download=anvil.LINUX_BYTES // 1048576, installed=anvil.LINUX_INSTALLED_BYTES // 1048576)
+            print(question.replace('\u2026', '...') + ' [Y/n] ', end='', file=sys.stderr, flush=True)   # seen with stdout in a file
             try:
                 reply = answer('').strip().lower()
             except EOFError:
@@ -480,7 +487,7 @@ def ensure_build_tools(args, explicit: bool = False, items=None, answer=input) -
             except KeyboardInterrupt:
                 print('', file=sys.stderr)
                 raise SystemExit(130)
-            use_kit = reply not in ('n', 'no', 'non')
+            use_kit = reply not in NO_ANSWERS
     if use_kit:
         step('tools_step_preparing')
     outcome, missing, error = updater.install_kit_or_system(progress, step, use_kit=use_kit)

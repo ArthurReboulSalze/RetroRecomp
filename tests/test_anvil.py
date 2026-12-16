@@ -179,6 +179,19 @@ class PrebuiltSdlTests(Scratch):
 
 
 class KitInstallTests(Scratch):
+    def test_a_wait_for_another_install_is_said_and_an_hour_ends_it_clearly(self):
+        from retrorecomp import updater
+        from retrorecomp.library import entry_lock
+        steps = []
+        self.tools.mkdir(parents=True)
+        with entry_lock(self.tools / 'retro-anvil-install'), patch.object(updater, 'KIT_LOCK_SECONDS', 0.2), \
+                patch.object(updater, '_install_anvil_now') as installed:
+            with self.assertRaises(updater.ToolInstallError) as waited:
+                updater.install_anvil(lambda *arguments: None, lambda key, **values: steps.append(key))
+        self.assertEqual(steps, ['tools_step_waiting'])
+        self.assertIn('another install of the kit has been running', str(waited.exception))
+        installed.assert_not_called()
+
     def test_two_installs_at_once_download_once_and_never_break_the_kit(self):
         """Two processes install together (two command lines, the window and a command line): the lock beside the kit makes the
         second wait, then find the first one's kit; nothing is deleted or moved into it."""
