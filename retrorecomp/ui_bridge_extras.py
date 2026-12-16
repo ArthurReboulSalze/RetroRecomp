@@ -37,12 +37,13 @@ def shared_pieces_unreachable(error: str) -> bool:
     return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
 
 
-def shared_sdl_ready() -> bool:
+def shared_sdl_ready(fetch: bool = False) -> bool:
     """The static SDL2 of the current settings is installed (Retro-Anvil's prebuilt one is put in place by sdl_install when
-    it is missing): the conversions can start, and the batch prepares the Z80 chain itself, only for a game that needs it."""
+    it is missing): the conversions can start, and the batch prepares the Z80 chain itself, only for a game that needs it.
+    A status query never downloads (`fetch` False); the install the player asked for may fetch the Windows one."""
     from .platforms import sdl_install, sdl_install_current
     try:
-        return sdl_install_current(sdl_install())
+        return sdl_install_current(sdl_install(fetch=fetch))
     except Exception:
         return False
 
@@ -315,7 +316,7 @@ class ExtrasServices:
             from .core import dependencies, dependencies_ready, reset_stop
             # Retro-Anvil's prebuilt SDL2 is put in place here (platforms.sdl_install): the shared pieces of the Z80 chain are
             # then prepared by the batch, only for a game that needs them.
-            if not dependencies_ready() and not shared_sdl_ready():
+            if not dependencies_ready() and not shared_sdl_ready(fetch=True):
                 reset_stop()
                 step('deps_step_start')
                 dependencies(emit=step)

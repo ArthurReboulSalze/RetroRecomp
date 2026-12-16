@@ -251,11 +251,23 @@ def _fetch_windows_sdl_once() -> Path | None:
         return None
 
 
-def place_prebuilt_sdl(prefix: Path, key: str, kind: str) -> bool:
+# '0' turns the prebuilt SDL2 off (Windows and Linux): the converter then configures and compiles SDL itself, as before
+# Retro-Anvil (the exact path a prebuilt one replaces; the two give the same library, BUILDING.md « The prebuilt SDL2 »).
+PREBUILT_SDL_VARIABLE = 'RETRO_RECOMP_PREBUILT_SDL'
+
+
+def prebuilt_sdl_enabled() -> bool:
+    return os.environ.get(PREBUILT_SDL_VARIABLE, '1').strip() != '0'
+
+
+def place_prebuilt_sdl(prefix: Path, key: str, kind: str, fetch: bool = True) -> bool:
     """Put the kit's prebuilt SDL2 at `prefix` (platforms.sdl_install, when the SDL2 of the current settings is missing).
-    True when it was placed. Never raises: without it the converter builds SDL itself, as before."""
+    True when it was placed. Never raises: without it the converter builds SDL itself, as before. `fetch`: an installation
+    without the Windows one may download it (about 2 MB) now; a status query passes False and never downloads."""
+    if not prebuilt_sdl_enabled():
+        return False
     source = prebuilt_sdl(kind)
-    if source is None and kind == toolchain_llvm():
+    if source is None and kind == toolchain_llvm() and fetch:
         source = _fetch_windows_sdl_once()
     if source is None:
         return False

@@ -2,6 +2,7 @@
 pieces. No download, no compiler: fake kits in a scratch folder."""
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -145,6 +146,23 @@ class PrebuiltSdlTests(Scratch):
             self.assertTrue(prefix.is_relative_to(deps / '.deps/SDL'))
         with patch('retrorecomp.paths.ROOT', deps / 'other'), patch.object(toolchain, 'active', return_value=toolchain.MSVC):
             self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))   # Visual Studio: none prebuilt
+
+
+    def test_the_switch_restores_the_old_path_and_a_status_query_never_downloads(self):
+        """RETRO_RECOMP_PREBUILT_SDL=0: SDL is configured and compiled as before Retro-Anvil (the exact path it replaces)."""
+        deps = Path(self.directory.name) / 'root'
+        with patch('retrorecomp.paths.ROOT', deps), patch.object(toolchain, 'active', return_value=toolchain.LLVM), \
+                patch.object(toolchain, 'suffix', return_value='-llvm'):
+            fake_sdl(anvil.windows_sdl_directory(), platforms.sdl_install_key())
+            with patch.dict(os.environ, {anvil.PREBUILT_SDL_VARIABLE: '0'}):
+                self.assertFalse(platforms.sdl_install_current(platforms.sdl_install()))
+            shutil.rmtree(anvil.windows_sdl_directory())
+            from retrorecomp.ui_bridge_extras import shared_sdl_ready
+            with patch.object(anvil, '_fetch_windows_sdl_once', return_value=None) as fetched:
+                self.assertFalse(shared_sdl_ready())
+                fetched.assert_not_called()
+                shared_sdl_ready(fetch=True)
+                fetched.assert_called_once()
 
 
 class BatchSharedPiecesTests(unittest.TestCase):

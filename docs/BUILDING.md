@@ -157,7 +157,9 @@ number: a new kit's SDL2 is never mistaken for an older one).
 with its marker written last, and nothing configures or compiles SDL. Measured before (15 December 2026, development timings on
 a 24-thread PC): the SDL configure took 102 to 106 s and its build 11 s with llvm-mingw, 72 s and 9 s with Debian's gcc, out of
 about 162 s for a first Master System conversion on Windows. Two builds of the Windows library from two folders differ only in
-each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`).
+each object's COFF time stamp, which no game keeps (`--no-insert-timestamp`). `RETRO_RECOMP_PREBUILT_SDL=0` turns the
+prebuilt SDL2 off on both systems: SDL is configured and compiled again as before, which gives the same library. The window's
+status query never downloads the Windows one; the first conversion or the tools install does.
 
 **The git front.** The kit puts its own `git` first on PATH: a short script that hands the command to the converter
 (`RetroRecomp.py _anvil-git`, `retrorecomp/anvil_git.py`), so that a Linux system without git (SteamOS) can convert. It carries

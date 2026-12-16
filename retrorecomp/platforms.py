@@ -87,16 +87,17 @@ def _sdl_folder(kind: str) -> Path:
     return ROOT / '.deps/SDL' / f'{kind}{toolchain.suffix()}-{digest}'
 
 
-def sdl_install() -> Path:
+def sdl_install(fetch: bool = True) -> Path:
     """The pinned SDL2 static build for the active toolchain and the current build settings (sdl_install_key).
 
     When it is missing and Retro-Anvil holds a prebuilt one made for exactly this key, that one is put in place first
     (anvil.place_prebuilt_sdl): every machine reaches SDL through here, so none configures and compiles it then. A
-    prebuilt one made for other settings is left aside, and the converter builds SDL itself as before."""
+    prebuilt one made for other settings is left aside, and the converter builds SDL itself as before; so does
+    RETRO_RECOMP_PREBUILT_SDL=0. `fetch=False` (a status query) never downloads the Windows one."""
     prefix = _sdl_folder('install')
     if not sdl_install_current(prefix):
         from . import anvil, toolchain
-        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active())
+        anvil.place_prebuilt_sdl(prefix, sdl_install_key(), toolchain.active(), fetch=fetch)
     return prefix
 
 
