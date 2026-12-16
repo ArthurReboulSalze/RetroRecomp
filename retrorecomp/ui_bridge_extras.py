@@ -349,20 +349,18 @@ class ExtrasServices:
                 if missing.get('compiler'):
                     updater.install_toolchain(progress)
             elif missing.get('anvil'):
-                try:
-                    updater.install_anvil(progress, step)
-                except updater.ToolInstallError as error:
-                    # The kit could not be fetched (offline, a refused download): the system's own tools convert as before,
-                    # and the log says so. Missing packages are offered as before the kit (apt or dnf through pkexec, or the
-                    # sudo command to run); anything else that is missing, the player hears why.
-                    fallback = updater.system_build_tools_missing()
-                    if fallback and not fallback.get('packages'):
-                        raise
-                    self.log(self.tr('anvil_fallback_system', error=str(error)))
-                    step('tools_step_fallback')
-                    if fallback:
-                        missing = {**missing, 'packages': fallback['packages']}
-                        updater.install_linux_packages(fallback['packages'], progress)
+                # The rule shared with the command line (updater.install_kit_or_system): the kit; when it cannot come, the
+                # system's own tools convert as before, and the log says so. Missing packages are offered as before the kit
+                # (apt or dnf through pkexec, or the sudo command to run); anything else that is missing, the player hears why.
+                outcome, lacking, error = updater.install_kit_or_system(progress, step)
+                if outcome != 'kit':
+                    if outcome == 'missing' and not lacking.get('packages'):
+                        raise updater.ToolInstallError(error or 'Missing Linux build tools: ' + ', '.join(lacking.get('commands', ())))
+                    self.log(self.tr('anvil_fallback_system', error=error))
+                    if outcome == 'missing':
+                        step('tools_step_fallback')
+                        missing = {**missing, 'packages': lacking['packages']}
+                        updater.install_linux_packages(lacking['packages'], progress)
             elif missing.get('packages'):
                 updater.install_linux_packages(missing['packages'], progress)
             from .core import dependencies, dependencies_ready, reset_stop

@@ -1124,16 +1124,37 @@ def unpack_kit(archive: Path, staged: Path, step=None, total: int = 0) -> None:
             package.extract(member, staged, filter='data')
 
 
+# How long an install waits for another one of this computer (a second command line, the window and a command line): the
+# other is downloading and unpacking the same kit, which it then shares.
+KIT_LOCK_SECONDS = 3600
+
+
 def install_anvil(progress, step=None) -> Path:
     """Retro-Anvil for Linux: one pinned archive (Zig, CMake, Ninja, ccache, SDL2...) unpacked in datas/tools, checked by
     compiling with it, and moved into place only then. No sudo, nothing outside that folder. `progress` follows the
-    download; `step(key, **values)` says what comes after it (unpacking, with the bytes written; checking)."""
+    download; `step(key, **values)` says what comes after it (unpacking, with the bytes written; checking).
+
+    One install at a time across processes (library.entry_lock beside the kit): a second one waits, then finds the kit the
+    first one installed and returns it. A complete kit is never deleted: only an unfinished folder is replaced, by one rename."""
+    from . import anvil
+    from .library import entry_lock
+    target = anvil.kit_directory()
+    if not anvil.installed():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with entry_lock(target.parent / 'retro-anvil-install', timeout=KIT_LOCK_SECONDS):
+            if not anvil.installed():
+                _install_anvil_now(target, progress, step)
+    use_installed_tools()
+    try:
+        install_object_store(progress)       # the compiled-code cache, from ccache's own release; optional like on Windows
+    except Exception:
+        pass
+    return target
+
+
+def _install_anvil_now(target: Path, progress, step) -> None:
     import tarfile
     from . import anvil
-    if anvil.installed():
-        return anvil.kit_directory()
-    target = anvil.kit_directory()
-    target.parent.mkdir(parents=True, exist_ok=True)
     label = anvil.NAME
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         archive = _kit_archive(Path(temp), progress, label, anvil.LINUX_ASSET, anvil.LINUX_SHA256, anvil.LINUX_BYTES,
@@ -1151,15 +1172,35 @@ def install_anvil(progress, step=None) -> Path:
         if step is not None:
             step('tools_step_check', name=label)
         _verify_linux_kit(staged)
+        if anvil.installed(target):
+            return                           # complete already (never deleted)
         if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(staged), str(target))
-    use_installed_tools()
-    try:
-        install_object_store(progress)       # the compiled-code cache, from ccache's own release; optional like on Windows
-    except Exception:
-        pass
-    return target
+            shutil.rmtree(target)            # an unfinished folder (a stopped install of before)
+        staged.rename(target)                # the same folder: one rename, never a move into an existing kit
+
+
+def install_kit_or_system(progress, step=None, use_kit: bool = True) -> tuple[str, dict, str]:
+    """The fallback rule of the build tools on Linux, shared by the window (ui_bridge_extras) and the command line
+    (cli_commands): install Retro-Anvil (`use_kit`), and when it cannot come (offline, a refused download, a folder that
+    cannot be written) or was refused, the system's tools convert when they are all there.
+
+    Returns (outcome, missing, error): 'kit' (installed); 'system' (the system's tools are used: step('tools_step_fallback',
+    error=...) said it); or 'missing' (the system's tools are not all there: `missing` is system_build_tools_missing()'s
+    answer, {'packages': [...]} or {'commands': [...]}, for the caller to install or to name). `error`: why the kit is not
+    used ('' when it was refused)."""
+    error = ''
+    if use_kit:
+        try:
+            install_anvil(progress, step)
+            return 'kit', {}, ''
+        except (ToolInstallError, OSError) as failure:
+            error = str(failure) or type(failure).__name__
+    missing = system_build_tools_missing()
+    if missing:
+        return 'missing', missing, error
+    if step is not None:
+        step('tools_step_fallback', error=error)
+    return 'system', {}, error
 
 
 def install_windows_sdl(progress, step=None) -> Path | None:

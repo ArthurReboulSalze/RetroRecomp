@@ -179,6 +179,49 @@ class PrebuiltSdlTests(Scratch):
 
 
 class KitInstallTests(Scratch):
+    def test_two_installs_at_once_download_once_and_never_break_the_kit(self):
+        """Two processes install together (two command lines, the window and a command line): the lock beside the kit makes the
+        second wait, then find the first one's kit; nothing is deleted or moved into it."""
+        import subprocess
+        import sys
+        child = r"""
+import json, os, sys, time
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[3])
+from retrorecomp import anvil, toolchain, updater
+tools, log = Path(sys.argv[1]), Path(sys.argv[2])
+def note(text):
+    with log.open('a', encoding='utf-8') as out:
+        out.write(f'{os.getpid()} {text}\n')
+def archive(temp, *arguments, **options):
+    note('download'); time.sleep(1.5); return Path(temp) / 'kit.tar.xz'
+def unpack(archive, staged, step=None, total=0):
+    for name in anvil.LINUX_PROGRAMS:
+        (staged / name).parent.mkdir(parents=True, exist_ok=True); (staged / name).write_bytes(b'#!/bin/sh')
+    (staged / anvil.MANIFEST).write_text(json.dumps({'kit': anvil.KIT, 'glibc': anvil.GLIBC, 'zig': anvil.ZIG_VERSION}))
+with patch.object(toolchain, 'tools_directory', return_value=tools), patch.object(updater, '_kit_archive', side_effect=archive), \
+        patch.object(updater, 'unpack_kit', side_effect=unpack), patch.object(updater, '_verify_linux_kit'), \
+        patch.object(updater, 'install_object_store'), patch.object(updater, 'use_installed_tools'):
+    note('ready')                                     # both processes start the install together
+    while log.read_text(encoding='utf-8').count(' ready') < 2:
+        time.sleep(0.02)
+    updater.install_anvil(lambda *arguments: None)
+note('installed ' + str(anvil.installed(tools / f'retro-anvil-{anvil.KIT}')))
+"""
+        log = Path(self.directory.name) / 'log.txt'
+        root = str(Path(__file__).resolve().parents[1])
+        environment = {**os.environ, 'RETRO_RECOMP_DATA_DIR': str(Path(self.directory.name) / 'datas')}
+        runs = [subprocess.Popen([sys.executable, '-B', '-c', child, str(self.tools), str(log), root], env=environment,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(2)]
+        outputs = [run.communicate(timeout=120)[0] for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
+        lines = log.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(sum(line.endswith(' download') for line in lines), 1, lines)
+        self.assertEqual(sum(line.endswith(' installed True') for line in lines), 2, lines)
+        self.assertTrue(anvil.installed(self.tools / f'retro-anvil-{anvil.KIT}'))
+        self.assertFalse((self.tools / f'retro-anvil-{anvil.KIT}' / 'kit').exists())      # never moved into the first kit
+
     def test_a_hard_link_loses_the_top_folder_too(self):
         import io
         import tarfile
