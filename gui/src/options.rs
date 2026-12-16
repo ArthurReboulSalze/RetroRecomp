@@ -863,35 +863,6 @@ fn common(ui: &Ui, f: &mut Flow) {
         f.line(vec![piece]);
     }
     f.end();
-    f.section(t("options_appearance"));
-    f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
-    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
-    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
-    names.push(crate::theme::CUSTOM.into());
-    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
-    let custom_at = names.len() - 1;
-    for (name, _) in &o.saved_themes {
-        names.push(format!("{SAVED_THEME}{name}"));
-        themes.push(name.clone());
-    }
-    let shown = o.saved_theme_shown();
-    if let Some(index) = shown {
-        chosen = custom_at + 1 + index;
-    }
-    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
-    if o.text("theme") == crate::theme::CUSTOM {
-        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
-    }
-    if let Some(index) = shown {
-        let name = o.saved_themes[index].0.clone();
-        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
-    }
-    f.line(line);
-    if o.text("theme") == crate::theme::CUSTOM {
-        custom_rows(ui, f, free);
-    }
-    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
-    f.end();
 }
 
 /// The custom theme's two colours (1.15.2): a label, a swatch, the hex field and the system's colour dialog, one row each; a line
@@ -932,11 +903,41 @@ fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
     f.y += f.px(2.0);
 }
 
-/// Column 2: box art, the account, disk space.
+/// Column 2: the window's appearance at its top (Arthur, 16 December 2026: above the box art), then box art, the account,
+/// disk space.
 fn second(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
     let free = !o.cleaning;
+    f.section(t("options_appearance"));
+    f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
+    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
+    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
+    names.push(crate::theme::CUSTOM.into());
+    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
+    let custom_at = names.len() - 1;
+    for (name, _) in &o.saved_themes {
+        names.push(format!("{SAVED_THEME}{name}"));
+        themes.push(name.clone());
+    }
+    let shown = o.saved_theme_shown();
+    if let Some(index) = shown {
+        chosen = custom_at + 1 + index;
+    }
+    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
+    if o.text("theme") == crate::theme::CUSTOM {
+        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
+    }
+    if let Some(index) = shown {
+        let name = o.saved_themes[index].0.clone();
+        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
+    }
+    f.line(line);
+    if o.text("theme") == crate::theme::CUSTOM {
+        custom_rows(ui, f, free);
+    }
+    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
+    f.end();
     f.section(t("options_boxart"));
     for (key, label, hint) in [("use_cover", "icon", "tip_icon"), ("icon_tags", "icon_tags", "tip_icon_tags"),
                                ("machine_icon_always", "machine_icon_always", "tip_machine_icon_always"),
