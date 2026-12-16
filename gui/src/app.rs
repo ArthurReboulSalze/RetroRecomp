@@ -217,6 +217,8 @@ pub struct Ui {
     pub carded: std::cell::Cell<bool>,
     /// The last status key written to the log (status_to_log): a step's moving figures are not written again.
     pub logged_status: String,
+    /// « shared » went to the log this run (Ui::shared_to_log).
+    pub shared_said: bool,
     /// Since when the pointer is over the portrait: its animation starts there.
     pub portrait_since: Option<Instant>,
     /// The names in a shop style that moves.
@@ -245,7 +247,7 @@ impl Ui {
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
-            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), portrait_since: None, names: Default::default(),
+            band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, portrait_since: None, names: Default::default(),
             strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
@@ -265,26 +267,6 @@ impl Ui {
     #[cfg(test)]
     pub fn default_for_tests() -> Ui {
         Ui::new()
-    }
-
-    pub fn status_text(&self) -> String {
-        let (key, values) = &self.status;
-        // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
-        let carded = self.carded.get();                 // the counts and the times are the card's then (progress.rs)
-        // While the card shows, its panel says only what needs the player there (a fatal error, a stop on its way): the other sentences
-        // go to the log as they come (set_status, preparation), never twice on screen (Arthur, 15 December 2026).
-        let card_says = carded && !matches!(key.as_str(), "fatal" | "stopping" | "stopping_wait" | "downloading_update" | "updating_base" | "tools_waiting");
-        let text = if key == "batch_running" || card_says {
-            String::new()
-        } else {
-            let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-            self.strings.f(key, &values)
-        };
-        match (text.is_empty(), if carded { "" } else { self.clock_line() }) {
-            (_, "") => text,
-            (true, line) => line.to_string(),
-            (false, line) => format!("{text}\n{line}"),
-        }
     }
 
     /// A preparation's step in the status line (ui_bridge `prep`): over, the status it replaced comes back (a base update also runs
@@ -341,12 +323,34 @@ impl Ui {
         }
     }
 
-    pub fn detail_text(&self) -> String {
-        let selection = self.queue.selection();
-        if let [row] = selection[..] {
-            return RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+    /// A ROM's conversion ended: its line in the log, once, as the left panel showed it for the chosen ROM (Arthur, 16 December
+    /// 2026: the window talks through the log only): its name, then what ran on the interpreter, or why it failed. Nothing when
+    /// the log just said those very words (a failure the services wrote already).
+    pub(crate) fn result_to_log(&mut self, key: &str) {
+        let Some(index) = self.queue.index_of(key) else { return };
+        let row = &self.queue.rows[index];
+        if matches!(row.status.as_str(), "waiting" | "converting") {
+            return;
         }
-        if self.queue.rows.is_empty() { self.tr("shared") } else { String::new() }
+        let detail = RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+        let detail = detail.trim();
+        // the failure's own words, when the services just wrote them
+        let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
+        let said = |words: &str| !words.trim().is_empty() && self.log.lines.iter().rev().take(20).any(|line| line.contains(words.trim()));
+        if detail.is_empty() || said(detail) || row.status == "error" && said(&failure) {
+            return;
+        }
+        let line = format!("{} — {detail}", row.title);
+        self.log.push(&line);
+    }
+
+    /// « The games of one system share their settings », once a run, when the first ROMs join the list: the left panel said it
+    /// under an empty list.
+    pub(crate) fn shared_to_log(&mut self) {
+        if !std::mem::replace(&mut self.shared_said, true) {
+            let line = self.tr("shared");
+            self.log.push(&line);
+        }
     }
 
     pub fn pill_text(&self) -> Option<String> {
@@ -461,7 +465,7 @@ impl Ui {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
 
-    pub(crate) fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
+    pub(crate) fn tooltip_for(&self, target: Target) -> Option<String> {
         let text = match target {
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
             Target::Button(Btn::Update) if self.extras.news() => {
@@ -496,7 +500,6 @@ impl Ui {
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
-            Target::Info if elided => info.to_string(),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
@@ -1042,6 +1045,7 @@ impl App {
                     row.status = Row::status_of(&result);
                     row.result = result;
                 }
+                self.ui.result_to_log(key);
                 if !self.ui.stopping {
                     self.ui.set_status("batch_running", Vec::new());
                 }
@@ -1155,6 +1159,9 @@ impl App {
             self.ui.status = status;
         } else if !self.scan_quiet {
             self.ui.set_status("drop_added", vec![("count", added.len().into())]);
+            if !added.is_empty() {
+                self.ui.shared_to_log();
+            }
         }
         // games already compiled in the games folder: asked once whether they stay for a reconversion (gui_collection.offer_compiled,
         // missed since the Rust window: a player's remark of 15 December 2026); a running line takes them only if they stay
@@ -2519,14 +2526,13 @@ impl App {
         if let (Some(since), None, None) = (self.hover_since, &self.ui.tooltip, &self.ui.overlay) {
             let at = since + Duration::from_millis(450);
             if at <= Instant::now() {
-                let info = view::info_text(&self.ui);
                 if let Some(target) = self.ui.hover {
                     let text = match target {
                         Target::Row(index) => self.cut_cell(index),
                         Target::GRow(_) => None,
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
-                        _ => self.ui.tooltip_for(target, self.layout.info_elided, &info),
+                        _ => self.ui.tooltip_for(target),
                     };
                     self.ui.tooltip = text.map(|text| (text, self.mouse));
                 }
@@ -2887,6 +2893,34 @@ mod protocol_tests {
         assert_eq!(failure_of(&failed_game), None, "a game that failed is still a report to write");
         assert_eq!(failure_of(&Json::parse(r#"{"re":6,"error":"the service is unreachable"}"#).unwrap()).as_deref(), Some("the service is unreachable"));
         assert_eq!(failure_of(&Json::parse(r#"{"re":7,"error":null}"#).unwrap()), None);
+    }
+
+    #[test]
+    fn the_log_says_a_drop_the_shared_settings_once_and_each_result_once() {
+        // Arthur, 16 December 2026: the window talks through the log only; the left panel's sentences are written there as they happen
+        let mut ui = Ui::new();
+        ui.strings.set([("shared", "One system, one set of settings."), ("drop_added", "{count} ROMs added."),
+                        ("fallback_cycles", "Fallback: {cycles} cycles")].map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let row = |key: &str, status: &str, result: &str| {
+            let mut row = crate::model::Row::from_json(&Json::parse(&format!(r#"{{"key":"{key}","title":"Game {key}","system":"sms","status":"{status}"}}"#)).unwrap());
+            row.result = Json::parse(if result.is_empty() { "{}" } else { result }).unwrap();
+            row
+        };
+        ui.queue.rows = vec![row("a", "created", r#"{"status":"success","interpreter_cycles":12}"#), row("b", "error", r#"{"status":"error","message":"the build failed"}"#),
+                             row("c", "waiting", "")];
+        ui.set_status("drop_added", vec![("count", 3usize.into())]);
+        ui.shared_to_log();
+        ui.shared_to_log();
+        ui.result_to_log("a");
+        ui.result_to_log("c");
+        ui.log.push("the build failed");
+        ui.result_to_log("b");
+        ui.result_to_log("gone");
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines.len(), 4, "the drop, the shared settings once, one result; a ROM still waiting says nothing, and a failure the \
+                                    services wrote already is not written twice: {lines:?}");
+        assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
+        assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
     }
 
     #[test]

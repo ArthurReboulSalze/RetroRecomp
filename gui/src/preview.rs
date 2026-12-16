@@ -195,7 +195,7 @@ fn preview() {
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
-             ("queue-stopped", 1120, 940, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
+             ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
@@ -255,6 +255,34 @@ fn preview() {
             ui.counts = (2, 431, 4821);
             ui.extras.times = crate::progress::Times { low: 120.5 * 3600.0, high: 154.5 * 3600.0, elapsed: "11:42:08".into() };
             ui.set_status("summary", Vec::new());
+        }
+        if name.starts_with("drop") {
+            // before a drop, 116 ROMs just dropped, then three of them converted and the first chosen (Arthur, 16 December 2026: the
+            // window says what happens in the log only)
+            let titles = ["Alex Kidd in Miracle World", "Castle of Illusion", "Fantasy Zone", "Golden Axe Warrior", "Phantasy Star", "Wonder Boy"];
+            let done = r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#;
+            let count = if name == "drop-empty" { 0 } else { 116 };
+            ui.queue.rows = (0..count).map(|index| {
+                let converted = name == "drop-done" && index < 3;
+                row(&format!("d{index}"), &format!("{} {}", titles[index % titles.len()], index / titles.len() + 1), "sms",
+                    if converted { "created" } else { "waiting" }, if converted { done } else { "" })
+            }).collect();
+            ui.queue.selected.clear();
+            (ui.converting, ui.counts) = (false, (0, 0, 0));
+            ui.log.clear();
+            ui.log.welcome = None;
+            ui.set_status("ready", Vec::new());
+            if count > 0 {
+                ui.set_status("drop_added", vec![("count", count.into())]);
+                ui.shared_said = false;
+                ui.shared_to_log();
+            }
+            if name == "drop-done" {
+                for key in ["d0", "d1", "d2"] {
+                    ui.result_to_log(key);
+                }
+                ui.queue.selected.insert("d0".into());
+            }
         }
         if name.starts_with("signed") || name.starts_with("board") {
             signed_in(&mut ui);
@@ -442,7 +470,7 @@ fn preview() {
         if let Some(btn) = match name { "tile-tip" => Some(Btn::Queue), "games-tip" => Some(Btn::FrontEnd), _ => None } {
             let rect = layout.band.tiles.iter().find(|(tile, _)| *tile == btn).map(|(_, rect)| *rect).unwrap();
             let at = (rect.x + rect.w / 2, rect.bottom() - 4);
-            ui.tooltip = ui.tooltip_for(Target::Button(btn), false, "").map(|text| (text, at));
+            ui.tooltip = ui.tooltip_for(Target::Button(btn)).map(|text| (text, at));
         }
         if name == "options-themes-list" {
             let column = &layout.options.as_ref().unwrap().columns[1];
