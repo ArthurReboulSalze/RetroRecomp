@@ -2039,7 +2039,7 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 | G9 Route depth | P | The routes start the program and play a stick and keys; several reach play, others stay on a title, a trainer or a menu; the owner played seven games | No authored route per game |
 | G10 CPU vectors | Y | 2,370,000 SingleStepTests 6502 cases (237 opcodes), 0 differences; the generated code against Peddle with random RDY, IRQ and NMI, 0 differences; an independent core agrees | The Lorenz suite was not run; where the machine follows Peddle rather than the vectors the page says so |
 | G11 Hardware proof | P | VirtualC64's own model of the machine and the drive | No comparison with another emulator or with hardware for a named behaviour |
-| G12 Panel | Y | Nine games above; six risk cases in `tools/campaign-risk-cases.json` | |
+| G12 Panel | Y | Nine games above; five risk cases in `tools/campaign-risk-cases.json` | |
 | G13 Cross-OS | Y | Bomb Jack, IK+, Turrican II and Maniac Mansion converted at the standard level on Debian 13 (WSL) and on Windows: the frame-by-frame traces of both routes are identical (8 of 8), as the table of shapes of Bomb Jack was before; a two-player match gives the same start on both | Play by hand on Linux was not done |
 | G14 Owner OK | Y | [Owner acceptance](#owner-acceptance-the-commodore-64-16-december-2026) | |
 | G15 Honesty | Y | The page, the report and the interface give the figures and their limits | |

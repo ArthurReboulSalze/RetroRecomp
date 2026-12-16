@@ -7,8 +7,7 @@
     {"title": "Turrican II", "category": "disk-change", "reason": "A game of two disks whose second side is asked in play (Ctrl+Alt+Page Down), and a trainer screen before the start", "source": "docs/COMMODORE_64.md"},
     {"title": "Mayhem in Monsterland", "category": "raster-tricks", "reason": "Demanding VIC-II use and its own loader", "source": "docs/COMMODORE_64.md"},
     {"title": "Archon", "category": "sprite-multiplex", "reason": "One sprite shown at five places, one per frame", "source": "docs/COMMODORE_64.md"},
-    {"title": "IK+", "category": "sound", "reason": "SID music and samples; the sound is checked by ear", "source": "docs/COMMODORE_64.md"},
-    {"title": "Elite", "category": "typed-start", "reason": "The route has to type before the game starts", "source": "docs/COMMODORE_64.md"}
+    {"title": "IK+", "category": "sound", "reason": "SID music and samples; the sound is checked by ear", "source": "docs/COMMODORE_64.md"}
   ],
     "sys16": [
       {"title": "Golden Axe", "set": "goldnaxe", "category": "i8751-16b", "reason": "System 16B with an i8751, run as its own device beside the 68000; maths chips of the 171-5797 ROM board", "source": "docs/SEGA_SYSTEM16.md"},
