@@ -24,7 +24,7 @@ class MenuLabels(unittest.TestCase):
             self.assertEqual(len(entries(language)), len(set(entries(language))))
         by_id = {profile.id: menu_label(profile) for profile in PROFILES}
         self.assertEqual((by_id['amiga'], by_id['a1200']), ('Amiga 500', 'Amiga 1200'))
-        self.assertNotIn('Commodore', ' '.join(labels))
+        self.assertNotIn('Commodore', ' '.join(label for profile, label in zip(PROFILES, labels) if profile.id != 'c64'))    # the Amigas are short; the 64 is « Commodore 64 »
 
     def test_labels_are_data_keyed_by_real_profile_ids(self):
         self.assertLessEqual(set(MENU_LABELS), {profile.id for profile in ALL_PROFILES})
