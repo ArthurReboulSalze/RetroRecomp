@@ -9,6 +9,7 @@ import hashlib
 import json
 from .feedback import ingest
 from .library import file_sha256
+from .machine_cores import BANKED_MODE, FUNCTIONS_MODE
 from .systems import get_profile, unsigned_option_keys
 
 
@@ -45,6 +46,19 @@ GAME_KEYS_ADDED = {
     'proposed_standard': ('1.12.1', None),
 }
 
+# The keys a request's game part lost after a release, each with the last release that wrote it, the values it could hold,
+# and the machines whose converter read it then. On every other machine the key said nothing of the game: an earlier request
+# that holds any of those values stands for today's request without it (`former_shapes`). A machine that read it is left to
+# today's request, which writes the key itself for the mode it converts with (machine_cores.resolve).
+# Only a key with a closed set of values can be put back. One that held a hash, a number or a table cannot be rebuilt: record
+# it with no value, which converts every export holding it in full, and declare that in docs/UPGRADES.md. A change that
+# removes a key records it here in the same change; tests/test_legacy_request_shape.py fails otherwise, with no tag needed.
+GAME_KEYS_REMOVED = {
+    # The global mode of the Master System / Game Gear build, in every machine's request up to 1.15.1. The readers are the
+    # machines of 1.15.1 whose converter read it: history, written by hand, which no later core or machine changes.
+    'backend': ('1.15.1', (BANKED_MODE, FUNCTIONS_MODE), ('sms', 'gg')),
+}
+
 # Request settings that only shape the player shell or the published file.
 HOST_SETTINGS = frozenset(('language', 'icon_tags', 'online_cover', 'use_cover', 'prefer_3d',
                            'cover_reference', 'cover', 'title', 'host_inputs', 'build_inputs', 'build_toolchain'))
@@ -75,6 +89,17 @@ def legacy_shapes(game: dict) -> list:
         if shape is not None and shape not in shapes:
             shapes.append(shape)
     return shapes
+
+
+def former_shapes(game: dict) -> list:
+    """`game` (the settings of a request, or their game part) as a release of GAME_KEYS_REMOVED wrote it: each removed key
+    it lacks put back, in each value of that key's closed set, for a machine that never read it. `game` itself is not among
+    them. A key recorded with no value (an open set) gives no form."""
+    shapes = [game]
+    for key, (_, values, readers) in GAME_KEYS_REMOVED.items():
+        if game.get('system') not in readers:
+            shapes += [{**shape, key: value} for shape in shapes if key not in shape for value in values]
+    return shapes[1:]
 
 
 def request_parts(item, options):
@@ -137,14 +162,21 @@ def request_parts(item, options):
         if derive:
             derive(earlier, stamp)
         return _hash(earlier)
+    listed = legacy_game_stamps(item.system, unit) if unit else legacy_game_stamps(item.system)
+    shapes = legacy_shapes(game)
+    shapes += [former for shape in shapes for former in former_shapes(shape)]
     return {'request': _hash(settings), 'game': _hash(game),
             'host': _hash({k: v for k, v in settings.items() if k in HOST_SETTINGS}),
             # The game part an earlier release would have written for this same request: its listed game stamp, what the console
             # derives from it (legacy, above) and the keys that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever
             # accepted, so each form belongs to one release.
-            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in (legacy_game_stamps(item.system, unit) if unit
-                                                                                  else legacy_game_stamps(item.system))
-                                               for shape in legacy_shapes(game)))}
+            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in listed for shape in shapes)),
+            # The same game, written with a key since removed (former_shapes): today's game stamp, so nothing is listed. An
+            # export holding one is upgraded like one whose game part is today's, never current.
+            'former_games': [legacy(stamps['game'], shape) for shape in former_shapes(game)],
+            # The same whole request, written with a key since removed: an export holding one, with nothing else moved, is
+            # current.
+            'former_requests': [_hash(shape) for shape in former_shapes(settings)]}
 
 
 def request(item, options):
@@ -200,13 +232,15 @@ def _own_export(item, target, report, receipt):
     return receipt['sha256'] == published and published_was_replayed(report, published)
 
 
-def current(item, target, report_path, signature, emit):
+def current(item, target, report_path, signature, emit, former=()):
+    """The report of an export that is left as it is, else None. `former` holds the signatures that say the same as
+    `signature` (request_parts 'former_requests')."""
     try:
         report = json.loads(report_path.read_text(encoding='utf-8'))
         receipt = report['export_receipt']
         # Only the receipt this release writes (schema 3): those of releases before 1.6.0 are not current.
         if (receipt.get('schema') != 3 or
-                receipt['request'] != signature or not _own_export(item, target, report, receipt)
+                receipt['request'] not in (signature, *former) or not _own_export(item, target, report, receipt)
                 or not _identity_current(report)):
             return None
         if not feedback(report) and not get_profile(item.system).records_play:
@@ -236,8 +270,9 @@ def upgradable(item, target, report_path, parts, emit):
         report = json.loads(report_path.read_text(encoding='utf-8'))
         receipt = report['export_receipt']
         legacy = receipt.get('game') in parts.get('legacy_games', ())
-        if (receipt.get('schema') != 3 or not (receipt.get('game') == parts['game'] or legacy)
-                or (receipt.get('host') == parts['host'] and not legacy)
+        former = receipt.get('game') in parts.get('former_games', ())
+        if (receipt.get('schema') != 3 or not (receipt.get('game') == parts['game'] or former or legacy)
+                or (receipt.get('host') == parts['host'] and not (former or legacy))
                 or not _own_export(item, target, report, receipt) or not _identity_current(report)
                 or report.get('native_validation', {}).get('passed') is False):
             return None

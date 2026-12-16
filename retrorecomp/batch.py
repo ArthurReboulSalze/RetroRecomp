@@ -589,7 +589,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 replaced = json.loads(report_path.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 pass
-        if not force and target.is_file() and current(item, target, report_path, signature, emit):
+        if not force and target.is_file() and current(item, target, report_path, signature, emit,
+                                                      parts.get('former_requests', ())):
             from .linux_desktop import publish_launcher
             publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
             emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')

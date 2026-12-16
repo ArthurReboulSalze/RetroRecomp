@@ -214,11 +214,26 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
-    def test_the_table_is_empty_every_export_of_1_12_is_converted_in_full(self):
-        # 1.15.0: the games of nearly every machine changed since 1.12.1, so no export of an earlier release takes the quick
-        # upgrade (Arthur, 3 December 2026). The next release lists the stamps of 1.15.0 where its exports are equivalent.
+    def test_only_stamps_of_1_15_1_are_listed_and_nothing_whose_games_changed(self):
+        # 1.15.2: the previous release only, for the machines proved to rebuild the same game (docs/COMPILATION_LIBRARY.md).
         from retrorecomp import compatibility
-        self.assertEqual(inputs.LEGACY_GAME_STAMPS, {})
+        released = compatibility.load()['1.15.1']
+        everywhere, windows = inputs.LEGACY_GAME_STAMPS, inputs.LEGACY_GAME_STAMPS_WINDOWS
+        for table in (everywhere, windows):
+            for key, listed in table.items():
+                self.assertEqual(listed, (released[key]['game'],), key)
+        self.assertEqual(set(everywhere) & set(windows), set())
+        # Selectable cores, the CD-i's Digital Video note and the 68000 STOP fix change what these games are.
+        self.assertEqual({'sms', 'gg', 'cdi', 'cps1', 'cps2', 'ng'} & (set(everywhere) | set(windows)), set())
+        with patch.object(inputs, '_windows', return_value=False):
+            for key in windows:
+                self.assertEqual(inputs.legacy_game_stamps(*key.split('/', 1)), (), key)
+        with patch.object(inputs, '_windows', return_value=True):
+            for key, listed in windows.items():
+                self.assertEqual(inputs.legacy_game_stamps(*key.split('/', 1)), listed, key)
+
+    def test_no_export_of_1_12_takes_the_quick_upgrade(self):
+        from retrorecomp import compatibility
         released = compatibility.load()
         for release in ('1.12.0', '1.12.1'):
             for system, entry in released.get(release, {}).items():
@@ -261,7 +276,8 @@ class LegacyStampTests(unittest.TestCase):
         # What a later release adds: a 64-digit game stamp per listed console, never today's.
         from retrorecomp.compatibility import stamp_keys
         for key in (key for system in sorted(inputs.SYSTEMS) for key in stamp_keys(system)):       # a machine, or one of its units
-            with patch.dict(inputs.LEGACY_GAME_STAMPS, {key: ('1' * 64,)}):
+            with patch.dict(inputs.LEGACY_GAME_STAMPS, {key: ('1' * 64,)}), \
+                    patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
                 stamps = inputs.legacy_game_stamps(*key.split('/', 1))
             self.assertEqual(stamps, ('1' * 64,))
             self.assertRegex(stamps[0], r'^[0-9a-f]{64}$')
@@ -352,7 +368,8 @@ class LegacyReceiptTests(unittest.TestCase):
         # A machine with stamp units lists 'machine/unit' keys and needs a real set: test_stamp_growth.py.
         for system in sorted(system for system in inputs.SYSTEMS - {'cps2'} if not inputs.stamp_units(system)):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
-                    patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
+                    patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}), \
+                    patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
                 item, parts = self.parts(system)
                 # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part. The machines
                 # that read a catalogue have one key more since 1.12.1 (`catalogue`, the set's record), hence one shape more.
@@ -360,7 +377,10 @@ class LegacyReceiptTests(unittest.TestCase):
                         **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {}),
                         # The standard the file's name proposes, where nothing else says it.
                         **({'proposed_standard': 'ntsc'} if system in ('sms', 'coleco', 'sg1000') else {})}
-                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes(keys)))
+                # Each shape also as a release wrote it with a key since removed (freshness.former_shapes).
+                shapes = freshness.legacy_shapes(keys)
+                former = sum(len(freshness.former_shapes({**shape, 'system': system})) for shape in shapes)
+                self.assertEqual(len(parts['legacy_games']), len(shapes) + former)
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.
                 self.assertEqual(self.parts(system, 'game-stamp-of-another-day')[1]['legacy_games'],

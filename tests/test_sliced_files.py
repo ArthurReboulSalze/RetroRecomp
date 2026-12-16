@@ -195,7 +195,8 @@ class SlicedFileTests(unittest.TestCase):
         pinned = 0
         for profile in ALL_PROFILES:
             resource = profile.catalogues.local_catalogue
-            listed = set(stamp_inputs.LEGACY_GAME_STAMPS.get(profile.id, ()))
+            listed = set(stamp_inputs.LEGACY_GAME_STAMPS.get(profile.id, ())
+                         + stamp_inputs.LEGACY_GAME_STAMPS_WINDOWS.get(profile.id, ()))
             old = {consoles[profile.id]['game'] for consoles in releases.values() if profile.id in consoles}
             if resource and listed & old:
                 with self.subTest(profile.id):
@@ -204,7 +205,7 @@ class SlicedFileTests(unittest.TestCase):
                                      f'{resource} changed while receipts of {since} or before skip its records: drop '
                                      f'{profile.id} from LEGACY_GAME_STAMPS (its exports reconvert) or keep the catalogue')
                     pinned += 1
-        self.assertEqual(pinned, 0)     # 1.15.0 lists no earlier release (LEGACY_GAME_STAMPS is empty)
+        self.assertEqual(pinned, 0)     # no listed stamp is of 1.12.1 or before
 
     def test_the_request_holds_the_set_s_record(self):
         # A file of the machine's catalogue: its request names its set's record; a file that is none of its sets: None.
