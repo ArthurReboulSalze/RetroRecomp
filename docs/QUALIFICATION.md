@@ -2043,7 +2043,7 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 | G13 Cross-OS | Y | Bomb Jack, IK+, Turrican II and Maniac Mansion converted at the standard level on Debian 13 (WSL) and on Windows: the frame-by-frame traces of both routes are identical (8 of 8), as the table of shapes of Bomb Jack was before; a two-player match gives the same start on both | Play by hand on Linux was not done |
 | G14 Owner OK | Y | [Owner acceptance](#owner-acceptance-the-commodore-64-16-december-2026) | |
 | G15 Honesty | Y | The page, the report and the interface give the figures and their limits | |
-| G16 Shared hints | - | The 6510 runs on one generated code whatever the table of shapes holds, which only counts: a received path would change nothing that runs, and nothing is learned from a play; `DECLINED['path_sharing']` | To be confirmed by the owner |
+| G16 Shared hints | - | Declined on the owner's decision of 16 December 2026 (« Oui, pas de partage »): the 6510 runs on one generated code whatever the table of shapes holds, which only counts, so a received path would change nothing that runs, and nothing is learned from a play; `DECLINED['path_sharing']` in `tests/test_machine_registry.py` | |
 
 Also proved, outside the gates: two players on the rollback tier on one PC (Windows and Debian).
 
