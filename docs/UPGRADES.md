@@ -681,14 +681,14 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, Sega 32X, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
 | PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
 | Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
-| Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+| Amiga | The slave and data files of a WHDLoad install, Amiga 500 or 1200 | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | from 1.15.0 on; older ones ask for the archive |
 | Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
 | MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
 | Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
 | Commodore 64 | Each disk image as the player gave it | Each disk matches the report's SHA-256; the set gives the identity, however it was packed | enough |
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
-| Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | new conversions only; older ones ask for the folder |
-| PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
+| Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | from 1.15.0 on; older ones ask for the folder |
+| PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: from 1.15.0 on |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
@@ -706,9 +706,15 @@ time. A disc needs its size free in the temporary folder (plus 512 MB), checked 
 | Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
 <!-- /needs-original -->
 
-The « older ones » of the first table are exports made before 1.15.0 and never converted since: an Amiga, Adventure (ScummVM)
-or PC Engine CD (CUE sheet) game like that asks for its original once. Converting it again records the proof, and it never asks
-again. Every other machine of that table takes its original back from any of its exports.
+**Only the game's own files come back**, never the machine's BIOS or firmware, even when the game carries it: the Amiga
+Kickstart, the PlayStation and Neo Geo BIOS, the BIOS or system card of the CD units, the computers' system ROMs. A machine
+that needs one needs it on the PC again, set or found as for any conversion
+([which files each machine needs](INSTALLING.md#files-some-machines-need-from-you)).
+
+The « older ones » of the first table are exports made before 1.15.0 and never converted since. An Amiga one (WHDLoad) asks
+for its archive, an Adventure (ScummVM) one for its folder, a PC Engine CD one made from a CUE sheet for its disc: the report
+of 1.15.0 and later holds the `recovery` record that proves the files. Converting it again records it. Every other machine of
+that table takes its original back from any of its exports.
 
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000, CD-i and Mega-CD. The Amiga and Atari ST game stamps move
 (their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD and Adventure ones (their

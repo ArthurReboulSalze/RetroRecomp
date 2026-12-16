@@ -206,9 +206,15 @@ On these it can't, so keep your file:
 | Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
 <!-- /needs-original -->
 
-One case on top: an Amiga, Adventure (ScummVM) or PC Engine CD (CUE sheet) game converted before 1.15.0, and never converted
-since, asks for its original once more. After that it doesn't. When a game can't give its file back for another reason (no room
-on the disk for a disc), the converter says so and asks for the folder.
+Only the game's own files come back. A BIOS or system ROM never does, even when the game carries it: the Amiga's Kickstart, the
+PlayStation's and Neo Geo's BIOS, the BIOS or system card of the CD units, the computers' system ROMs. If a machine needs one,
+keep it on your PC: the converter takes it from there, as for any conversion ([which files each machine
+needs](INSTALLING.md#files-some-machines-need-from-you)).
+
+Older games: an Amiga (WHDLoad), Adventure (ScummVM) or PC Engine CD (CUE sheet) game gives its original back only if it was
+converted with 1.15.0 or later. An older one asks for its archive, folder or disc once, and converting it again records what's
+needed. When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and
+asks for the folder.
 
 ## Playing
 
