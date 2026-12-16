@@ -1,16 +1,15 @@
 //! The toolbar's download strip (Arthur, 16 December 2026): every download that runs in the background (the paths database,
 //! the build tools, the software update) shows here, in the free room of the toolbar row between its two groups of buttons,
 //! never as a card over the window: a line of text, a slim bar under it (moving to and fro while the size is unknown) and a
-//! small × that cancels it. The window stays in the player's hands meanwhile; two at once show the first and « +1 ». A narrow
-//! window shortens the text first; the bar stays.
+//! small × that cancels it. The window stays in the player's hands meanwhile; two at once show the first and « +1 ». It always
+//! shows while a job runs, at the least window width too (Arthur, 16 December 2026): its words are shortened with an ellipsis when a
+//! long language needs it, never its bar, its figures or its ×.
 
 use crate::app::Ui;
 use crate::gfx::Rect;
 use crate::paint::Paint;
 use crate::text::Style;
 
-/// The least room for the strip between the two groups: under it, nothing is drawn there (the status line still says it).
-pub const LEAST: f32 = 150.0;
 /// Its gap from each group, and its widest.
 pub const APART: f32 = 22.0;
 pub const WIDEST: f32 = 520.0;
@@ -77,11 +76,41 @@ pub fn figures(strings: &crate::i18n::Strings, language: &str, done: f64, total:
     if strings.has(key) { strings.f(key, &[("value", crate::i18n::Arg::S(value))]) } else { value }
 }
 
-/// Where the strip goes between the toolbar's two groups (`left` ends one, `right` starts the other); None when too narrow.
+/// Where the strip goes between the toolbar's two groups (`left` ends one, `right` starts the other): the gap, at most WIDEST.
+/// None only when the two groups touch (never at the window's least width).
 pub fn place(s: crate::paint::Scale, left: i32, right: i32, top: i32, h: i32) -> Option<Rect> {
     let (apart, room) = (s.px(APART), right - left);
     let w = (room - 2 * apart).min(s.px(WIDEST));
-    (w >= s.px(LEAST)).then(|| Rect::new(left + (room - w) / 2, top, w, h))
+    (w > 0).then(|| Rect::new(left + (room - w) / 2, top, w, h))
+}
+
+/// How a line fits its strip: the words as shown (shortened with an ellipsis when needed, possibly none), where the figures
+/// start (they are never cut), the room the line and the bar take, and the « +1 » pill when another job waits.
+pub struct Fit {
+    pub words: String,
+    pub figures_x: i32,
+    pub room: i32,
+    pub pill: Option<Rect>,
+}
+pub fn fit(p: &mut Paint, rect: Rect, item: &Item, more: usize) -> Fit {
+    let cancel = cancel_box(p.s, rect);
+    let mut room_right = if item.cancel { cancel.x - p.px(6.0) } else { rect.right() };
+    let mut pill = None;
+    if more > 0 {
+        let style = Style::bold(p.s.pt(8.0));
+        let w = p.text.width(&format!("+{more}"), style);
+        let h = p.text.line_height(style);
+        let at = Rect::new(room_right - w - p.px(10.0), rect.y + (rect.h - h - p.px(4.0)) / 2, w + p.px(10.0), h + p.px(4.0));
+        room_right = at.x - p.px(8.0);
+        pill = Some(at);
+    }
+    let style = p.ui(9.0);
+    let room = (room_right - rect.x).max(0);
+    let detail_w = if item.detail.is_empty() { 0 } else { p.text.width(&item.detail, style) };
+    let gap = if detail_w > 0 { p.px(8.0) } else { 0 };
+    let words = p.text.elide(&item.text, (room - detail_w - gap).max(0), style);
+    let words_w = if words.is_empty() { 0 } else { p.text.width(&words, style) + gap };
+    Fit { words, figures_x: rect.x + words_w, room, pill }
 }
 
 /// Its × (the hit box is the whole square).
@@ -94,36 +123,24 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let Some(item) = ui.strip.shown() else { return };
     let pal = p.pal;
     let cancel = cancel_box(p.s, rect);
-    // « +1 » left of the ×, when another waits
     let more = ui.strip.items.len().saturating_sub(1);
-    let mut room_right = if item.cancel { cancel.x - p.px(6.0) } else { rect.right() };
-    if more > 0 {
+    let line = fit(p, rect, item, more);
+    // « +1 » left of the ×, when another waits
+    if let Some(pill) = line.pill {
         let style = Style::bold(p.s.pt(8.0));
-        let words = format!("+{more}");
-        let w = p.text.width(&words, style);
-        let h = p.text.line_height(style);
-        let pill = Rect::new(room_right - w - p.px(10.0), rect.y + (rect.h - h - p.px(4.0)) / 2, w + p.px(10.0), h + p.px(4.0));
         p.c.round_rect(pill, pill.h / 2, crate::theme::mix(pal.background, pal.gold, 0.22));
-        p.text.draw(p.c, &words, pill.x + p.px(5.0), pill.y + p.px(2.0), style, pal.gold);
-        room_right = pill.x - p.px(8.0);
+        p.text.draw(p.c, &format!("+{more}"), pill.x + p.px(5.0), pill.y + p.px(2.0), style, pal.gold);
     }
-    // the line: the words first cut, the figures kept
+    // the line: the words shortened first, the figures whole
     let style = p.ui(9.0);
     let line_h = p.text.line_height(style);
     let text_y = rect.y + p.px(3.0);
-    let room = (room_right - rect.x).max(0);
-    let detail_w = if item.detail.is_empty() { 0 } else { p.text.width(&item.detail, style) + p.px(8.0) };
-    if detail_w > 0 && room - detail_w < p.px(60.0) {
-        // too narrow for both: the figures alone, cut last (review of 16 December 2026)
-        let figures = p.text.elide(&item.detail, room, style);
-        p.text.draw(p.c, &figures, rect.x, text_y, style, pal.muted);
-    } else {
-        let words = p.text.elide(&item.text, (room - detail_w).max(0), style);
-        let words_w = p.text.width(&words, style);
-        p.text.draw(p.c, &words, rect.x, text_y, style, pal.text);
-        if detail_w > 0 {
-            p.text.draw(p.c, &item.detail, rect.x + words_w + p.px(8.0), text_y, style, pal.muted);
-        }
+    let room = line.room;
+    if !line.words.is_empty() {
+        p.text.draw(p.c, &line.words, rect.x, text_y, style, pal.text);
+    }
+    if !item.detail.is_empty() {
+        p.text.draw(p.c, &item.detail, line.figures_x, text_y, style, pal.muted);
     }
     // the bar under it, the width of the line's room
     let bar_h = p.px(3.0).max(2);
@@ -278,7 +295,8 @@ mod tests {
         assert_eq!(tools_first.shown().map(|item| item.tag), Some("tools"));
         let s = crate::paint::Scale(1.0);
         assert!(place(s, 300, 900, 50, 34).is_some_and(|rect| rect.w == 520 && rect.x == 340));
-        assert!(place(s, 300, 470, 50, 34).is_none(), "too narrow: the status line says it");
+        assert!(place(s, 300, 470, 50, 34).is_some_and(|rect| rect.w == 126), "narrow: still there, the gap's width");
+        assert!(place(s, 300, 340, 50, 34).is_none(), "only when the groups touch");
     }
 
     fn told(ui: &mut Ui, stage: Option<&str>, counts: Option<(f64, f64)>) {
@@ -363,6 +381,62 @@ mod tests {
         assert!(!ui.restart_due(), "a card is open: never replaced");
         ui.overlay = None;
         assert!(ui.restart_due() && !ui.restart_due(), "asked once");
+    }
+
+    /// Every translation of a strip line (the eight interface languages): the converter's own two, then the six locales.
+    fn every_language(key: &str) -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut found = Vec::new();
+        let i18n = std::fs::read_to_string(root.join("retrorecomp/i18n.py")).unwrap();
+        let line = i18n.lines().find(|line| line.trim_start().starts_with(&format!("'{key}':"))).unwrap_or_else(|| panic!("{key}"));
+        found.extend(line.split('\'').skip(3).step_by(2).take(2).map(str::to_string));
+        for code in ["de", "es", "it", "ja", "ru", "zh"] {
+            let text = std::fs::read_to_string(root.join(format!("assets/locales/{code}.json"))).unwrap();
+            let json = crate::json::Json::parse(&text).unwrap();
+            found.push(json.get("ui").get(key).str().to_string());
+        }
+        found.iter().map(|text| text.replace("{version}", "1.15.2").replace("{name}", "Retro-Anvil")).collect()
+    }
+
+    #[test]
+    fn at_the_least_window_width_every_language_keeps_its_bar_figures_and_cross() {
+        // Arthur, 16 December 2026: the strip always shows while a job runs; a long language shortens its words, never the rest
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut text = crate::text::Text::load(&assets, true).unwrap();
+        let mut ui = Ui::new();
+        ui.ready = true;
+        let s = crate::paint::Scale(1.0);
+        let l = crate::view::layout(&ui, &mut text, s, (1060, 530));
+        let rect = l.strip.expect("the strip has its place at the least width");
+        let mut pixels = vec![0u32; 1060 * 530];
+        let mut canvas = crate::gfx::Canvas::new(&mut pixels, 1060, 530);
+        let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut Default::default(), pal: crate::theme::Palette::named(""), s };
+        let style = paint.ui(9.0);
+        let detail = "1234,5 / 4567,8 Mo".to_string();          // the widest figures a download shows
+        let mut lines: Vec<(&str, String)> = Vec::new();
+        for key in ["base_progress_download", "base_progress_check", "base_progress_install", "downloading_update", "tools_step_unpack"] {
+            lines.extend(every_language(key).into_iter().map(|words| (key, words)));
+        }
+        // and a line longer than any language has: the words are shortened, the rest stays
+        lines.push(("longer", "Herunterladen der Pfadbasis und Installation der Pfadbasis, Prüfung der Pfadbasis…".to_string()));
+        let mut shortened = false;
+        {
+            for (key, words) in lines {
+                let item = Item { tag: BASE, text: words.clone(), detail: detail.clone(), share: Some(0.3), cancel: true };
+                let line = fit(&mut paint, rect, &item, 1);       // « +1 » too: the narrowest line
+                let figures_w = paint.text.width(&detail, style);
+                let cross = cancel_box(s, rect);
+                assert!(line.figures_x + figures_w <= rect.x + line.room, "{key} « {words} »: the figures are cut");
+                assert!(line.pill.is_some_and(|pill| pill.right() <= cross.x && pill.x >= rect.x + line.room), "{key}: the pill or the cross is lost");
+                assert!(cross.right() <= rect.right() && line.room > figures_w, "{key}: no bar");
+                assert!(!line.words.is_empty(), "{key} « {words} »: no words at all");
+                if line.words != words {
+                    shortened = true;
+                    assert!(line.words.ends_with('…') || line.words.ends_with("..."), "{key}: « {} » cut without an ellipsis", line.words);
+                }
+            }
+        }
+        assert!(shortened, "the longer line is shortened");
     }
 
     #[test]
