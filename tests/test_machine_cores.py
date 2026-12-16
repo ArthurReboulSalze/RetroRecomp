@@ -315,6 +315,32 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(arguments['backend'], 'functions')
                 self.assertEqual(report['core'], 'functions')
 
+    def test_no_path_gives_a_converter_a_core_keyword(self):
+        """The queue, a reconversion from Compiled Games and the command line all keep the core choice in the request and
+        all reach the converter without it; a machine without cores drops every machine's choice."""
+        import argparse
+        import RetroRecomp
+        from retrorecomp import ui_bridge
+        from retrorecomp.gui_common import run_options
+        from retrorecomp.reconvert_run import reconvert_options
+        saved = {'sms_core': 'functions', 'gg_core': 'banked', 'backend': 'banked'}
+        preferences = ui_bridge.conversion_preferences(saved)
+        parser = argparse.ArgumentParser()
+        RetroRecomp.add_machine_options(parser)
+        with patch('RetroRecomp.load_preferences', return_value=saved):
+            command_line = {**RetroRecomp.machine_keywords(parser.parse_args([])), 'backend': 'banked'}
+        paths = {'queue': run_options(preferences), 'reconversion': reconvert_options(preferences)[0], 'command line': command_line}
+        for name, options in paths.items():
+            with self.subTest(name):
+                self.assertEqual(options.get('sms_core'), 'functions', 'the request names the core')
+                options = {key: value for key, value in options.items() if key not in ('force', 'overwrite', 'emit')}
+                arguments, report = self.convert(**options)
+                self.assertFalse(machine_cores.option_names() & set(arguments), arguments)
+                self.assertEqual((arguments['backend'], report['core']), ('functions', 'functions'))
+                settings = dict(options)
+                self.assertIsNone(machine_cores.resolve('ng', settings))
+                self.assertFalse(machine_cores.option_names() & set(settings))
+
     def test_the_banked_core_keeps_its_arguments(self):
         arguments, report = self.convert(backend='banked', sms_core='banked')
         self.assertEqual(arguments['backend'], 'banked')

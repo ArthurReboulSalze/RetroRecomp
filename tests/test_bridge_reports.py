@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from retrorecomp import core_budget, online, report_queue, ui_bridge
+from retrorecomp import core_budget, machine_cores, online, report_queue, ui_bridge
 from retrorecomp.batch import BatchItem, system_output
 from retrorecomp.gui_common import INTERFACE_PREFERENCES, run_options
 from retrorecomp.i18n import LANGUAGES, tr
@@ -114,9 +114,14 @@ class Preferences(unittest.TestCase):
         accepted = set(inspect.signature(_convert).parameters)
         consumed = {'overwrite', 'force', 'rediscover', 'console_scan', 'scan_level'} | (
             console_option_keys() - get_profile('ng').option_key_names)      # batch takes these out before the converter
+        # A machine's core choice (machine_cores.py) is part of the request and the identity, so both paths keep it; the batch
+        # takes it out before any converter (machine_cores.resolve, batch.convert_with; tests/test_machine_cores.py BatchTests).
+        cores = machine_cores.option_names()
+        consumed |= cores
         preferences = ui_bridge.conversion_preferences(self.saved())
         queue = run_options(preferences)
         again, _shared, _per_console = reconvert_options(preferences)
+        self.assertLessEqual(cores, set(queue) & set(again), 'the request names the core on both paths')
         self.assertEqual(set(queue) - accepted - consumed, set())
         self.assertEqual(set(again) - accepted - consumed, set())
         same = {key: value for key, value in queue.items() if key not in ('overwrite', 'force')}
