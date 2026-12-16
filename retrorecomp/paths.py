@@ -212,33 +212,62 @@ def load_preferences() -> dict:
         return {}
 
 
-# One writer at a time in this process: the bridge's background workers (the update check, the ROM lookup, the ROM folders, the
-# account) write the preferences while the Options save reads, changes and writes them (coherence pass of 1.15.2).
+# One writer at a time in this process (not between two processes: a second converter of this installation is refused, the
+# single instance): the bridge's background workers (the update check, the ROM lookup, the ROM folders, the account) write the
+# preferences while the Options save reads, changes and writes them (coherence pass of 1.15.2). Only the file's read and write
+# happen under it; the paths are made relative (normalised_preferences, which may touch the disk) before it is taken.
 _PREFERENCES_LOCK = threading.RLock()
 
 
 def update_preferences(change) -> dict:
-    """Read, change and write the preferences under one lock, so that a change is made to the latest file and no other write
-    lands between its read and its write. `change(latest)` gives the whole preferences to write, or None to write nothing.
-    PreferencesUnreadable (the file kept as it is) or an OSError of the write as save_preferences. Gives what the file holds."""
+    """Read, change and write the preferences under one lock, so that a change is made to the latest file and no other write of
+    this process lands between its read and its write. `change(latest)` gets the file as it is (its paths as the file keeps them)
+    and gives the whole preferences to write in the same form, or None to write nothing: preferences_set and preferences_change
+    make such changes, their paths normalised beforehand. PreferencesUnreadable (the file kept as it is) or an OSError of the
+    write as save_preferences. Gives what the file holds."""
     with _PREFERENCES_LOCK:
         latest = read_preferences()
         value = change(dict(latest))
         if value is None:
             return latest
-        save_preferences(value)
+        _write_preferences(value)
         return value
 
 
+def preferences_set(values: dict):
+    """A change for update_preferences that sets `values` (their paths normalised now, outside the lock)."""
+    normalised = normalised_preferences(values)
+    return lambda latest: {**latest, **normalised}
+
+
 def preferences_change(before: dict, after: dict):
-    """The change that took `before` to `after` (keys set, changed or removed), as a change for update_preferences: applied to the
-    latest preferences, it keeps what another writer changed meanwhile in the keys it did not touch."""
+    """The change that took `before` to `after`, as a change for update_preferences: applied to the latest preferences, it keeps
+    what another writer changed meanwhile wherever it did not write. Both are compared as the file keeps them (normalised), so a
+    path given absolute but unchanged is no change; a dict value (the ROM folders, the feedback folders, the scan levels, the
+    games at once per machine) is changed entry by entry, so a folder another writer added for another machine stays."""
+    before, after = normalised_preferences(before), normalised_preferences(after)
     missing = object()
-    changed = {key: value for key, value in after.items() if before.get(key, missing) != value}
+    changed, entries = {}, {}
+    for key, value in after.items():
+        old = before.get(key, missing)
+        if isinstance(value, dict) and (old is missing or isinstance(old, dict)):
+            old = {} if old is missing else old         # a dict the file did not have yet: its entries are all new
+            put = {entry: item for entry, item in value.items() if old.get(entry, missing) != item}
+            gone = [entry for entry in old if entry not in value]
+            if put or gone:
+                entries[key] = (put, gone)
+        elif old != value:
+            changed[key] = value
     removed = [key for key in before if key not in after]
 
     def apply(latest: dict) -> dict:
         merged = {**latest, **changed}
+        for key, (put, gone) in entries.items():
+            inside = dict(latest[key]) if isinstance(latest.get(key), dict) else {}
+            inside.update(put)
+            for entry in gone:
+                inside.pop(entry, None)
+            merged[key] = inside
         for key in removed:
             merged.pop(key, None)
         return merged
@@ -249,12 +278,14 @@ def save_preferences(value: dict) -> None:
     """Write the preferences, in place of the file. Refused (PreferencesUnreadable, the file kept byte for byte) when the file is
     there but cannot be read: every writer goes through here, and a writer that merged its values into load_preferences' {}
     would otherwise write over every other setting. A writer that merges into the file uses update_preferences."""
+    value = normalised_preferences(value)
     with _PREFERENCES_LOCK:
-        _save_preferences(value)
+        _write_preferences(value)
 
 
-def _save_preferences(value: dict) -> None:
-    read_preferences()
+def normalised_preferences(value: dict) -> dict:
+    """The preferences as the file keeps them: the games folder, the ROM root, the firmware, feedback and ROM folders relative
+    to the export folder when they are inside it. It may touch the disk (a ROM folder is resolved): never under the lock."""
     value = dict(value)
     if value.get('output'):
         output = games_root(value['output'])
@@ -290,6 +321,12 @@ def _save_preferences(value: dict) -> None:
             try:folders[system]=str(path.resolve().relative_to(export_directory()))
             except ValueError:folders[system]=str(path.resolve())
         value['rom_paths']=folders
+    return value
+
+
+def _write_preferences(value: dict) -> None:
+    """The file written as `value` holds it (already normalised), refused over a file that cannot be read. Under the lock."""
+    read_preferences()
     directory = data_directory()
     directory.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix="Retro-Recomp.", suffix=".tmp", dir=directory)

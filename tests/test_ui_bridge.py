@@ -184,7 +184,7 @@ class BridgeTest(unittest.TestCase):
             self.window.close()
         self.assertEqual(json.loads(file.read_text(encoding='utf-8')), kept)
         # a data folder that cannot be written: the window starts all the same, the reset waits for the next start
-        with mock.patch('retrorecomp.paths._save_preferences', side_effect=PermissionError('read-only')):
+        with mock.patch('retrorecomp.paths._write_preferences', side_effect=PermissionError('read-only')):
             self.window = Conversation()
             hello = self.window.ask('hello')
             self.assertEqual((hello.get('error'), hello['theme']), (None, 'ocean'))
@@ -322,10 +322,65 @@ class BridgeTest(unittest.TestCase):
         saved = load_preferences()
         self.assertEqual((saved.get('update_seen'), saved['passes'], saved['first'], saved['second']), (mark, 4, mark, mark))
 
+    def test_a_rom_folder_added_meanwhile_for_another_machine_stays(self):
+        # review of spec/prefs-lock: the ROM folders were one value, replaced whole by the Options save; a folder the ROM lookup
+        # added for another machine while Options was open was lost. They are merged machine by machine now.
+        import threading
+        import time
+        from unittest import mock
+        from retrorecomp import paths
+        from retrorecomp.paths import export_directory, load_preferences
+        mark = str(time.time_ns())
+        gb, nes = Path(tempfile.gettempdir()) / f'gb-{mark}', Path(tempfile.gettempdir()) / f'nes-{mark}'
+        values = self.window.ask('options')['values']
+        root, hooked = paths.preferred_games_root, []
+
+        def lookup_adds_a_folder(preferences):
+            if not hooked:      # once, right after the save's read
+                hooked.append(True)
+                folders = {**load_preferences().get('rom_paths', {}), 'gb': str(gb)}
+                writer = threading.Thread(target=self.window_writes, args=({'rom_paths': folders},))
+                writer.start()
+                writer.join(10)
+            return root(preferences)
+        with mock.patch.object(paths, 'preferred_games_root', lookup_adds_a_folder):
+            self.assertNotIn('error', self.window.ask('save_options', values={**values, 'rom_paths/nes': str(nes)}))
+        folders = load_preferences()['rom_paths']
+        self.assertEqual((Path(folders['gb']), Path(folders['nes'])), (gb.resolve(), nes.resolve()))
+        # paths given as the page gives them (absolute) but unchanged are no change: what another writer put there stays
+        inside = export_directory() / 'Games'
+        before = {'output': 'Games', 'rom_paths': {'nes': 'roms/nes'}, 'passes': 3}
+        change = paths.preferences_change(before, {'output': str(inside), 'rom_paths': {'nes': str(export_directory() / 'roms' / 'nes')},
+                                                   'passes': 3})
+        latest = {'output': 'Elsewhere', 'rom_paths': {'nes': 'other', 'gb': 'gb'}, 'passes': 5}
+        self.assertEqual(change(dict(latest)), latest)
+        # a dict the file did not have yet when the save read it: entry by entry too
+        change = paths.preferences_change({}, {'rom_paths': {'nes': str(export_directory() / 'roms' / 'nes')}})
+        self.assertEqual(change({'rom_paths': {'gb': 'gb'}}), {'rom_paths': {'gb': 'gb', 'nes': str(Path('roms') / 'nes')}})
+
+    def test_nothing_slow_runs_under_the_preferences_lock(self):
+        # the paths are resolved (normalised_preferences) before the lock is taken: another writer is never held up by the disk
+        import threading
+        from unittest import mock
+        from retrorecomp import paths
+        normalise, free = paths.normalised_preferences, []
+
+        def checked(value):
+            probe = threading.Thread(target=lambda: free.append(paths._PREFERENCES_LOCK.acquire(blocking=False) and
+                                                                 (paths._PREFERENCES_LOCK.release() or True)))
+            probe.start()
+            probe.join(10)
+            return normalise(value)
+        with mock.patch.object(paths, 'normalised_preferences', checked):
+            paths.update_preferences(paths.preferences_set({'rom_paths': {'nes': 'roms/nes'}}))
+            paths.save_preferences(paths.load_preferences())
+            paths.update_preferences(paths.preferences_change({}, {'passes': 3}))
+        self.assertEqual(free, [True] * 4, 'the lock was free each time the paths were resolved')
+
     def window_writes(self, values):
         """A background worker of the bridge writing the preferences (ui_bridge.set_preferences's path)."""
-        from retrorecomp.paths import update_preferences
-        update_preferences(lambda latest: {**latest, **values})
+        from retrorecomp.paths import preferences_set, update_preferences
+        update_preferences(preferences_set(values))
 
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
