@@ -229,6 +229,7 @@ impl Roms {
     pub fn tip(&self, strings: &Strings) -> Option<String> {
         let key = match self.hits.hover.as_ref()? {
             XAct::RomsInfo => "roms_model_tip",
+            XAct::RomsOpen => "open_folder",
             XAct::RomsAdd(_) => "roms_add_tip",
             XAct::RomsCreate => "roms_create_tip",
             XAct::RomsCopy => "firmware_copy_tip",
@@ -263,11 +264,19 @@ impl Roms {
         y += small_line + p.px(3.0);
         let browse = t("browse");
         let choose_w = button_width(p, &browse);
-        let field = Rect::new(inner.x, y, inner.w - choose_w - p.px(8.0), control);
+        // the field, the folder shown in the file manager (Arthur, 16 December 2026), then « Choose… »
+        let field = Rect::new(inner.x, y, inner.w - choose_w - control - p.px(16.0), control);
         let room = field.w - p.px(14.0);
         let shown = p.text.elide(&self.root, room, body);
         p.text_field(field, &shown, false, body, State::default(), None);
-        let rect = Rect::new(field.right() + p.px(8.0), y, choose_w, control);
+        let open = Rect::new(field.right() + p.px(8.0), y, control, control);
+        let found = ready && !self.root.is_empty() && self.root_ok;
+        p.button_face(open, Look::Plain, State { hover: self.hits.is(&XAct::RomsOpen), disabled: !found, ..State::default() });
+        p.icon(Icon::Folder, if found { pal.text } else { pal.disabled }, p.px(16.0), false, open.centre());
+        if found {
+            self.hits.push(open, XAct::RomsOpen);
+        }
+        let rect = Rect::new(open.right() + p.px(8.0), y, choose_w, control);
         button(p, &mut self.hits, rect, &browse, XAct::RomsRoot, ready && self.root.is_empty(), !ready);
         y += control + p.px(12.0);
         // the model, optional, with its « i »
@@ -529,6 +538,11 @@ impl App {
             XAct::RomsType(id) => {
                 if let Some(roms) = self.roms() {
                     roms.type_in(&id);
+                }
+            }
+            XAct::RomsOpen => {
+                if let Some(root) = self.roms().filter(|roms| roms.root_ok).map(|roms| roms.root.clone()) {
+                    crate::local::open_folder(std::path::Path::new(&root));
                 }
             }
             XAct::RomsRoot => {
