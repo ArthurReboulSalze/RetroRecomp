@@ -1044,7 +1044,7 @@ void rrhk_combo_restore(bool gamepad) {
                 /* Frame's default is the machine's as it acts now (M9): its entries go, so that it follows the F keys option (second
                  * review N4: a written Ctrl+F4 became a « moved » Frame once the F keys went back to the computer) */
                 bool gone = rr_options.file[0] && rrhk_write_ready();
-                for (int i = 0; i < 3 && gone; ++i) gone = rr_ini_set(rr_options.section, entries[i], NULL, rr_options.file);
+                for (int i = 0; i < 3 && gone; ++i) gone = rr_ini_erase(rr_options.section, entries[i], rr_options.file);
                 if (gone) memcpy(combo->key, keys, sizeof combo->key);
                 continue;
             }

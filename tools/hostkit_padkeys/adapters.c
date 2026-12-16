@@ -392,7 +392,7 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
             if (rrhk_hotkey_moved(2)) { fprintf(stderr, "FAIL a computer reads a saved Quick save key\n"); ++failures; }
             if (!rrhk_combo_fixed(2, false) || !rrhk_combo_fixed(4, false) || rrhk_combo_fixed(2, true)) { fprintf(stderr, "FAIL a computer's hotkey keys are not fixed\n"); ++failures; }
             if (rrhk_combo_fixed(0, false) || rrhk_combo_fixed(1, false)) { fprintf(stderr, "FAIL a computer's keyboard Quit or Restart is fixed\n"); ++failures; }
-            for (int i = 0; i < 3; ++i) rr_ini_set(L"Padkeys.Options", i == 0 ? L"quick_save_key0" : i == 1 ? L"quick_save_key1" : L"quick_save_key2", NULL, file);
+            for (int i = 0; i < 3; ++i) rr_ini_set(L"Padkeys.Options", i == 0 ? L"quick_save_key0" : i == 1 ? L"quick_save_key1" : L"quick_save_key2", L"", file);   /* empty: as missing (no NULL on Linux) */
             memcpy(rrhk_ui()->ini_file, kept_file, sizeof kept_file);
             rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
         }

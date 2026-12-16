@@ -218,6 +218,15 @@ static int rr_key_count(const int keys[3]);
 static bool rr_options_store(const wchar_t *entry, int value);
 /* The same keys, in any order (a modifier's left and right are one, rr_key_alike). */
 static bool rr_key_alike(int a, int b);
+/* An entry gone, so that its default applies again (Frame's keys, D69). Windows deletes it (a NULL value); platform_io.c's Linux
+ * writer takes no NULL (it crashed there, 17 December 2026), so it writes an empty value, which rr_ini_int reads as missing. */
+static bool rr_ini_erase(const wchar_t *section, const wchar_t *entry, const wchar_t *file) {
+#ifdef _WIN32
+    return rr_ini_set(section, entry, NULL, file) != 0;
+#else
+    return rr_ini_set(section, entry, L"", file) != 0;
+#endif
+}
 static bool rr_same_keys(const int a[3], const int b[3]) {
     int matched = 0, in_a = 0, in_b = 0;
     bool used[3] = {false, false, false};       /* one key of b matches once ({LCtrl, RCtrl, X} is not {LCtrl, X, K}: third review) */
@@ -801,7 +810,7 @@ static void rr_combo_default(int index, bool gamepad) {
     }
     if (index == RR_COMBO_FRAME) {
         bool gone = rr_options.file[0] && (rr_options.ready ? rr_options.ready() : rr_mkdir(rr_options.dir) != 0);
-        for (int i = 0; i < 3 && gone; ++i) gone = rr_ini_set(rr_options.section, rr_combo_info[index].keys[i], NULL, rr_options.file);
+        for (int i = 0; i < 3 && gone; ++i) gone = rr_ini_erase(rr_options.section, rr_combo_info[index].keys[i], rr_options.file);
         snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr(gone ? "Settings saved" : "Config unavailable"));
         if (gone) memcpy(rr_options.combo[index].key, rr_options.pending_key, sizeof rr_options.pending_key);
         return;

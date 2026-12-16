@@ -228,7 +228,8 @@ Shift+F3 and a new pad row go to the previous look. On the consoles and the hand
 load, the speed keys, Options, Autofire, Rewind, the looks, Display, Frame) takes keyboard keys the player chooses, Home or the pad's Y
 putting one row back; on the computers and the arcade boards these keys stay fixed ([HOST_KIT D69](HOST_KIT.md#d69)). A save without
 the new entries keeps today's keys exactly; nothing changes until a key is moved. F3 and the « CRT style » row walk Hyllian between
-sharp and arcade ([D35](HOST_KIT.md#d35)); the stored style numbers do not move.
+sharp and arcade ([D35](HOST_KIT.md#d35)); the stored style numbers do not move. On Linux, putting Frame's keys back to their default no longer
+crashes the game (an empty entry stands for a missing one there).
 
 **Moves:** the **host stamp of every machine of the kit** (the kit's shell, the computers' and the arcade boards' adapters,
 `native/game_options.h`, `native/retro_menu.h`, `native/runtime_catalog.inc`), already declared for 1.15.2; no game stamp. An export is
