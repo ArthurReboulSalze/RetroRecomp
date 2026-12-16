@@ -102,8 +102,8 @@ def _catalogue(system: str) -> dict:
     if not catalogues or not catalogues.local_catalogue:
         return {}
     from . import catalogue_record
-    data = catalogue_record.module_for(catalogues.local_catalogue).catalogue()    # catalogue_record is stamped: read, never changed
-    rows = data.get('games') if isinstance(data, dict) else data                     # the Neo Geo's catalogue() is its list of games
+    table = catalogue_record.module_for(catalogues.local_catalogue).catalogue()   # catalogue_record is stamped: read, never changed
+    rows = table.get('games') if isinstance(table, dict) else table                    # the Neo Geo's catalogue() is its list of games
     return {row['set']: row for row in rows or () if isinstance(row, dict) and 'set' in row}
 
 
