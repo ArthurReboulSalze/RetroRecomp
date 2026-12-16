@@ -4,6 +4,7 @@ existing export, and its readable title. Shared by the Tk window (gui_queue.py) 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from . import game_titles
@@ -11,7 +12,7 @@ from .batch import BatchItem, identify_all, system_output
 from .format_routing import group_lines, split_unread
 from .publishing import is_pending
 from .report_schema import fallback_summary
-from .systems.registry import discover_games, folder_profiles
+from .systems.registry import discover_games, folder_profiles, sheet_tracks
 from .gui_common import PROFILES
 
 
@@ -105,10 +106,17 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
         for title, missing, total in sets.incomplete:
             logs.append(tr('x68_set_incomplete', title=title,
                                 missing=', '.join(map(str, missing)), total=total))
+        # The tracks a sheet given with them names are that disc, as in a folder (registry.sheet_tracks): a player's 12 CD-i discs
+        # dropped as their 121 files were 109 rows « Unknown console » besides the 12 discs (16 December 2026). A track given
+        # without its sheet stays a row of its own.
+        tracks = {os.path.normcase(os.path.normpath(track))
+                  for track in sheet_tracks([Path(path) for path in sets.paths if not Path(path).is_dir()])}
         for path in sets.paths:
             if cancel is not None and cancel.is_set():
                 return
             path = Path(path)
+            if os.path.normcase(os.path.normpath(path)) in tracks:
+                continue
             if path.is_dir():
                 try:
                     # Game folders of a machine that takes folders, beside the files (never walked again); the

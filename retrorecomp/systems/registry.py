@@ -214,7 +214,8 @@ def sheet_tracks(roms) -> set:
     `.img` beside a CloneCD `.ccd` of the same name. The sheet is the disc, and it is the row the player converts; a track listed
     beside it would be one more row, refused as "no recognized cartridge header" (a PC Engine CD of three tracks gave three).
     Read from the sheet's own text, 64 KiB at most, and compared by name without touching the disk; a sheet that cannot be read
-    hides nothing. Only what a folder walk found is hidden: a file dropped by name is never."""
+    hides nothing. Only what one walk or one drop found is hidden: a track dropped without its sheet is a row of its own
+    (queue_import.expand_paths)."""
     listed = {_key(rom): rom for rom in roms}
     hidden = set()
     for sheet in roms:

@@ -1,18 +1,21 @@
 """A disc's digest by several threads and remembered between scans (retrorecomp/disc_digests.py): always the first reader's value."""
 import os
 from pathlib import Path
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from retrorecomp import batch, disc_digests, psx_disc  # noqa: F401  (batch binds the digest)
+from retrorecomp import batch, cd_chd, disc_digests, psx_disc  # noqa: F401  (batch binds the digest)
 from retrorecomp.core import ConversionError
+from retrorecomp.systems import UnsupportedConsoleError
 from tests.test_psx_chd import SECTOR, ChdTwins, write_chd
 
 
 class Digests(unittest.TestCase):
     def setUp(self):
         ChdTwins.setUp(self)
-        patcher = patch.object(disc_digests, '_store', return_value=self.dir / 'datas' / disc_digests.NAME)
+        patcher = patch.object(disc_digests, '_store', side_effect=lambda name=disc_digests.NAME: self.dir / 'datas' / name)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -90,6 +93,114 @@ class Digests(unittest.TestCase):
                 disc_digests.remembered():
             self.assertEqual(self.of(self.chd), 'a' * 64)
             self.assertEqual(self.of(self.chd), 'a' * 64)
+
+    def test_a_chd_opened_again_gives_the_same_tables_without_decoding_them(self):
+        self.assertIs(cd_chd.Chd._parse, disc_digests._shared_parse)
+        disc_digests._parsed.clear()
+        first = cd_chd.Chd(self.chd)
+        first.close()
+        reference = cd_chd.Chd.__new__(cd_chd.Chd)          # the stamped reader's own decoding, for the comparison
+        reference.path = self.chd
+        with open(self.chd, 'rb') as reference._file:
+            disc_digests._PARSE(reference)
+        with patch.object(disc_digests, '_PARSE') as decoded:
+            again = cd_chd.Chd(self.chd)
+            again.close()
+            decoded.assert_not_called()
+        names = set(vars(reference)) - {'_file'}
+        self.assertEqual({name: getattr(again, name) for name in names}, {name: getattr(reference, name) for name in names})
+        self.assertEqual(self.facts_of(self.chd), self.facts_of(self.chd))
+        os.utime(self.chd, ns=(1, 1))
+        with patch.object(disc_digests, '_PARSE', side_effect=disc_digests._PARSE) as decoded:
+            cd_chd.Chd(self.chd).close()
+            decoded.assert_called_once()                       # a file that changed is decoded again
+
+    def facts_of(self, path):
+        disc = psx_disc.open_disc(path)
+        try:
+            return disc.geometry(), disc.raw(16)
+        finally:
+            disc.close()
+
+
+class Identities(unittest.TestCase):
+    """What a scan remembers of a whole disc file: the next scan of the same files reads nothing of the disc."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name).resolve()
+        (self.dir / 'g.bin').write_bytes(bytes(SECTOR * 20))
+        (self.dir / 'g.cue').write_text('FILE "g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        (self.dir / 'raw.iso').write_bytes(bytes(2048 * 20))
+        for name, value in (('_store', lambda name=disc_digests.NAME: self.dir / 'datas' / name), ('_cache', {})):
+            patcher = patch.object(disc_digests, name, side_effect=value) if callable(value) else patch.object(disc_digests, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.reads = 0
+
+        def read_rom(path):
+            self.reads += 1
+            return SimpleNamespace(size=SECTOR * 20, sha256=f'{self.reads:064x}', title='')
+        self.disc = SimpleNamespace(id='psx', media_kinds=('disc',), title_from_romset=False, read_rom=read_rom,
+                                    default_video_mode=lambda path: 'pal')
+        for name, value in (('profile_for_path', lambda path, selected=None: self.disc), ('find_profile', lambda name: self.disc)):
+            patcher = patch.object(batch, name, side_effect=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def scan(self, name='g.cue', selected=None):
+        return batch.identify_all(self.dir / name, selected)[0]
+
+    def test_the_same_files_are_named_again_without_reading_the_disc(self):
+        first = self.scan()
+        again = self.scan()
+        self.assertEqual(self.reads, 1)
+        self.assertEqual((again.system, again.sha256, again.size, again.video_hint, again.title, again.error),
+                         (first.system, first.sha256, first.size, first.video_hint, first.title, first.error))
+        self.assertEqual(again.title, 'g')
+
+    def test_a_changed_file_is_read_again(self):
+        self.scan()
+        os.utime(self.dir / 'g.bin', ns=(1, 1))                # the sheet's own file
+        self.assertEqual(self.scan().sha256, f'{2:064x}')
+        self.scan('raw.iso')
+        (self.dir / 'raw.cue').write_text('FILE "raw.iso" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.scan('raw.iso')                                     # a sheet beside a raw image is how the shared reader reads it
+        self.assertEqual(self.reads, 4)
+
+    def test_a_conversion_reads_what_it_converts(self):
+        self.scan()
+        batch.identify(self.dir / 'g.cue')
+        self.assertEqual(self.reads, 2)
+
+    def test_each_choice_of_machine_and_each_code_is_its_own(self):
+        self.scan()
+        self.scan(selected='psx')
+        self.assertEqual(self.reads, 2)
+        with patch.object(disc_digests, '_code', 'another converter'):
+            self.scan()
+        self.assertEqual(self.reads, 3)
+
+    def test_only_a_disc_machine_and_only_what_was_recognised(self):
+        self.disc.media_kinds = ('cartridge',)
+        self.scan()
+        self.scan()
+        self.assertEqual(self.reads, 2)
+        self.disc.media_kinds = ('disc',)
+        with patch.object(batch, 'profile_for_path', side_effect=UnsupportedConsoleError('no')):
+            self.assertTrue(self.scan().unknown)
+        self.assertFalse((self.dir / 'datas' / disc_digests.IDENTITIES).exists())
+
+    def test_a_damaged_or_foreign_entry_is_read_again(self):
+        self.scan()
+        store = self.dir / 'datas' / disc_digests.IDENTITIES
+        store.write_text(store.read_text(encoding='utf-8').replace('"pal"', '7'), encoding='utf-8')
+        self.scan()
+        self.assertEqual(self.reads, 2)
+        store.write_text('[1, 2', encoding='utf-8')
+        self.scan()
+        self.assertEqual(self.reads, 3)
 
 
 if __name__ == '__main__':
