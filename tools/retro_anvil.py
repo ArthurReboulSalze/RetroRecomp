@@ -365,6 +365,56 @@ def build_sdl(kit_parent: Path, kind: str, sdl_source: Path, work: Path) -> tupl
     return prefix, key
 
 
+def is_notice(name: str) -> bool:
+    """A licence or copyright file of an upstream archive (kept when the rest of its folder is left out)."""
+    leaf = name.rsplit('/', 1)[-1].lower()
+    return name.startswith('doc/') and any(word in leaf for word in ('copyright', 'license', 'licence', 'copying', 'notice'))
+
+
+def write_ninja_licence(target: Path, llvm_licence: Path) -> None:
+    """Ninja's licence is the Apache License 2.0 (its archive holds the program only): the full text, as LLVM's licence file carries
+    it before its LLVM exceptions."""
+    text = llvm_licence.read_text(encoding='utf-8')
+    start = text.index('                                 Apache License')
+    end = text.index('---- LLVM Exceptions to the Apache 2.0 License ----')
+    target.write_text('Ninja 1.13.2 (https://github.com/ninja-build/ninja) is licensed under the Apache License, Version 2.0.\n'
+                      'Its text follows.\n\n' + text[start:end].rstrip() + '\n', encoding='utf-8', newline='\n')
+
+
+# Every component of the Linux archive, its licence and where its text is (licenses/README.md).
+LINUX_NOTICES = (
+    ('Zig 0.17.1 (zig/): the compiler driver, with LLVM, clang and lld', 'MIT; LLVM Apache-2.0 with LLVM exceptions', 'zig.LICENSE, llvm.LICENSE.txt'),
+    ("Zig's lib/ (libc++, libc++abi, libunwind, glibc and kernel headers, musl...)", 'each folder\'s own licence', 'zig/lib/**/LICENSE*'),
+    ('CMake 4.4.4 (cmake/) and the libraries it carries', 'BSD-3-Clause and each library\'s terms', 'cmake/'),
+    ('Ninja 1.13.2 (ninja/)', 'Apache-2.0', 'ninja.COPYING'),
+    ('LLVM compiler-rt 22.1.8 builtins and profile runtime (lib/)', 'Apache-2.0 with LLVM exceptions', 'compiler-rt.LICENSE.txt'),
+    ('llvm-profdata 22.1.8 (bin/llvm-profdata)', 'Apache-2.0 with LLVM exceptions', 'llvm.LICENSE.txt'),
+    ('SDL2 2.32.10 (sdl/)', 'zlib', 'SDL2.LICENSE.txt'),
+    ('X11 headers (sdl/include/X11/)', 'MIT/X11 terms of each package', '*.copyright'),
+    ("Retro-Anvil's own scripts (bin/cc, c++, ar, ranlib, strip, pkg-config; git-front/git)", 'MIT', 'retro-anvil.LICENSE'),
+)
+
+
+def write_licence_index(licenses: Path, rows) -> None:
+    lines = ['# Licences of this archive', '', 'Retro-Anvil, the build kit of Retro-Recomp (https://github.com/ArthurReboulSalze/RetroRecomp).',
+             'Nothing of it is part of a game except what a build links into it.', '',
+             '| Component | Licence | Text |', '|---|---|---|']
+    lines += [f'| {component} | {licence} | {text} |' for component, licence, text in rows]
+    (licenses / 'README.md').write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+
+
+def add_windows_notices(prefix: Path) -> None:
+    """The Windows SDL2 archive's notices: SDL2's licence (already in it) and an index naming what built it."""
+    (prefix / 'NOTICE.md').write_text(
+        '# Retro-Anvil: prebuilt SDL2 for Windows x64\n\n'
+        'SDL2 2.32.10 (libsdl-org/SDL at core.SDL_REV), built static by the Retro-Anvil recipe (tools/retro_anvil.py of\n'
+        'https://github.com/ArthurReboulSalze/RetroRecomp) with llvm-mingw 20261006, CMake 4.4.4 and Ninja 1.13.2.\n\n'
+        '| Component | Licence | Text |\n|---|---|---|\n'
+        '| SDL2 2.32.10 (include/, lib/, cmake/) | zlib | LICENSE-SDL2.txt |\n'
+        '| The recipe that built it | MIT | https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/LICENSE |\n\n'
+        'Nothing of llvm-mingw, CMake or Ninja is in this archive.\n', encoding='utf-8', newline='\n')
+
+
 def debian_versions(packages) -> dict:
     """{package: version}, or 'absent' for a package this system does not have."""
     versions = {}
@@ -444,7 +494,7 @@ def linux(arguments) -> dict:
     licenses.mkdir(parents=True)
     zig, cmake, ninja, llvm = (fetch(pin, arguments.cache) for pin in (ZIG, CMAKE, NINJA, LLVM_SOURCE))
     unpack_tar(zig, kit / 'zig')
-    unpack_tar(cmake, kit / 'cmake', keep=lambda name: name.endswith('/Copyright.txt') or not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
+    unpack_tar(cmake, kit / 'cmake', keep=lambda name: is_notice(name) or not name.startswith(('doc/', 'man/', 'share/vim', 'share/emacs',
                                                                              'share/bash-completion', 'share/aclocal'))
                and '/Help/' not in name
                and name not in ('bin/cmake-gui', 'bin/ccmake', 'bin/cpack', 'bin/ctest'))
@@ -453,11 +503,15 @@ def linux(arguments) -> dict:
         (kit / 'ninja' / 'ninja').write_bytes(package.read('ninja'))
     (kit / 'ninja' / 'ninja').chmod(0o755)
     shutil.copyfile(kit / 'zig' / 'LICENSE', licenses / 'zig.LICENSE')
-    shutil.copyfile(next((kit / 'cmake' / 'doc').rglob('Copyright.txt')), licenses / 'cmake.Copyright.txt')
-    (licenses / 'ninja.COPYING').write_text('Ninja is licensed under the Apache License, Version 2.0: '
-                                            'https://github.com/ninja-build/ninja/blob/v1.13.2/COPYING\n', encoding='utf-8')
+    for notice in sorted((kit / 'cmake' / 'doc').rglob('*')):       # CMake's notice and those of the libraries it carries
+        if notice.is_file():
+            target = licenses / 'cmake' / notice.relative_to(kit / 'cmake' / 'doc')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(notice, target)
+    shutil.copyfile(ROOT / 'LICENSE', licenses / 'retro-anvil.LICENSE')     # the kit's own scripts (bin/, git-front/): MIT
     write_programs(kit)
     build_compiler_rt(kit, llvm, work)
+    write_ninja_licence(licenses / 'ninja.COPYING', licenses / 'compiler-rt.LICENSE.txt')
     check_no_libc_override(kit, work)
     build_llvm_profdata(kit, llvm, work)
     check_profile_round_trip(kit, work)
@@ -471,6 +525,7 @@ def linux(arguments) -> dict:
     copy_x11_headers(kit / 'sdl' / 'include', licenses)
     manifest.update(sdl_install_key=key, header_packages=debian_versions(HEADER_PACKAGES))
     (kit / anvil.MANIFEST).write_text(json.dumps(manifest, indent=1), encoding='utf-8')
+    write_licence_index(licenses, LINUX_NOTICES)
     if not anvil.installed(kit):
         raise SystemExit('the kit is incomplete: ' + ', '.join(name for name in anvil.LINUX_PROGRAMS if not (kit / name).exists()))
     from retrorecomp.updater import _verify_linux_kit
@@ -489,6 +544,7 @@ def windows(arguments) -> dict:
     work = arguments.out / 'work-windows'
     shutil.rmtree(work, ignore_errors=True)
     prefix, key = build_sdl(toolchain.tools_directory(), toolchain.LLVM, arguments.sdl, work)
+    add_windows_notices(prefix)
     target = arguments.out / anvil.WINDOWS_SDL_ASSET
     pack_zip(prefix, target)
     return {**describe(target), 'sdl_install_key': key}

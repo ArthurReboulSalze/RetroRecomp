@@ -20,8 +20,7 @@ import threading
 from pathlib import Path
 
 NAME = 'Retro-Anvil'
-KIT = 2                                   # the Linux kit's contents; a new kit is a new folder, never an edit of this one
-SDL_KIT = 1                               # the Windows prebuilt SDL2's
+KIT = 1                                   # the kit's version: a new kit is a new folder and a new release, never an edit
 GLIBC = '2.28'                            # manylinux_2_28 / RHEL 8 / Debian 10 / Steam Linux Runtime 2 « soldier »
 ZIG_TARGET = f'x86_64-linux-gnu.{GLIBC}'
 ZIG_CPU = 'baseline'                      # plain x86-64, like gcc's default; never Zig's own default, the build PC's CPU
@@ -32,17 +31,19 @@ MANIFEST = 'retro-anvil.json'
 LINKER_FLAGS = '-Wl,--strip-all'
 ARCHIVE_VARIABLE = 'RETRO_RECOMP_ANVIL_ARCHIVE'      # a local copy of a kit archive instead of the download
 
-# The published archives: assets of the release that brought this kit, pinned here (size and SHA-256). An empty digest
-# means the asset is not published yet: only a local archive (ARCHIVE_VARIABLE) installs it.
-RELEASE = '1.15.2'
-RELEASE_URL = f'https://github.com/ArthurReboulSalze/RetroRecomp/releases/download/v{RELEASE}/'
+# The published archives: both files of a kit version are the assets of one release of the kit's own repository, tagged
+# anvil-<KIT> and independent of the converter's releases (Arthur, 16 December 2026); pinned here by size and SHA-256. An
+# empty digest means the asset is not published yet: only a local archive (ARCHIVE_VARIABLE) installs it.
+REPOSITORY = 'https://github.com/ArthurReboulSalze/RetroRecomp-anvil'
+RELEASE_TAG = f'anvil-{KIT}'
+RELEASE_URL = f'{REPOSITORY}/releases/download/{RELEASE_TAG}/'
 LINUX_ASSET = f'retro-anvil-{KIT}-linux-x86_64.tar.xz'
-LINUX_SHA256 = '4e0180adf8fc7e6b7d8051c2d21294f1d546c21c4c7d9afd367c0fde4bc709f0'
-LINUX_BYTES = 67254520
-LINUX_INSTALLED_BYTES = 416897967         # before Zig's cache of the install check (about 150 MB more)
-WINDOWS_SDL_ASSET = f'retro-anvil-sdl-{SDL_KIT}-windows-x86_64.zip'
-WINDOWS_SDL_SHA256 = '03cfc1ec3fa518b156b205a8f207c57e0ffe12c79c21fc88c36d97ac5780b879'
-WINDOWS_SDL_BYTES = 1507568
+LINUX_SHA256 = ''                          # pinned once built (tools/retro_anvil.py)
+LINUX_BYTES = 0
+LINUX_INSTALLED_BYTES = 0
+WINDOWS_SDL_ASSET = f'retro-anvil-sdl-{KIT}-windows-x86_64.zip'
+WINDOWS_SDL_SHA256 = 'b4ecbc627d43b04985307d7ca31257f9e7f5a94b1a947fb391d134d9db0b3f93'
+WINDOWS_SDL_BYTES = 1508001
 
 # What a Linux kit must hold to be used (relative to its folder).
 LINUX_PROGRAMS = ('bin/cc', 'bin/c++', 'bin/ar', 'bin/ranlib', 'bin/strip', 'bin/cmake', 'bin/ninja', 'bin/pkg-config',
@@ -215,7 +216,7 @@ def place_sdl(source: Path, prefix: Path, key: str) -> bool:
 
 def windows_sdl_directory() -> Path:
     from .toolchain import tools_directory
-    return tools_directory() / f'retro-anvil-sdl-{SDL_KIT}'
+    return tools_directory() / f'retro-anvil-sdl-{KIT}'
 
 
 def prebuilt_sdl(kind: str) -> Path | None:

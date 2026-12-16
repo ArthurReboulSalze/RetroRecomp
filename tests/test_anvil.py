@@ -79,6 +79,18 @@ class LinuxKitTests(Scratch):
         described = anvil.describe()
         self.assertEqual((described['glibc'], described['compiler']), (anvil.GLIBC, f'zig {anvil.ZIG_VERSION}'))
 
+    def test_the_kits_files_come_from_the_kits_own_repository_one_release_per_version(self):
+        import re
+        pattern = re.compile(r'^https://github\.com/ArthurReboulSalze/RetroRecomp-anvil/releases/download/anvil-(\d+)/'
+                             r'(retro-anvil-(\d+)-linux-x86_64\.tar\.xz|retro-anvil-sdl-(\d+)-windows-x86_64\.zip)$')
+        for asset in (anvil.LINUX_ASSET, anvil.WINDOWS_SDL_ASSET):
+            found = pattern.match(anvil.RELEASE_URL + asset)
+            self.assertIsNotNone(found, asset)
+            numbers = {int(number) for number in found.groups()[::2] + found.groups()[3:] if number and number.isdigit()}
+            self.assertEqual(numbers, {anvil.KIT}, asset)                 # the release, the file and the kit say one version
+        for digest, size in ((anvil.LINUX_SHA256, anvil.LINUX_BYTES), (anvil.WINDOWS_SDL_SHA256, anvil.WINDOWS_SDL_BYTES)):
+            self.assertTrue(digest == '' or (re.fullmatch(r'[0-9a-f]{64}', digest) and size > 0))
+
     def test_the_glibc_and_cpu_aim_stay_portable(self):
         self.assertEqual(anvil.ZIG_TARGET, 'x86_64-linux-gnu.2.28')
         self.assertEqual(anvil.ZIG_CPU, 'baseline')
