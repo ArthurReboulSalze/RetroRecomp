@@ -199,7 +199,22 @@ impl Ui {
         self.strip.set(Item { tag: BASE, text: self.tr(step), detail, share, cancel: true });
     }
 
-    /// The software update's line: its bytes so far (`update_progress`).
+    /// A software update's download starts: its line at once, and no « Restart » left waiting for the one it replaces (the
+    /// converter removes that staged update now; re-review of 16 December 2026: the card came for an update that was gone).
+    pub(crate) fn update_started(&mut self) {
+        self.extras.update_waiting = false;
+        self.update_progress(0.0, 0.0);
+    }
+
+    /// The download's bytes as the converter tells them (`update_progress`): only while its line is there, so a late event
+    /// never brings back a line its × took away, nor one its answer ended.
+    pub(crate) fn update_told(&mut self, done: f64, total: f64) {
+        if self.strip.has(UPDATE) {
+            self.update_progress(done, total);
+        }
+    }
+
+    /// The software update's line: its bytes so far.
     pub(crate) fn update_progress(&mut self, done: f64, total: f64) {
         let version = self.extras.software.as_ref().map(|software| software.version.clone()).unwrap_or_default();
         let text = self.strings.f("downloading_update", &[("version", crate::i18n::Arg::S(version))]);
@@ -311,6 +326,28 @@ mod tests {
         assert!(ui.strip.items.is_empty());
         told(&mut ui, None, None);
         assert!(!ui.extras.base_cancelled);
+    }
+
+    #[test]
+    fn a_new_download_forgets_the_restart_of_the_one_it_replaces_and_a_late_event_brings_no_line_back() {
+        let mut ui = Ui::new();
+        // the first update is ready while a line runs: its question waits
+        ui.extras.update_waiting = true;
+        ui.converting = true;
+        // a second download starts (the converter removes the first staged one), then its × or a failure ends it
+        ui.update_started();
+        assert!(ui.strip.has(UPDATE) && !ui.extras.update_waiting);
+        ui.strip.remove(UPDATE);
+        ui.update_told(10.0, 100.0);
+        assert!(!ui.strip.has(UPDATE), "a late event after the × brings nothing back");
+        ui.converting = false;
+        assert!(!ui.restart_due(), "no question for an update that is gone");
+        // the chain of a line's end (line_done clears `converting`, next_wake asks restart_due): a ready update is asked once
+        ui.extras.update_waiting = true;
+        ui.converting = true;
+        assert!(!ui.restart_due());
+        ui.converting = false;
+        assert!(ui.restart_due() && !ui.restart_due());
     }
 
     #[test]
