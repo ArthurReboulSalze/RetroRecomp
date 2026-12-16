@@ -60,6 +60,12 @@ class Store(unittest.TestCase):
         self.assertEqual(game_names.rename('sms', 'ab' * 32, 'Alex'), 'Alex')
         self.assertEqual(bad.read_text(encoding='utf-8'), damaged)     # the names it held can still be read by hand
         self.assertEqual(game_names.names(), {'sms/' + 'ab' * 32: 'Alex'})
+        # damaged a second time: the first one kept aside stays as it was
+        second = self.path.with_name(game_names.FILE + '.bad2')
+        self.addCleanup(second.unlink, missing_ok=True)
+        self.path.write_text('nope', encoding='utf-8')
+        game_names.rename('sms', 'ab' * 32, 'Alex 2')
+        self.assertEqual((bad.read_text(encoding='utf-8'), second.read_text(encoding='utf-8')), (damaged, 'nope'))
 
 
 class Differences(unittest.TestCase):
@@ -82,6 +88,9 @@ class Differences(unittest.TestCase):
             # a given name replaces the title and keeps the difference, unless the player typed it
             given = {game_names.key(two.system, two.identity): 'Turtles 2P', game_names.key(four.system, four.identity): 'Turtles'}
             self.assertEqual(game_names.shown_titles([four, two], given), {four.key: 'Turtles (4P)', two.key: 'Turtles 2P'})
+            # a whole word only: « 14P » is not « 4P »
+            given[game_names.key(four.system, four.identity)] = 'Turtles 14P'
+            self.assertEqual(game_names.shown_titles([four, two], given)[four.key], 'Turtles 14P (4P)')
             names = game_names.shown_names([four, two, alone], {})
             record = game_record(four, shown=names)
             self.assertEqual((record['title'], record['real_title'], record['tag']), (TURTLES + ' (4P)', TURTLES, ' (4P)'))

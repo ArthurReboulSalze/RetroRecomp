@@ -34,6 +34,14 @@ def _path() -> Path:
     return data_directory() / FILE
 
 
+def _aside(path: Path) -> Path:
+    """Where a damaged names file goes: `game-names.json.bad`, then `.bad2`, `.bad3`… (an earlier one is never written over)."""
+    number = 1
+    while (found := path.with_name(FILE + '.bad' + (str(number) if number > 1 else ''))).exists():
+        number += 1
+    return found
+
+
 def key(system: str, identity: str) -> str:
     return f'{system}/{identity}'
 
@@ -72,7 +80,7 @@ def rename(system: str, identity: str, name: str | None, title: str = '') -> str
         if isinstance(data, dict) and data.get('format', FORMAT) != FORMAT:
             raise ValueError('game-names.json comes from a newer converter.')
         if not isinstance(data, dict) or not isinstance(data.get('names', {}), dict):
-            path.replace(path.with_name(FILE + '.bad'))
+            path.replace(_aside(path))
             data = {}
         kept = dict(data.get('names') or {})
         if text:
@@ -164,7 +172,7 @@ def shown_names(games, given: dict | None = None) -> dict:
         found = differences({game.key: catalogue_row(game) for game in group}) if len(group) > 1 else {}
         for game in group:
             name, tag = given.get(key(game.system, game.identity)), found.get(game.key, '')
-            if name and tag and tag.strip()[1:-1].casefold() in name.casefold():
+            if name and tag and re.search(rf'(?<!\w){re.escape(tag.strip()[1:-1])}(?!\w)', name, re.I):
                 tag = ''                                    # typed by the player: not twice
             shown[game.key] = ((name or game.title) + tag, tag)
     return shown
