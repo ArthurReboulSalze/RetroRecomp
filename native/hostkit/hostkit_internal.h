@@ -543,6 +543,7 @@ bool rrhk_options_look_back(int menu);     /* 16 December 2026: the previous loo
  * -1: none (Quit, Restart and Screenshot keep their own paths); whether its keys are no longer the default ones; the key the kit's own
  * handling knows it by (F8 for Quick save...); whether they hold Ctrl or Alt. */
 int rrhk_hotkey_row(int key, Uint16 mod);
+bool rrhk_hotkey_taken(int key, Uint16 mod);         /* options.c: a row's press that Quit, Restart or Screenshot took (dropped whole) */
 int rrhk_hotkey_give(int key);     /* a control captured on a row's key alone takes it from that row (review M11); the row, -1: none */
 int rrhk_hotkey_count(int row, int key, Uint16 mod);         /* how many of the row's keys the press completes, 0: none */
 int rrhk_hotkey_old_row(int key, Uint16 mod, int *count);    /* a moved row whose default keys the press completes (review M5) */

@@ -490,6 +490,7 @@ static bool row_acts(int row, SDL_Scancode key) {
 }
 /* The kit key (RRHK_KIT_*) a press is, the player's keys first. */
 static int kit_of(SDL_Scancode key, Uint16 mod) {
+    if (rrhk_hotkey_taken(key, mod)) return RRHK_KIT_NONE;      /* Screenshot on Ctrl+Tab: no fast-forward hold too */
     const int row = rrhk_hotkey_row(key, mod);
     if (row >= 0 && rrhk_hotkey_moved(row)) {
         if (!row_acts(row, key)) return RRHK_KIT_NONE;
@@ -760,6 +761,8 @@ void rrhk_poll_events(RrhkRun *run) {
         const Uint16 key_mod = event.type == SDL_KEYDOWN ? event.key.keysym.mod : 0;
         if (event.type == SDL_KEYDOWN) event_mod = key_mod;
         int hot = from_row || event.type != SDL_KEYDOWN ? -1 : rrhk_hotkey_row(key, key_mod);
+        /* a press Quit, Restart or Screenshot took from a row (Screenshot on Shift+F8): theirs alone, the raw key nowhere below */
+        if (!from_row && event.type == SDL_KEYDOWN && rrhk_hotkey_taken(key, key_mod)) continue;
         if (hot >= 0 && !row_acts(hot, key)) hot = -1;
         /* in a menu (review M2): keys that are no menu's (a chord, a function key) act there too, and the old ones give way the same;
          * Options as well, never on a key a menu reads alone (third review M2: S saves in the Saves menu) */

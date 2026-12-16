@@ -1093,13 +1093,20 @@ static int rr_combo_source(const RrCombo *combo) {
      * own keys, at their press (rrhk_hotkey, 16 December 2026): Screenshot alone is polled on the keyboard */
     bool down = combo->key[0] != 0 && combo == &rr_options.combo[RR_COMBO_SHOT];
     for (int i = 0; i < 3; ++i) if (combo->key[i] && !rr_key_held(combo->key[i])) down = false;
-    /* a row of the table held whole with more keys (Screenshot on K, a row on Shift+K) is that press's (third review M1) */
+    /* a row of the table held whole with more keys that holds Screenshot's own (Screenshot on K, a row on Shift+K) is that press's
+     * (third review M1; fourth review: only a row around Screenshot's keys, a Fast forward held elsewhere does not stop F10) */
     for (int c = 0; c < RR_COMBO_ROWS && down; ++c) {
         if (c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT || !rr_options.combo[c].key[0] ||
             rr_key_count(rr_options.combo[c].key) <= rr_key_count(combo->key)) continue;
-        bool whole = true;
+        bool whole = true, around = true;
         for (int i = 0; i < 3; ++i) if (rr_options.combo[c].key[i] && !rr_key_held(rr_options.combo[c].key[i])) whole = false;
-        if (whole) down = false;
+        for (int i = 0; i < 3; ++i) {
+            if (!combo->key[i]) continue;
+            bool in = false;
+            for (int j = 0; j < 3; ++j) in |= rr_key_alike(combo->key[i], rr_options.combo[c].key[j]);
+            around &= in;
+        }
+        if (whole && around) down = false;
     }
     int source = down ? 1 : 0;
     for (int i = 0; i < 4; ++i)

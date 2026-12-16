@@ -273,20 +273,26 @@ int rrhk_hotkey_count(int row, int key, Uint16 mod) {
     if (row < 0 || row >= RR_COMBO_ROWS || key <= 0 || key >= SDL_NUM_SCANCODES || window_close(rr_options.combo[row].key, key, mod)) return 0;
     return keys_complete(rr_options.combo[row].key, key, mod);
 }
-int rrhk_hotkey_row(int key, Uint16 mod) {
+/* The row of the table this press completes most fully (Quit, Restart and Screenshot left out: their own paths, game_options.h); *taken:
+ * one of those three completes as many keys or more, so the press is theirs and no row's (third review M1; Quit asks first). */
+static int table_row(int key, Uint16 mod, bool *taken) {
     int row = -1, most = 0;
+    *taken = false;
     if (key <= 0 || key >= SDL_NUM_SCANCODES) return -1;
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
-        if (c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT) continue;   /* their own paths (game_options.h) */
+        if (c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT) continue;
         const int count = rrhk_hotkey_count(c, key, mod);
         if (count > most) { most = count; row = c; }
     }
-    /* third review M1: Quit, Restart or Screenshot completing as many keys or more is that press's (Quit asks first): no row too */
     for (int c = 0; c < RR_COMBO_ROWS && row >= 0; ++c)
         if ((c == RR_COMBO_QUIT || c == RR_COMBO_RESTART || c == RR_COMBO_SHOT) && rr_options.combo[c].key[0] &&
-            keys_complete(rr_options.combo[c].key, key, mod) >= most) return -1;
+            keys_complete(rr_options.combo[c].key, key, mod) >= most) { *taken = true; return -1; }
     return row;
 }
+int rrhk_hotkey_row(int key, Uint16 mod) { bool taken; return table_row(key, mod, &taken); }
+/* The press completes a row (one at its default keys too: Shift+F8 holds F8) that Quit, Restart or Screenshot took: the kit drops it
+ * whole, so that its raw key acts in no other branch either (fourth review: Screenshot on Shift+F8 also saved). */
+bool rrhk_hotkey_taken(int key, Uint16 mod) { bool taken; table_row(key, mod, &taken); return taken; }
 /* A row moved away whose default keys this press completes (the longest; `count`: how many keys): its old keys do nothing now (review M5). */
 int rrhk_hotkey_old_row(int key, Uint16 mod, int *count) {
     int row = -1;

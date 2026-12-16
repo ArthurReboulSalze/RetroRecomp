@@ -2542,6 +2542,7 @@ static void capture_row(int row, SDL_Scancode a, SDL_Scancode b, SDL_Scancode c)
 static bool ctrl_alt_typing(void) { const SDL_Keymod mod = SDL_GetModState(); return !((mod & KMOD_CTRL) && (mod & KMOD_ALT)); }
 static int review_wait;
 static bool review_ready;
+static int kept_shift = -1;           /* the control on Left Shift, moved away for the fourth review's steps */
 /* The reviews of 16 December 2026 of D69: B2 (the Spectrum's Ctrl+Alt keys act), a computer's and an arcade board's keys fixed (Arthur),
  * M2 (a moved chord acts in a menu, its old key does not), M5 (old default keys give way), M6 (a key name with « % »), M9 (Frame's key as it
  * acts), M10 (Ctrl + a game control's key asked on a console), M11 (a control takes a hotkey's key, said), the per-row default. */
@@ -2754,7 +2755,7 @@ static void hotkeys_review_script(void) {
         key_with(SDL_SCANCODE_F3, KMOD_LCTRL); review_wait = 2;
         break;
     case 30:
-        CHECK(ui->filter == hot_start_filter);
+        CHECK(ui->filter == hot_start_filter && rrhk_fit_said() != NULL);       /* it framed (its notice: « Framed », or why not) */
         ui->menu = 0;                                                             /* Frame's bar, if it opened one */
         review_wait = 2;
         break;
@@ -2792,7 +2793,47 @@ static void hotkeys_review_script(void) {
         if (ui->menu) key(SDL_SCANCODE_ESCAPE);
         rrhk_combo_clear(0, false); review_wait = 2;
         break;
-    case 38:
+    case 38: {
+        /* fourth review: the third's steps that had none. Fast forward on Shift+F8 holds and saves nothing (Select, on Left Shift here,
+         * moved away for these steps) */
+        for (int a = 0; a < ui->machine->action_count; ++a) if (ui->keys[0][a] == SDL_SCANCODE_LSHIFT) { kept_shift = a; ui->keys[0][a] = SDL_SCANCODE_KP_8; }
+        capture_row(RRHK_COMBO_FAST, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_F8, 0); review_wait = 4;
+        break;
+    }
+    case 39:
+        CHECK(ini(L"Test3D.Options", L"fast_forward_key1") == SDL_SCANCODE_F8);
+        hot_start_filter = quick_saves;
+        key_with(SDL_SCANCODE_F8, KMOD_LSHIFT); review_wait = 6;
+        break;
+    case 40:
+        CHECK(quick_saves == hot_start_filter);
+        /* Max speed on Ctrl+M toggles, and mutes nothing */
+        capture_row(RRHK_COMBO_MAX, SDL_SCANCODE_LCTRL, SDL_SCANCODE_M, 0); review_wait = 4;
+        break;
+    case 41:
+        CHECK(ini(L"Test3D.Options", L"max_speed_key1") == SDL_SCANCODE_M);
+        hot_start_filter = (ui->max_speed != 0) | (rrhk_sound_muted() ? 2 : 0);
+        key_with(SDL_SCANCODE_M, KMOD_LCTRL); review_wait = 2;
+        break;
+    case 42:
+        CHECK((ui->max_speed != 0) != ((hot_start_filter & 1) != 0) && rrhk_sound_muted() == ((hot_start_filter & 2) != 0));
+        key_with(SDL_SCANCODE_M, KMOD_LCTRL); review_wait = 2;                    /* back */
+        break;
+    case 43:
+        /* Screenshot on Ctrl+F6 (Autofire's F6 at its default, held with Ctrl): the press is Screenshot's alone, Autofire stays */
+        capture_row(RRHK_COMBO_SHOT, SDL_SCANCODE_LCTRL, SDL_SCANCODE_F6, 0); review_wait = 4;
+        break;
+    case 44:
+        CHECK(ini(L"Test3D.Options", L"screenshot_key1") == SDL_SCANCODE_F6);
+        hot_start_filter = ui->autofire;
+        key_with(SDL_SCANCODE_F6, KMOD_LCTRL); review_wait = 2;
+        break;
+    case 45:
+        CHECK((ui->autofire != 0) == (hot_start_filter != 0));
+        if (kept_shift >= 0) ui->keys[0][kept_shift] = SDL_SCANCODE_LSHIFT;
+        review_wait = 2;
+        break;
+    case 46:
         CHECK(!rrhk_hotkey_moved(RRHK_COMBO_FRAME) || ini(L"Test3D.Options", L"frame_key1") == SDL_SCANCODE_F3);
         rrhk_combo_restore(false);
         CHECK(rrhk_frame_key(SDL_SCANCODE_F4, KMOD_LCTRL) && !rrhk_hotkey_moved(RRHK_COMBO_FRAME));
@@ -5296,7 +5337,7 @@ int main(int argc, char **argv) {
     /* 6b. the review of D69 */
     begin(hotkeys_review_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 38);
+    CHECK(step >= 46);
     plain.kit_keys_alt = false; plain.keyboard_pad = NULL; plain.machine_fkeys = 0;
     /* 6b. 1.8.2: the Pause on Start against the restart combination Start+Select. */
     plain.host_pause = 1 + A_ANALOG;
