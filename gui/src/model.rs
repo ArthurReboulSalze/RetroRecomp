@@ -391,7 +391,12 @@ pub struct RowTexts<'a> {
 
 impl RowTexts<'_> {
     pub fn system_name(&self, row: &Row) -> String {
-        self.systems.get(&row.system).map(|system| system.name.clone()).unwrap_or_else(|| self.strings.t("unknown_console"))
+        if let Some(system) = self.systems.get(&row.system) {
+            return system.name.clone();
+        }
+        // A file that is no machine's but is known for what it is (an audio CD) is named: `<refusal>_system`.
+        let named = row.refusal.as_ref().map(|refusal| format!("{refusal}_system")).filter(|key| self.strings.has(key));
+        self.strings.t(named.as_deref().unwrap_or("unknown_console"))
     }
 
     /// gui_queue.video_display.

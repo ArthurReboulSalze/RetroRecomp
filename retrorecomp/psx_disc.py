@@ -536,6 +536,12 @@ class _ChdSource:
 _CHD_MODES = {'MODE2_RAW': 'MODE2/2352', 'MODE1_RAW': 'MODE1/2352', 'AUDIO': 'AUDIO'}
 
 
+def audio_only(disc: Disc) -> bool:
+    """A disc with no data track at all: a soundtrack or a music CD, no game for any machine (a CD-i Ready disc looks so too and is
+    told apart by its own reader first)."""
+    return bool(disc.tracks) and all(track.mode == 'AUDIO' for track in disc.tracks)
+
+
 def read_chd(path: Path) -> Disc:
     """A CHD of a CD (version 4 or 5, any of its codecs), with the numbering of sectors of its CUE/BIN source (`cd_chd.layout`, shared
     with the PC Engine CD). A CHD with a parent, a GD-ROM or a track of a mode the PlayStation reader does not take is refused."""

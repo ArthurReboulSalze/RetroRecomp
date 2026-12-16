@@ -36,6 +36,19 @@ typedef struct {
 void rr_cdi_hashes(const struct cdi *m, RrCdiHashes *out);
 
 /* The whole machine between two fields, in a fixed order of members and without a pointer (little-endian hosts): the same bytes on Windows and Linux. */
+/* A game on several discs (cdi_disc.c): how many it holds, the one in the drive (from 0), and putting another one there (0: there is none). */
+struct disc;
+int rr_cdi_disc_count(const struct disc *d);
+int rr_cdi_disc_current(const struct disc *d);
+int rr_cdi_disc_select(struct disc *d, int index);
+
+/* The drive's tray (cdi_access.inc), for a change of disc as a hand does it. SLAVE_TRAY_... (slave.h); moving it is the machine's own command, which the software sees;
+ * 0: the slave is in the middle of another command, ask again next field. While the tray goes out nothing can be read. */
+int rr_cdi_tray(const struct cdi *m);
+int rr_cdi_tray_move(struct cdi *m, int out);
+/* The disc the drive reads, without a word to the slave: after a state is loaded (the slave's side is in the state). */
+void rr_cdi_disc_attach(struct cdi *m, struct disc *d);
+
 size_t rr_cdi_state_size(void);
 void rr_cdi_state_save(const struct cdi *m, uint8_t *out);
 void rr_cdi_state_load(struct cdi *m, const uint8_t *in);

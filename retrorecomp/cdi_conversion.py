@@ -230,6 +230,25 @@ def check_nvram(executable: Path, folder: Path, frames: int, script: Path, sha25
             'valid_file_loaded': True, 'damaged_files_set_aside': sorted(damaged)}
 
 
+CHANGE_AT, RESET_AT, AFTER_RESET = 10, 200, 900     # the tray is in again after about two seconds; the reset comes after it
+
+
+def check_disc_change(executable: Path, folder: Path, script: Path, number: int) -> None:
+    """In fresh processes: a game that changes to disc `number` and is reset must then run, field for field, as the same game reset with
+    that disc in the drive from the start. Both are reset at the same field, so the battery memory has lived the same time."""
+    frames = ('--restart-at', str(RESET_AT))
+
+    def fields(name: str, *extra: str) -> list[str]:
+        result = run(executable, folder, name, RESET_AT + AFTER_RESET, script, *extra, *frames, ends_at=AFTER_RESET)
+        if result['disc'] != number:
+            raise ConversionError(f'Philips CD-i: after a change to disc {number} the drive holds disc {result["disc"]}.')
+        return result['trace'].read_text(encoding='ascii').splitlines()[1 + RESET_AT:]
+    started = fields(f'start-{number}', '--start-disc', str(number))
+    changed = fields(f'change-{number}', '--change-disc', str(number), '--change-at', str(CHANGE_AT))
+    if changed != started or len(changed) != AFTER_RESET:
+        raise ConversionError(f'Philips CD-i: a reset after a change to disc {number} does not start that disc; existing export preserved.')
+
+
 def played(identity: str, names: list[str]) -> set[tuple[int, ...]]:
     """The instructions the interpreter ran in the player's own game (F12), as steps to build: hints only, never recorded as seen by a route and never shared. A row that is
     not one whole instruction of this machine is left out."""
@@ -255,7 +274,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             standard_override=None, profile=None, cdi_player_rom=None, emit=print, **unused) -> Path:
     if not converter_available():
         raise ConversionError(NOT_YET)
-    item = cdi.read_input(path)          # of a set of discs, the first: `item.path` is that disc
+    item = cdi.read_input(path)          # of a set of discs, all of them: `item.path` is the one the game starts from
     rom = cdi.player_rom(cdi_player_rom)
     if rom is None:
         raise ConversionError('The Philips CD-i needs your own player ROM (a CD-i 220 F2 or a CD-i 200): choose it in Options (a file, a ZIP or a folder; '
@@ -283,7 +302,15 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     output = Path(output or games_directory(system_id='cdi') / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
     feedback = ingest('cdi', item.sha256, output, emit=emit)
-    plan = routes(item.sha256, frames=max(1200, min(int(frames or 3600), 20000)), level=level)
+    field_count = max(1200, min(int(frames or 3600), 20000))
+    plan = routes(item.disc_sha256, frames=field_count, level=level)
+    # Each further disc the player can start from has a route of its own, started with it in the drive: its code is seen and compared too.
+    starts = {}
+    for number, (member, digest) in enumerate(zip(item.later, item.disc_digests[1:]), 2):
+        if cdi.recognise(member) is True:
+            name = f'disc-{number}'
+            plan.append((name, max(field_count, PLAY_FRAMES), script_text(play_rows(max(field_count, PLAY_FRAMES), int(digest[:8], 16)))))
+            starts[name] = ('--start-disc', str(number))
     work, timings = ROOT / '.build' / 'cdi' / item.sha256[:12], {}
     suffix = '.exe' if os.name == 'nt' else ''
     with entry_lock(work, timeout=3600):
@@ -294,19 +321,24 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             scripts[name] = checks / 'inputs' / (name + '.inputs')
             scripts[name].write_text(text, encoding='ascii', newline='\n')
         if item.discs > 1:
-            emit(f'Philips CD-i: This game holds disc 1 of {item.discs} only: changing disc is not possible yet.')
+            emit(f'Philips CD-i: This game holds {item.discs} discs: change disc in play with « Change disc » (N); a reset starts the disc then in.')
         emit(f'Philips CD-i: scan level {level}, routes ' + ', '.join(f'{name} ({count} fields)' for name, count, _ in plan) + '.')
         phase = time.perf_counter()
         pack = checks / 'disc.pack'
-        disc = cdi_disc.open_disc(item.path)
+        discs = []
         try:
-            held = disc_pack.write_for_game([disc], pack, emit)
+            discs.extend(cdi_disc.open_disc(member) for member in item.members)
+            held = disc_pack.write_for_game(discs, pack, emit)
         except (disc_pack.PackError, cdi_disc.DiscError) as error:
             raise ConversionError(f'The CD-i disc cannot be read whole: {error}') from None
         finally:
-            disc.close()
+            for disc in discs:
+                disc.close()
         timings['disc'] = round(time.perf_counter() - phase, 3)
         emit(f'Philips CD-i: {held.describe()}')
+        video = cdi_static.video_discs(pack)
+        if video:
+            emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, which is not emulated. Its films, or the whole game, will not play.')
         phase = time.perf_counter()
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}
@@ -330,11 +362,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         with stages.phase('reference_runs'):
             reference.update(zip(scripts, side_by_side(plan, lambda row: run(
                 observer, checks / 'reference', row[0], row[1], scripts[row[0]], '--reference', '--observe', str(checks / f'{row[0]}.seen'),
-                '--places', str(checks / f'{row[0]}.places'), '--disc', str(pack)))))
+                '--places', str(checks / f'{row[0]}.places'), '--disc', str(pack), *starts.get(row[0], ())))))
         for name, _, _ in plan:
             learn(checks / f'{name}.seen')
             places += cdi_translate.read_places(checks / f'{name}.places')
             require(reference[name]['nonuniform_frames'] > 0, lambda: ConversionError(f'Philips CD-i {name}: no picture was produced.'))
+            if name in starts:
+                continue          # a further disc need not start a game on its own: what it shows is reported, not required
             require_moving_picture(route_liveness(reference[name]['trace']), lambda: ConversionError(
                 f'Philips CD-i {name}: the picture never changed during the route; the game is stuck.'))
             stopped = stopped_at(reference[name]['trace'])
@@ -363,7 +397,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             with stages.phase('native_runs'):
                 results.update(zip(scripts, side_by_side(plan, lambda row: run(
                     executable, checks / f'native-{attempt + 1}', row[0], row[1], scripts[row[0]], '--observe', str(checks / f'{row[0]}-{attempt + 1}.seen'),
-                    '--disc', str(pack)))))
+                    '--disc', str(pack), *starts.get(row[0], ())))))
             for name, _, _ in plan:
                 learn(checks / f'{name}-{attempt + 1}.seen')
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
@@ -384,7 +418,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         packed = checks / ('packed-game' + suffix)
         delivered = deliver_packed(game, packed, 'Philips CD-i', emit)
         with stages.phase('packed_replays'):
-            replayed = replay_packed(delivered, plan, lambda row: run(packed, checks / 'packed', row[0], row[1], scripts[row[0]]),
+            replayed = replay_packed(delivered, plan, lambda row: run(packed, checks / 'packed', row[0], row[1], scripts[row[0]], *starts.get(row[0], ())),
                                      same=lambda row, result: same_trace(result['trace'], reference[row[0]]['trace']),
                                      mismatch=lambda row: ConversionError(f'Philips CD-i {row[0]}: the delivered game differs from the reference.'),
                                      workers=core_budget.workers(len(plan), per_worker_mb=ROUTE_PEAK_MB))
@@ -397,6 +431,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             states, nvram = side_by_side((lambda: check_states(packed, checks / 'states', play[1], scripts['play'], final['play']['trace']),
                                           lambda: check_nvram(packed, checks / 'nvram', play[1], scripts['play'], item.sha256)), lambda check: check())
         timings['state_checks'] = round(time.perf_counter() - phase, 3)
+        if item.later:
+            emit('Philips CD-i: checking that a change of disc followed by a reset starts the new disc.')
+            phase = time.perf_counter()
+            with stages.phase('state_checks'):
+                for number in range(2, item.discs + 1):
+                    check_disc_change(packed, checks / 'discs', scripts['play'], number)
+            timings['disc_change'] = round(time.perf_counter() - phase, 3)
     rows = []
     for name, count, text in plan:
         result = final[name]
@@ -418,7 +459,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'system': {'id': PHILIPS_CDI.id, 'name': PHILIPS_CDI.name, 'status': PHILIPS_CDI.status}, 'target': target_id(),
               'rom': item.metadata(), 'converted': True,
               'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata(),
-                       **({'set': {'discs': item.discs, 'held': 1, 'change_disc': False}} if item.discs > 1 else {})},
+                       **({'digital_video_discs': video} if video else {}),
+                       **({'set': {'discs': item.discs, 'members': [member.name for member in item.members], 'change_disc': True,
+                                   'reset_starts_the_disc_in_the_drive': True}} if item.later else {})},
               'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,

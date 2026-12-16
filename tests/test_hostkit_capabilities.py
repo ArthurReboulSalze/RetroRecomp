@@ -40,8 +40,9 @@ class DefaultsOffTests(unittest.TestCase):
                                       '.pixel_pitch', '.rumble'),
                      # The arcade player: a set with a wheel, a stick or a dial reads the two sticks; every other set declares none (the value is 0).
                      'rrhk_arcade.c': ('.analog_sticks',),
-                     # The CD-i: the left stick moves the pointer in proportion (rrhk_pad_axes in its run_frame), as the player's thumbstick does.
-                     'rrhk_cdi.c': ('.analog_sticks',)}
+                     # The CD-i: the left stick moves the pointer in proportion (rrhk_pad_axes in its run_frame), as the player's thumbstick does;
+                     # a game on several discs changes the one in the drive (1.15.2).
+                     'rrhk_cdi.c': ('.analog_sticks', '.host_media', '.media_count', '.media_current', '.media_select')}
         # The PlayStation, for which they were made, declares them (tests/test_psx_adapter.py checks its table).
         for path in (KIT / 'adapters').iterdir():
             if path.name == 'rrhk_psx.c':

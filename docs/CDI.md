@@ -8,8 +8,8 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 - **What converts**: a base-player CD-i disc (CHD, or CUE with BIN, raw sectors) with a CD-i 220 F2 or CD-i 200 player ROM. Eight discs were converted, none dropped.
 - **Played by a person**: Hotel Mario (France) and Lemmings (Europe), by the owner, on pad, stick and mouse.
 - **Reach play on scripted routes, not played by a person**: CD-i Pinball, Link: The Faces of Evil, Rise of the Robots, Tetris, Zelda's Adventure, Burn:Cycle. They may still have faults only a player sees.
-- **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops. CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
-- **Games on several discs**: one row, one game, holding **disc 1 only**; changing disc in the game is not built (section 2). The 7th Guest, on two discs, also needs the Digital Video cartridge and does not run.
+- **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops; the conversion says so when it reads the disc (section 3). CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
+- **Games on several discs**: one row, one game holding **every disc**; « Change disc » (N, or the in-game menu) puts the next one in, and a reset starts the disc then in (section 2). The 7th Guest, on two discs, also needs the Digital Video cartridge and does not run.
 - **Known limits**: one player's pointer (a two-player game that needs the second controller cannot be played by two); no keyboard; NTSC runs about 0.7 % slow; code not seen on the conversion's routes
   runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured. On Linux, three discs were converted on
   Debian 13 (WSL) with the traces of Windows; no game was played there.
@@ -50,20 +50,29 @@ Read in place and never changed: a **CHD**, or a **CUE sheet** with its BIN file
 by its extension: the label in sector 16 (`CD-I `, system `CD-RTOS`), which names the application the player starts. `retrorecomp/cdi_disc.py` reads the
 label and the directories of the Green Book on top of the converter's common disc readers (`psx_disc`, `cd_chd`).
 
-A sheet that names its tracks `CDI/2352` or `CDI/2336` (Redump's CD-i sheets do) is read as the Mode 2 sectors they are.
+A sheet that names its tracks `CDI/2352` (Redump's CD-i sheets do) is read as the Mode 2 sectors it holds.
 
-**Games on several discs.** Discs of one folder named « (Disc 1) », « (Disc 2) » whose content is a CD-i game's are one entry, a playlist written under
-`datas/cdi-sets` (the files stay where they are); a player's own M3U of CD-i discs is read the same way. The converted game holds the **first disc** and
-says so in the queue, the conversion's log and its report (`disc.set`). Changing disc in the game is not built: nothing here has proved that a game takes a
-swapped disc, and the one two-disc game known to us needs the Digital Video cartridge.
+**Games on several discs.** Discs of one folder named « (Disc 1) », « (Disc 2) » (or « (Disc 1 of 2) ») are one entry when the game on them is a CD-i
+game: a playlist written under `datas/cdi-sets` (the files stay where they are). A player's own M3U of CD-i discs is read the same way.
 
-- **One set, one edition**: whatever follows the disc number in the name (a region, a revision) is part of it, so two editions are never merged. A lone
-  « I » is read as a Roman numeral, not as a ninth disc.
-- **The first disc decides**, since it alone goes into the game: a later disc that cannot be read or converted does not hold it back. If the first disc
-  cannot be converted and no other can, the set is one refused row with its reason.
-- **Each file stays its own row** when a disc of the set is another machine's (it opens and holds no CD-i program), or when the first disc is a CD-i disc
-  that cannot be converted while a later one can.
+- **Every disc goes into the game.** It starts with disc 1 in the drive. « Change disc » (N, or the in-game menu, the same way as on the other disc
+  machines) opens the tray, puts the next disc in and closes it; a reset then boots the disc that is in. A second disc that is another game (a
+  two-game set) is played that way, and so is a soundtrack disc, which the player's own menu plays as a music CD. In a multiplayer match the disc is
+  not changed.
+- **What the conversion checks.** Each further disc that is a CD-i disc has a route of its own, started with it in the drive. On the finished program,
+  for every further disc, a change of disc followed by a reset gives, field for field, the run started with that disc. **What it does not check**: a
+  game that asks for disc 2 while it runs. No such disc that runs without the Digital Video cartridge has been in hand.
+- **One set, one edition**: a group in parentheses after the disc number (a region, a revision) is part of the name, so two editions are never merged;
+  in square brackets only a dump code (`[a]`, `[h]`...) is, not what TOSEC writes there about each disc. A lone « I » is read as a Roman numeral, not
+  as a ninth disc.
+- **The first disc decides**: the game starts from it. A later disc that cannot be read refuses the whole set with the disc's name, so that no disc is
+  left out without a word. If the first disc cannot be converted and no other can, the set is one refused row with its reason.
+- **Each file stays its own row** when a disc of the set is another machine's (it holds data and no CD-i program), or when the first disc is one the
+  player cannot start from (a music CD, or a CD-i disc that cannot be converted while a later one can).
 - A player's own M3U of **another machine's** CUE or CHD files takes nothing out of the queue: those discs are listed as before.
+
+**An audio CD** (audio tracks only, no data) that is no part of a game is listed as « Audio CD », with no game on it and not converted, never as
+an unknown system. This is the same for every disc machine.
 
 Refused, with the reason, on a row that says « Philips CD-i » (never « Unknown system »):
 
@@ -76,9 +85,9 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 ## 3. What is left out, and why
 
 - **The Digital Video cartridge** (MPEG films): a stage of its own, later. The engine's model of it and its MPEG decoders are not compiled. A disc that
-  needs it starts and shows its own message; nothing in the label says so beforehand.
+  needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
+  says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway.
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
-- **Changing disc** during a game (section 2).
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 
 ## 4. The game
@@ -88,12 +97,12 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 | Controls | one player: the pointer and its two buttons. The mouse (captured while the game plays, a middle click releases it), the arrows or a pad's directions (the stick pushed to the end: 14 units of 768 a field from the first one, so that a game reading the pointer's travel, as Hotel Mario's menu does at one step per 50 units, answers them as it answers the stick) and the left stick (nothing inside the threshold every machine uses, half its travel: a stick at rest never moves the pointer; then up to 14 as far as it is pushed) all move the same pointer; S and D, or A and B of a pad, are buttons 1 and 2, as the mouse's left and right buttons. A pad's gyro or touchpad can move it too, once turned on in F2. A disc whose controls cannot be guessed has two lines of its own on the F1 page (`cdi_build.HELP`, keyed by the disc's digest: Hotel Mario, button 1 jumps, button 2 shuts a door, up takes a lift) |
 | Where the pointer is | the machine keeps it: some games put it back in the middle, so a hand's movement is added to where it is |
 | Saves | the player's 8 KiB of battery memory, beside the game (`datas/saves`), without the clock's eight registers: the clock starts from the PC's local date. It holds the player's own settings too, so each game has its own player |
-| Quick states | F8 and F9, the 16-bit family's file (machine number 13): the same disc, player ROM, engine and machine sources |
+| Quick states | F8 and F9, the 16-bit family's file (machine number 13): the same discs, player ROM, engine and machine sources; the disc that was in comes back with the state |
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
 | Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. PAL or NTSC is the video timing of the conversion list. Nothing else |
-| The disc | held by the game after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
+| The disc | every disc of the game, held after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
 
@@ -257,5 +266,5 @@ The engine's pin and those of the other sources are in [UPSTREAMS.md](UPSTREAMS.
 | `native/hostkit/adapters/rrhk_cdi.c` | the machine on the common player shell |
 | `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py`, `tools/cdi_translate_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
 
-The game's identity is the digest of the disc's raw sectors, so a CHD and the CUE/BIN set it was made from are one game. The player ROM is part of what an
+The game's identity is the digest of the disc's raw sectors, so a CHD and the CUE/BIN set it was made from are one game; a game on several discs has a digest of all of theirs, in order. The player ROM is part of what an
 export depends on (its hash), not of the game.

@@ -111,7 +111,7 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     embed_resources(project, {103: project / 'player.rom', 203: project / 'notices.txt', 205: project / 'export-identity.bin'})
     _write(project / STEPS / 'cdi_game.h', '#pragma once\n'
            f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n'
-           + (f'#define RR_CDI_HELP_{HELP[item.sha256]}\n' if item.sha256 in HELP else ''))
+           + (f'#define RR_CDI_HELP_{HELP[item.disc_sha256]}\n' if item.disc_sha256 in HELP else ''))
     _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal))
     _write(project / 'CMakeLists.txt', game_cmake())
     stage(project, 'cdi', item.sha256)

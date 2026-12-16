@@ -103,10 +103,16 @@ class DiskSets:
     claimed: list = field(default_factory=list)
 
 
+# The dump codes of a name in square brackets ([a], [a2], [b], [h Group], [T+Fre]): the only groups after a CD's number that make
+# another copy of it. TOSEC also describes each disc there ([The Game], [CD-Audio], [DVC], a serial), and marks a verified one [!].
+DUMP_CODE = re.compile(r'\[(?:(?:a|b|c|cr|f|h|m|o|p|t|tr|u|v)\d*(?:[ +-][^\]]*)?|T[+-][^\]]*)\]')
+
+
 def disk_tag(name, by_folder=False, disc=False):
     """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too.
-    `disc`: of a CD (a kind with `claims`), named as Redump does: every group after the number tells an edition apart (a region, a
-    revision), so two editions are never one set, and « I » is a Roman numeral, not a ninth disc."""
+    `disc`: of a CD (a kind with `claims`), named as Redump or TOSEC do: every group in parentheses after the number tells an edition
+    apart (a region, a revision), so two editions are never one set; in square brackets only a dump code does; and « I » is a Roman
+    numeral, not a ninth disc."""
     stem = Path(name).stem
     match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
     if not match:
@@ -120,7 +126,11 @@ def disk_tag(name, by_folder=False, disc=False):
         return None
     # "[a]" alternate dumps form their own set, never mixed with the originals.
     rest = stem[match.end():]
-    flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)) if disc else ''.join(re.findall(r'\[[^\]]*\]', rest))
+    if disc:
+        flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)
+                        if group.startswith('(') or DUMP_CODE.fullmatch(group))
+    else:
+        flags = ''.join(re.findall(r'\[[^\]]*\]', rest))
     return stem[:match.start()].rstrip(), flags, number, total
 
 

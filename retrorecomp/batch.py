@@ -117,6 +117,21 @@ def identify(path: Path, selected_system: str | None = None, *, variant: str = '
     return _identified(path, selected_system, variant=variant)[0]
 
 
+def audio_cd(path: Path) -> bool:
+    """Whether the file is a disc of CD audio tracks alone: a soundtrack or a music CD, which any disc machine's import can meet."""
+    if path.suffix.casefold() not in ('.cue', '.ccd', '.chd'):
+        return False
+    from . import psx_disc
+    try:
+        disc = psx_disc.open_disc(path)
+    except (OSError, ValueError):
+        return False
+    try:
+        return psx_disc.audio_only(disc)
+    finally:
+        disc.close()
+
+
 def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = ''):
     """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again."""
     title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
@@ -140,6 +155,11 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
         return BatchItem(path, title, system=exc.detected_system, error=str(exc),
                          selected_system=selected_system or "", skipped=True), None
     except UnsupportedConsoleError as exc:
+        if not getattr(exc, 'refusal', None) and audio_cd(path):
+            # Asked after every machine, so a disc one of them reads or refuses in its own words keeps that answer (a CD-i Ready
+            # disc is audio tracks too). No unknown system: it is known for what it is, and there is nothing to convert.
+            return BatchItem(path, title, error=f'{path.name}: an audio CD (CD audio tracks only): there is no game on it to convert.',
+                             refusal='audio_cd', skipped=True, selected_system=selected_system or ''), None
         if getattr(exc, 'refusal', None):
             # The machine's own source, refused as it is (an Amiga archive of several games): the row names the machine and says
             # why in the words of `exc.refusal`, an interface string, instead of « Unknown console ».

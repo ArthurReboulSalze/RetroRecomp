@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from retrorecomp import batch, cdi, cdi_conversion, cdi_disc, cdi_rom, core, firmware_search, queue_import, rom_sources  # noqa: E402
+from retrorecomp import batch, cdi, cdi_conversion, cdi_disc, cdi_rom, cdi_static, core, disc_pack, firmware_search, queue_import, rom_sources  # noqa: E402
 from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path, registry  # noqa: E402
 
 FRAME, SECTOR, SYNC = 2448, 2352, b'\x00' + b'\xff' * 10 + b'\x00'
@@ -75,8 +75,8 @@ def user_sectors(sector16: bytes) -> list[bytes]:
     return data
 
 
-def raw_sector(user: bytes, lba: int, submode: int = 0x08) -> bytes:
-    subheader = bytes([0, 0, submode, 0]) * 2
+def raw_sector(user: bytes, lba: int, submode: int = 0x08, coding: int = 0) -> bytes:
+    subheader = bytes([0, 0, submode, coding]) * 2
     bcd = lambda value: value // 10 << 4 | value % 10  # noqa: E731
     at = lba + 150
     return (SYNC + bytes([bcd(at // 4500), bcd(at // 75 % 60), bcd(at % 75), 2]) + subheader + user).ljust(SECTOR, b'\0')
@@ -93,14 +93,22 @@ def write_cue(folder: Path, sector16: bytes, mode: str = 'MODE2/2352', name: str
     return sheet
 
 
-def write_chd(folder: Path, sector16: bytes, name: str = 'disc') -> Path:
+def write_audio_cue(folder: Path, name: str) -> Path:
+    """A music CD: one audio track."""
+    (folder / f'{name}.bin').write_bytes(bytes(range(256)) * (SECTOR * 8 // 256))
+    sheet = folder / f'{name}.cue'
+    sheet.write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n', encoding='utf-8')
+    return sheet
+
+
+def write_chd(folder: Path, sector16: bytes, name: str = 'disc', kind: str = 'MODE2_RAW') -> Path:
     """A version 5 CHD without compression: the header, the metadata, the map of hunk positions, the hunks."""
     frames = [sector + bytes(FRAME - SECTOR) for sector in raw_sectors(sector16)]
     per_hunk = 8
     frames += [bytes(FRAME)] * (-len(frames) % per_hunk)
     hunk_bytes = FRAME * per_hunk
     hunks = len(frames) // per_hunk
-    meta = f'TRACK:1 TYPE:MODE2_RAW SUBTYPE:NONE FRAMES:{SECTORS} PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0'.encode() + b'\0'
+    meta = f'TRACK:1 TYPE:{kind} SUBTYPE:NONE FRAMES:{SECTORS} PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0'.encode() + b'\0'
     meta_at = 124
     map_at = meta_at + 16 + len(meta)
     first = -(-(map_at + 4 * hunks) // hunk_bytes)           # an uncompressed map gives positions in whole hunks
@@ -226,7 +234,7 @@ class DiscSetTests(Scratch):
         files, logs = queue_import.expand_paths(paths, lambda key, **values: (key, values))
         return [files, logs]
 
-    def test_two_discs_are_one_row_of_the_first_disc(self):
+    def test_two_discs_are_one_row_and_one_game_holding_both(self):
         first, second = self.disc(1), self.disc(2, mode='CDI/2352')
         files, logs = self.queue([second, first])
         self.assertEqual(len(files), 1)
@@ -234,9 +242,16 @@ class DiscSetTests(Scratch):
         self.assertIn(('cdi_set_queued', {'title': 'Two Discs (Europe)', 'count': 2}), logs)
         row = batch.identify(files[0])
         self.assertEqual((row.system, row.title, row.error), ('cdi', 'Two Discs', ''))
-        self.assertEqual(row.sha256, cdi.read_input(first).sha256)
         item = cdi.read_input(files[0])
-        self.assertEqual((item.discs, item.path), (2, first.resolve()))
+        self.assertEqual((item.discs, item.members), (2, (first.resolve(), second.resolve())))
+        self.assertEqual(row.sha256, item.sha256)                      # both discs make the game's identity; one disc keeps its own
+        self.assertNotIn(item.sha256, (cdi.read_input(first).sha256, cdi.read_input(second).sha256))
+        self.assertEqual(item.disc_sha256, cdi.read_input(first).sha256)
+        discs = [cdi_disc.open_disc(member) for member in item.members]
+        for disc in discs:
+            self.addCleanup(disc.close)
+        held = disc_pack.write(discs, self.folder / 'game.pack')
+        self.assertEqual(len(held.discs), 2)
         self.assertEqual(self.queue([self.folder])[0], files)          # the folder gives the same one row
 
     def test_an_unreadable_disc_of_the_set_never_shows_as_an_unknown_system(self):
@@ -248,11 +263,8 @@ class DiscSetTests(Scratch):
                 files, _ = self.queue(discs)
                 self.assertEqual(len(files), 1)
                 row = batch.identify(files[0])
-                if broken == 2:            # the game holds disc 1 only, which reads
-                    self.assertEqual((row.system, row.error), ('cdi', ''))
-                    continue
                 self.assertEqual((row.system, row.refusal, row.unknown), ('cdi', 'cdi_set', False))
-                self.assertIn('Disc 1 of 2', row.error)
+                self.assertIn(f'Disc {broken} of 2', row.error)          # no disc is ever left out without a word
                 self.assertIn('missing', row.error)
 
     def test_a_set_of_another_machine_is_left_as_its_files(self):
@@ -303,13 +315,13 @@ class DiscSetTests(Scratch):
         self.assertEqual((sets.paths, sets.incomplete), ([disc], []))
 
     def test_the_first_disc_decides_the_set(self):
-        """Only disc 1 goes into the game: what the other discs are never takes it away."""
+        """The game starts from disc 1: a later disc the player could not start never takes it away, it goes in with it."""
         video = label(b'CD001', b'CD-RTOS CD-BRIDGE')
-        # disc 2 is a CD-i disc that cannot be converted: one row, disc 1
+        # disc 2 is a film disc: one row, both discs
         first, second = self.disc(1, game='Extra'), self.disc(2, sector=video, game='Extra')
         files, _ = self.queue([first, second])
         row = batch.identify(files[0])
-        self.assertEqual((len(files), row.system, row.error, row.sha256), (1, 'cdi', '', cdi.read_input(first).sha256))
+        self.assertEqual((len(files), row.system, row.error, cdi.read_input(files[0]).discs), (1, 'cdi', '', 2))
         # disc 2 is another machine's: not one game, each disc its own row
         first, second = self.disc(1, game='Mixed'), self.other('Mixed (Disc 2)')
         self.assertEqual(self.queue([first, second]), [[first, second], []])
@@ -330,7 +342,54 @@ class DiscSetTests(Scratch):
         playlist = self.folder / 'Mine.m3u'
         playlist.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
         row = batch.identify(playlist)
-        self.assertEqual((row.system, row.error, row.sha256), ('cdi', '', cdi.read_input(discs[0]).sha256))
+        self.assertEqual((row.system, row.error, row.sha256), ('cdi', '', cdi.read_input(playlist).sha256))
+        self.assertEqual(cdi.read_input(playlist).discs, 2)
+
+    def test_an_audio_cd_is_named_and_never_an_unknown_system(self):
+        for path in (write_audio_cue(self.folder, 'Songs'), write_chd(self.folder, label(), name='Music', kind='AUDIO')):
+            with self.subTest(path.suffix):
+                row = batch.identify(path)
+                self.assertEqual((row.system, row.refusal, row.unknown, row.skipped), ('', 'audio_cd', False, True))
+                self.assertIn('audio CD', row.error)
+
+    def test_tosec_names_of_a_game_and_its_soundtrack_are_one_row(self):
+        """The names of a player's set (16 December 2026): the groups after « (Disc n of m) » describe each disc, not an edition."""
+        start = '7th Proof (1994)(Tests)(EU)'
+        game = write_cue(self.folder, label(), name=f'{start}(Disc 1 of 2)[!][The Game][DVC][8110033V113 50404169 02]')
+        music = write_audio_cue(self.folder, f'{start}(Disc 2 of 2)[!][The Music, Die Musik][CD-Audio]')
+        files, _ = self.queue([music, game])
+        self.assertEqual(len(files), 1)
+        row = batch.identify(files[0])
+        self.assertEqual((row.system, row.error), ('cdi', ''))
+        self.assertEqual(cdi.read_input(files[0]).members, (game.resolve(), music.resolve()))
+
+    def test_tosec_names_of_a_game_on_two_discs_are_one_row(self):
+        discs = [self.disc(number, game='Unused') for number in (1, 2)]
+        names = [f'Creature Proof (1996)(Tests)(EU)(Disc {number} of 2)[DVC]' for number in (1, 2)]
+        named = []
+        for number, (disc, name) in enumerate(zip(discs, names), 1):
+            data = bytearray(label())
+            data[2000] = number
+            named.append(write_cue(self.folder, bytes(data), name=name))
+            disc.unlink()
+        files, _ = self.queue(named)
+        self.assertEqual((len(files), cdi.read_input(files[0]).discs), (1, 2))
+        self.assertEqual(rom_sources.disk_tag('Game (EU)(Disc 1 of 2)[a].cue', disc=True)[1].strip(), '[a]')     # an alternate dump stays apart
+        self.assertEqual(rom_sources.disk_tag('Game (EU)(Disc 1 of 2)[The Game][DVC].cue', disc=True)[1], '')
+
+    def test_a_disc_with_mpeg_video_is_told_from_its_sectors(self):
+        sectors = raw_sectors(label())
+        for name, extra, expected in (('plain', raw_sector(bytes(2048), SECTORS), []),
+                                      ('film', raw_sector(bytes(2048), SECTORS, submode=0x62, coding=0x0F), [1]),
+                                      ('sound', raw_sector(bytes(2048), SECTORS, submode=0x64, coding=0x7F), [1])):
+            with self.subTest(name):
+                (self.folder / f'{name}.bin').write_bytes(b''.join(sectors) + extra)
+                sheet = self.folder / f'{name}.cue'
+                sheet.write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='utf-8')
+                disc = cdi_disc.open_disc(sheet)
+                self.addCleanup(disc.close)
+                disc_pack.write([disc], self.folder / f'{name}.pack')
+                self.assertEqual(cdi_static.video_discs(self.folder / f'{name}.pack'), expected)
 
 
 class PlayerRomTests(Scratch):
