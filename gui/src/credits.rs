@@ -155,8 +155,10 @@ pub const NOTES: &[(&str, &str)] = &[("Sharp X68000", "credits_x68_status"), ("A
 /// line that says what it brought. Shown after « Made by Retro-Recomp » (Arthur, 4 December 2026); a new contributor is one
 /// row here and one line in the eight languages (retrorecomp/i18n.py).
 pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/popcar2", "credits_contributor_popcar2")];
-/// The credits' own links besides the projects and the contributors: the music's composer and the author.
+/// The credits' own links besides the projects and the contributors: the music's composer, the author and the site (shown
+/// without its scheme: the wordmark at the very end opens it too).
 pub const CHIPLOOM_URL: &str = "https://github.com/ArthurReboulSalze/ChipLoom";
+pub const SITE_NAME: &str = "retro-recomp.com";
 pub const AUTHOR_URL: &str = "https://github.com/ArthurReboulSalze";
 
 /// One piece of the scrolling list, laid out once for the stage's width.
@@ -168,7 +170,7 @@ struct Piece {
     link: Option<XAct>,
     /// A box's number in its top left corner (« 01 »), drawn in mono.
     number: bool,
-    /// The wordmark, drawn with cells of this size (0: a text).
+    /// The wordmark, drawn with cells of this size (0: a text); it opens the site.
     wordmark: i32,
 }
 
@@ -423,15 +425,20 @@ impl Credits {
             y -= p.px(5.0);
             close(p, &mut self.frames, &mut y);
         }
-        // the wordmark, then « Keep your games alive »: no motto between them, the two would say the same (Arthur, 14 Dec 2026)
+        // the wordmark (it opens the site), then « Keep your games alive »: no motto between them, the two would say the same
+        // (Arthur, 14 Dec 2026); the terms, the links (the notices, the music, the site), and the site's address once more as
+        // the roll's last line (Arthur, 16 Dec 2026)
         let cell = p.px(4.0).max(2);
         y += p.px(20.0);
-        self.pieces.push(Piece { y, lines: Vec::new(), style: s(8.0), colour: white, link: None, number: false, wordmark: cell });
+        self.pieces.push(Piece { y, lines: Vec::new(), style: s(8.0), colour: white, link: Some(XAct::Open(crate::extras::SITE_URL)), number: false, wordmark: cell });
         y += 8 * cell + p.px(22.0);
         y += text(p, &mut self.pieces, &strings.t("credits_thanks"), y, b(17.0), white, None, room) + p.px(18.0);
         y += text(p, &mut self.pieces, &strings.t("credits_license"), y, s(9.0), muted, None, room) + p.px(8.0);
         y += text(p, &mut self.pieces, &strings.t("credits_game_names"), y, s(9.0), muted, None, room) + p.px(20.0);
-        y += text(p, &mut self.pieces, "libxmp-lite  /  miniaudio", y, s(9.0), gold, Some(XAct::Notices), room);
+        y += text(p, &mut self.pieces, "libxmp-lite  /  miniaudio", y, s(9.0), gold, Some(XAct::Notices), room) + p.px(6.0);
+        y += text(p, &mut self.pieces, "ChipLoom", y, s(9.0), gold, Some(XAct::Open(CHIPLOOM_URL)), room) + p.px(6.0);
+        y += text(p, &mut self.pieces, SITE_NAME, y, s(9.0), gold, Some(XAct::Open(crate::extras::SITE_URL)), room) + p.px(34.0);
+        y += text(p, &mut self.pieces, SITE_NAME, y, b(12.0), gold, Some(XAct::Open(crate::extras::SITE_URL)), room);
         self.total = y + p.px(80.0).max(height * 35 / 100);
         self.glide.maximum = (self.total - height).max(0) as f32;
         self.glide.position = self.glide.position.min(self.glide.maximum);
@@ -460,7 +467,7 @@ impl Credits {
         // the header band
         let header_h = p.px(HEADER);
         let band = Rect::new(inner.x, inner.y, inner.w, header_h);
-        self.header(p, band, &scene, strings, now, logo);
+        self.header(p, band, &scene, now, logo);
         // the hint bar
         let hint_style = p.ui(9.0);
         let hint_h = p.text.line_height(hint_style) + p.px(14.0);
@@ -497,7 +504,7 @@ impl Credits {
         (after != before).then(|| STAGES[after])
     }
 
-    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, strings: &Strings, now: f32, logo: Option<&crate::gfx::Image>) {
+    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, now: f32, logo: Option<&crate::gfx::Image>) {
         let header_h = band.h;
         let step = p.px(4.0).max(1);
         let mut y = 0;
@@ -509,7 +516,7 @@ impl Credits {
         }
         // the logo in the middle; the wordmark closes the roll (Arthur, 14 Dec 2026)
         if let Some(logo) = logo {
-            let height = p.px(68.0);
+            let height = p.px(61.2); // 68 until 16 Dec 2026: a tenth smaller (Arthur)
             if self.logo.as_ref().is_none_or(|(drawn, _)| *drawn != height) {
                 let width = (logo.width as f32 * height as f32 / logo.height as f32).round().max(1.0);
                 self.logo = Some((height, crate::looks::logo(&crate::png::resize(logo, width as usize, height as usize), &p.pal)));
@@ -520,21 +527,10 @@ impl Credits {
                 p.c.image(picture, band.x + (band.w - letters) / 2, band.y + (header_h - p.px(2.0) - height) / 2);
             }
         }
-        let small = p.ui(8.0);
-        let line_h = p.text.line_height(small);
-        let tag_y = band.y + p.px(57.0) - line_h / 2;
-        // the music's credit at the right, a link
-        let chiploom = strings.t("credits_chiploom");
-        let w = p.text.width(&chiploom, small);
+        // the sound button alone at the right, in the band's middle: the music's credit is at the end of the roll (16 Dec 2026)
         let right = band.right() - p.px(18.0);
-        let link = Rect::new(right - w, tag_y, w, line_h);
-        let colour = if self.hits.is(&XAct::Open(CHIPLOOM_URL)) { scene.gold_hover } else { scene.gold };
-        p.text.draw(p.c, &chiploom, link.x, link.y, small, colour);
-        p.c.fill(Rect::new(link.x, link.bottom() - p.px(1.0), w, p.px(1.0).max(1)), colour);
-        self.hits.push(link, XAct::Open(CHIPLOOM_URL));
-        // the sound button on the wordmark's line, its right edge on the credit's
         let size = p.px(18.0);
-        let mute = Rect::new(right - size, band.y + p.px(33.0) - size / 2, size, size);
+        let mute = Rect::new(right - size, band.y + (header_h - p.px(2.0) - size) / 2, size, size);
         if self.hits.is(&XAct::Mute) {
             p.c.fill(mute, mix(scene.background, scene.gold, 0.2));
         }
@@ -665,8 +661,16 @@ impl Credits {
             if piece.wordmark > 0 {
                 let (cells, width) = crate::theme::wordmark();
                 let (cell, x) = (piece.wordmark, middle - width * piece.wordmark / 2);
+                let hover = piece.link.as_ref().is_some_and(|link| self.hits.is(link));
+                let letters = if hover { scene.gold_hover } else { piece.colour };
                 for (column, row, hyphen) in cells {
-                    p.c.fill(Rect::new(x + column * cell, top + row * cell, cell, cell), if hyphen { scene.gold } else { piece.colour });
+                    p.c.fill(Rect::new(x + column * cell, top + row * cell, cell, cell), if hyphen { scene.gold } else { letters });
+                }
+                if let Some(link) = &piece.link {
+                    let area = Rect::new(x, top, width * cell, h).intersect(r);
+                    if !area.is_empty() {
+                        self.hits.push(area, link.clone());
+                    }
                 }
                 continue;
             }
@@ -854,6 +858,27 @@ mod tests {
             now += 1.0 / 60.0;
         }
         assert_eq!(fast.stage, 0); // a remembered lighter stage is tried one richer, once
+    }
+
+    #[test]
+    fn the_wordmark_opens_the_site_and_the_roll_ends_on_its_address() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut text = crate::text::Text::load(&assets, false).unwrap();
+        let mut pixels = vec![0u32; 1120 * 940];
+        let mut canvas = crate::gfx::Canvas::new(&mut pixels, 1120, 940);
+        let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut Default::default(), pal: crate::theme::Palette::named(""),
+                                s: crate::paint::Scale(1.0) };
+        let mut credits = Credits::new("minimal");
+        credits.lay_out(&mut paint, &Strings::default(), 1000, 700);
+        let site = Some(XAct::Open(crate::extras::SITE_URL));
+        let wordmark = credits.pieces.iter().position(|piece| piece.wordmark > 0).unwrap();
+        assert_eq!(credits.pieces[wordmark].link, site, "the wordmark opens the site");
+        assert_eq!(credits.pieces[wordmark + 1].lines.join(" "), "credits_thanks", "« Keep the games alive » right under it");
+        let tail: Vec<_> = credits.pieces.iter().rev().take(4).map(|piece| (piece.lines.join(" "), piece.link.clone())).collect();
+        assert_eq!(tail, [(SITE_NAME.to_string(), site.clone()), (SITE_NAME.to_string(), site.clone()), ("ChipLoom".to_string(), Some(XAct::Open(CHIPLOOM_URL))),
+                          ("libxmp-lite  /  miniaudio".to_string(), Some(XAct::Notices))], "the address is the last line, after the links");
+        assert!(credits.pieces.iter().all(|piece| piece.y <= credits.pieces.last().unwrap().y));
+        assert_eq!(crate::extras::SITE_URL.trim_end_matches('/'), format!("https://{SITE_NAME}"));
     }
 
     #[test]

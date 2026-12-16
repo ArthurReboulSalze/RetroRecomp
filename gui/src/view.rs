@@ -1322,7 +1322,7 @@ mod tests {
     }
 
     #[test]
-    fn the_wordmark_leads_to_the_site_and_the_front_end_shows_neither_band_nor_toolbar() {
+    fn the_wordmark_leads_home_and_the_front_end_shows_neither_band_nor_toolbar() {
         let mut text = text();
         let mut u = ui();
         let l = layout(&u, &mut text, Scale(1.0), (1120, 800));

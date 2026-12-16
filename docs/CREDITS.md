@@ -24,8 +24,8 @@ window itself, without the graphics card's 3D functions: a floor running to the 
 wireframe cubes that cross the stage and bounce at its edges. It is drawn twenty times a second. A slower PC sheds the costlier
 effects by itself, from full to light, then minimal, and the choice is remembered.
 
-The logo stands in the band at the top of the page. The machines have their boxes and links (boards built on the same projects share one), then come what Retro-Recomp
-brings itself, its contributors, the Retro-Recomp lettering and the thanks. A component that a licence page names and no box does is in the notices. The list glides by itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
+The logo stands in the band at the top of the page, with the sound button. The machines have their boxes and links (boards built on the same projects share one), then come what Retro-Recomp
+brings itself, its contributors, the Retro-Recomp lettering (it opens the site), the thanks, the links to the notices, to ChipLoom and to the site, and last the site's address. A component that a licence page names and no box does is in the notices. The list glides by itself, waits at each end and turns back. It stays still while the pointer is on a link or while you drag it, and a wheel turn or an arrow
 key moves it by hand before it glides on.
 
 The three supplied ChipLoom compositions are original four-channel `M.K.` MOD
@@ -33,7 +33,7 @@ files under `MEDIAS/trackers_chiploom`. A random selection excludes the previous
 track, including across application restarts. The sound button's state and the last selection
 use a small `datas/credits-player.json`; no updates are written during playback.
 The footer shows the track's title and the level of its four channels. The author's name links to the author's GitHub,
-and the music's credit to [ChipLoom](https://github.com/ArthurReboulSalze/ChipLoom).
+and the music's line, near the end, to [ChipLoom](https://github.com/ArthurReboulSalze/ChipLoom).
 
 Playback uses **libxmp-lite 4.7.3**, also used as a reference by ChipLoom, with
 **miniaudio 0.11.23** for native device output. Patterns, sample loops, notes and
