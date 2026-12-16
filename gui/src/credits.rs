@@ -426,8 +426,8 @@ impl Credits {
             close(p, &mut self.frames, &mut y);
         }
         // the wordmark (it opens the site), then « Keep your games alive »: no motto between them, the two would say the same
-        // (Arthur, 14 Dec 2026); the terms, the links (the notices, the music, the site), and the site's address once more as
-        // the roll's last line (Arthur, 16 Dec 2026)
+        // (Arthur, 14 Dec 2026); the terms, the links (the notices, the music), and the site's address as the roll's last line
+        // (Arthur, 16 Dec 2026)
         let cell = p.px(4.0).max(2);
         y += p.px(20.0);
         self.pieces.push(Piece { y, lines: Vec::new(), style: s(8.0), colour: white, link: Some(XAct::Open(crate::extras::SITE_URL)), number: false, wordmark: cell });
@@ -436,8 +436,8 @@ impl Credits {
         y += text(p, &mut self.pieces, &strings.t("credits_license"), y, s(9.0), muted, None, room) + p.px(8.0);
         y += text(p, &mut self.pieces, &strings.t("credits_game_names"), y, s(9.0), muted, None, room) + p.px(20.0);
         y += text(p, &mut self.pieces, "libxmp-lite  /  miniaudio", y, s(9.0), gold, Some(XAct::Notices), room) + p.px(6.0);
-        y += text(p, &mut self.pieces, "ChipLoom", y, s(9.0), gold, Some(XAct::Open(CHIPLOOM_URL)), room) + p.px(6.0);
-        y += text(p, &mut self.pieces, SITE_NAME, y, s(9.0), gold, Some(XAct::Open(crate::extras::SITE_URL)), room) + p.px(34.0);
+        // the site's address once, larger, a little under the music's link (Arthur, 16 Dec 2026: no small copy above it)
+        y += text(p, &mut self.pieces, "ChipLoom", y, s(9.0), gold, Some(XAct::Open(CHIPLOOM_URL)), room) + p.px(16.0);
         y += text(p, &mut self.pieces, SITE_NAME, y, b(12.0), gold, Some(XAct::Open(crate::extras::SITE_URL)), room);
         self.total = y + p.px(80.0).max(height * 35 / 100);
         self.glide.maximum = (self.total - height).max(0) as f32;
@@ -874,9 +874,10 @@ mod tests {
         let wordmark = credits.pieces.iter().position(|piece| piece.wordmark > 0).unwrap();
         assert_eq!(credits.pieces[wordmark].link, site, "the wordmark opens the site");
         assert_eq!(credits.pieces[wordmark + 1].lines.join(" "), "credits_thanks", "« Keep the games alive » right under it");
-        let tail: Vec<_> = credits.pieces.iter().rev().take(4).map(|piece| (piece.lines.join(" "), piece.link.clone())).collect();
-        assert_eq!(tail, [(SITE_NAME.to_string(), site.clone()), (SITE_NAME.to_string(), site.clone()), ("ChipLoom".to_string(), Some(XAct::Open(CHIPLOOM_URL))),
+        let tail: Vec<_> = credits.pieces.iter().rev().take(3).map(|piece| (piece.lines.join(" "), piece.link.clone())).collect();
+        assert_eq!(tail, [(SITE_NAME.to_string(), site.clone()), ("ChipLoom".to_string(), Some(XAct::Open(CHIPLOOM_URL))),
                           ("libxmp-lite  /  miniaudio".to_string(), Some(XAct::Notices))], "the address is the last line, after the links");
+        assert_eq!(credits.pieces.iter().filter(|piece| piece.lines.join(" ") == SITE_NAME).count(), 1, "the address once");
         assert!(credits.pieces.iter().all(|piece| piece.y <= credits.pieces.last().unwrap().y));
         assert_eq!(crate::extras::SITE_URL.trim_end_matches('/'), format!("https://{SITE_NAME}"));
     }
