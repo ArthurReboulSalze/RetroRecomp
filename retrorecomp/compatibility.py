@@ -58,7 +58,8 @@ ROWS_READ = (
 )
 KEEP_RELEASES = 12              # the oldest entries are dropped when a release adds its own
 # Rows whose export cannot be vouched for: gone, not a file the converter can read, or changed since its receipt.
-UNVOUCHED = frozenset(('missing', 'unverified', 'changed'))
+UNVOUCHED = frozenset(('missing', 'unverified', 'changed', 'unknown_core'))
+UNKNOWN_CORE = '?'                # export_unit: built with a core this version no longer declares, so never compatible
 
 
 def _document(path: Path | None = None) -> dict:
@@ -146,8 +147,9 @@ def stamp_keys(system: str) -> list:
 
 def export_unit(system: str, report_path) -> str | None:
     """The stamp unit of an export of a machine of several cores (machine_cores.py), read from its report: '' for the primary
-    core, the core's id for another; a report of 1.15.1 or before names its engine by `backend` only. None for a machine
-    without cores, or when the report cannot be read (then every unit is asked: never more than proved)."""
+    core, the core's id for another, UNKNOWN_CORE for one this version no longer declares; a report of 1.15.1 or before names
+    its engine by `backend` only. None for a machine without cores, or when the report cannot be read (then every unit is
+    asked: never more than proved)."""
     from . import machine_cores
     if not machine_cores.cores(system) or not report_path:
         return None
@@ -157,9 +159,10 @@ def export_unit(system: str, report_path) -> str | None:
         return None
     if not isinstance(report, dict):
         return None
-    if isinstance(report.get('core'), str):
-        return machine_cores.unit_of_report(system, report)
-    return machine_cores.unit(system, {'backend': report.get('backend')})
+    core = machine_cores.core_of_report(system, report)
+    if core is None:
+        return UNKNOWN_CORE
+    return '' if core == machine_cores.primary(system) else core.id
 
 
 def compatible_version(version: str, system: str, table: dict | None = None, stamps=running_stamps,
@@ -167,7 +170,7 @@ def compatible_version(version: str, system: str, table: dict | None = None, sta
     """`running` when an export made by release `version` for `system` would be left as it is by the running converter
     (every role stamp recorded for that release, and its digest of the tables, equal the running ones); '' otherwise, and
     for an export of the running version itself."""
-    if not version or version == running:
+    if not version or version == running or unit == UNKNOWN_CORE:
         return ''
     entries = (table if table is not None else _table()).get(version, {})
     # A machine with stamp units is compatible when every one of its units is (the library's row does not say which unit

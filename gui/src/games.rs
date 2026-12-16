@@ -52,7 +52,7 @@ pub struct Game {
 }
 
 /// The statuses a row is to review for (compiled_games_view.ATTENTION), and the calm ones « Report missing » replaces.
-const ATTENTION: [&str; 4] = ["new_hints", "fallback", "changed", "unreadable"];
+const ATTENTION: [&str; 5] = ["new_hints", "fallback", "changed", "unreadable", "unknown_core"];
 const CALM: [&str; 3] = ["no_hints", "covered", "chip"];
 /// How many file names the status line gives for games found without their report.
 const NAMED: usize = 3;

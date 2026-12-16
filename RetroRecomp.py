@@ -472,6 +472,8 @@ def main() -> int:
     memory = sub.add_parser("memory", parents=[common], help="Show game memory or import verified observations.")
     memory.add_argument("rom", type=path_argument, nargs="?")
     memory.add_argument("--import-manifest", type=Path)
+    memory.add_argument("--core", metavar="NAME", help="For a machine with more than one core: the core whose library is shown "
+        "and imported into (default for an import: the core of the export the manifest comes from, else the one chosen in Options).")
     from retrorecomp import cli_commands
     games = sub.add_parser("games", parents=[common], help="List the compiled games of this PC (the Compiled Games list).")
     games.add_argument("--system", action="append", metavar="ID", help="Only this machine (its id, as `inspect` prints it); repeatable.")
@@ -573,8 +575,14 @@ def main() -> int:
             if args.json:
                 emit_json(json.dumps({'dependencies_ready': True}))
         elif args.command == "memory":
+            if args.core and not args.rom:
+                parser.error("--core goes with a ROM.")
             if args.rom:
                 system = profile_for_path(args.rom)
+                if args.core:
+                    from retrorecomp.machine_cores import named
+                    if not named(system.id, args.core):
+                        parser.error(f'--core {args.core}: {system.name} has no such core. ' + core_list() + '.')
                 if system.id=='ng':
                     if args.import_manifest:
                         raise ConversionError('Neo Geo uses BIOS-scoped numeric memory, not Sega observation manifests.')
@@ -649,10 +657,19 @@ def main() -> int:
                     from retrorecomp.nes import memory_summary
                     emit_json(json.dumps(memory_summary(system.read_rom(args.rom)), indent=2, ensure_ascii=False))
                     return 0
-                game = GameMemory(system.read_rom(args.rom),
-                    library_root(system.id) if system.id != 'sms' else None)
+                rom, core = system.read_rom(args.rom), None
                 if args.import_manifest:
-                    print(json.dumps(game.import_manifest(args.import_manifest), indent=2), file=sys.stderr if args.json else sys.stdout)
+                    core = cli_commands.manifest_core(system.id, rom.sha256, args.import_manifest, args.core)
+                elif args.core:
+                    core = named(system.id, args.core)
+                if core is None:        # one core, or nothing asked: the machine's own library, its primary core's
+                    game = GameMemory(rom, library_root(system.id) if system.id != 'sms' else None)
+                else:
+                    from retrorecomp.machine_cores import library_root as core_library
+                    game = GameMemory(rom, core_library(system.id, core))
+                if args.import_manifest:
+                    added = game.import_manifest(args.import_manifest) | ({'core': core.id} if core else {})
+                    print(json.dumps(added, indent=2), file=sys.stderr if args.json else sys.stdout)
                 result, each = game.summary(), cli_commands.core_memories(system.id, game.rom)
                 emit_json(json.dumps(result | ({'cores': each} if each else {}), indent=2, ensure_ascii=False))
             else:

@@ -482,6 +482,89 @@ class OneRuleTests(unittest.TestCase):
                          'call machine_cores.former_backend(saved) instead')
 
 
+class RemovedCoreTests(unittest.TestCase):
+    """An export built with a core this version no longer declares is of an unknown core, never judged as the primary's."""
+
+    def test_the_verdicts(self):
+        import json, tempfile
+        from retrorecomp import compatibility
+        from retrorecomp.compiled_games import Game, refresh
+        from retrorecomp.platforms import target_id
+        stamps = ('a' * 64, 'b' * 64, 'c' * 64)
+        table = {'1.15.1': {'sms': {**dict(zip(compatibility.ROLES, stamps)), 'rows': 'r'}}}
+        judge = lambda unit: compatibility.compatible_version('1.15.1', 'sms', table, lambda key: stamps, running='1.15.2',
+                                                              rows=lambda system: 'r', unit=unit)
+        self.assertEqual(judge(''), '1.15.2')                    # the primary's export: compatible
+        self.assertEqual(judge(compatibility.UNKNOWN_CORE), '')  # whatever the stamps say
+        for content in ({'core': 'gone'}, {'backend': 'gone'}):
+            with self.subTest(content), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder).resolve()
+                exe, report = root / 'Game.exe', root / 'conversion-report.json'
+                exe.write_bytes(b'MZ')
+                report.write_text(json.dumps({**content, 'rom': {'sha256': 'd' * 64}, 'executable': exe.name}), encoding='utf-8')
+                self.assertEqual(compatibility.export_unit('sms', report), compatibility.UNKNOWN_CORE)
+                game = refresh(Game(str(exe), 'sms', 'd' * 64, 'Game', version='1.15.1', target=target_id(), report=str(report)))
+                self.assertEqual(game.status, 'unknown_core')
+                self.assertIn(game.status, compatibility.UNVOUCHED)
+                self.assertIsNone(compatibility.export_unit('md', report))
+        self.assertEqual(machine_cores.core_of_report('sms', {'backend': 'functions'}).id, 'functions')
+        self.assertEqual(machine_cores.core_of_report('sms', {}).id, 'banked')
+
+
+class ManifestImportTests(unittest.TestCase):
+    """`memory ROM --import-manifest` writes into the library of the manifest's core."""
+
+    def test_the_library_it_writes(self):
+        import json, os, tempfile
+        from retrorecomp.library import read_observations, write_manifest
+        from retrorecomp.systems import get_profile
+        from tests.test_cli import run
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
+            root = Path(folder).resolve()
+            path = root / 'Game (Europe).sms'
+            path.write_bytes(bytes([0]) * 32768)
+            digest = get_profile('sms').read_rom(path).sha256
+            signature = 2166136261                        # the FNV of a 256-byte window of this all-zero ROM (library.classify)
+            for _ in range(256):
+                signature = signature * 16777619 & 0xFFFFFFFF
+            exported = root / 'export' / 'Game.manifest'
+            exported.parent.mkdir()
+            write_manifest(exported, {(0x100, 0, 1, 2, signature)})
+            loose = root / 'loose.manifest'
+            write_manifest(loose, {(0x200, 0, 1, 2, signature)})
+            banked, functions = (machine_cores.library_root('sms', core) for core in machine_cores.cores('sms'))
+
+            def imported(manifest, saved, *flags):
+                """The library `manifest` landed in: 'banked' or 'functions' (the one whose journal grew), or the exit code."""
+                for library in (banked, functions):
+                    for journal in library.glob(f'*{digest}/observations.log'):
+                        journal.unlink()
+                with patch('retrorecomp.paths.load_preferences', return_value=saved):
+                    code, out, err = run('memory', path, '--import-manifest', manifest, '--json', *flags)
+                if code:
+                    return code
+                found = [name for name, library in (('banked', banked), ('functions', functions))
+                         if any(read_observations(journal) for journal in library.glob(f'*{digest}/observations.log'))]
+                self.assertEqual(len(found), 1, err)
+                return found[0]
+
+            former_off = {'backend': 'functions', 'coverage_default_revision': 2}
+            self.assertEqual(imported(loose, {}), 'banked')
+            self.assertEqual(imported(loose, {'sms_core': 'functions'}), 'functions')
+            self.assertEqual(imported(loose, former_off), 'functions')
+            self.assertEqual(imported(loose, {'sms_core': 'functions'}, '--core', 'RR-Banked'), 'banked')
+            report = exported.parent / 'conversion-report.json'
+            report.write_text(json.dumps({'core': 'functions', 'rom': {'sha256': digest}}), encoding='utf-8')
+            self.assertEqual(imported(exported, {}), 'functions')                 # its export's core, not the saved one
+            self.assertEqual(imported(exported, {}, '--core', 'banked'), 'banked')
+            report.write_text(json.dumps({'core': 'functions', 'rom': {'sha256': 'e' * 64}}), encoding='utf-8')
+            self.assertEqual(imported(exported, {}), 'banked')                    # another game's report says nothing
+            report.write_text(json.dumps({'core': 'gone', 'rom': {'sha256': digest}}), encoding='utf-8')
+            self.assertEqual(imported(exported, {}), 5)
+            self.assertEqual(imported(exported, {}, '--core', 'functions'), 'functions')
+            self.assertEqual(imported(loose, {}, '--core', 'nothing'), 2)
+
+
 class MemoryCommandTests(unittest.TestCase):
     """`memory` reads the library of each core of a machine that has several."""
 
