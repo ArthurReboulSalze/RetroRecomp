@@ -360,7 +360,10 @@ class LegacyReceiptTests(unittest.TestCase):
                         **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {}),
                         # The standard the file's name proposes, where nothing else says it.
                         **({'proposed_standard': 'ntsc'} if system in ('sms', 'coleco', 'sg1000') else {})}
-                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes(keys)))
+                # Each shape also as a release wrote it with a key since removed (freshness.former_shapes).
+                shapes = freshness.legacy_shapes(keys)
+                former = sum(len(freshness.former_shapes({**shape, 'system': system})) for shape in shapes)
+                self.assertEqual(len(parts['legacy_games']), len(shapes) + former)
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.
                 self.assertEqual(self.parts(system, 'game-stamp-of-another-day')[1]['legacy_games'],
