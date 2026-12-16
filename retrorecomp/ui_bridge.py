@@ -28,7 +28,7 @@ from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
     ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
-    preferred_games_root, read_preferences, selected_bios_path, update_preferences,
+    preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
 from .queue_import import (
@@ -430,7 +430,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         `preferences_pending` for the next save that works (this one or the Options save), and the player is told once."""
         pending = {**self.preferences_pending, **values}
         try:
-            saved = update_preferences(lambda latest: {**latest, **pending})
+            saved = update_preferences(preferences_set(pending))      # its paths normalised before the lock
         except OSError as error:
             self.preferences_pending = pending
             self.saved = {**self.saved, **values}
