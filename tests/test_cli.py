@@ -461,5 +461,99 @@ class Doctor(unittest.TestCase):
             self.assertTrue((Path(temp) / 'bundle' / 'doctor.txt').is_file())
 
 
+
+class BuildKit(unittest.TestCase):
+    """Linux: `setup`, `convert` and `batch` install Retro-Anvil when it is missing, as the window does (cli_commands.
+    ensure_build_tools), and say its steps: plain lines, or JSON events on stderr under --json. No download here."""
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from retrorecomp import updater
+        self.updater = updater
+        for patcher in (patch.object(cli_commands, 'os', SimpleNamespace(name='posix')),
+                        patch.object(updater, 'missing_build_tools', return_value={'anvil': True}),
+                        patch.object(updater, 'use_installed_tools')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def fake_install(progress, step):
+        progress('Retro-Anvil', 1048576, 67255884)
+        progress('Retro-Anvil', 67255884, 67255884)
+        step('tools_step_unpack', name='Retro-Anvil', done=0, total=417004096)
+        step('tools_step_check', name='Retro-Anvil')
+
+    def ensure(self, json_mode=False, explicit=True, tty=False, answer=None, install=None):
+        from types import SimpleNamespace
+
+        class Stream(io.StringIO):
+            def isatty(self):
+                return tty
+        out, err, asked = Stream(), Stream(), Mock(return_value=answer or '')
+        with patch('sys.stdout', out), patch('sys.stderr', err), patch('sys.stdin', Stream()), \
+                patch.object(self.updater, 'install_anvil', side_effect=install or self.fake_install) as installed:
+            cli_commands.ensure_build_tools(SimpleNamespace(json=json_mode), explicit=explicit, answer=asked)
+        return out.getvalue(), err.getvalue(), installed, asked
+
+    def test_setup_installs_the_kit_and_says_each_step_in_plain_lines(self):
+        out, err, installed, asked = self.ensure()
+        installed.assert_called_once()
+        asked.assert_not_called()
+        lines = out.splitlines()
+        self.assertEqual(lines[0], 'Preparing the build tools...')
+        self.assertIn('Downloading Retro-Anvil... 1.0 / 64.1 MB', lines)
+        self.assertIn('Downloading Retro-Anvil... 64.1 / 64.1 MB', lines)
+        self.assertIn('Unpacking Retro-Anvil... 0.0 / 397.7 MB', lines)
+        self.assertIn('Checking Retro-Anvil...', lines)
+        self.assertEqual(err, '')
+
+    def test_under_json_the_steps_are_events_on_stderr_and_stdout_stays_empty(self):
+        out, err, installed, _ = self.ensure(json_mode=True)
+        self.assertEqual(out, '')
+        events = [json.loads(line) for line in err.splitlines()]
+        self.assertEqual(events[0], {'event': 'tools_progress', 'key': 'tools_step_preparing', 'step': 'Preparing the build tools...'})
+        self.assertIn({'event': 'tools_progress', 'label': 'Retro-Anvil', 'done': 1048576, 'total': 67255884}, events)
+        self.assertIn({'event': 'tools_progress', 'key': 'tools_step_unpack', 'step': 'Unpacking Retro-Anvil...', 'done': 0,
+                       'total': 417004096}, events)
+
+    def test_a_conversion_asks_only_at_a_terminal_and_a_no_is_a_missing_dependency(self):
+        from retrorecomp.core import ConversionError
+        _, _, installed, asked = self.ensure(explicit=False, tty=False)          # a script, an agent: no question
+        asked.assert_not_called()
+        installed.assert_called_once()
+        _, _, installed, asked = self.ensure(explicit=False, tty=True, answer='')    # Enter: yes
+        asked.assert_called_once()
+        installed.assert_called_once()
+        with self.assertRaises(ConversionError) as refused:
+            self.ensure(explicit=False, tty=True, answer='n')
+        self.assertEqual(cli.exit_code_for(refused.exception), cli.MISSING_DEPENDENCY)
+
+    def test_when_the_kit_cannot_come_the_system_s_tools_are_used_or_their_packages_named(self):
+        from retrorecomp.core import ConversionError
+        offline = self.updater.ToolInstallError('Retro-Anvil: download failed (offline).')
+        with patch.object(self.updater, 'system_build_tools_missing', return_value={}):
+            out, _, _, _ = self.ensure(install=Mock(side_effect=offline))
+        self.assertIn("Using the system's build tools...", out.splitlines())
+        with patch.object(self.updater, 'system_build_tools_missing', return_value={'packages': ['cmake']}):
+            with self.assertRaises(ConversionError) as missing:
+                self.ensure(install=Mock(side_effect=offline))
+        self.assertEqual(cli.exit_code_for(missing.exception), cli.MISSING_DEPENDENCY)
+
+    def test_nothing_happens_when_the_kit_is_there_or_not_offered(self):
+        for answer in ({}, {'packages': ['cmake']}):
+            with patch.object(self.updater, 'missing_build_tools', return_value=answer):
+                _, _, installed, _ = self.ensure()
+            installed.assert_not_called()
+
+    def test_setup_convert_and_batch_go_through_it(self):
+        with patch.object(cli_commands, 'ensure_build_tools') as ensured, patch('RetroRecomp.dependencies'), \
+                patch('retrorecomp.gameboy._dependencies'), patch('retrorecomp.nes._dependencies'):
+            code, _, _ = run('setup')
+        self.assertEqual(code, 0)
+        self.assertTrue(ensured.call_args.kwargs['explicit'])
+        with patch.object(cli_commands, 'ensure_build_tools') as ensured:
+            run('convert', 'no-such-game.sms')                     # refused afterwards: only the order matters here
+        self.assertFalse(ensured.call_args.kwargs['explicit'])
+
 if __name__ == '__main__':
     unittest.main()

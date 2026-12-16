@@ -516,6 +516,9 @@ def main() -> int:
             # The converter's own build tools first on PATH (Retro-Anvil: Windows and Linux), as the window's bridge does.
             from retrorecomp.updater import use_installed_tools
             use_installed_tools()
+        if args.command in ("convert", "batch", "setup"):
+            # Linux: Retro-Anvil installed when it is missing, its steps said as in the window (cli_commands.ensure_build_tools).
+            cli_commands.ensure_build_tools(args, explicit=args.command == "setup")
         if args.command in (None, "gui"):
             from retrorecomp.updater import use_installed_tools
             from retrorecomp.window import launch

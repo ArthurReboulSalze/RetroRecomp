@@ -842,7 +842,10 @@ def _download_retried(url: str, destination: Path, progress, *, limit: int, labe
             _download(url, destination, progress, limit=limit, label=label)
             return
         except ToolInstallError as error:
-            if not isinstance(error.__cause__, (urllib.error.URLError, OSError)) or attempt == attempts - 1:
+            import errno
+            cause = error.__cause__
+            full = isinstance(cause, OSError) and cause.errno == errno.ENOSPC      # a full disk: trying again changes nothing
+            if not isinstance(cause, (urllib.error.URLError, OSError)) or full or attempt == attempts - 1:
                 raise
             if step is not None:
                 step('tools_step_retry', name=label, attempt=attempt + 2, attempts=attempts)

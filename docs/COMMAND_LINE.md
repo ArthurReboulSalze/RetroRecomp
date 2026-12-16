@@ -58,7 +58,15 @@ these two machines. `games` shows each game's core. A recipe (`recipe make`) exi
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
-`inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
+`inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. On Linux, `setup`, `convert`
+and `batch` first install Retro-Anvil, the converter's build kit, when it is missing (about 64 MB to download, no password, no
+system package; [BUILDING.md](BUILDING.md#retro-anvil)), as the window does. `setup` installs at once; `convert` and `batch` ask
+first (`[Y/n]`) only when a terminal is attached and `--json` is not given, and install without asking otherwise (a script, an
+agent). Each step is said as in the window (preparing, downloading with its figures, trying again, unpacking, checking): one line
+on stdout, or under `--json` one JSON object a line on stderr, `{"event": "tools_progress", "key": ..., "step": ...}` or
+`{"event": "tools_progress", "label": ..., "done": ..., "total": ...}` (bytes), whose envelope does not change. When the kit
+cannot be fetched, the system's own compiler and tools convert if they are all installed (« Using the system's build tools... »);
+otherwise, or after a « no », the command stops with exit code 3 and names the packages to install. `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a machine folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
 Each game converted (by `convert`, `batch` or the window) also leaves what it said in

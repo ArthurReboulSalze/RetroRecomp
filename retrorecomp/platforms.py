@@ -96,15 +96,22 @@ def _sdl_folder(kind: str) -> Path:
 
 def _move_earlier_install(prefix: Path) -> None:
     """An install of the same settings a release before 1.15.2 made inside the checkout (.deps/SDL/<same name>) is moved
-    to `prefix` rather than built again. Nothing happens when it is incomplete, or when the move fails (it is then built)."""
+    to `prefix` rather than built again. Nothing happens when it is incomplete, or when the move fails (it is then built).
+    An unfinished folder at `prefix` (a build that stopped, a move an antivirus held) gives way to a complete earlier
+    install. Under anvil._SDL_LOCK, the lock of a prebuilt SDL2's placing, so the two never race for `prefix`."""
+    import shutil
+    from .anvil import _SDL_LOCK
     earlier = prefix.parent.parent / 'SDL' / prefix.name
-    if prefix.exists() or not sdl_install_current(earlier):
-        return
-    try:
-        prefix.parent.mkdir(parents=True, exist_ok=True)
-        earlier.rename(prefix)
-    except OSError:
-        pass
+    with _SDL_LOCK:
+        if sdl_install_current(prefix) or not sdl_install_current(earlier):
+            return
+        try:
+            if prefix.exists():
+                shutil.rmtree(prefix)
+            prefix.parent.mkdir(parents=True, exist_ok=True)
+            earlier.rename(prefix)
+        except OSError:
+            pass
 
 
 def sdl_install(fetch: bool = True, progress=None, step=None) -> Path:
