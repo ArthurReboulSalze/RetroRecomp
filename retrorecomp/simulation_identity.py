@@ -91,6 +91,12 @@ def run_options(profile, options, standard: str | None = None) -> dict:
     """The declared run-changing options of a request, each with its default when the request names none. `standard`:
     the standard the game runs at (`effective_standard`); without it, the one the player forced, if any."""
     values = {'standard': standard or forced_standard(options)}
+    # A core that is not the machine's primary one (machine_cores.py) is a run option of its own: two players on two cores never
+    # match, and a recipe tells the guest which core to convert with. The primary core adds nothing: its identity is today's.
+    from .machine_cores import option_name, primary
+    core = (options or {}).get(option_name(profile.id))
+    if core not in (None, '') and primary(profile.id) is not None and str(core) != primary(profile.id).id:
+        values[option_name(profile.id)] = str(core)
     for key in profile.option_keys:
         if key.changes_run:
             value = options.get(key.name)
@@ -156,12 +162,16 @@ def _pin_text(pin) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def engine_pins(system: str) -> dict:
+def engine_pins(system: str, unit: str = '') -> dict:
     """{upstream: pinned revision} of the upstreams one machine builds from. A submodule is left out: the tree of
-    its parent's pinned revision fixes it. A pin that cannot be read is None (and then there is no identity)."""
+    its parent's pinned revision fixes it. A pin that cannot be read is None (and then there is no identity). On a machine of
+    several cores (machine_cores.py), `unit` names the core ('' the primary): an upstream another core declares and this one
+    does not is left out, so a core in development and its pins never change the primary core's identity."""
     from . import upstreams
+    from .machine_cores import foreign_upstreams
+    other = foreign_upstreams(system, unit)
     return {item.key: _pin_text(item.pin) for item in upstreams.MACHINE_UPSTREAMS.get(system, ())
-            if item.pin.kind != 'submodule'}
+            if item.pin.kind != 'submodule' and item.key not in other}
 
 
 def engine_files(system: str, unit: str = '') -> list[tuple[str, str]]:
@@ -177,7 +187,7 @@ def engine_files(system: str, unit: str = '') -> list[tuple[str, str]]:
 def engine_content(system: str, unit: str = '') -> dict:
     """The engine part of the identity: {'files', 'pins', 'sha256'}; `unit` as for `engine_files`. Raises OSError or ValueError when a listed
     file is missing or a pin cannot be read."""
-    files, pins = engine_files(system, unit), engine_pins(system)
+    files, pins = engine_files(system, unit), engine_pins(system, unit)
     unread = sorted(key for key, value in pins.items() if value is None)
     if unread:
         raise ValueError('unreadable upstream pin: ' + ', '.join(unread))
@@ -241,7 +251,11 @@ def for_conversion(profile, rom_sha256: str, options: dict, report: dict, *, roo
 
 
 def _unit_of(system: str, report: dict) -> str:
-    """The stamp unit of the set a report names, '' on a machine without units. A set without a unit has no engine content either: `compute` says so."""
+    """The stamp unit of the set a report names, '' on a machine without units; on a machine of several cores, the unit of the
+    core the report names ('' for the primary). A set without a unit has no engine content either: `compute` says so."""
+    from .machine_cores import cores, unit_of_report
+    if cores(system):
+        return unit_of_report(system, report)
     from .stamp_units import unit_of
     rom = report.get('rom') if isinstance(report, dict) else None
     try:

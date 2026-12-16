@@ -84,6 +84,7 @@ LEFT_OUT = {
     'atarist': _OWN_RECORD, 'gba': _OWN_RECORD, 'psx': _OWN_RECORD,
     'pcecd': 'it shares no path (declined on its measure, docs/PC_ENGINE_CD.md) and its disc has no ROM hash a recipe could carry; recipe mode is not established for it',
     'cdi': 'in development: the Philips CD-i shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
+    'c64': 'its netplay is not proved yet between two PCs, and it records no path, so a recipe has nothing to carry; recipe mode is not established for it',
     'saturn': 'in development: its netplay waits on native SH-2 resume (a save restarts native code), and it shares no path',
     'n64': 'its conversion keeps its own files in the library folder of the game; recipe mode is not established for it',
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
@@ -146,8 +147,14 @@ def _options(profile, options) -> dict:
     # refused at once rather than after a whole conversion
     _need(not (isinstance(options, dict) and STANDARD_OPTION in options),
           'The host must convert this game again with this version.')
-    _need(isinstance(options, dict) and set(options) == set(expected), 'Invalid options in the recipe.')
+    # A core that is not the machine's primary one (machine_cores.py) is the one run option a recipe may add: the guest converts
+    # with it, or refuses the recipe when its installation does not offer that core.
+    from .machine_cores import cores, option_name
+    core = option_name(profile.id)
+    _need(isinstance(options, dict) and set(options) - {core} == set(expected), 'Invalid options in the recipe.')
     choices = {key.name: key.choices for key in profile.option_keys if key.changes_run and key.choices}
+    if core in options:
+        choices[core] = tuple(item.id for item in cores(profile.id)[1:])
     for name, value in options.items():
         _need(value is None or type(value) in (bool, int) or _text(value, TEXT_LIMIT), 'Invalid option in the recipe.')
         _need(name not in choices or value in choices[name], 'Invalid option in the recipe.')

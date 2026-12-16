@@ -502,6 +502,13 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         # x68_*, ng_* and gb_* keys, md_advanced_scan (md, snes) and
         # nes_advanced_scan are the profiles' option_keys.
         drop_foreign_options(system.id, settings)
+        # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
+        # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
+        from .machine_cores import primary as primary_core, resolve as resolve_core
+        core = resolve_core(system.id, settings)
+        other_core = core is not None and core != primary_core(system.id)
+        if other_core:
+            shared = None
         # Scan level, pass limit and frame budget resolve per console: a
         # command-line level, else the console's saved entry, else the former
         # switches. The former switch keys keep their meaning (and the request
@@ -573,7 +580,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         # Thorough still search further).
         known_used = None
         if (not inherited and not (shared_used and shared_used['quick']) and not rediscover and quick_allowed
-                and plan.level == 'standard'):
+                and plan.level == 'standard' and not other_core):
             from .knowledge_exchange import _bundled, _entries
             if _entries(system.id, _bundled(system.id, item.sha256)):
                 known_used = {'level': 'standard', 'quick': True}
@@ -596,7 +603,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             if message not in shown:
                 emit(f"{item.title}: {message}")
 
+        from .machine_cores import option_names as core_options
+
         def convert_with(arguments):
+            # A core choice is part of the request and the identity, never a converter argument: the converter is told its
+            # core's mode through `backend` (machine_cores.resolve).
+            arguments = {key: value for key, value in arguments.items() if key not in core_options()}
             return system.convert(item.path, title=item.title, output=reports, cover=item.cover,
                 emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
         try:
@@ -638,6 +650,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         # Do two exports of this game compute the same frames (multiplayer)? Read from the generated sources
         # while the build project is still there; never from the cover, the title or the folder.
         from . import simulation_identity
+        if core is not None:
+            report['core'] = core.id          # the core the game was converted with: its identity, its stamps, the lobby's check
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(system, item.sha256, settings, report)
         stage_build(report, executable, temporary)
         report.setdefault('rom', {})['sha256'] = item.sha256
@@ -687,7 +701,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 parts = request_parts(item, settings)
                 signature = parts['request']
             report['export_receipt'] = {'schema': 3, 'request': signature, 'game': parts['game'],
-                                       'host': parts['host'], 'sha256': published_hash}
+                                       'host': parts['host'], 'sha256': published_hash,
+                                       **({'core': core.id} if other_core else {})}
             report = _write_report(report_path, report)
         try:
             if executable != target and executable != Path(report.get('build_executable', '')):

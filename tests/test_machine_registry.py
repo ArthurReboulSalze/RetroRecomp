@@ -60,11 +60,13 @@ DECLINED = {
     # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
+    # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
     # not read yet, and nothing of it is published.
-    'artwork': {'saturn'},
+    # The Commodore 64: no catalogue page is read for it yet (a converted game takes the covers the player adds).
+    'artwork': {'saturn', 'c64'},
     # Per-console reader of the local library for the memory window (retrorecomp/ui_bridge.py). The PC Engine
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
@@ -73,7 +75,8 @@ DECLINED = {
     # The Philips CD-i and the Mega-CD (in development): no conversion writes a library record yet, so there is nothing to summarise.
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
     # The Sega Saturn (in development): no conversion writes a library record yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
+    # The Commodore 64: its conversion writes no path record (nothing is learned), so there is nothing to summarise.
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -117,7 +120,9 @@ DECLINED = {
     # learning pass; a library that was given those records saves it, with the same native code and 0 interpreted either way (docs/QUALIFICATION.md), with G16 `-`.
     # Sega 32X: proposed on the measure of 13 December 2026, the owner's to confirm: the most a received path could remove is the small share of instructions still
     # interpreted on play a conversion never saw, and a record of SH-2 code would need a format (QUALIFICATION.md, "Sega 32X, the exit"), with G16 `-`.
-    'path_sharing': {'s32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Commodore 64 (the owner's decision of 16 December 2026): the whole 6510 runs on one generated code whatever the table of shapes holds, which only counts, so a received path would
+    # change nothing that runs; a conversion learns no path and a play records none (docs/QUALIFICATION.md, "Commodore 64: evidence behind its column"), with G16 `-`.
+    'path_sharing': {'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to
@@ -166,6 +171,57 @@ def _module_leaf(profile: SystemProfile) -> str:
     return type(profile).__module__.rsplit('.', 1)[-1]
 
 
+CORE_ID = re.compile(r'[a-z][a-z0-9-]{1,23}')
+
+
+def core_problems(profile: SystemProfile) -> list[str]:
+    """What one machine's cores (retrorecomp/machine_cores.py) lack, as for a new machine: none for a machine of one core."""
+    from retrorecomp import machine_cores, stamp_units, upstreams
+    declared, problems = machine_cores.cores(profile.id), []
+    add = problems.append
+    if not declared:
+        return problems
+    if len(declared) < 2:
+        add('cores: a machine declares two cores or none (one core is the machine itself)')
+    if profile.id in stamp_units.UNITS:
+        add('cores: a machine cut by its sets (stamp_units.UNITS) cannot also be cut by cores')
+    ids = [core.id for core in declared]
+    if len(set(ids)) != len(ids) or not all(isinstance(core_id, str) and CORE_ID.fullmatch(core_id) for core_id in ids):
+        add('cores: each core id is unique, lowercase letters, digits and -')
+    known = {item.key for item in upstreams.all_upstreams()}
+    machine = {item.key for item in upstreams.MACHINE_UPSTREAMS.get(profile.id, ())}
+    sections = set(profile.path_spec.sections) if profile.path_spec else set()
+    owned = {owner for owners in stamp_inputs.INPUTS if isinstance(owners, tuple) for owner in owners}
+    first = declared[0]
+    if first.developer_only or first.status != ('experimental' if profile.status == 'experimental' else 'supported'):
+        add('cores: the primary core (the first) is offered everywhere and has the machine\'s status')
+    for core in declared:
+        if core.status not in machine_cores.STATUSES or not core.label:
+            add(f'cores: {core.id} needs a label and a status among {machine_cores.STATUSES}')
+        # Arthur, 15 December 2026: a core of our own is « RR-<name> »; another project's keeps its name and says whose it is.
+        elif not core.origin and not core.label.startswith('RR-'):
+            add(f'cores: {core.id} is our own: its label starts with « RR- »')
+        elif core.origin and (core.label.startswith('RR-') or not core.label.endswith(f'({core.origin})')):
+            add(f'cores: {core.id} comes from {core.origin}: its label keeps its own name and ends with « ({core.origin}) »')
+        if core.developer_only and (not core.available or ':' not in core.available):
+            add(f'cores: {core.id} is developer only and names no availability check (\'module:function\')')
+        if set(core.upstreams) - known or set(core.upstreams) - machine:
+            add(f'cores: {core.id} names upstreams that are not the machine\'s in upstreams.MACHINE_UPSTREAMS')
+        if set(core.sections) - sections:
+            add(f'cores: {core.id} learns path sections the machine\'s path_spec does not have')
+        if core is not first and not core.backend and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
+            add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS and names no backend of the machine\'s build '
+                '(its unit would be the primary core again)')
+    backends = [core.backend for core in declared]
+    if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
+        add('cores: the cores of one build each name their own backend, all of them or none')
+    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY,
+                *([machine_cores.HINTS[profile.id]] if profile.id in machine_cores.HINTS else [])):
+        if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
+            add(f'cores: i18n has no {key!r} in every language')
+    return problems
+
+
 def registry_problems(profile: SystemProfile) -> list[str]:
     """What this profile lacks. Tier one for every machine; tier two only when its status is `supported`."""
     system, problems = profile.id, []
@@ -192,6 +248,7 @@ def registry_problems(profile: SystemProfile) -> list[str]:
     if system not in system_ids():
         add('not in systems.ALL_PROFILES / system_ids()')
         return problems  # the registries below derive from it; nothing more can be said
+    problems += core_problems(profile)
 
     # --- derived registries must follow the profile (they are lists today, data tomorrow) -------
     for name, listed in (('scan_levels.CONSOLES', scan_levels.CONSOLES), ('scan_levels.DEFAULT_FRAMES', scan_levels.DEFAULT_FRAMES),
@@ -526,6 +583,33 @@ class DetectionOfGapsTests(unittest.TestCase):
 
     def test_a_status_outside_the_two_known_ones_is_reported(self):
         self.assertIn("status 'beta' is not one of", ' | '.join(registry_problems(self.profile('beta'))))
+
+    def test_a_core_missing_from_a_registry_it_needs_is_reported(self):
+        from unittest.mock import patch
+        from retrorecomp import machine_cores
+        from retrorecomp.machine_cores import Core
+        from retrorecomp.systems import get_profile
+        profile, owned = get_profile('gb'), {(stamp_inputs.unit_owner('gb', 'beta'),): ('docs/NEW_MACHINE.md',)}
+        good = (Core('alpha', 'RR-Alpha'), Core('beta', 'Beta (betarecomp, someone)', status='experimental', origin='betarecomp, someone'))
+        with patch.dict(machine_cores.CORES, {'gb': good}), patch.dict(stamp_inputs.INPUTS, owned):
+            self.assertEqual(core_problems(profile), [])
+        cases = {
+            'owns no input in stamp_inputs.INPUTS': (good, {}),
+            'all of them or none': ((Core('alpha', 'RR-Alpha', backend='banked'), good[1]), owned),
+            'starts with « RR- »': ((Core('alpha', 'Alpha'), good[1]), owned),
+            'ends with « (betarecomp, someone) »': ((good[0], Core('beta', 'Beta', origin='betarecomp, someone')), owned),
+            'two cores or none': (good[:1], owned),
+            'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
+            'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),
+            'names no availability check': ((good[0], Core('beta', 'RR-Beta', developer_only=True)), owned),
+            'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'RR-Beta', upstreams=('no-such-upstream',))), owned),
+            'path sections': ((good[0], Core('beta', 'RR-Beta', sections=(('mips', 'nowhere'),))), owned),
+        }
+        for expected, (declared, files) in cases.items():
+            with self.subTest(expected), patch.dict(machine_cores.CORES, {'gb': declared}), patch.dict(stamp_inputs.INPUTS, files):
+                self.assertIn(expected, ' | '.join(core_problems(profile)))
+        with patch.dict(machine_cores.CORES, {'konami': good}):
+            self.assertIn('cut by its sets', ' | '.join(core_problems(get_profile('konami'))))
 
 
 if __name__ == '__main__':

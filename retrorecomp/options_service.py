@@ -9,12 +9,13 @@ from .paths import selected_bios_path
 
 # How each machine's options page differs from the plain one. The page itself is built from the profile; a machine missing
 # from the table gets the plain look: no extra checkbox. 'note' is the interface key of the machine's note (the « i » beside
-# the list of machines) when it is not 'options_<id>_note'; 'extended' adds the Sega mapper checkbox (the "extended" native
-# coverage setting).
+# the list of machines) when it is not 'options_<id>_note'. The Sega mapper checkbox (« extended ») is gone since 1.15.2: the
+# Master System's and the Game Gear's two engines are the page's « Core » choice (machine_cores.py), and the saved `backend`
+# value is read once as that choice.
 PAGE_LAYOUT = {
     'gbc': {'note': 'options_gb_note'},      # the Game Boy's deep validation, same words
-    'sms': {'note': 'options_sega_note', 'extended': True},
-    'gg': {'note': 'options_sega_note', 'extended': True},
+    'sms': {'note': 'options_sega_note'},
+    'gg': {'note': 'options_sega_note'},
 }
 
 

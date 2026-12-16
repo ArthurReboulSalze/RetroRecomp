@@ -203,7 +203,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'cover_aliases',
                                # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
                                # which stamps exist, never what a game is; a game's request holds its unit's stamps.
-                               'stamp_units'))
+                               'stamp_units',
+                               # The cores of the machines that have several (1.15.2): which core a request names and which stamp
+                               # unit that is; a game's request holds its core's stamps, a primary-core request today's.
+                               'machine_cores'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
@@ -1665,6 +1668,28 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_regions.inc',
         'native/cdi_machine/cdi_steps.c',
         'native/cdi_machine/cdi_steps.h',
+    ),
+    # The Commodore 64: its converter modules, the machine session and player on VirtualC64's core (staged and adapted by
+    # c64_core from its own file list) and its host-kit adapter (host role, from the profile).
+    ('c64',): (
+        'native/hostkit/words/c64.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
+        'native/c64_machine/CMakeLists.txt',
+        'native/c64_machine/c64_player.c',
+        'native/c64_machine/c64_session.cpp',
+        'native/c64_machine/c64_session.h',
+        'native/c64_machine/core/CMakeLists.txt',
+        'native/c64_machine/core/core_files.txt',
+        'native/c64_machine/core/folders.cmake',
+        'native/c64_machine/core/stubs/RemoteManager.h',
+        'native/c64_machine/core/stubs/RetroShell.h',
+        'retrorecomp.c64_build',
+        'retrorecomp.c64_conversion',
+        'retrorecomp.c64_core',
+        'retrorecomp.c64_cpu_forms',
+        'retrorecomp.c64_shapes',
+        'retrorecomp.c64_disk',
+        'retrorecomp.c64_firmware',
+        'retrorecomp.c64_routes',
     ),
     # The Sega Saturn (in development).
     ('saturn',): (

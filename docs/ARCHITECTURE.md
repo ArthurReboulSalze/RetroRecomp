@@ -66,7 +66,7 @@ an imported runtime's settings panel.
 The default banked backend translates supported instruction starts across
 physical ROM banks. Guest PC and mapper state select the appropriate native
 body, reducing dependence on discovering every indirect destination. The
-classic function backend remains available via `--backend functions`.
+classic function backend remains available as the « Functions (smsggrecomp, mstan) » core (or `--backend functions`), see « Selectable cores ».
 
 ## Variants: one file, several games
 
@@ -145,6 +145,22 @@ the video, sound, disk and custom chips of Hatari and of vAmiga.
 **How to read the native share of these five machines.** It measures how much of the main CPU's code avoids the core's interpreter. It cannot be compared with the native share of a
 machine whose game code is translated (the same percentage means something else there), and it says nothing about hardware fidelity, which is the core's and is not measured here. The
 five measures stay separate: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
+
+## Selectable cores
+
+A machine may declare several **cores** (engines) in `retrorecomp/machine_cores.py`, an interface module no stamp hashes: the
+first is its primary core, the others are being developed beside it, and the player chooses one per machine on its Options page
+(« Core », shown once two are offered; a developer-only core only where its files are). The primary core is the whole machine
+for the stamps, the request and the simulation identity, exactly as before the machine declared cores; every other core is a
+stamp unit `machine/<core>` (`stamp_units.units`) with its own files, request, knowledge part, report field (`core`) and
+identity, so work on a new core never moves the games of the working one, and two players on two cores never share a room.
+A core that is not the primary reads and sends no shared path. The playbook is [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core).
+The Master System and the Game Gear are the first machines with two cores (1.15.2): « RR-Banked », the primary, and « Functions
+(smsggrecomp, mstan) », experimental, the reference engine,
+two modes of one build (the pinned generator with our banked emitter appended), each naming the `backend` value it runs with
+(`Core.backend`); a request that chooses no core takes the one of its `backend` setting, so `--backend` and the former
+« extended » switch keep their meaning. Each core keeps its learned paths in its own library folder. The other machines' converters take
+`backend` too but run one engine: they have no core declared.
 
 ## Report schema 2
 

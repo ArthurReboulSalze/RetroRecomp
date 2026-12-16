@@ -220,6 +220,43 @@ evidence (checked on nine machines), and the same or a lower cost per frame on t
 Super Mario Bros. 0.97, Sonic 1.00 times gcc's), except the Game Boy (1.09) and the Neo Geo (1.06), which have no profile step on
 Linux ([BUILDING.md](BUILDING.md#retro-anvil)).
 
+## Selectable cores (1.15.2)
+
+A machine may declare several cores (`retrorecomp/machine_cores.py`, [NEW_MACHINE.md](NEW_MACHINE.md#adding-a-core)). The
+mechanism itself moves no published stamp: a machine's primary core keeps the stamps, requests and identities it has; the games
+converted with another core have stamps of their own (unit `machine/<core>`), and their learned paths stay apart from the
+primary's (`machine_cores.library_root`).
+
+**Master System and Game Gear: every game is converted again once.** Their two engines are now two cores, « RR-Banked »
+(primary, recommended, the default) and « Functions (smsggrecomp, mstan) » (experimental, kept as the reference engine and the
+example of a second core). The converter now keeps each core's learned paths apart, which moves both machines' game stamps
+(`tests/stamp_moves.json`, release 1.15.2): an export of 1.15.1 is converted again in full by the next batch, with the core it
+was made with, and the RR-Banked library is kept and used. A « Functions » game starts from a library of its own
+(`library/…/core-functions`): what that engine learned in the shared library before stays with RR-Banked.
+
+- The checkbox **Extended native coverage - Sega profiles** is gone: the **Core** choice on each machine's page replaces it.
+  Its saved value is read once and carried over (a player who had unchecked it finds « Functions » chosen on both pages), and
+  is otherwise left as it was, so no other machine's request moves. On the command line, `--sms-core` / `--gg-core` choose
+  per machine; an explicit `--backend` still chooses both and wins over the core saved in Options.
+- The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),
+  a Functions export on `sms/functions` (or `gg/functions`). As both game stamps move in 1.15.2, Master System and Game Gear
+  exports of 1.15.1 show no compatible version.
+- Choosing another core on a machine's Options page converts its games again with that core (and choosing the primary one back
+  converts them again too: one export per game). When a new core becomes the primary, the former primary's games are converted
+  again, once.
+
+## The Commodore 64 (1.15.2)
+
+The Commodore 64 is offered as a **supported** machine, on the owner's play test of 16 December 2026, ([COMMODORE_64.md](COMMODORE_64.md)): VirtualC64's core with its 6510 on code
+generated from our own tables (every opcode but the JAMs and the unstable ones; the interrupt entries and those opcodes stay on Peddle,
+counted), checked against Peddle at random RDY, IRQ and NMI, the published SingleStepTests vectors and an independent core; the exported
+game runs it by default and every conversion plays its routes on Peddle and on the generated code and compares them frame by frame.
+The report counts native code by a table of shapes (what the conversion taught plus what a walk of the code left in memory reaches),
+the KERNAL and BASIC apart, with a figure for a route that taught nothing. Two players (the two control ports) play on the rollback tier: the state (a quick state, a match's snapshot) carries the disk in the drive as
+its written half-tracks against the image it started from, about 290 KB instead of 970 KB, and its format is versioned (an older quick state is refused cleanly);
+the disks the host's game wrote travel to the guests. The help lists the disk-change keys first, a game of several disks says it at start, and the sound is at the SID's full level. No installation had the machine before, so **no export and no published stamp
+moves**: only the Commodore 64's own files changed, and `tests/test_stamp_isolation.py` checks that no other machine's stamp moved.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the
@@ -535,6 +572,7 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
 | MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
 | Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
+| Commodore 64 | Each disk image as the player gave it | Each disk matches the report's SHA-256; the set gives the identity, however it was packed | enough |
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | new conversions only; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |

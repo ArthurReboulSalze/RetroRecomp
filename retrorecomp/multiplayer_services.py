@@ -85,6 +85,9 @@ def option_label(name, machine=None):
     machine's profile gives it, ('text', name) for an option no profile labels."""
     if name == 'standard':
         return 'key', 'mp_option_standard'
+    from .machine_cores import LABEL_KEY, option_names
+    if name in option_names():
+        return 'key', LABEL_KEY               # « Core »: a machine of several cores, on a core that is not its primary one
     from .systems import ALL_PROFILES
     for profile in ALL_PROFILES:
         if machine in (None, profile.id):

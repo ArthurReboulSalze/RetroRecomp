@@ -217,7 +217,16 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
         self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
-        self.assertEqual(saved['backend'], 'functions')
+        # The « extended » box is gone (1.15.2): a value sent for it changes nothing; the saved backend is kept, and the Master
+        # System's and the Game Gear's engines are their Core choice, read once from it.
+        self.assertEqual(saved['backend'], 'banked')
+        self.assertEqual((saved['sms_core'], saved['gg_core']), ('banked', 'banked'))
+        from retrorecomp.paths import save_preferences
+        unchecked = {key: value for key, value in saved.items() if key not in ('sms_core', 'gg_core')}
+        save_preferences({**unchecked, 'backend': 'functions'})        # a player who had unchecked the box before 1.15.2
+        carried = self.window.ask('options')['values']
+        self.assertEqual((carried['sms_core'], carried['gg_core']), ('functions', 'functions'))
+        save_preferences(saved)
         self.assertFalse(saved['compress_games'])
         self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
         again = self.window.ask('options')['values']

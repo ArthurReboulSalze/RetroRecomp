@@ -87,6 +87,18 @@
    ],
    "why": "Retro-Anvil's clang gets the link-time optimisation and the clang profile of the hardware code on Linux too (console16_optimization for the Mega Drive, the Super Nintendo and the 32X; nes_runtime and nes_optimization for the NES), so that every Linux machine builds with the kit without getting slower than with gcc. The CMake text and the profile functions are shared by every machine that owns console16_optimization, so their game stamps move with it; on Windows the same commands run as before (the Windows-only options stay under WIN32). Arthur, 15 December 2026: « on change toutes les empreintes des jeux, tant pis ».",
    "change": "docs/UPGRADES.md, every machine: Retro-Anvil (games converted again)"
+  },
+  {
+   "release": "1.15.2",
+   "machines": [
+    "sms",
+    "gg"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Selectable cores: the Master System / Game Gear converter (sega8_conversion) keeps each core's learned paths apart (machine_cores.library_root), so the Functions core no longer reads or writes the RR-Banked library.",
+   "change": "docs/UPGRADES.md, « Selectable cores (1.15.2) »"
   }
  ]
 }

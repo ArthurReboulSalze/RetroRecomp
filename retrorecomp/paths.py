@@ -152,11 +152,13 @@ def console_options(*kinds: str) -> tuple:
     Registration order; an option two machines share (the Mega Drive / Super Nintendo advanced scan) is
     listed once, with the first machine that declares it. The command line, the window, the preferences and
     the batch keywords all read the machines' options from here, so a new machine's firmware paths and
-    switches need no list of consoles anywhere else (docs/NEW_MACHINE.md)."""
+    switches need no list of consoles anywhere else (docs/NEW_MACHINE.md). A machine of several cores adds its « Core » choice
+    (machine_cores.option_keys), built from its declared cores and never written in its profile."""
+    from .machine_cores import option_keys
     from .systems import ALL_PROFILES
     seen, found = set(), []
     for profile in ALL_PROFILES:
-        for key in profile.option_keys:
+        for key in option_keys(profile):
             if key.kind in kinds and key.name not in seen:
                 seen.add(key.name)
                 found.append((profile, key))

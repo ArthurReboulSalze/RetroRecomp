@@ -147,8 +147,14 @@ native/n64_machine/glue/parallel_glue.cpp native/n64_machine/glue/parallel.h nat
 native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h native/n64_machine/glue/GLideN64_libretro.h
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
 tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
-tests/test_c64_core_stage.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py tools/c64_core/core_files.txt tools/c64_core/gate.cpp
-tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_core/stage.py tools/c64_core/stubs/RemoteManager.h tools/c64_core/stubs/RetroShell.h
+tests/test_c64_core_stage.py tests/test_c64_disk.py tests/test_c64_firmware.py tests/test_c64_routes.py tests/test_c64_profile.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py
+tools/c64_core/gate.cpp tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_cpu_selftest.py tools/c64_cpu/peddle_bench.cpp tools/c64_cpu/stub/SubComponent.h tools/c64_cpu/shapes_test.cpp
+tests/test_c64_cpu_forms.py
+retrorecomp/c64_core.py retrorecomp/c64_cpu_forms.py retrorecomp/c64_shapes.py retrorecomp/c64_build.py retrorecomp/c64_conversion.py retrorecomp/c64_disk.py retrorecomp/c64_firmware.py
+retrorecomp/c64_routes.py retrorecomp/systems/commodore_64.py licenses/virtualc64.md docs/COMMODORE_64.md
+native/c64_machine/CMakeLists.txt native/c64_machine/c64_player.c native/c64_machine/c64_session.cpp native/c64_machine/c64_session.h
+native/c64_machine/core/CMakeLists.txt native/c64_machine/core/core_files.txt native/c64_machine/core/folders.cmake
+native/c64_machine/core/stubs/RemoteManager.h native/c64_machine/core/stubs/RetroShell.h native/hostkit/adapters/rrhk_c64.inc
 tools/x68000_fixtures.py tools/x68000_fixture_disk.py tools/x68000_programs.py
 tools/x68000_hardware_check.py tools/x68000_native_check.py tools/x68000_session_check.py
 tests/test_x68000_conversion.py tests/test_x68000_fixture_disk.py tests/test_x68000_fixtures.py
@@ -189,7 +195,7 @@ tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/c64.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
@@ -411,7 +417,7 @@ tools/neogeo_persistence_selftest.py
 tools/neogeo_state_selftest.py tools/neogeo_host_selftest.py tools/neogeo_controls_selftest.py tools/hostkit_shell_stubs.h
 tools/neogeo_m68000_selftest.py tools/neogeo_z80_selftest.py tests/test_neogeo_native.py
 retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
-retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py retrorecomp/catalogue_record.py retrorecomp/catalogue_pins.py retrorecomp/stamp_units.py retrorecomp/gun_rows.py retrorecomp/pinned_files.py tests/test_gun_rows.py tests/gun_rows_reference.json retrorecomp/request_rows.py retrorecomp/md_rows.py retrorecomp/snes_rows.py retrorecomp/amiga_rows.py retrorecomp/nes_rows.py retrorecomp/cover_aliases.py tests/test_game_rows.py tests/game_rows_reference.json tests/test_pinned_files.py tests/test_sliced_files.py tests/test_shared_names_no_machine.py tests/test_module_forms.py
+retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py retrorecomp/catalogue_record.py retrorecomp/catalogue_pins.py retrorecomp/stamp_units.py retrorecomp/machine_cores.py tests/test_machine_cores.py retrorecomp/gun_rows.py retrorecomp/pinned_files.py tests/test_gun_rows.py tests/gun_rows_reference.json retrorecomp/request_rows.py retrorecomp/md_rows.py retrorecomp/snes_rows.py retrorecomp/amiga_rows.py retrorecomp/nes_rows.py retrorecomp/cover_aliases.py tests/test_game_rows.py tests/game_rows_reference.json tests/test_pinned_files.py tests/test_sliced_files.py tests/test_shared_names_no_machine.py tests/test_module_forms.py
 retrorecomp/systems/konami.py retrorecomp/konami_unit.py retrorecomp/konami_base.py retrorecomp/konami_tmnt2.py retrorecomp/konami_xmen.py retrorecomp/konami_rungun.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
 retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/konami_routes.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py

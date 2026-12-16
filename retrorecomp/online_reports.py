@@ -36,7 +36,7 @@ REPORT_KINDS = ('conversion', 'manual')
 # The fields of conversion-report.json that help to understand a failure.
 # Folders, artwork, build paths and Windows metadata stay out.
 REPORT_FIELDS = (
-    'tool', 'version', 'created_utc', 'status', 'system', 'backend', 'engine_revision', 'sdl_revision',
+    'tool', 'version', 'created_utc', 'status', 'system', 'backend', 'core', 'engine_revision', 'sdl_revision',
     'compiler', 'compiler_signature', 'video_model', 'audio_cpu', 'input_players', 'embedded_rom', 'static_sdl',
     'native_coverage', 'native_validation', 'native_percentage', 'cartridge_device', 'hardware_accuracy_validated',
     'full_game_validated', 'latency_ms', 'physical_latency_measured', 'game_states', 'runtime_learning',

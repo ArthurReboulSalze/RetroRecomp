@@ -61,7 +61,6 @@ class OptionsServices:
         values['passes'] = str(passes if isinstance(passes, int) else 3)
         values['frames'] = str(frames if isinstance(frames, int) else 3600)
         values['jobs'] = str(min(jobs, core_budget.max_conversions()) if isinstance(jobs, int) and jobs >= 0 else 0)
-        values['extended'] = extended_default(saved)
         scan, console_jobs = normalize_scan(saved.get('console_scan')), normalize_console_jobs(saved.get('console_jobs'))
         for console in CONSOLES:
             entry = scan.get(console, {})
@@ -73,7 +72,9 @@ class OptionsServices:
         for profile in PROFILES:
             values['feedback_paths/' + profile.id] = _text(feedback.get(profile.id, ''))
             values['rom_paths/' + profile.id] = _text(roms.get(profile.id, ''))
-        for _, key in console_options('path', 'choice', 'flag'):
+        from . import machine_cores
+        core_options = machine_cores.option_names()
+        for profile, key in console_options('path', 'choice', 'flag'):
             if key.kind == 'path':
                 if firmware_row(key.name)['resolve']:
                     found = selected_bios_path(saved.get(key.name))
@@ -82,6 +83,10 @@ class OptionsServices:
                     values[key.name] = _text(saved.get(key.name, ''))
             elif key.kind == 'choice':
                 values[key.name] = _text(saved.get(key.name, key.default))
+                if key.name in core_options and not values[key.name]:
+                    # no core chosen yet: the one of the former switch (machine_cores.chosen reads the same `backend`)
+                    legacy = {'backend': 'banked' if extended_default(saved) else 'functions'}
+                    values[key.name] = machine_cores.chosen(profile.id, legacy).id
             elif key.label:
                 if key.name == 'gb_deep_validation':
                     from .i18n import game_boy_validation_default
@@ -113,9 +118,10 @@ class OptionsServices:
     def machine_page(self, profile, values, scan_consoles):
         """One machine's page as the window builds it (gui_options.build_console_tab): its title and note, the Sega mapper box,
         its on/off options, firmware rows, choices and long tasks, in that order."""
-        options = []
+        from .machine_cores import label as core_label, option_keys, option_name
+        core_option, options = option_name(profile.id), []
         for kind in ('flag', 'path', 'choice', 'action'):
-            for key in profile.option_keys:
+            for key in option_keys(profile):
                 if key.kind != kind or (kind == 'flag' and not key.label):
                     continue
                 entry = {'kind': kind, 'name': key.name, 'label': key.label or key.name,
@@ -130,10 +136,14 @@ class OptionsServices:
                 elif kind == 'choice':
                     entry['choices'] = [{'value': str(value), 'key': f'{key.name}_choice_{value}'
                                          if f'{key.name}_choice_{value}' in STRINGS else None} for value in key.choices]
+                    for choice in entry['choices']:
+                        name = core_label(profile.id, choice['value'], self.tr) if key.name == core_option else ''
+                        if name and not choice['key']:
+                            choice['text'] = name       # a core is shown by its name (never translated)
                 options.append(entry)
         from .console_menu import family
         return {'id': profile.id, 'family': family(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),
-                'extended': bool(PAGE_LAYOUT.get(profile.id, {}).get('extended')), 'scan': profile.id in scan_consoles,
+                'scan': profile.id in scan_consoles,
                 'options': options}
 
     def op_level_estimate(self, console, level):
@@ -151,6 +161,7 @@ class OptionsServices:
         from .cover_keyring import KeyringError
         from .cover_settings import FIELDS, load_settings, save_settings
         from .scan_levels import CONSOLES, LEVELS
+        from .i18n import extended_default
         invalid = ValueError(self.tr('invalid_limits'))
 
         def number(text, low, high, empty=None):
@@ -174,7 +185,9 @@ class OptionsServices:
             raise invalid
         prefs = dict(saved)
         prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
-                     backend='banked' if flag('extended') else 'functions',
+                     # The former « extended » switch (gone in 1.15.2): its saved value is kept as it is, so that no machine's
+                     # request moves; the Master System and the Game Gear read it once, as their Core choice (op_options).
+                     backend='banked' if extended_default(saved) else 'functions',
                      passes=number(values.get('passes'), 1, 10), frames=number(values.get('frames'), 1, 10000),
                      jobs=number(values.get('jobs'), 0, core_budget.max_conversions()))
         for name, default in COMMON_FLAGS:

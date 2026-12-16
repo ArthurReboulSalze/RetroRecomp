@@ -139,13 +139,31 @@ def rows_digest(system: str) -> str:
 
 
 def stamp_keys(system: str) -> list:
-    """The keys of one machine in the table: its id, or one 'machine/unit' per stamp unit."""
+    """The keys of one machine in the table: its id, or one 'machine/unit' per stamp unit (its id for a primary core)."""
     from .compilation_inputs import stamp_units
-    return [f'{system}/{unit}' for unit in stamp_units(system)] or [system]
+    return [f'{system}/{unit}' if unit else system for unit in stamp_units(system)] or [system]
+
+
+def export_unit(system: str, report_path) -> str | None:
+    """The stamp unit of an export of a machine of several cores (machine_cores.py), read from its report: '' for the primary
+    core, the core's id for another; a report of 1.15.1 or before names its engine by `backend` only. None for a machine
+    without cores, or when the report cannot be read (then every unit is asked: never more than proved)."""
+    from . import machine_cores
+    if not machine_cores.cores(system) or not report_path:
+        return None
+    try:
+        report = json.loads(Path(report_path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict):
+        return None
+    if isinstance(report.get('core'), str):
+        return machine_cores.unit_of_report(system, report)
+    return machine_cores.unit(system, {'backend': report.get('backend')})
 
 
 def compatible_version(version: str, system: str, table: dict | None = None, stamps=running_stamps,
-                       running: str = __version__, rows=rows_digest) -> str:
+                       running: str = __version__, rows=rows_digest, unit: str | None = None) -> str:
     """`running` when an export made by release `version` for `system` would be left as it is by the running converter
     (every role stamp recorded for that release, and its digest of the tables, equal the running ones); '' otherwise, and
     for an export of the running version itself."""
@@ -154,7 +172,9 @@ def compatible_version(version: str, system: str, table: dict | None = None, sta
     entries = (table if table is not None else _table()).get(version, {})
     # A machine with stamp units is compatible when every one of its units is (the library's row does not say which unit
     # its game is: never more than what is proved).
-    for key in stamp_keys(system):
+    # An export of a machine of several cores is judged on its own core's key alone (`unit`, export_unit): a Banked export on
+    # 'sms', a Functions export on 'sms/functions'.
+    for key in stamp_keys(system) if unit is None else [f'{system}/{unit}' if unit else system]:
         recorded = entries.get(key)
         if not isinstance(recorded, dict):
             return ''
@@ -175,7 +195,7 @@ def update(inventory, table: dict | None = None, stamps=running_stamps, running:
     changed = 0
     for game in inventory.snapshot():
         value = '' if game.status in UNVOUCHED else compatible_version(game.version, game.system, table, stamps, running,
-                                                                       rows)
+                                                                       rows, export_unit(game.system, game.report))
         if game.compatible != value:
             game.compatible = value
             changed += 1

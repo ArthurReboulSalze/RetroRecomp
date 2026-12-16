@@ -592,6 +592,49 @@ note in `i18n` and in the six locale files; the machine in the window's options 
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk
 cases, no failed gate. Synthetic profiles prove each gap is found.
 
+## Adding a core
+
+A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
+its place when it is ready (1.15.2): for example a PlayStation core on another recompiler beside Beetle PSX. Each game is
+converted by one core only, so a GPL core and a noncommercial one never meet in one executable. No machine declares two
+cores but the Master System and the Game Gear (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of one build:
+`Core.backend`);
+`tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
+
+1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
+   code input of the machine, so a core written there would move the working core's stamp at every edit of the new one (the
+   reason `stamp_units.py` holds the boards). The **first core is the primary one**: today's engine, `status` the machine's,
+   offered everywhere. **Names** (Arthur, 15 December 2026): a core of our own is « RR-<name> » (for Retro-Recomp: « RR-Banked »);
+   a core from another project keeps its own name and says whose it is, with `origin` set to the same words (« Functions
+   (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice shows « recommended » after the primary core and
+   « experimental » after an experimental one; a machine whose cores differ in a way one line can say gets its own tooltip
+   (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
+   `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
+   installation carries its files), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
+   `upstreams` (keys of the machine's entries in `upstreams.py`).
+2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
+   with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
+   (`'psx/<core>'`) in `stamp_inputs.INPUTS`. The primary core is the whole machine (unit `''`, the stamps it had before):
+   declaring cores moves none of its games, and an edit of the new core's files moves the new core only. A file the machine
+   owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.
+3. **Let the converter choose**: the request carries `<machine>_core` only for a core that is not the primary
+   (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`.
+   The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's.
+4. **What the player sees**: the machine's Options page shows « Core » once two cores are offered on that installation
+   (`machine_cores.option_key`, a choice that changes the run); the command line gets `--<machine>-core`. Changing it
+   converts the machine's games again with the chosen core.
+5. **What the others see**: the report and the receipt name the core (`core`); the simulation identity of a core that is not
+   the primary carries it (and leaves out the pins of upstreams only the other cores declare), so two players on two cores
+   never match in a room, and a recipe tells the guest which core to convert with (a guest without that core refuses it).
+6. **Paths**: a core that is not the primary reads no shared or qualified path and sends none. The day it becomes the
+   primary (moved first in `CORES`: its games keep their stamps, the former primary's games are converted again), the base's
+   records of the former engine lapse to pending and are qualified again on the new engine revision
+   ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md), « Qualified »).
+7. **Registry**: `tests/test_machine_registry.py` (`core_problems`) reports a core without files of its own, an unknown
+   upstream or path section, a developer-only core without its availability check, a primary core that is not the machine's
+   status, a label that breaks the naming rule (« RR- » for our own, « (origin) » for another project's), and the interface
+   strings missing from a language.
+
 ## What stays scattered
 
 What a new machine still edits by hand, measured on 29 October 2026 (the 30 places above), and what is left in the code that

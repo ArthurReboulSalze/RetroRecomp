@@ -34,7 +34,7 @@ from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
               'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue,
@@ -125,6 +125,10 @@ class MixedFolder(Discs):
         self.put('game.st', b'\x01' * 32, 'atarist')
         self.put('game.d88', d88_header(0x20), 'x68')
         self.put('game.z80', z80_v1(BANKS), 'zxs')
+        self.put('c64/game.d64', bytes(174848), 'c64')       # a 35-track D64, the 1541's disk (developer-only machine)
+        with zipfile.ZipFile(root / 'c64/set.zip', 'w') as archive:
+            archive.writestr('Disk 1.d64', bytes(174848))
+        self.expected[root / 'c64/set.zip'] = 'c64'
         self.put('amiga500/game.lha', amiga_install('Game.Slave'), 'amiga')
         self.put('amiga1200/game.lha', amiga_install('Game.Slave'), 'a1200')
         # arcade romsets: the published ones (CPS-1, CPS-2, Neo Geo) and the machines in development, one set each

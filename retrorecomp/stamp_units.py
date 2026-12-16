@@ -10,6 +10,8 @@ the machine is in every unit's. A machine with units has no whole-machine stamp 
 
 `UNITS`: {machine: (the field of a set's catalogue row that names its board, {that field's value: unit})}. A machine listed
 here reads a catalogue (catalogue_record); a set whose value is not mapped has no unit and its request is refused.
+A machine may instead be cut by its cores (retrorecomp/machine_cores.py): its primary core is the whole machine (unit ''),
+each other core a unit of its own, chosen by the request's core and not by the set. Never both on one machine.
 `BUILDS`: {machine: 'module:function'}, the function giving, for one unit, the native files its build stages or compiles
 (manifest paths); tests/test_stamp_isolation.py checks that a unit's stamp covers them and that a unit's own files are used
 by its build. Konami is cut at its model files (docs/KONAMI.md, section 8); System 16/18 (16A, 16B and System 18) may follow, by its
@@ -28,9 +30,14 @@ BUILDS: dict[str, str] = {'konami': 'retrorecomp.konami_machine:unit_files'}
 
 
 def units(system: str) -> tuple:
-    """The stamp units of one machine; () for a machine that is one unit."""
+    """The stamp units of one machine; () for a machine that is one unit. A machine of several cores (machine_cores.py) has
+    '' first, its primary core, which is the whole machine as before it declared cores, then one unit per other core."""
     entry = UNITS.get(system)
-    return tuple(sorted(set(entry[1].values()))) if entry else ()
+    if entry:
+        return tuple(sorted(set(entry[1].values())))
+    from .machine_cores import cores
+    declared = cores(system)
+    return ('',) + tuple(core.id for core in declared[1:]) if len(declared) > 1 else ()
 
 
 def _row(system: str, set_name: str) -> dict:

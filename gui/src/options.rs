@@ -41,8 +41,8 @@ pub struct Opt {
     pub check: bool,
     pub title_is_label: bool,
     pub patterns: Vec<String>,
-    /// A choice's values and, for each, the key of its words when it has some.
-    pub choices: Vec<(String, Option<String>)>,
+    /// A choice's values and, for each, the key of its words when it has some, else its own words (a core's name) when it has some.
+    pub choices: Vec<(String, Option<String>, Option<String>)>,
 }
 
 #[derive(Clone, Debug)]
@@ -52,7 +52,6 @@ pub struct Machine {
     pub family: String,
     pub tab: String,
     pub note: String,
-    pub extended: bool,
     pub scan: bool,
     pub options: Vec<Opt>,
 }
@@ -222,7 +221,7 @@ impl Options {
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
             id: machine.get("id").str().to_string(), family: machine.get("family").str().to_string(), tab: machine.get("tab").str().to_string(),
-            note: machine.get("note").str().to_string(), extended: machine.get("extended").bool(), scan: machine.get("scan").bool(),
+            note: machine.get("note").str().to_string(), scan: machine.get("scan").bool(),
             options: machine.get("options").arr().iter().map(|entry| {
                 let kind = match entry.get("kind").str() {
                     "path" => OptKind::Path,
@@ -239,7 +238,8 @@ impl Options {
                     folder: entry.get("folder").bool(), check: entry.get("check").bool(),
                     title_is_label: entry.get("title").str() == "label", patterns: texts(entry.get("patterns")),
                     choices: entry.get("choices").arr().iter()
-                        .map(|choice| (choice.get("value").str().to_string(), choice.get("key").opt_str().map(str::to_string))).collect(),
+                        .map(|choice| (choice.get("value").str().to_string(), choice.get("key").opt_str().map(str::to_string),
+                                       choice.get("text").opt_str().map(str::to_string))).collect(),
                 }
             }).collect(),
         }).collect();
@@ -852,9 +852,6 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         }
         f.end();
     }
-    if machine.extended {
-        f.check("extended", t("extended"), free, tip(&ui.strings, "tip_extended"), None, 0.0);
-    }
     let label = |option: &Opt| if option.label_key { t(&option.label) } else { option.label.clone() };
     for option in machine.options.iter().filter(|option| option.kind == OptKind::Flag) {
         f.check(&option.name, label(option), free, tip(&ui.strings, &option.hint), None, 0.0);
@@ -882,8 +879,9 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         f.space(4.0);
         f.paragraph(&label(option), false);
         f.y -= f.px(4.0);
-        let values: Vec<String> = option.choices.iter().map(|(value, _)| value.clone()).collect();
-        let words: Vec<String> = option.choices.iter().map(|(value, key)| key.as_ref().map_or_else(|| value.clone(), |key| t(key))).collect();
+        let values: Vec<String> = option.choices.iter().map(|(value, _, _)| value.clone()).collect();
+        let words: Vec<String> = option.choices.iter()
+            .map(|(value, key, text)| key.as_ref().map_or_else(|| text.clone().unwrap_or_else(|| value.clone()), |key| t(key))).collect();
         let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
         f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, None)]);
     }
@@ -1060,10 +1058,11 @@ mod tests {
         "max_jobs":4,"automatic_jobs":2,"tools_space":true,"account":{"available":false,"email":null},
         "covers":{"providers":[{"id":"igdb","name":"IGDB","fields":[{"name":"client_id","secret":false},{"name":"client_secret","secret":true}]}],
                   "credential_error":false},
-        "machines":[{"id":"ng","tab":"options_ng","note":"options_ng_note","extended":false,"scan":true,"options":[
+        "machines":[{"id":"ng","tab":"options_ng","note":"options_ng_note","scan":true,"options":[
             {"kind":"path","name":"ng_bios","label":"A firmware whose label is long enough to wrap in a narrow column","label_key":false,
              "hint":"","folder":true,"check":true,"title":"label","patterns":["*.zip"],"status":"No BIOS selected."},
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},
+            {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","choices":[{"value":"beta","key":null,"text":"Beta"}]},
             {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]}]}"#;
 
     #[test]
@@ -1076,6 +1075,10 @@ mod tests {
         ui.options_open = true;
         assert_eq!(ui.options.machine, "ng");
         assert_eq!(ui.options.statuses["ng_bios"], "No BIOS selected.");
+        // a choice without a key shows its own words (a core's name), else its value
+        let ng = &ui.options.machines[0];
+        assert_eq!(ng.options.iter().find(|option| option.name == "ng_core").unwrap().choices,
+                   [("beta".to_string(), None, Some("Beta".to_string()))]);
         // a field is looked at once per value, and not while it is typed in
         assert_eq!(ui.options.due_checks(), [("ng_bios".to_string(), String::new())]);
         assert!(ui.options.due_checks().is_empty());

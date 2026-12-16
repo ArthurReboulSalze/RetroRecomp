@@ -57,8 +57,9 @@ def machine_names(system) -> set:
 
 
 def _unit(system, unit) -> str:
-    """The owner name a stamp of `system` (and its `unit`) is computed for. A machine with units has no whole-machine stamp:
-    asking for one, or for a unit it does not declare, is refused with the units named (a wrong stamp never passes quietly)."""
+    """The owner name a stamp of `system` (and its `unit`) is computed for. A machine cut by its sets has no whole-machine
+    stamp: asking for one, or for a unit it does not declare, is refused with the units named (a wrong stamp never passes
+    quietly). A machine of several cores lists '' among its units: its primary core is the whole machine."""
     units = stamp_units(system)
     if units and unit not in units:
         raise ValueError(f'{system} has stamp units {", ".join(units)}: name one (got {unit or "none"})')

@@ -78,6 +78,9 @@ REMOVING = '.retro-recomp-removing-'
 #   n64     n64_conversion     n64/<win|win-llvm|linux>/<SDK12>/<sha16>
 #   atarist atarist_conversion atarist/<win|win-llvm|linux>/<SDK12>/<sha16>/<TOS16>
 #                              (the <SDK12> base is shared: only the game below)
+#   c64     c64_conversion     c64/<win|win-llvm|linux>/<SDK12>/<sha16>/<ROMs12>
+#                              (the Atari ST's layout, the ROMs' tag being 12 hex; beside the games, the base keeps `reference/`
+#                              and the host's `core-<12 hex>/`: shared, never a game's project)
 _SEGA = re.compile(r'(sms|gg)_.+_[0-9A-F]{8}_([0-9a-f]{12})(?:_banked)?')
 _GB = re.compile(r'gb_.+_([0-9a-f]{12})_[0-9a-f]{8}')
 _GBC = re.compile(r'gbc_.+_([0-9a-f]{12})_[0-9a-f]{8}')
@@ -102,7 +105,9 @@ _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), (
          ('saturn', _PCE),   # the Sega Saturn (in development): saturn/<sha12>
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
 # Machines whose project sits below a shared base <machine>/<host>/<SDK12>/: how many folders the game takes there.
-_BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2}
+_BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2, 'c64': 2}
+# The shape of the last folder of a project on a shared base, where it is not the game's 16 hex (the Commodore 64's ROMs tag).
+_BASED_LAST = {'c64': re.compile(r'[0-9a-f]{12}')}
 # A profile that shares another one's build folder (the MSX2 converts with the MSX's converter, the Amiga 1200 with the Amiga's).
 _FOLDER_OF = {'msx2': 'msx', 'msx2plus': 'msx', 'a1200': 'amiga'}
 _REMOVING = re.compile(re.escape(REMOVING) + r'[0-9a-f]{16}')
@@ -164,7 +169,8 @@ def classify(parts) -> tuple[str, str] | None:
         return None
     depth = _BASED.get(parts[0])
     if (depth and len(parts) == 3 + depth and _X68_HOST.fullmatch(parts[1]) and _X68_SDK.fullmatch(parts[2])
-            and all(_X68_GAME.fullmatch(part) for part in parts[3:])):
+            and all(_X68_GAME.fullmatch(part) for part in parts[3:-1])
+            and (_BASED_LAST.get(parts[0]) or _X68_GAME).fullmatch(parts[-1])):
         return parts[0], parts[3]
     return None
 

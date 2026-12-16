@@ -1,6 +1,6 @@
 # Standards for adding to Retro-Recomp
 
-32 machines are statically recompiled, five more are supported on an emulator core (the
+33 machines are statically recompiled, five more are supported on an emulator core (the
 [table of the machines](../README.md#machines)), and adventure games run through ScummVM as a category
 of its own; more are planned. This page states the rules every change follows and the shape the code is converging to, so
 that a new machine costs a profile, a CPU core and a host adapter, not a copy of everything. The inventory behind it

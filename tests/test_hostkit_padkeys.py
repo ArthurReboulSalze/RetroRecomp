@@ -32,7 +32,7 @@ class PadKeysSourceTests(unittest.TestCase):
             found[path.name] = ('#include "hostkit/adapters/rrhk_computer.inc"' in text, bool(re.search(r'RRHK_KEY_ACTIONS\(\w_KEY1\)\};', text)),
                                 bool(re.search(r'^      rrc_pad_key_table\(', text, re.M)))
         computers = {name for name, parts in found.items() if any(parts)}
-        self.assertEqual(computers, {'rrhk_zxs.inc', 'rrhk_cpc.inc', 'rrhk_amiga.inc', 'rrhk_atarist.inc', 'rrhk_msx.inc', 'rrhk_x68k.inc'})
+        self.assertEqual(computers, {'rrhk_zxs.inc', 'rrhk_cpc.inc', 'rrhk_amiga.inc', 'rrhk_atarist.inc', 'rrhk_msx.inc', 'rrhk_x68k.inc', 'rrhk_c64.inc'})
         self.assertTrue(all(all(found[name]) for name in computers), found)
 
     def test_one_filter_decides_what_the_guest_reads_of_the_keyboard(self):
