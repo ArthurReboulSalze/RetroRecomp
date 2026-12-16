@@ -130,6 +130,7 @@
     "empty_hint": "Trascina qui ROM o cartelle per iniziare",
     "empty_hint_no_drop": "Usa «Aggiungi ROM…» per iniziare",
     "drop_added": "{count} ROM aggiunte. Pronte per la conversione.",
+    "start_roms_converted": "{count} giochi in ROMS già convertiti, non in coda",
     "console_choice_set_aside": "{title}: riconosciuto come {detected}, quindi viene convertito per {detected}. Il menu dei sistemi ({chosen}) decide solo per i file senza intestazione; impostalo su Automatico per non vedere più questa riga.",
     "drop_unreadable": "Alcuni file o cartelle trascinati non sono leggibili.",
     "tagline": "Il più nativo possibile.",

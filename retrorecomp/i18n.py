@@ -915,6 +915,7 @@ STRINGS = {
     # a Wayland-only Linux desktop: winit gives no dropped file there (docs/LINUX.md), so the hint names the button instead
     'empty_hint_no_drop': ('Use Add ROMs… to get started', 'Utilise Ajouter des ROMs… pour commencer'),
     'drop_added': ('{count} ROMs added. Ready to convert.', '{count} ROMs ajoutées. Prêtes à convertir.'),
+    'start_roms_converted': ('{count} games in ROMS already converted, not queued', '{count} jeux de ROMS déjà convertis, pas mis en file'),
     # A conversion that takes new games while it runs (live_queue.py): its counter and its log lines.
     'queue_pill': ('{count} in queue', '{count} dans la file'),
     'cover_into_exe': ('The cover that goes into the exe…', 'La jaquette à mettre dans l’exe…'),

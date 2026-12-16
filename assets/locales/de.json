@@ -130,6 +130,7 @@
     "empty_hint": "Ziehe ROMs oder Ordner hierher, um zu beginnen",
     "empty_hint_no_drop": "Nutze „ROMs hinzufügen…“, um zu beginnen",
     "drop_added": "{count} ROMs hinzugefügt. Bereit zum Konvertieren.",
+    "start_roms_converted": "{count} Spiele in ROMS bereits konvertiert, nicht eingereiht",
     "console_choice_set_aside": "{title}: als {detected} erkannt und daher für {detected} umgewandelt. Das Systemmenü ({chosen}) entscheidet nur bei Dateien ohne Header; stelle es auf Automatisch, um diese Zeile nicht mehr zu sehen.",
     "drop_unreadable": "Einige abgelegte Dateien oder Ordner konnten nicht gelesen werden.",
     "tagline": "So nativ wie möglich.",
