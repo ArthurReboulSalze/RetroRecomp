@@ -162,7 +162,7 @@ def chosen(system: str, options: dict) -> Core | None:
 def resolve(system: str, settings: dict) -> Core | None:
     """Make a request's settings name this machine's core as the stamps expect, in place: every other machine's core
     preference is dropped, and this one's is kept only for a core that is not the primary (a primary-core request is today's,
-    key for key). Returns the chosen core (None for a machine without cores)."""
+    key for key); `backend` is dropped for a machine none of whose cores is a mode of its build. Returns the chosen core (None for a machine without cores)."""
     own = option_name(system)
     for name in option_names() - {own}:
         settings.pop(name, None)
@@ -175,6 +175,10 @@ def resolve(system: str, settings: dict) -> Core | None:
     # keeps none (the converter's default), so that its request is today's.
     if core is not None and core.backend and (core != primary(system) or settings.get('backend') is not None):
         settings['backend'] = core.backend
+    # The global `backend` setting is a mode of the Master System / Game Gear build only: a machine with no core that is such a
+    # mode never reads it, so it stays out of that machine's request (1.15.2; before, it was in every machine's game part).
+    if not any(declared.backend for declared in cores(system)):
+        settings.pop('backend', None)
     return core
 
 

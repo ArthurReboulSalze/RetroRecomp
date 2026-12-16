@@ -2088,7 +2088,7 @@ INPUTS = _resolve({
         'retrorecomp.computer_routes',
     ),
     # The quick-state envelope seen from the converter (the damaged copies a game must refuse). Game role.
-    ('cpc', 'zxs'): (
+    ('cpc', 'zxs', 'msx', 'msx2', 'msx2plus', 'sg1000', 'coleco'): (
         'retrorecomp.state_envelope',
     ),
     # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST). Game role.

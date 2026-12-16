@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import time
 from . import timings as stages
+from .state_envelope import damaged_states   # the damaged copies a game must refuse (one list, state_envelope.py)
 
 BIOS_SIZE = 0x8000
 SUBROM_SIZE = 0x4000
@@ -706,19 +707,6 @@ def route_warnings(final_checks: list) -> list:
 
 STATE_LAYOUT = 'msx-state-8'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC; 7: emu2413 1.6.4's chip image; 8: the Sound Cartridge)
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
-
-
-def damaged_states(state: bytes) -> dict[str, bytes]:
-    """Damaged copies of a quick state (state_envelope.h: magic 0, schema 8, machine 12, identity 16, length 80, CRC 84;
-    then the build binding 88 and the payload), by what is wrong with them: the game must refuse every one (exit 4)."""
-    def flipped(offset: int) -> bytes:
-        data = bytearray(state)
-        data[offset] ^= 0x80
-        return bytes(data)
-    return {'empty': b'', 'header-cut': state[:40], 'one-byte-short': state[:-1], 'body-cut': state[:len(state) // 2],
-            'magic': flipped(0), 'schema': flipped(8), 'machine': flipped(12), 'identity': flipped(16), 'length': flipped(80),
-            'crc': flipped(84), 'binding': flipped(88), 'payload': flipped(len(state) - 1),
-            'not-a-state': b'not a state.' * 4096}
 
 
 SRAM_MAGIC = b'RRMSXSR1'
