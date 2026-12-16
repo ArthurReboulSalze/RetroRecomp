@@ -20,8 +20,8 @@ const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"
                                  ("F4", "help_key_fullscreen"), ("F8 F9", "help_key_states"), ("F12", "help_key_learning"),
                                  ("Ctrl+Alt+K", "help_key_keyboard")];
 /// The pad in the converter's window, outside the front-end (wall_app.pad_event): caps as the pads print them.
-const PAD: [(&str, &str); 5] = [("LB RB", "help_pad_parts"), ("Start", "front_end"), ("Y", "help_pad_visible"), ("L2 R2", "help_pad_page"),
-                                ("A", "help_pad_play")];
+const PAD: [(&str, &str); 6] = [("LB RB", "help_pad_parts"), ("Start", "front_end"), ("Y", "help_pad_visible"), ("L2 R2", "help_pad_page"),
+                                ("A", "help_pad_play"), ("L3+R3", "help_pad_quit")];
 const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
 const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
 const WIDTH: f32 = 680.0;

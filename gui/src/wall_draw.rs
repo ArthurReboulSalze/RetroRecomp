@@ -978,7 +978,8 @@ fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
         (true, false) => vec![(vec![key("front_end_key_enter")], "front_end_kb_done"), (vec![key("front_end_key_escape")], "front_end_cancel")],
         (false, true) => vec![(one("A"), "play"), (one("B"), "front_end_back"), (one("X"), screen), (one("Y"), "front_end_actions"),
                               (one("VIEW"), "front_end_search"), (vec!["X".into(), CHORD.into(), "Y".into()], "front_end_consoles"),
-                              (vec!["L2".into(), "R2".into()], "front_end_density")],
+                              (vec!["L2".into(), "R2".into()], "front_end_density"),
+                              (vec!["L3".into(), CHORD.into(), "R3".into()], "front_end_hint_quit")],
         (false, false) => vec![(vec![key("front_end_key_enter")], "play"), (vec![key("front_end_key_escape")], "front_end_back"),
                                (one("F11"), screen), (vec![key("front_end_key_space")], "front_end_actions"),
                                (one("Ctrl+F"), "front_end_search"), (vec!["-".into(), "+".into()], "front_end_density")],
@@ -1146,5 +1147,22 @@ mod menu_tests {
         ui.options.set_text("front_end_menu", "wheel".into());
         ui.follow_options();
         assert!(!ui.wall.list_menu, "Wheel");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hints, CHORD};
+    use crate::app::Ui;
+
+    #[test]
+    fn the_pads_line_names_l3_and_r3_to_quit_and_the_keyboards_does_not() {
+        // Arthur, 16 December 2026: L3 + R3 asks to quit in the front-end too, and its line at the bottom says so
+        let mut ui = Ui::default_for_tests();
+        ui.wall.pad = true;
+        let quit = (vec!["L3".to_string(), CHORD.to_string(), "R3".to_string()], "front_end_hint_quit");
+        assert!(hints(&ui).contains(&quit));
+        ui.wall.pad = false;
+        assert!(!hints(&ui).iter().any(|(_, key)| *key == "front_end_hint_quit"), "no pad: the keys' line");
     }
 }

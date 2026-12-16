@@ -323,17 +323,22 @@ def step_columns(current, change):
 
 
 # SDL game controller buttons, as player_gamepad.Controller reports them (the bit of each button).
-BUTTONS = {'a': 0, 'b': 1, 'x': 2, 'y': 3, 'back': 4, 'start': 6, 'lb': 9, 'rb': 10,
+BUTTONS = {'a': 0, 'b': 1, 'x': 2, 'y': 3, 'back': 4, 'start': 6, 'l3': 7, 'r3': 8, 'lb': 9, 'rb': 10,
            'up': 11, 'down': 12, 'left': 13, 'right': 14,
            # L2 and R2 past half travel: two bits the bridge adds above the SDL buttons (native/player_gamepad.c).
            'l2': 29, 'r2': 30}
 STICK = 16000
+# L3 and R3 held together this long: 'quit', as the games' Quit combination (HOST_KIT D16, half a second since D67).
+QUIT_HOLD = 0.5
 
 
 class GridPad:
     """The gamepad on the wall: four directions with a paced repeat (the d-pad or the left stick), and one event per
     press of A, B, LB, RB, L2, R2, Back and Start. Like player_gamepad.Navigation it waits for every pad to be at rest
     before it acts, so the press that opened the front-end never acts in it.
+
+    L3 and R3 held together for QUIT_HOLD give one 'quit' (Arthur, 16 December 2026: the games' Quit combination, learnt once);
+    still held, they do not give it again until one is let go.
 
     X and Y (Arthur, 6 December 2026, Q9) act when they are let go, so that pressing both together can be a button of its own:
     X and Y at once give one 'consoles' event, at the second press, and neither of them acts alone that time; each alone gives 'x'
@@ -346,6 +351,8 @@ class GridPad:
         self.direction = (0, 0)
         self.repeat_at = 0.0
         self.repeats = 0
+        self.quit_since = None      # L3 and R3 both held since then
+        self.quit_said = False
 
     @staticmethod
     def read(pads):
@@ -368,6 +375,7 @@ class GridPad:
         if not self.armed:
             self.buttons, self.direction = buttons, direction
             self.faces, self.chorded = set(), False
+            self.quit_since, self.quit_said = None, False
             self.armed = enabled and not buttons and direction == (0, 0)
             return []
         events = []
@@ -387,6 +395,14 @@ class GridPad:
         for name in ('a', 'b', 'lb', 'rb', 'l2', 'r2', 'back', 'start'):
             if pressed & 1 << BUTTONS[name]:
                 events.append(name)
+        both = 1 << BUTTONS['l3'] | 1 << BUTTONS['r3']
+        if buttons & both != both:
+            self.quit_since, self.quit_said = None, False
+        elif self.quit_since is None:
+            self.quit_since = now
+        elif not self.quit_said and now - self.quit_since >= QUIT_HOLD:
+            self.quit_said = True
+            events.append('quit')
         for name in ('x', 'y'):         # the releases first: X let go as Y goes down in one poll was never a chord
             if released & 1 << BUTTONS[name] and name in self.faces:
                 self.faces.discard(name)

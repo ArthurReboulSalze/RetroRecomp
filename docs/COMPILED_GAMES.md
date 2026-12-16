@@ -16,6 +16,7 @@ has the same table:
 | **Y** | Visible on the network, on or off |
 | D-pad, left stick, **L2** / **R2** | Move in the list of games or in the conversion queue, a page with L2/R2 |
 | **A** | Play the selected game (Play) |
+| **L3+R3** held half a second | « Quit Retro-Recomp? », as in the games: No is chosen, the D-pad moves, **A** answers, **B** cancels. A running conversion or update is named: quitting stops it. The front-end shows the same card |
 
 The front-end keeps its own buttons, shown at the bottom of its screen and in
 the [table below](#front-end-180). The controller waits whenever a game is
@@ -75,6 +76,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | | A letter | The next game whose title starts with it |
 | | Ctrl+A | Every game of the shelf, for an action on all of them |
 | Start | Shift+F10 | Actions, as Y |
+| L3 + R3 held half a second | | « Quit Retro-Recomp? », the window's own card, as in the games: No is chosen, A quits, B cancels (Arthur, 16 December 2026) |
 
 The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 machine. The front-end opens on your favourites the first time, then where you left it. The strip is its first
