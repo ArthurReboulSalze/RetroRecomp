@@ -222,9 +222,9 @@ class ExtrasServices:
         if getattr(self, 'update_ready', None) is not None:
             self.op_update_discard()          # a second download: the first staged one goes, never left on the disk
         self.updating = True
-        self.stop_update.clear()
-        # its own Cancel (the strip's ×): `stop_update` is the window closing, which every base update also obeys; a Cancel
-        # of the download must stop it alone (review of 16 December 2026: one cancel stopped every later base update)
+        # its own Cancel (the strip's ×): `stop_update` is the window closing, which every base update also obeys, and nothing
+        # clears it (1.15.2 coherence pass, #10); a Cancel of the download must stop it alone (review of 16 December 2026: one
+        # cancel stopped every later base update)
         cancel = self.update_cancel = threading.Event()
         stopped = lambda: self.stop_update.is_set() or cancel.is_set()
         last = {'at': 0.0}
