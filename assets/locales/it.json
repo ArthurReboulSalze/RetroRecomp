@@ -1508,7 +1508,6 @@
     "theme_save_empty": "Scrivi un nome.",
     "theme_save_full": "Non c’è più posto: elimina prima un tema.",
     "theme_replace_confirm": "Esiste già un tema chiamato {name}. Sostituirlo?",
-    "theme_delete_confirm": "Eliminare il tema {name}?",
     "apply_patch": "Applica un hack / una traduzione…",
     "pick_patch": "Scegli il file della patch (IPS, UPS, BPS, PPF, xdelta)",
     "patch_applied": "{title}: patch applicata a una copia del tuo dump, aggiunta alla lista come gioco a sé. {check}",

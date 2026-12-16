@@ -1877,7 +1877,6 @@ STRINGS = {
     'theme_save_empty': ('Type a name.', 'Écris un nom.'),
     'theme_save_full': ('No room left: delete a theme first.', "Plus de place : supprime d'abord un thème."),
     'theme_replace_confirm': ('A theme is already called {name}. Replace it?', 'Un thème s’appelle déjà {name}. Le remplacer ?'),
-    'theme_delete_confirm': ('Delete the theme {name}?', 'Supprimer le thème {name} ?'),
     # Applying a player's own patch, a ROM hack or a translation, to a copy of their dump (rom_patch.py, 4 December 2026).
     'apply_patch': ('Apply a hack / translation…', 'Appliquer un hack / une traduction…'),
     'apply_patch_as': ('Apply a hack as a {machine} game…', 'Appliquer un hack comme jeu {machine}…'),

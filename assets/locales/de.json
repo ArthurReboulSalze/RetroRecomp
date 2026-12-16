@@ -1508,7 +1508,6 @@
     "theme_save_empty": "Gib einen Namen ein.",
     "theme_save_full": "Kein Platz mehr: lösche zuerst ein Thema.",
     "theme_replace_confirm": "Ein Thema heißt bereits {name}. Ersetzen?",
-    "theme_delete_confirm": "Das Thema {name} löschen?",
     "apply_patch": "Hack / Übersetzung anwenden…",
     "pick_patch": "Patch-Datei wählen (IPS, UPS, BPS, PPF, xdelta)",
     "patch_applied": "{title}: Patch auf eine Kopie deines Dumps angewendet, als eigenes Spiel in die Liste aufgenommen. {check}",

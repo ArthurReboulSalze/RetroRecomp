@@ -468,7 +468,7 @@ impl App {
             }
             // the search of a folder comes with a later step of the Rust window
             Act::FirmwareSearch => self.firmware_pick(),
-            Act::SaveTheme | Act::SaveThemeGo | Act::ThemeCardClose | Act::ReplaceTheme(_) | Act::DeleteTheme(_) | Act::DeleteThemeGo(_) => {
+            Act::SaveTheme | Act::SaveThemeGo | Act::ThemeCardClose | Act::ReplaceTheme(_) | Act::DeleteTheme(_) => {
                 self.theme_act(act)
             }
         }
@@ -512,14 +512,6 @@ impl App {
             }
             Act::ReplaceTheme(name) => self.keep_theme(name),
             Act::DeleteTheme(name) => {
-                let message = self.ui.strings.f("theme_delete_confirm", &[("name", Arg::S(name.clone()))]);
-                let choices = vec![
-                    Choice { label: t(self, "dialog_no"), note: String::new(), primary: true, action: Action::None },
-                    Choice { label: t(self, "dialog_yes"), note: String::new(), primary: false, action: Action::OptionTheme(Act::DeleteThemeGo(name)) },
-                ];
-                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
-            }
-            Act::DeleteThemeGo(name) => {
                 if self.ui.options.delete_saved_theme(&name) {
                     self.show_theme(crate::theme::CUSTOM);          // the theme shown is gone: Retro-Recomp's own colours
                 }
@@ -875,10 +867,7 @@ mod tests {
         place(&mut app);
         let cross = at(&app, |kind| matches!(kind, Kind::Icon { icon: crate::icons::Icon::Cross, .. })).unwrap();
         click(&mut app, cross);
-        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the question") };
-        let Action::OptionTheme(act) = dialog.choices[1].action.clone() else { panic!("Yes deletes") };
-        app.ui.overlay = None;
-        app.theme_act(act);
+        assert!(app.ui.overlay.is_none(), "no question: the cross deletes at once (Arthur, 16 December 2026)");
         assert_eq!(app.ui.options.saved_themes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["Night"], "the one shown");
         pick_in_list(&mut app, "saved/Night");
         place(&mut app);
@@ -899,13 +888,10 @@ mod tests {
         pick_in_list(&mut app, "saved/Night");
         place(&mut app);
         assert_eq!(theme_line(&app).0, "saved/Night");
-        // the cross, the question, Yes: gone, and the window back to Retro-Recomp's colours
+        // the cross: gone at once, and the window back to Retro-Recomp's colours
         let cross = at(&app, |kind| matches!(kind, Kind::Icon { icon: crate::icons::Icon::Cross, .. })).unwrap();
         click(&mut app, cross);
-        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the question") };
-        let Action::OptionTheme(act) = dialog.choices[1].action.clone() else { panic!("Yes deletes") };
-        app.ui.overlay = None;
-        app.theme_act(act);
+        assert!(app.ui.overlay.is_none(), "no question");
         place(&mut app);
         assert!(app.ui.options.saved_themes.is_empty());
         assert_eq!(theme_line(&app), ("custom".to_string(), vec![crate::icons::Icon::Floppy]));
