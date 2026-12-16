@@ -38,6 +38,8 @@
     "tools_step_packages": "Installazione dei pacchetti…",
     "tools_done": "Strumenti di compilazione e dipendenze comuni pronti: la conversione può iniziare.",
     "tools_waiting": "In attesa degli strumenti di compilazione: la conversione parte appena sono pronti.",
+    "download_running": "Download già in corso: vedi la barra degli strumenti.",
+    "tools_rows_wait": "{count} righe richieste nel frattempo non sono partite: restano in coda.",
     "update_ready_question": "Retro-Recomp {version} è stato scaricato. Riavviare ora per installarlo?",
     "update_restart": "Riavvia",
     "update_later": "Più tardi",

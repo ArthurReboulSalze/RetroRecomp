@@ -153,10 +153,39 @@ class Download(unittest.TestCase):
         with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
                 patch('retrorecomp.updater.prepare_update', side_effect=prepare), \
                 patch('retrorecomp.updater.discard_update') as discard, patch('retrorecomp.updater.start_update_helper') as start:
-            self.assertEqual(owner.op_update_download(), {'started': False})
+            self.assertEqual(owner.op_update_download(), {'started': False, 'cancelled': True})
         start.assert_not_called()
         discard.assert_called_once()
         self.assertFalse(owner.updating)
+
+    def test_the_strips_cross_stops_the_download_silently_and_only_it(self):
+        # review of 16 December 2026: the × answered with an error card, and its flag stopped every later base update
+        owner = host()
+        owner.update_found = UPDATE
+
+        def prepare(update, program, stopped, progress=None):
+            owner.op_update_cancel()
+            if stopped():
+                raise InterruptedError('The download was stopped.')
+            return Path('job'), 'token'
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=prepare), patch('retrorecomp.updater.start_update_helper') as start:
+            self.assertEqual(owner.op_update_download(), {'started': False, 'cancelled': True}, 'no error: the player asked it')
+        start.assert_not_called()
+        self.assertFalse(owner.stop_update.is_set(), 'the closing flag, which the base updates obey, is left alone')
+        self.assertFalse(owner.base_stop_asked())
+
+    def test_a_second_download_removes_the_first_staged_one(self):
+        owner = host()
+        owner.update_found = UPDATE
+        jobs = iter([(Path('job1'), 'one'), (Path('job2'), 'two')])
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=lambda *arguments, **named: next(jobs)), \
+                patch('retrorecomp.updater.discard_update') as discard:
+            owner.op_update_download()
+            owner.op_update_download()
+        self.assertEqual([call.args[0] for call in discard.call_args_list], [Path('job1')])
+        self.assertEqual(owner.update_ready, (Path('job2'), 'two'))
 
     def test_a_helper_that_cannot_start_is_said_and_cleans_up(self):
         owner = host()

@@ -38,6 +38,8 @@
     "tools_step_packages": "正在安装软件包…",
     "tools_done": "编译工具和公共依赖已就绪：可以开始转换。",
     "tools_waiting": "正在等待构建工具：准备就绪后即开始转换。",
+    "download_running": "已在下载：请看工具栏。",
+    "tools_rows_wait": "期间请求的 {count} 行未开始：它们仍在队列中。",
     "update_ready_question": "Retro-Recomp {version} 已下载。现在重新启动以安装吗？",
     "update_restart": "重新启动",
     "update_later": "稍后",

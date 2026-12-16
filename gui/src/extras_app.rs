@@ -410,12 +410,9 @@ impl App {
                 }
                 self.ui.set_status("ready", Vec::new());
                 if answer.get("ready").bool() {
-                    // downloaded: « Restart to update » is the one card; during a line it waits for the line's end
-                    if self.ui.converting {
-                        self.ui.extras.update_waiting = true;
-                    } else {
-                        self.ask_restart();
-                    }
+                    // downloaded: « Restart to update » is the one card, asked once no line runs and no other card is open
+                    // (restart_due)
+                    self.ui.extras.update_waiting = true;
                     return;
                 }
                 if let Some(text) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
@@ -438,6 +435,12 @@ impl App {
                     }
                     self.convert(keys, true);
                 } else {
+                    // the error card, the status back, and the rows asked meanwhile say they were not started
+                    self.ui.set_status("ready", Vec::new());
+                    if !waiting.is_empty() {
+                        let line = self.ui.strings.f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
+                        self.ui.log.push(&line);
+                    }
                     let text = error.unwrap_or_else(|| answer.get("error").str().to_string());
                     self.message(text);
                 }
@@ -687,6 +690,10 @@ impl App {
 
     pub(crate) fn download_update(&mut self) {
         let Some(software) = self.ui.extras.software.clone() else { return };
+        if self.ui.strip.has(strip::UPDATE) || self.ui.strip.has(strip::BASE) {
+            self.ui.set_status("download_running", Vec::new());
+            return;
+        }
         if self.ui.extras.updating || self.mp_may_close(crate::mp_app::MAct::Update) {
             return;
         }
@@ -700,16 +707,31 @@ impl App {
     }
 
     fn update_base(&mut self, then: bool) {
+        if self.ui.strip.has(strip::BASE) || self.ui.strip.has(strip::UPDATE) {
+            self.ui.set_status("download_running", Vec::new());     // the strip shows it: a second click says so
+            return;
+        }
         if self.ui.extras.updating || self.ui.busy() {
             return;
         }
         self.ui.extras.updating = true;
         self.ui.extras.base_cancelled = false;
         // its line in the toolbar's strip at once, checking: the steps that follow fill it (Ui::base_progress)
+        // no × until the converter tells its first step: its job's Cancel exists from then on (review of 16 December 2026)
         let text = self.ui.tr("base_progress_check");
-        self.ui.strip.set(StripItem { tag: strip::BASE, text, detail: String::new(), share: None, cancel: true });
+        self.ui.strip.set(StripItem { tag: strip::BASE, text, detail: String::new(), share: None, cancel: false });
         self.ui.set_status("updating_base", Vec::new());
         self.x_request("update_base", Json::Obj(Vec::new()), XPending::Base { then });
+    }
+
+    /// The downloaded update's question, when it may be asked: no line runs and no other card is open (review of 16 December
+    /// 2026: it replaced the card the player was reading). Asked once.
+    pub(crate) fn restart_due(&mut self) -> bool {
+        let due = self.ui.restart_due();
+        if due {
+            self.ask_restart();
+        }
+        due
     }
 
     /// « Restart to update »: the one card of the software update, once it is downloaded. Later removes what came.
@@ -732,7 +754,8 @@ impl App {
                 self.ui.extras.base_cancelled = true;
                 self.request("base_cancel", Json::Obj(Vec::new()), Pending::Ignore);
             }
-            strip::UPDATE => self.request("update_stop", Json::Obj(Vec::new()), Pending::Ignore),
+            // its own Cancel: `update_stop` is the window closing, which every base update obeys too
+            strip::UPDATE => self.request("update_cancel", Json::Obj(Vec::new()), Pending::Ignore),
             _ => return,
         }
         self.ui.strip.remove(item.tag);

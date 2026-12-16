@@ -52,8 +52,10 @@ class SharedBaseRun:
         try:
             outcome = shared_batch.prepare(keys, enabled, progress)
         finally:
-            if progress is not None and progress.told:
-                self.messages.put(('prep_progress', None, 0, 0))     # the end: the step's log line, the status back
+            if progress is not None:
+                self.base_job_ended(progress)
+                if progress.told:
+                    self.messages.put(('prep_progress', None, 0, 0))     # the end: the step's log line, the status back
         summary, error = outcome['summary'], outcome['error']
         if isinstance(error, online.UpdateStopped):
             return outcome['paths']            # « Stop now »: the batch ends here, nothing failed
@@ -103,25 +105,42 @@ class SharedBaseRun:
         return bool(closing is not None and closing.is_set()
                     or getattr(self, 'converting', False) and now is not None and now.is_set())
 
-    def base_cancel_asked(self):
-        """Worker side: the Cancel of the base's progress panel (op_base_cancel)."""
-        cancel = getattr(self, 'base_cancel', None)
-        return bool(cancel is not None and cancel.is_set())
+    # The updates of the base under way, each with its own Cancel (the strip's ×): created when the job starts, gone when it
+    # ends, so that a Cancel never reaches a later job and two at once (the Update button and a batch's preparation) are both
+    # stopped by the one line the strip shows for the base (review of 16 December 2026).
+    _BASE_JOBS_LOCK = threading.Lock()
+
+    def base_jobs(self) -> set:
+        with self._BASE_JOBS_LOCK:
+            if getattr(self, '_base_jobs', None) is None:
+                self._base_jobs = set()
+            return self._base_jobs
+
+    def base_job_ended(self, progress) -> None:
+        jobs = self.base_jobs()
+        with self._BASE_JOBS_LOCK:
+            jobs.discard(getattr(progress, 'cancel', None))
 
     def op_base_cancel(self):
-        """The base's progress panel's Cancel: its download stops at its next piece, and nothing of it is kept."""
-        cancel = getattr(self, 'base_cancel', None)
-        if cancel is not None:
-            cancel.set()
+        """The strip's × on the base: every update of the base under way stops at its next piece, and nothing of it is kept.
+        The window shows that × only once a job has told a step, so the job's Cancel exists when it is pressed."""
+        jobs = self.base_jobs()
+        with self._BASE_JOBS_LOCK:
+            for cancel in jobs:
+                cancel.set()
         return {}
 
     def preparation_progress(self):
-        # a fresh Cancel for each update of the base: one pressed for an earlier one does not stop this one
-        self.base_cancel = threading.Event()
+        """A job's `progress(stage, done, total)`, with its own Cancel (`progress.cancel`); the caller ends the job
+        (base_job_ended)."""
+        cancel = threading.Event()
+        jobs = self.base_jobs()
+        with self._BASE_JOBS_LOCK:
+            jobs.add(cancel)
         last = {'stage': None, 'at': 0.0}
 
         def progress(stage, done, total):
-            if stage in self.STOPPING_STEPS and self.base_cancel_asked():
+            if stage in self.STOPPING_STEPS and cancel.is_set():
                 raise online.UpdateCancelled()
             if stage in self.STOPPING_STEPS and self.base_stop_asked():
                 raise online.UpdateStopped()
@@ -131,7 +150,7 @@ class SharedBaseRun:
             last.update(stage=stage, at=now)
             progress.told = True
             self.messages.put(('prep_progress', stage, done, total))
-        progress.told = False
+        progress.told, progress.cancel = False, cancel
         return progress
 
     def update_base_told(self):
@@ -143,6 +162,7 @@ class SharedBaseRun:
             return {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': 'stopped',
                     'cancelled': isinstance(stopped, online.UpdateCancelled)}
         finally:
+            self.base_job_ended(progress)
             if progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))
 

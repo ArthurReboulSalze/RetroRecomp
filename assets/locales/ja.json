@@ -38,6 +38,8 @@
     "tools_step_packages": "パッケージをインストール中…",
     "tools_done": "ビルドツールと共通の依存関係の準備ができました。変換を開始できます。",
     "tools_waiting": "ビルドツールを待っています。準備ができると変換が始まります。",
+    "download_running": "すでにダウンロード中です。ツールバーを見てください。",
+    "tools_rows_wait": "その間に追加した {count} 行は開始されませんでした。キューに残っています。",
     "update_ready_question": "Retro-Recomp {version} をダウンロードしました。今すぐ再起動してインストールしますか？",
     "update_restart": "再起動",
     "update_later": "後で",
