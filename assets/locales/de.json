@@ -38,6 +38,8 @@
     "tools_step_packages": "Pakete werden installiert…",
     "tools_done": "Build-Werkzeuge und gemeinsame Abhängigkeiten bereit: die Konvertierung kann starten.",
     "tools_waiting": "Warten auf die Build-Werkzeuge: die Konvertierung startet, sobald sie bereit sind.",
+    "download_running": "Wird bereits heruntergeladen: siehe Werkzeugleiste.",
+    "tools_rows_wait": "{count} inzwischen angeforderte Zeilen wurden nicht gestartet: sie bleiben in der Warteschlange.",
     "update_ready_question": "Retro-Recomp {version} ist heruntergeladen. Jetzt neu starten, um es zu installieren?",
     "update_restart": "Neu starten",
     "update_later": "Später",

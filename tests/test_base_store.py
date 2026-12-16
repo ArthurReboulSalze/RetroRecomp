@@ -670,6 +670,23 @@ class StoreTests(BaseHarness):
         self.assertEqual((last['done'], last['total']), (delta, delta))
         self.assertTrue(all('done' not in event for event in events() if event['stage'] in (None, 'base_done')))
 
+    def test_a_cancel_reaches_the_jobs_under_way_and_never_a_later_one(self):
+        # review of 16 December 2026: one Cancel per job, created when it starts; the strip's × stops every update of the base
+        # under way (the Update button and a batch's preparation together) and nothing that starts after it
+        import threading
+        self.two_bases()
+        owner, _ = self.window()
+        owner.stop_update = threading.Event()
+        owner.op_base_cancel()                              # nothing under way: nothing kept for later
+        first, second = owner.preparation_progress(), owner.preparation_progress()
+        owner.op_base_cancel()
+        for progress in (first, second):
+            with self.assertRaises(online.UpdateCancelled):
+                progress('base_ask', 0, 0)
+            owner.base_job_ended(progress)
+        self.assertEqual(owner.base_jobs(), set())
+        self.assertEqual(owner.update_base_told()['version'], 2, 'a later update is not stopped')
+
     def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
         from retrorecomp.knowledge_exchange import base_directory, local_base
         import threading

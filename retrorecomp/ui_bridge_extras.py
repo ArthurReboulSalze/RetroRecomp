@@ -219,8 +219,14 @@ class ExtrasServices:
         update = self.update_found
         if update is None or self.beta_refused(update) or not getattr(sys, 'frozen', False):
             raise ValueError(self.tr('update_current'))
+        if getattr(self, 'update_ready', None) is not None:
+            self.op_update_discard()          # a second download: the first staged one goes, never left on the disk
         self.updating = True
         self.stop_update.clear()
+        # its own Cancel (the strip's ×): `stop_update` is the window closing, which every base update also obeys; a Cancel
+        # of the download must stop it alone (review of 16 December 2026: one cancel stopped every later base update)
+        cancel = self.update_cancel = threading.Event()
+        stopped = lambda: self.stop_update.is_set() or cancel.is_set()
         last = {'at': 0.0}
 
         def told(done, total):
@@ -229,11 +235,15 @@ class ExtrasServices:
                 last['at'] = now
                 self.channel.event('update_progress', done=done, total=total)
         try:
-            job_dir, token = prepare_update(update, program(), self.stop_update.is_set, told)
-            if self.stop_update.is_set():
+            job_dir, token = prepare_update(update, program(), stopped, told)
+            if stopped():
                 discard_update(job_dir, program())
-                return {'started': False}
+                return {'started': False, 'cancelled': True}
+        except InterruptedError:
+            return {'started': False, 'cancelled': True}     # the player's × or the window closing: nothing to say
         except Exception as exc:
+            if stopped():
+                return {'started': False, 'cancelled': True}
             return {'started': False, 'error': update_error_text(exc, self.language)}
         finally:
             self.updating = False
@@ -261,6 +271,14 @@ class ExtrasServices:
         if ready is not None:
             discard_update(ready[0], program())
         return {}
+
+    def op_update_cancel(self):
+        """The strip's × on the update's download: it stops at its next piece and removes what came; nothing else is
+        stopped (the base's updates obey `stop_update`, the window closing, not this)."""
+        cancel = getattr(self, 'update_cancel', None)
+        if cancel is not None:
+            cancel.set()
+        return {'running': self.updating}
 
     def op_update_stop(self):
         """Closing during an update: its worker stops at its next step and removes what it downloaded."""

@@ -817,6 +817,8 @@ STRINGS = {
     'tools_step_fallback': ("Using the system's build tools…", "Utilisation des outils de compilation du système…"),
     'tools_done': ('Build tools and shared dependencies ready: the conversion can start.', 'Outils de compilation et dépendances communes prêts : la conversion peut commencer.'),
     'tools_waiting': ('Waiting for the build tools: the conversion starts when they are ready.', 'En attente des outils de compilation : la conversion démarre dès qu’ils sont prêts.'),
+    'download_running': ('Already downloading: see the toolbar.', 'Déjà en cours de téléchargement : voir la barre d’outils.'),
+    'tools_rows_wait': ('{count} rows asked meanwhile were not started: they stay in the queue.', '{count} lignes demandées entre-temps n’ont pas démarré : elles restent dans la file.'),
     'update_ready_question': ('Retro-Recomp {version} is downloaded. Restart now to install it?', 'Retro-Recomp {version} est téléchargé. Redémarrer maintenant pour l’installer ?'),
     'update_restart': ('Restart', 'Redémarrer'),
     'update_later': ('Later', 'Plus tard'),

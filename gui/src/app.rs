@@ -1023,9 +1023,6 @@ impl App {
             }
             "line_done" => {
                 self.ui.converting = false;
-                if std::mem::take(&mut self.ui.extras.update_waiting) {
-                    self.ask_restart();      // downloaded during the line: asked now that it has ended
-                }
                 self.ui.stopping = false;
                 self.ui.paused = false;
                 self.ui.held = false;
@@ -2388,6 +2385,9 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
+        if self.restart_due() {
+            self.redraw();
+        }
         let mut wake: Option<Instant> = self.games_tick();
         // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)

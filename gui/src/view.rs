@@ -612,7 +612,7 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if let Some((btn, _)) = l.buttons.iter().find(|(btn, rect)| rect.contains(x, y) && (*btn != Btn::Report || ui.sending_available)) {
         return Some(Target::Button(*btn));
     }
-    if let Some(strip) = l.strip.filter(|_| ui.strip.shown().is_some()) {
+    if let Some(strip) = l.strip.filter(|_| ui.strip.shown().is_some_and(|item| item.cancel)) {
         if crate::strip::cancel_box(Scale(l.strip_scale), strip).contains(x, y) {
             return Some(Target::StripCancel);
         }
@@ -1344,6 +1344,23 @@ mod tests {
         let round: Vec<Btn> = (0..6).map(|_| { at = next(at, false); at.unwrap() }).collect();
         assert_eq!(round, [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible, Btn::Queue]);
         assert_eq!((next(None, true), next(Some(Btn::Queue), true)), (Some(Btn::Visible), Some(Btn::Visible)));
+    }
+
+    #[test]
+    fn the_strips_cross_answers_only_for_a_line_that_has_one() {
+        // review of 16 December 2026: over the build tools' line (no ×) the cross's place is empty room
+        use crate::strip::Item;
+        let mut text = text();
+        let mut u = ui();
+        let l = layout(&u, &mut text, Scale(1.0), (1120, 800));
+        let strip = l.strip.expect("room for the strip at 1120");
+        let cross = crate::strip::cancel_box(Scale(1.0), strip);
+        let (x, y) = cross.centre();
+        assert_eq!(hit(&u, &l, x, y), None, "nothing under way");
+        u.strip.set(Item { tag: crate::strip::TOOLS, text: "tools".into(), detail: String::new(), share: None, cancel: false });
+        assert_eq!(hit(&u, &l, x, y), None, "the build tools have no ×");
+        u.strip.set(Item { tag: crate::strip::BASE, text: "base".into(), detail: String::new(), share: Some(0.5), cancel: true });
+        assert_eq!(hit(&u, &l, x, y), Some(Target::StripCancel), "the base's line, shown first, has its ×");
     }
 
     #[test]

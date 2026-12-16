@@ -54,8 +54,10 @@ impl Strip {
         self.items.iter().any(|item| item.tag == tag)
     }
 
+    /// The line shown: the first that its × can stop, else the first (review of 16 December 2026: the build tools, which
+    /// have none, never hide the × of a download that has one; each × reached in turn).
     pub fn shown(&self) -> Option<&Item> {
-        self.items.first()
+        self.items.iter().find(|item| item.cancel).or(self.items.first())
     }
 
     /// A bar without a size moves: the window draws again this often while one shows.
@@ -111,11 +113,17 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let text_y = rect.y + p.px(3.0);
     let room = (room_right - rect.x).max(0);
     let detail_w = if item.detail.is_empty() { 0 } else { p.text.width(&item.detail, style) + p.px(8.0) };
-    let words = p.text.elide(&item.text, (room - detail_w).max(0), style);
-    let words_w = p.text.width(&words, style);
-    p.text.draw(p.c, &words, rect.x, text_y, style, pal.text);
-    if detail_w > 0 && detail_w <= room {
-        p.text.draw(p.c, &item.detail, rect.x + words_w + p.px(8.0), text_y, style, pal.muted);
+    if detail_w > 0 && room - detail_w < p.px(60.0) {
+        // too narrow for both: the figures alone, cut last (review of 16 December 2026)
+        let figures = p.text.elide(&item.detail, room, style);
+        p.text.draw(p.c, &figures, rect.x, text_y, style, pal.muted);
+    } else {
+        let words = p.text.elide(&item.text, (room - detail_w).max(0), style);
+        let words_w = p.text.width(&words, style);
+        p.text.draw(p.c, &words, rect.x, text_y, style, pal.text);
+        if detail_w > 0 {
+            p.text.draw(p.c, &item.detail, rect.x + words_w + p.px(8.0), text_y, style, pal.muted);
+        }
     }
     // the bar under it, the width of the line's room
     let bar_h = p.px(3.0).max(2);
@@ -149,6 +157,15 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
 }
 
 impl Ui {
+    /// The downloaded update's question may be asked now: it waits, no line runs and no other card is open. Taken once.
+    pub(crate) fn restart_due(&mut self) -> bool {
+        if !self.extras.update_waiting || self.converting || self.overlay.is_some() {
+            return false;
+        }
+        self.extras.update_waiting = false;
+        true
+    }
+
     /// The paths database's line (Arthur, 16 December 2026: « la même barre pour la database »; at a first start nothing showed).
     /// Every update of the base tells its steps (`prep` events: the Update button, Knowledge › Sync, a batch's preparation, a
     /// complete base or a difference): checking, downloading with its bar and « x / y MB », installing; its end, or the
@@ -237,6 +254,13 @@ mod tests {
         assert!(!strip.moving());
         strip.remove("base");
         assert!(strip.moving() && strip.has("tools") && !strip.has("base"));
+        // a line without a × never hides one that has it
+        let mut tools_first = Strip::default();
+        tools_first.set(Item { cancel: false, ..item("tools", None) });
+        tools_first.set(item("update", Some(0.5)));
+        assert_eq!(tools_first.shown().map(|item| item.tag), Some("update"));
+        tools_first.remove("update");
+        assert_eq!(tools_first.shown().map(|item| item.tag), Some("tools"));
         let s = crate::paint::Scale(1.0);
         assert!(place(s, 300, 900, 50, 34).is_some_and(|rect| rect.w == 520 && rect.x == 340));
         assert!(place(s, 300, 470, 50, 34).is_none(), "too narrow: the status line says it");
@@ -287,6 +311,21 @@ mod tests {
         assert!(ui.strip.items.is_empty());
         told(&mut ui, None, None);
         assert!(!ui.extras.base_cancelled);
+    }
+
+    #[test]
+    fn the_restart_question_waits_for_the_line_and_for_any_open_card() {
+        let mut ui = Ui::new();
+        assert!(!ui.restart_due(), "nothing downloaded");
+        ui.extras.update_waiting = true;
+        ui.converting = true;
+        assert!(!ui.restart_due(), "a line runs");
+        ui.converting = false;
+        ui.overlay = Some(crate::overlay::Overlay::Dialog(crate::overlay::Dialog::new("t".into(), "a card being read".into(), Vec::new(),
+                                                                                        crate::app::Action::None)));
+        assert!(!ui.restart_due(), "a card is open: never replaced");
+        ui.overlay = None;
+        assert!(ui.restart_due() && !ui.restart_due(), "asked once");
     }
 
     #[test]
