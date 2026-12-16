@@ -293,6 +293,70 @@ class Gamepad(unittest.TestCase):
         self.assertEqual(pad.update([(mask('a'), 0, 0)], 0.7), [])                # not armed again until at rest
 
 
+
+class PadReader(unittest.TestCase):
+    """The bridge's reader of the pads (ui_bridge_front_end.pad_reader) outlives a failed poll (16 December 2026: a player's Xbox
+    pad over Bluetooth, gone from the converter's menus after a game, until the converter was started again)."""
+
+    def test_a_failed_poll_opens_the_gamepad_library_again_and_the_pad_acts(self):
+        import queue
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+        from retrorecomp import ui_bridge_front_end as services
+
+        events, opened, threads = [], [], set()
+        closing, on = threading.Event(), threading.Event()
+        on.set()
+
+        class Lost:
+            def __init__(self, light):
+                threads.add(threading.get_ident())
+
+            def poll(self):
+                threads.add(threading.get_ident())
+                raise OSError('Controller polling failed.')
+
+            def close(self):
+                opened.append('closed')
+
+        class Again:
+            """Opened by the reader: the pad at rest, then A pressed, then the reader is closed."""
+            def __init__(self, light):
+                threads.add(threading.get_ident())
+                opened.append(light)
+                self.polls = iter([[(0, 0, 0)], [(mask('a'), 0, 0)]])
+
+            def poll(self):
+                try:
+                    return next(self.polls)
+                except StopIteration:
+                    closing.set()
+                    return [(mask('a'), 0, 0)]
+
+            def close(self):
+                opened.append('closed again')
+
+        makers = iter([Lost, Again])
+
+        def opening(light):
+            return next(makers)(light)
+
+        bridge = SimpleNamespace(pad_closing=closing, pad_on=on, pad_light=lambda: 'off', pad_controller=None,
+                                 channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))))
+        with mock.patch.object(services, 'PAD_REOPEN', 0.01), mock.patch.object(services, 'PAD_EVERY', 0.001), \
+                mock.patch('retrorecomp.player_gamepad.Controller', opening):
+            answer = queue.SimpleQueue()
+            reader = threading.Thread(target=services.FrontEndServices.pad_reader, args=(bridge, answer), daemon=True)
+            reader.start()
+            reader.join(5)
+        self.assertFalse(reader.is_alive())
+        self.assertTrue(answer.get_nowait(), 'the window is told the library opened')
+        self.assertEqual(threads, {reader.ident}, 'SDL: opened and polled on one thread')
+        self.assertEqual(opened, ['closed', 'off', 'closed again'], 'the lost library closed, opened again with the light')
+        self.assertEqual(events, [('pad', {'button': 'a', 'dx': 0, 'dy': 0})], 'A acts once the pad was at rest again')
+        self.assertIsNone(bridge.pad_controller)
+
 class MemoryFile(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

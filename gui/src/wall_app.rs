@@ -2,7 +2,7 @@
 //! moving on the wall with the keys, the pointer and the gamepad, the search and its keyboard, the actions menu and its
 //! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
 
-use crate::app::{Action, App, Drag, Pending, UserEvent};
+use crate::app::{Action, App, Drag, Pending, Ui, UserEvent};
 use crate::games_app::GPending;
 use crate::gfx::Image;
 use crate::json::{obj, Json};
@@ -176,12 +176,10 @@ impl App {
         wall.open = false;
         wall.menu = None;
         wall.editing = false;
-        wall.pad = false;
-        wall.pad_enabled = false;
         self.ui.games.open = wall.from_games;
         self.ui.hover = None;
         self.ui.tooltip = None;
-        self.request("pad", obj([("on", false.into())]), Pending::Ignore);
+        // the pad stays read: the list of converted games takes it too (pad_gate)
         if self.ui.games.open {
             self.card_follow();
         }
@@ -845,6 +843,33 @@ impl App {
         (wall.open && wall.animated(now)).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 })
     }
 
+    /// The pads act while the window is in front, no game runs, and the front-end or the list of converted games shows. The list
+    /// took the pad in the Tk window until 1.15.0 (up and down move, A plays); the Rust window read it in the front-end only (a
+    /// player's report, 16 December 2026: « the pad no longer moves through the interface »). Every turn of the loop.
+    pub(crate) fn pad_gate(&mut self) {
+        let enabled = pad_acts(&self.ui);
+        if !self.ui.wall.pad {
+            // the bridge's reader opens the first time they show (the pad takes its light then, D61); one that did not open is
+            // asked again the next time they come back (the window in front again, the list shown again)
+            if enabled && !self.ui.wall.pad_wanted {
+                self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
+            }
+        } else if enabled != self.ui.wall.pad_enabled {
+            self.ui.wall.pad_enabled = enabled;
+            self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
+        }
+        self.ui.wall.pad_wanted = enabled;
+    }
+
+    /// A pad's event: the front-end's, else the list's (up and down move, LB and RB a page, A plays).
+    pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
+        match pad_target(&self.ui) {
+            PadTarget::Wall => self.wall_pad(button, dx, dy),
+            PadTarget::List => self.games_pad(button, dy),
+            PadTarget::Nothing => {}
+        }
+    }
+
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
         if !self.ui.wall.open {
             return None;
@@ -888,12 +913,6 @@ impl App {
                 self.ui.wall.covers.forget(&key);
             }
             self.ui.wall.asked_view = None;
-        }
-        // the pads act while the window is in front and no game runs
-        let enabled = self.ui.wall.focused_window && self.ui.games.playing.is_none();
-        if self.ui.wall.pad && enabled != self.ui.wall.pad_enabled {
-            self.ui.wall.pad_enabled = enabled;
-            self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
         }
         // the recompilations' ring: their number while they run, a green tick 3 s once done
         let count = if self.ui.converting { self.ui.counts.2.saturating_sub(self.ui.counts.1) } else { 0 };
@@ -1006,7 +1025,7 @@ impl App {
             }
             WPending::Pad => {
                 if matches!(answer.get("available"), Json::Bool(_)) {
-                    self.ui.wall.pad = answer.get("available").bool() && self.ui.wall.open;
+                    self.ui.wall.pad = answer.get("available").bool();
                     self.ui.wall.pad_enabled = false;
                 }
             }
@@ -1116,13 +1135,8 @@ impl App {
                 }
             }
             "pad" => {
-                if self.ui.wall.open {
-                    let button = event.get("button").str().to_string();
-                    self.wall_pad(&button, event.get("dx").num() as i32, event.get("dy").num() as i32);
-                }
-            }
-            "pad_lost" => {
-                self.ui.wall.pad = false;
+                let button = event.get("button").str().to_string();
+                self.pad_event(&button, event.get("dx").num() as i32, event.get("dy").num() as i32);
             }
             _ => return false,
         }
@@ -1511,9 +1525,63 @@ fn wall_bounded(to: i32, height: i32, view_h: i32) -> i32 {
     to.clamp(0, (height - view_h).max(0))
 }
 
+/// Where a pad's event goes: the front-end, the list of converted games, or nowhere.
+#[derive(Debug, PartialEq)]
+pub(crate) enum PadTarget {
+    Wall,
+    List,
+    Nothing,
+}
+
+/// The list takes the pad only with nothing over it: a dialog, a panel (help, report, notes), Options, the box-art, memory-card
+/// or board view, a modal of multiplayer. Nothing is ever launched from behind one of them.
+pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
+    if ui.wall.open {
+        PadTarget::Wall
+    } else if ui.games.open && !ui.options_open && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none()
+        && ui.memory.is_none() && ui.board.is_none() && !ui.mp.modal()
+    {
+        PadTarget::List
+    } else {
+        PadTarget::Nothing
+    }
+}
+
+/// The pads act while the window is in front, no game runs, and the front-end or the list of converted games shows.
+pub(crate) fn pad_acts(ui: &Ui) -> bool {
+    pad_target(ui) != PadTarget::Nothing && ui.wall.focused_window && ui.games.playing.is_none()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::wall_bounded;
+    use super::{pad_acts, pad_target, wall_bounded, PadTarget};
+    use crate::app::Ui;
+
+    #[test]
+    fn the_pad_moves_the_list_of_converted_games_too_and_waits_while_a_game_runs() {
+        // a player's report (16 December 2026): the Tk window's list took the pad (up and down, A plays), the Rust window's did not
+        let mut ui = Ui::default_for_tests();
+        ui.wall.focused_window = true;
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "the queue and its log take no pad");
+        assert!(!pad_acts(&ui));
+        ui.games.open = true;
+        assert_eq!(pad_target(&ui), PadTarget::List);
+        assert!(pad_acts(&ui));
+        ui.games.playing = Some("a game".into());
+        assert!(!pad_acts(&ui), "a game runs: its pad is the game's");
+        ui.games.playing = None;
+        assert!(pad_acts(&ui), "the game ended: the pad acts again");
+        ui.wall.focused_window = false;
+        assert!(!pad_acts(&ui), "another window is in front");
+        ui.wall.focused_window = true;
+        ui.options_open = true;
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "Options take the keys first");
+        ui.options_open = false;
+        ui.wall.open = true;
+        assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
+        ui.wall.open = false;
+        assert!(pad_acts(&ui), "the front-end left: the list takes the pad at once");
+    }
 
     #[test]
     fn a_scroll_never_passes_an_end_even_before_the_layout() {
