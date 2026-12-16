@@ -340,7 +340,9 @@ come. Two bounds, kept apart: **on disk**, **Options › Disk space › Box art 
 services' thumbnails (`ui-thumbnails/`, no longer a count of 400): 128 to 4,096 MB, 1,024 by default, 60 % for the thumbnails
 and 40 % for the scaled covers (about as many of each, some 2,400 covers at the default); full, the least recently used go first
 (the window's reads count as uses of a thumbnail too), and a smaller size trims both folders at once, off the window's thread.
-« Clear the cache » empties both; a thumbnail gone meanwhile is asked of the services again, which make it anew. **In memory**,
+« Clear the cache » empties both; a thumbnail gone meanwhile is asked of the services again, which make it anew. A saved size of 0, less, or not a
+number stands for the default, and one out of the bounds is brought within them, in the services and the window alike (one
+rule, the window's bounds tied to the services' by a test). **In memory**,
 the window keeps at most 96 MB of scaled covers (those on screen and the screens around them), whatever the setting. The rest
 of a shelf is written to disk only once a size has stayed 1.5 s (not for every size a resize goes through), and the services'
 answers plan the covers behind the screen again at most twice a second. Two windows open at once share the folders: each measures

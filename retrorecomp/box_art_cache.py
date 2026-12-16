@@ -8,12 +8,14 @@ The split follows the measured sizes: a thumbnail about 250 KB, a scaled cover (
 pictures first. Presentation only: no converter and no game reads either folder."""
 from __future__ import annotations
 
+import math
 from pathlib import Path
 import threading
 
 from .paths import data_directory, load_preferences
 
 PREFERENCE = 'box_art_cache_mb'
+# The window's copy: gui/src/cover_cache.rs (DEFAULT_MB, LEAST_MB, MOST_MB, THUMBNAILS_SHARE, FOLDER, THUMBNAILS).
 DEFAULT_MB = 1024
 LEAST_MB, MOST_MB = 128, 4096
 THUMBNAILS = 'ui-thumbnails'
@@ -29,14 +31,18 @@ _unmeasured: dict[Path, int] = {}   # added here since: past a tenth of the shar
 _chosen_mb: int | None = None
 
 
-def chosen_mb(saved: dict | None = None) -> int:
-    """The size chosen, in MB, within its bounds."""
-    value = (saved if saved is not None else load_preferences()).get(PREFERENCE, DEFAULT_MB)
-    try:
-        value = int(value)
-    except (TypeError, ValueError):
+def chosen(value) -> int:
+    """The size a saved value stands for: a number of 1 or more, whole MB within the bounds; anything else (none, 0, less,
+    text, a boolean) the default. The window has the same rule and bounds (gui/src/cover_cache.rs, tied by
+    tests/test_bridge_games.py): it reads the size before the services answer."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 1:
         return DEFAULT_MB
-    return min(MOST_MB, max(LEAST_MB, value))
+    return min(MOST_MB, max(LEAST_MB, int(value)))
+
+
+def chosen_mb(saved: dict | None = None) -> int:
+    """The size chosen, in MB."""
+    return chosen((saved if saved is not None else load_preferences()).get(PREFERENCE))
 
 
 def thumbnails_limit() -> int:
@@ -93,7 +99,7 @@ def choose(mb: int) -> None:
     """The size saved in Options: lowered, the thumbnails over their new share go now (the caller runs this off the
     requests' thread; the window trims its own folder on its decoder's thread)."""
     global _chosen_mb
-    _chosen_mb = min(MOST_MB, max(LEAST_MB, int(mb)))
+    _chosen_mb = chosen(mb)
     folder = data_directory() / THUMBNAILS
     with _lock:
         _counted[folder], _unmeasured[folder] = _trim(folder, thumbnails_limit()), 0

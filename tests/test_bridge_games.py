@@ -180,6 +180,27 @@ class Thumbnails(unittest.TestCase):
             box_art_cache.thumbnail_added(folder, 10)
             self.assertEqual(box_art_cache._counted[folder], real(), 'past a tenth: the folder listed again')
 
+    def test_the_window_has_the_same_bounds_and_rule(self):
+        # the window reads the size before the services answer (gui/src/cover_cache.rs): its bounds are these, and a saved
+        # value stands for the same size on both sides, a 0 or a value out of range included (one table, kept in the Rust test)
+        import json
+        import re
+        from retrorecomp import box_art_cache
+        source = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'cover_cache.rs').read_text(encoding='utf-8')
+        constant = lambda name: re.search(rf'pub const {name}: [^=]+ = ([^;]+);', source).group(1).strip('"')
+        for name in ('DEFAULT_MB', 'LEAST_MB', 'MOST_MB'):
+            self.assertEqual(int(constant(name)), getattr(box_art_cache, name), name)
+        self.assertEqual(float(constant('THUMBNAILS_SHARE')), box_art_cache.THUMBNAILS_SHARE)
+        self.assertEqual((constant('FOLDER'), constant('THUMBNAILS')), (box_art_cache.COVERS, box_art_cache.THUMBNAILS))
+        self.assertIn(f'const PREFERENCE: &str = "{box_art_cache.PREFERENCE}";', source)
+        cases = json.loads(re.search(r'const CASES: &str = r#"(.+)"#;', source).group(1))
+        self.assertGreaterEqual(len(cases), 10)
+        for saved, mb in cases:
+            self.assertEqual(box_art_cache.chosen(saved), mb, saved)
+            self.assertEqual(box_art_cache.chosen_mb({} if saved is None else {box_art_cache.PREFERENCE: saved}), mb, saved)
+        options = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'options.rs').read_text(encoding='utf-8')
+        self.assertNotRegex(options, r'box_art_cache_mb"\.into\(\), \d', 'the field takes its bounds from cover_cache.rs')
+
     def test_one_size_for_both_folders_saved_measured_lowered_and_cleared(self):
         from retrorecomp import box_art_cache
         self.assertEqual(box_art_cache.chosen_mb({}), box_art_cache.DEFAULT_MB)
