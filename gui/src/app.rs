@@ -511,6 +511,37 @@ pub(crate) fn failure_of(answer: &Json) -> Option<String> {
     answer.get("error").opt_str().map(str::to_string)
 }
 
+/// The choice of a running line: stop it now, or let the games in hand end (the Stop button, and closing while a line runs).
+fn stop_card(ui: &Ui, title: String, now: Action, wait: Action) -> Dialog {
+    let choices = vec![
+        Choice { label: ui.tr("stop_now"), note: ui.tr("stop_now_note"), primary: false, action: now },
+        Choice { label: ui.tr("stop_wait"), note: ui.tr("stop_wait_note"), primary: true, action: wait },
+    ];
+    // how long the batch has run against its usual time, so a long step is not taken for a frozen conversion
+    Dialog::new(title, ui.extras.clock_stop.clone(), choices, Action::None)
+}
+
+/// The card that asks before Retro-Recomp closes, for the window's close button and the pad's L3 + R3 alike (Ui::closing
+/// decides; a room open asks the room's own question instead, mp_may_close): a running line offers to stop it now or to let
+/// the games in hand end, an update says it stops, and with nothing running (the pad only: the close button closes at once)
+/// Yes or No. The safe answer is chosen first: wait, or No.
+pub(crate) fn closing_card(ui: &Ui, waiting: bool) -> Dialog {
+    let title = ui.tr("front_end_quit_question");
+    let yes_no = |note: String| {
+        let choices = vec![
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+        ];
+        Dialog::new(title.clone(), note, choices, Action::None)
+    };
+    match ui.closing(waiting) {
+        Closing::Line => stop_card(ui, title.clone(), Action::CloseNow, Action::CloseWait),
+        // closing stops it at its next step, and what it downloaded is removed (gui_updates.update_may_close)
+        Closing::Update => yes_no(ui.tr("close_during_update")),
+        Closing::Room | Closing::Now => yes_no(String::new()),
+    }
+}
+
 /// Ui::closing's answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Closing {
@@ -1415,14 +1446,7 @@ impl App {
     }
 
     fn stop_dialog(&mut self, now: Action, wait: Action) {
-        let ui = &self.ui;
-        let choices = vec![
-            Choice { label: ui.tr("stop_now"), note: ui.tr("stop_now_note"), primary: false, action: now },
-            Choice { label: ui.tr("stop_wait"), note: ui.tr("stop_wait_note"), primary: true, action: wait },
-        ];
-        // how long the batch has run against its usual time, so a long step is not taken for a frozen conversion
-        let running = ui.extras.clock_stop.clone();
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::new(ui.tr("stop_title"), running, choices, Action::None)));
+        self.ui.overlay = Some(Overlay::Dialog(stop_card(&self.ui, self.ui.tr("stop_title"), now, wait)));
     }
 
     fn open_picker(&mut self, folders: bool) {
@@ -2676,20 +2700,11 @@ impl App {
             Closing::Room => {
                 self.mp_may_close(crate::mp_app::MAct::CloseApp);
             }
-            Closing::Line => self.stop_dialog(Action::CloseNow, Action::CloseWait),
-            Closing::Update => {
-                // closing stops it at its next step, and what it downloaded is removed (gui_updates.update_may_close)
-                let ui = &self.ui;
-                let choices = vec![
-                    Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
-                    Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
-                ];
-                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), ui.tr("close_during_update"), choices, Action::None)));
-            }
             Closing::Now => {
                 self.act(Action::CloseNow, event_loop);
                 return;
             }
+            Closing::Line | Closing::Update => self.ui.overlay = Some(Overlay::Dialog(closing_card(&self.ui, self.close_when_idle))),
         }
         self.redraw();
     }

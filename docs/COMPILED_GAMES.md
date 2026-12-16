@@ -16,11 +16,12 @@ has the same table:
 | **Y** | Visible on the network, on or off |
 | D-pad, left stick, **L2** / **R2** | Move in the list of games or in the conversion queue, a page with L2/R2 |
 | **A** | Play the selected game (Play) |
-| **L3+R3** held half a second | « Quit Retro-Recomp? », as in the games: No is chosen, the D-pad moves, **A** answers, **B** cancels. A running conversion or update is named: quitting stops it. The front-end shows the same card |
+| **L3+R3** held half a second | « Quit Retro-Recomp? », the card of the window's close button: with nothing running Yes or No (No chosen), with a conversion running stop it now or let the games in hand end (waiting chosen), with an update running Yes or No. The D-pad moves, **A** answers, **B** cancels. Always L3+R3 here: the games let you change their Quit combination in F2, the window does not. The front-end shows the same card |
 
 The front-end keeps its own buttons, shown at the bottom of its screen and in
-the [table below](#front-end-180). The controller waits whenever a game is
-running, a dialog or a panel is open,
+the [table below](#front-end-180). The controller answers the question shown (a question that opens waits until
+the controller is at rest, so a press already under way never answers it), and
+waits whenever a game is running, a panel is open,
 you type in a field (the search, a chat, Options), or the converter loses
 focus; release held buttons before resuming. A controller plugged in or
 reconnected (Bluetooth) is read at once, in the window as in the front-end.

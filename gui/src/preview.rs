@@ -666,7 +666,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         // L3 + R3 in the front-end: the window's own quit card over the wall, a line running
         wall.menu = None;
         ui.converting = true;
-        ui.overlay = crate::wall_app::quit_card(ui).map(crate::overlay::Overlay::Dialog);
+        ui.overlay = Some(crate::overlay::Overlay::Dialog(crate::app::closing_card(ui, false)));
     } else if name == "wall-question" {
         let rows = vec![MenuRow { label: "Yes".into(), enabled: true, act: WAct::Nothing, note: None },
                         MenuRow { label: "No".into(), enabled: true, act: WAct::Nothing, note: None }];

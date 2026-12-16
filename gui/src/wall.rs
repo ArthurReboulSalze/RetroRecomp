@@ -637,6 +637,8 @@ pub struct FrontEnd {
     pub facts: HashMap<String, Vec<String>>,
     pub pad: bool,
     pub pad_enabled: bool,
+    /// The question last seen (wall_app::question_shown): a new one disarms the pad until it is at rest (`pad_rest`).
+    pub pad_question: Option<String>,
     pub badge: (usize, Option<Instant>),
     /// The last layout's grid and the wall's height: the keys move and page with them.
     pub grid: Grid,
