@@ -14,11 +14,12 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import struct
 import tempfile
 
 from . import feedback
 from .library import GameMemory, classify, entry_lock, read_code_patterns, read_observations
-from .machine_cores import library_root, primary
+from .machine_cores import core_of_report, cores, library_root, primary
 
 
 def side(system: str, core) -> bool:
@@ -45,6 +46,9 @@ def tag(project: Path, system: str, identity: str, core) -> None:
     header, which is what every reader checks."""
     if not side(system, core):
         return
+    # The recorder cuts silently: its F12 key is raw[80] in preference_key (the file name, name[100], is longer).
+    if len(f'{system}.{identity}.{core.id}') > 79:
+        raise ValueError(f'The id of core {core.id} is too long for the recorder: its F12 choice would be cut.')
     path = project / 'runtime_feedback_config.h'
     text = path.read_text(encoding='ascii')
     plain = f'#define RR_FEEDBACK_IDENTITY "{identity}"\n'
@@ -125,6 +129,68 @@ def ingest(system: str, identity: str, core, output: Path | None, *, emit=lambda
             'refused_records': overflow if bound > feedback.LIMIT else None, 'toggle_key': 'F12', 'recording_default': True,
             'bytes': size, 'max_bytes_per_game': feedback.max_bytes(system), 'saved_at': 'normal_process_exit',
             'fresh_validation_required': True}
+
+
+def import_saved_feedback(system: str, preferences: dict, *, emit=lambda message: None) -> dict:
+    """feedback.import_saved_feedback for every core: the files the others' games wrote go into their own banks. The counts add
+    up per game and per core."""
+    report = feedback.import_saved_feedback(system, preferences, emit=emit)
+    for core in cores(system)[1:]:
+        files = {}
+        for root in feedback._export_locations(system, preferences):
+            for path, found in feedback._feedback_files(root, system, f'[0-9a-f]{{64}}[.]{core.id}', emit=emit):
+                try:
+                    files.setdefault(found.partition('.')[0], {})[path] = path.stat().st_mtime_ns
+                except OSError:
+                    pass
+        for identity, sources in files.items():
+            candidates, dropped = {}, 0
+            for path in sorted(sources, key=sources.get, reverse=True):     # newest first, kept when the bank is full
+                try:
+                    rows, overflow = feedback._load(path, system, identity)
+                except (OSError, ValueError, struct.error):
+                    report['invalid_files'] += 1
+                    continue
+                dropped = max(dropped, overflow)
+                report['files'] += bool(rows)
+                candidates.update(dict.fromkeys(rows))
+            if not candidates:
+                continue
+            bound = feedback.limit(system)
+            dropped = max(dropped, len(candidates) - bound)
+            kept, _, changed = retain(system, identity, core, list(candidates)[:bound], dropped)
+            report['games'] += 1
+            report['updated_games'] += changed
+            report['observations'] += len(kept)
+            report['bytes'] += feedback.HEADER.size + feedback.RECORD.size * len(kept)
+    return report
+
+
+def keep_recording_choice(folder: Path, system: str, identity: str, core, previous: dict) -> None:
+    """F12 « off » saved by a 1.15.1 export of `core`, under the key that names no core, carried to the core's own key in the
+    settings file of the game in `folder`. `previous` is the report of the export being replaced: only one that names no core
+    and ran the core's mode counts, and a choice already saved for the core is left alone."""
+    if (not side(system, core) or not isinstance(previous, dict) or not previous or 'core' in previous
+            or core_of_report(system, previous) != core):
+        return
+    path = folder / 'datas' / 'Retro-Recomp.ini'
+    try:
+        data = path.read_bytes()
+        text = data.decode('utf-16') if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data.decode('utf-8-sig', 'replace')
+        section, saved = None, {}
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith('[') and line.endswith(']'):
+                section = line[1:-1].strip().lower()
+            elif section == 'fallbackrecording' and '=' in line:
+                name, _, value = line.partition('=')
+                saved[name.strip().lower()] = value.strip()
+        own = f'{system}.{identity}.{core.id}'
+        if saved.get(f'{system}.{identity}') == '0' and own not in saved:
+            from .paths import write_ini_entries
+            write_ini_entries(path, {'FallbackRecording': {own: '0'}})
+    except (OSError, UnicodeError):
+        return
 
 
 def sega_rows(rom, rows) -> tuple[set, set[bytes]]:

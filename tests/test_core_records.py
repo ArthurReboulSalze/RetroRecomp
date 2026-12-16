@@ -117,6 +117,55 @@ class RecordTests(Scratch):
         self.assertTrue(compiled_games.watch_signature(game).count(','))
         tagged.unlink()
 
+    def test_an_export_of_a_removed_core_reads_and_writes_no_core_s_records(self):
+        from retrorecomp import compiled_games, freshness
+        from retrorecomp.platforms import target_id
+        self.played(self.banked, record(0x100))                    # untagged, beside the game
+        exe = self.games / 'Game.exe'
+        exe.write_bytes(b'MZ')
+        report = self.games / 'conversion-report.json'
+        content = {'core': 'gone', 'rom': {'sha256': IDENTITY}, 'executable': exe.name,
+                   'runtime_feedback': {'identity': IDENTITY, 'fingerprint': '0'*64}}
+        report.write_text(json.dumps(content), encoding='utf-8')
+        game = compiled_games.refresh(compiled_games.Game(str(exe), 'sms', IDENTITY, 'Game', version='1.15.2',
+                                                          target=target_id(), report=str(report)))
+        self.assertEqual((game.hints, game.status), (0, 'unknown_core'))
+        self.assertFalse(freshness._no_new_hints(SimpleNamespace(system='sms'), content, report, lambda message: None))
+        self.assertFalse(feedback.private_file('sms', IDENTITY).exists())
+
+    def test_the_recovery_puts_each_core_s_files_in_its_bank(self):
+        folder = self.root / 'kept games'
+        self.played(self.banked, record(0x100), folder=folder / 'one')
+        self.played(self.functions, record(0x200), folder=folder / 'one')
+        self.played(self.functions, record(0x200), record(0x300), folder=folder / 'two')
+        settings = {'feedback_paths': {'sms': str(folder)}}
+        report = core_records.import_saved_feedback('sms', settings)
+        self.assertEqual((report['games'], report['files'], report['observations'], report['updated_games']), (2, 3, 3, 2))
+        self.assertEqual([row.address for row in core_records.records('sms', IDENTITY, self.banked)], [0x100])
+        self.assertEqual(sorted(row.address for row in core_records.records('sms', IDENTITY, self.functions)),
+                         [0x200, 0x300])
+        self.assertEqual(core_records.import_saved_feedback('sms', settings)['updated_games'], 0)
+
+    def test_the_recording_choice_of_a_1_15_1_game_follows_its_core(self):
+        folder = self.root / 'exports'
+        ini = folder / 'datas/Retro-Recomp.ini'
+        ini.parent.mkdir(parents=True)
+        old, own = f'sms.{IDENTITY}', f'sms.{IDENTITY}.functions'
+
+        def carried(previous, content, core=None):
+            ini.write_text(f'[FallbackRecording]\n{content}', encoding='ascii')
+            core_records.keep_recording_choice(folder, 'sms', IDENTITY, core or self.functions, previous)
+            return f'{own}=0' in ini.read_text(encoding='utf-8', errors='replace').replace(' ', '')
+
+        self.assertTrue(carried({'backend': 'functions'}, f'{old}=0\n'))
+        self.assertFalse(carried({'backend': 'functions'}, f'{old}=1\n'))
+        self.assertFalse(carried({'backend': 'banked'}, f'{old}=0\n'))               # RR-Banked's choice stays its own
+        self.assertFalse(carried({'core': 'functions'}, f'{old}=0\n'))               # 1.15.2: already kept per core
+        self.assertFalse(carried({'backend': 'functions'}, f'{old}=0\n', self.banked))
+        self.assertFalse(carried({}, f'{old}=0\n'))
+        carried({'backend': 'functions'}, f'{old}=0\n{own}=1\n')
+        self.assertIn(f'{own}=1', ini.read_text(encoding='ascii'))
+
 
 class RecorderTests(Scratch):
     def test_only_another_core_s_game_is_tagged(self):
@@ -131,8 +180,15 @@ class RecorderTests(Scratch):
         core_records.tag(project, 'sms', IDENTITY, self.functions)
         self.assertIn(f'#define RR_FEEDBACK_IDENTITY "{IDENTITY}.functions"', config.read_text(encoding='ascii'))
         for system, declared in machine_cores.CORES.items():
-            for core in declared:                                   # the recorder's name[100] holds it
+            for core in declared:                                   # the recorder's name[100] and F12 key hold it
+                feedback.stage(project, system, IDENTITY, cmake=False)
+                core_records.tag(project, system, IDENTITY, core)
                 self.assertLess(len(core_records.file_name(system, IDENTITY, core)), 100)
+        feedback.stage(project, 'sms', IDENTITY, cmake=False)
+        with self.assertRaises(ValueError):                         # 'sms.' + 64 + '.' + 11 is past raw[80]
+            core_records.tag(project, 'sms', IDENTITY, machine_cores.Core('elevenchars', 'Long'))
+        core_records.tag(project, 'sms', IDENTITY, machine_cores.Core('ten-chars-', 'Fits'))
+        self.assertIn('char raw[80];', (ROOT / 'native/runtime_feedback.c').read_text(encoding='utf-8'))
 
     @unittest.skipUnless(compiler(), 'no C compiler')
     def test_the_shared_recorder_writes_each_core_s_file(self):

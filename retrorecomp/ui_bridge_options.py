@@ -429,7 +429,7 @@ class OptionsServices:
                        'feedback_paths': {key: _text(value).strip() for key, value in (feedback_paths or {}).items()}}
 
         def worker():
-            from .feedback import import_saved_feedback
+            from .core_records import import_saved_feedback
             try:
                 report = import_saved_feedback(system, preferences, emit=self.log)
                 self.channel.event('feedback_done', system=system, report=report)

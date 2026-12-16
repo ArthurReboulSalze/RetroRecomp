@@ -536,6 +536,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         save_game_language(game_output, settings.get('language', 'en'))
         save_game_pad_light(game_output, keep=True)     # D61: a new console's folder gets the converter's choice
         report_path = reports / 'conversion-report.json'
+        replaced = {}                       # the report of the export of another core being replaced, read before it is rewritten
+        if other_core:
+            try:
+                replaced = json.loads(report_path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                pass
         if not force and target.is_file() and current(item, target, report_path, signature, emit):
             from .linux_desktop import publish_launcher
             publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
@@ -719,6 +725,9 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
         from .msu1_pack import place_for
         place_for(system.id, item.path, target, item.title, item.sha256, emit)
+        if other_core:
+            from .core_records import keep_recording_choice
+            keep_recording_choice(target.parent, system.id, item.sha256, core, replaced)
         # Published: nothing reads the game's build project again.
         release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)

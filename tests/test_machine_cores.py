@@ -8,6 +8,7 @@ other machine; then the request, the option, the report, the identity and the mu
 cores are patched in. No ROM, no window, no sound.
 """
 import importlib
+import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -321,7 +322,21 @@ class BatchTests(unittest.TestCase):
             record = convert_batch([identify(path)], self.root / 'Games', emit=lambda text: None, force=True, **options)
         game = record['games'][0]
         self.assertEqual(record['succeeded'], 1, game.get('message'))
+        self.published = Path(game['executable']), Path(game['report'])
         return seen[0], json.loads(Path(game['report']).read_text(encoding='utf-8'))
+
+    def test_the_recording_choice_of_a_1_15_1_game_follows_it_to_its_core(self):
+        import hashlib
+        self.convert(backend='banked')
+        exe, report = self.published
+        report.write_text(json.dumps({'backend': 'functions', 'executable': exe.name}), encoding='utf-8')   # what 1.15.1 left
+        key = 'sms.' + hashlib.sha256(bytes([7]) * 8192).hexdigest()
+        ini = exe.parent / 'datas/Retro-Recomp.ini'
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        with ini.open('ab') as stream:
+            stream.write(f'\r\n[FallbackRecording]\r\n{key}=0\r\n'.encode('ascii'))
+        self.convert(backend='functions')
+        self.assertIn(f'{key}.functions=0', ini.read_bytes().decode('utf-8', 'replace').replace(' ', ''))
 
     def test_the_functions_core_converts_through_the_batch(self):
         for options in ({'sms_core': 'functions', 'backend': 'banked'}, {'backend': 'functions'}):

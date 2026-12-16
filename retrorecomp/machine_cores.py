@@ -67,8 +67,10 @@ class Core:
 # file (core.patched_generator_source: the pinned « functions » generator with our banked emitter appended). Banked is the
 # primary core, the default since the « extended » switch; « functions » games have stamps of their own.
 # « Functions » is kept as the reference engine and the example of a second core, experimental.
-SEGA8 = (Core('banked', 'RR-Banked', backend='banked'),
-         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend='functions', origin='smsggrecomp, mstan'))
+# The two modes of the Sega 8-bit build (Core.backend), as convert_sega8 takes them.
+BANKED_MODE, FUNCTIONS_MODE = 'banked', 'functions'
+SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
+         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan'))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8}
 
 

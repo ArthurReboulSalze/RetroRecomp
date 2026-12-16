@@ -266,8 +266,13 @@ was made with, and the RR-Banked library is kept and used. A « Functions » gam
 - **Gameplay records are kept by core** (`retrorecomp/core_records.py`). An RR-Banked game writes
   `datas/fallbacks/<system>-<dump>.rrfb` as before; a « Functions » game writes `<system>-<dump>.functions.rrfb`, and each core
   reads only its own. A record made before 1.15.2 names no core and is RR-Banked's, also one a « Functions » export of 1.15.1
-  wrote. Paths shared by other players are RR-Banked's (only its conversions are ever shared), so « Functions » reads none:
-  the path base and the site are unchanged. Recording is switched off with F12 per game and per core.
+  wrote: what such a game recorded stays in RR-Banked's memory of it (accepted: the rows cannot be told apart, and each one is
+  checked against the ROM and validated afresh like any other). Paths shared by other players are RR-Banked's (only its
+  conversions are ever shared), so « Functions » reads none: the path base and the site are unchanged. The curated manifests
+  shipped in `assets/profiles` are no player's observations: both cores read them. The recovery of gameplay feedback in
+  Options puts each core's records in that core's memory.
+- Recording is switched off with F12 per game and per core. A « Functions » game of 1.15.1 that had it off keeps it off when
+  it is converted again into the library (not when `--output` names another folder: press F12 once).
 - A core saved in Options that a later version no longer has never refuses a conversion: the primary core converts, the player
   is told once, and the next save of the Options page replaces the saved value.
 - The library judges an export of a machine of several cores on its own core's stamps: an RR-Banked export on `sms` (or `gg`),

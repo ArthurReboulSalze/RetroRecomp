@@ -535,7 +535,9 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     directories = [path.parent, *(Path(game.report).parents if game.report else [])]
     for root in default_roots(preferences or {}):
         directories += [root, root / get_profile(game.system).export_folder]
-    for identity in identities:
+    # Built with a core this version no longer has: its records are no core's here, so none is read or written.
+    removed = bool(report) and machine_cores.unknown_core(game.system, report)
+    for identity in [] if removed else identities:
         if not isinstance(identity, str) or not SHA.fullmatch(identity):
             game.feedback_error = True
             continue
@@ -561,9 +563,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
             game.hints += len(rows)
             previous = old if identity == identities[0] else old.get('aes', {})
             new |= hashlib.sha256(encode(sorted(rows), game.system, identity)).hexdigest() != previous.get('fingerprint')
-    # Built with a core this version no longer has: said as such, never judged as the primary core's export.
-    from . import machine_cores
-    removed = bool(report) and machine_cores.unknown_core(game.system, report)
+    # A removed core is said as such, never judged as the primary core's export.
     game.status = ('changed' if changed else 'unknown_core' if removed else 'new_hints' if new else 'unreadable' if game.feedback_error
                    else 'fallback' if game.tested_fallback else 'chip' if game.tested_chip
                    else 'covered' if game.hints else 'no_hints')
