@@ -101,7 +101,7 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-32 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
+33 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
 [table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
 The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 has a first developer-only

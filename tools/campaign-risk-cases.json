@@ -2,6 +2,14 @@
   "schema": 1,
   "note": "Proposed risk cases for the verification campaign, one list per console, in priority order. Titles are matched against the file names of the ROM folder (region and revision tags ignored, USA/World/Europe preferred); arcade sets are matched by set name. A case missing from the folder is listed as unmatched and skipped. Reasons come from the repository documents named in 'source'; a case is a place where the converter is known to be harder to satisfy or to refuse, not a promise that it passes. 'expect': 'refusal' marks a case where the documented outcome is a clean refusal of the cartridge. Trimmed with Arthur on 27 Oct 2026: about half of each list, five at most, plus two random games per console (select --random 2).",
   "consoles": {
+  "c64": [
+    {"title": "Maniac Mansion", "category": "two-disks", "reason": "Two disks and disk changes by the player; BRK in zeroed memory (99.99 % native since BRK is generated; it was 83.5 %)", "source": "docs/COMMODORE_64.md"},
+    {"title": "Turrican II", "category": "disk-change", "reason": "A game of two disks whose second side is asked in play (Ctrl+Alt+Page Down), and a trainer screen before the start", "source": "docs/COMMODORE_64.md"},
+    {"title": "Mayhem in Monsterland", "category": "raster-tricks", "reason": "Demanding VIC-II use and its own loader", "source": "docs/COMMODORE_64.md"},
+    {"title": "Archon", "category": "sprite-multiplex", "reason": "One sprite shown at five places, one per frame", "source": "docs/COMMODORE_64.md"},
+    {"title": "IK+", "category": "sound", "reason": "SID music and samples; the sound is checked by ear", "source": "docs/COMMODORE_64.md"},
+    {"title": "Elite", "category": "typed-start", "reason": "The route has to type before the game starts", "source": "docs/COMMODORE_64.md"}
+  ],
     "sys16": [
       {"title": "Golden Axe", "set": "goldnaxe", "category": "i8751-16b", "reason": "System 16B with an i8751, run as its own device beside the 68000; maths chips of the 171-5797 ROM board", "source": "docs/SEGA_SYSTEM16.md"},
       {"title": "Shinobi", "set": "shinobi", "category": "16a-speech", "reason": "System 16A with the uPD7751 speech processor, the second board of the machine", "source": "docs/SEGA_SYSTEM16.md"},

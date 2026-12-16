@@ -67,7 +67,7 @@ MULTIPLAYER_NOTE = (
 # unlisted profiles below list it. Nothing is on the list now; the rows stay for the next machine that is only studied.
 COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
-COMING_PROGRESS = {'Sega Saturn': 60, 'Commodore 64': 50}
+COMING_PROGRESS = {'Sega Saturn': 60}
 COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
