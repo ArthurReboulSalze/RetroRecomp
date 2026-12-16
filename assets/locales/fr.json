@@ -800,5 +800,28 @@
     "Mouse released (click to take it back)": "Souris libérée (clic pour la reprendre)",
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario : 1 saute, 2 ferme une porte",
     "Up: lift. Shut every door to clear a floor": "Haut : ascenseur. Ferme toutes les portes"
+  },
+  "runtime:c64": {
+    "RUN/STOP": "RUN/STOP",
+    "Esc, pad X": "Echap, pad X",
+    "D, pad B": "D, pad B",
+    "S, pad A": "S, pad A",
+    "Enter, pad Start": "Entrée, pad Start",
+    "Page Up": "Page préc.",
+    "Ctrl or Alt": "Ctrl ou Alt",
+    "Key above Tab": "Touche au-dessus de Tab",
+    "Joystick port 1 or 2": "Port manette 1 ou 2",
+    "F1-F8 alone: the C64's f1-f8; pad Select: f1": "F1-F8 seules : f1-f8 du C64 ; pad Select : f1",
+    "Player 1's joystick: port %s": "Manette du joueur 1 : port %s",
+    "Save disk in the drive": "Disquette de sauvegarde dans le lecteur",
+    "Disk %u of %u in the drive": "Disquette %u sur %u dans le lecteur",
+    "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Manette du joueur 1 au port 1",
+    "Next disk or side": "Disque ou face suivante",
+    "Ctrl+Alt+Page Down  Next disk or side": "Ctrl+Alt+Page bas  Disque ou face suivante",
+    "Esc / pad X  RUN/STOP | pad B  SPACE": "Echap / pad X  RUN/STOP | pad B  ESPACE",
+    "Disk loading: hold %sF5 to speed it up": "Chargement : %sF5 maintenu pour l'accélérer",
+    "Loading the disk, sped up": "Chargement accéléré",
+    "Loading the disk at its real speed": "Chargement à la vitesse réelle",
+    "Player 1's port (Ctrl+Alt+J): %s": "Port du joueur 1 (Ctrl+Alt+J) : %s"
   }
 }

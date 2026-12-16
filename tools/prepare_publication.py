@@ -147,8 +147,14 @@ native/n64_machine/glue/parallel_glue.cpp native/n64_machine/glue/parallel.h nat
 native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h native/n64_machine/glue/GLideN64_libretro.h
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
 tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
-tests/test_c64_core_stage.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py tools/c64_core/core_files.txt tools/c64_core/gate.cpp
-tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_core/stage.py tools/c64_core/stubs/RemoteManager.h tools/c64_core/stubs/RetroShell.h
+tests/test_c64_core_stage.py tests/test_c64_disk.py tests/test_c64_firmware.py tests/test_c64_routes.py tests/test_c64_profile.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py
+tools/c64_core/gate.cpp tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_cpu_selftest.py tools/c64_cpu/peddle_bench.cpp tools/c64_cpu/stub/SubComponent.h tools/c64_cpu/shapes_test.cpp
+tests/test_c64_cpu_forms.py
+retrorecomp/c64_core.py retrorecomp/c64_cpu_forms.py retrorecomp/c64_shapes.py retrorecomp/c64_build.py retrorecomp/c64_conversion.py retrorecomp/c64_disk.py retrorecomp/c64_firmware.py
+retrorecomp/c64_routes.py retrorecomp/systems/commodore_64.py licenses/virtualc64.md docs/COMMODORE_64.md
+native/c64_machine/CMakeLists.txt native/c64_machine/c64_player.c native/c64_machine/c64_session.cpp native/c64_machine/c64_session.h
+native/c64_machine/core/CMakeLists.txt native/c64_machine/core/core_files.txt native/c64_machine/core/folders.cmake
+native/c64_machine/core/stubs/RemoteManager.h native/c64_machine/core/stubs/RetroShell.h native/hostkit/adapters/rrhk_c64.inc
 tools/x68000_fixtures.py tools/x68000_fixture_disk.py tools/x68000_programs.py
 tools/x68000_hardware_check.py tools/x68000_native_check.py tools/x68000_session_check.py
 tests/test_x68000_conversion.py tests/test_x68000_fixture_disk.py tests/test_x68000_fixtures.py
@@ -189,7 +195,7 @@ tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/c64.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json

@@ -2352,6 +2352,7 @@ impl App {
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
+        self.pad_gate();
         if let Some(at) = self.wall_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }

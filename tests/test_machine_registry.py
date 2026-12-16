@@ -60,11 +60,13 @@ DECLINED = {
     # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
+    # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
     # not read yet, and nothing of it is published.
-    'artwork': {'saturn'},
+    # The Commodore 64: no catalogue page is read for it yet (a converted game takes the covers the player adds).
+    'artwork': {'saturn', 'c64'},
     # Per-console reader of the local library for the memory window (retrorecomp/ui_bridge.py). The PC Engine
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
@@ -73,7 +75,8 @@ DECLINED = {
     # The Philips CD-i and the Mega-CD (in development): no conversion writes a library record yet, so there is nothing to summarise.
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
     # The Sega Saturn (in development): no conversion writes a library record yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn'},
+    # The Commodore 64: its conversion writes no path record (nothing is learned), so there is nothing to summarise.
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -117,7 +120,9 @@ DECLINED = {
     # learning pass; a library that was given those records saves it, with the same native code and 0 interpreted either way (docs/QUALIFICATION.md), with G16 `-`.
     # Sega 32X: proposed on the measure of 13 December 2026, the owner's to confirm: the most a received path could remove is the small share of instructions still
     # interpreted on play a conversion never saw, and a record of SH-2 code would need a format (QUALIFICATION.md, "Sega 32X, the exit"), with G16 `-`.
-    'path_sharing': {'s32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Commodore 64 (the owner's decision of 16 December 2026): the whole 6510 runs on one generated code whatever the table of shapes holds, which only counts, so a received path would
+    # change nothing that runs; a conversion learns no path and a play records none (docs/QUALIFICATION.md, "Commodore 64: evidence behind its column"), with G16 `-`.
+    'path_sharing': {'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

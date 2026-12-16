@@ -12,7 +12,7 @@ out again and its digests must give the game's identity. An Atari ST game holds 
 report lists. An Amiga game holds its install's files, proved by the report's `recovery` record (conversions from 13 December
 2026; older ones ask for the archive). Where the original was an archive, the rebuilt one stands for it (recovered.py).
 
-PC Engine CD, CD-i, Mega-CD, MSX2+ disk games, CPC and X68000 games hold their discs or disks too, and an adventure game its files
+PC Engine CD, CD-i, Mega-CD, MSX2+ disk games, CPC, X68000 and Commodore 64 games hold their discs or disks too, and an adventure game its files
 (proved by the `recovery` record, its identity being of names and sizes only). A PC Engine CD made from a CUE
 sheet needs the report's `recovery` record (the sheet itself and each image's digest). A CD-i or Mega-CD disc comes back as a CUE
 sheet and one image a track, proved by the digest of the disc's sectors. Where an export cannot give its original back, the window
@@ -52,7 +52,7 @@ SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes
             'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
             'cpc': '.dsk', 's32x': '.32x'}
 # Machines whose original is one or several files, each with its own reader below.
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'scummvm')
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'c64', 'scummvm')
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
@@ -684,6 +684,45 @@ def _x68_files(game, report: dict, directory: Path) -> Path | None:
     return primary if x68000.read_input(primary).sha256 == game.identity else None
 
 
+# ---- Commodore 64: the disk images as the player gave them --------------------------------------------------------------
+
+def _c64_files(game, report: dict, directory: Path) -> Path | None:
+    """One image, or an M3U of the set: the identity is the disks' own, however they were packed, so nothing is claimed. A game that came
+    from a .prg or .t64 holds the one disk built from it: it is given back as that disk and claimed under the program's identity."""
+    from . import c64_disk
+    from .c64_build import FIRST_DISK_RESOURCE
+    rom = report.get('rom') or {}
+    disks = rom.get('disks') or []
+    if rom.get('sha256') != game.identity or not 1 <= len(disks) <= c64_disk.MAX_DISKS:
+        return None
+    _, resources = _program(Path(game.executable))
+    found = [resources.get(FIRST_DISK_RESOURCE + 1 + n) for n in range(len(disks))]
+    if any(data is None or _digest(data) != disk['sha256'] for data, disk in zip(found, disks)):
+        return None
+    if resources.get(FIRST_DISK_RESOURCE + 1 + len(disks)) is not None:
+        return None                      # the game holds a disk the report does not name
+    stem = _stem(game, report)
+    single = len(disks) == 1
+    names = []
+    for number, (data, disk) in enumerate(zip(found, disks), 1):
+        suffix = '.' + disk['format']
+        if suffix not in c64_disk.DISK_SUFFIXES:
+            return None
+        name = (stem if single else f'{stem} (Disk {number} of {len(disks)})') + suffix
+        (directory / name).write_bytes(data)
+        names.append(name)
+    primary = directory / names[0]
+    if not single:
+        primary = directory / (stem + '.m3u')
+        primary.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
+    elif rom.get('format') == 'c64-program':
+        recovered.claim(primary, recovered.Claim(_digest(found[0]), game.identity))
+    start = rom.get('start') or {}
+    if start.get('player') and start.get('command'):     # the command the player had written beside the disk, beside it again
+        primary.with_name(primary.stem + c64_disk.START_FILE).write_text(start['command'] + '\n', encoding='utf-8')
+    return primary if c64_disk.read_input(primary).sha256 == game.identity else None
+
+
 # ---- MSX2+ disk games: the disks one after the other (resource 106) ----------------------------------------------------
 
 def _msx_disks(game, report: dict, directory: Path) -> Path | None:
@@ -735,7 +774,7 @@ def _start_file(report: dict, target: Path) -> None:
 
 
 READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
-           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'scummvm': _scummvm_files}
+           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files}
 
 
 def _quick(game, report: dict) -> bool:

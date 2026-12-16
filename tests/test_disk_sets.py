@@ -164,5 +164,69 @@ class DiskSetKindsTests(unittest.TestCase):
             self.assertEqual(rom_sources.playlist_owner(handwritten), 'other')
 
 
+
+class EachMachinesGroupingTests(unittest.TestCase):
+    """What a folder of each machine's disks becomes. Files named by their number alone (« Disk 1 ») are a set only where the profile says
+    so (`disk_set_by_folder`, the Commodore 64's): the other machines keep the groupings they had on 13 December 2026."""
+    NAMED = ('Game (Disk 1 of 2)', 'Game (Disk 2 of 2)', 'Alone')
+    BARE = ('Disk 1', 'Disk 2', 'Side A', 'Side B', 'Disk Utility')
+
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+
+    def grouped(self, names, suffix, fill=bytes(16)):
+        """(the playlists as (name, its disks' names), the files left alone) of a folder « Quest » of these files."""
+        folder = self.root / f'{suffix[1:]}-{names[0]}' / 'Quest'
+        folder.mkdir(parents=True)
+        for name in names:
+            (folder / (name + suffix)).write_bytes(fill)
+        found = disk_sets(sorted(folder.iterdir()), self.root / 'sets')
+        lists = [(path.stem, [Path(line).stem for line in path.read_text(encoding='utf-8').splitlines() if not line.startswith('#')])
+                 for path in found.paths if path.suffix == '.m3u']
+        return sorted(lists), sorted(path.stem for path in found.paths if path.suffix != '.m3u')
+
+    def keeps_todays_groupings(self, *suffixes):
+        for suffix in suffixes:
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.grouped(self.NAMED, suffix), ([('Game', list(self.NAMED[:2]))], ['Alone']))
+                self.assertEqual(self.grouped(self.BARE, suffix), ([], sorted(self.BARE)))
+                # a set whose name is nothing but the bracketed number keeps the name it had
+                self.assertEqual(self.grouped(('(Disk 1)', '(Disk 2)'), suffix), ([('Disks', ['(Disk 1)', '(Disk 2)'])], []))
+
+    def never_grouped(self, *suffixes, fill=bytes(16)):
+        for suffix in suffixes:
+            for names in (self.NAMED, self.BARE):
+                with self.subTest(suffix=suffix, names=names):
+                    self.assertEqual(self.grouped(names, suffix, fill), ([], sorted(names)))
+
+    def test_x68000(self):
+        self.keeps_todays_groupings('.dim', '.xdf', '.d88', '.hdm', '.2hd')
+
+    def test_msx2plus(self):
+        self.keeps_todays_groupings('.dsk', '.di1', '.di2')
+
+    def test_atari_st(self):
+        self.never_grouped('.st', '.msa', '.stx', '.ipf')
+
+    def test_amiga(self):
+        self.never_grouped('.lha', '.adf')
+
+    def test_amstrad_cpc(self):
+        self.never_grouped('.dsk', fill=b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n' + bytes(256))
+
+    def test_commodore_64(self):
+        for suffix in ('.d64', '.g64'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.grouped(self.NAMED, suffix), ([('Game', list(self.NAMED[:2]))], ['Alone']))
+                self.assertEqual(self.grouped(('Disk 1', 'Disk 2', 'Disk 10', 'Disk Utility'), suffix),
+                                 ([('Quest', ['Disk 1', 'Disk 2', 'Disk 10'])], ['Disk Utility']))     # the folder's name, in the numbers' order
+
+    def test_only_the_commodore_64_asks_for_it(self):
+        from retrorecomp.rom_sources import disk_set_kinds
+        self.assertEqual([kind.profile for kind in disk_set_kinds() if kind.by_folder], ['c64'])
+
+
 if __name__ == '__main__':
     unittest.main()

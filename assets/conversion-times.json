@@ -153,6 +153,9 @@
   },
   "megacd": {
    "standard": {"seconds": [364, 395, 618], "longest": 840, "reports": 5, "versions": "1.12.1..1.12.1"}
+  },
+  "c64": {
+   "standard": {"seconds": [148, 165, 178], "longest": 211, "reports": 9, "versions": "1.15.2..1.15.2"}
   }
  },
  "with_paths": {

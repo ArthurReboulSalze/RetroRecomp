@@ -9,9 +9,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parents[1])]
-import stage                                                        # noqa: E402
-from retrorecomp import toolchain                                   # noqa: E402
+sys.path.insert(0, str(HERE.parents[1]))
+from retrorecomp import c64_core, toolchain                         # noqa: E402
 
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -20,7 +19,7 @@ def build(clone: Path, work: Path, jobs: int = 4, tools: Path | None = None) -> 
     if tools:                                                       # a worktree reads the main checkout's tools, never a junction
         toolchain.tools_directory = lambda: tools
     core, out = work / 'core', work / 'build'
-    print('core', stage.stage(clone, core))
+    print('core', c64_core.stage(clone, core))
     selected = toolchain.select()
     if selected.kind == toolchain.MSVC:
         raise SystemExit('the portable toolchain only')

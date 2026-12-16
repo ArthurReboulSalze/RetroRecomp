@@ -215,6 +215,18 @@ accent, and derives the rest (`gui/src/theme.rs`, `Palette::custom`; an accent t
 says so). They are saved as `theme_custom`, a window preference no converter reads; a saved value that is not two colours shows the
 default theme, and a random start never picks the custom one.
 
+## The Commodore 64 (1.15.2)
+
+The Commodore 64 is offered as a **supported** machine, on the owner's play test of 16 December 2026, ([COMMODORE_64.md](COMMODORE_64.md)): VirtualC64's core with its 6510 on code
+generated from our own tables (every opcode but the JAMs and the unstable ones; the interrupt entries and those opcodes stay on Peddle,
+counted), checked against Peddle at random RDY, IRQ and NMI, the published SingleStepTests vectors and an independent core; the exported
+game runs it by default and every conversion plays its routes on Peddle and on the generated code and compares them frame by frame.
+The report counts native code by a table of shapes (what the conversion taught plus what a walk of the code left in memory reaches),
+the KERNAL and BASIC apart, with a figure for a route that taught nothing. Two players (the two control ports) play on the rollback tier: the state (a quick state, a match's snapshot) carries the disk in the drive as
+its written half-tracks against the image it started from, about 290 KB instead of 970 KB, and its format is versioned (an older quick state is refused cleanly);
+the disks the host's game wrote travel to the guests. The help lists the disk-change keys first, a game of several disks says it at start, and the sound is at the SID's full level. No installation had the machine before, so **no export and no published stamp
+moves**: only the Commodore 64's own files changed, and `tests/test_stamp_isolation.py` checks that no other machine's stamp moved.
+
 ## Exports of 1.15.0 in 1.15.1
 
 **Six machines' games are converted again; every other export is upgraded.** 1.15.1 moves the game stamps of the Mega Drive, the
@@ -530,6 +542,7 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
 | MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
 | Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
+| Commodore 64 | Each disk image as the player gave it | Each disk matches the report's SHA-256; the set gives the identity, however it was packed | enough |
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | new conversions only; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
