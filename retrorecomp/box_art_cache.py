@@ -25,6 +25,7 @@ THUMBNAIL_BYTES, COVER_BYTES = 256 << 10, 170 << 10
 
 _lock = threading.Lock()
 _counted: dict[Path, int] = {}      # each folder's bytes as last counted: a new thumbnail does not list the folder
+_unmeasured: dict[Path, int] = {}   # added here since: past a tenth of the share, the folder is listed again (another instance)
 _chosen_mb: int | None = None
 
 
@@ -78,11 +79,14 @@ def thumbnail_added(folder: Path, added: int) -> None:
     """Count a new thumbnail; over the thumbnails' share, the least recently used go (a thumbnail read is marked used)."""
     limit = thumbnails_limit()
     with _lock:
-        total = _counted.get(folder)
-        total = sum(size for _, size, _ in _pictures(folder, '*.png')) if total is None else total + added
+        total, unmeasured = _counted.get(folder), _unmeasured.get(folder, 0) + added
+        if total is None or unmeasured > limit // 10:
+            total, unmeasured = sum(size for _, size, _ in _pictures(folder, '*.png')), 0
+        else:
+            total += added
         if total > limit:
-            total = _trim(folder, limit)
-        _counted[folder] = total
+            total, unmeasured = _trim(folder, limit), 0       # _trim lists the folder again before removing anything
+        _counted[folder], _unmeasured[folder] = total, unmeasured
 
 
 def choose(mb: int) -> None:
@@ -92,7 +96,7 @@ def choose(mb: int) -> None:
     _chosen_mb = min(MOST_MB, max(LEAST_MB, int(mb)))
     folder = data_directory() / THUMBNAILS
     with _lock:
-        _counted[folder] = _trim(folder, thumbnails_limit())
+        _counted[folder], _unmeasured[folder] = _trim(folder, thumbnails_limit()), 0
 
 
 def measure() -> dict:

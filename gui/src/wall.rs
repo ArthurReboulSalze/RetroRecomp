@@ -544,6 +544,12 @@ impl Covers {
         let each = ((bound.0 * bound.1).max(1) as f32 + grown) * 4.0;
         (MEMORY_BYTES as f32 / each) as usize
     }
+    /// A game's picture made from this PNG: kept, and a later loss of its PNG is asked of the services again.
+    pub fn loaded(&mut self, key: String, cover: Cover, path: String) {
+        self.lost.remove(&key);
+        self.keep(key.clone(), cover);
+        self.sources.insert(key, path);
+    }
     /// A game's PNG gave no picture. The last opening's guess: forgotten, the services will say. A PNG the services gave that is
     /// gone (their thumbnail removed by « Clear » or a smaller box-art cache): forgotten, once, and true: ask them again, they
     /// make it anew. Otherwise the game has no cover.
@@ -791,6 +797,13 @@ mod tests {
         covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
         assert!(!covers.unreadable("/export/a", true));
         assert_eq!(covers.paths.get("/export/a"), Some(&None));
+        // once its picture loaded again, a later loss (« Clear » twice, a trim after the ask) is asked again too
+        let picture = || Cover { normal: Image { width: 1, height: 1, pixels: vec![0] }, grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) };
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        covers.loaded("/export/a".into(), picture(), "C:/datas/ui-thumbnails/a.png".into());
+        assert!(covers.unreadable("/export/a", true), "cleared again: asked again");
+        covers.paths.insert("/export/a".into(), Some("C:/datas/ui-thumbnails/a.png".into()));
+        assert!(!covers.unreadable("/export/a", true), "still gone right after the ask: no cover");
         // a PNG read but holding no picture: no cover; a guess of the last opening that is gone: the services will say
         covers.paths.insert("/export/b".into(), Some("b.png".into()));
         assert!(!covers.unreadable("/export/b", false));
@@ -800,7 +813,7 @@ mod tests {
         assert!(!covers.guesses.contains_key("/export/c") && !covers.paths.contains_key("/export/c"));
         // a picture pushed out of memory forgets its source too
         covers.sources.insert("/export/d".into(), "d.png".into());
-        covers.used.push_back("/export/d".into());
+        covers.used.push_front("/export/d".into());       // the least recently used
         covers.images.insert("/export/d".into(), Cover { normal: Image { width: 1, height: 1, pixels: vec![0] },
                                                          grown: Image { width: 1, height: 1, pixels: vec![0] }, bound: (1, 1) });
         covers.bytes = MEMORY_BYTES;

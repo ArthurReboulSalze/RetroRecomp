@@ -161,6 +161,25 @@ class Thumbnails(unittest.TestCase):
                 kept = sum(item.stat().st_size for item in Path(folder, ui_bridge_games.THUMBNAILS).glob('*.png'))
                 self.assertLessEqual(kept, size * 4 + size // 2)
 
+    def test_another_instances_thumbnails_are_counted_after_a_tenth_of_the_share(self):
+        from retrorecomp import box_art_cache
+        with tempfile.TemporaryDirectory() as folder, patch.dict(box_art_cache._counted, clear=True), \
+                patch.dict(box_art_cache._unmeasured, clear=True), patch.object(box_art_cache, 'thumbnails_limit', return_value=1000):
+            folder = Path(folder)
+            real = lambda: sum(item.stat().st_size for item in folder.glob('*.png'))
+            (folder / 'mine.png').write_bytes(b'x' * 10)
+            box_art_cache.thumbnail_added(folder, 10)
+            self.assertEqual(box_art_cache._counted[folder], 10, 'counted from the folder the first time')
+            for at in range(30):        # another window's services, unseen here
+                (folder / f'theirs{at}.png').write_bytes(b'x' * 20)
+            for at in range(10):        # under a tenth of the share added here: counted, not listed
+                (folder / f'mine{at}.png').write_bytes(b'x' * 10)
+                box_art_cache.thumbnail_added(folder, 10)
+            self.assertEqual(box_art_cache._counted[folder], 110)
+            (folder / 'mine10.png').write_bytes(b'x' * 10)
+            box_art_cache.thumbnail_added(folder, 10)
+            self.assertEqual(box_art_cache._counted[folder], real(), 'past a tenth: the folder listed again')
+
     def test_one_size_for_both_folders_saved_measured_lowered_and_cleared(self):
         from retrorecomp import box_art_cache
         self.assertEqual(box_art_cache.chosen_mb({}), box_art_cache.DEFAULT_MB)

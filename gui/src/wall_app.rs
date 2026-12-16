@@ -1061,10 +1061,7 @@ impl App {
             wall.covers.ratios.insert(done.key.clone(), ratio);
         }
         match done.cover {
-            Some(cover) => {
-                wall.covers.keep(done.key.clone(), cover);
-                wall.covers.sources.insert(done.key, done.path);
-            }
+            Some(cover) => wall.covers.loaded(done.key, cover, done.path),
             None => {
                 if let Some(system) = done.key.strip_prefix(&icon_key("")) {
                     let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
