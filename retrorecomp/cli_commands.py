@@ -314,6 +314,88 @@ def base_steps(say):
     return progress
 
 
+def tool_steps(args, every: float = SYNC_EVERY):
+    """(progress, step) for updater.install_anvil, as the window's bridge gives them: the build tools' install said on the
+    command line. Plain English lines (one when a step begins, at most one every `every` seconds within a step, and the end of
+    a download); under --json, one JSON object a line, {"event": "tools_progress", ...} with the bridge's fields ("step", or
+    "label"; "done" and "total" when counted) and the string's "key". Both go where progress goes (cli.log_line: stderr
+    under --json), so stdout keeps the envelope alone."""
+    import json
+    import sys
+    from .i18n import tr
+    as_json = getattr(args, 'json', False)
+    say = cli.log_line(args)
+    last = {'what': None, 'at': 0.0}
+
+    def due(what, done=None, total=None) -> bool:
+        now = time.monotonic()
+        if what == last['what'] and now - last['at'] < every and not (total and done is not None and done >= total):
+            return False
+        last.update(what=what, at=now)
+        return True
+
+    def megabytes(done, total) -> str:
+        return f'{done / 1048576:.1f} / {total / 1048576:.1f} MB'
+
+    def progress(label, done, total):
+        if not total or not due(('download', label), done, total):
+            return
+        if as_json:
+            print(json.dumps({'event': 'tools_progress', 'label': label, 'done': done, 'total': total}), file=sys.stderr, flush=True)
+        else:
+            say(tr('tools_step_download', 'en', name=label).replace('\u2026', '...') + ' ' + megabytes(done, total))
+
+    def step(key, done=None, total=None, **values):
+        if not due(key, done, total):
+            return
+        text = tr(key, 'en', **values).replace('\u2026', '...')        # a console may lack the character
+        if as_json:
+            counted = {'done': done, 'total': total} if total else {}
+            print(json.dumps({'event': 'tools_progress', 'key': key, 'step': text, **counted}), file=sys.stderr, flush=True)
+        else:
+            say(text + (' ' + megabytes(done, total) if total else ''))
+    return progress, step
+
+
+def ensure_build_tools(args, explicit: bool = False, answer=input) -> None:
+    """Linux: install Retro-Anvil, the converter's build kit, when this computer needs it (updater.missing_build_tools says
+    {'anvil': True}), as the window does through its bridge. `setup` (`explicit`) installs at once; `convert` and `batch` ask
+    first when a terminal is attached and --json is not given, and install without asking when no terminal is attached (a
+    script, an agent). The kit cannot be fetched: the system's tools convert when they are all there (said, as in the window),
+    else ConversionError « Missing Linux build tools » (exit 3, with the packages to install). Nothing on Windows, where the
+    portable tools are installed by the window, or when the kit is not offered (another processor, the system's tools asked)."""
+    import sys
+    if os.name == 'nt':
+        return
+    from . import anvil, updater
+    from .core import ConversionError
+    from .i18n import tr
+    if not updater.missing_build_tools().get('anvil'):
+        return
+    progress, step = tool_steps(args)
+    if not explicit and not getattr(args, 'json', False) and sys.stdin.isatty() and sys.stderr.isatty():
+        question = (f'Retro-Recomp needs {anvil.NAME}, its build kit (about {anvil.LINUX_BYTES // 1048576} MB to download, '
+                    f'{anvil.LINUX_INSTALLED_BYTES // 1048576} MB installed beside it; no password, no system package). '
+                    'Download it now? [Y/n] ')
+        try:
+            reply = answer(question).strip().lower()
+        except EOFError:
+            reply = ''
+        if reply in ('n', 'no', 'non'):
+            raise ConversionError(f'Missing Linux build tools: {anvil.NAME} was not installed (run `setup` to install it).')
+    step('tools_step_preparing')
+    try:
+        updater.install_anvil(progress, step)
+    except updater.ToolInstallError as error:
+        missing = updater.system_build_tools_missing()
+        if missing:
+            raise ConversionError(f'Missing Linux build tools: {anvil.NAME} could not be installed ({error}), and the '
+                                  'system has not got the tools to convert without it.') from error
+        cli.log_line(args)(tr('anvil_fallback_system', 'en', error=str(error)))
+        step('tools_step_fallback')
+    updater.use_installed_tools()
+
+
 def cmd_sync(args, sync=None) -> int:
     from . import base_sync
     from .i18n import tr
