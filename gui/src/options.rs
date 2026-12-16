@@ -221,13 +221,16 @@ pub const SAVED_THEME_NAME_MOST: usize = 24;
 pub const SAVED_THEMES_MOST: usize = 40;
 
 impl Options {
-    /// The saved theme the custom one shows: the first whose two colours are the fields' (choosing it in the list sets them).
+    /// The saved theme the custom one shows: the one chosen or saved last (`theme_saved_name`), while the fields hold its two
+    /// colours. By its name, not by its colours: two saved themes may share them, and Custom stays Custom (Arthur, 16 December
+    /// 2026: a saved theme could not be chosen in the list when another had its colours).
     pub fn saved_theme_shown(&self) -> Option<usize> {
         if self.text("theme") != crate::theme::CUSTOM {
             return None;
         }
         let pair = crate::theme::parse_colour(self.text("theme_background")).zip(crate::theme::parse_colour(self.text("theme_accent")))?;
-        self.saved_themes.iter().position(|(_, colours)| *colours == pair)
+        let name = self.text("theme_saved_name");
+        self.saved_themes.iter().position(|(saved, colours)| !name.is_empty() && saved == name && *colours == pair)
     }
 
     /// The theme list's heading over the player's own themes (`Dropdown::groups`).
@@ -261,6 +264,7 @@ impl Options {
 
     /// Two colours kept under `name`: in place of the theme of that name, else after the others.
     pub fn keep_saved_theme(&mut self, name: String, colours: (crate::theme::Rgb, crate::theme::Rgb)) {
+        self.set_text("theme_saved_name", name.clone());           // the theme just saved is the one shown
         match self.saved_theme_named(&name) {
             Some(index) => self.saved_themes[index] = (name, colours),
             None => self.saved_themes.push((name, colours)),
@@ -273,6 +277,7 @@ impl Options {
         let Some(name) = value.strip_prefix(SAVED_THEME) else { return false };
         let Some(&(_, (background, accent))) = self.saved_themes.iter().find(|(saved, _)| saved == name) else { return false };
         self.set_colours(background, accent);
+        self.set_text("theme_saved_name", name.to_string());
         self.set_text("theme", crate::theme::CUSTOM.into());
         self.set_flag("theme_random", false);
         true
@@ -283,6 +288,9 @@ impl Options {
         let shown = self.saved_theme_shown().is_some_and(|index| self.saved_themes[index].0.to_lowercase() == name.to_lowercase());
         if let Some(index) = self.saved_theme_named(name) {
             self.saved_themes.remove(index);
+        }
+        if self.text("theme_saved_name").to_lowercase() == name.to_lowercase() {
+            self.set_text("theme_saved_name", String::new());
         }
         if shown {
             self.set_colours(crate::theme::CUSTOM_START.0, crate::theme::CUSTOM_START.1);

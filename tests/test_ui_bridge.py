@@ -131,6 +131,22 @@ class BridgeTest(unittest.TestCase):
                                       {'name': 'x' * SAVED_THEME_NAME_MOST, 'colours': ['#AABBCC', '#010203']}])
             self.window.close()
             self.window = Conversation()
+        # the saved theme shown, by its name (two of them may share their colours): kept by the Options save while the custom
+        # theme shows its colours, dropped on a preset or other colours; the page opens on it again after a restart
+        twins = {'version': 1, 'themes': [{'name': 'Night', 'colours': ['#101820', '#F2AA4C']},
+                                          {'name': 'Twin', 'colours': ['#101820', '#F2AA4C']}]}
+        self.window.ask('preferences', values={'theme_saved': twins})
+        values = self.window.ask('options')['values']
+        values.update({'theme': 'custom', 'theme_background': '#101820', 'theme_accent': '#F2AA4C', 'theme_saved_name': 'Twin'})
+        self.assertNotIn('error', self.window.ask('save_options', values=values))
+        self.window.close()
+        self.window = Conversation()
+        self.assertEqual(self.window.ask('options')['values']['theme_saved_name'], 'Twin')
+        from retrorecomp.paths import load_preferences
+        for change in ({'theme': 'ocean'}, {'theme_accent': '#F2AA4D'}, {'theme_saved_name': 'Gone'}):
+            self.assertNotIn('error', self.window.ask('save_options', values={**values, **change}))
+            self.assertNotIn('theme_saved_name', load_preferences(), change)
+            self.assertEqual(self.window.ask('options')['values']['theme_saved_name'], '', change)
         for other in ({'version': 2, 'themes': themes['themes']}, [], None, {'version': 1, 'themes': {}}):
             self.assertEqual(saved_themes({'theme_saved': other}), [], other)
         many = {'version': 1, 'themes': [{'name': f'T{index}', 'colours': ['#000000', '#FFFFFF']} for index in range(60)]}

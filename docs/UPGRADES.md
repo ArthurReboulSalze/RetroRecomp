@@ -291,7 +291,8 @@ saved themes follow the presets and Custom in the theme list, under their own he
 colours, and the cross beside it deletes it after a question (only the player's themes can be deleted; when it was the theme shown,
 the window goes back to Retro-Recomp's colours). They are kept at once in the window preference `theme_saved`, versioned
 (`{'version': 1, 'themes': [{'name', 'colours'}]}`, `gui_common.saved_themes`: names of at most 24 characters, 40 themes); a
-random start never takes one. Back in 1.15.1 the key is not read, and that version's Options save keeps it.
+random start never takes one. The theme shown is known by its name (`theme_saved_name`, kept by the Options save while the
+custom theme shows its colours), not by its colours: two saved themes may share them, and Custom stays Custom. Back in 1.15.1 the key is not read, and that version's Options save keeps it.
 
 **Front-end covers kept on disk (window only, no stamp moves).** The wall's covers, once scaled to the slots' size, are kept in
 the data folder (`wall-covers/`) with the PNG each game's cover came from: a later opening, a resize or a change of covers per
