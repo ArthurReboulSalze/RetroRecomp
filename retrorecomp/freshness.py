@@ -50,8 +50,12 @@ GAME_KEYS_ADDED = {
 # and the machines whose converter read it then. On every other machine the key said nothing of the game: an earlier request
 # that holds any of those values stands for today's request without it (`former_shapes`). A machine that read it is left to
 # today's request, which writes the key itself for the mode it converts with (machine_cores.resolve).
+# Only a key with a closed set of values can be put back. One that held a hash, a number or a table cannot be rebuilt: record
+# it with no value, which converts every export holding it in full, and declare that in docs/UPGRADES.md. A change that
+# removes a key records it here in the same change; tests/test_legacy_request_shape.py fails otherwise, with no tag needed.
 GAME_KEYS_REMOVED = {
-    # The global mode of the Master System / Game Gear build, in every machine's request up to 1.15.1.
+    # The global mode of the Master System / Game Gear build, in every machine's request up to 1.15.1. The readers are the
+    # machines of 1.15.1 whose converter read it: history, written by hand, which no later core or machine changes.
     'backend': ('1.15.1', (BANKED_MODE, FUNCTIONS_MODE), ('sms', 'gg')),
 }
 
@@ -88,12 +92,13 @@ def legacy_shapes(game: dict) -> list:
 
 
 def former_shapes(game: dict) -> list:
-    """The game part as a release of GAME_KEYS_REMOVED wrote it: `game` with each removed key put back, in each value it
-    could hold, for a machine that never read it. `game` itself is not among them."""
+    """`game` (the settings of a request, or their game part) as a release of GAME_KEYS_REMOVED wrote it: each removed key
+    it lacks put back, in each value of that key's closed set, for a machine that never read it. `game` itself is not among
+    them. A key recorded with no value (an open set) gives no form."""
     shapes = [game]
-    for key, (_since, values, readers) in GAME_KEYS_REMOVED.items():
+    for key, (_, values, readers) in GAME_KEYS_REMOVED.items():
         if game.get('system') not in readers:
-            shapes += [{**shape, key: value} for shape in shapes for value in values if shape.get(key) != value]
+            shapes += [{**shape, key: value} for shape in shapes if key not in shape for value in values]
     return shapes[1:]
 
 
@@ -168,7 +173,10 @@ def request_parts(item, options):
             'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in listed for shape in shapes)),
             # The same game, written with a key since removed (former_shapes): today's game stamp, so nothing is listed. An
             # export holding one is upgraded like one whose game part is today's, never current.
-            'former_games': [legacy(stamps['game'], shape) for shape in former_shapes(game)]}
+            'former_games': [legacy(stamps['game'], shape) for shape in former_shapes(game)],
+            # The same whole request, written with a key since removed: an export holding one, with nothing else moved, is
+            # current.
+            'former_requests': [_hash(shape) for shape in former_shapes(settings)]}
 
 
 def request(item, options):
@@ -224,13 +232,15 @@ def _own_export(item, target, report, receipt):
     return receipt['sha256'] == published and published_was_replayed(report, published)
 
 
-def current(item, target, report_path, signature, emit):
+def current(item, target, report_path, signature, emit, former=()):
+    """The report of an export that is left as it is, else None. `former` holds the signatures that say the same as
+    `signature` (request_parts 'former_requests')."""
     try:
         report = json.loads(report_path.read_text(encoding='utf-8'))
         receipt = report['export_receipt']
         # Only the receipt this release writes (schema 3): those of releases before 1.6.0 are not current.
         if (receipt.get('schema') != 3 or
-                receipt['request'] != signature or not _own_export(item, target, report, receipt)
+                receipt['request'] not in (signature, *former) or not _own_export(item, target, report, receipt)
                 or not _identity_current(report)):
             return None
         if not feedback(report) and not get_profile(item.system).records_play:

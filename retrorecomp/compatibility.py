@@ -117,11 +117,12 @@ def _canonical(value):
 def rows_digest(system: str) -> str:
     """One digest of what converts a game of `system` again without moving a stamp: its per-game tables, its arcade
     catalogue (and those it shares), its discovery budgets, its stamp units, the rules of the simulation identity, the keys
-    of a request and the judge revision."""
+    of a request (added and removed) and the judge revision."""
     from . import scan_levels, simulation_identity, stamp_units
-    from .freshness import GAME_KEYS_ADDED, JUDGE_REVISION
+    from .freshness import GAME_KEYS_ADDED, GAME_KEYS_REMOVED, JUDGE_REVISION
     from .systems import get_profile
-    read = {'judge': JUDGE_REVISION, 'request_keys': sorted(GAME_KEYS_ADDED), 'simulation_identity': simulation_identity.SCHEMA,
+    read = {'judge': JUDGE_REVISION, 'request_keys': sorted(GAME_KEYS_ADDED), 'removed_keys': sorted(GAME_KEYS_REMOVED),
+            'simulation_identity': simulation_identity.SCHEMA,
             'budgets': {level: scan_levels.budget(system, level) for level in scan_levels.LEVELS},
             'units': stamp_units.UNITS.get(system)}
     for machines, module, names in ROWS_READ:

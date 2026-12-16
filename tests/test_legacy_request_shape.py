@@ -60,7 +60,10 @@ for system in samples:
                 options = dict(options)
                 if machine_cores:
                     machine_cores.resolve(system, options)
-                parts = freshness.request_parts(item, options)
+                written, real_hash = [], freshness._hash
+                with patch.object(freshness, '_hash', lambda s: (written.append(dict(s)), real_hash(s))[1]):
+                    parts = freshness.request_parts(item, options)
+                entry['keys'] = sorted(set(entry.get('keys', written[1])) & set(written[1]))
                 entry['games'].append(parts['game'])
                 entry['legacy_games'].append(parts.get('legacy_games', []))
                 entry['former_games'].append(parts.get('former_games', []))
@@ -209,6 +212,13 @@ class RealRemovedKeyTests(unittest.TestCase):
     def current(self, legacy, stamps):
         return probe(ROOT, self.scratch / 'now', legacy, SAMPLES_1_15_1, OPTION_SETS_1_15_1, stamps)
 
+    def test_the_recorded_keys_are_the_ones_the_real_1_15_1_wrote(self):
+        written = probe(self.scratch / 'v1.15.1', self.scratch / 'keys', samples=SAMPLES_1_15_1,
+                        option_sets=OPTION_SETS_1_15_1)
+        for system, entry in written.items():
+            with self.subTest(system=system):
+                self.assertEqual(set(entry['keys']), recorded_keys_1_15_1(system))
+
     def test_the_same_game_code_takes_the_quick_upgrade_of_a_1_15_1_receipt(self):
         errors = {system: entry['error'] for system, entry in self.old.items() if 'error' in entry}
         self.assertEqual(errors, {})
@@ -279,31 +289,57 @@ KEYS_WRITTEN_BY_1_12_0 = KEYS_WRITTEN_BY_1_11_2 | frozenset(('judge', 'scan_budg
 # The same for 1.15.1 (git archive v1.15.1, 16 December 2026), with the keys a row of a per-game table adds.
 KEYS_WRITTEN_BY_1_15_1 = KEYS_WRITTEN_BY_1_12_0 | frozenset((
     'atarist_timer_d', 'atarist_tos', 'backend', 'catalogue', 'machine_identity', 'proposed_standard', 'rows'))
+# Every key recorded per release, for GAME_KEYS_REMOVED: a removed key must have been written by the release it names.
+KEYS_WRITTEN_BY = {'1.11.2': KEYS_WRITTEN_BY_1_11_2, '1.12.0': KEYS_WRITTEN_BY_1_12_0, '1.15.1': KEYS_WRITTEN_BY_1_15_1}
+# What the real 1.15.1 wrote into the game part of every sample request, per machine: the keys all of them share, and each
+# machine's own. A check below needs no tag (a CI clone has none); RealRemovedKeyTests compares this record with the real
+# tree where the tag is there. At the next release, record that release's keys in the same way.
+SHARED_KEYS_1_15_1 = frozenset(('backend', 'engine', 'frames', 'judge', 'knowledge', 'passes', 'rom', 'scan_budget', 'system',
+                                'target'))
+OWN_KEYS_1_15_1 = {'sms': ('proposed_standard',), 'gba': ('bios',), 'msx': ('msx_bios',), 'sg1000': ('proposed_standard',),
+                   'coleco': ('coleco_bios', 'proposed_standard'), 'zxs': ('zx_rom',), 'ng': ('bios', 'catalogue'),
+                   'cps1': ('catalogue',), 'atarist': ('atarist_timer_d', 'atarist_tos'), 'cdi': ('machine_identity',)}
+# Two option sets that differ in what 1.15.1 could write, and both values of the key since removed.
+KEY_OPTION_SETS = tuple({**options, 'backend': mode} for options in OPTION_SETS for mode in ('banked', 'functions'))
+
+
+def recorded_keys_1_15_1(system) -> set:
+    return set(SHARED_KEYS_1_15_1) | set(OWN_KEYS_1_15_1.get(system, ()))
+
+
+def game_keys(system, scratch: Path) -> set:
+    """The keys every sample request of one machine holds in its game part with the running tree, ROM-free, the firmware
+    stubbed, the core named as the batch names it."""
+    from retrorecomp import freshness, machine_cores
+    written, keys = [], None
+    real = freshness._hash
+    item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
+    for chosen in KEY_OPTION_SETS:
+        options = dict(chosen)
+        machine_cores.resolve(system, options)
+        written.clear()
+        with patch.object(freshness, '_hash', side_effect=lambda settings: (written.append(dict(settings)), real(settings))[1]), \
+                patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(scratch / 'library')}), \
+                patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \
+                patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
+                patch('retrorecomp.neogeo_knowledge.library_root', return_value=scratch):
+            freshness.request_parts(item, options)
+        game = set(written[1])          # the request, then its game part
+        keys = game if keys is None else keys & game
+    return keys
 
 
 class RemovedKeyTests(unittest.TestCase):
-    def test_every_key_1_15_1_wrote_that_a_request_may_lack_today_is_recorded_as_removed(self):
-        from retrorecomp import freshness, machine_cores
-        written = []
-        real = freshness._hash
+    def test_every_key_1_15_1_wrote_that_a_request_lacks_today_is_recorded_as_removed(self):
+        from retrorecomp import freshness
         with tempfile.TemporaryDirectory() as scratch:
-            for system in SAMPLES:
-                item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
-                options = {'use_cover': False, 'passes': 3, 'frames': 1200, 'language': 'en', 'backend': 'banked'}
-                machine_cores.resolve(system, options)
-                written.clear()
-                with patch.object(freshness, '_hash', side_effect=lambda settings: (written.append(dict(settings)), real(settings))[1]), \
-                        patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(Path(scratch) / 'library')}), \
-                        patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \
-                        patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
-                        patch('retrorecomp.neogeo_knowledge.library_root', return_value=Path(scratch)):
-                    freshness.request_parts(item, options)
-                game = written[1]
-                gone = {key for key in ('backend',) if key not in game}
+            for system in SAMPLES_1_15_1:
                 with self.subTest(system=system):
-                    self.assertLessEqual(gone, set(freshness.GAME_KEYS_REMOVED))
-                    self.assertEqual('backend' in game, system in freshness.GAME_KEYS_REMOVED['backend'][2])
-        self.assertIn('backend', KEYS_WRITTEN_BY_1_15_1)
+                    for key in sorted(recorded_keys_1_15_1(system) - game_keys(system, Path(scratch))):
+                        self.assertIn(key, freshness.GAME_KEYS_REMOVED,
+                                      'a key 1.15.1 wrote is gone: record it in freshness.GAME_KEYS_REMOVED (its closed set '
+                                      'of values; none for an open set, a full conversion declared in docs/UPGRADES.md)')
+                        self.assertNotIn(system, freshness.GAME_KEYS_REMOVED[key][2], f'{system} read {key}')
 
     def test_a_removed_key_is_put_back_where_the_machine_never_read_it(self):
         from retrorecomp import freshness
@@ -311,11 +347,45 @@ class RemovedKeyTests(unittest.TestCase):
         self.assertEqual(freshness.former_shapes(game), [{**game, 'backend': 'banked'}, {**game, 'backend': 'functions'}])
         self.assertEqual(freshness.former_shapes({'system': 'sms', 'backend': 'banked'}), [])
 
-    def test_every_removed_key_names_a_released_version(self):
+    def test_an_open_set_key_gives_no_form(self):
+        from retrorecomp import freshness
+        with patch.dict(freshness.GAME_KEYS_REMOVED, {'gone_hash': ('1.15.1', (), ())}):
+            forms = freshness.former_shapes({'system': 'gb'})
+        self.assertFalse([form for form in forms if 'gone_hash' in form])
+
+    def test_a_removed_key_is_never_overwritten(self):
+        from retrorecomp import freshness
+        self.assertEqual(freshness.former_shapes({'system': 'gb', 'backend': 'banked'}), [])
+
+    def test_every_removed_key_was_written_by_the_release_it_names(self):
         from retrorecomp import __version__, freshness
         for key, (since, values, readers) in freshness.GAME_KEYS_REMOVED.items():
-            self.assertLessEqual(freshness._release(since), freshness._release(__version__), key)
-            self.assertIn(key, KEYS_WRITTEN_BY_1_15_1)
+            with self.subTest(key=key):
+                self.assertLessEqual(freshness._release(since), freshness._release(__version__))
+                self.assertIn(since, KEYS_WRITTEN_BY, 'record the keys that release wrote')
+                self.assertIn(key, KEYS_WRITTEN_BY[since])
+
+    def test_an_export_holding_a_removed_key_with_nothing_else_moved_is_current(self):
+        from retrorecomp import freshness
+        item = SimpleNamespace(system='gb', path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(Path(folder) / 'library')}), \
+                patch('retrorecomp.freshness._no_new_hints', return_value=True):
+            written = []
+            real = freshness._hash
+            with patch.object(freshness, '_hash', side_effect=lambda s: (written.append(dict(s)), real(s))[1]):
+                parts = freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200, 'language': 'en'})
+            former = real({**written[0], 'backend': 'banked'})
+            self.assertIn(former, parts['former_requests'])
+            target = Path(folder) / 'Game'
+            target.write_bytes(b'export with the key since removed')
+            path = Path(folder) / 'conversion-report.json'
+            path.write_text(json.dumps({'version': '1.15.1', 'rom': {'sha256': item.sha256}, 'executable': target.name,
+                                        'export_receipt': {'schema': 3, 'request': former, 'game': 'g', 'host': 'h',
+                                                           'sha256': freshness.digest(target)}}), encoding='utf-8')
+            self.assertIsNone(freshness.current(item, target, path, parts['request'], print))
+            self.assertIsNotNone(freshness.current(item, target, path, parts['request'], print, parts['former_requests']))
+
 
 
 class AddedKeyTests(unittest.TestCase):
