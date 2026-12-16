@@ -84,9 +84,70 @@ class BridgeTest(unittest.TestCase):
         self.window.close()
         self.games.cleanup()
 
+    def test_the_look_is_reset_once_then_a_choice_stays(self):
+        # Arthur, 16 December 2026: every player's look goes back to the defaults once (custom theme in Retro-Recomp's colours,
+        # no random theme, square corners), then what they choose stays, start after start
+        from retrorecomp.gui_common import LOOK_RESET, reset_look
+        from retrorecomp.paths import load_preferences, save_preferences
+        fresh = reset_look({})
+        self.assertEqual((fresh['theme'], fresh['theme_custom'], fresh['theme_random'], fresh['rounded_corners'], fresh['look_reset']),
+                         ('custom', ['#232323', '#D4A737'], False, False, LOOK_RESET))
+        self.assertIsNone(reset_look(fresh), 'once')
+        self.assertIsNotNone(reset_look({'look_reset': True}), 'a marker that is no revision')
+        local_rs = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'local.rs').read_text(encoding='utf-8')
+        self.assertIn(f'const LOOK_RESET: f64 = {LOOK_RESET}.0;', local_rs, 'the window shows the reset before the bridge answers')
+        # a player of 1.15.1: a preset, the random theme, rounded corners and a pair typed
+        player = {key: value for key, value in load_preferences().items() if key != 'look_reset'}
+        save_preferences({**player, 'theme': 'ocean', 'theme_random': True, 'rounded_corners': True, 'theme_custom': ['#101820', '#F2AA4C']})
+        for _ in range(2):
+            self.window.close()
+            self.window = Conversation()
+            hello = self.window.ask('hello')
+            self.assertEqual((hello['theme'], hello['theme_custom'], hello['theme_random'], hello['rounded_corners']),
+                             ('custom', ['#232323', '#D4A737'], False, False))
+            values = self.window.ask('options')['values']
+            values.update({'theme': 'ocean', 'theme_random': True, 'rounded_corners': True})
+            self.assertNotIn('error', self.window.ask('save_options', values=values))
+            # the next start keeps the choice made after the reset
+            self.window.close()
+            self.window = Conversation()
+            hello = self.window.ask('hello')
+            self.assertEqual((hello['theme'], hello['theme_random'], hello['rounded_corners']), ('ocean', True, True))
+            self.assertEqual(load_preferences()['look_reset'], LOOK_RESET)
+            # a later revision would reset it again: the same path, once more
+            save_preferences({**load_preferences(), 'look_reset': LOOK_RESET - 1})
+
+    def test_saved_themes_survive_a_restart_and_bad_ones_are_left_out(self):
+        # the floppy disk of Options › Appearance (Arthur, 16 December 2026): the window writes the list, the page reads it back
+        from retrorecomp.gui_common import SAVED_THEME_NAME_MOST, SAVED_THEMES_MOST, saved_themes
+        themes = {'version': 1, 'themes': [{'name': ' Deep   sea ', 'colours': ['#101820', 'f2aa4c']},
+                                            {'name': 'deep sea', 'colours': ['#000000', '#FFFFFF']},
+                                            {'name': 'x' * 40, 'colours': ['#abc', 'rgb(1, 2, 3)']},
+                                            {'name': '', 'colours': ['#000000', '#FFFFFF']}, {'name': 'Bad', 'colours': ['#000000']}, 'junk']}
+        self.assertNotIn('error', self.window.ask('preferences', values={'theme_saved': themes}))
+        for _ in range(2):          # this start, then the next one
+            listed = self.window.ask('options')['themes_saved']
+            self.assertEqual(listed, [{'name': 'Deep sea', 'colours': ['#101820', '#F2AA4C']},
+                                      {'name': 'x' * SAVED_THEME_NAME_MOST, 'colours': ['#AABBCC', '#010203']}])
+            self.window.close()
+            self.window = Conversation()
+        for other in ({'version': 2, 'themes': themes['themes']}, [], None, {'version': 1, 'themes': {}}):
+            self.assertEqual(saved_themes({'theme_saved': other}), [], other)
+        many = {'version': 1, 'themes': [{'name': f'T{index}', 'colours': ['#000000', '#FFFFFF']} for index in range(60)]}
+        self.assertEqual(len(saved_themes({'theme_saved': many})), SAVED_THEMES_MOST)
+        rust = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'options.rs').read_text(encoding='utf-8')
+        self.assertIn(f'SAVED_THEME_NAME_MOST: usize = {SAVED_THEME_NAME_MOST};', rust)
+        self.assertIn(f'SAVED_THEMES_MOST: usize = {SAVED_THEMES_MOST};', rust)
+
     def test_hello_gives_what_the_window_draws(self):
         answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
         self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)
+        # no theme saved: the custom one in Retro-Recomp's colours, the same at each start (Arthur, 16 December 2026)
+        from retrorecomp.gui_common import CUSTOM_THEME_START
+        self.assertEqual((answer['theme'], answer['theme_custom'], answer['theme_random']), ('custom', list(CUSTOM_THEME_START), False))
+        first = self.window.ask('options')['values']
+        self.assertEqual((first['theme'], first['theme_random'], first['theme_background'], first['theme_accent']),
+                         ('custom', False) + CUSTOM_THEME_START)
         self.assertTrue(answer['systems'])
         self.assertTrue(all({'id', 'label', 'name', 'video_modes', 'fallback_display'} <= set(system) for system in answer['systems']))
         self.assertEqual(len(answer['languages']), 8)
@@ -217,7 +278,7 @@ class BridgeTest(unittest.TestCase):
         self.assertNotIn('error', answer)
         self.assertFalse(answer['output_changed'])
         saved = load_preferences()
-        self.assertNotIn('theme_custom', saved, 'the custom theme\'s starting pair is not written for a player who never chose it')
+        self.assertEqual(saved['theme_custom'], ['#232323', '#D4A737'], 'the look reset\'s pair, unchanged by a save on another theme')
         self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
         self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
@@ -238,7 +299,7 @@ class BridgeTest(unittest.TestCase):
         custom = self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
         self.assertNotIn('error', custom)
         kept = load_preferences()
-        self.assertEqual((kept['theme'], kept.get('theme_custom')), ('retro', None), 'a custom theme without two colours is the default')
+        self.assertEqual((kept['theme'], kept.get('theme_custom')), ('custom', ['#232323', '#D4A737']), 'a colour typed wrong keeps the pair')
         self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': '9a6700'})
         self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'])
         self.window.ask('save_options', values={**carried, 'theme': 'custom', 'theme_background': '#f5f0e1', 'theme_accent': 'zz'})
@@ -248,7 +309,14 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(load_preferences()['theme_custom'], ['#F5F0E1', '#9A6700'], 'another theme leaves the pair as it was')
         self.assertEqual(self.window.ask('hello')['theme_custom'], ['#F5F0E1', '#9A6700'])
         self.assertEqual(self.window.ask('options')['values']['theme_accent'], '#9A6700')
-        from retrorecomp.gui_common import custom_theme, hex_colour
+        from retrorecomp.gui_common import CUSTOM_THEME_START, custom_theme, hex_colour, random_theme
+        # the defaults of 16 December 2026: a player who never chose sees the custom theme in Retro-Recomp's colours, the same at
+        # each start; what a player saved stays as it is
+        self.assertEqual([random_theme(prefs) for prefs in ({}, {'theme': 'retro'}, {'theme_random': True}, {'theme_random': False})],
+                         [False, False, True, False])
+        theme_rs = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'theme.rs').read_text(encoding='utf-8')
+        self.assertIn('pub const CUSTOM_START: (Rgb, Rgb) = (0x%s, 0x%s);' % tuple(c[1:].lower() for c in CUSTOM_THEME_START), theme_rs,
+                      'the window starts from the same pair')
         for typed, colour in (('#abc', '#AABBCC'), (' RGB(26, 43,60) ', '#1A2B3C'), ('1a2b3c', '#1A2B3C')):
             self.assertEqual(hex_colour(typed), colour, typed)
         for wrong in ('#12345', '##123456', 'rgb(1,2)', 'rgb(256,0,0)', 'rgb(+1,2,3)', 'rgb(1,2,3', '', None, 12):

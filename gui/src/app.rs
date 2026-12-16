@@ -62,6 +62,8 @@ pub enum Action {
     OptionPicked(usize),
     /// A button of Options the player confirmed.
     OptionConfirmed(Act),
+    /// The card or the question of the custom theme's saved names (options_app.rs, theme_act).
+    OptionTheme(Act),
     /// Something of Compiled Games or the box-art window (games_app.rs).
     Games(crate::games_app::GAct),
     /// A sheet's button, with what was ticked and chosen in its list.
@@ -240,12 +242,12 @@ impl Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
+            strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: 0.5, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: false, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false,
@@ -1297,6 +1299,7 @@ impl App {
             }
             Action::OptionPicked(index) => self.option_picked(index),
             Action::OptionConfirmed(act) => self.option_confirmed(act),
+            Action::OptionTheme(act) => self.theme_act(act),
             Action::Games(act) => self.games_act(act),
             Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareUse)) => self.firmware_use(&answer.ticks),
             Action::Sheet(action, answer) => self.sheet_answer(*action, answer),

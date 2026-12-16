@@ -96,6 +96,10 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'theme', 'theme_random', 'theme_last',
                          # The custom theme's two colours, [background, accent] as '#RRGGBB' (Options, 1.15.2), window only.
                          'theme_custom',
+                         # The window's look reset once to its new defaults (reset_look, 1.15.2): the revision applied.
+                         'look_reset',
+                         # The player's named custom themes (Options › Appearance, the floppy disk), window only: saved_themes.
+                         'theme_saved',
                          # The player was told that the number of games goes with the discoveries (ui_bridge_online.send_counts).
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
@@ -124,15 +128,61 @@ RESTART_OPTIONS = ('theme',)
 
 
 def random_theme(saved: dict) -> bool:
-    """Whether the window takes another theme at each start (Arthur, 15 December 2026): on until the player chose one. Options saves
-    the first theme too, so a file that names it is no choice. The window reads the preferences the same way (gui/src/local.rs)."""
+    """Whether the window takes another theme at each start: as the player saved it, else off (Arthur, 16 December 2026; from 15
+    December it was on until a theme was chosen). Options writes the box at every save since 1.15.1, so a player who saved them
+    keeps what the box showed. The window reads the preferences the same way (gui/src/local.rs)."""
     chosen = saved.get('theme_random')
-    return chosen if isinstance(chosen, bool) else (saved.get('theme') or 'retro') == 'retro'
+    return chosen if isinstance(chosen, bool) else False
 
 
 CUSTOM_THEME = 'custom'
-# The colours the custom theme starts from before the player chose any: the default look's background and gold.
+# The colours the custom theme starts from before the player chose any, Retro-Recomp's own: the anthracite of the window and the
+# theme gold (branding.COLORS, the Retro preset's background and gold). The window keeps the same pair (gui/src/theme.rs,
+# CUSTOM_START).
 CUSTOM_THEME_START = ('#232323', '#D4A737')
+# The theme of a player who never chose one (Arthur, 16 December 2026): the custom one in those colours, the same on every start.
+DEFAULT_THEME = CUSTOM_THEME
+# The window's look, reset once for every player (Arthur, 16 December 2026: « tu remets quand même sur carré et il ira choisir
+# derrière »): raise it to reset the look again at the next start. The window reads the preferences the same way before the
+# bridge answers (gui/src/local.rs, LOOK_RESET).
+LOOK_RESET = 1
+
+
+# The player's named custom themes (Arthur, 16 December 2026: the floppy disk beside the colours): `theme_saved` is
+# {'version': SAVED_THEMES_VERSION, 'themes': [{'name': ..., 'colours': [background, accent]}, ...]}, written by the window
+# (gui/src/options_app.rs, the same bounds), read here for the Options page.
+SAVED_THEMES_VERSION = 1
+SAVED_THEME_NAME_MOST = 24      # characters of a name
+SAVED_THEMES_MOST = 40          # themes kept
+
+
+def saved_themes(saved: dict) -> list[dict]:
+    """The player's named themes, as the Options page lists them: each {'name', 'colours'}, the names trimmed and unique (the first
+    kept), within the bounds; nothing when the value is not of this version (an older or later format is left as it is)."""
+    value = saved.get('theme_saved')
+    if not isinstance(value, dict) or value.get('version') != SAVED_THEMES_VERSION or not isinstance(value.get('themes'), list):
+        return []
+    themes, names = [], set()
+    for theme in value['themes']:
+        if not isinstance(theme, dict) or not isinstance(theme.get('name'), str):
+            continue
+        name = ' '.join(theme['name'].split())[:SAVED_THEME_NAME_MOST].strip()
+        colours = custom_theme({'theme_custom': theme.get('colours')})
+        if name and colours and name.casefold() not in names and len(themes) < SAVED_THEMES_MOST:
+            names.add(name.casefold())
+            themes.append({'name': name, 'colours': colours})
+    return themes
+
+
+def reset_look(saved: dict) -> dict | None:
+    """The preferences with the window's look put back to its defaults, once (`look_reset` below LOOK_RESET): the custom theme in
+    Retro-Recomp's colours (a pair the player typed included), the random theme off, square corners. None when it was done: what
+    the player chose after it stays, start after start and update after update."""
+    done = saved.get('look_reset')
+    if isinstance(done, int) and not isinstance(done, bool) and done >= LOOK_RESET:
+        return None
+    return {**saved, 'theme': CUSTOM_THEME, 'theme_custom': list(CUSTOM_THEME_START), 'theme_random': False,
+            'rounded_corners': False, 'look_reset': LOOK_RESET}
 
 
 def hex_colour(value) -> str | None:
