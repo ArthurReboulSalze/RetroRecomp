@@ -138,7 +138,7 @@ game with its reference run on the same core: it proves neither the core nor the
 - Tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
 - A real game writing its own save was not tried; the save path is proved with an authored program.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
-- Nothing is learned from a play: the table of shapes is the main route's and only counts, so no path is recorded or shared; the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved on one PC (Windows and Debian), not yet on two PCs over a network.
+- Nothing is learned from a play: the table of shapes is the main route's and only counts, so no path is recorded or shared; the multiplayer session (two players, the rollback tier with the delay tier as the fallback) is proved with two copies on one PC (Windows and Debian). No match between two PCs over a network was run: on 16 December 2026 the owner validated it without running it, on the netplay path every machine shares.
 - The machine icon of the set is not pinned yet; a converted game takes Retro-Recomp's own icon.
 
 ## 7. Where it is

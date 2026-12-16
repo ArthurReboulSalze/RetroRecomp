@@ -104,7 +104,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Game Boy Advance | standard | shared, or 2 by link cable | the cable on every game (not Single-Pak) |
 | Amiga 500 and 1200 | advanced | 2 | the host types on the keyboard |
 | Atari ST | advanced | 2 | the host types on the keyboard |
-| Commodore 64 | advanced | 2 | player 1 in port 2, as alone; the host types on the keyboard; the disks the host's game wrote are the match's save; both PCs need the same four ROMs; **not proved yet on two PCs** (matches tried on one PC) |
+| Commodore 64 | advanced | 2 | player 1 in port 2, as alone; the host types on the keyboard; the disks the host's game wrote are the match's save; both PCs need the same four ROMs; matches tried on one PC; **no match between two PCs was run**, validated by the owner on 16 December 2026 on the shared netplay path |
 | X68000 | advanced | 2 | the host types on the keyboard |
 | PlayStation | standard | 2 | PGXP kept and set by the host |
 | Nintendo 64 | standard | up to 4 | analogue sticks carried |

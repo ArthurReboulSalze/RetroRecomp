@@ -2047,7 +2047,7 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 
 Also proved, outside the gates: two players on the rollback tier on one PC (Windows and Debian).
 
-**Open at the exit:** a match between two PCs over a network is not proved. Speed was taken on a quiet PC the same night ([COMMODORE_64.md](COMMODORE_64.md#5-the-five-measures)).
+**Multiplayer, two PCs:** no match between two PCs over a network was run. The owner validated it without running it (16 December 2026: « si tu as fait tous les tests en WSL en réel, vu qu'on a exactement le même fonctionnel que les autres et que les autres ont marché, on va valider le test 64 réseau »), the netplay path being the one every machine shares. What was run: the rollback tier with two copies on one PC, under simulated latency, jitter and loss (Bomb Jack on Windows and on Debian 13 in WSL, the same start on both; the nine panel games on Windows). Speed was taken on a quiet PC the same night ([COMMODORE_64.md](COMMODORE_64.md#5-the-five-measures)).
 
 ## Spot check across machines: 21 games converted from main (29 November 2026)
 
