@@ -240,7 +240,7 @@ impl Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
+            strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),

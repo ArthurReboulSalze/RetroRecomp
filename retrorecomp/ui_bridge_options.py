@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import box_art_cache, core_budget
-from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, PROFILES, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
+from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import console_options, games_root, load_preferences, save_preferences
@@ -53,7 +53,7 @@ class OptionsServices:
         values['force'] = False
         values['object_store_gb'] = str(object_store.settings(saved)['gb'])
         values[box_art_cache.PREFERENCE] = str(box_art_cache.chosen_mb(saved))
-        values['theme'] = str(saved.get('theme') or 'retro')
+        values['theme'] = str(saved.get('theme') or DEFAULT_THEME)
         values['theme_random'] = random_theme(saved)
         values['theme_background'], values['theme_accent'] = custom_theme(saved) or CUSTOM_THEME_START
         values['front_end_menu'] = 'list' if saved.get('front_end_menu') == 'list' else 'wheel'
@@ -201,15 +201,14 @@ class OptionsServices:
         prefs['object_store_gb'] = int(size) if size.isdigit() and int(size) >= 1 else object_store.DEFAULT_GB
         prefs[box_art_cache.PREFERENCE] = number(values.get(box_art_cache.PREFERENCE), box_art_cache.LEAST_MB, box_art_cache.MOST_MB,
                                                  empty=box_art_cache.DEFAULT_MB)
-        theme = _text(values.get('theme')) or 'retro'
+        theme = _text(values.get('theme')) or DEFAULT_THEME
         prefs['theme'], prefs['theme_random'] = theme, flag('theme_random')
         # the custom theme's colours: kept when both fields are colours and the theme is the custom one or they were changed (the
-        # starting pair is never written for a player who never chose it); a custom theme left without them is the default one
+        # starting pair is never written for a player on another theme who never touched it); a custom theme without them shows
+        # the starting pair
         colours = [hex_colour(values.get('theme_background')), hex_colour(values.get('theme_accent'))]
         if all(colours) and (theme == CUSTOM_THEME or colours != (custom_theme(saved) or list(CUSTOM_THEME_START))):
             prefs['theme_custom'] = colours
-        elif theme == CUSTOM_THEME and not custom_theme(saved):
-            prefs['theme'] = 'retro'
         prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
         prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
         scan, console_jobs = {}, {}

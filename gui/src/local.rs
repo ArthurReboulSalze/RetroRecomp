@@ -66,12 +66,8 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     if let Some(theme) = saved.get("theme").opt_str().filter(|theme| !theme.is_empty()) {
         set(&mut answer, "theme", theme.into());
     }
-    // gui_common.random_theme: on until the player chose a theme
-    let first = matches!(saved.get("theme").opt_str(), None | Some("" | crate::theme::DEFAULT));
-    let random = match saved.get("theme_random") {
-        Json::Bool(chosen) => *chosen,
-        _ => first,
-    };
+    // gui_common.random_theme: as the player saved it, else off
+    let random = matches!(saved.get("theme_random"), Json::Bool(true));
     set(&mut answer, "theme_random", random.into());
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
     set(&mut answer, "theme_custom", saved.get("theme_custom").clone());
@@ -400,7 +396,9 @@ mod tests {
         assert!(answer.get("start_front_end").bool());
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"system_mode":"gone"}"#).unwrap();
         assert_eq!(start_answer(&data, 1.0).unwrap().get("system_mode").str(), "auto");
-        assert!(start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "no theme chosen: another at each start");
+        assert!(!start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "no theme chosen: the same at each start (16 Dec 2026)");
+        std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":true}"#).unwrap();
+        assert!(start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "a random mode saved stays");
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":false,"theme_last":"lava"}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!((answer.get("theme_random").bool(), answer.get("theme_last").str()), (false, "lava"));

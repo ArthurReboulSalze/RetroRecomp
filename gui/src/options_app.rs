@@ -331,11 +331,11 @@ impl App {
     /// hello comes after an early start's, and again after an update).
     pub(crate) fn start_theme(&mut self, answer: &Json, early: bool) {
         if !answer.get("theme_random").bool() {
-            // a custom theme without its two colours is the default one (gui_common.custom_theme)
+            // no theme named: the custom one; without its two colours, Retro-Recomp's own (gui_common.DEFAULT_THEME)
             let custom = crate::theme::custom_pair(answer.get("theme_custom"));
-            let name = match (answer.get("theme").str(), custom) {
-                (crate::theme::CUSTOM, None) => crate::theme::DEFAULT.to_string(),
-                (name, _) => name.to_string(),
+            let name = match answer.get("theme").str() {
+                "" => crate::theme::CUSTOM.to_string(),
+                name => name.to_string(),
             };
             self.ui.pal = Palette::of(&name, custom);
             self.ui.theme = name;

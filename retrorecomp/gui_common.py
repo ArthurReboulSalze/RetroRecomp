@@ -124,15 +124,20 @@ RESTART_OPTIONS = ('theme',)
 
 
 def random_theme(saved: dict) -> bool:
-    """Whether the window takes another theme at each start (Arthur, 15 December 2026): on until the player chose one. Options saves
-    the first theme too, so a file that names it is no choice. The window reads the preferences the same way (gui/src/local.rs)."""
+    """Whether the window takes another theme at each start: as the player saved it, else off (Arthur, 16 December 2026; from 15
+    December it was on until a theme was chosen). Options writes the box at every save since 1.15.1, so a player who saved them
+    keeps what the box showed. The window reads the preferences the same way (gui/src/local.rs)."""
     chosen = saved.get('theme_random')
-    return chosen if isinstance(chosen, bool) else (saved.get('theme') or 'retro') == 'retro'
+    return chosen if isinstance(chosen, bool) else False
 
 
 CUSTOM_THEME = 'custom'
-# The colours the custom theme starts from before the player chose any: the default look's background and gold.
+# The colours the custom theme starts from before the player chose any, Retro-Recomp's own: the anthracite of the window and the
+# theme gold (branding.COLORS, the Retro preset's background and gold). The window keeps the same pair (gui/src/theme.rs,
+# CUSTOM_START).
 CUSTOM_THEME_START = ('#232323', '#D4A737')
+# The theme of a player who never chose one (Arthur, 16 December 2026): the custom one in those colours, the same on every start.
+DEFAULT_THEME = CUSTOM_THEME
 
 
 def hex_colour(value) -> str | None:

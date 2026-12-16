@@ -96,6 +96,11 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 /// The player's own theme (1.15.2): two colours, the background and the accent, the rest derived from them (`Palette::custom`).
 pub const CUSTOM: &str = "custom";
 
+/// The custom theme's colours before the player chose any, Retro-Recomp's own: the window's anthracite and the theme gold (the
+/// Retro preset's background and gold; gui_common.CUSTOM_THEME_START keeps the same pair). It is also the theme of a player who
+/// never chose one.
+pub const CUSTOM_START: (Rgb, Rgb) = (0x232323, 0xd4a737);
+
 /// The least contrast a derived palette keeps: what every preset keeps too (`every_preset_keeps_the_floors`).
 const TEXT_FLOOR: f32 = 4.5; // text on the background, the fields, the panels, the buttons and a selected row
 const ACCENT_FLOOR: f32 = 3.5; // the accent (titles, marks) on the background and the fields
@@ -212,13 +217,18 @@ impl Palette {
     }
 
     /// The palette of a theme name: a preset, or « custom » with the player's two colours (`custom`: background, accent). A
-    /// custom theme without its two colours is the default one.
+    /// custom theme without its two colours shows Retro-Recomp's own (`CUSTOM_START`).
     pub fn of(name: &str, custom: Option<(Rgb, Rgb)>) -> Palette {
         match (name, custom) {
             (CUSTOM, Some((background, accent))) => Palette::custom(background, accent),
-            (CUSTOM, None) => Palette::named(DEFAULT),
+            (CUSTOM, None) => Palette::custom(CUSTOM_START.0, CUSTOM_START.1),
             _ => Palette::named(name),
         }
+    }
+
+    /// What a player who never chose a theme sees (Arthur, 16 December 2026): the custom theme in Retro-Recomp's colours.
+    pub fn first() -> Palette {
+        Palette::of(CUSTOM, None)
     }
 
     pub fn named(name: &str) -> Palette {
@@ -288,7 +298,7 @@ pub fn wordmark() -> (Vec<(i32, i32, bool)>, i32) {
 #[cfg(test)]
 /// A few custom pairs for the other modules' tests that go through every theme (the band's tiles, the bought names).
 pub fn custom_samples() -> Vec<(String, Palette)> {
-    [(0x101820, 0xf2aa4c), (0xa0a0a0, 0x1d5fa8), (0x777777, 0x808080), (0xf5f0e1, 0xd4a737), (0x00ff00, 0x0000ff), (0xffffff, 0xffff00)]
+    [CUSTOM_START, (0x101820, 0xf2aa4c), (0xa0a0a0, 0x1d5fa8), (0x777777, 0x808080), (0xf5f0e1, 0xd4a737), (0x00ff00, 0x0000ff), (0xffffff, 0xffff00)]
         .map(|(background, accent)| (format!("custom {}/{}", hex(background), hex(accent)), Palette::custom(background, accent))).to_vec()
 }
 
@@ -387,7 +397,7 @@ mod tests {
 
     #[test]
     fn a_custom_theme_reads_on_light_and_dark_backgrounds() {
-        let pairs = [(0x101820, 0xf2aa4c), (0x000000, 0xffd700), (0x1e1e2e, 0x1e1e2e), (0x2d0a31, 0x3a0d3f), (0x777777, 0x808080),
+        let pairs = [CUSTOM_START, (0x101820, 0xf2aa4c), (0x000000, 0xffd700), (0x1e1e2e, 0x1e1e2e), (0x2d0a31, 0x3a0d3f), (0x777777, 0x808080),
                      (0x5a6b7c, 0xff0000), (0xffffff, 0xffff00), (0xf5f0e1, 0xd4a737), (0xdfe6ee, 0x1d5fa8), (0xb0c4de, 0xb0c4de),
                      (0x00ff00, 0x0000ff), (0xffe4e1, 0xffc0cb)];
         for (background, accent) in pairs {
@@ -426,7 +436,8 @@ mod tests {
             assert_eq!(parse_colour(wrong), None, "{wrong}");
         }
         assert_eq!(hex(0x1a2b3c), "#1A2B3C");
-        assert_eq!(Palette::of(CUSTOM, None).gold, Palette::named(DEFAULT).gold);
+        assert_eq!(Palette::of(CUSTOM, None).background, 0x232323, "no colours: Retro-Recomp's own");
+        assert_eq!((Palette::first().background, Palette::first().gold), CUSTOM_START, "the brand's pair reads as it is");
         assert_eq!(Palette::of(CUSTOM, Some((0x101820, 0xf2aa4c))).background, 0x101820);
         assert!(!names().any(|name| name == CUSTOM), "a random start never takes the custom theme");
     }
