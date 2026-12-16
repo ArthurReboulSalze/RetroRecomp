@@ -1061,6 +1061,7 @@ impl App {
                 let mut list = Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)));
                 list.groups = crate::model::family_groups(&self.ui.systems, &self.ui.system_order, 1, &self.ui.strings);
                 list.makers = crate::model::maker_groups(&self.ui.systems, &self.ui.system_order, 1);
+                list.tips = crate::model::machine_tips(&self.ui.systems, &self.ui.system_order, 1);
                 self.ui.overlay = Some(Overlay::Dropdown(list));
             }
             Target::GState if !right => {

@@ -55,6 +55,8 @@ pub struct Machine {
     pub family: String,
     pub maker: String,
     pub label: String,
+    /// A word on it in the list, as a tooltip (console_menu.MACHINE_TIPS); empty for none.
+    pub tip: String,
     pub tab: String,
     pub note: String,
     pub scan: bool,
@@ -343,7 +345,7 @@ impl Options {
         self.account = (account.get("available").bool(), account.get("email").opt_str().map(str::to_string));
         self.machines = answer.get("machines").arr().iter().map(|machine| Machine {
             id: machine.get("id").str().to_string(), family: machine.get("family").str().to_string(), tab: machine.get("tab").str().to_string(),
-            maker: machine.get("maker").str().to_string(), label: machine.get("label").str().to_string(),
+            maker: machine.get("maker").str().to_string(), label: machine.get("label").str().to_string(), tip: machine.get("tip").str().to_string(),
             note: machine.get("note").str().to_string(), scan: machine.get("scan").bool(),
             options: machine.get("options").arr().iter().map(|entry| {
                 let kind = match entry.get("kind").str() {
@@ -385,7 +387,11 @@ impl Options {
     pub fn sort(&mut self, strings: &Strings) {
         const FAMILIES: [&str; 5] = ["home", "handheld", "arcade", "computer", "adventure"];
         let rank = |family: &str| FAMILIES.iter().position(|known| *known == family).unwrap_or(0);
-        self.machines.sort_by_cached_key(|machine| (rank(&machine.family), machine.maker.to_lowercase(), machine.title(strings).to_lowercase()));
+        // the converter's order, every list's (console_menu.alphabetical: family, maker, name, numbers by value); an answer that
+        // gives no family (an older converter) by its title
+        if self.machines.iter().any(|machine| machine.family.is_empty()) {
+            self.machines.sort_by_cached_key(|machine| (rank(&machine.family), machine.title(strings).to_lowercase()));
+        }
     }
 
     /// The headings of the machines' list: where each family starts, in the words of the interface.
@@ -399,6 +405,11 @@ impl Options {
             }
         }
         makers
+    }
+
+    /// The tooltips of the machines' list (`Dropdown::tips`).
+    pub fn machine_tips(&self) -> Vec<(usize, String)> {
+        self.machines.iter().enumerate().filter(|(_, machine)| !machine.tip.is_empty()).map(|(at, machine)| (at, machine.tip.clone())).collect()
     }
 
     pub fn machine_groups(&self, strings: &Strings) -> Vec<(usize, String)> {

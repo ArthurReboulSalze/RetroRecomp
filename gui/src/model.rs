@@ -59,6 +59,8 @@ pub struct System {
     pub family: String,
     /// Its maker (console_menu.MAKER), its sub-heading inside the family; empty for none.
     pub maker: String,
+    /// A word on it in the lists, as a tooltip (console_menu.MACHINE_TIPS); empty for none.
+    pub tip: String,
 }
 
 /// The headings of a list of machines shown by family: (the entry each family starts at, its words), for `Dropdown::groups`.
@@ -90,6 +92,12 @@ pub fn maker_groups(systems: &std::collections::HashMap<String, System>, ids: &[
         last = here;
     }
     makers
+}
+
+/// The tooltips of the same list's machines (`Dropdown::tips`).
+pub fn machine_tips(systems: &std::collections::HashMap<String, System>, ids: &[String], offset: usize) -> Vec<(usize, String)> {
+    ids.iter().enumerate().filter_map(|(at, id)| systems.get(id).filter(|system| !system.tip.is_empty()).map(|system| (offset + at, system.tip.clone())))
+        .collect()
 }
 
 #[derive(Clone, Debug)]

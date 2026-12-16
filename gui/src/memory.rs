@@ -507,6 +507,7 @@ impl App {
                                                                   |index| Action::Account(crate::account_app::AAct::MemoryPick(index)));
                 dropdown.groups = crate::model::family_groups(&self.ui.systems, &list, 0, &self.ui.strings);
                 dropdown.makers = crate::model::maker_groups(&self.ui.systems, &list, 0);
+                dropdown.tips = crate::model::machine_tips(&self.ui.systems, &list, 0);
                 self.ui.overlay = Some(crate::overlay::Overlay::Dropdown(dropdown));
             }
         }

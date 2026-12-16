@@ -11,6 +11,7 @@ registered machine has one (tests/test_machine_registry.py).
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 
 # The name every list of the window shows, without its maker (Arthur, 16 December 2026, after a player's remark that some names
@@ -20,12 +21,20 @@ MENU_LABELS = {
     'pcecd': 'PC Engine CD', 'sms': 'Master System', 'md': 'Mega Drive', 'megacd': 'Mega-CD', 's32x': '32X', 'sg1000': 'SG-1000',
     'saturn': 'Saturn', 'psx': 'PlayStation',
     'gb': 'Game Boy', 'gbc': 'Game Boy Color', 'gba': 'Game Boy Advance', 'gg': 'Game Gear',
-    'cps1': 'CPS-1', 'cps2': 'CPS-2', 'konami': '68000', 'gx400': 'GX400', 'ng': 'Neo Geo', 'sys16': 'System 16',
+    'cps1': 'CPS-1', 'cps2': 'CPS-2', 'konami': '68000 boards', 'gx400': 'GX400', 'ng': 'Neo Geo', 'sys16': 'System 16',
     'sys18': 'System 18', 'sys24': 'System 24', 'sys32': 'System 32', 'xboard': 'X Board', 'yboard': 'Y Board',
     'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
     'msx2plus': 'MSX2+', 'x68': 'X68000', 'zxs': 'ZX Spectrum',
     'scummvm': 'ScummVM',
 }
+
+# The labels that are words, not names: translated in the interface's language (Arthur, 16 December 2026: « Cartes 68000 »). The
+# English one stands in MENU_LABELS for a list that has no language.
+TRANSLATED_LABELS = {'konami': 'machine_konami'}
+
+# A word on a machine where the lists show it, as a tooltip (Arthur, 16 December 2026: the Neo Geo is one entry, its MVS and AES
+# chosen in the game).
+MACHINE_TIPS = {'ng': 'tip_machine_ng'}
 
 # Each machine's maker, the sub-heading it is listed under inside its family; '' lists it without one (the adventure games). The
 # MSX is a standard several makers built: its own name stands for them. Presentation only, like the families: no stamp moves,
@@ -60,13 +69,33 @@ FIELD_CHARACTERS = 14
 LIST_PADDING = 28
 
 
-def menu_label(profile) -> str:
+def menu_label(profile, language: str | None = None) -> str:
+    """The name every list of the window shows, without the maker; a word (TRANSLATED_LABELS) in `language` when one is given."""
+    key = TRANSLATED_LABELS.get(profile.id)
+    if key and language:
+        from .i18n import tr
+        return tr(key, language)
     return MENU_LABELS.get(profile.id, profile.name)
+
+
+def machine_tip(profile, language: str) -> str:
+    """The machine's tooltip in the lists (MACHINE_TIPS), '' for none."""
+    key = MACHINE_TIPS.get(profile.id)
+    if not key:
+        return ''
+    from .i18n import tr
+    return tr(key, language)
 
 
 def label_key(text: str) -> str:
     """The sort key of a name as shown: accents aside, case folded (« Équipe » beside « Euro », « amiga » beside « Amiga »)."""
     return ''.join(c for c in unicodedata.normalize('NFKD', text) if not unicodedata.combining(c)).casefold()
+
+
+def natural_key(text: str) -> tuple:
+    """label_key with its numbers by value (Arthur, 16 December 2026): « Amiga 500 » before « Amiga 1200 », « System 16 » before
+    « System 24 »."""
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in re.split(r'(\d+)', label_key(text)) if part)
 
 
 def maker(profile) -> str:
@@ -80,10 +109,10 @@ def family(profile) -> str:
 
 
 def alphabetical(profiles, label=menu_label) -> list:
-    """`profiles` by family, then by maker, then in the alphabetical order of `label(profile)`, the name the list shows (Arthur, 7,
+    """`profiles` by family, then by maker, then in the alphabetical order of `label(profile)` (numbers by value), the name the list shows (Arthur, 7,
     15 and 16 December 2026): every list of machines the window shows, so a new machine lands in its place without a hand-kept
     order. A machine without a maker comes first in its family."""
-    return sorted(profiles, key=lambda profile: (FAMILIES.index(family(profile)), label_key(maker(profile)), label_key(label(profile))))
+    return sorted(profiles, key=lambda profile: (FAMILIES.index(family(profile)), natural_key(maker(profile)), natural_key(label(profile))))
 
 
 def console_names(profiles) -> list:

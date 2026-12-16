@@ -259,6 +259,7 @@ impl App {
                         if matches!(pick, Pick::Machine) {
                             list.groups = self.ui.options.machine_groups(&self.ui.strings);
                             list.makers = self.ui.options.machine_makers();
+                            list.tips = self.ui.options.machine_tips();
                         } else if matches!(&pick, Pick::Value(key, _) if key == "theme") {
                             list.groups = self.ui.options.theme_groups(&self.ui.strings);
                         }

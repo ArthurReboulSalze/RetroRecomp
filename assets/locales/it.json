@@ -1411,6 +1411,8 @@
     "family_arcade": "Arcade",
     "family_computer": "Computer",
     "family_adventure": "Avventura",
+    "machine_konami": "Schede 68000",
+    "tip_machine_ng": "MVS o AES, a scelta nel gioco (F11)",
     "front_end_search_open": "Cerca un gioco…",
     "front_end_favorites_empty": "Ancora nessun preferito. Aggiungine uno dalle azioni di un gioco.",
     "front_end_search_hint": "Scrivi un titolo: la ricerca copre tutti i sistemi.",

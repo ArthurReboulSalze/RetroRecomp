@@ -195,6 +195,8 @@ pub struct Dropdown {
     /// Sub-headings under them (the machines' makers: Arthur, 16 December 2026), drawn after the group's heading over the same item,
     /// indented and quieter. A row each too, never picked.
     pub makers: Vec<(usize, String)>,
+    /// A word on some items (a machine's: the Neo Geo's MVS or AES), shown as a tooltip while the pointer is on the item.
+    pub tips: Vec<(usize, String)>,
     hover: Option<usize>,
     first: usize,
     frame: Rect,
@@ -209,7 +211,7 @@ const MAKER_INDENT: f32 = 12.0;
 impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
         // the first row shown is set at the first layout, once the headings are known (`usize::MAX` until then)
-        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
+        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), tips: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
                    shown: 0 }
     }
 
@@ -223,6 +225,12 @@ impl Dropdown {
             rows.push(Ok(index));
         }
         rows
+    }
+
+    /// The tooltip of the item under the pointer, if it has one.
+    pub fn tip(&self) -> Option<&str> {
+        let hover = self.hover?;
+        self.tips.iter().find(|(at, _)| *at == hover).map(|(_, words)| words.as_str())
     }
 
     /// The headings over item `index`: its group's and its maker's.

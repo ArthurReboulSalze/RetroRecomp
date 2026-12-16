@@ -926,6 +926,7 @@ impl App {
                 fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
                 handheld: (entry.get("handheld").arr().first().is_some_and(Json::bool), entry.get("handheld").arr().get(1).is_some_and(Json::bool)),
                 family: entry.get("family").str().to_string(), maker: entry.get("maker").str().to_string(),
+                tip: entry.get("tip").str().to_string(),
             };
             ui.system_order.push(system.id.clone());
             ui.systems.insert(system.id.clone(), system);
@@ -1659,9 +1660,14 @@ impl App {
             }
         }
         if let Some(overlay) = &mut self.ui.overlay {
+            let mut list_tip = None;
             let changed = match overlay {
                 Overlay::Menu(menu) => menu.hover(x, y),
-                Overlay::Dropdown(list) => list.hover(x, y),
+                Overlay::Dropdown(list) => {
+                    let changed = list.hover(x, y);
+                    list_tip = Some(list.tip().map(str::to_string));
+                    changed
+                }
                 Overlay::Dialog(dialog) => dialog.hover(x, y),
                 Overlay::Picker(picker) => picker.hover(x, y),
                 Overlay::Sheet(sheet) => sheet.hover(x, y),
@@ -1673,7 +1679,16 @@ impl App {
                     changed
                 }
             };
-            if changed {
+            // a list's item with a word of its own (the Neo Geo's): its tooltip while the pointer is on it
+            let tip_changed = list_tip.is_some_and(|tip| {
+                let tip = tip.map(|words| (words, self.mouse));
+                let moved = tip.as_ref().map(|(words, _)| words) != self.ui.tooltip.as_ref().map(|(words, _)| words);
+                if moved || tip.is_some() {
+                    self.ui.tooltip = tip;
+                }
+                moved
+            });
+            if changed || tip_changed {
                 self.redraw();
             }
             return;
@@ -1950,6 +1965,7 @@ impl App {
                 let mut list = Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked);
                 list.groups = crate::model::family_groups(&self.ui.systems, &self.ui.system_order, 1, &self.ui.strings);
                 list.makers = crate::model::maker_groups(&self.ui.systems, &self.ui.system_order, 1);
+                list.tips = crate::model::machine_tips(&self.ui.systems, &self.ui.system_order, 1);
                 list.footer = Some((crate::icons::Icon::Folder, self.ui.tr("roms_open")));
                 self.ui.overlay = Some(Overlay::Dropdown(list));
             }

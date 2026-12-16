@@ -1411,6 +1411,8 @@
     "family_arcade": "Arcade",
     "family_computer": "Ordenadores",
     "family_adventure": "Aventura",
+    "machine_konami": "Placas 68000",
+    "tip_machine_ng": "MVS o AES, a elegir en el juego (F11)",
     "front_end_search_open": "Buscar un juego…",
     "front_end_favorites_empty": "Aún no hay favoritos. Añade uno desde las acciones de un juego.",
     "front_end_search_hint": "Escribe un título: se buscan todos los sistemas.",

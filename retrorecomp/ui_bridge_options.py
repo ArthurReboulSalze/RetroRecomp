@@ -106,9 +106,12 @@ class OptionsServices:
         if SENDING_AVAILABLE:
             from .online_account import account as signed_in
             account = signed_in()
+        from .console_menu import alphabetical, menu_label
         return {
             'values': values, 'default_output': str(games_root()), 'themes_saved': saved_themes(saved),
-            'machines': [self.machine_page(profile, values, CONSOLES) for profile in PROFILES],
+            # in the order every list of machines shows (by family, maker and name): the window keeps it
+            'machines': [self.machine_page(profile, values, CONSOLES)
+                         for profile in alphabetical(PROFILES, lambda profile: menu_label(profile, self.language))],
             'scan_levels': list(LEVELS), 'pad_lights': list(PAD_LIGHTS), 'front_end_menus': list(FRONT_END_MENUS),
             'max_jobs': core_budget.max_conversions(), 'automatic_jobs': core_budget.automatic_conversions(),
             'covers': {'providers': [{'id': provider, 'name': name, 'fields': [
@@ -147,8 +150,9 @@ class OptionsServices:
                         if name and not choice['key']:
                             choice['text'] = name       # a core is shown by its name (never translated)
                 options.append(entry)
-        from .console_menu import family, maker, menu_label
-        return {'id': profile.id, 'family': family(profile), 'maker': maker(profile), 'label': menu_label(profile), 'tab': profile.options_tab, 'note': page_note(profile.id),
+        from .console_menu import family, machine_tip, maker, menu_label
+        return {'id': profile.id, 'family': family(profile), 'maker': maker(profile), 'label': menu_label(profile, self.language),
+                'tip': machine_tip(profile, self.language), 'tab': profile.options_tab, 'note': page_note(profile.id),
                 'scan': profile.id in scan_consoles,
                 'options': options}
 

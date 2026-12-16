@@ -35,12 +35,13 @@ b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
 
 /// The machines as the bridge's hello lists them (console_menu's order, labels, families and makers), for the pictures of the
 /// lists of machines.
-fn machines(root: &std::path::Path) -> Json {
-    let script = "import json; from retrorecomp.gui_common import PROFILES\n\
-from retrorecomp.console_menu import alphabetical, family, maker, menu_label\n\
-print(json.dumps([{'id': p.id, 'label': menu_label(p), 'name': p.name, 'family': family(p), 'maker': maker(p)} for p in alphabetical(PROFILES)]))";
+fn machines(root: &std::path::Path, language: &str) -> Json {
+    let script = "import json, sys; from retrorecomp.gui_common import PROFILES\n\
+from retrorecomp.console_menu import alphabetical, family, machine_tip, maker, menu_label\n\
+print(json.dumps([{'id': p.id, 'label': menu_label(p, sys.argv[1]), 'name': p.name, 'family': family(p), 'maker': maker(p), 'tip': machine_tip(p, sys.argv[1])}\n\
+for p in alphabetical(PROFILES, lambda p: menu_label(p, sys.argv[1]))]))";
     let data = std::env::temp_dir().join("retro-recomp-preview-data");
-    let output = crate::process::command(python()).args(["-B", "-c", script]).current_dir(root)
+    let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root)
         .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
     Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("machines")
 }
@@ -118,7 +119,7 @@ fn preview() {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
                                               video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
-                                              handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into() });
+                                              handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into(), tip: String::new() });
     }
     ui.queue.rows = vec![
         row("r0", "Alex Kidd in Miracle World", "sms", "created", r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#),
@@ -166,7 +167,7 @@ fn preview() {
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
-             ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
+             ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-machines-ng", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
              ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-narrow", 1120, 940, 1.0, false), ("games-converting", 1120, 940, 1.0, false), ("games-closed", 1120, 940, 1.0, false), ("games-closed-least", 1060, 530, 1.0, false),
@@ -372,7 +373,7 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" => "ng", "options-megacd" => "megacd", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
@@ -459,15 +460,15 @@ fn preview() {
             ui.overlay = Some(Overlay::Prompt(card));
         }
         // « machines-menu », « options-machines »: the lists of machines open, every registered machine by family and maker
-        if name == "machines-menu" || name == "options-machines" {
+        if name == "machines-menu" || name.starts_with("options-machines") {
             if name == "machines-menu" {
                 ui.system_order.clear();
                 ui.systems.clear();
-                for entry in machines(&root).arr() {
+                for entry in machines(&root, &language).arr() {
                     let text = |key: &str| entry.get(key).str().to_string();
                     ui.system_order.push(text("id"));
                     ui.systems.insert(text("id"), crate::model::System { id: text("id"), label: text("label"), name: text("name"), family: text("family"),
-                                                                         maker: text("maker"), ..Default::default() });
+                                                                         maker: text("maker"), tip: text("tip"), ..Default::default() });
                 }
                 let entries = view::system_entries(&ui);
                 let mut list = crate::overlay::Dropdown::new(layout.system_field, entries, 0, Action::SystemPicked);
@@ -484,6 +485,9 @@ fn preview() {
                 let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
                 list.groups = ui.options.machine_groups(&ui.strings);
                 list.makers = ui.options.machine_makers();
+                list.tips = ui.options.machine_tips();
+                // the Neo Geo's word, where the pointer on its row shows it (its row: the 8th shown, the list centred on it)
+                ui.tooltip = list.tip().map(|words| (words.to_string(), (rect.x + rect.w / 2, rect.bottom() + 2 + 7 * 24 + 12)));
                 ui.overlay = Some(Overlay::Dropdown(list));
             }
         }
@@ -1019,7 +1023,7 @@ fn window_ui(language: &str) -> Ui {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
                                               fallback_display: String::new(), session: true, memory: None, handheld: (false, false),
-                                              family: "home".into(), maker: String::new() });
+                                              family: "home".into(), maker: String::new(), tip: String::new() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
     ui.games.open = true;
