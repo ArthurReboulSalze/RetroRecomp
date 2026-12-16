@@ -31,12 +31,16 @@ class Logo(unittest.TestCase):
             for size in ICON_SIZES:
                 self.assertEqual(ico.ico.getimage((size, size)).convert('RGBA').tobytes(), self.icon(size).tobytes(), size)
 
-    def test_the_letters_are_in_the_middle_whatever_the_little_squares(self):
-        # Arthur, 14 December 2026: the white line runs from one R's outer edge to the other's
-        for size in (n for n in ICON_SIZES if n >= 64):
-            image = self.icon(size).convert('RGB')
-            white = [x for y in range(size * 3 // 5, size) for x in range(size) if min(image.getpixel((x, y))) > 200]
-            self.assertLessEqual(abs(min(white) - (size - 1 - max(white))), max(1, size // 64), size)
+    def test_the_plate_is_black_and_the_drawing_where_arthur_put_it(self):
+        # Arthur, 16 December 2026: pure black, the drawing (little squares included) larger and placed as on his picture
+        for size in (n for n in ICON_SIZES if n not in prepare_logo.SMALL):
+            image = self.icon(size)
+            self.assertEqual(image.getpixel((size // 2, size - 1 - size // 16)), (0, 0, 0, 255), size)
+            ink = image.convert('L').point(lambda value: 255 if value >= 128 else 0).getbbox()
+            expected = (round(size * prepare_logo.ICON_LEFT), round(size * prepare_logo.ICON_TOP),
+                        round(size * prepare_logo.ICON_LEFT) + round(size * prepare_logo.ICON_WIDTH))
+            for found, wanted in zip(ink[:3], expected):
+                self.assertLessEqual(abs(found - wanted), max(1, size // 64), (size, ink, expected))
 
     def test_the_small_sizes_are_the_drawn_ones(self):
         for size in prepare_logo.SMALL:
