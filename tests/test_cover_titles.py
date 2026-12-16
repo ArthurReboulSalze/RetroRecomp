@@ -1,4 +1,5 @@
 """Real title variations plus adversarial sequel and ambiguity cases."""
+import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
@@ -285,6 +286,67 @@ class AlternativeNameTests(unittest.TestCase):
         self.assertEqual(choose_cover(names, 'sf2', 'Street Fighter II - The World Warrior', regional_fallback=True,
                                       system_id='cps1',
                                       extra_titles=('Street Fighter II - The World Warrior (World 910522)',)), names[1])
+
+
+class ArcadeTitlePairTests(unittest.TestCase):
+    """An arcade set is named by its catalogue: a game's title and « title: subtitle » are two games (tmnt took the box of
+    Turtles in Time out of the saved downloads, 16 December 2026)."""
+    TURTLES = 'Teenage Mutant Ninja Turtles (World 4 Players, version X)'
+    IN_TIME = 'Teenage Mutant Ninja Turtles - Turtles in Time (4 Players ver UAA)'
+
+    def find(self, system, rom_set, title, box):
+        return choose_cover([box + '.png'], rom_set, title, system_id=system, extra_titles=(title,))
+
+    def test_a_title_and_its_subtitled_sequel_never_borrow_each_others_box(self):
+        for system, plain, subtitled in (
+                ('konami', ('tmnt', self.TURTLES), ('tmnt2', self.IN_TIME)),
+                ('sys16', ('goldnaxe', 'Golden Axe (set 6, US) (8751 317-123A)'),
+                 ('ga2', 'Golden Axe: The Revenge of Death Adder (World, Rev B)')),
+                ('cps1', ('strider', 'Strider (USA, B-Board 89624B-2)'), ('striderx', 'Strider - The Final Fight (Japan)'))):
+            for (rom_set, title), (_, other) in ((plain, subtitled), (subtitled, plain)):
+                with self.subTest(system=system, set=rom_set):
+                    self.assertIsNone(self.find(system, rom_set, title, other))
+                    self.assertEqual(self.find(system, rom_set, title, title), title + '.png')
+
+    def test_another_region_of_the_same_arcade_title_still_answers(self):
+        self.assertEqual(self.find('konami', 'tmnt', self.TURTLES, 'Teenage Mutant Ninja Turtles (Japan 4 Players)'),
+                         'Teenage Mutant Ninja Turtles (Japan 4 Players).png')
+
+    def test_a_console_dump_without_its_subtitle_still_finds_the_full_name(self):
+        self.assertEqual(choose_cover(['Speedball 2 - Brutal Deluxe (USA).png'], 'Speedball 2', 'Speedball 2',
+                                      system_id='md'), 'Speedball 2 - Brutal Deluxe (USA).png')
+
+    def test_reviewed_aliases_keep_the_boxes_filed_under_another_form_of_the_name(self):
+        for system, rom_set, title, box in (
+                ('sys16', 'eswat', 'Cyber Police ESWAT (set 4, World) (FD1094 317-0130)',
+                 'E-Swat - Cyber Police (set 4, World) (FD1094 317-0130)'),
+                ('yboard', 'pdriftl', 'Power Drift - Link Version (Japan, Rev A)', 'Power Drift (World)')):
+            with self.subTest(set=rom_set):
+                self.assertEqual(self.find(system, rom_set, title, box), box + '.png')
+
+    def test_a_keyed_service_never_takes_the_sequel_for_an_arcade_title(self):
+        rows = [{'id': 1, 'name': 'Teenage Mutant Ninja Turtles: Turtles in Time'}]
+        self.assertIsNone(api._exact(rows, 'name', 'tmnt', self.TURTLES, normalized, 'konami'))
+        rows.append({'id': 2, 'name': 'Teenage Mutant Ninja Turtles'})
+        self.assertEqual(api._exact(rows, 'name', 'tmnt', self.TURTLES, normalized, 'konami')['id'], 2)
+
+    def test_the_saved_download_of_the_sequel_is_not_reused_for_the_first_game(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / 'covers'
+            saved = folder / 'Downloaded' / 'front' / 'x' / (self.IN_TIME + '.png')
+            saved.parent.mkdir(parents=True)
+            saved.write_bytes(png())
+            record = json.dumps({'provider': 'libretro', 'style': 'front', 'sha256': hashlib.sha256(png()).hexdigest()})
+            saved.with_suffix('.png.json').write_text(record)
+            rom = Path(temporary) / 'tmnt.zip'
+            rom.write_bytes(b'synthetic')
+            with self.assertRaises(ValueError):
+                resolve_cover(rom, self.TURTLES, folder, online=False, system_id='konami', settings={})
+            own = saved.parent / (self.TURTLES + '.png')
+            own.write_bytes(png())
+            own.with_suffix('.png.json').write_text(record)
+            self.assertEqual(resolve_cover(rom, self.TURTLES, folder, online=False, system_id='konami',
+                                           settings={})['path'], own)
 
 
 if __name__ == '__main__':

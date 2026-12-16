@@ -122,7 +122,7 @@ def _near(left: str, right: str) -> float:
     return 1 - previous[-1] / max(len(left), len(right)) if previous[-1] <= limit else 0
 
 
-def _score(query: _Title, candidate: _Title, *, fuzzy: bool) -> float:
+def _score(query: _Title, candidate: _Title, *, fuzzy: bool, whole_titles: bool = False) -> float:
     if query.exact and query.exact == candidate.exact:
         return 1
     if not query.key or query.numbers != candidate.numbers:
@@ -130,6 +130,8 @@ def _score(query: _Title, candidate: _Title, *, fuzzy: bool) -> float:
     if query.key == candidate.key:
         return .99
     if query.subtitle != candidate.subtitle:
+        if whole_titles:
+            return 0
         short, long = (candidate, query) if query.subtitle else (query, candidate)
         if short.key == long.head:
             return .96
@@ -160,7 +162,8 @@ def _alternatives(name: str) -> tuple[str, ...]:
     return tuple(' _ '.join(parts[:end]) for end in range(1, len(parts)))
 
 
-def matching_indices(names: list[str], rom_name: str, title: str, *, alternatives: bool = False) -> list[int]:
+def matching_indices(names: list[str], rom_name: str, title: str, *, alternatives: bool = False,
+                     whole_titles: bool = False) -> list[int]:
     """Return editions of one sufficiently clear title, otherwise no match. With `alternatives`, a file named after several
     names of its game (No-Intro thumbnails) also answers to its first name (`_alternatives`)."""
     queries = [_describe(q) for q in _queries(rom_name, title)]
@@ -172,7 +175,7 @@ def matching_indices(names: list[str], rom_name: str, title: str, *, alternative
     requested_editions = _editions(rom_name) | _editions(title)
     # Do not calculate edit distances for ordinary exact/canonical lookups.
     plain_keys = {q.key for q in queries if not q.subtitle}
-    for fuzzy in (False, True):
+    for fuzzy in ((False,) if whole_titles else (False, True)):
         groups = {}
         for index, candidate in enumerate(candidates):
             editions = _editions(names[index])
@@ -187,7 +190,7 @@ def matching_indices(names: list[str], rom_name: str, title: str, *, alternative
                     editions = _editions(head + names[index][len(clean_title(names[index])):])
             if not editions <= requested_editions:
                 continue
-            score = max((_score(q, candidate, fuzzy=fuzzy) for q in queries), default=0)
+            score = max((_score(q, candidate, fuzzy=fuzzy, whole_titles=whole_titles) for q in queries), default=0)
             for alternative in (_alternatives(names[index]) if alternatives else ()):
                 # Only an exact first name counts, and a little lower, so a file that bears the name itself always wins.
                 described = _describe(alternative)

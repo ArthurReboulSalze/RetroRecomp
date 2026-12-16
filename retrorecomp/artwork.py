@@ -120,6 +120,10 @@ def _no_intro_names(system_id: str | None) -> bool:
     return bool(catalogues and not catalogues.local_catalogue and not catalogues.arcadeitalia)
 
 
+def _whole_titles(system_id: str | None) -> bool:
+    return system_id in cover_sources.ARCADEITALIA
+
+
 def choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallback=False,
                  system_id: str | None = None, extra_titles: tuple[str, ...] = ()) -> str | None:
     """The box of the file's name or the title; when neither finds one, of each extra name in turn. An extra name that is
@@ -171,7 +175,8 @@ def _choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallb
             raise ArtworkError("Plusieurs covers portent le même nom ; choisis une image explicitement.")
     # Thumbnails named after No-Intro entries may give several names of the game; a machine whose sets are named by its own
     # reviewed catalogue (the arcade boards) keeps its reviewed aliases only.
-    indices = matching_indices([Path(n).stem for n in names], rom_name, title, alternatives=_no_intro_names(system_id))
+    indices = matching_indices([Path(n).stem for n in names], rom_name, title, alternatives=_no_intro_names(system_id),
+                               whole_titles=_whole_titles(system_id))
     if not indices and system_id=='ng':
         from .cover_titles import clean_title
         aliases=_neogeo_title_aliases();titles=[]

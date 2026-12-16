@@ -9,4 +9,7 @@ TITLE_ALIASES = {
     'castleofillusion': 'Castle of Illusion Starring Mickey Mouse',
     'aresshadegyoukoumd': 'A Ressha de Ikou MD',
     'sonicthehedgehogspinball': 'Sonic Spinball',
+    # Arcade sets: MAME's title and the box's name differ, and a subtitle no longer stands for its absence there.
+    'cyberpoliceeswat': 'E-Swat - Cyber Police',
+    'powerdriftlinkversion': 'Power Drift',
 }

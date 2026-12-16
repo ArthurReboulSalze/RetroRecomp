@@ -247,10 +247,11 @@ def _title(title):
     return clean_title(title)
 
 
-def _exact(rows, field, rom_name, title, normalize):
+def _exact(rows, field, rom_name, title, normalize, system=None):
     # Retain the adapter call signature; matching is shared with offline caches.
     rows = [row for row in rows if isinstance(row, dict)]
-    indices = matching_indices([str(row.get(field, '')) for row in rows], rom_name, title)
+    indices = matching_indices([str(row.get(field, '')) for row in rows], rom_name, title,
+                               whole_titles=system in ARCADEITALIA)
     matches = [rows[i] for i in indices]
     unique = {str(row.get('id')): row for row in matches}
     return next(iter(unique.values())) if len(unique) == 1 else None
@@ -340,7 +341,8 @@ def _screenscraper(account, rom, title, system, prefer3d, normalize):
     if isinstance(names, dict):
         names = [{'text': text} for text in names.values() if isinstance(text, str)]
     if not hashed and not matching_indices(
-            [str(n.get('text', '')) for n in names if isinstance(n, dict)], rom.stem, title):
+            [str(n.get('text', '')) for n in names if isinstance(n, dict)], rom.stem, title,
+            whole_titles=system in ARCADEITALIA):
         return None
     media = game.get('medias', [])
     if isinstance(media, dict):
@@ -387,7 +389,7 @@ def _thegamesdb(account, rom, title, system, normalize):
             return None
         rows = response.get('data', {}).get('games', [])
         rows = [r for r in rows if isinstance(r, dict) and _number(r.get('platform')) == TGDB_SYSTEMS[system]]
-        game = _exact(rows, 'game_title', rom.stem, title, normalize)
+        game = _exact(rows, 'game_title', rom.stem, title, normalize, system)
         if game is not None:
             break
     else:
@@ -435,7 +437,7 @@ def _igdb(account, rom, title, system, normalize):
                  f'; where platforms = ({platform}); limit 30;')
         data = _json('igdb', 'https://api.igdb.com/v4/games', body=query.encode(), headers=headers)
         rows = [r for r in data if isinstance(r, dict) and platform in r.get('platforms', [])] if isinstance(data, list) else []
-        game = _exact(rows, 'name', rom.stem, title, normalize)
+        game = _exact(rows, 'name', rom.stem, title, normalize, system)
         if game is not None:
             break
     image_id = game.get('cover', {}).get('image_id', '') if game else ''
