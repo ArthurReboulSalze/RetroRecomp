@@ -108,9 +108,8 @@ pub enum Act {
     ThemeCardClose,
     /// A theme saved under that name already: replace it (after the question).
     ReplaceTheme(String),
-    /// The cross beside a theme the player saved: the question, then the removal.
+    /// The cross beside a theme the player saved: removed at once, no question (Arthur, 16 December 2026).
     DeleteTheme(String),
-    DeleteThemeGo(String),
 }
 
 #[derive(Clone, Debug)]

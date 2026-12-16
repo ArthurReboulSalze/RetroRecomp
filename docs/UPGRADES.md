@@ -301,7 +301,7 @@ window's language. `paths` is a judge (in no stamp): no stamp moves.
 **Saved themes (1.15.2).** The floppy disk beside the colour theme (shown on the custom theme) keeps its two colours under a name:
 a small card asks for it, OK or Enter keeps it, Escape or Cancel closes it; a name already used is replaced after a question. The
 saved themes follow the presets and Custom in the theme list, under their own heading; choosing one shows the custom theme in its
-colours, and the cross beside it deletes it after a question (only the player's themes can be deleted; when it was the theme shown,
+colours, and the cross beside it deletes it at once, without a question (only the player's themes can be deleted; when it was the theme shown,
 the window goes back to Retro-Recomp's colours). They are kept at once in the window preference `theme_saved`, versioned
 (`{'version': 1, 'themes': [{'name', 'colours'}]}`, `gui_common.saved_themes`: names of at most 24 characters, 40 themes); a
 random start never takes one. The theme shown is known by its name (`theme_saved_name`, kept by the Options save while the

@@ -1510,7 +1510,6 @@
     "theme_save_empty": "名前を入力してください。",
     "theme_save_full": "空きがありません。先にテーマを削除してください。",
     "theme_replace_confirm": "{name} という名前のテーマがあります。置き換えますか?",
-    "theme_delete_confirm": "テーマ {name} を削除しますか?",
     "apply_patch": "ハック / 翻訳パッチを当てる…",
     "pick_patch": "パッチファイルを選択 (IPS, UPS, BPS, PPF, xdelta)",
     "patch_applied": "{title}: ダンプのコピーにパッチを当て、別のゲームとしてリストに追加しました。{check}",

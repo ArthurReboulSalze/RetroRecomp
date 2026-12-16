@@ -1510,7 +1510,6 @@
     "theme_save_empty": "Введите название.",
     "theme_save_full": "Нет места: сначала удалите тему.",
     "theme_replace_confirm": "Тема с названием {name} уже есть. Заменить её?",
-    "theme_delete_confirm": "Удалить тему {name}?",
     "apply_patch": "Применить хак / перевод…",
     "pick_patch": "Выбери файл патча (IPS, UPS, BPS, PPF, xdelta)",
     "patch_applied": "{title}: патч применён к копии твоего дампа, она добавлена в список как отдельная игра. {check}",

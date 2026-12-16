@@ -1510,7 +1510,6 @@
     "theme_save_empty": "请输入名称。",
     "theme_save_full": "没有空间了:请先删除一个主题。",
     "theme_replace_confirm": "已有名为 {name} 的主题。要替换吗?",
-    "theme_delete_confirm": "删除主题 {name}?",
     "apply_patch": "应用 hack / 翻译 patch…",
     "pick_patch": "选择 patch 文件 (IPS, UPS, BPS, PPF, xdelta)",
     "patch_applied": "{title}：已对你的转储的一份复制应用 patch，并作为单独的游戏加入列表。{check}",
