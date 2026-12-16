@@ -15,6 +15,11 @@ glibc 2.38 to 2.40.
 converter opened its window on Debian 13 in WSL2, on a virtual X11 screen, and that same package converted a Game Boy game. Not tried yet: a real desktop, Wayland, Fedora or
 any other distribution. If it fails on yours, [tell us](../README.md#community).
 
+**X11 or Wayland** (1.15.2): the window opens through X11 whenever the session has an X display, XWayland included, because
+dragging ROMs onto it only works there; on a Wayland desktop without XWayland it uses Wayland and the empty list points to
+« Add ROMs… »; so does a Wayland desktop without `libxkbcommon-x11` (Debian, Ubuntu: `libxkbcommon-x11-0`), which X11 needs.
+`RETRO_RECOMP_WAYLAND=1` keeps it on Wayland (sharper on fractional scales, no drag and drop).
+
 **Tested before, with the former window** (29 November 2026, the 1.11.0 tree): Debian 13 (Python 3.13, Tk 8.6) and Fedora 45 (Python 3.15, Tk 9.0), both in
 WSL2 on one Windows 11 PC (kernel 6.18.58.1-microsoft-standard-WSL2). On each: the full test suite under a virtual X server (Xvfb,
 96 dpi), so the window tests ran too, with one test failure on Debian and two on Fedora, all in the tests themselves and fixed since

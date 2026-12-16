@@ -13,6 +13,7 @@ mod columns;
 mod covers;
 mod cover_cache;
 mod credits;
+mod display;
 mod extras;
 mod extras_app;
 mod form;
@@ -114,7 +115,19 @@ fn main() {
         tell(&help);
         std::process::exit(1);
     }));
-    let event_loop = match winit::event_loop::EventLoop::<app::UserEvent>::with_user_event().build() {
+    let mut builder = winit::event_loop::EventLoop::<app::UserEvent>::with_user_event();
+    #[cfg(target_os = "linux")]
+    {
+        // X11 where there is one (XWayland too): winit's Wayland backend never gives a dropped file (display.rs)
+        use winit::platform::wayland::EventLoopBuilderExtWayland;
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        match display::chosen() {
+            display::Backend::X11 => { builder.with_x11(); }
+            display::Backend::Wayland => { builder.with_wayland(); display::set_drops_off(true); }
+            display::Backend::Default => {}
+        }
+    }
+    let event_loop = match builder.build() {
         Ok(event_loop) => event_loop,
         Err(error) => {
             eprintln!("Retro-Recomp: no display: {error}");

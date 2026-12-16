@@ -912,6 +912,8 @@ STRINGS = {
     'leaderboard_first': ('You lead the board!', 'Tu es en tête du classement !'),
     'empty_title': ('No ROMs in the list', 'Aucune ROM dans la liste'),
     'empty_hint': ('Drop ROMs or folders here to get started', 'Glisse des ROMs ou des dossiers ici pour commencer'),
+    # a Wayland-only Linux desktop: winit gives no dropped file there (docs/LINUX.md), so the hint names the button instead
+    'empty_hint_no_drop': ('Use Add ROMs… to get started', 'Utilise Ajouter des ROMs… pour commencer'),
     'drop_added': ('{count} ROMs added. Ready to convert.', '{count} ROMs ajoutées. Prêtes à convertir.'),
     # A conversion that takes new games while it runs (live_queue.py): its counter and its log lines.
     'queue_pill': ('{count} in queue', '{count} dans la file'),
