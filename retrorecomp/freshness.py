@@ -158,6 +158,8 @@ def feedback(report):
 def _no_new_hints(item, report, report_path, emit):
     previous = feedback(report)
     from . import core_records, machine_cores
+    if machine_cores.unknown_core(item.system, report):
+        return False                                    # a removed core: converted again, and no core's records touched
     own = machine_cores.core_of_report(item.system, report)
     if core_records.side(item.system, own):             # its core's records only
         return core_records.ingest(item.system, previous['identity'], own, report_path.parent,

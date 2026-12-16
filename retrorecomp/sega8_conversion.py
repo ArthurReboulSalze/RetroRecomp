@@ -684,10 +684,10 @@ void sms_io_out(uint8_t p, uint8_t v){''')
     (game / "runtime_main.c").write_text(main, encoding="utf-8")
     from . import core_records
     from .feedback import stage
-    from .machine_cores import by_backend
+    from .machine_cores import BANKED_MODE, FUNCTIONS_MODE, by_backend
     stage(game, rom.system_id, rom.sha256, cmake=False)
     # A game of a core that is not the primary writes its records under its core's name (core_records).
-    core_records.tag(game, rom.system_id, rom.sha256, by_backend(rom.system_id, 'functions' if functions else 'banked'))
+    core_records.tag(game, rom.system_id, rom.sha256, by_backend(rom.system_id, FUNCTIONS_MODE if functions else BANKED_MODE))
 
 
 def default_config(rom: core.Rom) -> str:
