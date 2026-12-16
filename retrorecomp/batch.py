@@ -654,6 +654,13 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             report['core'] = core.id          # the core the game was converted with: its identity, its stamps, the lobby's check
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(system, item.sha256, settings, report)
         stage_build(report, executable, temporary)
+        # Linux with Retro-Anvil: the program needs no glibc above the kit's (anvil.GLIBC), or nothing is published.
+        from .anvil import check_glibc_ceiling
+        try:
+            check_glibc_ceiling(temporary)
+        except RuntimeError:
+            temporary.unlink(missing_ok=True)
+            raise
         report.setdefault('rom', {})['sha256'] = item.sha256
         report.update(executable=target.name, published_directory=str(game_output),
                       source_rom=str(item.path.resolve()))

@@ -279,3 +279,63 @@ def place_prebuilt_sdl(prefix: Path, key: str, kind: str, fetch: bool = True) ->
             return place_sdl(source, prefix, key)
         except OSError:
             return False
+
+
+# --------------------------------------------------------------------------- the glibc ceiling of what the kit built
+
+VERNEED = 0x6ffffffe          # SHT_GNU_verneed: the versions of the shared libraries' symbols a program needs
+
+
+def glibc_needed(path: Path) -> tuple[int, ...] | None:
+    """The highest GLIBC_x.y version a 64-bit little-endian ELF program needs (read from its .gnu.version_r section), or
+    None when the file is no such program or needs no versioned glibc symbol. Never raises on a file of another kind."""
+    import re
+    import struct
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1 or len(data) < 64:
+        return None
+    try:
+        shoff, = struct.unpack_from('<Q', data, 0x28)
+        shentsize, shnum = struct.unpack_from('<HH', data, 0x3a)
+        sections = [struct.unpack_from('<IIQQQQIIQQ', data, shoff + index * shentsize) for index in range(shnum)]
+        found = []
+        for _name, kind, _flags, _address, offset, _size, link, count, _align, _entsize in sections:
+            if kind != VERNEED:
+                continue
+            strings = sections[link][4]
+            entry = offset
+            for _ in range(count):
+                _version, auxiliaries, _file, aux, following = struct.unpack_from('<HHIII', data, entry)
+                position = entry + aux
+                for _ in range(auxiliaries):
+                    _hash, _vflags, _other, name, after = struct.unpack_from('<IHHII', data, position)
+                    end = data.index(b'\0', strings + name)
+                    match = re.fullmatch(rb'GLIBC_(\d+(?:\.\d+)+)', data[strings + name:end])
+                    if match:
+                        found.append(tuple(int(part) for part in match.group(1).split(b'.')))
+                    if not after:
+                        break
+                    position += after
+                if not following:
+                    break
+                entry += following
+    except (struct.error, IndexError, ValueError):
+        return None
+    return max(found) if found else None
+
+
+def check_glibc_ceiling(path: Path) -> None:
+    """A program the kit built must start on glibc GLIBC: a newer symbol (a system header or library that leaked into the
+    build) stops the publication here, with what it needs, instead of a game that fails on a Steam Deck. Nothing to check
+    for another toolchain (the system's gcc builds for its own system) or another kind of file."""
+    from . import toolchain
+    if toolchain.active() != toolchain.ANVIL:          # never on Windows
+        return
+    needed = glibc_needed(path)
+    ceiling = tuple(int(part) for part in GLIBC.split('.'))
+    if needed is not None and needed > ceiling:
+        raise RuntimeError(f'{NAME}: {Path(path).name} needs glibc {".".join(map(str, needed))}, above the kit\'s {GLIBC}: '
+                           'a library or header of the system went into the build. Nothing was published.')

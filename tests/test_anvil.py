@@ -226,6 +226,62 @@ class KitInstallTests(Scratch):
         self.assertIn('anvil_fallback_system', logged)
 
 
+def tiny_elf(versions) -> bytes:
+    """A 64-bit ELF with a string table and a .gnu.version_r naming `versions` of libc.so.6 (no code: the reader needs none)."""
+    import struct
+    strings = b'\0libc.so.6\0' + b''.join(name.encode() + b'\0' for name in versions)
+    names, position = [], len(b'\0libc.so.6\0')
+    for name in versions:
+        names.append(position)
+        position += len(name) + 1
+    need = struct.pack('<HHIII', 1, len(versions), 1, 16, 0)
+    for index, name in enumerate(names):
+        need += struct.pack('<IHHII', 0, 0, 2 + index, name, 16 if index < len(names) - 1 else 0)
+    header_size = 64
+    strings_at = header_size
+    need_at = strings_at + len(strings)
+    sections_at = need_at + len(need)
+    sections = struct.pack('<IIQQQQIIQQ', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    sections += struct.pack('<IIQQQQIIQQ', 0, 3, 0, 0, strings_at, len(strings), 0, 0, 1, 0)
+    sections += struct.pack('<IIQQQQIIQQ', 0, anvil.VERNEED, 0, 0, need_at, len(need), 1, 1, 8, 0)
+    header = (b'\x7fELF\x02\x01\x01' + bytes(9) + struct.pack('<HHIQQQIHHHHHH', 2, 62, 1, 0, 0, sections_at, 0, 64, 56, 0, 64, 3, 0))
+    return header + strings + need + sections
+
+
+class GlibcCeilingTests(Scratch):
+    def write(self, name, data):
+        path = Path(self.directory.name) / name
+        path.write_bytes(data)
+        return path
+
+    def test_the_highest_glibc_version_a_program_needs(self):
+        self.assertEqual(anvil.glibc_needed(self.write('a', tiny_elf(['GLIBC_2.2.5', 'GLIBC_2.28', 'GLIBC_2.17']))), (2, 28))
+        self.assertEqual(anvil.glibc_needed(self.write('b', tiny_elf(['GLIBC_2.38', 'GLIBC_2.2.5']))), (2, 38))
+        self.assertIsNone(anvil.glibc_needed(self.write('c', b'MZ not an elf')))
+        self.assertIsNone(anvil.glibc_needed(self.write('d', b'\x7fELF' + bytes(10))))
+
+    def test_a_kit_build_above_the_ceiling_is_never_published(self):
+        newer = self.write('game', tiny_elf(['GLIBC_2.34']))
+        with patch.object(toolchain, 'active', return_value=toolchain.ANVIL):
+            with self.assertRaises(RuntimeError) as caught:
+                anvil.check_glibc_ceiling(newer)
+            self.assertIn('2.34', str(caught.exception))
+            anvil.check_glibc_ceiling(self.write('ok', tiny_elf(['GLIBC_2.28'])))
+        with patch.object(toolchain, 'active', return_value=toolchain.NATIVE):
+            anvil.check_glibc_ceiling(newer)                # the system's gcc builds for its own system
+
+    def test_scummvm_takes_the_kit_flags_on_linux(self):
+        from retrorecomp import scummvm_build
+        with patch.object(toolchain, 'active', return_value=toolchain.ANVIL):
+            arguments = scummvm_build._anvil_arguments()
+            self.assertIn(f'-DCMAKE_C_COMPILER={(anvil.bin_directory() / "cc").as_posix()}', arguments)
+            self.assertFalse([word for word in arguments if word.startswith('-DCMAKE_EXE_LINKER_FLAGS=')])
+            self.assertEqual(scummvm_build._linux_linker_flags('-L/x/lib'), f'{anvil.LINKER_FLAGS} -L/x/lib')
+        with patch.object(toolchain, 'active', return_value=toolchain.NATIVE):
+            self.assertEqual(scummvm_build._anvil_arguments(), [])
+            self.assertEqual(scummvm_build._linux_linker_flags(''), '')
+
+
 class BatchSharedPiecesTests(unittest.TestCase):
     def items(self, *systems):
         from retrorecomp.batch import BatchItem

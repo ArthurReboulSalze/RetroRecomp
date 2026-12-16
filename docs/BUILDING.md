@@ -144,7 +144,10 @@ start on an older one. Zig carries the headers and symbol lists of every glibc, 
 of manylinux_2_28 (RHEL 8, Debian 10) and of the Steam Linux Runtime 2 « soldier »; SteamOS 3, Bazzite and the Steam Linux
 Runtime 3 « sniper » (2.31) are above it. Lower gains nothing (the converter itself needs 2.38, [LINUX.md](LINUX.md)) and takes
 functions the engines use (`memfd_create` 2.27, `getrandom` 2.25). The CPU is plain x86-64, as with gcc: Zig's own default
-would be the converting PC's processor.
+would be the converting PC's processor. Before a game the kit built is published, the batch reads the glibc versions its
+program asks for (`anvil.check_glibc_ceiling`, from the ELF's `.gnu.version_r`, before packing): above 2.28, nothing is
+published and the error names the version, so a system library or header that leaked into a build never reaches a Steam Deck.
+The games of the kit measured ask for 2.27 at most; the same games built by Debian 13's gcc ask for 2.38.
 
 **Which compiler builds.** Windows: Retro-Anvil, or Visual Studio when asked for by name (`RETRO_RECOMP_TOOLCHAIN=msvc`).
 Linux: Retro-Anvil for every machine when it is installed; the system's compiler and packages only when the kit cannot be fetched

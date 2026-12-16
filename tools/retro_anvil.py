@@ -554,8 +554,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('system', choices=('linux', 'windows'))
     parser.add_argument('--sdl', type=Path, required=True, help='the SDL2 source tree at core.SDL_REV')
-    parser.add_argument('--cache', type=Path, default=Path('.build/retro-anvil/downloads'))
-    parser.add_argument('--out', type=Path, default=Path('.build/retro-anvil/out'))
+    parser.add_argument('--cache', type=Path, default=Path('retro-anvil-downloads'),
+                        help='where the pinned downloads are kept (default: retro-anvil-downloads in the current folder)')
+    parser.add_argument('--out', type=Path, default=Path('retro-anvil-out'),
+                        help='where the archive is written (default: retro-anvil-out in the current folder)')
     arguments = parser.parse_args()
     arguments.out = arguments.out.resolve()
     arguments.out.mkdir(parents=True, exist_ok=True)
