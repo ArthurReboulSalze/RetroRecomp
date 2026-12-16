@@ -478,10 +478,27 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'opened': True}
 
     def op_start_roms(self):
-        """The ROMs of the installation's ROMS folder, queued at start when no unfinished run was restored (gui.launch)."""
+        """The ROMs of the installation's ROMS folder, queued at start when no unfinished run was restored (gui.launch). A ROM
+        whose game is already converted (the collection's index names it as the source of an executable still there) stays out:
+        the import replayed every game at each start (F-V5, 16 December 2026); one log line says how many."""
         from .systems import discover_roms
         folder = ROOT / 'ROMS'
-        return {'paths': [str(path) for path in discover_roms(folder)] if folder.is_dir() else []}
+        paths = [str(path) for path in discover_roms(folder)] if folder.is_dir() else []
+        converted = self.converted_sources()
+        kept = [path for path in paths if os.path.normcase(os.path.abspath(path)) not in converted]
+        if len(kept) < len(paths):
+            self.log(self.tr('start_roms_converted', count=len(paths) - len(kept)))
+        return {'paths': kept}
+
+    def converted_sources(self):
+        """The source ROMs of the converted games whose executable is still there, as normalised paths."""
+        inventory = getattr(self, 'compiled_inventory', None)
+        if inventory is None:
+            return set()
+        with inventory.lock:
+            games = list(inventory.games.values())
+        return {os.path.normcase(os.path.abspath(game.source)) for game in games
+                if game.source and os.path.isfile(game.executable)}
 
     def op_open_url(self, which):
         """A page in the web browser: a page of the site (`site:/account`, SITE_PAGES), or a cover service's page for its key
