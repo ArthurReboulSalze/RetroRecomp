@@ -156,12 +156,20 @@ impl App {
         }
     }
 
-    /// The header's wordmark (Arthur, 16 December 2026): no longer the site, but home. Recomp. as the window first shows it:
-    /// the list at its top, the log open at its usual share and following its last line. The column widths stay the player's.
+    /// The header's wordmark (Arthur, 16 December 2026): no longer the site, but home. Recomp., every part as the window first
+    /// shows it (`Ui::home_parts`). The column widths stay the player's. Open Options are saved and closed first, and the parts
+    /// move only once they have: a value the save refuses keeps the page open, and the window as it was.
     pub(crate) fn go_home(&mut self) {
+        if self.ui.options_open {
+            self.ui.then_front_end = false;
+            self.ui.then_home = true;
+            self.toggle_options();
+            self.redraw();
+            return;
+        }
         self.show_games(false);
-        if self.ui.home_parts() {
-            self.grip_kept(crate::grip::Grip::Log);
+        for grip in self.ui.home_parts() {
+            self.grip_kept(grip);
         }
         self.ui.hover = None;
         self.ui.tooltip = None;

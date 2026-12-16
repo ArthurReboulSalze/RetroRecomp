@@ -63,7 +63,7 @@ impl App {
             Pending::SaveOptions => {
                 if let Some(error) = error {
                     // a number out of its range, an empty games folder, a locked keyring: the page stays open
-                    self.ui.then_front_end = false;
+                    (self.ui.then_front_end, self.ui.then_home) = (false, false);
                     self.message(error);
                     return;
                 }
@@ -86,7 +86,9 @@ impl App {
                 if answer.get("output_changed").bool() {
                     self.reload_queue();
                 }
-                if std::mem::take(&mut self.ui.then_front_end) {
+                if std::mem::take(&mut self.ui.then_home) {
+                    self.go_home();
+                } else if std::mem::take(&mut self.ui.then_front_end) {
                     self.enter_front_end(false);
                 }
             }

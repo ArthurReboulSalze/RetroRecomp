@@ -177,6 +177,8 @@ pub struct Ui {
     pub options_open: bool,
     /// Front-end pressed while Options are open: the page is saved and closed, then the front-end opens (options_answer).
     pub then_front_end: bool,
+    /// The header's wordmark pressed while Options are open: the page is saved and closed, then home (games_app::go_home).
+    pub then_home: bool,
     /// Options › « Rounded corners »: off draws every rounded shape square.
     pub rounded: bool,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
@@ -247,7 +249,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: false, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, rounded: false, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false,
