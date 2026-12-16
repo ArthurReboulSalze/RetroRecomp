@@ -310,7 +310,7 @@ fn preview() {
                 for (index, players) in [(6, 4), (7, 2)] {
                     let title = "Teenage Mutant Ninja Turtles - Turtles in Time";
                     ui.games.list.push(crate::games::Game { key: format!("/export/{index}"), system: "konami".into(), identity: format!("{index:064}"),
-                        title: format!("{title} ({players}P)"), real_title: title.into(), favorite: false, ..base.clone() });
+                        title: format!("{title} ({players}P)"), real_title: title.into(), tag: format!(" ({players}P)"), favorite: false, ..base.clone() });
                 }
             }
             ui.games.selected = std::iter::once(key.to_string()).collect();
@@ -482,7 +482,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
     ];
     ui.games.list = records.iter().enumerate().map(|(index, &(title, system, status, level, hints, favorite))| crate::games::Game {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
-        identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, level: level.into(), version: "1.14.2".into(),
+        identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, tag: String::new(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
         gun: false, reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();

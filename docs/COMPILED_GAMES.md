@@ -34,8 +34,9 @@ Two existing exports in separate folders remain separate collection entries.
 the card, the front-end and the search (which still finds the game's own title). **Original name** takes it back. The name is
 kept on this PC in `datas/game-names.json`, by machine and dump identity, never by path, so a Windows and a Linux export of one
 dump share it. When two games of the library show the same title, the list adds what their arcade catalogue tells apart: the
-players count, then the set's region or version, as MAME's Turtles in Time in « (2P) » and « (4P) »; a given name always wins.
-Both are presentation only (`retrorecomp/game_names.py`): no export, report, request or stamp changes, no game is converted
+players count, then the set's region or version, as MAME's Turtles in Time in « (2P) » and « (4P) »; a given name replaces
+the title and the difference follows it, unless the name already holds it. A damaged `game-names.json` is kept aside as
+`game-names.json.bad` at the next rename, never written over. Both are presentation only (`retrorecomp/game_names.py`): no export, report, request or stamp changes, no game is converted
 again, and box-art searches keep the real title.
 
 ## Front-end (1.8.0)

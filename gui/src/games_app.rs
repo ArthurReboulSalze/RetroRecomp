@@ -464,7 +464,7 @@ impl App {
     /// The automatic search missed: the game's title is asked for, and searched again (gui_cover_search.ask_cover_title).
     fn ask_cover_title(&mut self, key: String) {
         let Some(game) = self.ui.games.game(&key) else { return };
-        let title = game.title.clone();
+        let title = game.real_title.clone(); // box art is searched under the real title, never a name the player gave
         let window = self.ui.covers.get_or_insert_with(CoverWindow::default);
         if window.rows.is_empty() {
             // the box-art window, with this game and its title field open: the search goes on from there
@@ -1338,7 +1338,9 @@ impl crate::games::Games {
 /// gave one (the game's own title in its note), Cancel. Nothing is converted again (game_names.py).
 pub(crate) fn rename_prompt(ui: &crate::app::Ui, key: String) -> Option<Prompt> {
     let game = ui.games.game(&key)?;
-    let (shown, renamed, real) = (game.title.clone(), game.renamed, game.real_title.clone());
+    // the name without its automatic difference (« (4P) »), which follows it anyway: OK on an untouched card changes nothing
+    let shown = game.title.strip_suffix(game.tag.as_str()).unwrap_or(&game.title).to_string();
+    let (renamed, real) = (game.renamed, game.real_title.clone());
     let mut buttons = vec![Button { label: ui.tr("game_rename_title"), primary: true, action: Action::Games(GAct::RenameGo(key.clone())) }];
     if renamed {
         buttons.push(Button { label: ui.tr("game_rename_original"), primary: false, action: Action::Games(GAct::RenameReset(key)) });

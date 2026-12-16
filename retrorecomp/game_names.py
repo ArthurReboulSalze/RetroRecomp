@@ -9,7 +9,8 @@ Two things change a name there, and nothing else reads them:
   words: region, version), computed each time the list is built: MAME's Turtles in Time in its 2- and 4-player sets read
   « … (2P) » and « … (4P) ».
 
-A given name always wins over the automatic difference. Neither is written into an export, a report, a request or a stamp: no game
+A given name replaces the title, and the automatic difference follows it (« Turtles (4P) ») unless the player already typed it.
+Neither is written into an export, a report, a request or a stamp: no game
 is converted again for a name, and box-art searches keep the real title (`compiled_games.Game.title`)."""
 from __future__ import annotations
 
@@ -64,11 +65,16 @@ def rename(system: str, identity: str, name: str | None, title: str = '') -> str
         path = _path()
         try:
             data = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            data = {}
+        except FileNotFoundError:
+            data = {'format': FORMAT, 'names': {}}
+        except ValueError:                                  # damaged: kept aside, never written over
+            data = None
         if isinstance(data, dict) and data.get('format', FORMAT) != FORMAT:
             raise ValueError('game-names.json comes from a newer converter.')
-        kept = dict(data.get('names') or {}) if isinstance(data, dict) else {}
+        if not isinstance(data, dict) or not isinstance(data.get('names', {}), dict):
+            path.replace(path.with_name(FILE + '.bad'))
+            data = {}
+        kept = dict(data.get('names') or {})
         if text:
             kept[key(system, identity)] = text
         else:
@@ -88,8 +94,9 @@ def _catalogue(system: str) -> dict:
     if not catalogues or not catalogues.local_catalogue:
         return {}
     from . import catalogue_record
-    module = catalogue_record.module_for(catalogues.local_catalogue)
-    return {row['set']: row for row in catalogue_record._data(module)['games'] if isinstance(row, dict) and 'set' in row}
+    data = catalogue_record.module_for(catalogues.local_catalogue).catalogue()    # catalogue_record is stamped: read, never changed
+    rows = data.get('games') if isinstance(data, dict) else data                     # the Neo Geo's catalogue() is its list of games
+    return {row['set']: row for row in rows or () if isinstance(row, dict) and 'set' in row}
 
 
 def _set_name(game) -> str:
@@ -145,21 +152,24 @@ def differences(rows: dict) -> dict:
     return {k: f' ({", ".join(words)})' if words else '' for k, words in parts.items()}
 
 
-def shown_titles(games, given: dict | None = None) -> dict:
-    """{game key: the title the list shows}: a given name, or the real title with its automatic difference."""
+def shown_names(games, given: dict | None = None) -> dict:
+    """{game key: (the title the list shows, its automatic difference or '')}: a given name or the real title, then the
+    difference from a namesake (same real title), unless the player's name already holds it."""
     given = names() if given is None else given
-    shown, plain = {}, {}
+    alike: dict[str, list] = {}
     for game in games:
-        name = given.get(key(game.system, game.identity))
-        if name:
-            shown[game.key] = name
-        else:
-            plain.setdefault(game.title.casefold(), []).append(game)
-    for group in plain.values():
-        if len(group) > 1:
-            found = differences({game.key: catalogue_row(game) for game in group})
-        else:
-            found = {}
+        alike.setdefault(game.title.casefold(), []).append(game)
+    shown = {}
+    for group in alike.values():
+        found = differences({game.key: catalogue_row(game) for game in group}) if len(group) > 1 else {}
         for game in group:
-            shown[game.key] = game.title + found.get(game.key, '')
+            name, tag = given.get(key(game.system, game.identity)), found.get(game.key, '')
+            if name and tag and tag.strip()[1:-1].casefold() in name.casefold():
+                tag = ''                                    # typed by the player: not twice
+            shown[game.key] = ((name or game.title) + tag, tag)
     return shown
+
+
+def shown_titles(games, given: dict | None = None) -> dict:
+    """{game key: the title the list shows} (shown_names without the difference apart)."""
+    return {k: title for k, (title, _tag) in shown_names(games, given).items()}

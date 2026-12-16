@@ -32,6 +32,8 @@ pub struct Game {
     pub real_title: String,
     /// The player gave it a name (« Original name » takes it back).
     pub renamed: bool,
+    /// What tells it from a namesake, at the end of `title` (« (4P) »), '' when nothing: kept whole when the title is cut.
+    pub tag: String,
     pub level: String,
     pub version: String,
     pub compatible: String,
@@ -60,7 +62,7 @@ impl Game {
         let text = |key: &str| value.get(key).str().to_string();
         let real_title = value.get("real_title").opt_str().map_or_else(|| text("title"), str::to_string);
         Game {
-            real_title, renamed: value.get("renamed").bool(),
+            real_title, renamed: value.get("renamed").bool(), tag: text("tag"),
             key: text("key"), executable: text("executable"), system: text("system"), identity: text("identity"), title: text("title"),
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
@@ -826,10 +828,10 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                             }
                         }
                         // a title cut short keeps what tells it from its namesake (« … (2P) »): the title is cut, not the difference
-                        let tail = game.title.strip_prefix(game.real_title.as_str()).filter(|tail| !tail.is_empty() && !game.renamed);
-                        if let Some(tail) = tail.filter(|_| column == GCol::Title && paint.text.width(&value, style) > w - 2 * pad) {
-                            let room = w - 2 * pad - paint.text.width(tail, style);
-                            value = format!("{}{tail}", paint.text.elide(&game.real_title, room, style));
+                        let head = game.title.strip_suffix(game.tag.as_str()).filter(|_| !game.tag.is_empty());
+                        if let Some(head) = head.filter(|_| column == GCol::Title && paint.text.width(&value, style) > w - 2 * pad) {
+                            let room = w - 2 * pad - paint.text.width(&game.tag, style);
+                            value = format!("{}{}", paint.text.elide(head, room, style), game.tag);
                         }
                         paint.text_left(Rect::new(cell.x + pad, cell.y, w - 2 * pad, cell.h), &value, style, ink);
                     }
@@ -1065,7 +1067,10 @@ mod tests {
         assert_eq!((renamed.title.as_str(), renamed.real_title.as_str(), renamed.renamed), ("Turtles 4P", "Turtles in Time", true));
         // a record from a converter before 1.15.2: its title is its own
         let plain = Game::from_json(&Json::parse(r#"{"key":"/g/2","title":"Zelda"}"#).unwrap());
-        assert_eq!((plain.real_title.as_str(), plain.renamed), ("Zelda", false));
+        assert_eq!((plain.real_title.as_str(), plain.renamed, plain.tag.as_str()), ("Zelda", false, ""));
+        // the automatic difference comes apart (kept whole when the list cuts the title)
+        let tagged = Game::from_json(&Json::parse(r#"{"key":"/g/3","title":"Turtles (4P)","real_title":"Turtles","tag":" (4P)"}"#).unwrap());
+        assert_eq!(tagged.title.strip_suffix(tagged.tag.as_str()), Some("Turtles"));
         let mut games = Games::default();
         games.list = vec![renamed, plain];
         games.search = "in time".into();

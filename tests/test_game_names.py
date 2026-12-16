@@ -48,6 +48,19 @@ class Store(unittest.TestCase):
             game_names.rename('sms', 'ab' * 32, 'Name')
         self.assertIn('Kept', self.path.read_text(encoding='utf-8'))
 
+    def test_a_damaged_file_is_kept_aside_never_written_over(self):
+        bad = self.path.with_name(game_names.FILE + '.bad')
+        bad.unlink(missing_ok=True)
+        self.addCleanup(bad.unlink, missing_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        damaged = '{"format": 1, "names": {"sms/aa": "Kept"\x00'
+        self.path.write_text(damaged, encoding='utf-8')
+        self.assertEqual(game_names.names(), {})                       # a reader leaves it be
+        self.assertEqual(self.path.read_text(encoding='utf-8'), damaged)
+        self.assertEqual(game_names.rename('sms', 'ab' * 32, 'Alex'), 'Alex')
+        self.assertEqual(bad.read_text(encoding='utf-8'), damaged)     # the names it held can still be read by hand
+        self.assertEqual(game_names.names(), {'sms/' + 'ab' * 32: 'Alex'})
+
 
 class Differences(unittest.TestCase):
     def test_players_then_the_set_s_own_words(self):
@@ -66,10 +79,13 @@ class Differences(unittest.TestCase):
             alone = arcade_game(Path(folder), 'ssriders', 'Sunset Riders')
             shown = game_names.shown_titles([four, two, alone], {})
             self.assertEqual(shown, {four.key: TURTLES + ' (4P)', two.key: TURTLES + ' (2P)', alone.key: 'Sunset Riders'})
-            given = {game_names.key(two.system, two.identity): 'Turtles 2P'}
-            self.assertEqual(game_names.shown_titles([four, two], given), {four.key: TURTLES, two.key: 'Turtles 2P'})
-            record = game_record(four, shown=shown)
-            self.assertEqual((record['title'], record['real_title']), (TURTLES + ' (4P)', TURTLES))
+            # a given name replaces the title and keeps the difference, unless the player typed it
+            given = {game_names.key(two.system, two.identity): 'Turtles 2P', game_names.key(four.system, four.identity): 'Turtles'}
+            self.assertEqual(game_names.shown_titles([four, two], given), {four.key: 'Turtles (4P)', two.key: 'Turtles 2P'})
+            names = game_names.shown_names([four, two, alone], {})
+            record = game_record(four, shown=names)
+            self.assertEqual((record['title'], record['real_title'], record['tag']), (TURTLES + ' (4P)', TURTLES, ' (4P)'))
+            self.assertNotIn('tag', game_record(alone, shown=names))
             # nothing was written into the reports
             self.assertEqual(json.loads(Path(four.report).read_text(encoding='utf-8'))['title'], TURTLES)
 

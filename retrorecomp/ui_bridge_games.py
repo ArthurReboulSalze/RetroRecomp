@@ -77,12 +77,14 @@ def request_key(key) -> str:
 
 def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
     """What the window knows of a compiled game: the fields it shows, filters and sorts on. `title` is the name the list shows
-    (game_names.shown_titles: a given name, or the real title with what tells it from a namesake); `real_title` is the game's own."""
-    title = (shown or {}).get(game.key) or game.title
+    (game_names.shown_names: a given name or the real title, with what tells it from a namesake, `tag`); `real_title` is the game's own."""
+    title, tag = (shown or {}).get(game.key) or (game.title, '')
     record = {'key': game.key, 'executable': game.executable, 'system': game.system, 'identity': game.identity,
               'title': title, 'real_title': game.title, 'level': game.level, 'version': game.version, 'compatible': game.compatible,
               'hints': game.hints, 'status': game.status, 'favorite': game.favorite, 'reportless': game.reportless,
               'rebuilt': game.rebuilt, 'target': game.target, 'modified': game.modified}
+    if tag:
+        record['tag'] = tag                    # the automatic difference at the end of `title` (« (4P) »): kept when the title is cut
     if game.key in guns:
         record['gun'] = True
     if game.system in shared:
@@ -124,7 +126,7 @@ class GamesServices(CoverApplier):
         games = self.compiled_inventory.snapshot()
         guns = self.compiled_inventory.gun_games(games)
         given = game_names.names()
-        shown = game_names.shown_titles(games, given)
+        shown = game_names.shown_names(games, given)
         records = [game_record(game, STABLE_SHARED, guns, shown) for game in games]
         for record in records:
             if game_names.key(record['system'], record['identity']) in given:

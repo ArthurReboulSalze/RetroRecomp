@@ -629,8 +629,8 @@ STRINGS = {
     # « Rename » of Compiled Games and the front-end (game_names.py): the name shown only, never a reconversion.
     'game_rename': ('Rename…', 'Renommer…'),
     'game_rename_title': ('Rename', 'Renommer'),
-    'game_rename_original': ('Original name', "Nom d'origine"),
-    'game_rename_note': ('Only the name shown here changes: the game is not converted again.', "Seul le nom affiché ici change : le jeu n'est pas reconverti."),
+    'game_rename_original': ('Original name', 'Nom d’origine'),
+    'game_rename_note': ('Only the name shown here changes: the game is not converted again.', 'Seul le nom affiché ici change : le jeu n’est pas reconverti.'),
     'cover_title_ask': ('Type the game’s title to search its box art:', 'Tape le titre du jeu pour chercher sa jaquette :'),
     'cover_title_search': ('Search', 'Chercher'),
     'card_cover_missed': ('No box art found for this game.', 'Aucune jaquette trouvée pour ce jeu.'),

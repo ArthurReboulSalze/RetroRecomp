@@ -653,7 +653,7 @@ impl App {
             WAct::Find(keys) => self.find_covers(keys, None, String::new()),
             WAct::FindTitle(key) => {
                 let Some(game) = self.ui.games.game(&key) else { return };
-                let title = game.title.clone();
+                let title = game.real_title.clone(); // box art is searched under the real title, never a name the player gave
                 let ui = &self.ui;
                 let buttons = vec![
                     Button { label: ui.tr("cover_title_search"), primary: true, action: Action::Wall(WAct::FindTyped(key)) },
