@@ -54,6 +54,7 @@ for system in samples:
                 patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
                 patch('retrorecomp.neogeo_knowledge.library_root', return_value=Path(scratch)), \
                 patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, table or {}, clear=table is not None), \
+                patch.dict(getattr(compilation_inputs, 'LEGACY_GAME_STAMPS_WINDOWS', {}), {}, clear=table is not None), \
                 patch.object(compilation_inputs, 'role_stamps', lambda name, *unit: {
                     **real_stamps(name, *unit), **({'game': stamps[name]} if name in stamps else {})}):
             for options in option_sets:

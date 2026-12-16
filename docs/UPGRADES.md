@@ -230,17 +230,29 @@ other systems whose packages cannot be installed). [BUILDING.md](BUILDING.md#ret
 - **A first batch** with no game of the Z80 chain (Master System, Game Gear, SG-1000, ColecoVision, MSX, ZX Spectrum, Amstrad
   CPC) or Game Boy no longer clones the Master System engine nor compiles its translator.
 
-**Converted again** (their game stamps move): the Mega Drive, the Super Nintendo, the 32X, the Mega-CD, the NES, the Neo Geo,
-the CPS-1, the CPS-2, the PC Engine, the PC Engine CD, the PlayStation, the CD-i, the System 16, 18, 24 and 32, the X Board, the
-Y Board, the Konami boards and the GX400. The clang optimisation step of the hardware code (link-time optimisation and a
+**Game stamps move** on the Mega Drive, the Super Nintendo, the 32X, the Mega-CD, the NES, the Neo Geo, the CPS-1, the CPS-2,
+the PC Engine, the PC Engine CD, the PlayStation, the CD-i, the System 16, 18, 24 and 32, the X Board, the Y Board, the Konami
+boards and the GX400. The clang optimisation step of the hardware code (link-time optimisation and a
 profile of a short training run) now runs on Linux too, and its code is shared by these machines' builds (`console16_optimization`,
-and `nes_runtime` and `nes_optimization` for the NES): their exports are converted again in full by the next batch, and what
-they learned is kept and used (Arthur, 15 December 2026: once, so that it never has to be done again). On Windows these games come
-out exactly as before (checked byte for byte on Sonic and Super Mario Bros.): they are converted again only because the stamp is
-shared with Linux.
+and `nes_runtime` and `nes_optimization` for the NES): the stamps move once, so that it never has to be done again (Arthur,
+15 December 2026).
+
+**Upgraded all the same, where the game comes out as before** (Arthur, 16 December 2026): the 1.15.1 game stamps are listed as
+equivalent ([proof](COMPILATION_LIBRARY.md#release-1151-entries-16-december-2026-windows-and-linux)), so these exports are
+rebuilt from the paths they already learned and rechecked on the quick routes.
+
+- On Windows and Linux: the PC Engine, PC Engine CD, PlayStation, Mega-CD, System 16, 18, 24 and 32, X Board, Y Board,
+  Konami boards, GX400, Adventure (ScummVM) and X68000.
+- On Windows only: the Mega Drive, Super Nintendo and NES.
+
+**Converted again in full:** the Mega Drive, Super Nintendo and NES on Linux (the clang step reaches their games), the 32X, the
+Neo Geo, CPS-1 and CPS-2 (the 68000 STOP fix) and the CD-i; the Master System and Game Gear for their cores (below). What they
+learned is kept and used.
 
 **Every other machine** is upgraded: `toolchain`, `platforms` and the new `anvil` are build inputs, so its exports are rebuilt from
 the paths they already learned and rechecked on the quick routes, never explored again (`tests/stamp_moves.json`, release 1.15.2).
+The exception is older than this release: a machine whose games record nothing (Game Boy Advance, Amstrad CPC, ZX Spectrum,
+MSX, SG-1000, ColecoVision, 32X) is converted in full at any change of its stamps.
 
 **The toolchain that built an export** is now part of its receipt (`build_toolchain` in the host part of the request,
 `toolchain.identity()`: `anvil-1`, `native`, `llvm` or `msvc`). An export another toolchain built is upgraded, never current: a

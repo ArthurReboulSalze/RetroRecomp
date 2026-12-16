@@ -75,8 +75,9 @@ are bytecode, and the Linux converter is built with Python 3.13 (not checked wit
 
 ### `LEGACY_GAME_STAMPS`
 
-**The rule (28 October 2026): the previous release only.** `compilation_inputs.LEGACY_GAME_STAMPS` lists the game
-stamps of the release before the one being built, never those of older releases. Quick states have no such list: from
+**The rule (28 October 2026): the previous release only.** `compilation_inputs.LEGACY_GAME_STAMPS` (and, since 1.15.2,
+`LEGACY_GAME_STAMPS_WINDOWS`, for the Windows converter only) lists the game stamps of the release before the one being
+built, never those of older releases ([1.15.1](#release-1151-entries-16-december-2026-windows-and-linux)). Quick states have no such list: from
 1.6.5 no compatibility key is written ([GAME_STATES.md](GAME_STATES.md#the-rule-the-previous-release-only)). The
 table was empty in the tree of 1.6.0; the tree of 1.6.1 listed the entries of 1.6.0 ([UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#exports-of-160-in-161)); the
 tree of 1.6.2 listed those of 1.6.1 ([UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#exports-of-161-in-162)); the tree of 1.6.3 listed those of 1.6.2,
@@ -378,6 +379,31 @@ console on Windows; the Mega Drive and Super Nintendo keys did not move; the CPS
 what a game does (translation, CPU, video, sound, learning, validation). Entries are only valid for a release whose
 game-side differences are build-only and were qualified as such.
 
+
+### Release 1.15.1 entries (16 December 2026, Windows and Linux)
+
+1.15.2 moves the game stamp of most machines. Where the game itself does not change, the 1.15.1 stamp is listed (Arthur, 16
+December 2026): `LEGACY_GAME_STAMPS` for both converters, `LEGACY_GAME_STAMPS_WINDOWS` for the Windows converter only (label
+v4 stamps are the same on both, so the platform is in the table, not in the stamp).
+
+| Machines | Listed for |
+|---|---|
+| PC Engine, PC Engine CD, PlayStation, Mega-CD, System 16, 18, 24 and 32, X Board, Y Board, Konami (four units), GX400, Adventure (ScummVM), X68000 | Windows and Linux |
+| Mega Drive, Super Nintendo, NES | Windows |
+
+Proof, one real game per machine, quick scan level (System 24: standard, its quick routes do not reach the sub 68000), no
+shared paths, a scratch library and data folder: the game converted with the 1.15.2 tree, then with the same tree in the same
+folder holding the 1.15.1 versions of the changed game files (`console16_optimization`, `psx_disc`, `nes_optimization`,
+`nes_runtime`, `native/neogeo_native.c`). Every published program came out byte for byte the same, on Windows and on Debian
+(WSL, Retro-Anvil), training runs included. One exception, expected: the X68000 program differs by the two 64-digit digests
+of its simulation identity (`native/neogeo_native.c` is one of its engine files); its code is the same. The disc games were
+PBP and CHD images, which the changed line of the sheet reader does not touch: the 29 CUE sheets of the test library
+(PlayStation, Mega-CD, Saturn) were also read by both versions of `psx_disc`, with the same tracks and geometry.
+
+Not listed: the Master System and Game Gear (selectable cores), the CD-i (its sources changed), the Neo Geo, CPS-1 and CPS-2
+(the 68000 STOP fix); the Mega Drive, Super Nintendo and NES on Linux (the clang step reaches their games); the Saturn
+(developer only, no published export). The 32X, MSX, SG-1000 and ColecoVision would gain nothing: a machine whose games
+record nothing is converted in full at any change of its stamps.
 
 ## Mega Drive collection campaign, first four tranches — 24 October 2026 (local)
 

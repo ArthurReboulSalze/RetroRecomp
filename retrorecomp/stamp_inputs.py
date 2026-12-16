@@ -319,7 +319,37 @@ BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build',
 # themselves), so every export of 1.12.x is converted in full, once (Arthur, 3 December 2026; docs/UPGRADES.md). The releases
 # before it listed the previous release's stamps when a release moved them without changing what a game does (1.12.1: those
 # of 1.12.0). An entry is a tuple: the Windows converter's stamp, then the Linux one's when it differs.
-LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {}
+# 1.15.2 lists stamps of 1.15.1 (label v4: the same on Windows and Linux) for the machines whose game stamp moved while the
+# game did not: the changed game files are how a game is built (the clang optimisation step, now on Linux too) or how a disc
+# sheet is read (CDI/2352). Proof (docs/COMPILATION_LIBRARY.md, "Release 1.15.1 entries"): one real game per machine, built
+# twice in one folder with this tree, once with the 1.15.1 versions of the changed game files: the same bytes, on Windows
+# and on Linux.
+LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
+    'gx400': ('0261e76cec2f154c0bfebfa353c0ef35dc466e5b5b1b790dc177ed7a11e5519b',),
+    'konami/base': ('bcbd4dd34b564b609d6143cc4306efb5e98bcfad65c67654af165e78fe810f46',),
+    'konami/rungun': ('ac85e5a9ad10e3218868dfa96355e42713d9b845f3131e81f9ba754e839f5948',),
+    'konami/tmnt2': ('f1d75c40da8b34224bff803de573c35cc3950c27da798331d67af18bffb62c4e',),
+    'konami/xmen': ('47dea62c4ed276592343277080c333e0fdcf02083717548c06d847ae8f931498',),
+    'megacd': ('af60b862c005d8249212f208fd7492662a873c21aa4bc88ad352ac74f88e874b',),
+    'pce': ('ba9548007e0b9927675f2530ea9298b69ff5aa91aca8e6efd107bc23c8edc598',),
+    'pcecd': ('939608ae5cbc4b96098e6482e16b881d1911ae95fec6fb0307e0729c02f29260',),
+    'psx': ('e99071e04a922438d0b0aa7c88d1eff84524041816a291c60edcd1eda3ef52f0',),
+    'scummvm': ('ea4b2e46155f700fac132ef7c5b423fb34fc4eadc7d00badd12295529f04fa88',),
+    'sys16': ('163594d36e1972d1aa77dca83033ed742594a0cd774c318da1f8ad50cccae5a3',),
+    'sys18': ('214cf27b793f17f038c5deb3030afedabe74ccff003eb0a33bd2175fafb94693',),
+    'sys24': ('d1224e6ef93c4f01e56daeb43f9267d0a36ccb39c7b6a3e116fd72d6611539ca',),
+    'sys32': ('2543f6a4fe210988b14bdc5caf4c2b11f291e691d4bd64fdf0421cb2a1368f64',),
+    'x68': ('c20fe31c34050c4a38640f83f0b820c593e192d8bf645e496dd49300e7c63649',),
+    'xboard': ('0c9d82a5b79fd511b686418d8767271d54284103f11bc049dcd4b365105628b0',),
+    'yboard': ('e762f8d2b64190a687538edc228fb48f9557410efaa915157f2c267fc6947dab',),
+}
+# The same for the Windows converter only: on Linux these games really change (the Mega Drive, the Super Nintendo and the NES
+# take the clang profile or link-time optimisation there since 1.15.2).
+LEGACY_GAME_STAMPS_WINDOWS: dict[str, tuple[str, ...]] = {
+    'md': ('a130b19ec1c2ad64a9acb6ec5a26ef880cea6ceabdf9d55d353bf3beb277e6e3',),
+    'nes': ('678d861c6045900a5ef4dadd0ad44019798b063ce6753d820a35b3650576ced8',),
+    'snes': ('9c1902105a64038f7b5950b9f2d6f82b908d2451ec572955515a0516e6490ad0',),
+}
 
 # Host (the player shell) versus game: see docs/UPGRADES.md. Host inputs draw
 # the window, menus, options, bindings, on-screen text, fonts, filters, icons
