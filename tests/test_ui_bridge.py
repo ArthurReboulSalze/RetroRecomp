@@ -425,6 +425,24 @@ class BridgeTest(unittest.TestCase):
             self.assertEqual(load_preferences()['backend'], 'functions')
             self.assertEqual(ui_bridge.conversion_preferences({})['backend'], 'functions')
 
+    def test_a_saved_core_that_is_gone_is_said_shown_and_rewritten(self):
+        from retrorecomp import ui_bridge
+        from retrorecomp.paths import load_preferences, save_preferences
+        self.window.close()
+        self.addCleanup(save_preferences, load_preferences())         # the other tests share this scratch folder
+        save_preferences({**load_preferences(), 'sms_core': 'gone', 'backend': 'functions', 'coverage_default_revision': 2})
+        self.window = Conversation()
+        self.window.ask('hello')
+        notices = [event['text'] for event in self.window.events if event.get('ev') == 'notice']
+        self.assertEqual(len(notices), 1, notices)
+        self.assertIn('RR-Banked', notices[0])
+        self.assertEqual(ui_bridge.conversion_preferences(load_preferences())['sms_core'], 'banked')     # never refused
+        values = self.window.ask('options')['values']
+        self.assertEqual(values['sms_core'], 'banked')
+        self.assertEqual(load_preferences()['sms_core'], 'gone')                                          # until a save
+        self.assertNotIn('error', self.window.ask('save_options', values=values))
+        self.assertEqual(load_preferences()['sms_core'], 'banked')
+
     def test_options_are_saved_with_the_window_checks(self):
         from retrorecomp.paths import load_preferences
         values = self.window.ask('options')['values']

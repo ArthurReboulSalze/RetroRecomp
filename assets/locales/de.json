@@ -592,6 +592,7 @@
     "game_unreadable": "Hinweise unlesbar · prüfen",
     "game_unverified": "Unbekannte Programmdatei",
     "game_unknown_core": "Unbekannter Kern · prüfen",
+    "core_unavailable": "Der gespeicherte Kern für {machines} ist nicht verfügbar: {core} konvertiert. Optionen speichern, um ihn zu ersetzen.",
     "game_reportless": "Bericht fehlt",
     "reportless_listed": "{count} Spiele ohne ihren Bericht gelistet („Bericht fehlt“): Kopiere auch ihren Ordner {folder}",
     "reportless_unlisted": "{count} Spiele ohne ihren Bericht gefunden, nicht gelistet: {names}. Kopiere auch ihren Ordner {folder}",

@@ -111,6 +111,7 @@ def conversion_preferences(saved: dict) -> dict:
     from . import machine_cores, object_store
     from .queue_state import normalize_console_jobs
     from .scan_levels import normalize as normalize_scan
+    saved = machine_cores.usable(saved)          # a saved core that is gone: the primary, never a refused run
     output, custom = preferred_games_root(saved)
     jobs = saved.get('jobs', 0)
     values = dict(saved)
@@ -384,7 +385,15 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             read_preferences()
         except PreferencesUnreadable as error:
             self.preferences_refused(error)
+        self.unavailable_cores_told()
         return answer
+
+    def unavailable_cores_told(self):
+        """Tell the player, when the window opens, that a saved core is not there any more (machine_cores.usable): the primary
+        converts until the Options page is saved."""
+        from .machine_cores import fallbacks
+        for core, machines in fallbacks(self.saved).items():
+            self.channel.event('notice', text=self.tr('core_unavailable', machines=machines, core=core))
 
     def save_start(self, values: dict):
         """Keep `values` (a hello) as what the window opens with next time (START_FILE); a failed write only costs that."""

@@ -592,6 +592,7 @@
     "game_unreadable": "Pistas ilegibles · revisar",
     "game_unverified": "Ejecutable no reconocido",
     "game_unknown_core": "Núcleo desconocido · revisar",
+    "core_unavailable": "El núcleo guardado para {machines} no está disponible: convierte {core}. Guarda las Opciones para sustituirlo.",
     "game_reportless": "Falta el informe",
     "reportless_listed": "{count} juegos listados sin su informe («Falta el informe»): copia también su carpeta {folder}",
     "reportless_unlisted": "{count} juegos encontrados sin su informe, no listados: {names}. Copia también su carpeta {folder}",

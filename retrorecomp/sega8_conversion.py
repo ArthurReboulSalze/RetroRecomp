@@ -707,8 +707,9 @@ blacklist = []
 '''
 
 
-def import_previous(rom: core.Rom, destination: Path, memory: core.GameMemory) -> int:
-    """Migrate older outputs only when their report identifies the exact ROM."""
+def import_previous(rom: core.Rom, destination: Path, memory: core.GameMemory, running=None) -> int:
+    """Migrate older outputs only when their report identifies the exact ROM, and only those of the core `running`
+    (machine_cores.Core, default: the primary): observations never cross cores."""
     from .knowledge import recipe_directory
     if recipe_directory() is not None:
         # Recipe mode (multiplayer): the host's record only, nothing of this player's earlier exports.
@@ -718,9 +719,13 @@ def import_previous(rom: core.Rom, destination: Path, memory: core.GameMemory) -
         if previous_root.exists():
             candidates.update(path.parent for path in previous_root.rglob('conversion-report.json'))
     added = 0
+    from .machine_cores import core_of_report, primary
+    first = primary(rom.system_id)
+    running = running or first
     # A game's portable library can live next to any output directory, including
     # flat batch exports. Import only this exact ROM and recheck all byte hashes.
-    for parent in (destination, *destination.parents):
+    # It names no core, so it is the primary's, as a report that names none.
+    for parent in (destination, *destination.parents) if running == first else ():
         portable = core.GameMemory(rom, parent / "datas/library").directory
         if portable.exists() and portable.resolve() != memory.directory.resolve():
             added += memory.import_manifest(portable / "observations.log")["added"]
@@ -728,7 +733,8 @@ def import_previous(rom: core.Rom, destination: Path, memory: core.GameMemory) -
     for directory in candidates:
         try:
             report = json.loads((directory / "conversion-report.json").read_text(encoding="utf-8"))
-            if report.get("rom", {}).get("sha256") == rom.sha256:
+            if (report.get("rom", {}).get("sha256") == rom.sha256
+                    and core_of_report(rom.system_id, report) == running):
                 added += memory.import_manifest(directory / "dispatch_manifest.txt")["added"]
                 memory.import_code_patterns(directory / "native-patterns.txt")
                 memory.import_code_patterns(directory / "native.patterns")
@@ -810,7 +816,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     engine_core = by_backend(system.id, backend)
     memory = core.GameMemory(rom, None if system.id == "sms" and engine_core in (None, primary(system.id))
                              else core_library(system.id, engine_core))
-    imported = import_previous(rom, destination, memory)
+    imported = import_previous(rom, destination, memory, engine_core)
     saved_manifest = core.ASSETS / "profiles" / f"{rom.crc32:08x}.manifest"
     if saved_manifest.exists():
         memory.import_manifest(saved_manifest)
