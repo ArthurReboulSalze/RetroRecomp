@@ -544,7 +544,7 @@ impl App {
                 }
             }
             "tools_progress" if self.ui.strip.has(strip::TOOLS) => self.ui.tools_progress(event),
-            "update_progress" if self.ui.strip.has(strip::UPDATE) => self.ui.update_progress(event.get("done").num(), event.get("total").num()),
+            "update_progress" => self.ui.update_told(event.get("done").num(), event.get("total").num()),
             "firmware_progress" => {
                 let text = self.ui.strings.f("firmware_search_progress", &[("files", Arg::N(event.get("files").num()))]);
                 if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
@@ -701,7 +701,7 @@ impl App {
         // its line in the toolbar's strip, with its bar and its ×: the download is the converter and, when it changed, the base
         // (hundreds of MB), and the window stays in use meanwhile (a player's update from 1.15.0 seemed frozen, 15 December 2026;
         // the strip, 16 December 2026)
-        self.ui.update_progress(0.0, 0.0);
+        self.ui.update_started();
         self.ui.set_status("downloading_update", vec![("version", Arg::S(software.version))]);
         self.x_request("update_download", Json::Obj(Vec::new()), XPending::Download);
     }
@@ -754,7 +754,8 @@ impl App {
                 self.ui.extras.base_cancelled = true;
                 self.request("base_cancel", Json::Obj(Vec::new()), Pending::Ignore);
             }
-            // its own Cancel: `update_stop` is the window closing, which every base update obeys too
+            // the download's own Cancel (`update_cancel`), never `update_stop`: that one is the window closing, which every
+            // base update obeys too
             strip::UPDATE => self.request("update_cancel", Json::Obj(Vec::new()), Pending::Ignore),
             _ => return,
         }
