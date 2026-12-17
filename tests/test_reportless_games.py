@@ -369,13 +369,46 @@ class ExeAlone(Scratch):
         self.assertEqual((game.system, game.identity, game.title, game.target), ('md', 'c' * 64, 'Sonic', 'windows-x86_64'))
         self.assertFalse((exe.parent / 'datas/reports').exists())
 
-    def test_a_machine_the_batch_file_names_is_found_outside_its_console_folder(self):
+    def bare(self, inventory, **kw):
+        """A scan that may write but cannot write a report: the rows stay report-less and the index is the only memory."""
+        with patch.object(compiled_games, 'rebuild_report', return_value=None):
+            return scan(inventory, [self.games] if 'roots' not in kw else kw.pop('roots'), {}, **kw)
+
+    def test_the_batch_file_never_names_a_machine(self):
         marked(self.games / 'Anywhere/Rambo.exe', 'd' * 64)
         batch = self.games / 'datas/Retro-Recomp-batch.json'
         batch.parent.mkdir(parents=True)
-        batch.write_text(json.dumps({'games': [{'system': 'md', 'sha256': 'd' * 64, 'rom': 'rambo.md'}]}))
+        batch.write_text(json.dumps({'games': [{'system': 'msx2', 'sha256': 'd' * 64, 'rom': 'rambo.rom'}]}))
+        found = []
+        self.assertEqual(scan(self.inventory, [self.games], {}, unidentified=found), 0)
+        self.assertEqual(self.inventory.snapshot(), [])
+
+    def test_a_report_found_in_this_scan_names_a_copy_without_one(self):
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        report_for(exe, 'c' * 64)
+        marked(self.games / 'Zcopies/Sonic copy.exe', 'c' * 64)
+        found = []
+        self.assertEqual(scan(self.inventory, [self.games], {}, unidentified=found), 2)
+        copy = self.listed()['Games/Zcopies/Sonic copy.exe']
+        self.assertEqual((copy.system, copy.title), ('md', 'Sonic The Hedgehog'))
+        self.assertEqual(found, [])
+
+    def test_a_replacement_with_the_same_size_and_date_is_read_again(self):
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        self.bare(self.inventory)
+        stat = exe.stat()
+        other = exe.with_name('new.tmp')
+        other.write_bytes(exe.read_bytes().replace(b'c' * 64, b'e' * 64))
+        os.utime(other, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        exe.unlink()
+        other.rename(exe)
+        self.bare(self.inventory)
+        self.assertEqual(self.listed()['Games/Mega Drive/Sonic.exe'].identity, 'e' * 64)
+
+    def test_a_scan_that_cannot_write_reports_writes_no_index(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         scan(self.inventory, [self.games], {}, rebuild=False)
-        self.assertEqual(self.listed()['Games/Anywhere/Rambo.exe'].system, 'md')
+        self.assertFalse((self.games / 'Mega Drive/datas').exists())
 
     def test_an_exe_with_its_report_is_unchanged(self):
         exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
@@ -395,32 +428,32 @@ class ExeAlone(Scratch):
         marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         unmarked(self.games / 'Master System/Operation Wolf.exe')
         with self.reads() as first:
-            scan(self.inventory, [self.games], {}, rebuild=False, unidentified=[])
+            self.bare(self.inventory, unidentified=[])
         self.assertEqual(first.call_count, 2)
         self.assertTrue((self.games / 'Mega Drive/datas/games-index.json').is_file())
         with self.reads() as second, patch.object(compiled_games, 'branded', side_effect=AssertionError('read again')), \
                 patch.object(compiled_games, 'trailer_record', side_effect=AssertionError('read again')):
             found = []
-            self.assertEqual(scan(Inventory(self.inventory.path), [self.games], {}, rebuild=False, unidentified=found), 1)
+            self.assertEqual(self.bare(Inventory(self.inventory.path), unidentified=found), 1)
         self.assertEqual(second.call_count, 0)
         self.assertEqual([path.name for path in found], ['Operation Wolf.exe'])
         # a file that changed is read again
         marked(self.games / 'Mega Drive/Sonic.exe', 'e' * 64, extra=b'more')
         with self.reads() as third:
-            scan(self.inventory, [self.games], {}, rebuild=False)
+            self.bare(self.inventory)
         self.assertEqual(third.call_count, 1)
         self.assertEqual(self.listed()['Games/Mega Drive/Sonic.exe'].identity, 'e' * 64)
 
     def test_a_moved_machine_folder_comes_back_from_its_index_without_opening_an_exe(self):
         marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         marked(self.games / 'Mega Drive/Rambo.exe', 'd' * 64)
-        scan(self.inventory, [self.games], {}, rebuild=False)
+        self.bare(self.inventory)
         moved = self.root / 'Elsewhere/Mega Drive'
         moved.parent.mkdir()
         shutil.move(str(self.games / 'Mega Drive'), str(moved))      # the games with their datas folder
         fresh = Inventory(self.root / 'converter2/compiled-games.json')
         with self.reads() as reads, patch.object(compiled_games, 'trailer_record', side_effect=AssertionError('read')):
-            self.assertEqual(scan(fresh, [moved.parent], {}, rebuild=False), 2)
+            self.assertEqual(self.bare(fresh, roots=[moved.parent]), 2)
         self.assertEqual(reads.call_count, 0)
         self.assertEqual(sorted(game.identity for game in fresh.snapshot()), ['c' * 64, 'd' * 64])
         self.assertTrue(all(game.system == 'md' and game.reportless for game in fresh.snapshot()))
@@ -433,14 +466,14 @@ class ExeAlone(Scratch):
                 raise PermissionError('read-only')
             return real(target, value)
         with patch.object(compiled_games, 'atomic_json', side_effect=refusing):
-            self.assertEqual(scan(self.inventory, [self.games], {}, rebuild=False), 1)
+            self.assertEqual(self.bare(self.inventory), 1)
 
     def test_a_damaged_memory_is_only_a_read(self):
         marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         index = self.games / 'Mega Drive/datas' / compiled_games.INDEX_NAME
         index.parent.mkdir()
         index.write_text('{broken')
-        self.assertEqual(scan(self.inventory, [self.games], {}, rebuild=False), 1)
+        self.assertEqual(self.bare(self.inventory), 1)
 
 
 if __name__ == '__main__':

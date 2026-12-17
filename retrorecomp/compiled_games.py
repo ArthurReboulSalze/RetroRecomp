@@ -717,13 +717,13 @@ INDEX_REVISION = 1         # raised when what the scan reads from an executable 
 
 class ExeIndex:
     """The small index that travels with a machine's games: `<games folder>/datas/games-index.json` lists each executable
-    of that folder by its file name (relative, so a moved or copied folder with its datas keeps it), with its size and date and
+    of that folder by its file name (relative, so a moved or copied folder with its datas keeps it), with its size, date and file id (a copy that replaces a file with the same size and date is read again) and
     what the scan read from it: its platform, the ROM identity of its marker, the identity record at its end, whether it
     carries our notice. At a new place the list is rebuilt from it without opening any exe while size and date match; only a
     new or changed file is read (the way disc_digests.py remembers a disc), so 5,000 exes copied without their reports are
     not read whole, twice, at every scan. Every exe of such a folder is taken as ours: a file that carries nothing usable is
     simply remembered as such. A damaged, older or foreign index reads as empty (one rescan, never a crash); it is written
-    atomically (temp file, then rename), once per folder, only when it changed, and a folder that cannot be written is not an
+    atomically (temp file, then rename), once per folder, only when it changed and only by a scan that may write (`rebuild`), and a folder that cannot be written is not an
     error. It holds no title the player chose and no report data: a report, when present, still gives the row its details."""
 
     def __init__(self, folder):
@@ -739,7 +739,7 @@ class ExeIndex:
 
     def read(self, path, stat):
         """The facts of `path` (a dict: platform, identity, record, branded: None until asked), from the index or one read."""
-        key, mark = Path(path).name, [stat.st_size, stat.st_mtime_ns]
+        key, mark = Path(path).name, [stat.st_size, stat.st_mtime_ns, stat.st_ino]
         entry = self.entries.get(key)
         if entry is not None and entry.get('stat') == mark and isinstance(entry.get('platform'), str) and (
                 not entry['platform'] or isinstance(entry.get('identity'), str)):
@@ -787,18 +787,26 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     if not cancel.is_set():
         inventory.relocate()
     roots = list(dict.fromkeys(Path(p).resolve() for p in roots))
-    sources, batched = {}, {}
+    sources = {}
     # Indexes made once: the scan asked the whole list, copied, for every file (5,000 games: 25 million steps).
-    by_identity, by_key = {}, {}
-    for row in inventory.snapshot():
-        by_identity.setdefault(row.identity, row)
+    by_identity, by_key, by_path = {}, {}, {}
+
+    def track(row):
+        """Put a row just remembered into the indexes (a game found by its report, or a report-less one), in the place of the
+        row it replaced for the same file."""
+        prior = by_path.get(row.key)
+        if prior is not None and by_identity.get(prior.identity) is prior:
+            del by_identity[prior.identity]
+        by_path[row.key] = row
         by_key[(row.key, row.identity)] = row
+        by_identity.setdefault(row.identity, row)
+    for row in inventory.snapshot():
+        track(row)
     for root in roots:
         try:
             batch = read_json(root / 'datas/Retro-Recomp-batch.json')
             for item in batch.get('games', []):
                 sources[(item.get('system'), item.get('sha256'))] = item.get('rom', '')
-                batched.setdefault(item.get('sha256'), set()).add(item.get('system'))
         except (OSError, ValueError, TypeError):
             pass
     count, found, visited, errors = 0, set(), set(), set()
@@ -832,6 +840,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 for field in ('size','modified','digest','receipt_hash','status'):
                     setattr(game,field,getattr(cached,field))
             inventory.remember(game)
+            track(game)
             try:refresh(game, preferences)
             except (OSError,ValueError,TypeError,KeyError):game.status='unreadable'
             found.add(game.key)
@@ -868,13 +877,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                         unidentified.append(path)
                     continue
                 old = by_identity.get(identity)
-                alone = batched.get(identity) if len(batched.get(identity, ())) == 1 else None
-                system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0] or (
-                    next(iter(alone)) if alone else None)
-                try:
-                    get_profile(system) if system else None
-                except (KeyError, ValueError):
-                    system = None
+                system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
                 if not system:
                     if unidentified is not None:
                         unidentified.append(path)      # ours (its marker), but no console folder names its machine
@@ -897,14 +900,13 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 else:
                     game = Game(str(path), system, identity, title, source=source)
                 inventory.remember(refresh(game, preferences))
-                by_identity.setdefault(identity, game)
-                by_key[(game.key, identity)] = game
+                track(game)
                 found.add(game.key)
                 count += 1
                 progress(count)
             except (OSError, ValueError, TypeError):
                 continue
-        if memo is not None:
+        if memo is not None and rebuild:      # a scan that writes no report (a conversion is running) writes no index either
             memo.save(set(names))
     # Reconcile all saved paths, including stale aliases outside the new scan
     # roots. Do not prune an interrupted scan or an unavailable drive/subtree.
