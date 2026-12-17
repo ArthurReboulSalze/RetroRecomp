@@ -689,21 +689,6 @@ def convert_reference(path: Path, *, bios: Path, output: Path | None = None,
             shutil.copyfile(path, container)
             if parse_neo(container).sha256 != game.sha256:
                 raise ValueError('NEO cartridge changed during preparation.')
-        elif game.origin:
-            # Outside the catalogue: a ZIP holding one NEO container, or the loose files of a homebrew cartridge. The container
-            # is written here from the staged copy of the ZIP, never beside the player's file (neogeo_homebrew).
-            from .neogeo_homebrew import write_container
-            local_zip = project / 'cartridge.zip'
-            shutil.copyfile(path, local_zip)
-            if game.origin == 'neo-in-zip':
-                emit('Neo Geo: the NEO cartridge is read from its ZIP.')
-            else:
-                emit(f'Neo Geo: {game.set_name} is not in the catalogue; its cartridge is assembled from its own files '
-                     '(program, fixed graphics, sound, samples, sprites), without a MAME check.')
-            write_container(local_zip, container, game, catalogue)
-            from .neogeo import mirror_short_fixed_rom
-            if mirror_short_fixed_rom(container):
-                emit('Neo Geo: the 64 KiB fixed-graphics ROM is repeated to 128 KiB, as its chip repeats it.')
         else:
             local_zip = project / 'cartridge.zip'
             shutil.copyfile(path, local_zip)

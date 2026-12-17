@@ -20,6 +20,7 @@ qualification (an unlisted set has the generic ones).
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -27,6 +28,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import tempfile
 from zipfile import ZipFile, ZipInfo
 
 from . import zip_sets
@@ -201,3 +203,26 @@ def write_container(source: Path, destination: Path, game: NeoGeoSet, catalogue:
     with destination.open('wb') as out:
         for part in (header, program, fixed, sound, samples, graphics):
             out.write(part)
+
+
+@contextlib.contextmanager
+def build_input(path: Path, game: NeoGeoSet, emit=print):
+    """What the build is given for the cartridge `game` (read from `path`): (the file, its set name for the preparation, the
+    identity its manifest records). A cartridge of the catalogue and a loose `.neo` are given as they are; one outside the
+    catalogue is given as a NEO container written in a scratch folder (never beside the player's file), removed afterwards."""
+    if not game.origin:
+        yield path, (game.set_name if Path(path).suffix.casefold() != '.neo' else None), game.sha256
+        return
+    from .neogeo import mirror_short_fixed_rom
+    from .neogeo_catalogue import catalogue
+    if game.origin == 'neo-in-zip':
+        emit('Neo Geo: the NEO cartridge is read from its ZIP.')
+    else:
+        emit(f'Neo Geo: {game.set_name} is not in the catalogue; its cartridge is assembled from its own files '
+             '(program, fixed graphics, sound, samples, sprites), without a MAME check.')
+    with tempfile.TemporaryDirectory(prefix='neogeo-cartridge-') as folder:
+        container = Path(folder) / (game.set_name + '.neo')
+        write_container(Path(path), container, game, catalogue())
+        if mirror_short_fixed_rom(container):
+            emit('Neo Geo: the 64 KiB fixed-graphics ROM is repeated to 128 KiB, as its chip repeats it.')
+        yield container, None, parse_neo(container).sha256
