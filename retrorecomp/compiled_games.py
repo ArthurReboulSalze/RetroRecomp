@@ -901,7 +901,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
         except (OSError, ValueError, TypeError):
             pass
     count, found, visited, errors = 0, set(), set(), set()
-    deferred = []
+    deferred, locked = [], set()
     # the folders where another machine's games were left out (a folder no machine names: a player's own, a subfolder): their
     # signature is not kept, or a scan of that machine would take the folder as already read and miss a game added there
     partial = set()
@@ -956,9 +956,12 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 source = (old.source if old is not None else '') or sources.get((system, identity), '')
                 from .batch import newer_export
                 # No report is written over what a later converter made: it would name a machine of this one.
+                newer = bool(rebuild and newer_export(folder, identity, [path]))
+                if newer:
+                    locked.add(folder)          # nothing of ours is written into a folder that holds a later converter's exports
                 report = rebuild_report(path, system, identity, title, record=record, root=next(
                     (root for root in roots if folder == root or folder.is_relative_to(root)), None)) if rebuild and not (
-                    newer_export(folder, identity, [path])) else None
+                    newer) else None
                 if report is not None:
                     game = game_from_report(report, folder, source=source)
                     if rebuilt is not None:
@@ -972,7 +975,10 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 progress(count)
             except (OSError, ValueError, TypeError):
                 continue
-        if memo is not None and rebuild:      # a scan that writes no report (a conversion is running) writes no index either
+        # The index is written only where the scan may write a report: not while a conversion runs (`rebuild` False), not in a
+        # folder that holds exports of a later converter, not outside the scanned roots. The in-memory index serves the scan.
+        if (memo is not None and rebuild and folder not in locked
+                and any(folder == root or folder.is_relative_to(root) for root in roots)):
             memo.save(set(names))
         if unidentified is not None:
             unidentified.extend(unnamed)
