@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import box_art_cache, core_budget
-from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE
+from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength
 from .i18n import STRINGS, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, read_preferences,
@@ -17,7 +17,7 @@ from .paths import (PreferencesUnreadable, console_options, games_root, load_pre
 # The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
 COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('beta_channel', False), ('start_front_end', False),
                 ('start_front_end_fullscreen', False), ('load_roms_at_start', True), ('internet_warning', True), ('overwrite', True), ('force', False),
-                ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', False),
+                ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', False), ('log_timestamps', True),
                 ('use_cover', True), ('icon_tags', True), ('online_cover', True), ('ask_missing_cover', True),
                 ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True), ('write_gamelist', True))
 FRONT_END_MENUS = ('wheel', 'list')
@@ -53,6 +53,7 @@ class OptionsServices:
         values['force'] = False
         values['object_store_gb'] = str(object_store.settings(saved)['gb'])
         values[box_art_cache.PREFERENCE] = str(box_art_cache.chosen_mb(saved))
+        values['corner_strength'] = str(corner_strength(saved))
         values['theme'] = str(saved.get('theme') or DEFAULT_THEME)
         values['theme_random'] = random_theme(saved)
         values['theme_background'], values['theme_accent'] = custom_theme(saved) or CUSTOM_THEME_START
@@ -228,6 +229,9 @@ class OptionsServices:
         else:
             prefs.pop('theme_saved_name', None)
         prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
+        # the corners' strength (Options' slider, 1.15.4); « Rounded corners » kept beside it for a converter of before
+        prefs['corner_strength'] = number(values.get('corner_strength'), 0, 100, empty=corner_strength(saved))
+        prefs['rounded_corners'] = prefs['corner_strength'] > 0
         prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
         scan, console_jobs = {}, {}
         for console in CONSOLES:

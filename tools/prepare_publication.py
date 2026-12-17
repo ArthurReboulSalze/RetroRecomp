@@ -534,7 +534,7 @@ tools/hostkit_fast_selftest.py tools/hostkit_fast/checks.c tests/test_hostkit_fa
 tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_hostkit_profiles.py
 tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
 tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tools/hostkit_guns/motion.inc tests/test_hostkit_guns.py
-native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_f1_selftest.py tools/hostkit_f1/page.c tests/test_hostkit_f1.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tests/test_hotkey_sides.py tests/test_bridge_start_roms.py tests/test_quit_combination.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py tests/test_hostkit_rewind.py tests/test_shell_stub_selftests.py
+native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_f1_selftest.py tools/hostkit_f1/page.c tests/test_hostkit_f1.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tests/test_hotkey_sides.py tests/test_corner_strength.py tests/test_bridge_start_roms.py tests/test_quit_combination.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py tests/test_hostkit_rewind.py tests/test_shell_stub_selftests.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
 native/display_settings_checks.c tools/display_settings_selftest.py

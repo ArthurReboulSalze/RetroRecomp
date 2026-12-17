@@ -86,14 +86,41 @@ pub struct Canvas<'a> {
     pub pixels: &'a mut [u32],
     pub width: i32,
     pub clip: Rect,
-    /// Options › « Rounded corners » off: every rounded shape is drawn square.
-    pub square: bool,
+    /// Options › « Corners » (Arthur, 17 December 2026): how round every rounded shape is, CORNERS_SQUARE (square) to
+    /// CORNERS_PILL (each radius as large as the shape allows: pills), CORNERS_USUAL the radius each drawer asks.
+    pub corners: u8,
 }
+
+pub const CORNERS_SQUARE: u8 = 0;
+pub const CORNERS_USUAL: u8 = 25;
+pub const CORNERS_PILL: u8 = 100;
+
+/// The radius a drawer asks for `rect`, at the player's strength: scaled down to square under CORNERS_USUAL, grown over it up to
+/// CORNERS_MOST times the radius asked, never past half the shape's shorter side: a long shape ends as a pill, a square one as a
+/// square with very round corners, never a disc (a tile's words stay inside it). A shape drawn square on purpose (0) stays square.
+pub fn corner_radius(radius: i32, rect: Rect, corners: u8) -> i32 {
+    let half = (rect.w.min(rect.h) / 2).max(0);
+    let asked = radius.min(half).max(0);
+    if asked == 0 {
+        return 0;
+    }
+    let corners = i32::from(corners.min(CORNERS_PILL));
+    let usual = i32::from(CORNERS_USUAL);
+    if corners <= usual {
+        return (asked * corners + usual / 2) / usual;
+    }
+    let most = (radius.max(0) * CORNERS_MOST).min(half);
+    let span = i32::from(CORNERS_PILL) - usual;
+    asked + ((most - asked) * (corners - usual) + span / 2) / span
+}
+
+/// The most a radius grows at CORNERS_PILL: four times what its drawer asks.
+const CORNERS_MOST: i32 = 4;
 
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Canvas<'a> {
         debug_assert!(pixels.len() >= (width * height) as usize);
-        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), square: false }
+        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), corners: CORNERS_USUAL }
     }
 
     /// Run `draw` with the clip narrowed to `rect`, then put the clip back.
@@ -174,7 +201,7 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn round_rect(&mut self, rect: Rect, radius: i32, colour: Rgb) {
-        let radius = if self.square { 0 } else { radius.min(rect.w / 2).min(rect.h / 2).max(0) };
+        let radius = corner_radius(radius, rect, self.corners);
         if radius == 0 {
             self.fill(rect, colour);
             return;
@@ -194,7 +221,7 @@ impl<'a> Canvas<'a> {
 
     /// A rounded frame `width` px thick inside `rect`.
     pub fn round_frame(&mut self, rect: Rect, radius: i32, width: i32, colour: Rgb) {
-        let radius = if self.square { 0 } else { radius.min(rect.w / 2).min(rect.h / 2).max(0) };
+        let radius = corner_radius(radius, rect, self.corners);
         if radius == 0 {
             self.frame(rect, colour, width);
             return;
@@ -334,6 +361,28 @@ pub fn tinted(image: &Image, colour: Rgb) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Options › « Corners » (Arthur, 17 December 2026): square at 0, each drawer's own radius at the usual strength, at the most a
+    /// pill for a long shape and very round corners, never a disc, for a square one; a shape drawn square on purpose stays square.
+    #[test]
+    fn the_corners_go_from_square_to_pills() {
+        let button = Rect::new(0, 0, 120, 30);
+        let tile = Rect::new(0, 0, 96, 96);
+        assert_eq!(corner_radius(6, button, CORNERS_SQUARE), 0);
+        assert_eq!(corner_radius(6, button, CORNERS_USUAL), 6);
+        assert_eq!(corner_radius(6, button, CORNERS_PILL), 15, "a pill: half its height");
+        assert_eq!(corner_radius(6, tile, CORNERS_PILL), 24, "four times the radius asked, far from a disc");
+        assert!(corner_radius(6, button, 60) > 6 && corner_radius(6, button, 60) < 15);
+        assert_eq!(corner_radius(6, button, 12), 3);
+        assert_eq!(corner_radius(0, button, CORNERS_PILL), 0, "square on purpose");
+        assert_eq!(corner_radius(40, button, CORNERS_USUAL), 15, "never past half the shorter side");
+        let mut pixels = vec![0u32; 120 * 30];
+        let mut canvas = Canvas::new(&mut pixels, 120, 30);
+        canvas.corners = CORNERS_PILL;
+        canvas.round_rect(button, 6, 0xffffff);
+        assert_eq!(canvas.pixels[0], 0, "a pill's corner stays empty");
+        assert_eq!(canvas.pixels[15 * 120 + 60], 0xffffff);
+    }
 
     #[test]
     fn blending_and_clipping() {

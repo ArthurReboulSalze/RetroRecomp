@@ -521,6 +521,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let log_inner = l.log.inset(1, 1);
     l.log_bar = Rect::new(log_inner.right() - bar, log_inner.y, bar, log_inner.h);
     l.log_text = Rect::new(log_inner.x + s.px(10.0), log_inner.y + s.px(9.0), log_inner.w - bar - s.px(20.0), log_inner.h - s.px(18.0));
+    if ui.log.timed {
+        // the times' margin at the left of the text (« 14:05:09 » and a space): the lines, their selection and copy stay the text's
+        let margin = text.width("00:00:00 ", mono_style(s)) + s.px(4.0);
+        l.log_text = Rect::new(l.log_text.x + margin, l.log_text.y, (l.log_text.w - margin).max(s.px(40.0)), l.log_text.h);
+    }
     l.log_rows = (l.log_text.h / text.line_height(mono_style(s)).max(1)).max(1) as usize;
     l
 }
@@ -1028,6 +1033,7 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
     // from the bottom up: each line wrapped at the width, the last one shown `scroll` lines above the end
     let rows = crate::logview::shown(&ui.log, area, p.text, style);
     let chosen = ui.log.selected_range();
+    let stamp_gap = p.px(4.0) + p.text.width(" ", style) / 2;      // the times end this far left of the text
     p.c.clipped(clip, |c| {
         for row in rows {
             let (start, end) = (row.start, row.start + row.text.len());
@@ -1043,6 +1049,14 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
                 if right > left {
                     c.fill(Rect::new(area.x + left, row.y, right - left, line), pal.selected);
                     ink = pal.text;
+                }
+            }
+            // the line's time in the margin, on its first row (Options › « Times in the log »)
+            if ui.log.timed && row.start == 0 {
+                if let Some(seconds) = ui.log.stamp(row.line.wrapping_sub(ui.log.dropped)) {
+                    let words = crate::model::clock_text(seconds);
+                    let w = p.text.width(&words, style);
+                    p.text.draw(c, &words, area.x - stamp_gap - w, row.y, style, pal.subtle_border);
                 }
             }
             // the welcome resting at the top keeps its colours: the logo in gold, the message's prefix in gold and its words in the text's

@@ -288,6 +288,17 @@ pub struct Log {
     pub dropped: usize,      // lines that left the panel, so that a selection keeps its text (logview.rs)
     pub selection: Option<(crate::logview::Pos, crate::logview::Pos)>,
     pub focused: bool,       // clicked last: Ctrl+A selects its text
+    /// Each line's time of day in seconds (UTC), beside `lines` (None: the welcome's, an empty line), shown in the log's margin while
+    /// `timed` (Options › « Times in the log », on by default; Zungaru, 17 December 2026).
+    pub stamps: VecDeque<Option<u32>>,
+    pub timed: bool,
+    /// Seconds east of UTC, the converter's (`utc_offset`): the local time without a time-zone crate.
+    pub utc_offset: i64,
+}
+
+/// « 14:05:09 ».
+pub fn clock_text(seconds: u32) -> String {
+    format!("{:02}:{:02}:{:02}", seconds / 3600 % 24, seconds / 60 % 60, seconds % 60)
 }
 
 /// The welcome once it rests at the top of the log (Arthur, 16 December 2026: the logo, the version line, then the developer's
@@ -320,8 +331,10 @@ impl Log {
             block.push(news.line());
         }
         let count = block.len();
+        self.stamps.resize(self.lines.len(), None);
         for (at, line) in block.into_iter().enumerate() {
             self.lines.insert(at, line);
+            self.stamps.insert(at, None);
         }
         let start = self.dropped;
         self.head = Some(Head { logo: start, message: news.as_ref().map(|_| start + count - 1), offline: news == Some(crate::welcome::News::Offline),
@@ -348,15 +361,21 @@ impl Log {
         }
         let Some(head) = self.head.as_mut().filter(|head| head.message.is_none() && head.logo >= self.dropped) else { return };
         let at = head.end - self.dropped;
+        self.stamps.resize(self.lines.len(), None);
         self.lines.insert(at, news.line());
         self.lines.insert(at, String::new());
+        self.stamps.insert(at, None);
+        self.stamps.insert(at, None);
         (head.message, head.offline, head.end) = (Some(head.end + 1), news == crate::welcome::News::Offline, head.end + 2);
         self.selection = None;
     }
 
     pub fn push(&mut self, text: &str) {
         self.freeze();
+        self.stamps.resize(self.lines.len(), None);
+        let now = self.now();
         for line in text.split('\n') {
+            self.stamps.push_back((!line.trim().is_empty()).then_some(now));
             self.lines.push_back(line.to_string());
             if self.scroll > 0 {
                 self.scroll += 1;
@@ -364,8 +383,21 @@ impl Log {
         }
         while self.lines.len() > LOG_KEEP {
             self.lines.pop_front();
+            self.stamps.pop_front();
             self.dropped += 1;
         }
+    }
+
+    /// The time of day now in UTC, in seconds: shown local by the offset the converter gives (lines written before it said it too).
+    fn now(&self) -> u32 {
+        let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        (utc % 86_400) as u32
+    }
+
+    /// The local time line `index` was written at, None for a line without one.
+    pub fn stamp(&self, index: usize) -> Option<u32> {
+        let utc = self.stamps.get(index).copied().flatten()?;
+        Some((i64::from(utc) + self.utc_offset).rem_euclid(86_400) as u32)
     }
     /// The lines go (a new line of conversions); the welcome stays at the top, as it rests there.
     pub fn clear(&mut self) {
@@ -379,6 +411,7 @@ impl Log {
         }
         self.selection = None;
         self.lines.truncate(kept);
+        self.stamps.truncate(kept);
         self.scroll = 0;
     }
 }
@@ -557,6 +590,28 @@ impl RowTexts<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The log's times (Zungaru, 17 December 2026): each written line keeps its time, shown local by the converter's offset (given
+    /// after the first lines too); the welcome's lines and empty ones have none, and the times follow the lines that leave.
+    #[test]
+    fn every_line_written_keeps_its_time() {
+        let mut log = Log::default();
+        log.push("first\n\nthird");
+        assert_eq!(log.stamps.len(), log.lines.len());
+        let (first, empty) = (log.stamp(0).expect("a time"), log.stamp(1));
+        assert!(empty.is_none());
+        log.utc_offset = 3600;
+        assert_eq!(log.stamp(0), Some((first + 3600) % 86_400), "the converter's time zone, given later");
+        log.utc_offset = -7200;
+        assert_eq!(log.stamp(0), Some((first + 86_400 - 7200) % 86_400));
+        assert_eq!(clock_text(3600 * 14 + 60 * 5 + 9), "14:05:09");
+        for index in 0..LOG_KEEP {
+            log.push(&format!("line {index}"));
+        }
+        assert_eq!((log.lines.len(), log.stamps.len()), (LOG_KEEP, LOG_KEEP));
+        log.clear();
+        assert_eq!(log.stamps.len(), log.lines.len());
+    }
 
     /// The log as its lines, the welcome's logo shown as « LOGO ».
     fn read(log: &Log) -> Vec<String> {
