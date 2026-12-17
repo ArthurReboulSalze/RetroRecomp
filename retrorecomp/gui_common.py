@@ -122,7 +122,10 @@ def run_options(preferences: dict) -> dict:
     they would change what the conversion says it was asked."""
     known = {key.name for _, key in console_options('path', 'choice')}
     known.update(key.name for _, key in console_options('flag') if key.label)
-    return {key: value for key, value in preferences.items() if key in known or key in CONVERSION_KEYS}
+    chosen = {key: value for key, value in preferences.items() if key in known or key in CONVERSION_KEYS}
+    # a firmware field that says nothing: the converter's own BIOS folder is looked at (bios_tree.py)
+    from .bios_tree import fill_options
+    return fill_options(chosen)
 
 
 # The options that show only once Retro-Recomp starts again: each is a key of `preferences()` and the window's Tk variable of
