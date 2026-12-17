@@ -106,6 +106,8 @@ pub enum Act {
     ClearStore,
     ClearBoxArt,
     ClearDiscoveries,
+    /// « Write gamelist.xml now »: the file of every machine folder with games (gamelist_xml.py).
+    WriteGamelist,
     CoverLink(String),
     FirmwareSearch,
     AccountSign,
@@ -838,6 +840,8 @@ fn common(ui: &Ui, f: &mut Flow) {
     }
     f.check("start_front_end_fullscreen", t("start_front_end_fullscreen"), free && o.flag("start_front_end"),
             tip(&ui.strings, "tip_start_front_end_fullscreen"), None, 24.0);
+    f.check("write_gamelist", t("write_gamelist"), free, tip(&ui.strings, "tip_write_gamelist"), None, 0.0);
+    f.line(vec![Piece::Button(Act::WriteGamelist, t("write_gamelist_now"), free, tip(&ui.strings, "tip_write_gamelist"))]);
     f.paragraph(&t("front_end_menu_style"), false);
     f.y -= f.px(4.0);
     let (menus, chosen) = entries(&o.menus, |menu| t(&format!("front_end_menu_{menu}")), o.text("front_end_menu"));

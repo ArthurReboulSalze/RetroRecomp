@@ -75,7 +75,29 @@ class Cards:
 
     def metadata(self, game, language):
         data = self.load(game).get('languages', {})
-        return data.get(language, {}) if isinstance(data, dict) else {}
+        record = data.get(language, {}) if isinstance(data, dict) else {}
+        if game.executable:     # a gamelist.xml beside the game (local, cached by size and date) fills what the card leaves empty
+            from . import gamelist_xml
+            record = gamelist_xml.fill_metadata(record, game.executable)
+        return record
+
+    def from_rom_gamelist(self, game):
+        """A scraped gamelist.xml (Batocera, ES-DE, RetroBat) beside the game's source ROM, matched by the ROM's name: its fields
+        fill the card's empty ENGLISH record and its picture becomes the cover when there is none, both kept in the card (that
+        folder, a NAS, may be offline later). Asked after a conversion and when a card is opened, never by the wall."""
+        from . import gamelist_xml
+        entry = gamelist_xml.rom_entry(game)
+        if not entry:
+            return
+        record = dict(self.load(game).get('languages', {}).get('en') or {})
+        filled = gamelist_xml.fill_metadata(record, None, game)
+        if filled != record:
+            self.save_metadata(game, 'en', {**filled, 'provider': filled.get('provider') or 'gamelist.xml'})
+        if not self.removed(game) and self.cached_cover(game) is None and entry.get('image'):
+            from .artwork import _read_image
+            try:
+                self.set_cover(game, _read_image(Path(entry['image'])))
+            except (OSError, ValueError):pass
 
     def save_metadata(self, game, language, record):
         if language not in ('en','fr','de','it','es','ja','zh','ru'):raise ValueError('Invalid language')
@@ -226,6 +248,9 @@ class Cards:
                 self.set_cover(game,payload,source=art.get('source_page',''),report_stamp=stamp)
                 return payload, cached, stamp
             except (OSError, ValueError):pass
+        if cached is None and game.executable:      # no cover of ours: the picture of a gamelist.xml beside the game (local)
+            from . import gamelist_xml
+            cached = gamelist_xml.cover_bytes(game.executable)
         return None, cached, stamp
 
     def online_cover(self, game, typed=''):

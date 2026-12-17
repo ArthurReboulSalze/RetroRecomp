@@ -198,6 +198,8 @@ class ReconvertSide:
                 game = game_from_report(Path(result['report']),target.parent,source=kept_source)
                 window.compiled_inventory.remember(refresh(game,{}))
                 window.note_conversion(result, game)
+                if window.saved.get('write_gamelist', True) is not False:
+                    window.write_gamelists([game])
             return result
 
         def work(pair):

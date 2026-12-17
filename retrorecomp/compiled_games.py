@@ -25,7 +25,7 @@ from . import __version__
 SHA = re.compile('[0-9a-f]{64}')
 MAX_JSON = 16 * 1024 * 1024
 MAX_GAMES = 50000
-SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states'}
+SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states', 'media'}
 STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified','unknown_core'}
 
 
@@ -923,7 +923,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             key = os.path.normcase(str(path))
             # `.cover-backup`: the executable a cover apply replaced (cover_apply.py), kept for its undo; never a game.
             if key in found or linked(path) or path.suffix.lower() in ('.json', '.png', '.jpg', '.desktop', '.ini', '.rrfb',
-                                                                       '.cover-backup'):
+                                                                       '.cover-backup',
+                                                                       '.xml'):
                 continue
             try:
                 facts = memo.read(path, path.stat())

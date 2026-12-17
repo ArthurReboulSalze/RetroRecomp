@@ -19,7 +19,7 @@ COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('bet
                 ('start_front_end_fullscreen', False), ('load_roms_at_start', True), ('internet_warning', True), ('overwrite', True), ('force', False),
                 ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', False),
                 ('use_cover', True), ('icon_tags', True), ('online_cover', True), ('ask_missing_cover', True),
-                ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True))
+                ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True), ('write_gamelist', True))
 FRONT_END_MENUS = ('wheel', 'list')
 
 
