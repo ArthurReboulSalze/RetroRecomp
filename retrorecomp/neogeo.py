@@ -39,16 +39,22 @@ class NeoGeoSet:
     system_id: str = 'ng'
     standard: str = 'mvs'
     ngh: int = 0
+    # '' for a set of the catalogue or a loose .neo; 'neo-in-zip' and 'loose-files' for a cartridge outside the catalogue
+    # (neogeo_homebrew), whose container this converter writes itself.
+    origin: str = ''
 
     @property
     def size(self):
         return sum(item['bytes'] for item in self.members)
 
     def metadata(self):
-        return {'console': self.system_id, 'title': self.title, 'set': self.set_name,
+        data = {'console': self.system_id, 'title': self.title, 'set': self.set_name,
                 'sha256': self.sha256, 'members': list(self.members),
                 'parent': self.parent, 'board': self.board, 'standard': self.standard,
                 'ngh': self.ngh}
+        if self.origin:
+            data['origin'] = self.origin
+        return data
 
 
 def archive_members(path: Path, *, hash_contents: bool = False, cartridge_paths: bool = False) -> tuple[dict, ...]:
@@ -84,6 +90,9 @@ def looks_like_neogeo_zip(path: Path) -> bool:
     bounds of a Neo Geo set are asked only of one that has those names (a zipped CD's track files are larger than any of its ROMs)."""
     with zip_sets.zip_errors('Neo Geo'), ZipFile(path) as archive:
         names = [zip_sets.flat_name(entry.filename) for entry in archive.infolist() if not entry.is_dir()]
+        from .neogeo_homebrew import neo_member
+        if neo_member(archive) is not None:
+            return True
     kinds = {match[1] for name in names if (match := re.search(r'[-.]e?([psmcv])\d(?:[.-]|$)', name))}
     if not {'p', 'c', 'm'} <= kinds:
         return False
@@ -203,40 +212,46 @@ def mirror_short_fixed_rom(container: Path) -> bool:
 
 def parse_neo(path: Path) -> NeoGeoSet:
     size = path.stat().st_size
+    with path.open('rb') as source:
+        return neo_from_stream(source, size, path, path.stem)
+
+
+def neo_from_stream(source, size: int, path: Path, stem: str) -> NeoGeoSet:
+    """The regions of a NEO container read once from the start of `source` (a file, or a ZIP member read in order) and hashed.
+    `size` is the container's length, `stem` the name its set and, without a title of its own, its title take."""
     if not 4096 <= size <= MAX_SET_BYTES:
         raise ValueError('Invalid NEO container size.')
-    with path.open('rb') as source:
-        header = source.read(4096)
-        if header[:4] != b'NEO\x01':
-            raise ValueError('Invalid NEO signature/version.')
-        lengths = struct.unpack_from('<6I', header, 4)
-        if 4096 + sum(lengths) != size:
-            raise ValueError('NEO region sizes do not match the file.')
-        for name, length, limit in zip(REGION_NAMES, lengths, REGION_LIMITS):
-            if length > limit or (name in ('p', 's', 'm', 'c') and length == 0):
-                raise ValueError(f'Invalid NEO {name.upper()} region size.')
-        if lengths[0] < 0x200 or lengths[1] < 0x20000 or lengths[1] % 0x20000:
-            raise ValueError('NEO program/fixed graphics are smaller than the cartridge layout.')
-        if lengths[2] < 0x10000 or lengths[2] & (lengths[2] - 1):
-            raise ValueError('Invalid NEO sound-program ROM layout.')
-        if lengths[0] & 1 or lengths[-1] % 128:
-            raise ValueError('Misaligned NEO program or sprite region.')
-        regions = []
-        offset = 4096
-        for name, length in zip(REGION_NAMES, lengths):
-            digest = hashlib.sha256()
-            left = length
-            while left:
-                chunk = source.read(min(left, 1024 * 1024))
-                if not chunk: raise ValueError('Truncated NEO region.')
-                digest.update(chunk); left -= len(chunk)
-            regions.append({'region': name, 'bytes': length, 'offset': offset,
-                            'sha256': digest.hexdigest()})
-            offset += length
+    header = source.read(4096)
+    if header[:4] != b'NEO\x01':
+        raise ValueError('Invalid NEO signature/version.')
+    lengths = struct.unpack_from('<6I', header, 4)
+    if 4096 + sum(lengths) != size:
+        raise ValueError('NEO region sizes do not match the file.')
+    for name, length, limit in zip(REGION_NAMES, lengths, REGION_LIMITS):
+        if length > limit or (name in ('p', 's', 'm', 'c') and length == 0):
+            raise ValueError(f'Invalid NEO {name.upper()} region size.')
+    if lengths[0] < 0x200 or lengths[1] < 0x20000 or lengths[1] % 0x20000:
+        raise ValueError('NEO program/fixed graphics are smaller than the cartridge layout.')
+    if lengths[2] < 0x10000 or lengths[2] & (lengths[2] - 1):
+        raise ValueError('Invalid NEO sound-program ROM layout.')
+    if lengths[0] & 1 or lengths[-1] % 128:
+        raise ValueError('Misaligned NEO program or sprite region.')
+    regions = []
+    offset = 4096
+    for name, length in zip(REGION_NAMES, lengths):
+        digest = hashlib.sha256()
+        left = length
+        while left:
+            chunk = source.read(min(left, 1024 * 1024))
+            if not chunk: raise ValueError('Truncated NEO region.')
+            digest.update(chunk); left -= len(chunk)
+        regions.append({'region': name, 'bytes': length, 'offset': offset,
+                        'sha256': digest.hexdigest()})
+        offset += length
     title = header[44:77].split(b'\0', 1)[0].decode('ascii', errors='replace').strip()
     ngh = struct.unpack_from('<I', header, 40)[0]
     identity = hashlib.sha256(json.dumps({'regions': regions, 'ngh': ngh}, sort_keys=True).encode()).hexdigest()
-    return NeoGeoSet(path, title or path.stem, path.stem, tuple(regions), identity, ngh=ngh)
+    return NeoGeoSet(path, title or stem, stem, tuple(regions), identity, ngh=ngh)
 
 
 def read_set(path: Path, catalogue: list[dict] | None = None, *, set_name=None) -> NeoGeoSet:
@@ -244,7 +259,15 @@ def read_set(path: Path, catalogue: list[dict] | None = None, *, set_name=None) 
     if catalogue is None:
         from .neogeo_catalogue import catalogue as bundled_catalogue
         catalogue = bundled_catalogue()
-    descriptor = identify_set(path, catalogue, set_name=set_name)
+    try:
+        descriptor = identify_set(path, catalogue, set_name=set_name)
+    except ValueError:
+        # Not a set of the catalogue: a ZIP that holds one .neo, or the files of a cartridge nobody catalogued (a homebrew).
+        from .neogeo_homebrew import unlisted_set
+        found = unlisted_set(path, catalogue, set_name)
+        if found is None:
+            raise
+        return found
     records=archive_members(path,hash_contents=True,cartridge_paths=True)
     # The layout is checked even for a conventional archive. Only merged
     # archives need to remove competing revisions from their identity here.
