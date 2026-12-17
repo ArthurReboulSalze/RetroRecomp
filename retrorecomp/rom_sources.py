@@ -409,7 +409,7 @@ class RomSources:
         profile = profile_for_path(path, system)
         games = []
         try:
-            found = [profile.read_rom(path).sha256]
+            found = [read_source(profile, path).sha256]
         except UnsupportedConsoleError as refused:
             # Read first, ask for the games only when the reader refused the file as several (as batch.identify_all).
             games = source_variants(profile, path) if getattr(refused, 'refusal', None) else []

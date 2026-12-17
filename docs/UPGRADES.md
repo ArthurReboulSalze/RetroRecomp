@@ -214,6 +214,23 @@ a machine of 1,333 games is refreshed in about 2 s, unchanged or with a game add
 the first full scan of a library reads every report once (69 s here). The window's own switch filters the list in memory
 (under 1 ms for 6,000 games, as before).
 
+## Neo Geo cartridges outside the catalogue in 1.15.4 (no stamp moves)
+
+Feedback F-V8: two kinds of cartridge file were not offered, or refused, because the converter knew a ZIP only as a set of the MAME
+catalogue. A **ZIP that holds one `.neo` container** (a NeoSD file packed for storage) is now read as a loose `.neo`: the same
+cartridge gives the same identity zipped or loose. The **loose files of a cartridge nobody catalogued** (a homebrew:
+`-p1`, `-s1`, `-m1`, `-v1..vN`, `-c1..c2k`) are placed by their roles into a container the converter writes itself
+(`neogeo_homebrew.py`), when it can do so without guessing: the program carries the cartridge header, every role is present with a
+size the board accepts, the sprite files come in equal pairs, no file is a known file of the catalogue, and its game number is not
+that of a commercial board. Anything else keeps the catalogue's refusal. The log says the set is outside the catalogue and the
+cartridge was assembled from its files: that is a hypothesis about the files, not a check against MAME (encryption, the split of
+the sample ROM between ADPCM-A and ADPCM-B, protection chips and the game's own qualification routes cannot be known without a
+catalogue entry; the samples are placed one after the other as one region).
+
+**What moves:** nothing. The conversion modules are untouched: `neogeo_homebrew.py` only prepares the input (it is a judge module, in
+no stamp, called by the Neo Geo profile's hooks) and hands the conversion a plain NEO container, as a loose `.neo`. A Neo Geo export of
+a catalogue set is current as before and is never offered a reconversion for this. Quick states: not concerned.
+
 ## Exports of 1.15.1 in 1.15.2
 
 **Most exports of 1.15.1 are only refreshed**: rebuilt from the paths they already learned and rechecked on the quick routes. **Some systems' are

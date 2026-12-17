@@ -271,6 +271,11 @@ JUDGE_MODULES = frozenset((
     # no cover. It is presentation, as a cover is (in no request either): adding or changing a machine's icon moves no stamp
     # and leaves earlier exports current. The code that fetches, draws and embeds it (machine_icons, artwork) is host.
     'machine_icon_pins',
+    # A Neo Geo cartridge outside the catalogue (a ZIP holding one .neo, the loose files of a homebrew), prepared as the INPUT of a
+    # conversion (17 December 2026): it reads the player's files, writes a plain NEO container in a scratch folder and hands it to
+    # the Neo Geo conversion as a loose `.neo`. The container's regions are hashed as any cartridge's are; a game of the catalogue
+    # never goes through it. It builds nothing into a game, so no Neo Geo stamp moves for it.
+    'neogeo_homebrew',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
