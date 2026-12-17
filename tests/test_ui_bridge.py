@@ -106,7 +106,7 @@ class BridgeTest(unittest.TestCase):
             self.assertEqual((hello['theme'], hello['theme_custom'], hello['theme_random'], hello['rounded_corners']),
                              ('custom', ['#232323', '#D4A737'], False, False))
             values = self.window.ask('options')['values']
-            values.update({'theme': 'ocean', 'theme_random': True, 'rounded_corners': True})
+            values.update({'theme': 'ocean', 'theme_random': True, 'corner_strength': 25})     # the Corners slider (rounded_corners follows it)
             self.assertNotIn('error', self.window.ask('save_options', values=values))
             # the next start keeps the choice made after the reset
             self.window.close()
