@@ -1,6 +1,6 @@
 [package]
 name = "retro-recomp-gui"
-version = "1.15.2"
+version = "1.15.3"
 edition = "2024"
 description = "Retro-Recomp's window: the interface in Rust, the converter's services over a JSON bridge (retrorecomp/ui_bridge.py)"
 license = "MIT"

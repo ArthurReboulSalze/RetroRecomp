@@ -1,5 +1,5 @@
 """Retro-Recomp local cartridge-to-native build tool."""
-__version__ = "1.15.2"
+__version__ = "1.15.3"
 # A pre-release label ('beta') shown after the version; empty in a release. For the updater, a labelled build is older than
 # the same version without a label, so a 1.15.0 beta is offered the 1.15.0 release.
 __label__ = ""
