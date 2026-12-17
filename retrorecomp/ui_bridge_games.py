@@ -466,6 +466,10 @@ class GamesServices(CoverApplier):
 
         def work():
             cards = Cards()
+            try:
+                cards.from_rom_gamelist(game)       # opening a card: a scraped gamelist beside the source ROM (never the wall)
+            except Exception:
+                pass
             cover = cards.cover(game)
             if cover is None:           # its machine's icon, as in the front-end
                 from .cover_apply import stand_in

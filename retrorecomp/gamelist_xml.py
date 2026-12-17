@@ -4,7 +4,7 @@
   developer, publisher, genre and players (metadata only, as ES-DE; no media path). The cover is copied to ES-DE's parallel
   tree, <Games root>/media/<machine folder>/covers/<exe name>.png. A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
-  kept, and the file is written atomically. The content is English only (the card's English record, else any other as it is).
+  kept, and the file is written atomically. The content is English only (the card's English record only; a field with no English text is left empty).
 * Read (`entry_for`): the fields of the entry that names a game, for the card's empty fields and the cover. A folder's file is
   parsed once and remembered by size and date. A file with a DTD or an entity, a malformed one or a huge one is ignored with
   one log line; a path that leaves the folder is never followed.
@@ -30,7 +30,14 @@ _log = logging.getLogger('retrorecomp.gamelist')
 _lock = threading.RLock()
 _parsed: dict[str, tuple[tuple, dict]] = {}     # folder -> ((size, mtime_ns), {normalised path: fields})
 _complained: set[tuple] = set()
-_FORBIDDEN = re.compile(rb'<!\s*(DOCTYPE|ENTITY)', re.IGNORECASE)
+_write_lock = threading.RLock()      # one writer at a time: the gamelist files and datas/gamelist-images.json
+_PARSED_MAX = 128
+_GONE_SECONDS = 120
+_gone: dict[str, float] = {}         # a source ROM's folder that was not reachable (or had no gamelist), by when
+
+
+def _refuse(*_):
+    raise ValueError('DTD or entity refused')
 
 
 # --- parsing --------------------------------------------------------------------------------------------------------------
@@ -41,10 +48,25 @@ def _parse(path: Path):
     if stat.st_size > MAX_BYTES:
         raise ValueError('file too large')
     data = path.read_bytes()
-    if _FORBIDDEN.search(data):
-        raise ValueError('DTD or entity refused')
-    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
-    root = ET.fromstring(data, parser=parser)
+    # expat's own parser feeding a TreeBuilder (comments and processing instructions kept); a DTD or an entity declaration is
+    # refused inside the parser, whatever the encoding of the file (UTF-16 included), and no external entity is ever fetched
+    from xml.parsers import expat
+    builder = ET.TreeBuilder(insert_comments=True, insert_pis=True)
+    parser = expat.ParserCreate()
+    parser.buffer_text = True
+    parser.StartElementHandler = builder.start
+    parser.EndElementHandler = builder.end
+    parser.CharacterDataHandler = builder.data
+    parser.CommentHandler = builder.comment
+    parser.ProcessingInstructionHandler = builder.pi
+    parser.StartDoctypeDeclHandler = _refuse
+    parser.EntityDeclHandler = _refuse
+    parser.ExternalEntityRefHandler = _refuse
+    try:
+        parser.Parse(data, True)
+    except expat.ExpatError as error:
+        raise ET.ParseError(str(error)) from None
+    root = builder.close()
     if root.tag != 'gameList':
         raise ValueError('not a gameList')
     return root
@@ -65,7 +87,7 @@ def _key(folder: Path, value: str) -> str | None:
     parts = [part for part in text.split('/') if part not in ('', '.')]
     if not parts or '..' in parts:
         return None
-    return os.path.normcase('/'.join(parts))
+    return '/'.join(parts).casefold()
 
 
 def _text(game, tag) -> str:
@@ -99,9 +121,12 @@ def _read_folder(folder: Path) -> dict:
             _, found = _entries(folder)
             table = {key: {tag: _text(game, tag) for tag in ('name', 'image', *FIELDS)} for key, game in found.items()}
         except (OSError, ValueError, ET.ParseError) as error:
-            _complain(path, mark, error)
+            _complain(path, stat.st_mtime_ns, error)
             table = {}
+        _parsed.pop(str(folder), None)
         _parsed[str(folder)] = (mark, table)
+        while len(_parsed) > _PARSED_MAX:
+            _parsed.pop(next(iter(_parsed)))
         return table
 
 
@@ -113,7 +138,8 @@ def entry_for(executable) -> dict:
 
 
 def _named(folder: Path, name: str) -> dict:
-    entry = _read_folder(folder).get(os.path.normcase(name))
+    key = _key(folder, name)
+    entry = _read_folder(folder).get(key) if key else None
     if entry is None:
         return {}
     entry = dict(entry)
@@ -140,14 +166,21 @@ def source_rom(game) -> Path | None:
 def rom_entry(game) -> dict:
     """The entry of a scraped gamelist.xml (Batocera, ES-DE, RetroBat) beside the game's SOURCE ROM, matched by the ROM's file
     name, no case; for a playlist (.m3u) its own name, else its first disc. Empty when the folder is not reachable."""
+    import time
     rom = source_rom(game)
     if rom is None:
         return {}
-    try:
-        if not (rom.parent / NAME).is_file():
-            return {}
-    except OSError:
+    place = str(rom.parent)
+    if time.monotonic() - _gone.get(place, -1e9) < _GONE_SECONDS:
         return {}
+    try:
+        present = (rom.parent / NAME).is_file()
+    except OSError:
+        present = False
+    if not present:
+        _gone[place] = time.monotonic()      # a NAS that is off is asked once, not for every game
+        return {}
+    _gone.pop(place, None)
     entry = _named(rom.parent, rom.name)
     if not entry and rom.suffix.lower() == '.m3u':
         try:
@@ -155,7 +188,7 @@ def rom_entry(game) -> dict:
             first = next((line.strip() for line in lines if line.strip() and not line.startswith('#')), '')
         except OSError:
             first = ''
-        if first and _key(rom.parent, first):
+        if first:
             entry = _named(rom.parent, first)
     return entry
 
@@ -193,12 +226,9 @@ def fill_metadata(record: dict, executable, game=None) -> dict:
     return merged
 
 
-def cover_bytes(executable, game=None) -> bytes | None:
-    """The picture the gamelist names for this executable (else, for `game`, the scraped gamelist beside its source ROM), as a
-    valid image's bytes; None when none."""
+def cover_bytes(executable) -> bytes | None:
+    """The picture the gamelist beside this executable names, as a valid image's bytes; None when none."""
     image = entry_for(executable).get('image', '') if executable else ''
-    if not image and game is not None:
-        image = rom_entry(game).get('image', '')
     if not image:
         return None
     try:
@@ -227,15 +257,12 @@ def _release_xml(value: str) -> str:
 # --- writing --------------------------------------------------------------------------------------------------------------
 
 def _record(cards, game) -> dict:
-    """The card's English record; failing that, any other record as the card holds it."""
+    """The card's English record; a field with no English text stays empty (the gamelist is English only)."""
     data = cards.load(game).get('languages', {})
     if not isinstance(data, dict):
         return {}
-    for language in ['en', *sorted(data)]:
-        record = data.get(language)
-        if isinstance(record, dict) and any(str(record.get(key) or '').strip() for key in record if key != 'fetched'):
-            return record
-    return {}
+    record = data.get('en')
+    return record if isinstance(record, dict) else {}
 
 
 def _wanted(game, cards, shown_name: str) -> dict:
@@ -346,10 +373,14 @@ def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
 
 
 def write_folder(folder, games, cards, *, names=None) -> bool:
+    with _write_lock:
+        return _write_folder(folder, games, cards, names or {})
+
+
+def _write_folder(folder, games, cards, names) -> bool:
     """Write or merge `folder`/gamelist.xml for these games (the executables in that folder). True when the file changed.
     A file that cannot be read safely is left untouched."""
     folder = Path(folder)
-    names = names or {}
     games = [game for game in games if Path(game.executable).parent == folder and Path(game.executable).is_file()]
     if not games:
         return False
@@ -367,17 +398,17 @@ def write_folder(folder, games, cards, *, names=None) -> bool:
         except OSError:
             pass
         return False
+    changed = False
     ours = _our_covers(folder)
     covers_before = dict(ours)
     for game in sorted(games, key=lambda g: Path(g.executable).name.lower()):
         exe = Path(game.executable)
         try:        # a scraped gamelist beside the source ROM is taken into the card now (and its cover, once)
-            cards.metadata(game, 'en')
-            cards.cached_cover(game)
+            cards.from_rom_gamelist(game)
         except Exception as error:
             _log.warning('card not completed from a gamelist.xml (%s): %s', error, exe)
         want = _wanted(game, cards, names.get(f'{game.system}/{game.identity}', ''))
-        element = found.get(os.path.normcase(exe.name))
+        element = found.get(exe.name.casefold())
         if element is None:
             element = ET.Element('game')
             children = list(root)
@@ -386,21 +417,47 @@ def write_folder(folder, games, cards, *, names=None) -> bool:
             element.tail = '\n'
             element.text = '\n\t\t'
             root.append(element)
+            changed = True
             _set(element, 'path', f'./{exe.name}', '\n\t\t')
-            found[os.path.normcase(exe.name)] = element
+            found[exe.name.casefold()] = element
         indent = _indent_of(element)
-        _set(element, 'name', want['name'], indent)
+        changed |= _set(element, 'name', want['name'], indent)
         source = cards.folder(game) / 'cover.png'
         if source.is_file() and not cards.removed(game):
             _copy_cover(folder, exe.stem, source, ours)
         for tag in FIELDS:
-            _set(element, tag, want[tag], indent)
+            changed |= _set(element, tag, want[tag], indent)
     if ours != covers_before:
         _keep_covers(folder, ours)
-    new = ('<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode') + '\n').encode('utf-8')
-    if old and new == old:
+    if not changed:
         return False
-    _atomic(path, new)
+    body = ET.tostring(root, encoding='unicode')
+    prefix, suffix = '<?xml version="1.0" encoding="UTF-8"?>\n', '\n'
+    crlf = False
+    if old:
+        # what stands before and after the root element, and the file's line endings, are kept
+        if old[:2] in (b'\xff\xfe', b'\xfe\xff') or b'\x00' in old[:4]:
+            return False
+        try:
+            text = old.decode('utf-8')
+        except UnicodeError:
+            return False
+        declared = re.match(r'\s*<\?xml[^>]*encoding\s*=\s*["\']([^"\']+)', text[:300])
+        if declared and declared.group(1).lower().replace('_', '-') not in ('utf-8', 'utf8'):
+            return False
+        crlf = '\r\n' in text
+        start, end = text.find('<gameList'), text.rfind('</gameList>')
+        if start >= 0 and end >= 0:
+            prefix, suffix = text[:start], text[end + len('</gameList>'):]
+    new = prefix + body + suffix
+    if crlf:
+        new = new.replace('\r\n', '\n').replace('\n', '\r\n')
+    for leftover in folder.glob(NAME + '.*.tmp'):       # a write that was cut short earlier
+        try:
+            leftover.unlink()
+        except OSError:
+            pass
+    _atomic(path, new.encode('utf-8'))
     return True
 
 

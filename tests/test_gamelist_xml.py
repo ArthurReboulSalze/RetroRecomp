@@ -189,11 +189,13 @@ class GamelistTests(unittest.TestCase):
     def test_scraped_gamelist_beside_source_rom_fills_card_and_cover_once(self):
         roms = self.batocera()
         game = Game(str(self.folder / 'Beta.exe'), 'md', 'c' * 64, 'Sonic', source=str(roms / 'Sonic.zip'))
+        self.cards.from_rom_gamelist(game)
         record = self.cards.metadata(game, 'en')
         self.assertEqual((record['title'], record['description'], record['release'], record['developer'], record['publisher'],
                           record['genre'], record['players']),
                          ('Sonic the Hedgehog', 'Fast.', '1991-06-23', 'Sonic Team', 'Sega', 'Platform', '1'))
         self.assertIsNotNone(self.cards.cached_cover(game))
+        self.assertEqual(self.cards.load(game)['languages'].keys(), {'en'})      # stored in the English record only
         (roms / 'images' / 'Sonic-image.png').unlink()          # the NAS goes away: the card keeps both
         (roms / 'gamelist.xml').unlink()
         self.assertEqual(self.cards.metadata(game, 'en')['developer'], 'Sonic Team')
@@ -209,6 +211,69 @@ class GamelistTests(unittest.TestCase):
         gone = Game('', 'md', 'f' * 64, 'x', source=str(Path(self.temp.name) / 'offline' / 'A.zip'))
         self.assertEqual(gamelist_xml.rom_entry(gone), {})
 
+    # --- review fixes -----------------------------------------------------------------------------------------------------
+
+    def test_nothing_to_add_never_rewrites_and_a_write_keeps_the_file_shape(self):
+        full = ("<?xml version='1.0'?>\r\n<!-- mine -->\r\n<gameList>\r\n\t<game>\r\n\t\t<path>./Alpha.exe</path>\r\n\t\t<name>A</name>\r\n"
+                "\t\t<desc>d</desc>\r\n\t\t<releasedate>1</releasedate>\r\n\t\t<developer>d</developer>\r\n\t\t<publisher>p</publisher>\r\n"
+                "\t\t<genre>g</genre>\r\n\t\t<players>1</players>\r\n\t</game>\r\n\t<game>\r\n\t\t<path>./Beta.exe</path>\r\n"
+                "\t\t<name>B</name>\r\n\t</game>\r\n</gameList>\r\n")
+        self.path.write_bytes(full.encode('utf-8'))
+        self.assertEqual(self.write(), [])
+        self.assertEqual(self.path.read_bytes(), full.encode('utf-8'))
+        self.cards.save_metadata(self.games[1], 'en', dict(developer='New Dev'))
+        self.assertEqual(self.write(), [str(self.folder)])
+        data = self.path.read_bytes()
+        self.assertTrue(data.startswith(b"<?xml version='1.0'?>\r\n<!-- mine -->\r\n<gameList>"))
+        self.assertNotIn(b'\n', data.replace(b'\r\n', b''))
+        self.assertIn(b'<developer>New Dev</developer>', data)
+
+    def test_dtd_refused_in_any_encoding_and_never_rewritten(self):
+        body = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE g [<!ENTITY e "x">]><gameList><game><path>./Beta.exe</path></game></gameList>'
+        self.path.write_bytes(body.encode('utf-16'))
+        before = self.path.read_bytes()
+        self.assertEqual(gamelist_xml.entry_for(self.games[1].executable), {})
+        self.assertEqual(self.write(), [])
+        self.assertEqual(self.path.read_bytes(), before)
+        plain = '<?xml version="1.0"?><!DOCTYPE g SYSTEM "http://x/y.dtd"><gameList/>'
+        self.path.write_text(plain, encoding='utf-8')
+        self.assertEqual(self.write(), [])
+        self.assertEqual(self.path.read_text(encoding='utf-8'), plain)
+
+    def test_wall_lookups_never_reach_the_source_rom_folder(self):
+        roms = self.batocera()
+        game = Game(str(self.folder / 'Beta.exe'), 'md', 'c' * 64, 'Sonic', source=str(roms / 'Sonic.zip'))
+        with mock.patch.object(gamelist_xml, 'rom_entry', side_effect=AssertionError('touched the ROM folder')):
+            self.assertIsNone(self.cards.cached_cover(game))
+            self.cards.metadata(game, 'en')
+        # an unreachable folder is asked once
+        gone = Game('', 'md', 'f' * 64, 'x', source=str(Path(self.temp.name) / 'offline' / 'A.zip'))
+        self.assertEqual(gamelist_xml.rom_entry(gone), {})
+        (Path(self.temp.name) / 'offline').mkdir()
+        (Path(self.temp.name) / 'offline' / NAME_FILE).write_text('<gameList><game><path>./A.zip</path><name>A</name></game></gameList>')
+        self.assertEqual(gamelist_xml.rom_entry(gone), {})
+
+    def test_concurrent_writes_are_serialised(self):
+        import threading
+        threads = [threading.Thread(target=self.write) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(len(ET.parse(self.path).getroot().findall('game')), 2)
+        self.assertEqual(list(self.folder.glob('*.tmp')), [])
+
+    def test_names_match_by_casefold(self):
+        (self.folder / 'Straße.exe').write_bytes(b'MZ')
+        game = Game(str(self.folder / 'Straße.exe'), 'nes', '9' * 64, 'Strasse')
+        self.path.write_text('<gameList><game><path>./STRASSE.EXE</path><name>Mine</name></game></gameList>', encoding='utf-8')
+        gamelist_xml.write_games([game], self.cards, names={})
+        entries = ET.parse(self.path).getroot().findall('game')
+        self.assertEqual([e.findtext('name') for e in entries], ['Mine'])
+        self.assertEqual(gamelist_xml.entry_for(game.executable)['name'], 'Mine')
+
+
+NAME_FILE = 'gamelist.xml'
 
 if __name__ == '__main__':
     unittest.main()

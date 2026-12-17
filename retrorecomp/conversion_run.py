@@ -114,7 +114,7 @@ class RunHost:
             from . import game_names, gamelist_xml
             return gamelist_xml.write_games(games, names=game_names.names())
         except Exception as error:
-            self.messages.put(('log', f'gamelist.xml: {error}'))
+            self.messages.put(('log', self.tr('gamelists_failed', error=str(error))))
             return []
 
     def note_conversion(self, result, game):
