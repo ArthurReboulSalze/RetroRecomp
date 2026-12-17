@@ -37,6 +37,7 @@ class GamelistTests(unittest.TestCase):
         self.cards.save_metadata(alpha, 'fr', dict(title='Quete Alpha', description='Un jeu.'))
         self.cards.set_cover(alpha, png())
         self.path = self.folder / 'gamelist.xml'
+        self.media = root / 'Games' / 'media' / 'nes' / 'covers'
 
     def write(self):
         return gamelist_xml.write_games(self.games, self.cards, names={})
@@ -55,15 +56,17 @@ class GamelistTests(unittest.TestCase):
         self.assertEqual(alpha.findtext('desc'), 'A game.')
         self.assertEqual(alpha.findtext('releasedate'), '19930412T000000')
         self.assertEqual(alpha.findtext('developer'), 'Dev & Co')
-        self.assertEqual(alpha.findtext('image'), './images/Alpha.png')
-        self.assertTrue((self.folder / 'images' / 'Alpha.png').is_file())
+        self.assertIsNone(alpha.find('image'))          # metadata only: media live in ES-DE's parallel tree
+        self.assertIsNone(alpha.find('rr_cover_url'))
+        self.assertTrue((self.media / 'Alpha.png').is_file())
+        self.assertFalse((self.media / 'Beta.png').exists())
         self.assertEqual(found['./Beta.exe'].findtext('name'), 'Beta Run')
         self.assertIsNone(found['./Beta.exe'].find('image'))
         self.assertEqual(self.write(), [])      # nothing changed: not rewritten
 
     def test_merge_keeps_foreign_player_and_unknown(self):
-        mine = self.folder / 'images'
-        mine.mkdir()
+        mine = self.media
+        mine.mkdir(parents=True)
         (mine / 'Alpha.png').write_bytes(png((1, 2, 3)))        # the player's own picture
         self.path.write_text(
             '<?xml version="1.0"?>\n<gameList>\n\t<!-- keep me -->\n\t<provider><System>nes</System></provider>\n'
@@ -87,27 +90,9 @@ class GamelistTests(unittest.TestCase):
         self.assertEqual(alpha.findtext('rating'), '0.5')
         self.assertEqual(alpha.findtext('kidgame'), 'true')
         self.assertEqual((mine / 'Alpha.png').read_bytes(), png((1, 2, 3)))   # player's picture not replaced
-        self.assertEqual(alpha.findtext('image'), './images/Alpha.png')
+        self.assertIsNone(alpha.find('image'))
         self.write()
         self.assertEqual(len(ET.parse(self.path).getroot().findall('game')), 3)
-
-    def test_public_cover_link_written_without_local_cover(self):
-        beta = self.games[1]
-        with mock.patch('retrorecomp.gamelist_xml.cover_url',
-                        side_effect=lambda g: 'https://example.org/cover.png' if g is beta else ''):
-            self.write()
-        found = self.games_by_path()
-        self.assertEqual(found['./Beta.exe'].findtext('rr_cover_url'), 'https://example.org/cover.png')
-        self.assertIsNone(found['./Beta.exe'].find('image'))
-        self.assertEqual(found['./Beta.exe'].findtext('path'), './Beta.exe')
-        self.assertIsNone(found['./Alpha.exe'].find('rr_cover_url'))
-
-    def test_cover_url_from_report(self):
-        report = Path(self.temp.name) / 'r.json'
-        report.write_text('{"artwork": {"url": "https://raw.githubusercontent.com/x/y.png", "source_page": "https://github.com/x"}}')
-        game = Game(str(self.folder / 'Beta.exe'), 'nes', 'b' * 64, 'Beta', report=str(report))
-        self.assertEqual(gamelist_xml.cover_url(game), 'https://raw.githubusercontent.com/x/y.png')
-        self.assertEqual(gamelist_xml.cover_url(self.games[0]), '')
 
     def test_existing_scraper_fields_never_overwritten(self):
         self.path.write_text('<gameList><game><path>./Alpha.exe</path><name>Scraped</name><desc>Mine</desc>'
@@ -117,17 +102,12 @@ class GamelistTests(unittest.TestCase):
         self.assertEqual([alpha.findtext(t) for t in ('name', 'desc', 'image', 'developer')],
                          ['Scraped', 'Mine', './media/a.png', 'Them'])
         self.assertEqual(alpha.findtext('publisher'), 'Pub')
-        self.assertFalse((self.folder / 'images' / 'Alpha.png').exists())
 
     def test_our_cover_updates_when_card_changes(self):
         self.write()
         self.cards.set_cover(self.games[0], png((9, 9, 9)), override=True)
-        self.path.write_text(self.path.read_text(encoding='utf-8').replace('<image>', '<image>', 1), encoding='utf-8')
-        # the image field is already filled, so the picture is left alone; empty it and ours is refreshed
-        text = self.path.read_text(encoding='utf-8').replace('<image>./images/Alpha.png</image>', '<image />')
-        self.path.write_text(text, encoding='utf-8')
         self.write()
-        held = Image.open(self.folder / 'images' / 'Alpha.png').convert('RGB').getpixel((0, 0))
+        held = Image.open(self.media / 'Alpha.png').convert('RGB').getpixel((0, 0))
         self.assertEqual(held, (9, 9, 9))
 
     def test_unsafe_existing_file_untouched(self):

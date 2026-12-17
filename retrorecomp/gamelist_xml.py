@@ -1,11 +1,10 @@
 """EmulationStation's `gamelist.xml` (Batocera, ES-DE, RetroBat), read and written beside the converted games.
 
-* Write (`write_games`): one `<game>` per executable of a machine folder, with the card's name, description, cover, date,
-  developer, publisher, genre and players. A file the player or a scraper already holds is merged, never replaced: entries that
+* Write (`write_games`): one `<game>` per executable of a machine folder, with the card's name, description, date,
+  developer, publisher, genre and players (metadata only, as ES-DE; no media path). The cover is copied to ES-DE's parallel
+  tree, <Games root>/media/<machine folder>/covers/<exe name>.png. A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
   kept, and the file is written atomically. The content is English only (the card's English record, else any other as it is).
-* The cover's public link, when one is known, goes in the custom tag `<rr_cover_url>` (other front-ends ignore it), beside the
-  local `<image>` copy; it is written even when no local cover exists.
 * Read (`entry_for`): the fields of the entry that names a game, for the card's empty fields and the cover. A folder's file is
   parsed once and remembered by size and date. A file with a DTD or an entity, a malformed one or a huge one is ignored with
   one log line; a path that leaves the folder is never followed.
@@ -23,7 +22,8 @@ import threading
 import xml.etree.ElementTree as ET
 
 NAME = 'gamelist.xml'
-IMAGES = 'images'
+MEDIA = 'media'
+COVERS = 'covers'
 MAX_BYTES = 16 * 1024 * 1024
 FIELDS = ('desc', 'releasedate', 'developer', 'publisher', 'genre', 'players')
 _log = logging.getLogger('retrorecomp.gamelist')
@@ -238,34 +238,6 @@ def _record(cards, game) -> dict:
     return {}
 
 
-COVER_URL_TAG = 'rr_cover_url'     # a custom tag: EmulationStation, ES-DE and Batocera ignore it (<thumbnail> is a local path there)
-
-
-def cover_url(game) -> str:
-    """The public link of the game's cover when one is known: the conversion report's artwork, else the saved download's
-    record, else the page it came from. Never a local path."""
-    from .artwork import _public_url
-    from .compiled_games import read_json
-    from .paths import boxart_cache_directory
-    records = []
-    try:
-        if game.report:
-            records.append(read_json(game.report).get('artwork'))
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
-    for style in ('front', 'box3d'):
-        try:
-            records.append(read_json(boxart_cache_directory(game.system) / 'Saved' / f'{game.identity}-{style}.json'))
-        except (OSError, ValueError, TypeError):
-            pass
-    for key in ('url', 'source_page'):
-        for record in records:
-            link = _public_url(record.get(key)) if isinstance(record, dict) else None
-            if link:
-                return link
-    return ''
-
-
 def _wanted(game, cards, shown_name: str) -> dict:
     record = _record(cards, game)
     return {'name': shown_name or game.title, 'desc': record.get('description', ''),
@@ -345,14 +317,15 @@ def _keep_covers(folder: Path, table: dict) -> None:
 
 
 def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
-    """Put the card's cover at images/<stem>.png when it is missing, or when it is the picture we wrote earlier and the
-    card's changed. Returns the relative path when the file there may be named by the entry, else ''."""
+    """Put the card's cover at <Games root>/media/<machine folder>/covers/<stem>.png (ES-DE's parallel media tree, found from
+    the game's file name; the gamelist names no image) when it is missing, or when it is the picture we wrote earlier and the
+    card's changed. A picture of the player's there is left as it is."""
     try:
         data = source.read_bytes()
     except OSError:
         return ''
     name = f'{stem}.png'
-    target = folder / IMAGES / name
+    target = folder.parent / MEDIA / folder.name / COVERS / name
     fresh = _sha(data)
     if target.is_file():
         try:
@@ -369,7 +342,7 @@ def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
         target.parent.mkdir(parents=True, exist_ok=True)
         _atomic(target, data)
         ours[name] = fresh
-    return f'./{IMAGES}/{name}'
+    return str(target)
 
 
 def write_folder(folder, games, cards, *, names=None) -> bool:
@@ -417,16 +390,11 @@ def write_folder(folder, games, cards, *, names=None) -> bool:
             found[os.path.normcase(exe.name)] = element
         indent = _indent_of(element)
         _set(element, 'name', want['name'], indent)
-        if _blank(element.find('image')):
-            source = cards.folder(game) / 'cover.png'
-            if source.is_file() and not cards.removed(game):
-                relative = _copy_cover(folder, exe.stem, source, ours)
-                if relative:
-                    _set(element, 'image', relative, indent)
+        source = cards.folder(game) / 'cover.png'
+        if source.is_file() and not cards.removed(game):
+            _copy_cover(folder, exe.stem, source, ours)
         for tag in FIELDS:
             _set(element, tag, want[tag], indent)
-        if _blank(element.find(COVER_URL_TAG)) and not cards.removed(game):
-            _set(element, COVER_URL_TAG, cover_url(game), indent)
     if ours != covers_before:
         _keep_covers(folder, ours)
     new = ('<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode') + '\n').encode('utf-8')
