@@ -208,6 +208,15 @@ class FormatRouter:
             if selected_system and selected_system != profile.id:
                 raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
             return profile
+        if suffix == '.zip':
+            # A ZIP holding one NEO container is a Neo Geo cartridge (the machine's own test of names does not see it).
+            from .neogeo_homebrew import holds_neo
+            if holds_neo(path):
+                from .systems import get_profile
+                profile = get_profile('ng')
+                if selected_system and selected_system != profile.id:
+                    raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
+                return profile
         return None
 
     def playlist(self, path: Path, selected_system: str | None):
@@ -255,3 +264,28 @@ class FormatRouter:
 
 
 ROUTER = FormatRouter()
+
+# Machines whose player files may need a preparation before the machine reads them: a module with `unlisted_set(path)` (the
+# reading of a file the machine's own reader does not know, or None) and `staged_cartridge(path, reading, emit)` (a context
+# manager giving the file the machine converts). The Neo Geo's cartridges outside the catalogue (neogeo_homebrew). The
+# machine's own modules, and so its stamps, are untouched: the preparation hands them an input they read as any other.
+PREPARERS = {'ng': 'retrorecomp.neogeo_homebrew'}
+
+
+def prepared_reading(system, path: Path):
+    """The reading of `path` by the machine's preparer, or None when the machine has none or the file is not one of its."""
+    module = PREPARERS.get(getattr(system, 'id', ''))
+    if module is None:
+        return None
+    import importlib
+    return importlib.import_module(module).unlisted_set(Path(path))
+
+
+def prepared_input(system, path: Path, emit=print):
+    """A context manager giving the file to convert for `path`: the file itself, or the preparer's staged one."""
+    import contextlib
+    reading = prepared_reading(system, path)
+    if reading is None:
+        return contextlib.nullcontext(path)
+    import importlib
+    return importlib.import_module(PREPARERS[system.id]).staged_cartridge(Path(path), reading, emit)

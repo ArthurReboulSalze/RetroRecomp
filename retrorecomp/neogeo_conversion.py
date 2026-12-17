@@ -241,17 +241,15 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
     presentation={'rom_path':path,'export_identity':game.sha256,'cover':cover,
         'use_cover':use_cover,'online_cover':online_cover,'boxart_dir':boxart_dir,'emit':emit,
         'feedback_output':output}
-    from .neogeo_homebrew import build_input
-    with build_input(path,game,emit) as (cartridge,preparation_set,source_sha):
-        executable=convert_reference(cartridge,bios=firmware,set_name=preparation_set,
-            native=True,title=title,presentation=presentation,pack=False,emit=emit,qualification=ng_qualification_routes,
-            validation_workers=workers,defer_to_packed=True)
+    executable=convert_reference(path,bios=firmware,set_name=game.set_name if path.suffix.casefold()!='.neo' else None,
+        native=True,title=title,presentation=presentation,pack=False,emit=emit,qualification=ng_qualification_routes,
+        validation_workers=workers,defer_to_packed=True)
     timings['prepare_translate_build_and_compare']=round(time.perf_counter()-started,3)
     phase=time.perf_counter()
     import os
     project=executable.parents[2 if os.name == 'nt' and executable.parent.name == 'Release' else 1]
     manifest=json.loads((project/'input.json').read_text(encoding='utf-8'))
-    if manifest['bios']['sha256']!=bios_info['sha256'] or manifest['source']['sha256']!=source_sha:
+    if manifest['bios']['sha256']!=bios_info['sha256'] or manifest['source']['sha256']!=game.sha256:
         raise ConversionError('Neo Geo cartridge or BIOS changed during conversion; add the files again.')
     from .neogeo_knowledge import remember_prepared
     remember_prepared(game.sha256,manifest['prepared']['sha256'])

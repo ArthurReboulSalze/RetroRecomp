@@ -13,6 +13,11 @@ without guessing, and says "outside the catalogue" in the conversion's log: the 
 in equal pairs, and no file may be a known file of the catalogue (a damaged or other dump of a catalogued game keeps its
 own refusal: its decryption and banking are the catalogue's). Anything else gives None and the caller's original refusal.
 
+This module only prepares the INPUT of a conversion: it reads the player's files (never beside them) and hands the conversion a
+plain NEO container, the input of a loose `.neo` file, which the Neo Geo modules convert as before. It is a judge module
+(`stamp_inputs.JUDGE_MODULES`): it builds no part of a game itself, the container's own hashes identify what was built, and no
+Neo Geo stamp moves for it. The profile's hooks (`systems/neogeo.py`) call it.
+
 What a catalogue entry would give and this cannot know: encryption of the graphics, sound or program (a homebrew is not
 encrypted), the split of the sample ROM between ADPCM-A and ADPCM-B (all `-v` files are placed one after the other as one
 region, the shape MAME gives most sets), a protection chip, gaps between the sprite pairs, and the routes of the game's own
@@ -33,7 +38,7 @@ from zipfile import ZipFile, ZipInfo
 
 from . import zip_sets
 from .neogeo import (MAX_ARCHIVE_EXPANDED_BYTES, MAX_MEMBER_BYTES, MAX_SET_BYTES, NeoGeoSet, REGION_LIMITS, archive_members,
-                     neo_from_stream, parse_neo)
+                     identify_set, parse_neo)
 
 # `dod-p1.bin`, `202-p1.p1`, `game.c2`: a role letter and its number at the end of the name, after a separator.
 ROLE = re.compile(r'(?:^|[-._])([psmcv])(\d{1,2})(?:\.[a-z0-9]{1,4})?$')
@@ -128,23 +133,64 @@ def _plan(path: Path, catalogue: list[dict]) -> dict | None:
             'ngh': ngh}
 
 
-def unlisted_set(path: Path, catalogue: list[dict], set_name: str | None) -> NeoGeoSet | None:
+@dataclasses.dataclass(frozen=True)
+class UnlistedSet(NeoGeoSet):
+    """A cartridge outside the catalogue: 'neo-in-zip' (a ZIP holding one NEO container) or 'loose-files' (assembled here)."""
+    origin: str = ''
+
+    def metadata(self):
+        return {**super().metadata(), 'origin': self.origin}
+
+
+def holds_neo(path: Path) -> bool:
+    """Whether a ZIP holds exactly one NEO container (its signature read): cheap, for the detection of every ZIP of the player."""
+    try:
+        with zip_sets.zip_errors('Neo Geo'), ZipFile(path) as archive:
+            return neo_member(archive) is not None
+    except ValueError:
+        return False
+
+
+@contextlib.contextmanager
+def _extracted(path: Path, entry_name: str):
+    """The NEO member of a ZIP written to a scratch file (bounded, CRC checked), removed afterwards."""
+    with tempfile.TemporaryDirectory(prefix='neogeo-cartridge-') as folder, ZipFile(path) as archive:
+        container = Path(folder) / (Path(path).stem + '.neo')
+        entry = neo_member(archive)
+        if entry is None or zip_sets.flat_name(entry.filename) != entry_name:
+            raise ValueError('Neo Geo cartridge changed during preparation.')
+        with archive.open(entry) as stream, container.open('wb') as out:
+            shutil.copyfileobj(stream, out, 1 << 20)
+        yield container
+
+
+def unlisted_set(path: Path, catalogue: list[dict] | None = None) -> UnlistedSet | None:
     """The cartridge in `path` when it is a ZIP holding one NEO container or the loose files of a cartridge outside the
-    catalogue; None when it is neither (the catalogue's refusal then stands). A damaged container is an error of its own."""
+    catalogue; None when it is neither or when it is a set of the catalogue (its own path stands). A damaged container is an
+    error of its own."""
     path = Path(path)
-    stem = path.stem
-    if set_name not in (None, stem):
+    if path.suffix.casefold() != '.zip':
         return None
+    if catalogue is None:
+        from .neogeo_catalogue import catalogue as bundled
+        catalogue = bundled()
+    stem = path.stem
     with zip_sets.zip_errors('Neo Geo'):
         with ZipFile(path) as archive:
             entry = neo_member(archive)
             if entry is not None:
                 zip_sets.check_size(path, MAX_SET_BYTES, label='Neo Geo')
                 zip_sets.bounded_entries(archive, label='Neo Geo', max_members=1024, max_expanded=MAX_ARCHIVE_EXPANDED_BYTES)
-                with archive.open(entry) as source:
-                    found = neo_from_stream(source, entry.file_size, path, Path(zip_sets.flat_name(entry.filename)).stem)
-                    source.read(1)        # the end of the member: its CRC is checked there
-                return dataclasses.replace(found, set_name=stem, origin='neo-in-zip')
+                name = zip_sets.flat_name(entry.filename)
+        if entry is not None:
+            with _extracted(path, name) as container:
+                found = parse_neo(container)
+            return UnlistedSet(path, found.title, stem, found.members, found.sha256, ngh=found.ngh, origin='neo-in-zip')
+        try:
+            identify_set(path, catalogue)
+            return None                       # a set of the catalogue
+        except ValueError:
+            pass
         try:
             plan = _plan(path, catalogue)
         except ValueError:
@@ -153,22 +199,12 @@ def unlisted_set(path: Path, catalogue: list[dict], set_name: str | None) -> Neo
         return None
     members = tuple({key: value for key, value in record.items() if key != 'archive_path'} for record in plan['records'])
     identity = hashlib.sha256(json.dumps(sorted((item['bytes'], item['sha256']) for item in members)).encode()).hexdigest()
-    return NeoGeoSet(path, _title(stem), stem, members, identity, ngh=plan['ngh'], origin='loose-files')
+    return UnlistedSet(path, _title(stem), stem, members, identity, ngh=plan['ngh'], origin='loose-files')
 
 
-def write_container(source: Path, destination: Path, game: NeoGeoSet, catalogue: list[dict]) -> None:
-    """Write the NEO container of `game` (read from `source`, a copy of its ZIP) into `destination`, and check it is the
-    cartridge the set named. Nothing is written beside the player's files."""
-    if game.origin == 'neo-in-zip':
-        with ZipFile(source) as archive:
-            entry = neo_member(archive)
-            if entry is None:
-                raise ValueError('Neo Geo cartridge changed during preparation.')
-            with archive.open(entry) as stream, destination.open('wb') as out:
-                shutil.copyfileobj(stream, out, 1 << 20)
-        if parse_neo(destination).sha256 != game.sha256:
-            raise ValueError('Neo Geo cartridge changed during preparation.')
-        return
+def write_container(source: Path, destination: Path, game: UnlistedSet, catalogue: list[dict]) -> None:
+    """Write the NEO container of a loose-files `game` (read from `source`) into `destination`, and check the files are the
+    ones the set named. Nothing is written beside the player's files."""
     plan = _plan(source, catalogue)
     members = tuple({key: value for key, value in record.items() if key != 'archive_path'} for record in plan['records']) if plan else ()
     if hashlib.sha256(json.dumps(sorted((item['bytes'], item['sha256']) for item in members)).encode()).hexdigest() != game.sha256:
@@ -206,23 +242,31 @@ def write_container(source: Path, destination: Path, game: NeoGeoSet, catalogue:
 
 
 @contextlib.contextmanager
-def build_input(path: Path, game: NeoGeoSet, emit=print):
-    """What the build is given for the cartridge `game` (read from `path`): (the file, its set name for the preparation, the
-    identity its manifest records). A cartridge of the catalogue and a loose `.neo` are given as they are; one outside the
-    catalogue is given as a NEO container written in a scratch folder (never beside the player's file), removed afterwards."""
-    if not game.origin:
-        yield path, (game.set_name if Path(path).suffix.casefold() != '.neo' else None), game.sha256
-        return
+def staged_cartridge(path: Path, game: UnlistedSet, emit=print):
+    """The NEO container of `game`, in a scratch folder (never beside the player's file), for the conversion of a loose `.neo`;
+    removed afterwards. Its file name is the set's, so the converted game is named as the player's file is."""
     from .neogeo import mirror_short_fixed_rom
     from .neogeo_catalogue import catalogue
     if game.origin == 'neo-in-zip':
         emit('Neo Geo: the NEO cartridge is read from its ZIP.')
-    else:
-        emit(f'Neo Geo: {game.set_name} is not in the catalogue; its cartridge is assembled from its own files '
-             '(program, fixed graphics, sound, samples, sprites), without a MAME check.')
+        with _extracted(Path(path), zip_sets.flat_name(neo_member_name(Path(path)))) as container:
+            if parse_neo(container).sha256 != game.sha256:
+                raise ValueError('Neo Geo cartridge changed during preparation.')
+            yield container
+        return
+    emit(f'Neo Geo: {game.set_name} is not in the catalogue; its cartridge is assembled from its own files '
+         '(program, fixed graphics, sound, samples, sprites), without a MAME check.')
     with tempfile.TemporaryDirectory(prefix='neogeo-cartridge-') as folder:
         container = Path(folder) / (game.set_name + '.neo')
         write_container(Path(path), container, game, catalogue())
         if mirror_short_fixed_rom(container):
             emit('Neo Geo: the 64 KiB fixed-graphics ROM is repeated to 128 KiB, as its chip repeats it.')
-        yield container, None, parse_neo(container).sha256
+        yield container
+
+
+def neo_member_name(path: Path) -> str:
+    with ZipFile(path) as archive:
+        entry = neo_member(archive)
+        if entry is None:
+            raise ValueError('Neo Geo cartridge changed during preparation.')
+        return entry.filename

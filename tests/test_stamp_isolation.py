@@ -670,9 +670,11 @@ class JudgeModuleTests(unittest.TestCase):
         # machine_icon_pins (13 December 2026): which picture stands for each machine's games without a cover.
         # request_rows (14 December 2026): writes into a game's request what the per-game tables say of it; the lookups are
         # the machines' own stamped code (tests/test_game_rows.py).
+        # neogeo_homebrew (17 December 2026): prepares the input of a Neo Geo cartridge outside the catalogue (a ZIP holding one .neo,
+        # loose files) as a plain NEO container; the Neo Geo modules are untouched (tests/test_neogeo_homebrew.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered',
-                                                     'machine_icon_pins', 'request_rows', 'disc_digests'})
+                                                     'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:

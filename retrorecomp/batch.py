@@ -80,6 +80,11 @@ def source_variants(system, path: Path) -> list[tuple[str, str]]:
 
 def read_source(system, path: Path, variant: str = ''):
     """The machine's reading of `path`, or of one game in it (`variant`); its `sha256` is the item's identity."""
+    if not variant:
+        from .format_routing import prepared_reading
+        prepared = prepared_reading(system, path)       # a cartridge outside the machine's catalogue (neogeo_homebrew)
+        if prepared is not None:
+            return prepared
     return system.read_rom(path, variant=variant) if variant else system.read_rom(path)
 
 
@@ -663,8 +668,10 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             # A core choice is part of the request and the identity, never a converter argument: the converter is told its
             # core's mode through `backend` (machine_cores.resolve).
             arguments = {key: value for key, value in arguments.items() if key not in core_options()}
-            return system.convert(item.path, title=item.title, output=reports, cover=item.cover,
-                emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
+            from .format_routing import prepared_input
+            with prepared_input(system, item.path, convert_emit) as source:
+                return system.convert(source, title=item.title, output=reports, cover=item.cover,
+                    emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
         try:
             executable = convert_with(run_settings)
         except Exception as exc:
