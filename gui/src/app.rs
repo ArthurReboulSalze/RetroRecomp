@@ -878,13 +878,13 @@ impl App {
             }
             Pending::Restore => {
                 let rows = answer.get("rows").arr();
-                if rows.is_empty() {
-                    self.request("start_roms", Json::Obj(Vec::new()), Pending::StartRoms);
-                } else {
+                if !rows.is_empty() {
                     let count = rows.len();
                     self.add_rows(rows);
                     self.ui.set_status("queue_restored", vec![("count", count.into())]);
                 }
+                // then the queue as it was left (F-V12) and, when asked and no run came back, the ROMS folder: the bridge says which
+                self.request("start_roms", Json::Obj(Vec::new()), Pending::StartRoms);
             }
             Pending::Announcement => {
                 let news = match answer.get("kind").str() {

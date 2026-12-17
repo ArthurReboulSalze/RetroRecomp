@@ -28,7 +28,7 @@ class CompiledGamesTests(TestCase):
         self.identity = 'a'*64
         self.exe = self.console/'Example.exe'
         self.exe.write_bytes(b'MZ[Retro-Recomp]\0'+self.identity.encode()+b'\0')
-        self.report = self.console/'datas/reports/example/conversion-report.json'
+        self.report = self.console/'datas/reports/example-aaaaaaaaaaaa/conversion-report.json'
         self.report.parent.mkdir(parents=True)
         self.data = {'tool':'Retro-Recomp','version':'1.1.4','system':{'id':'sms'},
             'rom':{'sha256':self.identity,'name':'Example.sms'},'executable':self.exe.name,
@@ -118,7 +118,7 @@ class CompiledGamesTests(TestCase):
         source = str(self.root/'ROMS/Example.sms')
         inventory = Inventory(old/'datas/compiled-games.json')
         inventory.remember(Game(str(target),'sms',self.identity,'Example',
-                                report=str(target.parent/'datas/reports/example/conversion-report.json'),
+                                report=str(target.parent/'datas/reports/example-aaaaaaaaaaaa/conversion-report.json'),
                                 source=source,favorite=True))
         external = self.root/'another-library'
         inventory.roots=[str(old/'Games'),str(external)]
@@ -131,7 +131,7 @@ class CompiledGamesTests(TestCase):
             restored.relocate()
         game=restored.snapshot()[0]
         self.assertEqual(Path(game.executable),new/'Games/Master System/Example.exe')
-        self.assertEqual(Path(game.report),new/'Games/Master System/datas/reports/example/conversion-report.json')
+        self.assertEqual(Path(game.report),new/'Games/Master System/datas/reports/example-aaaaaaaaaaaa/conversion-report.json')
         self.assertEqual(game.source,source)
         self.assertTrue(game.favorite)
         self.assertEqual(restored.roots,[str(new/'Games'),str(external)])
@@ -144,7 +144,7 @@ class CompiledGamesTests(TestCase):
         new = self.root/'installed-app'
         shutil.copytree(self.root/'Games', new/'Games')
         game = Game(str(old/'Games/Master System/Example.exe'), 'sms', self.identity, 'Example',
-                    report=str(old/'Games/Master System/datas/reports/example/conversion-report.json'), favorite=True)
+                    report=str(old/'Games/Master System/datas/reports/example-aaaaaaaaaaaa/conversion-report.json'), favorite=True)
         path = new/'datas/compiled-games.json'
         path.parent.mkdir(parents=True)
         original = json.dumps(dict(schema=1, games=[asdict(game)]))

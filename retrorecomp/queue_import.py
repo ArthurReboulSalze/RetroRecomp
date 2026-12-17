@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from . import game_titles
+from . import game_titles, report_folders
 from .batch import BatchItem, identify_all, system_output
 from .format_routing import group_lines, split_unread
 from .publishing import is_pending
@@ -124,9 +124,11 @@ def report_result(item, report_path: Path, folder: Path):
         return None
 
 
-def prepare_item(item, set_aside, output, known=None):
-    """One identified game and its existing export, without Tk calls. `known` (known_exports): the library index, asked when the
-    export is not found where this converter writes it (a player moved or sorted his executables)."""
+def prepare_item(item, set_aside, output, known=None, listing=None):
+    """One identified game and its existing export, without Tk calls. Its report is looked for by the game's identity in its
+    machine's folder (report_folders: any folder name, a title up to 1.15.3; `listing`, a report_folders.Listing, lists each
+    machine's reports once per scan). `known` (known_exports): the library index, asked when the export is not found there (a
+    player moved or sorted his executables)."""
     status = ('skipped' if item.skipped else 'unrecognized' if item.unknown
               else 'invalid' if item.error else 'waiting')
     prepared = {'item': item, 'status': status, 'result': None}
@@ -135,11 +137,10 @@ def prepare_item(item, set_aside, output, known=None):
     if item.error:
         return prepared
     folder = system_output(output, item.system)
-    report_path = folder / 'datas/reports' / item.key / 'conversion-report.json'
-    found = report_result(item, report_path, folder)
+    report_path = report_folders.find(folder, item.sha256, listing=listing) if item.sha256 else None
+    found = report_result(item, report_path, folder) if report_path is not None else None
     if found is None and known:
-        # The usual place misses when the export moved, or when the row was retitled after its conversion (item.key holds
-        # the title: a WHDLoad file name, then the readable name the cache knows): the index finds it by its ROM SHA-256,
+        # Not in the machine's folder (the export moved, or sits in a subfolder): the index finds it by its ROM SHA-256,
         # and its own report, when it has a real one, gives the full result.
         listed = library_result(item, known)
         if listed is not None:
@@ -222,7 +223,7 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
     return files, logs
 
 
-def prepare_path(path, mode, output, retitle, known=None):
+def prepare_path(path, mode, output, retitle, known=None, listing=None):
     """Identify one ROM and read its existing export, without Tk calls. A file that holds several games (an Amiga archive
     of two installs: `batch.identify_all`) gives one row per game: the first here, the others in `also` (`_prepared_rows`)."""
     set_aside = None
@@ -236,9 +237,9 @@ def prepare_path(path, mode, output, retitle, known=None):
     except Exception as exc:        # a reader that fails is one row in error, never a scan that stops in silence
         items = [BatchItem(Path(path), Path(path).stem, error=f'{type(exc).__name__}: {exc}',
                            selected_system='' if mode == 'auto' else mode)]
-    prepared = prepare_item(items[0], set_aside, output, known)
+    prepared = prepare_item(items[0], set_aside, output, known, listing)
     if len(items) > 1:
-        prepared['also'] = [prepare_item(item, set_aside, output, known) for item in items[1:]]
+        prepared['also'] = [prepare_item(item, set_aside, output, known, listing) for item in items[1:]]
     for row in [prepared, *prepared.get('also', ())]:
         # gui_titles: from the cache only, never a request (a row in error is left as it is; one game of several too).
         if not row['item'].error:

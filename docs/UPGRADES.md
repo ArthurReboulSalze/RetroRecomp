@@ -231,6 +231,39 @@ catalogue entry; the samples are placed one after the other as one region).
 no stamp, called by the Neo Geo profile's hooks) and hands the conversion a plain NEO container, as a loose `.neo`. A Neo Geo export of
 a catalogue set is current as before and is never offered a reconversion for this. Quick states: not concerned.
 
+## One report folder per game in 1.15.4 (no stamp moves)
+
+Feedback F-V10 and F-V11: up to 1.15.3 a game's report folder was named after the queue row's title (`<title>-<12 hex digits>`).
+A row retitled between two conversions (a WHDLoad file name, then the readable name the title cache knows) gave the same game a
+second folder, and a dropped ROM was looked for under the title it had at that moment: a player's 166 games were neither « already
+converted » nor always listed. Every lookup now finds a game's report by its **identity** (its machine folder and its ROM SHA-256,
+each game's own for a file of several), whatever the folder's name (`report_folders.py`, one helper for the queue, the batch, a
+reconversion, the library scan and a problem report).
+
+- A **new** game's folder is named after its ROM SHA-256 alone (`datas/reports/<sha256>/`, the single-game command lines' name
+  already). A conversion of a game that has a folder writes into that folder, whatever its name.
+- **Existing folders are never renamed**: an untouched export of 1.15.3 keeps its folder and stays current (no reconversion), and
+  1.15.3, one version back, still lists every game and finds its reports where it wrote them.
+- **Duplicates are merged** by the library scan: when one game has several folders and one is the report of the executable that is
+  there, the others that describe that executable or one that is gone are moved whole (one rename each) into
+  `datas/reports-merged/`, out of every listing. Never moved: a folder where anything was written within the hour (a conversion
+  may still be writing its data there, here, in 1.15.3 or on another PC sharing a NAS), a game this converter is converting, a
+  real report in favour of one the scan rebuilt, a folder that names another copy of the game that is there; a move that fails
+  leaves the folder. At most three folders of one name are kept in `reports-merged`, the oldest going first. The first scan after the update reads every folder once more (`datas/game-folders.json` entries now
+  carry `layout`; an entry without it is read again), so a library of 1.15.3 is merged at its first scan.
+- The scan **never drops a game** whose reports disagree about its executable: its embedded identity decides, else the real report
+  before a rebuilt one, then the newest. An executable the player **renamed** takes back the real report of its conversion
+  (its receipt is this very file, or the file embeds the game's identity: a cover applied since), before any merge, even when the
+  scan had rebuilt a report for it; one moved into a folder of his own is named by the report it left behind.
+- A report the scan rebuilds for an executable alone is named after the identity too (`<sha256>`, `<sha256>-2` for a second copy).
+
+The queue as the player left it (F-V12) is kept in `datas/queue.json` (schema 1: each row's file, its game in the file, the console
+menu's choice, its video timing and box art; no ROM data) and read again at start; « Load the ROMS folder at start » adds that
+folder's games to it, each file once. A row whose file cannot be read at start (a NAS offline) stays in the file until it reads
+back or the player removes it.
+
+**What moves:** nothing. `report_folders.py` is a judge module (in no stamp); the queue's file is the window's.
+
 ## Exports of 1.15.1 in 1.15.2
 
 **Most exports of 1.15.1 are only refreshed**: rebuilt from the paths they already learned and rechecked on the quick routes. **Some systems' are

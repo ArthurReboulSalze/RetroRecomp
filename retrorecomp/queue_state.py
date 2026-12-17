@@ -375,3 +375,48 @@ def run_limited(entries, console, jobs, per_console, work, finished):
                 entry = running.pop(future)
                 busy[console(entry)] -= 1
                 finished(entry, future)
+
+
+# The queue as the player left it (F-V12, 1.15.4): its rows' files and what each row holds of the player's choices, written as the
+# queue changes and when the window closes, read at the next start (the window's « Load the ROMS folder at start » adds that
+# folder's games to it). Its rows are read again from their files at start, as a drop is: nothing of a ROM is kept here.
+QUEUE_FILE = 'queue.json'
+QUEUE_SCHEMA = 1
+MAX_QUEUE_ROWS = 50000
+
+
+def queue_row(item) -> dict:
+    """What the queue keeps of one row: its file, its game in that file, the console menu's choice, its video timing and box art."""
+    cover = getattr(item, 'cover', None)
+    return {'path': str(item.path), 'variant': getattr(item, 'variant', '') or '',
+            'system': getattr(item, 'selected_system', '') or '', 'video': getattr(item, 'standard_override', None),
+            'cover': str(cover) if cover else None}
+
+
+def save_queue(path, rows) -> bool:
+    """Write the queue's rows (queue_row), atomically; False when the file cannot be written (the queue is then not kept)."""
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        atomic_json(Path(path), {'schema': QUEUE_SCHEMA, 'rows': list(rows)[:MAX_QUEUE_ROWS]})
+        return True
+    except OSError:
+        return False
+
+
+def saved_queue(path) -> list[dict]:
+    """The rows `save_queue` wrote, each checked; [] for a file that is missing, damaged, too large or of another schema."""
+    try:
+        data = _read(Path(path))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get('schema') != QUEUE_SCHEMA or not isinstance(data.get('rows'), list):
+        return []
+    rows = []
+    for row in data['rows'][:MAX_QUEUE_ROWS]:
+        if not (isinstance(row, dict) and isinstance(row.get('path'), str) and Path(row['path']).is_absolute()
+                and isinstance(row.get('variant', ''), str) and isinstance(row.get('system', ''), str)
+                and isinstance(row.get('video'), (str, type(None))) and isinstance(row.get('cover'), (str, type(None)))):
+            continue
+        rows.append({'path': row['path'], 'variant': row.get('variant', ''), 'system': row.get('system', ''),
+                     'video': row.get('video'), 'cover': row.get('cover')})
+    return rows
