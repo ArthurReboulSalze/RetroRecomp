@@ -88,11 +88,15 @@ def real_data_directory() -> Path:
 
 def _launched_as_module(launch: list) -> str:
     """The module named by a `-m` of the command line, also in a bundle of short flags (`-Bm unittest`, `-Im pytest`), else ''."""
-    for position, argument in enumerate(launch[1:-1], 1):
+    position = 1
+    while position < len(launch) - 1:
+        argument = launch[position]
+        if argument == '-c' or not argument.startswith('-') or argument == '-':
+            break                              # the script or the command: what follows are its own arguments
         if argument.startswith('-') and not argument.startswith('--') and argument.endswith('m'):
             return launch[position + 1].split('.')[0]
-        if not argument.startswith('-'):
-            break                              # the script: what follows are its own arguments
+        # an option whose value is the next argument (-X utf8, -W error), as a whole or at the end of a bundle (-BX utf8)
+        position += 2 if argument in ('-X', '-W') or (not argument.startswith('--') and argument[-1] in 'XW') else 1
     return ''
 
 

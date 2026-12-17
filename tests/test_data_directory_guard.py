@@ -79,6 +79,9 @@ class LaunchersAndChildren(unittest.TestCase):
         launched = paths._launched_as_module
         self.assertEqual(launched(['python', '-m', 'unittest', 'x']), 'unittest')
         self.assertEqual(launched(['python', '-Bm', 'unittest', 'x']), 'unittest')
+        self.assertEqual(launched(['python', '-X', 'utf8', '-m', 'unittest']), 'unittest')      # an option's value is skipped
+        self.assertEqual(launched(['python', '-W', 'error', '-Bm', 'pytest']), 'pytest')
+        self.assertEqual(launched(['python', '-c', 'x', '-m', 'unittest']), '')
         self.assertEqual(launched(['python', '-B', '-Im', 'pytest.main']), 'pytest')
         self.assertEqual(launched(['python', 'tool.py', '-m', 'unittest']), '', 'after the script, -m is its own argument')
         self.assertEqual(launched(['python', '--mm', 'unittest']), '')
