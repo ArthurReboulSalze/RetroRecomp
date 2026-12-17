@@ -384,12 +384,13 @@ class ExeAlone(Scratch):
         self.assertEqual(self.inventory.snapshot(), [])
 
     def test_a_report_found_in_this_scan_names_a_copy_without_one(self):
+        # `Copies` is walked before `Mega Drive`: every report is known before the first exe is looked at
         exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         report_for(exe, 'c' * 64)
-        marked(self.games / 'Zcopies/Sonic copy.exe', 'c' * 64)
+        marked(self.games / 'Copies/Sonic copy.exe', 'c' * 64)
         found = []
         self.assertEqual(scan(self.inventory, [self.games], {}, unidentified=found), 2)
-        copy = self.listed()['Games/Zcopies/Sonic copy.exe']
+        copy = self.listed()['Games/Copies/Sonic copy.exe']
         self.assertEqual((copy.system, copy.title), ('md', 'Sonic The Hedgehog'))
         self.assertEqual(found, [])
 

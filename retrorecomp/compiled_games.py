@@ -810,42 +810,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
         except (OSError, ValueError, TypeError):
             pass
     count, found, visited, errors = 0, set(), set(), set()
-    for folder, names in _folders(roots, cancel, visited, errors):
-        claims = {}
-        for report in (folder / 'datas/reports').glob('*/conversion-report.json'):
-            if linked(report):continue
-            try:
-                game = game_from_report(report, folder)
-                if Path(game.executable).name not in names:
-                    continue
-                claims.setdefault(game.key, []).append(game)
-            except (OSError, ValueError, TypeError, KeyError):
-                continue
-        for games in claims.values():
-            if cancel.is_set():
-                break
-            game = games[0]
-            if len({g.identity for g in games}) > 1:
-                actual = _embedded_export_identity(Path(game.executable))
-                matches = [g for g in games if g.identity == actual]
-                if len(matches) != 1:
-                    continue
-                game = matches[0]
-            else:
-                # A report the conversion wrote wins over one the scan rebuilt for the same executable.
-                game = max(games, key=lambda g: (not g.rebuilt, Path(g.report).stat().st_mtime_ns))
-            game.source = game.source or sources.get((game.system, game.identity), '')
-            cached = by_key.get((game.key, game.identity))
-            if cached:
-                for field in ('size','modified','digest','receipt_hash','status'):
-                    setattr(game,field,getattr(cached,field))
-            inventory.remember(game)
-            track(game)
-            try:refresh(game, preferences)
-            except (OSError,ValueError,TypeError,KeyError):game.status='unreadable'
-            found.add(game.key)
-            count += 1
-            progress(count)
+    deferred = []
+    def recover(folder, names):
+        nonlocal count
         # Recover moved or copied executables whose reports did not come with them (29 November 2026: six games copied
         # to a second PC without `datas/reports` were listed nowhere). From the ROM identity they embed, the scan rebuilds
         # their report beside them (rebuild_report, Arthur: « il faut les recréer à la volée »); where it cannot be written
@@ -908,6 +875,50 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 continue
         if memo is not None and rebuild:      # a scan that writes no report (a conversion is running) writes no index either
             memo.save(set(names))
+    for folder, names in _folders(roots, cancel, visited, errors):
+        claims = {}
+        for report in (folder / 'datas/reports').glob('*/conversion-report.json'):
+            if linked(report):continue
+            try:
+                game = game_from_report(report, folder)
+                if Path(game.executable).name not in names:
+                    continue
+                claims.setdefault(game.key, []).append(game)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+        for games in claims.values():
+            if cancel.is_set():
+                break
+            game = games[0]
+            if len({g.identity for g in games}) > 1:
+                actual = _embedded_export_identity(Path(game.executable))
+                matches = [g for g in games if g.identity == actual]
+                if len(matches) != 1:
+                    continue
+                game = matches[0]
+            else:
+                # A report the conversion wrote wins over one the scan rebuilt for the same executable.
+                game = max(games, key=lambda g: (not g.rebuilt, Path(g.report).stat().st_mtime_ns))
+            game.source = game.source or sources.get((game.system, game.identity), '')
+            cached = by_key.get((game.key, game.identity))
+            if cached:
+                for field in ('size','modified','digest','receipt_hash','status'):
+                    setattr(game,field,getattr(cached,field))
+            inventory.remember(game)
+            track(game)
+            try:refresh(game, preferences)
+            except (OSError,ValueError,TypeError,KeyError):game.status='unreadable'
+            found.add(game.key)
+            count += 1
+            progress(count)
+        deferred.append((folder, names))
+        # (the exes of every folder are looked at after the walk: see `recover`)
+    # Second pass, over the folders already walked (no second walk): every report is known first, so a copy without its
+    # report is named by the row of the original whichever folder is walked first.
+    for folder, names in deferred:
+        if cancel.is_set():
+            break
+        recover(folder, names)
     # Reconcile all saved paths, including stale aliases outside the new scan
     # roots. Do not prune an interrupted scan or an unavailable drive/subtree.
     if not cancel.is_set() and None not in errors and len(found) < MAX_GAMES:
