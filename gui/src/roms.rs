@@ -241,14 +241,13 @@ impl Roms {
             XAct::RomsOpen => "open_folder",
             XAct::RomsAdd(_) => "roms_add_tip",
             XAct::RomsCreate => "roms_create_tip",
-            XAct::RomsCopy => "firmware_copy_tip",
             _ => return None,
         };
         Some(strings.t(key))
     }
 
-    /// `copy`: the BIOS files found are copied into the converter's folder; `may_add`: games may join the queue now.
-    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, copy: bool, may_add: bool) {
+    /// `may_add`: games may join the queue now.
+    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, may_add: bool) {
         self.hits.clear();
         let pal = p.pal;
         let t = |key: &str| strings.t(key);
@@ -419,17 +418,12 @@ impl Roms {
         if self.content > view.h {
             p.scrollbar(self.bar, self.scroll as f32, view.h as f32, self.content as f32, self.drag.is_some());
         }
-        // the BIOS box and what the last order did
-        let label = t("firmware_copy");
-        let w = p.px(24.0) + p.text.width(&label, body);
-        let check = Rect::new(inner.x, check_top, w.min(inner.w), check_h);
-        p.check_box(check, &label, copy, body, State { hover: self.hits.is(&XAct::RomsCopy), ..State::default() });
-        self.hits.push(check, XAct::RomsCopy);
+        // what the last order did
         if !self.message.is_empty() {
-            let room = (inner.right() - check.right() - p.px(16.0)).max(0);
+            let room = inner.w.max(0);
             let message = p.text.elide(&self.message, room, small);
             let x = inner.right() - p.text.width(&message, small);
-            p.text.draw(p.c, &message, x, check.y + (check.h - small_line) / 2, small, pal.gold);
+            p.text.draw(p.c, &message, x, check_top + (check_h - small_line) / 2, small, pal.gold);
         }
         let words = t("roms_bios");
         let w = button_width(p, &words);
@@ -619,7 +613,6 @@ impl App {
                     self.x_request("rom_library_create", obj([("ids", missing.into())]), XPending::Roms);
                 }
             }
-            XAct::RomsCopy => self.ui.options.firmware_in_place = !self.ui.options.firmware_in_place,
             XAct::RomsBios if self.ui.options_open => self.firmware_pick(),
             // the paths already set are read first: the search shows them, and what it finds is saved beside them
             XAct::RomsBios => self.x_request("options", Json::Obj(Vec::new()), XPending::RomsOptions),
@@ -700,7 +693,11 @@ impl App {
             self.message(error);
             return;
         }
-        let text = self.ui.strings.f("roms_bios_done", &[("count", count.into())]);
+        let mut text = self.ui.strings.f("roms_bios_done", &[("count", count.into())]);
+        let note = std::mem::take(&mut self.ui.extras.fetch_note);
+        if !note.is_empty() {
+            text = format!("{text} {note}");
+        }
         if let Some(roms) = self.roms() {
             roms.message = text;
         }

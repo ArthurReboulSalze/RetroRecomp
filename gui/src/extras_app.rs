@@ -95,6 +95,8 @@ pub struct Extras {
     patch: Option<(String, Option<String>, bool, Vec<String>)>,
     /// The firmware search's lines: their option names, in the sheet's order.
     firmware: Vec<String>,
+    /// What the last « Fetch the BIOS » did (copied, already there, failed), said in the ROM folders panel once the settings are saved.
+    pub fetch_note: String,
 }
 
 impl Extras {
@@ -119,7 +121,7 @@ pub(crate) enum XPending {
     PatchSuggest,
     PatchApply,
     FirmwareSearch,
-    FirmwareUse,
+    FirmwareFetch,
     Paste,
     Roms,
     RomsList(String),
@@ -164,7 +166,7 @@ impl App {
                 }
                 Panel::Report(report) => report.paint(p, size, &ui.strings),
                 Panel::Progress(progress) => progress.paint(p, size),
-                Panel::Roms(roms) => roms.paint(p, size, &ui.strings, !ui.options.firmware_in_place, ui.may_add()),
+                Panel::Roms(roms) => roms.paint(p, size, &ui.strings, ui.may_add()),
             }
         }
         ui.extras.panels = panels;
@@ -412,7 +414,7 @@ impl App {
             }
             XAct::Patch(system, on_file) => self.patch_pick(system, on_file),
             XAct::PatchAs(system) => self.patch_apply(system),
-            XAct::FirmwareUse => {}
+            XAct::FirmwareFetch => {}
             act => self.roms_act(act),
         }
     }
@@ -523,7 +525,7 @@ impl App {
                 }
             }
             XPending::FirmwareSearch => self.firmware_found(answer, error),
-            XPending::FirmwareUse => {
+            XPending::FirmwareFetch => {
                 if let Some(error) = error {
                     self.message(error);
                     return;
@@ -534,10 +536,13 @@ impl App {
                     for (option, path) in values {
                         self.option_path_picked(option, vec![path.str().to_string()]);
                     }
+                    let text = answer.get("message").str().to_string();
+                    self.message(text);
                 } else if count > 0 {
                     for (option, path) in values {
                         self.ui.options.set_text(&option, path.str().to_string());
                     }
+                    self.ui.extras.fetch_note = answer.get("message").str().to_string();
                     self.roms_bios_found(count);
                 }
             }
@@ -1179,36 +1184,64 @@ impl App {
             self.message(text);
             return;
         }
-        let mut rows = Vec::new();
-        let mut options = Vec::new();
-        for line in lines {
-            let mut detail = line.get("candidates").at(0).str().to_string();
-            for note in line.get("notes").arr() {
-                detail.push_str("\n");
-                detail.push_str(note.str());
-            }
-            rows.push(SheetRow { cells: vec![line.get("title").str().to_string()], tick: Some(line.get("ticked").bool()), indent: false });
-            rows.push(SheetRow { cells: vec![detail], tick: None, indent: true });
-            options.push(line.get("option").str().to_string());
-        }
-        let buttons = vec![
-            Choice { label: ui.tr("firmware_search_apply"), note: String::new(), primary: true, action: Action::Extra(XAct::FirmwareUse) },
-            Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
-        ];
-        let mut sheet = Sheet::new(ui.tr("firmware_search_title"), ui.tr("firmware_search_note"), rows, buttons, Action::None);
+        let (mut sheet, options) = firmware_sheet(ui, lines, &summary);
         sheet.after = summary.lines().map(|line| (line.to_string(), Tone::Muted)).collect();
         self.ui.extras.firmware = options;
         self.ui.overlay = Some(Overlay::Sheet(sheet));
     }
 
-    /// The sheet's Use: the ticked lines' paths go to their Options fields (as Browse does), checked where they can be.
-    pub(crate) fn firmware_use(&mut self, ticks: &[bool]) {
+    /// « Fetch the BIOS »: the converter copies the ticked firmware (and the ones already set) into its BIOS folder and answers with
+    /// the fields to point at the copies.
+    pub(crate) fn firmware_fetch(&mut self, ticks: &[bool]) {
         let options = std::mem::take(&mut self.ui.extras.firmware);
-        // each option has two rows in the sheet: its tick box, then its file
-        let ticked: Vec<(String, Json)> = options.iter().enumerate()
-            .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index * 2).copied().unwrap_or(false)))).collect();
-        self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked)), ("copy", (!self.ui.options.firmware_in_place).into())]), XPending::FirmwareUse);
+        // one row per sheet row; the headings have no option
+        let ticked: Vec<(String, Json)> = options.iter().enumerate().filter(|(_, option)| !option.is_empty())
+            .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index).copied().unwrap_or(false)))).collect();
+        self.x_request("firmware_fetch", obj([("ticked", Json::Obj(ticked))]), XPending::FirmwareFetch);
     }
+}
+
+/// The firmware dialog (« Firmwares trouvés »): the rows of the converter's answer, grouped as the machine picker is (family, maker,
+/// machine), each firmware with its state and file name; the ticks say what to use, « Fetch the BIOS » copies the ticked ones and
+/// those already set. Gives the sheet and, for each row, the option it stands for ('' for a heading).
+pub(crate) fn firmware_sheet(ui: &Ui, lines: &[Json], summary: &str) -> (Sheet, Vec<String>) {
+    use crate::sheet::level;
+    let mut rows = Vec::new();
+    let mut levels = Vec::new();
+    let mut options = Vec::new();
+    for line in lines {
+        let kind = match line.get("kind").str() {
+            "family" => level::FAMILY,
+            "maker" => level::MAKER,
+            "machine" => level::MACHINE,
+            _ => match line.get("state").str() {
+                "found" => level::FOUND,
+                "set" => level::SET,
+                "optional" => level::OPTIONAL,
+                _ => level::MISSING,
+            },
+        };
+        if kind < level::FOUND {
+            rows.push(SheetRow { cells: vec![line.get("text").str().to_string()], tick: None, indent: false });
+            options.push(String::new());
+        } else {
+            let name = line.get("name").str();
+            let what = if name.is_empty() { line.get("what").str().to_string() } else { format!("{}  ·  {name}", line.get("what").str()) };
+            let tick = (kind == level::FOUND).then(|| line.get("ticked").bool());
+            rows.push(SheetRow { cells: vec![what, line.get("status").str().to_string()], tick, indent: line.get("grouped").bool() });
+            options.push(line.get("option").str().to_string());
+        }
+        levels.push(kind);
+    }
+    let buttons = vec![
+        Choice { label: ui.tr("firmware_fetch"), note: String::new(), primary: true, action: Action::Extra(XAct::FirmwareFetch) },
+        Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
+    ];
+    let mut sheet = Sheet::new(ui.tr("firmware_search_title"), ui.tr("firmware_search_note"), rows, buttons, Action::None);
+    sheet.levels = levels;
+    sheet.most = 12;
+    sheet.after = summary.lines().map(|line| (line.to_string(), Tone::Muted)).collect();
+    (sheet, options)
 }
 
 /// The veil a panel puts over the window under it.

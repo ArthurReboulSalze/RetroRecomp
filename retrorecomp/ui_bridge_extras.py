@@ -73,6 +73,13 @@ class ExtrasServices:
         self.clock_generation = 0
         self.firmware_cancel = threading.Event()
         self.firmware_lines = []
+        self.firmware_current = {}
+        self.firmware_result = None
+        try:
+            from . import bios_tree
+            bios_tree.create_tree()      # one folder per machine that takes firmware, for the player to drop their BIOS in
+        except OSError:
+            pass
         self.patching = False
         self.tools_running = False
 
@@ -819,69 +826,62 @@ class ExtrasServices:
     # --- the firmware search of a folder -------------------------------------------------------------------------------
     @background
     def op_firmware_search(self, folder, current=None):
-        """Walk `folder` (firmware_search.py), `firmware_progress` events counting the files, then the review: one line per
-        option found, best candidate first, with the notes the window shows. `current`: the Options' fields as typed."""
-        from . import firmware_search
+        """Walk `folder` and the BIOS folders beside it first (firmware_search.py), `firmware_progress` events counting the files,
+        then the review as the dialog's rows (bios_tree.rows): families, makers, machines and, for each firmware, found, already
+        set, missing or optional. `current`: the Options' fields as typed."""
+        from . import bios_tree, firmware_search
         self.firmware_cancel = cancel = threading.Event()
         every = Throttle(0.1)
+        current = dict(current or {})
 
         def seen(files, _folder):
             if every.due():
                 self.channel.event('firmware_progress', files=files)
+        siblings = firmware_search.sibling_bios_folders(Path(folder))
         try:
-            result = firmware_search.search(Path(folder), cancel=cancel, progress=seen)
+            result = firmware_search.search(Path(folder), cancel=cancel, progress=seen, first=siblings)
         except OSError:
             result = firmware_search.Search(Path(folder), unreadable=1)
         if cancel.is_set() or result.cancelled:
             return {'cancelled': True}
-        lines, missing = firmware_search.review(result, current or {})
-        self.firmware_lines = lines
-        shown = []
-        for line in lines:
-            notes = []
-            if line.candidates[0].files:
-                notes.append(self.tr('firmware_search_gathered'))
-            elif getattr(firmware_search.RECOGNISERS.get(line.option), 'target', 'file') == 'folder':
-                notes.append(self.tr('firmware_search_folder'))
-            if line.same:
-                notes.append(self.tr('firmware_search_same'))
-            elif line.current:
-                notes.append(self.tr('firmware_search_already', path=line.current))
-            if line.ambiguous or line.weak:
-                notes.append(self.tr('firmware_search_several', count=len(line.candidates)))
-            shown.append({'option': line.option, 'title': self.firmware_line_name(line.machines, line.label),
-                          'candidates': [f'{hit.path}  ·  {_shorten(hit.role)}' for hit in line.candidates],
-                          'notes': notes, 'ticked': bool(line.ticked)})
+        lines, _missing = firmware_search.review(result, current)
+        self.firmware_lines, self.firmware_current, self.firmware_result = lines, current, result
+        tree = bios_tree.lookup([name for name, _, _ in firmware_search.path_options()])
+        rows = bios_tree.rows(result, lines, current, self.language, tree)
+        for row in rows:
+            if row['kind'] == 'item':
+                row['status'] = self.tr('firmware_state_' + row['state'])
         summary = [self.tr('firmware_search_summary', files=result.files, links=result.links, large=result.large)]
+        if result.priority:
+            summary.append(self.tr('firmware_search_first', names='; '.join(str(place) for place in result.priority)))
         if result.limited:
+            hints = firmware_search.hint_folders(Path(folder), result.priority)
             summary.append(self.tr('firmware_search_limit', files=result.files))
-        if missing:
-            summary.append(self.tr('firmware_search_missing',
-                                   names='; '.join(self.firmware_line_name(machines, label) for label, machines in missing)))
+            if hints:
+                summary.append(self.tr('firmware_search_hint', names='; '.join(str(place) for place in hints)))
+            else:
+                summary.append(self.tr('firmware_search_hint_none'))
+        if not any(row['kind'] == 'item' and row['state'] in ('found', 'set') for row in rows):
+            return {'lines': [], 'summary': '\n'.join(summary)}
         from .firmware_store import store_directory
-        return {'lines': shown, 'summary': '\n'.join(summary), 'copy_folder': str(store_directory())}
+        return {'lines': [row for row in rows], 'summary': '\n'.join(summary), 'copy_folder': str(store_directory())}
+
+    @background
+    def op_firmware_fetch(self, ticked=None):
+        """« Récupérer les BIOS »: copy the ticked firmware of the last review, and what the fields already hold, into the machines'
+        folders of the BIOS tree (bios_tree.fetch); the answer's `values` are the Options fields to point at the copies."""
+        from . import bios_tree
+        ticked = {option: bool(on) for option, on in ticked.items()} if isinstance(ticked, dict) else None
+        done = bios_tree.fetch(self.firmware_lines, self.firmware_current, ticked=ticked)
+        for option, error in done.failed:
+            self.log(f'{option}: {error}')
+        return {'values': done.values, 'copied': len(done.copied), 'same': len(done.same),
+                'failed': [option for option, _ in done.failed],
+                'message': self.tr('firmware_fetched', copied=len(done.copied), same=len(done.same), failed=len(done.failed))}
 
     def op_firmware_cancel(self):
         self.firmware_cancel.set()
         return {}
-
-    @background
-    def op_firmware_use(self, ticked, chosen=None, copy=False):
-        """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option). With `copy`
-        the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed`, when
-        there is one, names the options left on the original file."""
-        from .firmware_search import to_apply
-        from .firmware_store import copy_into, gather_into
-        chosen = {option: int(index) for option, index in (chosen or {}).items()}
-        gather = {}
-        values = to_apply(self.firmware_lines, dict(ticked), chosen, gather)
-        values, failed = gather_into(values, gather)
-        if copy:
-            values, kept = copy_into(values)
-            failed += kept
-        for option, error in failed:
-            self.log(f'{option}: {error}')
-        return {'values': values, **({'failed': [option for option, _ in failed]} if failed else {})}
 
     def firmware_line_name(self, machines, label):
         """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when it already names one."""

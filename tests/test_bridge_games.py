@@ -107,24 +107,6 @@ class Firmware(unittest.TestCase):
         with patch.object(firmware_search, 'search', return_value=SimpleNamespace(cancelled=True)):
             self.assertEqual(owner.op_firmware_search('Z:/nowhere'), {'cancelled': True})
 
-    def test_only_the_ticked_lines_are_written(self):
-        owner = host(firmware_lines=['lines'])
-        with patch.object(firmware_search, 'to_apply', return_value={'ng_bios': 'x'}) as apply:
-            self.assertEqual(owner.op_firmware_use({'ng_bios': True}, {'ng_bios': '1'}), {'values': {'ng_bios': 'x'}})
-        apply.assert_called_once_with(['lines'], {'ng_bios': True}, {'ng_bios': 1}, {})
-
-    def test_with_copy_the_paths_name_the_copies_and_a_failed_one_is_said(self):
-        owner = host(firmware_lines=['lines'])
-        with tempfile.TemporaryDirectory() as folder:
-            source, missing, store = Path(folder) / 'gba_bios.bin', str(Path(folder) / 'gone.bin'), Path(folder) / 'store'
-            source.write_bytes(b'bios')
-            found = {'gba_bios': str(source), 'ng_bios': missing}
-            with patch.object(firmware_search, 'to_apply', return_value=found), \
-                    patch.object(firmware_store, 'store_directory', return_value=store):
-                answer = owner.op_firmware_use({'gba_bios': True, 'ng_bios': True}, copy=True)
-            self.assertEqual(answer, {'values': {'gba_bios': str(store / 'gba_bios.bin'), 'ng_bios': missing}, 'failed': ['ng_bios']})
-            self.assertEqual(source.read_bytes(), b'bios')
-
 
 class MachinesShown(unittest.TestCase):
     def test_the_machines_a_refresh_is_limited_to(self):

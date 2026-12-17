@@ -24,6 +24,19 @@ pub struct SheetRow {
     pub indent: bool,
 }
 
+/// What a row is, in a list of grouped rows (`Sheet::levels`): the headings (family, maker, machine) and the firmware lines under
+/// them, whose last word is drawn with a mark (a tick for found and already set, a cross for missing, none for optional). The
+/// firmware dialog's rows; every other sheet leaves `levels` empty and its rows are drawn plainly.
+pub mod level {
+    pub const FAMILY: u8 = 1;
+    pub const MAKER: u8 = 2;
+    pub const MACHINE: u8 = 3;
+    pub const FOUND: u8 = 4;
+    pub const SET: u8 = 5;
+    pub const MISSING: u8 = 6;
+    pub const OPTIONAL: u8 = 7;
+}
+
 /// What the button's action carries back.
 #[derive(Clone, Debug, Default)]
 pub struct Answer {
@@ -53,6 +66,10 @@ pub struct Sheet {
     pub message: String,
     pub headings: Vec<String>,
     pub rows: Vec<SheetRow>,
+    /// The kind of each row (`level`), for a list grouped by headings; empty for a plain list.
+    pub levels: Vec<u8>,
+    /// Most rows shown at once before the list scrolls.
+    pub most: usize,
     /// One row is chosen by a click (a double click presses the primary button).
     pub pick: bool,
     pub selected: Option<usize>,
@@ -82,7 +99,7 @@ impl Sheet {
     pub fn new(title: String, message: String, rows: Vec<SheetRow>, buttons: Vec<Choice>, escape: Action) -> Sheet {
         let focus = buttons.iter().position(|choice| choice.primary).unwrap_or(0);
         Sheet {
-            title, message, headings: Vec::new(), rows, pick: false, selected: None, notes: Vec::new(), check: None,
+            title, message, headings: Vec::new(), rows, levels: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
             after: Vec::new(), buttons, escape, need: Need::Nothing, focus, first: 0, shown: 0, hover: None,
             rows_rect: Rect::default(), row_h: 1, bar: Rect::default(), check_rect: Rect::default(), button_rects: Vec::new(),
             last_click: None, frame: Rect::default(),
@@ -136,7 +153,7 @@ impl Sheet {
             + notes_h(&notes) + if self.check.is_some() { p.px(10.0) + check_lines as i32 * small_line.max(p.px(15.0)) } else { 0 }
             + notes_h(&after) + p.px(16.0) + button_h + pad_y;
         let room_rows = ((window.1 - p.px(16.0) - fixed) / self.row_h.max(1)).max(2) as usize;
-        self.shown = self.rows.len().min(MOST_ROWS).min(room_rows).max(1);
+        self.shown = self.rows.len().min(self.most).min(room_rows).max(1);
         self.first = self.first.min(self.rows.len().saturating_sub(self.shown));
         let height = (fixed + self.shown as i32 * self.row_h).min(window.1 - p.px(8.0));
         let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
@@ -186,7 +203,20 @@ impl Sheet {
             } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some()) {
                 p.c.fill(rect, pal.hover);
             }
-            let mut at = rect.x + p.px(8.0) + if row.indent { p.px(18.0) } else { 0 };
+            let kind = self.levels.get(index).copied().unwrap_or(0);
+            if kind == level::FAMILY {
+                p.c.fill(rect, pal.panel);
+            }
+            let mut at = rect.x + p.px(8.0) + match kind {
+                0 => if row.indent { p.px(18.0) } else { 0 },
+                level::FAMILY => 0,
+                level::MAKER => p.px(12.0),
+                level::MACHINE => p.px(24.0),
+                _ => p.px(24.0) + if row.indent { p.px(12.0) } else { 0 },
+            };
+            if let (None, true) = (row.tick, kind >= level::FOUND) {
+                at += check_size + p.px(8.0); // no box on this line: its words stay in line with the ones that have one
+            }
             if let Some(on) = row.tick {
                 let state = State { hover: hover == Some(Hit::Row(index)), ..State::default() };
                 p.check_box(Rect::new(at, rect.y + (row_h - check_size) / 2, check_size, check_size), "", on, small, state);
@@ -195,7 +225,29 @@ impl Sheet {
             for (column, cell) in row.cells.iter().enumerate() {
                 let w = widths.get(column).copied().unwrap_or(0) - if column == 0 { at - rect.x - p.px(8.0) } else { 0 };
                 let ink = if row.indent || column > 0 { pal.muted } else { pal.text };
-                if column > 0 && self.headings.is_empty() {
+                if kind != 0 && column == 0 {
+                    // grouped rows: family and maker are headings, a machine and a firmware line plain words
+                    let ink = if kind == level::FAMILY { pal.gold } else { pal.text };
+                    let style = if kind <= level::MAKER { p.bold(9.0) } else { small };
+                    let shown = if kind == level::FAMILY { cell.to_uppercase() } else { cell.clone() };
+                    p.text_left(Rect::new(at, rect.y, w - p.px(12.0), row_h), &shown, style, ink);
+                } else if kind >= level::FOUND && column == 1 {
+                    let ink = match kind { level::MISSING => pal.error, level::OPTIONAL => pal.muted, _ => pal.success };
+                    let right = rect.right() - p.px(10.0);
+                    let drawn = p.text_right(right, rect.y + (row_h - small_line) / 2, w - p.px(28.0), cell, small, ink);
+                    if kind != level::OPTIONAL {
+                        let size = p.px(10.0) as f32;
+                        let (x0, y0) = ((right - drawn - p.px(8.0)) as f32 - size, (rect.y + (row_h - p.px(10.0)) / 2) as f32);
+                        let width = (p.s.0 * 1.6).max(1.4);
+                        if kind == level::MISSING {
+                            p.c.line((x0 + size * 0.15, y0 + size * 0.15), (x0 + size * 0.85, y0 + size * 0.85), width, ink);
+                            p.c.line((x0 + size * 0.85, y0 + size * 0.15), (x0 + size * 0.15, y0 + size * 0.85), width, ink);
+                        } else {
+                            p.c.line((x0 + size * 0.1, y0 + size * 0.55), (x0 + size * 0.38, y0 + size * 0.85), width, ink);
+                            p.c.line((x0 + size * 0.38, y0 + size * 0.85), (x0 + size * 0.9, y0 + size * 0.2), width, ink);
+                        }
+                    }
+                } else if column > 0 && self.headings.is_empty() {
                     // a second cell without a heading: the row's quiet note, against the right end
                     p.text_right(rect.right() - p.px(10.0), rect.y + (row_h - small_line) / 2, w - p.px(10.0), cell, small, ink);
                 } else {
@@ -236,8 +288,11 @@ impl Sheet {
         let top = frame.bottom() - pad_y - button_h;
         let mut right = frame.right() - pad_x;
         let mut rects = Vec::new();
-        for choice in self.buttons.iter().rev() {
-            let w = (p.text.width(&choice.label, small) + p.px(28.0)).max(p.px(90.0)).min(inner);
+        // equal width, so that they line up (Arthur's rule): the widest label sets it, as far as the card allows
+        let count = self.buttons.len().max(1) as i32;
+        let widest = self.buttons.iter().map(|choice| p.text.width(&choice.label, small) + p.px(28.0)).max().unwrap_or(0).max(p.px(90.0));
+        let w = widest.min((inner - (count - 1) * p.px(8.0)) / count);
+        for _ in self.buttons.iter().rev() {
             rects.push(Rect::new(right - w, top, w, button_h));
             right -= w + p.px(8.0);
         }
@@ -263,7 +318,8 @@ impl Sheet {
             for cell in self.rows.iter().filter_map(|row| row.cells.get(column)) {
                 widest = widest.max(p.text.width(cell, small));
             }
-            widths[column] = (widest + p.px(20.0)).min(room / 3);
+            let mark = if self.levels.is_empty() { 0 } else { p.px(18.0) };
+            widths[column] = (widest + p.px(20.0) + mark).min(room / 3);
         }
         widths[0] = room - widths[1..].iter().sum::<i32>();
         widths

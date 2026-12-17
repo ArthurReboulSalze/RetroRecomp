@@ -15,7 +15,9 @@ folder (Batocera's `bios`) or any pile of loose BIOS files.
 * The registry is keyed by option name and every path option of every profile must appear in it
   (`tests/test_machine_registry.py`); a new machine adds its line here, and the search itself holds no list of machines.
 * The walk is bounded: files over `MAX_FILE_BYTES` are not read, links, junctions and other reparse points are never
-  followed (nothing outside the chosen folder is read), at most `MAX_FILES` files are looked at, and a cancel event stops it.
+  followed, at most `MAX_FILES` files are looked at, and a cancel event stops it. The only folders read outside the chosen one are
+  the BIOS folders a front-end keeps next to its `roms` folder (`sibling_bios_folders`: Batocera's `bios`, RetroArch's `system`),
+  which are walked first so that the file limit never stops the walk before them.
 * Nothing is written, copied, moved or uploaded here: `search` reads, `review` proposes, `to_apply` returns the paths the
   player ticked, which the window writes to its fields as the Browse buttons do. A path is kept as it is on disk.
 """
@@ -390,9 +392,66 @@ def missing_recognisers() -> list:
 
 # --- the walk ------------------------------------------------------------------------------------------------------------
 
+BIOS_NAMES = ('bios',)                 # a folder of this name next to the chosen one (or next to its `roms` folder)
+ROMS_SIBLING_NAMES = ('bios', 'system')   # next to a `roms` folder only: Batocera's `bios`, RetroArch's `system`
+
+
+def sibling_bios_folders(folder) -> list:
+    """The BIOS folders a front-end keeps beside the folder the player chose, to be searched first: when `folder` is a `roms`
+    folder or lies inside one, the `bios` and `system` folders next to that `roms` folder (Batocera `<share>/bios`, RetroArch
+    `system`); in any case a `bios` folder next to `folder` itself. Folders that are links, that hold the chosen folder or are
+    held by it are left out; a folder that cannot be listed is left out too."""
+    folder = Path(folder)
+    roms = next((place for place in (folder, *folder.parents) if place.name.casefold() == 'roms'), None)
+    bases = []
+    if roms is not None:
+        bases.append((roms.parent, ROMS_SIBLING_NAMES))
+    bases.append((folder.parent, BIOS_NAMES))
+    found, seen = [], set()
+    for base, names in bases:
+        if base == folder:
+            continue
+        try:
+            with os.scandir(base) as scanner:
+                entries = sorted(scanner, key=lambda e: e.name.casefold())
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.casefold() not in names or _reparse(entry):
+                continue
+            try:
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            place = Path(entry.path)
+            key = os.path.normcase(str(place))
+            if key in seen or place == folder or folder.is_relative_to(place) or place.is_relative_to(folder):
+                continue
+            seen.add(key)
+            found.append(place)
+    # `bios` before `system`, whatever the base
+    return sorted(found, key=lambda place: (place.name.casefold() != 'bios',))
+
+
+def hint_folders(root, priority=()) -> list:
+    """The folders worth choosing when the file limit stopped the walk: the BIOS folders found beside the chosen one, then the ones
+    inside it named `bios` or `system`."""
+    root = Path(root)
+    found = [Path(place) for place in priority]
+    try:
+        with os.scandir(root) as scanner:
+            found += [Path(e.path) for e in sorted(scanner, key=lambda e: e.name.casefold())
+                      if e.name.casefold() in ROMS_SIBLING_NAMES and not _reparse(e) and e.is_dir(follow_symlinks=False)]
+    except OSError:
+        pass
+    return found
+
+
 @dataclass
 class Search:
     root: Path
+    priority: list = field(default_factory=list)   # the BIOS folders beside the chosen one, walked first
     hits: dict = field(default_factory=dict)     # option -> [Hit], best first
     files: int = 0           # files looked at
     links: int = 0           # links, junctions and reparse points not followed
@@ -503,9 +562,10 @@ def _gathered(option: str, hits: list) -> Hit | None:
                files=tuple(hit.path for hit in kept.values()))
 
 
-def search(root, cancel=None, progress=None) -> Search:
+def search(root, cancel=None, progress=None, first=()) -> Search:
     """Walk `root` once and return the candidates of every firmware option, best first. `cancel` is a threading.Event,
-    `progress(files, folder)` is called from the walking thread. Never raises for a file: one that cannot be read or
+    `progress(files, folder)` is called from the walking thread; `first` are folders (outside `root`) walked before it, in this order
+    (`sibling_bios_folders`), counted by the same file limit. Never raises for a file: one that cannot be read or
     checked is left out."""
     root = Path(root)
     result = Search(root)
@@ -514,7 +574,12 @@ def search(root, cancel=None, progress=None) -> Search:
     for name, recogniser in recognisers.items():
         checks.setdefault(id(recogniser.check), recogniser.check)
     raw: dict = {}
-    for path, size in _walk(root, result, cancel, progress):
+    result.priority = [Path(place) for place in first]
+
+    def files():
+        for place in (*result.priority, root):
+            yield from _walk(place, result, cancel, progress)
+    for path, size in files():
         suffix = path.suffix.casefold()
         for check in checks.values():
             if not check.accepts(size, suffix):
@@ -675,6 +740,44 @@ def _holds_cbios(option: str, current: dict) -> bool:
     return any(is_cbios(_file(str(current.get(name) or '').strip())) for name in names)
 
 
+def present(option: str, value) -> bool:
+    """Whether the firmware option holds a path that exists (a file, or a folder with something in it): « already set », whatever the
+    search found. The conversion makes its own checks; a file the converter's check does not know is still the player's choice."""
+    from .paths import selected_bios_path
+    try:
+        path = selected_bios_path(value)
+        if path is None:
+            return False
+        if path.is_dir():
+            return any(path.iterdir())
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def holds(option: str, value) -> bool:
+    """Whether the path is firmware the option's own check recognises (a file, or a folder holding such files)."""
+    from .paths import selected_bios_path
+    recogniser = RECOGNISERS.get(option)
+    try:
+        path = selected_bios_path(value)
+        if path is None or recogniser is None:
+            return False
+        if path.is_dir():
+            if recogniser.target != 'folder':
+                return False
+            from .firmware_store import _recognised
+            return any(item.name.casefold() != 'rom.key' for item in _recognised(option, path))
+        if not path.is_file():
+            return False
+        size = path.stat().st_size
+        if size > MAX_FILE_BYTES or not recogniser.check.accepts(size, path.suffix.casefold()):
+            return False
+        return any(hit[0] == option for hit in recogniser.check.identify(path))
+    except Exception:
+        return False
+
+
 def review(result: Search, current: dict) -> tuple[list, list]:
     """The lines to show, machine by machine and option by option, and the (label, machines) of the options nothing was
     found for. An option the player already set is never ticked by default (C-BIOS in an MSX field is not a choice to keep);
@@ -683,7 +786,8 @@ def review(result: Search, current: dict) -> tuple[list, list]:
     for name, key, machines in path_options():
         candidates = tuple(result.hits.get(name, ()))
         if not candidates:
-            missing.append((key.label or name, machines))
+            if not present(name, current.get(name)):
+                missing.append((key.label or name, machines))
             continue
         value = str(current.get(name) or '').strip()
         best = candidates[0].rank
