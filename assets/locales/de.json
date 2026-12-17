@@ -1466,6 +1466,8 @@
     "tip_start_front_end_fullscreen": "Das beim Start geöffnete Front-end füllt den Bildschirm. X auf dem Gamepad oder F11 holen das Fenster zurück.",
     "write_gamelist": "Write gamelist.xml",
     "write_gamelist_now": "Write gamelist.xml now",
+    "gamelists_written": "gamelist.xml written for {count} folders",
+    "gamelists_failed": "gamelist.xml not written: {error}",
     "tip_write_gamelist": "Writes or completes gamelist.xml beside your converted games (EmulationStation, Batocera, ES-DE, RetroBat), in English. Your own entries and fields are never changed.",
     "front_end_menu_style": "Aktionsmenü des Front-ends",
     "front_end_menu_wheel": "Rad",

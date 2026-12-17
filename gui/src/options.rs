@@ -835,13 +835,13 @@ fn common(ui: &Ui, f: &mut Flow) {
     for (key, label, hint) in [("use_shared_base", "use_shared_base", "tip_use_shared_base"),
                                ("startup_update_check", "startup_update_check", "tip_startup_update_check"),
                                ("beta_channel", "beta_channel", "tip_beta_channel"),
-                               ("start_front_end", "start_front_end", "tip_start_front_end"),
-                               ("write_gamelist", "write_gamelist", "tip_write_gamelist")] {
+                               ("start_front_end", "start_front_end", "tip_start_front_end")] {
         f.check(key, t(label), free, tip(&ui.strings, hint), None, 0.0);
     }
-    f.line(vec![Piece::Button(Act::WriteGamelist, t("write_gamelist_now"), free, tip(&ui.strings, "tip_write_gamelist"))]);
     f.check("start_front_end_fullscreen", t("start_front_end_fullscreen"), free && o.flag("start_front_end"),
             tip(&ui.strings, "tip_start_front_end_fullscreen"), None, 24.0);
+    f.check("write_gamelist", t("write_gamelist"), free, tip(&ui.strings, "tip_write_gamelist"), None, 0.0);
+    f.line(vec![Piece::Button(Act::WriteGamelist, t("write_gamelist_now"), free, tip(&ui.strings, "tip_write_gamelist"))]);
     f.paragraph(&t("front_end_menu_style"), false);
     f.y -= f.px(4.0);
     let (menus, chosen) = entries(&o.menus, |menu| t(&format!("front_end_menu_{menu}")), o.text("front_end_menu"));

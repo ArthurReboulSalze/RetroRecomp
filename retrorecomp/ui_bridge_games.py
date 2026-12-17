@@ -291,8 +291,12 @@ class GamesServices(CoverApplier):
         games = [g for g in self.compiled_inventory.snapshot() if g.status != 'missing' and (wanted is None or g.system in wanted)]
 
         def work():
-            changed = self.write_gamelists(games)
-            self.channel.event('gamelists_written', folders=len(changed))
+            try:
+                from . import gamelist_xml
+                changed = gamelist_xml.write_games(games, names=game_names.names())
+                self.channel.event('gamelists_written', folders=len(changed))
+            except Exception as error:
+                self.channel.event('gamelists_written', error=str(error) or type(error).__name__)
         threading.Thread(target=work, daemon=True, name='retro-recomp-gamelist').start()
         return {}
 
