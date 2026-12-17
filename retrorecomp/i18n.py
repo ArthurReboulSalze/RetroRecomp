@@ -937,6 +937,7 @@ STRINGS = {
     'tip_resume': ('Resume the paused conversions: they go on at once from where they stopped.', "Reprend les conversions en pause : elles repartent aussitôt de là où elles s'étaient arrêtées."),
     'paused_log': ('Paused: the running conversions wait, their memory kept; no new game starts.', 'En pause : les conversions en cours attendent, leur mémoire gardée ; aucun nouveau jeu ne démarre.'),
     'resumed_log': ('Resumed: the conversions go on.', 'Reprise : les conversions continuent.'),
+    'firmware_scan': ('Checking the sets for the QSound ROM: {done}/{total}', 'Contrôle des jeux pour la ROM QSound : {done}/{total}'),
     'queue_joined': ('Added to the running conversion: {count}.', 'Ajoutés à la conversion en cours : {count}.'),
     'queue_closed': ('The conversion was just ending: ask again in a moment.', 'La conversion se terminait : redemande dans un instant.'),
     'console_choice_set_aside': ('{title}: recognised as {detected}, so it is converted for {detected}. The system menu ({chosen}) only decides for files without a header; set it to Automatic to stop seeing this line.', '{title} : reconnu comme {detected}, il est donc converti pour {detected}. Le menu des systèmes ({chosen}) ne décide que pour les fichiers sans en-tête ; mets-le sur Automatique pour ne plus voir cette ligne.'),

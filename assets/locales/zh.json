@@ -1505,6 +1505,7 @@
     "cpc_start_unknown": "无法选择启动程序：请在磁盘旁建一个与磁盘同名、以 .start.txt 结尾的文本文件，写入例如 RUN\"NAME，然后重新转换。程序：{log}",
     "amiga_several_slaves": "包含多个 WHDLoad slave ({log})：每个压缩包应只含一个安装。",
     "queue_pill": "队列中：{count}",
+    "firmware_scan": "检查游戏所需的 QSound ROM：{done}/{total}",
     "queue_joined": "已加入正在进行的转换：{count}",
     "queue_closed": "转换已经结束：请稍后再试。",
     "custom_settings": "自定义设置",

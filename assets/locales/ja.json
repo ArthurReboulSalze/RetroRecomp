@@ -1505,6 +1505,7 @@
     "cpc_start_unknown": "起動プログラムを選べませんでした。ディスクの横に、ディスクと同じ名前の .start.txt ファイルを作り、RUN\"NAME のように書いてから、もう一度変換してください。プログラム: {log}",
     "amiga_several_slaves": "には複数の WHDLoad スレーブ ({log}) が含まれています。1 つのアーカイブにはインストールを 1 つだけ入れてください。",
     "queue_pill": "キュー：{count}",
+    "firmware_scan": "QSound ROMの確認：{done}/{total}",
     "queue_joined": "実行中の変換に追加：{count}",
     "queue_closed": "変換はすでに終了しました。もう一度お試しください。",
     "custom_settings": "ゲーム別設定",

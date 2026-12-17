@@ -698,7 +698,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
         use_shared = options.pop('use_shared_base', False)
         options = run_options(options)
-        check_firmware([self.items[key] for key in keys], options, self.language, self.tr)
+        check_firmware([self.items[key] for key in keys], options, self.language, self.tr, note=self.log)
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
@@ -779,7 +779,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if line.batch_side is None:
             self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
         else:
-            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr)
+            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log)
         if self.hand(line, keys) is None:
             return []
         if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too

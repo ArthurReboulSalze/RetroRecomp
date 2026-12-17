@@ -1505,6 +1505,7 @@
     "cpc_start_unknown": "das Startprogramm ließ sich nicht bestimmen: schreib es, zum Beispiel RUN\"NAME, in eine Textdatei neben der Diskette, mit ihrem Namen und der Endung .start.txt, und wandle dann erneut um. Programme: {log}",
     "amiga_several_slaves": "enthält mehrere WHDLoad-Slaves ({log}): pro Archiv wird eine Installation erwartet.",
     "queue_pill": "{count} in der Liste",
+    "firmware_scan": "Spiele auf das QSound-ROM prüfen: {done}/{total}",
     "queue_joined": "Zur laufenden Konvertierung hinzugefügt: {count}.",
     "queue_closed": "Die Konvertierung ging gerade zu Ende: bitte gleich noch einmal.",
     "custom_settings": "Eigene Einstellungen",

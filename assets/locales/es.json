@@ -1505,6 +1505,7 @@
     "cpc_start_unknown": "no se pudo elegir el programa de inicio: escríbelo, por ejemplo RUN\"NOMBRE, en un archivo de texto junto al disco, con su nombre y terminado en .start.txt, y vuelve a convertir. Programas: {log}",
     "amiga_several_slaves": "contiene varios slaves de WHDLoad ({log}): se espera una sola instalación por archivo.",
     "queue_pill": "{count} en cola",
+    "firmware_scan": "Comprobando los juegos para la ROM QSound: {done}/{total}",
     "queue_joined": "Añadidos a la conversión en curso: {count}.",
     "queue_closed": "La conversión estaba terminando: vuelve a pedirlo en un momento.",
     "custom_settings": "Ajustes personalizados",
