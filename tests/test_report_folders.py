@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from retrorecomp.platforms import target_id  # noqa: E402
 from retrorecomp import __version__, report_folders
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.compiled_games import Inventory, scan
@@ -267,7 +268,9 @@ class Upgrade(unittest.TestCase):
     def compiler(self, path, *, output, title, **options):
         output.mkdir(parents=True, exist_ok=True)
         exe = output / 'build.exe'
-        exe.write_bytes(b'MZ authored executable')
+        # this platform's own kind of executable: another's is foreign (batch._foreign_binary), an ELF of this machine on Linux
+        elf = b'\x7fELF\x02\x01' + bytes(12) + (183 if target_id().endswith('arm64') else 62).to_bytes(2, 'little')
+        exe.write_bytes((b'MZ' if os.name == 'nt' else elf) + b' authored executable')
         data = {'tool': 'Retro-Recomp', 'system': {'id': 'sms'}, 'version': __version__, 'rom': {'name': path.name},
                 'executable': exe.name,
                 'runtime_feedback': ingest(self.item.system, self.item.sha256, output),
