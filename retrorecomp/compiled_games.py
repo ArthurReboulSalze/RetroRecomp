@@ -902,6 +902,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             pass
     count, found, visited, errors = 0, set(), set(), set()
     deferred = []
+    # the folders where another machine's games were left out (a folder no machine names: a player's own, a subfolder): their
+    # signature is not kept, or a scan of that machine would take the folder as already read and miss a game added there
+    partial = set()
     def recover(folder, names):
         """The folder's report-less executables; those that look like ours but cannot be named, returned."""
         nonlocal count
@@ -942,6 +945,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     unnamed.append(path)      # ours (its marker), but no console folder names its machine
                     continue
                 if not wanted(system):
+                    partial.add(os.path.normcase(str(folder)))
                     continue
                 # Only what the file itself proves: a report of another copy (the folder it was moved from) describes
                 # that copy, so the level, version and interpreter share it gave are not carried over.
@@ -1014,6 +1018,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 break
             game = games[0]
             if not wanted(game.system):
+                partial.add(os.path.normcase(str(folder)))
                 continue
             if len(games) == 1 and game.key in reused:
                 found.add(game.key)
@@ -1053,6 +1058,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
         # kept for the next scan, unless it was cut short or wrote reports here (read once more, as written)
         if not cancel.is_set() and len(found) < MAX_GAMES and not (rebuilt is not None and len(rebuilt) > rebuilt_before):
             here = os.path.normcase(str(folder))
+            if here in partial:
+                continue
             folders.keep(folder, signature, {key for key in found if os.path.dirname(key) == here}, unnamed, reports)
     # Reconcile all saved paths, including stale aliases outside the new scan
     # roots. Do not prune an interrupted scan or an unavailable drive/subtree.

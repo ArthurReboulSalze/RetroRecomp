@@ -1836,6 +1836,7 @@ STRINGS = {
     'front_end_favorites': ('Favorites', 'Favoris'),
     'front_end_search': ('Search', 'Recherche'),
     'front_end_all_machines': ('All machines', 'Toutes les machines'),
+    'front_end_scanning': ('Searching…', 'Recherche en cours…'),
     'front_end_shoot': ('Shoot', 'Shoot'),
     'family_home': ('Home consoles', 'Consoles de salon'),
     'family_handheld': ('Handhelds', 'Portables'),

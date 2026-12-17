@@ -486,6 +486,8 @@ impl App {
         wall.shelf = index;
         let id = wall.shelves[index].id.clone();
         let ready = wall.loaded && ui.games.loaded;
+        // placed for the first time (an opening): its machine checked too, as on a switch (a first visit is scanned once)
+        let first = ready && !wall.placed;
         wall.placed |= ready;
         let changed = ready && id != SEARCH && id != wall.memory.console;
         if changed {
@@ -498,7 +500,10 @@ impl App {
         wall.scroll = 0;
         if changed {
             self.wall_request("front_end_save", obj([("console", id.into())]), WPending::Pad);
-            // another machine shown: its rows checked, and its folder scanned again only if it changed (at most every 20 s)
+        }
+        if changed || first {
+            // another machine shown: its rows checked, and its folder scanned again only if it changed or was never scanned
+            // (at most every 20 s a machine)
             self.wall_games_refresh();
         }
         self.wall_see(self.ui.wall.focus);
@@ -1757,7 +1762,7 @@ impl App {
                         self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
-                Tool::Count | Tool::Badge => {}
+                Tool::Count | Tool::Badge | Tool::Status => {}
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)

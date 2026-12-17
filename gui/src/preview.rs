@@ -179,7 +179,7 @@ fn preview() {
              ("games-delete", 1120, 940, 1.0, false), ("compiled-prompt", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
-             ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
+             ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-scanning", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
              ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
@@ -361,6 +361,7 @@ fn preview() {
             ui.player.name = "Commandant Pixel de la Mer Noire".into(); // 32 characters, the site's limit
         }
         ui.wall.open = name.starts_with("wall");
+        ui.games.working = name == "wall-scanning";          // a Refresh under way: « Searching… » beside its button
         if ui.wall.open {
             front_end(&mut ui, &root, name);
         }

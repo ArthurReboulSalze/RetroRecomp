@@ -365,6 +365,23 @@ class PerMachineScan(TestCase):
             self.export('Master System', 'sms')
             self.export('Mega Drive', 'md')
 
+    def test_a_folder_no_machine_names_is_not_taken_as_read_by_another_machines_scan(self):
+        # an independent review (17 Dec 2026): a subfolder or a mixed folder read by a scan limited to another machine kept
+        # its new signature with that machine's games only, and a game added there never showed again
+        from retrorecomp.compiled_games import folders_changed
+        for place in ('Master System/Collection', 'Mix'):
+            with self.subTest(place):
+                self.export(place, 'sms')
+                if place == 'Mix':
+                    self.export(place, 'md')
+                self.scanned()
+                before = len(self.inventory.snapshot())
+                self.export(place, 'sms')
+                self.scanned({'md'})                    # on the Mega Drive shelf, Refresh
+                self.assertTrue(folders_changed(self.inventory, {'sms'}), 'the switch to the Master System sees it')
+                self.assertEqual(len(self.scanned({'sms'})[1]), before + 1, 'Refresh on the Master System lists it')
+                self.assertEqual(len(self.scanned()[1]), before + 1)
+
     def export(self, folder, system):
         self.count += 1
         identity = f'{self.count:064x}'

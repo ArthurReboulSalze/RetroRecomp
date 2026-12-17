@@ -109,6 +109,8 @@ class GamesServices(CoverApplier):
     def games_setup(self):
         self.games_running = False             # a scan, a rescan or a quiet refresh is at work
         self.games_refreshed_at = {}           # by the machines refreshed (None: every one), when
+        self.games_pending = None              # (kind, work) asked while a scan ran: run after it, the last one wins
+        self.games_lock = threading.Lock()
         self.unidentified, self.rebuilt_games = [], []
         self.game_process, self.played = None, None
         self.looking_up = False
@@ -151,11 +153,15 @@ class GamesServices(CoverApplier):
         return {'games': self.games_records(), 'unidentified': [Path(path).name for path in self.unidentified],
                 'rebuilt': len(self.rebuilt_games)}
 
-    def games_work(self, callback):
-        """A scan or a rescan in a worker, one at a time; a line may run meanwhile (Arthur, 13 Dec 2026)."""
-        if self.games_running:
-            return False
-        self.games_running = True
+    def games_work(self, callback, queue=False):
+        """A scan or a rescan in a worker, one at a time; a line may run meanwhile (Arthur, 13 Dec 2026). With `queue`, one
+        asked while another runs waits for it (games_queue) instead of being refused."""
+        with self.games_lock:
+            if self.games_running:
+                if queue:
+                    self.games_pending = ('scan', lambda: self.games_work(callback))
+                return queue
+            self.games_running = True
 
         def worker():
             error = None
@@ -164,10 +170,26 @@ class GamesServices(CoverApplier):
             except Exception as exc:
                 error = str(exc) or type(exc).__name__
             self.games_running = False
-            self.channel.event('games_done', games=self.games_records(), error=error,
+            # `waiting`: a scan the player asked meanwhile runs next (the window keeps saying a search is under way)
+            waiting = self.games_pending is not None and self.games_pending[0] == 'scan'
+            self.channel.event('games_done', games=self.games_records(), error=error, waiting=waiting,
                                unidentified=[Path(path).name for path in self.unidentified], rebuilt=len(self.rebuilt_games))
+            self.games_next()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-games').start()
         return True
+
+    def games_queue(self, kind, work):
+        """Keep the latest request asked while a scan runs (the front-end's switch or its Refresh): a Refresh is never replaced
+        by a switch's quiet refresh; any other request replaces the one waiting."""
+        if not (kind == 'refresh' and self.games_pending is not None and self.games_pending[0] == 'scan'):
+            self.games_pending = (kind, work)
+
+    def games_next(self):
+        """After a scan or a quiet refresh: the request that waited for it."""
+        with self.games_lock:
+            pending, self.games_pending = self.games_pending, None
+        if pending is not None:
+            pending[1]()
 
     def op_games_scan(self, folder=None, systems=None):
         """Scan games (with `folder`: a folder the player added, kept among the collection's roots; with `systems`, only those
@@ -181,7 +203,8 @@ class GamesServices(CoverApplier):
         preferences = conversion_preferences(self.saved)
         roots = [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
         chosen = None if folder else machines(systems)       # a folder the player added: every machine's games in it
-        return {'started': self.games_work(lambda: self.scan_machines(chosen, preferences, roots))}
+        # pressed while a scan runs: it waits for it (the window shows that a search is under way meanwhile)
+        return {'started': self.games_work(lambda: self.scan_machines(chosen, preferences, roots), queue=True)}
 
     def scan_machines(self, chosen, preferences, roots=None, progress=True):
         """Scan these machines' exports (None: every machine's); a folder unchanged since the last scan is not read again."""
@@ -221,9 +244,16 @@ class GamesServices(CoverApplier):
         from .ui_bridge import conversion_preferences
         chosen = machines(systems)
         which = None if chosen is None else tuple(sorted(chosen))
-        if self.games_running or self.line is not None or time.monotonic() - self.games_refreshed_at.get(which, -every) < every:
+        if self.line is not None or time.monotonic() - self.games_refreshed_at.get(which, -every) < every:
             return {}
-        self.games_running, self.games_refreshed_at[which] = True, time.monotonic()
+        with self.games_lock:
+            if self.games_running:
+                # the player switched machine while a scan runs: the last machine shown is refreshed after it
+                if chosen is not None and not keys:
+                    self.games_queue('refresh', lambda: self.op_games_refresh(systems=systems, every=every))
+                return {}
+            self.games_running = True
+        self.games_refreshed_at[which] = time.monotonic()
         games = self.chosen_games(keys) if keys else None
         preferences = conversion_preferences(self.saved)
 
@@ -242,6 +272,7 @@ class GamesServices(CoverApplier):
             self.games_running = False
             if changed:
                 self.channel.event('games_changed')
+            self.games_next()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-refresh').start()
         return {}
 

@@ -689,12 +689,12 @@ impl FrontEnd {
             .unwrap_or_else(|| self.index_of(FAVORITES))
     }
 
-    /// The machines of the shelf shown, for a refresh limited to them (the services scan only their folders): None, every
-    /// machine, on « All machines » and the search (Arthur, 17 Dec 2026: « All » is refreshed only when the player is on it
-    /// and asks).
+    /// The machines of the shelf shown, for a refresh limited to them (the services scan only their folders; the search: the
+    /// machines of the games it found): None, every machine, on « All machines » only (Arthur, 17 Dec 2026: « All » is
+    /// refreshed only when the player is on it and asks).
     pub fn shown_machines(&self, list: &[Game]) -> Option<Vec<String>> {
         let shelf = self.shelves.get(self.shelf)?;
-        if shelf.id == ALL || shelf.id == SEARCH {
+        if shelf.id == ALL {
             return None;
         }
         if is_machine(&shelf.id) {
