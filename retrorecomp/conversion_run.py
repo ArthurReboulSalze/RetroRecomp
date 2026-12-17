@@ -104,7 +104,18 @@ class RunHost:
             self.compiled_inventory.save()
             self.messages.put(('collection_changed',))
             self.note_conversion(result, game)
+            if preferences.get('write_gamelist', True) is not False:
+                self.write_gamelists([game])
         except (OSError,ValueError,TypeError,KeyError):pass
+
+    def write_gamelists(self, games):
+        """Write or merge the gamelist.xml of the folders these games sit in (gamelist_xml.py); never an error for a conversion."""
+        try:
+            from . import game_names, gamelist_xml
+            return gamelist_xml.write_games(games, names=game_names.names())
+        except Exception as error:
+            self.messages.put(('log', f'gamelist.xml: {error}'))
+            return []
 
     def note_conversion(self, result, game):
         """A game converted successfully while signed in: the next send tells

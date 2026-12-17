@@ -177,6 +177,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # Measures the time of each phase of a conversion; changes nothing a game is or does.
                                'timings',
                                'game_details','game_metadata','rom_sources',
+                               # EmulationStation's gamelist.xml beside the games, written after a conversion and read for the card.
+                               'gamelist_xml',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.

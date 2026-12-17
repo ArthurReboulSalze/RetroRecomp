@@ -428,6 +428,7 @@ impl App {
                 self.path_picker("output".into(), true, Vec::new(), title);
             }
             Act::RomFolders => self.roms_open(),
+            Act::WriteGamelist => self.request("gamelists_write", obj([]), Pending::Ignore),
             Act::Browse { key, folder } => {
                 let option = self.ui.options.current().and_then(|machine| machine.options.iter().find(|option| option.name == key)).cloned();
                 let (patterns, title) = match &option {

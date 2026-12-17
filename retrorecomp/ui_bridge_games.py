@@ -284,6 +284,18 @@ class GamesServices(CoverApplier):
         self.channel.event('games_changed')
         return {'name': kept}
 
+    def op_gamelists_write(self, systems=None):
+        """« Write gamelist.xml »: the file of every machine folder (of these machines, else all) with games, merged with the
+        player's own (gamelist_xml.py). Runs apart; answers at once, then `gamelists_written`."""
+        wanted = {s for s in systems if isinstance(s, str)} if isinstance(systems, list) else None
+        games = [g for g in self.compiled_inventory.snapshot() if g.status != 'missing' and (wanted is None or g.system in wanted)]
+
+        def work():
+            changed = self.write_gamelists(games)
+            self.channel.event('gamelists_written', folders=len(changed))
+        threading.Thread(target=work, daemon=True, name='retro-recomp-gamelist').start()
+        return {}
+
     def op_favorite(self, keys, value):
         self.compiled_inventory.set_favorites(self.chosen_games(keys), bool(value))
         return {}

@@ -75,7 +75,11 @@ class Cards:
 
     def metadata(self, game, language):
         data = self.load(game).get('languages', {})
-        return data.get(language, {}) if isinstance(data, dict) else {}
+        record = data.get(language, {}) if isinstance(data, dict) else {}
+        if game.executable:     # an EmulationStation gamelist.xml beside the game fills what the card leaves empty
+            from . import gamelist_xml
+            record = gamelist_xml.fill_metadata(record, game.executable)
+        return record
 
     def save_metadata(self, game, language, record):
         if language not in ('en','fr','de','it','es','ja','zh','ru'):raise ValueError('Invalid language')
@@ -226,6 +230,9 @@ class Cards:
                 self.set_cover(game,payload,source=art.get('source_page',''),report_stamp=stamp)
                 return payload, cached, stamp
             except (OSError, ValueError):pass
+        if cached is None and game.executable:      # no cover of ours: the picture a gamelist.xml names, when it is inside the folder
+            from . import gamelist_xml
+            cached = gamelist_xml.cover_bytes(game.executable)
         return None, cached, stamp
 
     def online_cover(self, game, typed=''):
