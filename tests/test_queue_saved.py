@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from threading import Lock
@@ -84,15 +85,66 @@ class SavedQueue(unittest.TestCase):
                                 ('Second', 'a/Second.slave', None, None)])
         self.assertEqual(host.restore_choices, {})
 
-    def test_a_game_removed_from_a_file_of_several_stays_out_and_missing_files_are_dropped(self):
+    def saved(self):
+        return queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
+
+    def test_a_game_removed_from_a_file_of_several_stays_out_and_an_offline_file_keeps_its_rows(self):
         items = self.items()
         self.closed_with([items[0], items[2]])
-        self.one.unlink()
+        moved = self.one.rename(self.root / 'away.sms')          # its NAS is offline at this start
         host = self.host(load_roms_at_start=False)
         paths = host.op_start_roms()['paths']
         self.assertEqual(paths, [str(self.archive)])
         self.rescan(host, paths)
         self.assertEqual([item.title for item in host.items.values()], ['Second'])
+        self.assertEqual([(row['path'], row['video']) for row in self.saved()],
+                         [(str(self.archive), None), (str(self.one), 'pal')], 'the offline row waits in the saved queue')
+        moved.rename(self.one)                                   # back at the next start
+        host = self.host(load_roms_at_start=False)
+        self.rescan(host, host.op_start_roms()['paths'])
+        self.assertEqual(sorted((item.title, item.standard_override) for item in host.items.values()),
+                         [('One', 'pal'), ('Second', None)])
+
+    def test_a_row_removed_after_it_came_back_is_never_written_back(self):
+        self.closed_with(self.items())
+        host = self.host(load_roms_at_start=False)
+        paths = host.op_start_roms()['paths']
+        self.rescan(host, paths[:1])                             # the start's scan stopped after the first file
+        first = next(key for key, item in host.items.items() if item.path == self.one)
+        host.op_remove([first])
+        self.assertEqual([row['variant'] for row in self.saved()], ['a/First.slave', 'a/Second.slave'],
+                         'the file not read back yet waits, the removed row is gone')
+        self.rescan(host, paths[1:])
+        second = next(key for key, item in host.items.items() if item.variant == 'a/Second.slave')
+        host.op_remove([second])
+        self.assertEqual([row['variant'] for row in self.saved()], ['a/First.slave'])
+
+    def test_a_file_saved_as_one_game_that_now_holds_several_gives_them_all(self):
+        self.closed_with([BatchItem(self.archive, 'Two games', 'amiga', '9' * 64, cover=self.cover)])
+        host = self.host(load_roms_at_start=False)
+        self.rescan(host, host.op_start_roms()['paths'])
+        self.assertEqual([(item.variant, item.cover) for item in host.items.values()],
+                         [('a/First.slave', self.cover), ('a/Second.slave', self.cover)])
+        self.assertEqual(host.restore_choices, {})
+
+    def test_an_older_picture_of_the_queue_never_lands_after_a_newer_one(self):
+        host = self.host()
+        items = self.items()
+        host.items = {'r0': items[0], 'r1': items[1]}
+        real, first = queue_state.save_queue, threading.Event()
+
+        def slow(path, rows):
+            if not first.is_set():
+                first.set()
+                time.sleep(0.3)                                  # the worker's save, still writing
+            return real(path, rows)
+        with patch.object(queue_state, 'save_queue', side_effect=slow):
+            worker = threading.Thread(target=host.save_queue)
+            worker.start()
+            first.wait(WAIT)
+            host.op_remove(['r1'])                               # the window's request, meanwhile
+            worker.join(WAIT)
+        self.assertEqual([row['variant'] for row in self.saved()], [''])
 
     def test_with_the_folder_option_on_the_queue_and_the_roms_folder_merge_without_duplicates(self):
         self.closed_with(self.items()[:1])
