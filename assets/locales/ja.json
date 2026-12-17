@@ -1467,6 +1467,7 @@
     "write_gamelist": "gamelist.xml を書き出す",
     "write_gamelist_now": "今すぐ gamelist.xml を書き出す",
     "gamelists_written": "{count} 個のフォルダーに gamelist.xml を書き出しました",
+    "gamelists_current": "gamelist.xml は最新です",
     "gamelists_failed": "gamelist.xml を書き出せませんでした: {error}",
     "tip_write_gamelist": "変換したゲームの横に gamelist.xml を書き出すか更新します（EmulationStation、Batocera、ES-DE、RetroBat）。内容は英語です。あなた自身のエントリーやフィールドは変更されません。",
     "front_end_menu_style": "フロントエンドのアクションメニュー",

@@ -1879,6 +1879,7 @@ STRINGS = {
     'start_front_end': ('Start Retro-Recomp in Front-end mode', 'Démarrer Retro-Recomp en mode Front-end'),
     'write_gamelist': ('Write gamelist.xml', 'Écrire gamelist.xml'),
     'gamelists_written': ('gamelist.xml written for {count} folders', 'gamelist.xml écrit pour {count} dossiers'),
+    'gamelists_current': ('gamelist.xml already up to date', 'gamelist.xml déjà à jour'),
     'gamelists_failed': ('gamelist.xml not written: {error}', 'gamelist.xml non écrit : {error}'),
     'write_gamelist_now': ('Write gamelist.xml now', 'Écrire gamelist.xml maintenant'),
     'tip_write_gamelist': ('Writes or completes gamelist.xml beside your converted games (EmulationStation, Batocera, ES-DE, RetroBat), in English. Your own entries and fields are never changed.', 'Écrit ou complète gamelist.xml à côté de tes jeux convertis (EmulationStation, Batocera, ES-DE, RetroBat), en anglais. Tes propres entrées et champs ne sont jamais modifiés.'),

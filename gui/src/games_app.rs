@@ -308,12 +308,10 @@ impl App {
             "gamelists_written" => {
                 let line = match event.get("error").opt_str() {
                     Some(error) => self.ui.strings.f("gamelists_failed", &[("error", Arg::S(error.to_string()))]),
-                    None if event.get("folders").num() == 0.0 => String::new(),
+                    None if event.get("folders").num() == 0.0 => self.ui.strings.t("gamelists_current"),
                     None => self.ui.strings.f("gamelists_written", &[("count", Arg::N(event.get("folders").num()))]),
                 };
-                if !line.is_empty() {
-                    self.ui.log.push(&line);
-                }
+                self.ui.log.push(&line);
             }
             "played" => {
                 if self.ui.games.playing.as_deref() == Some(event.get("key").str()) {

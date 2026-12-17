@@ -1467,6 +1467,7 @@
     "write_gamelist": "Scrivi gamelist.xml",
     "write_gamelist_now": "Scrivi gamelist.xml ora",
     "gamelists_written": "gamelist.xml scritto per {count} cartelle",
+    "gamelists_current": "gamelist.xml già aggiornato",
     "gamelists_failed": "gamelist.xml non scritto: {error}",
     "tip_write_gamelist": "Scrive o completa gamelist.xml accanto ai tuoi giochi convertiti (EmulationStation, Batocera, ES-DE, RetroBat), in inglese. Le tue voci e i tuoi campi non vengono mai modificati.",
     "front_end_menu_style": "Menu azioni del Front-end",
