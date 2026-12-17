@@ -31,6 +31,8 @@ pub enum Tool {
     More,
     Screen,
     Close,
+    /// « Searching… » beside the Refresh button while a search the player asked runs or waits for another.
+    Status,
 }
 
 /// What is under the pointer in the front-end.
@@ -228,6 +230,12 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     for tool in [Tool::Search, Tool::Favorites, Tool::Scan] {
         push(l, tool, x1 - icon_w, x1);
         x1 -= icon_w + gap;
+    }
+    if ui.games.working {
+        let words = ui.tr("front_end_scanning");
+        let width = text.width(&words, z.bar_ui(10.0)) + z.cx(6.0);
+        push(l, Tool::Status, x1 + gap - width, x1 + gap);
+        x1 -= width;
     }
     if wall.badge.0 > 0 || wall.badge.1.is_some_and(|until| until > Instant::now()) {
         push(l, Tool::Badge, x1 - height, x1);
@@ -490,6 +498,10 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     if let Some(rect) = rect_of(Tool::Scan) {
         let colour = chip(p, rect, ui.games.working, hovered(ui, Tool::Scan));
         p.icon(Icon::Refresh, colour, z.cx(18.0), false, (rect.x + rect.w / 2, middle));
+    }
+    if let Some(rect) = rect_of(Tool::Status) {
+        let style = z.bar_ui(10.0);
+        p.text_right(rect.right() - z.cx(6.0), middle - p.text.line_height(style) / 2, rect.w, &ui.tr("front_end_scanning"), style, pal.muted);
     }
     if let Some(rect) = rect_of(Tool::Badge) {
         let (cx, cy) = ((rect.x + rect.w / 2) as f32, middle as f32);
@@ -1077,6 +1089,7 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::Fewer => ui.tr("front_end_fewer_covers"),
         Tool::More => ui.tr("front_end_more_covers"),
         Tool::Count => ui.strings.f("front_end_per_row", &[("count", columns.into())]),
+        Tool::Status => ui.tr("front_end_scanning"),
         Tool::Screen => ui.tr(if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" }),
         Tool::Close => ui.tr("front_end_close"),
         Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -123,6 +124,59 @@ class Firmware(unittest.TestCase):
                 answer = owner.op_firmware_use({'gba_bios': True, 'ng_bios': True}, copy=True)
             self.assertEqual(answer, {'values': {'gba_bios': str(store / 'gba_bios.bin'), 'ng_bios': missing}, 'failed': ['ng_bios']})
             self.assertEqual(source.read_bytes(), b'bios')
+
+
+class MachinesShown(unittest.TestCase):
+    def test_the_machines_a_refresh_is_limited_to(self):
+        from retrorecomp.ui_bridge_games import machines
+        self.assertEqual(machines(['sms', 'gg']), {'sms', 'gg'})
+        self.assertEqual(machines([]), set(), 'an empty shelf: no machine')
+        for every in (None, 'sms', [1], {'sms': 1}):
+            self.assertIsNone(machines(every), every)
+
+
+class ScanQueue(unittest.TestCase):
+    """A Refresh pressed or a machine switched to while a scan runs waits for it (one slot, the last one wins; a Refresh is
+    never replaced by a switch's quiet refresh), instead of being dropped (independent review, 17 Dec 2026)."""
+
+    def services(self):
+        import threading
+        from unittest.mock import Mock
+        from retrorecomp.ui_bridge_games import GamesServices
+        services = GamesServices.__new__(GamesServices)
+        services.games_setup()
+        services.channel, services.line = Mock(), None
+        services.games_records = lambda: []
+        return services, threading.Event()
+
+    def test_a_refresh_pressed_during_a_scan_runs_after_it(self):
+        services, release = self.services()
+        ran = []
+        self.assertTrue(services.games_work(lambda: (release.wait(5), ran.append('first')), queue=True))
+        self.assertTrue(services.games_work(lambda: ran.append('second'), queue=True), 'queued, not refused')
+        services.games_queue('refresh', lambda: ran.append('switch'))
+        self.assertEqual(services.games_pending[0], 'scan', 'a switch never replaces a Refresh')
+        release.set()
+        for _ in range(500):
+            if len(ran) == 2 and not services.games_running:
+                break
+            time.sleep(0.01)
+        self.assertEqual(ran, ['first', 'second'])
+        done = [call.kwargs for call in services.channel.event.call_args_list if call.args[0] == 'games_done']
+        self.assertEqual([event['waiting'] for event in done], [True, False], 'the window keeps « Searching… » meanwhile')
+
+    def test_the_last_machine_switched_to_is_refreshed_after_the_scan(self):
+        services, release = self.services()
+        services.games_work(lambda: release.wait(5))
+        services.op_games_refresh(systems=['nes'], every=20)
+        services.op_games_refresh(systems=['md'], every=20)
+        services.op_games_refresh = Mock()          # what the waiting refresh calls once the scan ends
+        release.set()
+        for _ in range(500):
+            if services.op_games_refresh.called:
+                break
+            time.sleep(0.01)
+        services.op_games_refresh.assert_called_once_with(systems=['md'], every=20)
 
 
 class Thumbnails(unittest.TestCase):

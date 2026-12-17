@@ -19,6 +19,11 @@ pub const ALL: &str = "all";
 pub const SHOOT: &str = "shoot";
 /// The prefix of a family's shelf (`family/arcade`): the games of every machine of that family.
 pub const FAMILY: &str = "family/";
+
+/// A machine's own shelf (its id is the machine's), not the favourites, the search, every machine, the light guns or a family.
+pub fn is_machine(id: &str) -> bool {
+    ![FAVORITES, SEARCH, ALL, SHOOT].contains(&id) && !id.starts_with(FAMILY)
+}
 pub const ORDERS: [&str; 3] = ["last_played", "title", "converted"];
 pub const DEFAULT_ASPECT: f32 = 0.72;
 const ASPECT_RANGE: (f32, f32) = (0.62, 1.45);
@@ -670,10 +675,35 @@ impl FrontEnd {
             .or_else(|| self.shelves.iter().position(|shelf| shelf.id == FAVORITES)).unwrap_or(0)
     }
 
-    /// The shelf the front-end opens on: the one left last time; the favourites the first time, and after « All machines »
-    /// (too many games to open on: Arthur, 13 Dec 2026).
+    /// The shelf the front-end opens on: the one left last time, never « All machines » (too many games to open on: Arthur,
+    /// 13 and 17 Dec 2026); none, the first time and after « All machines » (opening_index then takes the first machine).
     pub fn opening(last: &str) -> String {
-        if last.is_empty() || last == ALL { FAVORITES.into() } else { last.into() }
+        if last == ALL { String::new() } else { last.into() }
+    }
+
+    /// Where the front-end opens: the shelf left last time when it is there with games (never « All machines »), else the
+    /// first machine with games (Arthur, 17 Dec 2026), else the favourites.
+    pub fn opening_index(&self, id: &str) -> usize {
+        self.shelves.iter().position(|shelf| shelf.id == id && id != ALL && id != SEARCH && !shelf.games.is_empty())
+            .or_else(|| self.shelves.iter().position(|shelf| is_machine(&shelf.id)))
+            .unwrap_or_else(|| self.index_of(FAVORITES))
+    }
+
+    /// The machines of the shelf shown, for a refresh limited to them (the services scan only their folders; the search: the
+    /// machines of the games it found): None, every machine, on « All machines » only (Arthur, 17 Dec 2026: « All » is
+    /// refreshed only when the player is on it and asks).
+    pub fn shown_machines(&self, list: &[Game]) -> Option<Vec<String>> {
+        let shelf = self.shelves.get(self.shelf)?;
+        if shelf.id == ALL {
+            return None;
+        }
+        if is_machine(&shelf.id) {
+            return Some(vec![shelf.id.clone()]);
+        }
+        let mut machines: Vec<String> = shelf.games.iter().filter_map(|&index| list.get(index)).map(|game| game.system.clone()).collect();
+        machines.sort();
+        machines.dedup();
+        Some(machines)
     }
 
     /// The strip's entries: the search (while open), the favourites, every machine's games and the light-gun games over every
@@ -832,6 +862,27 @@ mod tests {
     }
 
     #[test]
+    fn switching_machines_in_a_large_library_stays_instant() {
+        // a player's library of 6,000 games over 30 machines (F-V7, 17 Dec 2026): switching machine rebuilds nothing from
+        // disk, only filters and sorts the list in memory; a development timing, printed with --nocapture
+        let machines: Vec<String> = (0..30).map(|at| format!("m{at:02}")).collect();
+        let list: Vec<Game> = (0..6000).map(|at| game(&format!("Game {:05}", (at * 7919) % 6000), &machines[at % 30], at % 50 == 0)).collect();
+        let names = HashMap::new();
+        let mut wall = FrontEnd::default();
+        let start = Instant::now();
+        wall.build_shelves(&list, &machines, &names, WORDS, &[]);
+        let built = start.elapsed();
+        let start = Instant::now();
+        for machine in &machines {
+            let index = wall.index_of(machine);
+            wall.games = wall.sorted(&wall.shelves[index].games, &list);
+        }
+        let each = start.elapsed() / machines.len() as u32;
+        println!("6,000 games: shelves built in {built:?}, one machine shown in {each:?} (development timing)");
+        assert!(each < std::time::Duration::from_millis(50), "{each:?} to switch machine");
+    }
+
+    #[test]
     fn the_search_ignores_case_and_accents() {
         let list = [game("Pokémon Rouge", "gb", false), game("Super Mario Land", "gb", false)];
         assert_eq!(search(list.iter().enumerate(), "POKEMON"), vec![0]);
@@ -949,9 +1000,24 @@ mod tests {
         assert_eq!(wall.shelves[0].id, SEARCH);
         assert_eq!(wall.shelves[0].games, vec![1]);
         assert_eq!(wall.index_of("gone"), 1, "a shelf that is gone: the favourites");
-        assert_eq!(FrontEnd::opening(""), FAVORITES);
-        assert_eq!(FrontEnd::opening(ALL), FAVORITES);
+        assert_eq!(FrontEnd::opening(""), "");
+        assert_eq!(FrontEnd::opening(ALL), "", "never « All machines »");
         assert_eq!(FrontEnd::opening("nes"), "nes");
+        // the first time, after « All machines », or a shelf left empty: the first machine with games; never « All machines »
+        wall.search_open = false;
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
+        let first_machine = wall.shelves.iter().position(|shelf| shelf.id == "nes").unwrap();
+        assert_eq!(wall.opening_index(""), first_machine);
+        assert_eq!(wall.opening_index(ALL), first_machine);
+        assert_eq!(wall.opening_index("sms"), wall.shelves.iter().position(|shelf| shelf.id == "sms").unwrap());
+        // the machines a refresh is limited to: the one shown, a family's or the favourites' machines; every one on « All »
+        wall.shelf = first_machine;
+        assert_eq!(wall.shown_machines(&list), Some(vec!["nes".to_string()]));
+        wall.shelf = wall.index_of(ALL);
+        assert_eq!(wall.shown_machines(&list), None);
+        wall.shelf = wall.index_of(FAVORITES);
+        let favourites: Vec<String> = wall.shelves[wall.shelf].games.iter().map(|&at| list[at].system.clone()).collect();
+        assert_eq!(wall.shown_machines(&list).unwrap().len(), { let mut f = favourites; f.sort(); f.dedup(); f.len() });
     }
 
     #[test]

@@ -659,6 +659,10 @@ class BridgeTest(unittest.TestCase):
         self.assertIn('error', self.window.ask('game_menu', key='/gone'))
         plan = self.window.ask('delete_plan', keys=['/gone'])
         self.assertEqual((plan['plans'], plan['refused']), ([], []))
+        # the front-end's refresh of the machine shown: a scan and a quiet refresh limited to it (Arthur, 17 Dec 2026)
+        self.assertTrue(self.window.ask('games_scan', systems=['sms'])['started'])
+        self.assertIsNone(self.window.wait_for('games_done')['error'])
+        self.assertEqual(self.window.ask('games_refresh', systems=['sms'], every=20), {'re': self.window.number})
 
     def test_a_queue_row_opens_the_box_art_window(self):
         self.window.ask('hello')

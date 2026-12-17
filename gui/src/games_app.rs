@@ -296,7 +296,8 @@ impl App {
             }
             "games_done" => {
                 let games = &mut self.ui.games;
-                games.working = false;
+                // a Refresh the player pressed meanwhile runs next: still searching
+                games.working = event.get("waiting").bool();
                 games.note = event.get("error").opt_str().map(|_| self.ui.strings.t("scan_failed"));
                 games.unidentified = event.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                 games.rebuilt = event.get("rebuilt").num() as usize;

@@ -17,12 +17,28 @@ import threading
 
 NORMAL_CLASS, IDLE_CLASS, BELOW_NORMAL_CLASS = 0x20, 0x40, 0x4000
 THREAD_HIGHEST = 2              # in the below-normal class: the base priority of a normal program's thread
+THREAD_BELOW_NORMAL = -1
 _lowered = False
 
 
 def player_flags() -> int:
     """`creationflags` for a game the player starts: the normal class while a low-priority line runs, else 0."""
     return NORMAL_CLASS if _lowered else 0
+
+
+def background_thread():
+    """Lower the calling thread, one the window started for work it does not wait on (the front-end's scan of a machine):
+    below normal on Windows, niced on Linux. For a thread that ends with its work: nothing is restored."""
+    if os.name == 'nt':
+        with contextlib.suppress(OSError, AttributeError):
+            kernel = _kernel()
+            thread = kernel.OpenThread(0x20 | 0x40, False, threading.get_native_id())
+            if thread:
+                kernel.SetThreadPriority(thread, THREAD_BELOW_NORMAL)
+                kernel.CloseHandle(thread)
+    else:
+        with contextlib.suppress(OSError):
+            os.nice(10)         # this thread only on Linux
 
 
 @contextlib.contextmanager

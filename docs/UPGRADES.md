@@ -186,6 +186,24 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## The front-end's games in 1.15.3 (no stamp moves)
+
+A player's library of 5 to 6,000 games (feedback F-V7): the front-end's refresh read every machine's games each time. It now
+scans the **machine shown** only (a family, the favourites or the light-gun games: their machines; « All machines »: every
+one, when the player is on it and asks), and it opens on the shelf left last time or the first machine with games, never on
+« All machines ». A folder of exports unchanged since the last scan is not read again: `datas/game-folders.json` (schema 1)
+keeps each folder's signature (its files' names, sizes and dates, its folders' and report folders' names: no file opened),
+the games it listed and the reports they came from; in a folder that changed, only the reports that changed are read. The
+file is safe to delete, and a damaged one, or a lost inventory, means one full read, never a game left out. Switching machine
+checks its folders' signatures only (rows whose files changed are read again, as before, at most every 20 s a machine), and
+scans it when one changed, or the first time it is shown after the update (once a machine, in the background at low
+priority: the list shown stays and follows when the scan ends). Within a folder read again, the executables without their
+report are answered by its `datas/games-index.json` (exe-alone's index); the signatures only say which folders to read. A quadratic search in the scan (each game looked up over the whole list) is gone. Development
+timings, 6,000 synthetic games over 9 folders, below-normal priority: the refresh read every game in 168 s, cold or warm; now
+a machine of 1,333 games is refreshed in about 2 s, unchanged or with a game added, and the check on switching takes 0.04 s;
+the first full scan of a library reads every report once (69 s here). The window's own switch filters the list in memory
+(under 1 ms for 6,000 games, as before).
+
 ## Exports of 1.15.1 in 1.15.2
 
 **Most exports of 1.15.1 are only refreshed**: rebuilt from the paths they already learned and rechecked on the quick routes. **Some systems' are
