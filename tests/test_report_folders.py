@@ -111,6 +111,29 @@ class Merge(Scratch):
         self.assertEqual(len(list(self.reports.iterdir())), 5)
 
 
+class FolderCache(Scratch):
+    """The folder cache 1.15.3 left says « unchanged » for a folder with duplicates: this release reads it once more."""
+
+    def test_a_folder_the_release_before_recorded_is_read_once_more_and_merged(self):
+        from retrorecomp import compiled_games
+        exe = self.machine / 'Action Fighter.exe'
+        exe.write_bytes(b'MZ' + b'\0' * 64 + b'[Retro-Recomp]\0' + A.encode() + b'\0')
+        report(self.reports / f'Action_Fighter-{A[:12]}', A, exe.name, age=OLD + 60)
+        report(self.reports / f'ActionFighter-{A[:12]}', A, exe.name, age=OLD)
+        inventory = Inventory(self.root / 'datas/compiled-games.json', base=self.root)
+        with patch.object(compiled_games, 'merge_reports', return_value=set()):        # as 1.15.3 scans
+            self.assertEqual(scan(inventory, [self.root], {}), 1)
+        cache = self.root / 'datas' / compiled_games.FOLDERS_FILE
+        data = json.loads(cache.read_text(encoding='utf-8'))
+        for entry in data['folders'].values():
+            entry.pop('layout')
+        cache.write_text(json.dumps(data), encoding='utf-8')
+        self.assertTrue(compiled_games.folders_changed(inventory, {'sms'}), 'the front-end scans the machine again')
+        self.assertEqual(scan(inventory, [self.root], {}), 1)
+        self.assertEqual([path.name for path in self.reports.iterdir()], [f'Action_Fighter-{A[:12]}'])
+        self.assertFalse(compiled_games.folders_changed(inventory, {'sms'}))
+
+
 class Upgrade(unittest.TestCase):
     """An export of 1.15.3, its report folder named after its title, stays « unchanged »: no reconversion for the new names,
     nor for the merge of its duplicates."""

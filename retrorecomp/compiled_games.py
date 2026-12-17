@@ -967,8 +967,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             pass
     count, found, visited, errors = 0, set(), set(), set()
     deferred, locked = [], set()
-    # the real reports whose executable is gone, by (folder, identity): a renamed executable of that game takes its report back
-    orphans = {}
+    # the real reports whose executable is gone, by (folder, identity): a renamed executable of that game takes its report back;
+    # and one of them by identity: an executable the player moved into a folder of his own is named by it (its machine, title)
+    orphans, strays = {}, {}
 
     def inside(folder):
         return any(folder == root or folder.is_relative_to(root) for root in roots)
@@ -1010,7 +1011,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     if console and memo.branded(path, facts):
                         unnamed.append(path)
                     continue
-                old = by_identity.get(identity)
+                old = by_identity.get(identity) or strays.get(identity)
                 system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
                 if not system:
                     unnamed.append(path)      # ours (its marker), but no console folder names its machine
@@ -1111,6 +1112,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             if Path(game.executable).name not in names:
                 if not game.rebuilt:
                     orphans.setdefault((os.path.normcase(str(folder)), game.identity), []).append(report)
+                    strays.setdefault(game.identity, game)
                 continue
             reports[name] = [info.st_size, info.st_mtime_ns, game.key]
             claims.setdefault(game.key, []).append(game)
