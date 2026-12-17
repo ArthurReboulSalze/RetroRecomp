@@ -150,31 +150,38 @@ def _copy_one(source: Path, folder: Path, option: str, done: Fetched) -> Path:
     return made
 
 
-def sources(lines, current: dict) -> dict:
-    """{option: (what to copy, or its files)}: the value the field holds when it names something, else the best candidate the search
-    found (a line the search could not tell from other files of its size is left out)."""
+def sources(lines, current: dict, ticked: dict | None = None) -> dict:
+    """{option: (what to copy, or its files)}. With `ticked` ({option: bool}, the dialog's boxes): the best candidate of each ticked
+    line, then the value a field already holds; without it: the value the field holds when it names something, else the best
+    candidate the search found (a line the search could not tell from other files of its size is left out)."""
     chosen = {}
     by_option = {line.option: line for line in lines}
     for name, _key, _labels in firmware_search.path_options():
         value = str(current.get(name) or '').strip()
+        if ticked is not None and not ticked.get(name):
+            if not (value and firmware_search.present(name, value)):
+                continue
+        elif ticked is not None and name in by_option:
+            value = ''          # ticked: the file the search found is the one to use, not what the field held
         if value and firmware_search.present(name, value):
             from .paths import selected_bios_path
             chosen[name] = (selected_bios_path(value), ())
             continue
         line = by_option.get(name)
-        if line is None or line.weak:
+        if line is None or (line.weak and not (ticked or {}).get(name)):
             continue
         hit = line.candidates[0]
         chosen[name] = (hit.path, hit.files)
     return chosen
 
 
-def fetch(lines, current: dict, root=None) -> Fetched:
-    """Copy every firmware found or already set into its machine's folder (`sources`). Originals are never changed."""
+def fetch(lines, current: dict, root=None, ticked: dict | None = None) -> Fetched:
+    """Copy the firmware into its machine's folder (`sources`): the ticked lines' and the fields' already set, or, without `ticked`,
+    everything found or already set. Originals are never changed."""
     done = Fetched({}, [], [], [])
     listed = machines()
     base = store_directory(root)
-    for option, (source, files) in sources(lines, current).items():
+    for option, (source, files) in sources(lines, current, ticked).items():
         machine = home_of(option, listed)
         if machine is None:
             continue

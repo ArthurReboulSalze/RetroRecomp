@@ -65,6 +65,23 @@ class TreeTests(Scratch):
             self.assertEqual(run_options({'msx_bios': ''})['msx_bios'], str(folder / 'whatever.dat'))
 
 
+class CommandLineTests(Scratch):
+    def test_the_command_line_looks_in_the_tree_like_the_window(self):
+        import RetroRecomp
+        from types import SimpleNamespace
+        from retrorecomp.paths import console_options
+        bios_tree.create_tree(self.bios)
+        folder = bios_tree.machine_folder(bios_tree.home_of('msx_bios'), self.bios)
+        (folder / 'x.rom').write_bytes(msx_main(0))
+        args = SimpleNamespace(**{key.name: None for _, key in console_options('path', 'choice')}, backend=None)
+        with patch.object(bios_tree, 'store_directory', lambda root=None: self.bios), \
+                patch.object(RetroRecomp, 'load_preferences', return_value={}):
+            self.assertEqual(RetroRecomp.machine_keywords(args)['msx_bios'], str(folder / 'x.rom'))
+        with patch.object(bios_tree, 'store_directory', lambda root=None: self.bios), \
+                patch.object(RetroRecomp, 'load_preferences', return_value={'msx_bios': 'saved.rom'}):
+            self.assertEqual(RetroRecomp.machine_keywords(args)['msx_bios'], 'saved.rom')
+
+
 class SiblingTests(Scratch):
     def test_a_batocera_share_looks_at_its_bios_folder_first(self):
         for number in range(30):
@@ -151,6 +168,15 @@ class FetchTests(Scratch):
         self.assertEqual(again.copied, [])
         self.assertEqual(len(again.same), len(first.copied))
         self.assertEqual(again.values, first.values)
+
+    def test_only_the_ticked_firmware_is_copied_with_what_is_already_set(self):
+        self.setup_dump()
+        mine = self.write('mine/own.rom', msx_main(0, fill=7))
+        lines, _ = fs.review(self.result, {'msx_bios': str(mine)})
+        done = bios_tree.fetch(lines, {'msx_bios': str(mine)}, self.bios, ticked={'amiga_kickstart': True, 'atarist_tos': False})
+        self.assertEqual(set(done.values), {'amiga_kickstart', 'msx_bios'})
+        self.assertTrue(done.values['msx_bios'].endswith('own.rom'))
+        self.assertFalse(any((bios_tree.machine_folder(bios_tree.home_of('atarist_tos'), self.bios)).glob('*')))
 
     def test_a_firmware_already_set_is_copied_and_its_field_points_at_the_copy(self):
         mine = self.write('mine/own.rom', msx_main(0, fill=7))

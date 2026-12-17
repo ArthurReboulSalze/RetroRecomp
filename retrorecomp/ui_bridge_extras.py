@@ -867,11 +867,12 @@ class ExtrasServices:
         return {'lines': [row for row in rows], 'summary': '\n'.join(summary), 'copy_folder': str(store_directory())}
 
     @background
-    def op_firmware_fetch(self):
-        """« Récupérer les BIOS »: copy every firmware of the last review that was found or is already set into the machines' folders of
-        the BIOS tree (bios_tree.fetch); the answer's `values` are the Options fields to point at the copies."""
+    def op_firmware_fetch(self, ticked=None):
+        """« Récupérer les BIOS »: copy the ticked firmware of the last review, and what the fields already hold, into the machines'
+        folders of the BIOS tree (bios_tree.fetch); the answer's `values` are the Options fields to point at the copies."""
         from . import bios_tree
-        done = bios_tree.fetch(self.firmware_lines, self.firmware_current)
+        ticked = {option: bool(on) for option, on in ticked.items()} if isinstance(ticked, dict) else None
+        done = bios_tree.fetch(self.firmware_lines, self.firmware_current, ticked=ticked)
         for option, error in done.failed:
             self.log(f'{option}: {error}')
         return {'values': done.values, 'copied': len(done.copied), 'same': len(done.same),
@@ -881,24 +882,6 @@ class ExtrasServices:
     def op_firmware_cancel(self):
         self.firmware_cancel.set()
         return {}
-
-    @background
-    def op_firmware_use(self, ticked, chosen=None, copy=False):
-        """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option). With `copy`
-        the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed`, when
-        there is one, names the options left on the original file."""
-        from .firmware_search import to_apply
-        from .firmware_store import copy_into, gather_into
-        chosen = {option: int(index) for option, index in (chosen or {}).items()}
-        gather = {}
-        values = to_apply(self.firmware_lines, dict(ticked), chosen, gather)
-        values, failed = gather_into(values, gather)
-        if copy:
-            values, kept = copy_into(values)
-            failed += kept
-        for option, error in failed:
-            self.log(f'{option}: {error}')
-        return {'values': values, **({'failed': [option for option, _ in failed]} if failed else {})}
 
     def firmware_line_name(self, machines, label):
         """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when it already names one."""

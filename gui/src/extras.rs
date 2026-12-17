@@ -64,7 +64,6 @@ pub enum XAct {
     RomsFolder(usize),
     RomsAdd(String),
     RomsCreate,
-    RomsCopy,
     RomsBios,
     RomsSave,
     RomsCancel,
@@ -78,8 +77,6 @@ pub enum XAct {
     Patch(Option<String>, bool),
     /// The patch's own suggestion, accepted or not (the machine it names, or the game's own).
     PatchAs(Option<String>),
-    /// The firmware search's review, answered.
-    FirmwareUse,
     /// « Fetch the BIOS »: everything found or already set is copied into the BIOS folder.
     FirmwareFetch,
 }

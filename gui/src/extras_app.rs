@@ -119,7 +119,6 @@ pub(crate) enum XPending {
     PatchSuggest,
     PatchApply,
     FirmwareSearch,
-    FirmwareUse,
     FirmwareFetch,
     Paste,
     Roms,
@@ -165,7 +164,7 @@ impl App {
                 }
                 Panel::Report(report) => report.paint(p, size, &ui.strings),
                 Panel::Progress(progress) => progress.paint(p, size),
-                Panel::Roms(roms) => roms.paint(p, size, &ui.strings, !ui.options.firmware_in_place, ui.may_add()),
+                Panel::Roms(roms) => roms.paint(p, size, &ui.strings, ui.may_add()),
             }
         }
         ui.extras.panels = panels;
@@ -413,7 +412,7 @@ impl App {
             }
             XAct::Patch(system, on_file) => self.patch_pick(system, on_file),
             XAct::PatchAs(system) => self.patch_apply(system),
-            XAct::FirmwareUse | XAct::FirmwareFetch => {}
+            XAct::FirmwareFetch => {}
             act => self.roms_act(act),
         }
     }
@@ -524,8 +523,8 @@ impl App {
                 }
             }
             XPending::FirmwareSearch => self.firmware_found(answer, error),
-            XPending::FirmwareUse | XPending::FirmwareFetch => {
-                let fetched = matches!(pending, XPending::FirmwareFetch);
+            XPending::FirmwareFetch => {
+                let fetched = true;
                 if let Some(error) = error {
                     self.message(error);
                     return;
@@ -1191,26 +1190,20 @@ impl App {
         self.ui.overlay = Some(Overlay::Sheet(sheet));
     }
 
-    /// « Fetch the BIOS »: the converter copies what was found or is already set into its BIOS folder and answers with the fields
-    /// to point at the copies.
-    pub(crate) fn firmware_fetch(&mut self) {
-        self.ui.extras.firmware.clear();
-        self.x_request("firmware_fetch", obj([]), XPending::FirmwareFetch);
-    }
-
-    /// The sheet's Use: the ticked lines' paths go to their Options fields (as Browse does), checked where they can be.
-    pub(crate) fn firmware_use(&mut self, ticks: &[bool]) {
+    /// « Fetch the BIOS »: the converter copies the ticked firmware (and the ones already set) into its BIOS folder and answers with
+    /// the fields to point at the copies.
+    pub(crate) fn firmware_fetch(&mut self, ticks: &[bool]) {
         let options = std::mem::take(&mut self.ui.extras.firmware);
         // one row per sheet row; the headings have no option
         let ticked: Vec<(String, Json)> = options.iter().enumerate().filter(|(_, option)| !option.is_empty())
             .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index).copied().unwrap_or(false)))).collect();
-        self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked)), ("copy", (!self.ui.options.firmware_in_place).into())]), XPending::FirmwareUse);
+        self.x_request("firmware_fetch", obj([("ticked", Json::Obj(ticked))]), XPending::FirmwareFetch);
     }
 }
 
 /// The firmware dialog (« Firmwares trouvés »): the rows of the converter's answer, grouped as the machine picker is (family, maker,
-/// machine), each firmware with its state and file name; the ticks say what to use, « Fetch the BIOS » copies everything found or
-/// already set. Gives the sheet and, for each row, the option it stands for ('' for a heading).
+/// machine), each firmware with its state and file name; the ticks say what to use, « Fetch the BIOS » copies the ticked ones and
+/// those already set. Gives the sheet and, for each row, the option it stands for ('' for a heading).
 pub(crate) fn firmware_sheet(ui: &Ui, lines: &[Json], summary: &str) -> (Sheet, Vec<String>) {
     use crate::sheet::level;
     let mut rows = Vec::new();
@@ -1242,7 +1235,6 @@ pub(crate) fn firmware_sheet(ui: &Ui, lines: &[Json], summary: &str) -> (Sheet, 
     }
     let buttons = vec![
         Choice { label: ui.tr("firmware_fetch"), note: String::new(), primary: true, action: Action::Extra(XAct::FirmwareFetch) },
-        Choice { label: ui.tr("firmware_use_ticked"), note: String::new(), primary: false, action: Action::Extra(XAct::FirmwareUse) },
         Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
     ];
     let mut sheet = Sheet::new(ui.tr("firmware_search_title"), ui.tr("firmware_search_note"), rows, buttons, Action::None);
