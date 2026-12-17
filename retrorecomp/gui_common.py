@@ -92,8 +92,11 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'nearby_friends',
                          # The online list's block list (tags of accounts, per host), never read by a converter.
                          'online_blocked',
-                         # Rounded corners of the window (Options), applied live by the window, never read by a converter.
-                         'rounded_corners',
+                         # Rounded corners of the window (Options), applied live by the window, never read by a converter; since
+                         # 1.15.4 how round, 0 (square) to 100 (pills), 25 the former « on » (corner_strength below).
+                         'rounded_corners', 'corner_strength',
+                         # The time of each line in the window's log (Options, on by default, 1.15.4), window only.
+                         'log_timestamps',
                          # The box-art cache's size (Options › Disk space, box_art_cache.py): the window's pictures only.
                          'box_art_cache_mb',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
@@ -200,7 +203,19 @@ def reset_look(saved: dict) -> dict | None:
     if isinstance(done, int) and not isinstance(done, bool) and done >= LOOK_RESET:
         return None
     return {**saved, 'theme': CUSTOM_THEME, 'theme_custom': list(CUSTOM_THEME_START), 'theme_random': False,
-            'rounded_corners': False, 'look_reset': LOOK_RESET}
+            'rounded_corners': False, 'corner_strength': 0, 'look_reset': LOOK_RESET}
+
+
+# The window's corners (Options › « Corners », 17 December 2026): 0 square, CORNERS_USUAL the radius each shape asks (the former
+# « Rounded corners » on), 100 pills. A save of before it gives its box's answer.
+CORNERS_USUAL = 25
+
+
+def corner_strength(saved) -> int:
+    value = saved.get('corner_strength')
+    if isinstance(value, int) and not isinstance(value, bool):
+        return max(0, min(100, value))
+    return CORNERS_USUAL if saved.get('rounded_corners') is True else 0
 
 
 def hex_colour(value) -> str | None:

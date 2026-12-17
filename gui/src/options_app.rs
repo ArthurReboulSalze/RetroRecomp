@@ -52,7 +52,8 @@ impl App {
                 }
                 let mode = self.ui.system_mode.clone();
                 self.ui.options.load(answer, &self.ui.strings, &mode);
-                self.ui.rounded = self.ui.options.flag("rounded_corners");
+                self.ui.corners = self.ui.options.text(crate::options::CORNERS).trim().parse::<u8>().unwrap_or(crate::gfx::CORNERS_SQUARE)
+                    .min(crate::gfx::CORNERS_PILL);
                 self.ui.options_open = true;
                 self.ui.hover = None;
                 self.ui.tooltip = None;
@@ -239,6 +240,7 @@ impl App {
                 if !widget.enabled {
                     return;
                 }
+                self.ui.options.sliding = None;
                 let scroll = self.option_scroll(number);
                 let rect = crate::gfx::Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
                 match widget.kind {
@@ -251,6 +253,13 @@ impl App {
                         let step = if y < rect.y + rect.h / 2 { 1 } else { -1 };
                         let value = self.ui.options.text(&key).trim().parse::<i64>().unwrap_or(empty - step);
                         self.ui.options.set_text(&key, (value + step).clamp(least, most).to_string());
+                    }
+                    Kind::Slider { key, .. } => {
+                        // a press puts the knob there, then it follows the pointer; the slider has the keyboard until another press
+                        self.ui.options.editing = None;
+                        self.ui.options.sliding = Some(key);
+                        self.drag = Some(crate::app::Drag::OptionSlider(number, index));
+                        self.option_slide(number, index, x);
                     }
                     Kind::Field { key, secret } => self.focus_field(key, secret, rect, x),
                     Kind::Number { key, .. } => self.focus_field(key, false, rect, x),
@@ -372,7 +381,8 @@ impl App {
                     o.set_text("output", default);
                 }
             }
-            "rounded_corners" => self.ui.rounded = o.flag("rounded_corners"),
+            "log_timestamps" => self.ui.log.timed = o.flag("log_timestamps"),
+            crate::options::CORNERS => self.ui.corners = o.text(crate::options::CORNERS).trim().parse::<u8>().unwrap_or(0).min(crate::gfx::CORNERS_PILL),
             "theme_random" if o.flag("theme_random") => self.random_theme(),
             "theme_random" => {
                 let chosen = o.text("theme").to_string();
@@ -651,6 +661,9 @@ impl App {
     }
 
     pub(crate) fn option_key(&mut self, key: &Key, typed: Option<&str>) {
+        if self.ui.options.editing.is_none() && self.slider_key(key) {
+            return;
+        }
         let Some(mut edit) = self.ui.options.editing.take() else { return };
         let control = self.mods.control_key() || self.mods.super_key();
         let secret = self.secret(&edit.key);
@@ -737,6 +750,49 @@ impl App {
                 self.ui.options.scroll[number] = (self.ui.options.scroll[number] - step).clamp(0, most_scroll(column));
             }
         }
+    }
+
+    /// The slider at widget `index` of column `number` set from the pointer's `x`, applied at once.
+    pub(crate) fn option_slide(&mut self, number: usize, index: usize, x: i32) {
+        let Some(widget) = self.layout.options.as_ref().and_then(|placed| placed.widget(number, index)).cloned() else { return };
+        let Kind::Slider { key, least, most } = widget.kind else { return };
+        let value = crate::form::slider_value(self.s(), widget.rect, x, least, most);
+        self.slider_set(&key, value, least, most);
+    }
+
+    fn slider_set(&mut self, key: &str, value: i64, least: i64, most: i64) {
+        self.ui.options.set_text(key, value.clamp(least, most).to_string());
+        self.option_toggled(key);
+    }
+
+    /// The keyboard on the slider that has it: Left and Right a step, Page Up and Down four, Home and End its ends; Escape and
+    /// Tab let it go. True when the key was the slider's.
+    fn slider_key(&mut self, key: &Key) -> bool {
+        use winit::keyboard::NamedKey;
+        let Some(sliding) = self.ui.options.sliding.clone() else { return false };
+        let found = self.layout.options.as_ref().and_then(|placed| placed.columns.iter().flat_map(|column| &column.widgets)
+            .find_map(|widget| match &widget.kind {
+                Kind::Slider { key, least, most } if *key == sliding => Some((*least, *most)),
+                _ => None,
+            }));
+        let Some((least, most)) = found else { return false };
+        let value = self.ui.options.text(&sliding).trim().parse::<i64>().unwrap_or(least);
+        let step = ((most - least) / 20).max(1);
+        let target = match key {
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => value - step,
+            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => value + step,
+            Key::Named(NamedKey::PageDown) => value - 4 * step,
+            Key::Named(NamedKey::PageUp) => value + 4 * step,
+            Key::Named(NamedKey::Home) => least,
+            Key::Named(NamedKey::End) => most,
+            Key::Named(NamedKey::Escape | NamedKey::Tab) => {
+                self.ui.options.sliding = None;
+                return true;
+            }
+            _ => return false,
+        };
+        self.slider_set(&sliding, target, least, most);
+        true
     }
 
     pub(crate) fn option_thumb(&mut self, number: usize, grab: i32, y: i32) {

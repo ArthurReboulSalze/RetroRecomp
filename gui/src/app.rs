@@ -110,6 +110,16 @@ pub(crate) enum Pending {
     Ignore,
 }
 
+/// The corners' strength the converter or the preferences give (`corner_strength`, 0 to 100); a save of before it, its « Rounded
+/// corners » (on: the usual radius, off: square).
+pub(crate) fn corners_of(answer: &Json) -> u8 {
+    match answer.get("corner_strength").opt_num() {
+        Some(value) => value.clamp(0.0, f64::from(crate::gfx::CORNERS_PILL)).round() as u8,
+        None if answer.get("rounded_corners").bool() => crate::gfx::CORNERS_USUAL,
+        None => crate::gfx::CORNERS_SQUARE,
+    }
+}
+
 #[derive(Clone)]
 pub(crate) enum Drag {
     /// The handle of the log, the cover or the multiplayer pane (grip.rs).
@@ -118,6 +128,8 @@ pub(crate) enum Drag {
     LogThumb(i32),
     LogSelect,
     OptionThumb(usize, i32),
+    /// A slider of the Options page (its column and widget), followed by the pointer.
+    OptionSlider(usize, usize),
     GamesThumb(i32),
     BoardThumb(i32),
     WallThumb(i32),
@@ -179,8 +191,8 @@ pub struct Ui {
     pub then_front_end: bool,
     /// The header's wordmark pressed while Options are open: the page is saved and closed, then home (games_app::go_home).
     pub then_home: bool,
-    /// Options › « Rounded corners »: off draws every rounded shape square.
-    pub rounded: bool,
+    /// Options › « Corners »: how round the window's shapes are (gfx::CORNERS_SQUARE to gfx::CORNERS_PILL).
+    pub corners: u8,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
     pub picker_for: Option<String>,
     /// Compiled Games, shown in place of the queue when `games.open`.
@@ -256,7 +268,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, rounded: false, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
@@ -986,7 +998,12 @@ impl App {
             ui.systems.insert(system.id.clone(), system);
         }
         ui.system_mode = answer.get("system_mode").str().to_string();
-        ui.rounded = answer.get("rounded_corners").bool();
+        ui.corners = corners_of(answer);
+        // the log's times (Zungaru, 17 December 2026): on unless turned off; the converter's time zone
+        ui.log.timed = !matches!(answer.get("log_timestamps"), Json::Bool(false));
+        if let Some(offset) = answer.get("utc_offset").opt_num() {
+            ui.log.utc_offset = offset as i64;
+        }
         let split = answer.get("log_split").opt_num().unwrap_or(crate::grip::LOG_USUAL as f64);
         if !ui.ready {      // an early start's window may have been pulled and folded since
             ui.log_hidden = answer.get("log_closed").bool();
@@ -1678,6 +1695,10 @@ impl App {
                     let (column, grab) = (*column, *grab);
                     self.option_thumb(column, grab, y);
                 }
+                Drag::OptionSlider(column, index) => {
+                    let (column, index) = (*column, *index);
+                    self.option_slide(column, index, x);
+                }
                 Drag::GamesThumb(grab) => {
                     let grab = *grab;
                     self.games_thumb(grab, y);
@@ -2283,7 +2304,9 @@ impl App {
             return;
         }
         let control = self.mods.control_key() || self.mods.super_key();
-        let typing = self.ui.options_open && self.ui.options.editing.is_some() || self.ui.games.open && self.ui.games.editing.is_some();
+        // a field being typed in, or an Options slider with the keyboard: its keys are its own
+        let typing = self.ui.options_open && (self.ui.options.editing.is_some() || self.ui.options.sliding.is_some())
+            || self.ui.games.open && self.ui.games.editing.is_some();
         if !typing && !self.ui.games.open && self.log_key(typed, control, matches!(key, Key::Named(NamedKey::Escape))) {
             self.redraw();
             return;
@@ -2356,14 +2379,14 @@ impl App {
         if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let square = !self.ui.rounded;
+        let corners = self.ui.corners;
         let pal = self.ui.pal;
         let layout = self.layout.clone();
         // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
         let top = if alone { self.ui.extras.panels.pop() } else { None };
         if top.is_none() || stale || self.backdrop.len() != buffer.len() {
             let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-            canvas.square = square;
+            canvas.corners = corners;
             let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
             view::paint(&mut self.ui, &layout, &mut paint);
             if top.is_some() {
@@ -2379,7 +2402,7 @@ impl App {
                     buffer.copy_from_slice(&self.backdrop);
                 }
                 let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-                canvas.square = square;
+                canvas.corners = corners;
                 let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
                 let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version, self.ui.logo.as_ref());
                 self.ui.extras_stage = stage.or(self.ui.extras_stage);
@@ -2416,7 +2439,7 @@ impl App {
         }
         let s = Scale(self.scale);
         let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.square = !self.ui.rounded;
+        canvas.corners = self.ui.corners;
         let whole = canvas.clip;
         let mut damage = Vec::new();
         for part in self.ui.band_motion.moving() {
@@ -3089,4 +3112,19 @@ fn icon_size(side: f64) -> u32 {
 fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 6]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
                                       ui.multi.open])
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+
+    /// The corners' strength from the converter or the preferences: its number in bounds, else the former box's answer.
+    #[test]
+    fn the_strength_or_the_former_box() {
+        let of = |text: &str| corners_of(&Json::parse(text).unwrap());
+        assert_eq!(of(r#"{"corner_strength":60,"rounded_corners":false}"#), 60);
+        assert_eq!(of(r#"{"corner_strength":400}"#), crate::gfx::CORNERS_PILL);
+        assert_eq!(of(r#"{"rounded_corners":true}"#), crate::gfx::CORNERS_USUAL);
+        assert_eq!(of(r#"{}"#), crate::gfx::CORNERS_SQUARE);
+    }
 }

@@ -126,6 +126,9 @@ pub enum Act {
     DeleteTheme(String),
 }
 
+/// The Options value of the corners' strength (0 square to 100 pills; gfx::corner_radius).
+pub const CORNERS: &str = "corner_strength";
+
 #[derive(Clone, Debug)]
 pub enum Kind {
     Text { lines: Vec<String>, muted: bool },
@@ -134,6 +137,8 @@ pub enum Kind {
     Note,
     Field { key: String, secret: bool },
     Number { key: String, least: i64, most: i64, empty: i64 },
+    /// A slider between two values (form.rs slider), its value the text of `key`.
+    Slider { key: String, least: i64, most: i64 },
     Choice { pick: Pick, entries: Vec<String>, chosen: usize },
     Button { act: Act, label: String },
     Spinner,
@@ -213,6 +218,8 @@ pub struct Options {
     pub scroll: [i32; 3],
     pub editing: Option<Editing>,
     pub picking: Option<Pick>,
+    /// The slider that has the keyboard (its key): arrows, Home, End, Page Up and Down move it.
+    pub sliding: Option<String>,
 }
 
 const GAP: f32 = 8.0;
@@ -669,6 +676,24 @@ impl Flow<'_> {
         self.y += h + self.px(GAP);
     }
 
+    /// A label, then a slider taking the rest of its line, then an « i » when `note` is given (17 December 2026). The slider starts
+    /// where the control of a line labelled `beside` does (the next row's list), so that the two line up.
+    fn slider(&mut self, key: &str, label: String, beside: &str, (least, most): (i64, i64), enabled: bool, tip: Option<String>,
+              note: Option<String>) {
+        let note_w = if note.is_some() { self.px(NOTE + GAP) } else { 0 };
+        let room = self.right - self.left;
+        let label_w = self.text.width(&label, self.style).max(self.text.width(beside, self.style)).min(room / 2);
+        let h = self.control;
+        self.push(Rect::new(self.left, self.y, label_w, h), Kind::Text { lines: vec![label], muted: false }, true, None);
+        let x = self.left + label_w + self.px(GAP);
+        self.push(Rect::new(x, self.y, self.right - x - note_w, h), Kind::Slider { key: key.to_string(), least, most }, enabled, tip);
+        if let Some(note) = note {
+            let size = self.px(NOTE);
+            self.push(Rect::new(self.right - size, self.y + (h - size) / 2, size, size), Kind::Note, true, Some(note));
+        }
+        self.y += h + self.px(GAP);
+    }
+
     /// A check box (its label wrapped beside it), with an « i » after it when `note` is given.
     fn check(&mut self, key: &str, label: String, enabled: bool, tip: Option<String>, note: Option<String>, indent: f32) {
         let x = self.left + self.px(indent);
@@ -932,7 +957,9 @@ fn second(ui: &Ui, f: &mut Flow) {
     let t = |key: &str| ui.strings.t(key);
     let free = !o.cleaning;
     f.section(t("options_appearance"));
-    f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
+    // Arthur, 17 December 2026: how round, from square to pills (the « Rounded corners » box before)
+    f.slider(CORNERS, t("corner_strength"), &t("theme"), (0, i64::from(crate::gfx::CORNERS_PILL)), free, tip(&ui.strings, "tip_corner_strength"),
+             Some(t("corner_strength_note")));
     // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
     let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
     names.push(crate::theme::CUSTOM.into());
@@ -959,6 +986,8 @@ fn second(ui: &Ui, f: &mut Flow) {
         custom_rows(ui, f, free);
     }
     f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
+    // Zungaru, 17 December 2026: the time of each line of the log, in its margin
+    f.check("log_timestamps", t("log_timestamps"), free, tip(&ui.strings, "tip_log_timestamps"), None, 0.0);
     f.end();
     // the account: who is signed in, signing in or out, the account's pages on the site
     f.section(t("options_account"));
@@ -1216,6 +1245,11 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     for (row, words) in lines.iter().enumerate() {
                         p.text.draw(p.c, words, rect.x, top + row as i32 * line, style, if *muted { pal.muted } else { pal.text });
                     }
+                }
+                Kind::Slider { key, least, most } => {
+                    let value = ui.options.text(key).trim().parse::<i64>().unwrap_or(*least).clamp(*least, *most);
+                    let share = (value - least) as f32 / (most - least).max(1) as f32;
+                    p.slider(rect, share, state, ui.options.sliding.as_deref() == Some(key.as_str()));
                 }
                 Kind::Check { key, label } => {
                     let words = label.join("\n");

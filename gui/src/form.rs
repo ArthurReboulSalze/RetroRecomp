@@ -233,6 +233,39 @@ impl Paint<'_, '_> {
         });
     }
 
+    /// A slider (Arthur, 17 December 2026, the corners' strength): its two ends drawn as a small picture each (`ends`: a square and
+    /// a pill for the corners), a track between them filled in gold up to the knob, the knob at `share` (0 to 1), a ring round it
+    /// while it has the keyboard. Where the track runs: slider_track, for the pointer too.
+    pub fn slider(&mut self, rect: Rect, share: f32, state: State, focused: bool) {
+        let pal = self.pal;
+        let (start, end) = slider_track(self.s, rect);
+        let middle = rect.y + rect.h / 2;
+        let ink = if state.disabled { pal.disabled } else if state.hover || focused { pal.gold } else { pal.border };
+        // the ends: a square at the left, a pill at the right, as the corners go
+        let mark = self.px(12.0);
+        let left = Rect::new(rect.x, middle - mark / 2, mark, mark);
+        self.c.frame(left, ink, 1);
+        let pill = Rect::new(rect.right() - self.px(18.0), middle - mark / 2, self.px(18.0), mark);
+        let kept = self.c.corners;
+        self.c.corners = crate::gfx::CORNERS_PILL;      // the pill is a pill whatever the strength chosen
+        self.c.round_frame(pill, mark / 2, 1, ink);
+        self.c.corners = kept;
+        // the track, gold up to the knob
+        let thick = self.px(4.0).max(2);
+        let knob_x = start + ((end - start) as f32 * share.clamp(0.0, 1.0)).round() as i32;
+        let track = Rect::new(start, middle - thick / 2, end - start, thick);
+        self.c.fill(track, if state.disabled { pal.button } else { pal.subtle_border });
+        if !state.disabled {
+            self.c.fill(Rect::new(start, track.y, knob_x - start, thick), pal.gold);
+        }
+        let radius = self.px(7.0) as f32;
+        if focused {
+            self.c.ring(knob_x as f32, middle as f32, radius + self.px(3.0) as f32, (self.s.0 * 1.5).max(1.0), pal.gold_hover);
+        }
+        self.c.disc(knob_x as f32, middle as f32, radius, if state.disabled { pal.disabled } else if state.hover { pal.gold_hover } else { pal.gold });
+        self.c.disc(knob_x as f32, middle as f32, radius * 0.45, pal.field);
+    }
+
     /// A check box and its label; returns nothing (the page knows where it is).
     pub fn check_box(&mut self, rect: Rect, label: &str, on: bool, style: Style, state: State) {
         let pal = self.pal;
@@ -298,6 +331,20 @@ impl Paint<'_, '_> {
 mod tests {
     use super::*;
 
+    /// The slider's track (Options › « Corners »): its two ends give the two bounds, the middle the middle, outside it the nearest end.
+    #[test]
+    fn the_slider_maps_its_track_to_its_values() {
+        let s = crate::paint::Scale(1.0);
+        let rect = Rect::new(100, 0, 300, 28);
+        let (start, end) = slider_track(s, rect);
+        assert!(start > rect.x && end < rect.right() && start < end);
+        assert_eq!(slider_value(s, rect, start, 0, 100), 0);
+        assert_eq!(slider_value(s, rect, end, 0, 100), 100);
+        assert_eq!(slider_value(s, rect, (start + end) / 2, 0, 100), 50);
+        assert_eq!(slider_value(s, rect, rect.x - 50, 0, 100), 0);
+        assert_eq!(slider_value(s, rect, rect.right() + 50, 0, 100), 100);
+    }
+
     fn press(edit: &mut Editing, text: &mut String, key: Key, control: bool, shift: bool) {
         edit.key(text, &key, None, control, shift, false);
     }
@@ -334,4 +381,16 @@ mod tests {
         assert_eq!(edit.cursor, "/home/".len());
         assert_eq!(shown_offset("ab", 1, true), 3);
     }
+}
+
+/// Where a slider's track runs inside its rect (its two pictures at the ends): from, to.
+pub fn slider_track(s: crate::paint::Scale, rect: Rect) -> (i32, i32) {
+    (rect.x + s.px(12.0) + s.px(14.0), rect.right() - s.px(18.0) - s.px(14.0))
+}
+
+/// The value at the pointer's `x` on a slider from `least` to `most`.
+pub fn slider_value(s: crate::paint::Scale, rect: Rect, x: i32, least: i64, most: i64) -> i64 {
+    let (start, end) = slider_track(s, rect);
+    let share = ((x - start) as f32 / (end - start).max(1) as f32).clamp(0.0, 1.0);
+    least + (share * (most - least) as f32).round() as i64
 }

@@ -77,6 +77,7 @@ def preferred_games_root(preferences: dict) -> tuple[Path, bool]:
 DATA_DIRECTORY_VARIABLE = 'RETRO_RECOMP_DATA_DIR'
 _TEST_FLAG = 'RETRO_RECOMP_TESTING'
 _TEST_SCRATCH: list[Path] = []
+_OWNER_TESTS = ROOT / 'tests'
 _OWNER_DATAS = ROOT / 'Export' / 'datas'      # where this checkout's own data is, whatever a test patches later
 
 
@@ -85,8 +86,37 @@ def real_data_directory() -> Path:
     return export_directory() / "datas"
 
 
+def _launched_as_module(launch: list) -> str:
+    """The module named by a `-m` of the command line, also in a bundle of short flags (`-Bm unittest`, `-Im pytest`), else ''."""
+    position = 1
+    while position < len(launch) - 1:
+        argument = launch[position]
+        if argument == '-c' or not argument.startswith('-') or argument == '-':
+            break                              # the script or the command: what follows are its own arguments
+        if argument.startswith('-') and not argument.startswith('--') and argument.endswith('m'):
+            return launch[position + 1].split('.')[0]
+        # an option whose value is the next argument (-X utf8, -W error), as a whole or at the end of a bundle (-BX utf8)
+        position += 2 if argument in ('-X', '-W') or (not argument.startswith('--') and argument[-1] in 'XW') else 1
+    return ''
+
+
+def _tests_are_loaded() -> bool:
+    """True when a module of this checkout's tests/ folder is imported: a test module, a helper of tests/ or a test script.
+
+    Whatever started the run (a runner script, `python -c`, a debugger, a combined flag the command line check misses), the
+    code under test then never reaches the owner's folder. The application itself never imports tests/."""
+    folder = _OWNER_TESTS
+    for name, module in list(sys.modules.items()):
+        if name == 'tests' or name.startswith(('tests.', 'test_')):
+            file = getattr(module, '__file__', None)
+            if file and Path(file).resolve().parent == folder:
+                return True
+    return False
+
+
 def running_tests() -> bool:
-    """True for a unittest or pytest run, for the self-tests that say so (RETRO_RECOMP_TESTING=1) and for a script of tests/ and the self-tests of tools/.
+    """True for a unittest or pytest run, for the self-tests that say so (RETRO_RECOMP_TESTING=1), for a script of tests/ and the
+    self-tests of tools/, and whenever a module of tests/ is loaded (any runner).
 
     Never for a packaged application. The check reads how the process was started, so importing unittest
     (the converter's own tools do) is not enough to count as a test run."""
@@ -95,14 +125,14 @@ def running_tests() -> bool:
     if os.environ.get(_TEST_FLAG) == '1':
         return True
     launch = getattr(sys, 'orig_argv', sys.argv)
-    if '-m' in launch[:-1] and launch[launch.index('-m') + 1].split('.')[0] in ('unittest', 'pytest'):
+    if _launched_as_module(launch) in ('unittest', 'pytest'):
         return True
     script = getattr(sys.modules.get('__main__'), '__file__', None)
-    if not script:
-        return False
-    script = Path(script).resolve()
-    return script.parent == ROOT / 'tests' or (
-        script.parent == ROOT / 'tools' and script.name.endswith('_selftest.py'))
+    if script:
+        script = Path(script).resolve()
+        if script.parent == _OWNER_TESTS or (script.parent == ROOT / 'tools' and script.name.endswith('_selftest.py')):
+            return True
+    return _tests_are_loaded()
 
 
 def _test_scratch_directory() -> Path:
@@ -445,3 +475,9 @@ def write_ini_entries(destination: Path, sections: dict[str, dict[str, str]]) ->
         for key, value in entries.items():
             if not write(section, key, value, str(destination)):
                 raise ctypes.WinError(ctypes.get_last_error())
+
+
+# A test process exports its scratch folder at once, not at its first question: a child it starts before any
+# data_directory() call (the command line, the bridge, a tool) then inherits it and is never taken for the player's own.
+if not os.environ.get(DATA_DIRECTORY_VARIABLE) and running_tests():
+    _test_scratch_directory()
