@@ -489,7 +489,10 @@ impl RowTexts<'_> {
             "existing" => text = strings.t("existing"),
             _ => {}
         }
-        if result.get("status").str() == "success" {
+        if result.get("status").str() == "success" && result.get("from_library").bool() {
+            // found through the library index: no figures were read, so none is shown (never a made-up « 0 % »)
+            text = strings.t("existing");
+        } else if result.get("status").str() == "success" {
             let comparison = result.get("reference_vdp_trace_match");
             let opcodes = self.systems.get(&row.system).is_some_and(|system| system.fallback_display == "opcodes");
             if opcodes {

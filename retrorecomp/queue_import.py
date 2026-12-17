@@ -57,8 +57,47 @@ def queue_key(item) -> tuple:
     return (item.path, getattr(item, 'variant', ''))
 
 
-def prepare_item(item, set_aside, output):
-    """One identified game and its existing export, without Tk calls."""
+def known_exports(inventory) -> dict:
+    """The library index as one lookup, built once per scan: (machine, ROM SHA-256) -> the rows of that game (compiled_games.Game).
+    Empty when the index is not loaded: a lookup then finds nothing, as before the index was asked."""
+    found: dict = {}
+    if inventory is None:
+        return found
+    try:
+        with inventory.lock:
+            games = list(inventory.games.values())
+    except (AttributeError, TypeError):
+        return found
+    for game in games:
+        found.setdefault((game.system, game.identity), []).append(game)
+    return found
+
+
+def library_result(item, known) -> tuple[dict, bool] | None:
+    """The existing export the library index holds for this game (same machine, same ROM SHA-256) whose executable is still
+    there, wherever it sits under the games folder, with or without its report, rebuilt or not; None when there is none.
+    The result has no figures a report was not read for: a rebuilt or missing report leaves the level unknown, never standard."""
+    for game in known.get((item.system, item.sha256), ()) if known and item.sha256 else ():
+        try:
+            if not os.path.isfile(game.executable):
+                continue
+            target = Path(game.executable)
+            pending = is_pending(target)
+        except (OSError, ValueError):
+            continue
+        reportless = game.reportless or game.rebuilt
+        result = dict(status='success', executable=str(target.resolve()), report=game.report, pending_install=pending,
+                      video_standard=item.video_hint, interpreter_percent=None, from_library=True,
+                      level='' if reportless else game.level)
+        if game.missing_hardware:
+            result['missing_hardware'] = list(game.missing_hardware)
+        return result, pending
+    return None
+
+
+def prepare_item(item, set_aside, output, known=None):
+    """One identified game and its existing export, without Tk calls. `known` (known_exports): the library index, asked when the
+    export is not found where this converter writes it (a player moved or sorted his executables)."""
     status = ('skipped' if item.skipped else 'unrecognized' if item.unknown
               else 'invalid' if item.error else 'waiting')
     prepared = {'item': item, 'status': status, 'result': None}
@@ -91,6 +130,11 @@ def prepare_item(item, set_aside, output):
                                   'created_experimental' if report.get('status') == 'experimental' else 'created')
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
+    if prepared['result'] is None and known:
+        found = library_result(item, known)
+        if found is not None:
+            prepared['result'] = found[0]
+            prepared['status'] = 'pending_install' if found[1] else 'created'
     return prepared
 
 
@@ -164,7 +208,7 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
     return files, logs
 
 
-def prepare_path(path, mode, output, retitle):
+def prepare_path(path, mode, output, retitle, known=None):
     """Identify one ROM and read its existing export, without Tk calls. A file that holds several games (an Amiga archive
     of two installs: `batch.identify_all`) gives one row per game: the first here, the others in `also` (`_prepared_rows`)."""
     set_aside = None
@@ -178,9 +222,9 @@ def prepare_path(path, mode, output, retitle):
     except Exception as exc:        # a reader that fails is one row in error, never a scan that stops in silence
         items = [BatchItem(Path(path), Path(path).stem, error=f'{type(exc).__name__}: {exc}',
                            selected_system='' if mode == 'auto' else mode)]
-    prepared = prepare_item(items[0], set_aside, output)
+    prepared = prepare_item(items[0], set_aside, output, known)
     if len(items) > 1:
-        prepared['also'] = [prepare_item(item, set_aside, output) for item in items[1:]]
+        prepared['also'] = [prepare_item(item, set_aside, output, known) for item in items[1:]]
     for row in [prepared, *prepared.get('also', ())]:
         # gui_titles: from the cache only, never a request (a row in error is left as it is; one game of several too).
         if not row['item'].error:

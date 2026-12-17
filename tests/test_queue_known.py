@@ -1,0 +1,77 @@
+"""A ROM dropped again whose game is in the library index is « already converted », wherever its executable was moved to
+(F-V10, 1.15.4): the queue asks the index, once per scan, when the report is not where the converter writes it."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from threading import Lock
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from retrorecomp.compiled_games import Game  # noqa: E402
+from retrorecomp.queue_import import known_exports, prepare_item  # noqa: E402
+
+SHA = 'a' * 64
+
+
+def item(sha=SHA, system='sms'):
+    return SimpleNamespace(system=system, key='example', sha256=sha, video_hint='ntsc', skipped=False, unknown=False, error=None)
+
+
+class QueueKnownTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.exe = self.root / 'Games/Sorted/Platform/example.exe'
+        self.exe.parent.mkdir(parents=True)
+        self.exe.write_bytes(b'MZ')
+
+    def library(self, **fields):
+        game = Game(str(self.exe), 'sms', SHA, 'Example', **fields)
+        return known_exports(SimpleNamespace(games={game.key: game}, lock=Lock()))
+
+    def prepare(self, known, **kw):
+        return prepare_item(item(**kw), False, self.root, known)
+
+    def test_exe_in_a_subfolder_without_report_is_converted(self):
+        prepared = self.prepare(self.library())
+        self.assertEqual(prepared['status'], 'created')
+        result = prepared['result']
+        self.assertEqual((result['status'], result['executable'], result['level']), ('success', str(self.exe.resolve()), ''))
+        self.assertTrue(result['from_library'])
+        self.assertIsNone(result['interpreter_percent'])
+
+    def test_rebuilt_report_has_an_unknown_level_never_standard(self):
+        prepared = self.prepare(self.library(report=str(self.root / 'r.json'), rebuilt=True, level='standard'))
+        self.assertEqual((prepared['status'], prepared['result']['level']), ('created', ''))
+
+    def test_report_known_keeps_its_level(self):
+        self.assertEqual(self.prepare(self.library(report=str(self.root / 'r.json'), level='extended'))['result']['level'], 'extended')
+
+    def test_exe_gone_is_not_converted(self):
+        known = self.library()
+        self.exe.unlink()
+        prepared = self.prepare(known)
+        self.assertEqual((prepared['status'], prepared['result']), ('waiting', None))
+
+    def test_other_rom_or_other_machine_is_not_converted(self):
+        known = self.library()
+        self.assertIsNone(self.prepare(known, sha='b' * 64)['result'])
+        self.assertIsNone(self.prepare(known, system='gg')['result'])
+
+    def test_no_index_behaves_as_before(self):
+        for known in (None, {}, known_exports(None), known_exports(SimpleNamespace())):
+            self.assertIsNone(self.prepare(known)['result'])
+
+    def test_one_of_several_copies_with_an_exe_still_there_counts(self):
+        gone = Game(str(self.root / 'Games/old.exe'), 'sms', SHA, 'Example')
+        here = Game(str(self.exe), 'sms', SHA, 'Example')
+        known = known_exports(SimpleNamespace(games={gone.key: gone, here.key: here}, lock=Lock()))
+        self.assertEqual(self.prepare(known)['result']['executable'], str(self.exe.resolve()))
+
+
+if __name__ == '__main__':
+    unittest.main()

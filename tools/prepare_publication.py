@@ -182,6 +182,7 @@ tools/qualification_gauges.py tests/test_qualification_gauges.py
 tools/compare_cover_matching.py
 tools/test_rom_results.py tests/test_test_rom_results.py
 tests/test_compiled_games.py
+tests/test_queue_known.py
 retrorecomp/credits_music.py
 tools/credits_audio/CMakeLists.txt tools/credits_audio/player.c tools/build_credits_audio.py
 tests/test_credits.py tools/credits_selftest.py

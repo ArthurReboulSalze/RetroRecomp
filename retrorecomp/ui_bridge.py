@@ -32,7 +32,7 @@ from .paths import (
 )
 from .platforms import open_local
 from .queue_import import (
-    conversion_log, expand_paths, prepare_path, prepared_rows, queue_key, readable_title, rom_patterns,
+    conversion_log, expand_paths, known_exports, prepare_path, prepared_rows, queue_key, readable_title, rom_patterns,
 )
 from .shared_run import SharedBaseRun
 from .ui_bridge_extras import ExtrasServices
@@ -543,6 +543,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         known = {item.path for item in self.items.values()}
         queued = {queue_key(item) for item in self.items.values()}
         several = {item.path for item in self.items.values() if item.variant}
+        exports = known_exports(getattr(self, 'compiled_inventory', None))   # the library index, once per scan
 
         def notice(key):
             self.log(self.tr(key))
@@ -558,7 +559,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     suspects, refused = [], set()
                     files, logs = expand_paths(paths, self.tr, found, self.scan_cancel, notice, suspects)
                     batch, last = [], time.monotonic()
-                    for done, (path, ahead) in enumerate(read_ahead(files, lambda path: prepare_path(path, mode, output, readable_title),
+                    for done, (path, ahead) in enumerate(read_ahead(files, lambda path: prepare_path(path, mode, output, readable_title, exports),
                                                                     lambda path: path.resolve() in known and path.resolve() not in several,
                                                                     self.scan_cancel), 1):
                         if self.scan_cancel.is_set():
@@ -567,7 +568,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                             if path.resolve() in known and path.resolve() not in several:
                                 again.append(str(path.resolve()))
                                 continue
-                            prepared = ahead.result() if ahead is not None else prepare_path(path, mode, output, readable_title)
+                            prepared = ahead.result() if ahead is not None else prepare_path(path, mode, output, readable_title, exports)
                             if prepared['status'] in ('unrecognized', 'invalid'):
                                 refused.add(path)
                             known.add(prepared['item'].path)
