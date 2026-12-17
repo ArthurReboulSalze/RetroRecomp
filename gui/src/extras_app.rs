@@ -37,6 +37,28 @@ pub struct Software {
     pub page: String,
 }
 
+/// The update's choices with a new base (and maybe a new version): Both first, the base, the software, its release notes when the
+/// release has some (17 December 2026), Later. Their rows fit the card in every language (overlay::button_rows).
+pub(crate) fn update_choices(ui: &crate::app::Ui) -> Dialog {
+    let software = ui.extras.software.as_ref();
+    let mut choices = Vec::new();
+    let choice = |label: String, primary: bool, act: XAct| Choice { label, note: String::new(), primary, action: Action::Extra(act) };
+    if software.is_some() {
+        choices.push(choice(ui.tr("update_choice_both"), true, XAct::UpdateBoth));
+    }
+    choices.push(choice(ui.tr("update_choice_base"), software.is_none(), XAct::UpdateBase));
+    if software.is_some() {
+        choices.push(choice(ui.tr("update_choice_software"), false, XAct::UpdateSoftware));
+    }
+    if software.is_some_and(|software| !software.notes.trim().is_empty()) {
+        choices.push(choice(ui.tr("update_choice_notes"), false, XAct::UpdateNotes));
+    }
+    choices.push(Choice { label: ui.tr("update_choice_later"), note: String::new(), primary: false, action: Action::None });
+    let lines = App::news_lines(ui).iter().map(|line| format!("• {line}")).collect::<Vec<_>>().join("\n");
+    let message = format!("{}\n\n{lines}", ui.tr("update_choice_question"));
+    Dialog::new("Retro-Recomp".into(), message, choices, Action::None)
+}
+
 /// What the window keeps for its panels and flows.
 #[derive(Default)]
 pub struct Extras {
@@ -134,7 +156,8 @@ impl App {
                 }
                 Panel::Notes(notes) => {
                     let (heading, go, later) = (ui.tr("update_whats_new"), ui.tr("update_download_restart"), ui.tr("update_choice_later"));
-                    notes.paint(p, size, (&heading, &go, &later));
+                    let (github, back) = (ui.tr("update_on_github"), ui.tr("update_back"));
+                    notes.paint(p, size, (&heading, &go, &later, &github, &back));
                 }
                 Panel::Report(report) => report.paint(p, size, &ui.strings),
                 Panel::Progress(progress) => progress.paint(p, size),
@@ -269,7 +292,7 @@ impl App {
             }
             Panel::Notes(notes) => {
                 if matches!(key, Key::Named(winit::keyboard::NamedKey::Enter)) {
-                    Some(XAct::Download)
+                    Some(if notes.back { XAct::UpdateOffer } else { XAct::Download })
                 } else {
                     notes.view.key(key);
                     escape.then_some(XAct::Close)
@@ -356,6 +379,16 @@ impl App {
             XAct::UpdateRestart => self.x_request("update_restart", Json::Obj(Vec::new()), XPending::Download),
             XAct::UpdateLater => self.request("update_discard", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::UpdateBase => self.update_base(false),
+            XAct::UpdateNotes => {
+                if let Some(software) = self.ui.extras.software.clone() {
+                    let question = App::news_lines(&self.ui).iter().map(|line| format!("• {line}")).collect::<Vec<_>>().join("\n");
+                    self.ui.extras.panels.push(Panel::Notes(Notes { question, view: TextView::new(software.notes, false), hits: Default::default(), back: true }));
+                }
+            }
+            XAct::UpdateOffer => {
+                self.close_panel();
+                self.offer_news();
+            }
             XAct::UpdateBoth => self.update_base(true),
             XAct::UpdateSoftware => {
                 if let Some(software) = self.ui.extras.software.clone() {
@@ -647,22 +680,7 @@ impl App {
         let (software, base) = (self.ui.extras.software.clone(), self.ui.extras.base.clone());
         match (software, base) {
             (Some(software), None) => self.offer_software(software),
-            (software, Some(_)) => {
-                let ui = &self.ui;
-                let mut choices = Vec::new();
-                let choice = |label: String, primary: bool, act: XAct| Choice { label, note: String::new(), primary, action: Action::Extra(act) };
-                if software.is_some() {
-                    choices.push(choice(ui.tr("update_choice_both"), true, XAct::UpdateBoth));
-                }
-                choices.push(choice(ui.tr("update_choice_base"), software.is_none(), XAct::UpdateBase));
-                if software.is_some() {
-                    choices.push(choice(ui.tr("update_choice_software"), false, XAct::UpdateSoftware));
-                }
-                choices.push(Choice { label: ui.tr("update_choice_later"), note: String::new(), primary: false, action: Action::None });
-                let lines = App::news_lines(ui).iter().map(|line| format!("• {line}")).collect::<Vec<_>>().join("\n");
-                let message = format!("{}\n\n{lines}", ui.tr("update_choice_question"));
-                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
-            }
+            (_, Some(_)) => self.ui.overlay = Some(Overlay::Dialog(update_choices(&self.ui))),
             (None, None) => {}
         }
     }
@@ -684,7 +702,7 @@ impl App {
             self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), question, choices, Action::None)));
             return;
         }
-        let notes = Notes { question, view: TextView::new(software.notes, false), hits: Default::default() };
+        let notes = Notes { question, view: TextView::new(software.notes, false), hits: Default::default(), back: false };
         self.ui.extras.panels.push(Panel::Notes(notes));
     }
 
@@ -1202,5 +1220,56 @@ mod frame_tests {
         assert_eq!(panel_period(Some(&credits), true), Some(crate::credits::FRAME_MS));
         assert_eq!(panel_period(Some(&credits), false), None);
         assert_eq!(panel_period(None, true), None);
+    }
+}
+
+#[cfg(test)]
+mod update_choices_tests {
+    use super::*;
+
+    /// Arthur, 17 December 2026: the first of four update buttons ran past the card's left edge. In every interface language, at
+    /// the least window size, every button of the update's choices is inside the card and holds its words.
+    #[test]
+    fn the_update_choices_fit_the_card_in_every_language() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        for language in ["en", "fr", "de", "es", "it", "ja", "ru", "zh"] {
+            let mut text = crate::text::Text::load(&assets, language == "zh").unwrap();
+            let mut ui = Ui::new();
+            ui.strings = crate::i18n::Strings::of_repository(language);
+            ui.extras.software = Some(Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0, notes: "1.15.3\n- Fixes.".into(), page: String::new() });
+            ui.extras.base = Some("39".into());
+            let mut dialog = update_choices(&ui);
+            assert_eq!(dialog.choices.len(), 5, "{language}: Both, base, software, notes, Later");
+            let (width, height) = (1060, 530);
+            let mut pixels = vec![0u32; (width * height) as usize];
+            let mut canvas = crate::gfx::Canvas::new(&mut pixels, width, height);
+            let s = crate::paint::Scale(1.0);
+            let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut Default::default(), pal: crate::theme::Palette::named(""), s };
+            dialog.paint(&mut paint, (width, height));
+            let body = paint.ui(9.0);
+            let (frame, rects) = dialog.drawn();
+            assert_eq!(rects.len(), dialog.choices.len());
+            for (choice, rect) in dialog.choices.iter().zip(rects) {
+                assert!(rect.x > frame.x && rect.right() < frame.right() && rect.y > frame.y && rect.bottom() < frame.bottom(),
+                        "{language}: « {} » leaves the card ({rect:?} in {frame:?})", choice.label);
+                assert!(paint.text.width(&choice.label, body) <= rect.w, "{language}: « {} » is wider than its button", choice.label);
+            }
+            for (a, first) in rects.iter().enumerate() {
+                for second in &rects[a + 1..] {
+                    assert!(first.right() <= second.x || second.right() <= first.x || first.bottom() <= second.y || second.bottom() <= first.y,
+                            "{language}: two buttons overlap");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn buttons_that_fit_keep_one_row_and_the_others_go_under_the_primary() {
+        use crate::overlay::button_rows;
+        assert_eq!(button_rows(&[100, 100], Some(0), 300, 10), vec![(0, 90, 100), (0, 200, 100)]);
+        let rows = button_rows(&[200, 150, 150, 100], Some(0), 400, 10);
+        assert_eq!(rows[0], (0, 200, 200), "the primary alone, on the first row");
+        assert_eq!((rows[1].0, rows[2].0, rows[3].0), (1, 1, 2), "then as many as fit to a row");
+        assert_eq!(button_rows(&[900], None, 400, 10), vec![(0, 0, 400)], "never wider than the card");
     }
 }

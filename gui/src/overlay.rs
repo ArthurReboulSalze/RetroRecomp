@@ -393,6 +393,43 @@ pub struct Choice {
     pub action: Action,
 }
 
+/// Where each button of a row of choices goes (Arthur, 17 December 2026: four update buttons ran past the card's left edge): one
+/// right-aligned row when they fit in `inner`; else the primary alone on the first row and the others after it, as many to a row
+/// as fit, each row right-aligned. A button wider than `inner` takes `inner`. Each: (row, x from the left of `inner`, width).
+pub fn button_rows(widths: &[i32], primary: Option<usize>, inner: i32, gap: i32) -> Vec<(i32, i32, i32)> {
+    let w: Vec<i32> = widths.iter().map(|width| (*width).min(inner)).collect();
+    let span = |row: &[usize]| row.iter().map(|i| w[*i]).sum::<i32>() + gap * (row.len() as i32 - 1).max(0);
+    let all: Vec<usize> = (0..w.len()).collect();
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    if span(&all) <= inner {
+        rows.push(all);
+    } else {
+        let mut row: Vec<usize> = Vec::new();
+        if let Some(first) = primary.filter(|first| *first < w.len()) {
+            rows.push(vec![first]);
+        }
+        for i in all.into_iter().filter(|i| Some(*i) != primary) {
+            row.push(i);
+            if row.len() > 1 && span(&row) > inner {
+                row.pop();
+                rows.push(std::mem::replace(&mut row, vec![i]));
+            }
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+    }
+    let mut placed = vec![(0, 0, 0); w.len()];
+    for (index, row) in rows.iter().enumerate() {
+        let mut x = inner - span(row);
+        for i in row {
+            placed[*i] = (index as i32, x, w[*i]);
+            x += w[*i] + gap;
+        }
+    }
+    placed
+}
+
 pub struct Dialog {
     pub title: String,
     pub message: String,
@@ -433,6 +470,10 @@ impl Dialog {
         let line = p.text.line_height(body);
         let message_lines = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
         let button_h = p.px(32.0);
+        let gap = p.px(8.0);
+        let widths: Vec<i32> = self.choices.iter().map(|choice| (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0))).collect();
+        let placed = button_rows(&widths, self.choices.iter().position(|choice| choice.primary), inner, gap);
+        let rows = placed.iter().map(|place| place.0 + 1).max().unwrap_or(1);
         let mut height = pad + p.text.line_height(title_style) + pad / 2 + message_lines.len() as i32 * line;
         let notes: Vec<Vec<String>> = self.choices.iter().map(|choice| p.text.wrap(&choice.note, inner, note)).collect();
         if stacked {
@@ -440,7 +481,7 @@ impl Dialog {
                 height += p.px(14.0) + button_h + if lines.iter().any(|l| !l.is_empty()) { p.px(4.0) + lines.len() as i32 * line } else { 0 };
             }
         } else {
-            height += p.px(18.0) + button_h;
+            height += p.px(18.0) + rows * button_h + (rows - 1) * gap;
         }
         height += pad;
         let height = height.min(window.1 - p.px(16.0));
@@ -475,15 +516,7 @@ impl Dialog {
             }
         } else {
             y += p.px(18.0);
-            let mut right = frame.right() - pad;
-            let gap = p.px(8.0);
-            let mut rects = Vec::new();
-            for choice in self.choices.iter().rev() {
-                let w = (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0)).min(inner);
-                rects.push(Rect::new(right - w, y, w, button_h));
-                right -= w + gap;
-            }
-            rects.reverse();
+            let rects: Vec<Rect> = placed.iter().map(|(row, x, w)| Rect::new(frame.x + pad + x, y + row * (button_h + gap), *w, button_h)).collect();
             for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
                 let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
                 p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
@@ -491,6 +524,11 @@ impl Dialog {
             }
             self.rects = rects;
         }
+    }
+
+    #[cfg(test)]
+    pub fn drawn(&self) -> (Rect, &[Rect]) {
+        (self.frame, &self.rects)
     }
 
     pub fn hover(&mut self, x: i32, y: i32) -> bool {

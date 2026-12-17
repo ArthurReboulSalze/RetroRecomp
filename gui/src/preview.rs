@@ -196,12 +196,13 @@ fn preview() {
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
-             ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true)];
+             ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
+             ("update-choice", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
-                                          | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
+                                          | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report" | "update-choice" | "update-notes"));
     }
     // RETRO_RECOMP_PREVIEW_SCALE=1.5: the display's scaling, the windows as large on the screen (the 2x pictures are left out)
     if let Some(scale) = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()) {
@@ -546,6 +547,13 @@ fn preview() {
             if name == "roms" {
                 ui.tooltip = Some((ui.tr("roms_model_tip"), (330, 300)));
             }
+        }
+        if name == "update-choice" {
+            // the update's choices with a new version and a new base (Arthur, 17 December 2026: the buttons left the card)
+            ui.extras.software = Some(crate::extras_app::Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0,
+                                                                   notes: "1.15.3\n- Fixes.".into(), page: String::new() });
+            ui.extras.base = Some("39".into());
+            ui.overlay = Some(Overlay::Dialog(crate::extras_app::update_choices(&ui)));
         }
         if name == "picker" {
             // the window's own picker, where the system's dialog is not there: many places (drives, a NAS) in a column that scrolls
@@ -978,9 +986,14 @@ fn extras(ui: &mut Ui, root: &std::path::Path, name: &str) {
             notices.choose(1);
             Panel::Notices(notices)
         }
-        "notes" => Panel::Notes(Notes {
-            question: "Retro-Recomp 1.16.0 is available (42.5 MB). Download it and restart?".into(),
+        "notes" | "update-notes" => Panel::Notes(Notes {
+            // from the update's choices: their two lines, as the window writes them (extras_app UpdateNotes)
+            question: if name == "update-notes" {
+                format!("• {}\n• {}", ui.strings.f("update_news_software", &[("version", "1.15.3".into())]),
+                        ui.strings.f("update_news_base", &[("version", "39".into())]))
+            } else { "Retro-Recomp 1.16.0 is available (42.5 MB). Download it and restart?".into() },
             view: TextView::new("1.16.0\n\n- The Rust window replaces the Tk one.\n- Faster scans.\n".repeat(12), false), hits: Default::default(),
+            back: name == "update-notes",
         }),
         "report" | "report-least" => {
             let mut memo = Memo::focused();

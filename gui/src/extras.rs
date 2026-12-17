@@ -19,6 +19,8 @@ pub const UPX_SOURCE_URL: &str =
     "https://github.com/ArthurReboulSalze/RetroRecomp/blob/3846c13bf21575ecb9dbaecead2943f72403e5c9/licenses/upx-5.3.0-src.tar.xz";
 /// The Retro-Recomp community's Discord server (Arthur, 21 Nov 2026), opened by the toolbar's Discord button.
 pub const DISCORD_URL: &str = "https://discord.gg/VZeJYfNZgz";
+/// The releases and their full notes (the update's « On GitHub »).
+pub const RELEASES_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp/releases";
 
 /// What a click or key in a panel asks of the window.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +45,9 @@ pub enum XAct {
     Send,
     /// The release notes' « Download and restart ».
     Download,
+    /// The update choices' « Release notes » (17 December 2026), and back from them to the choices.
+    UpdateNotes,
+    UpdateOffer,
     /// The progress panel's Cancel (the firmware search).
     Cancel,
     /// « Restart to update » once the software update is downloaded, or Later (strip.rs).
@@ -579,10 +584,13 @@ pub struct Notes {
     pub question: String,
     pub view: TextView,
     pub hits: Hits,
+    /// Opened from the update choices: read only, its button goes back to them.
+    pub back: bool,
 }
 
 impl Notes {
-    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), words: (&str, &str, &str)) {
+    /// words: the heading, « Download and restart », Later, « On GitHub », Back.
+    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), words: (&str, &str, &str, &str, &str)) {
         self.hits.clear();
         let pal = p.pal;
         let height = p.px(520.0);
@@ -599,8 +607,17 @@ impl Notes {
         let button_h = p.px(30.0);
         let foot = inner.bottom() - button_h;
         self.view.paint(p, Rect::new(inner.x, y, inner.w, foot - p.px(12.0) - y), pal.field, pal.text);
-        buttons_right(p, &mut self.hits, inner.right(), foot, button_h,
-                      &[(words.2.to_string(), XAct::Close, false, false), (words.1.to_string(), XAct::Download, true, false)]);
+        let right = if self.back {
+            buttons_right(p, &mut self.hits, inner.right(), foot, button_h, &[(words.4.to_string(), XAct::UpdateOffer, true, false)])
+        } else {
+            buttons_right(p, &mut self.hits, inner.right(), foot, button_h,
+                          &[(words.2.to_string(), XAct::Close, false, false), (words.1.to_string(), XAct::Download, true, false)])
+        };
+        // the full notes of every release, in the browser
+        let w = button_width(p, words.3);
+        if inner.x + w + p.px(8.0) <= right {
+            button(p, &mut self.hits, Rect::new(inner.x, foot, w, button_h), words.3, XAct::Open(RELEASES_URL), false, false);
+        }
     }
 }
 
