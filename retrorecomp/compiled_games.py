@@ -710,6 +710,73 @@ def branded(path, chunk=1 << 20):
     return False
 
 
+INDEX_NAME = 'games-index.json'
+INDEX_SCHEMA = 1
+INDEX_REVISION = 1         # raised when what the scan reads from an executable (ExeIndex.read) changes
+
+
+class ExeIndex:
+    """The small index that travels with a machine's games: `<games folder>/datas/games-index.json` lists each executable
+    of that folder by its file name (relative, so a moved or copied folder with its datas keeps it), with its size and date and
+    what the scan read from it: its platform, the ROM identity of its marker, the identity record at its end, whether it
+    carries our notice. At a new place the list is rebuilt from it without opening any exe while size and date match; only a
+    new or changed file is read (the way disc_digests.py remembers a disc), so 5,000 exes copied without their reports are
+    not read whole, twice, at every scan. Every exe of such a folder is taken as ours: a file that carries nothing usable is
+    simply remembered as such. A damaged, older or foreign index reads as empty (one rescan, never a crash); it is written
+    atomically (temp file, then rename), once per folder, only when it changed, and a folder that cannot be written is not an
+    error. It holds no title the player chose and no report data: a report, when present, still gives the row its details."""
+
+    def __init__(self, folder):
+        self.path, self.dirty, self.entries = Path(folder) / 'datas' / INDEX_NAME, False, {}
+        try:
+            data = read_json(self.path)
+        except (OSError, ValueError, TypeError):
+            return
+        if (data.get('schema') == INDEX_SCHEMA and data.get('revision') == INDEX_REVISION
+                and isinstance(data.get('exes'), dict)):
+            self.entries = {key: value for key, value in data['exes'].items()
+                            if isinstance(value, dict) and isinstance(value.get('stat'), list)}
+
+    def read(self, path, stat):
+        """The facts of `path` (a dict: platform, identity, record, branded: None until asked), from the index or one read."""
+        key, mark = Path(path).name, [stat.st_size, stat.st_mtime_ns]
+        entry = self.entries.get(key)
+        if entry is not None and entry.get('stat') == mark and isinstance(entry.get('platform'), str) and (
+                not entry['platform'] or isinstance(entry.get('identity'), str)):
+            return entry
+        from .batch import _embedded_export_identity
+        entry = {'stat': mark, 'platform': _platform(path)}
+        if entry['platform']:
+            entry['identity'] = _embedded_export_identity(path) or ''
+            record = None if entry['identity'] else trailer_record(path)
+            if record is not None and trailer_identity(record) is not None:
+                entry['record'] = record
+        self.entries[key], self.dirty = entry, True
+        return entry
+
+    def branded(self, path, entry):
+        if entry.get('branded') is None:
+            entry['branded'], self.dirty = branded(path), True
+        return entry['branded']
+
+    def save(self, names):
+        """Write the index when it changed; entries of files that left the folder are dropped. A folder that holds no
+        executable (by its header) gets none."""
+        if not self.dirty:
+            return
+        self.dirty = False
+        kept = {key: value for key, value in self.entries.items() if key in names}
+        if not any(value.get('platform') for value in kept.values()):
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if linked(self.path.parent):
+                return
+            atomic_json(self.path, {'schema': INDEX_SCHEMA, 'revision': INDEX_REVISION, 'exes': kept})
+        except OSError:
+            pass
+
+
 def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None, rebuilt=None,
          rebuild=True):
     """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
@@ -720,12 +787,18 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     if not cancel.is_set():
         inventory.relocate()
     roots = list(dict.fromkeys(Path(p).resolve() for p in roots))
-    sources = {}
+    sources, batched = {}, {}
+    # Indexes made once: the scan asked the whole list, copied, for every file (5,000 games: 25 million steps).
+    by_identity, by_key = {}, {}
+    for row in inventory.snapshot():
+        by_identity.setdefault(row.identity, row)
+        by_key[(row.key, row.identity)] = row
     for root in roots:
         try:
             batch = read_json(root / 'datas/Retro-Recomp-batch.json')
             for item in batch.get('games', []):
                 sources[(item.get('system'), item.get('sha256'))] = item.get('rom', '')
+                batched.setdefault(item.get('sha256'), set()).add(item.get('system'))
         except (OSError, ValueError, TypeError):
             pass
     count, found, visited, errors = 0, set(), set(), set()
@@ -754,7 +827,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 # A report the conversion wrote wins over one the scan rebuilt for the same executable.
                 game = max(games, key=lambda g: (not g.rebuilt, Path(g.report).stat().st_mtime_ns))
             game.source = game.source or sources.get((game.system, game.identity), '')
-            cached = next((g for g in inventory.snapshot() if g.key==game.key and g.identity==game.identity),None)
+            cached = by_key.get((game.key, game.identity))
             if cached:
                 for field in ('size','modified','digest','receipt_hash','status'):
                     setattr(game,field,getattr(cached,field))
@@ -770,6 +843,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
         # the row is listed « Report missing » (Game.reportless). Without that identity nothing can name a game: an exe of
         # a console folder that carries our notice is only counted, for the status line (`unidentified`).
         console = folder_system(folder)
+        memo = ExeIndex(folder) if not cancel.is_set() else None
         for name in names:
             if cancel.is_set() or len(found) >= MAX_GAMES:
                 break
@@ -780,21 +854,27 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                                                                        '.cover-backup'):
                 continue
             try:
-                if not _platform(path):
+                facts = memo.read(path, path.stat())
+                if not facts['platform']:
                     continue
-                identity = _embedded_export_identity(path)
-                record = None
-                if not identity:
-                    record = trailer_record(path)
+                identity, record = facts['identity'], None
+                if not identity and 'record' in facts:
+                    record = facts['record']
                     named = trailer_identity(record)
                     if named is not None and (console is None or named[0] == console):
                         identity = named[1]
                 if not identity:
-                    if unidentified is not None and console and branded(path):
+                    if unidentified is not None and console and memo.branded(path, facts):
                         unidentified.append(path)
                     continue
-                old = next((g for g in inventory.snapshot() if g.identity == identity), None)
-                system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
+                old = by_identity.get(identity)
+                alone = batched.get(identity) if len(batched.get(identity, ())) == 1 else None
+                system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0] or (
+                    next(iter(alone)) if alone else None)
+                try:
+                    get_profile(system) if system else None
+                except (KeyError, ValueError):
+                    system = None
                 if not system:
                     if unidentified is not None:
                         unidentified.append(path)      # ours (its marker), but no console folder names its machine
@@ -802,6 +882,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 # Only what the file itself proves: a report of another copy (the folder it was moved from) describes
                 # that copy, so the level, version and interpreter share it gave are not carried over.
                 title = old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name
+                known = game_titles.saved(system, identity)        # a title the player typed, or a cover search learned
+                title = known.text if known is not None else title
                 source = (old.source if old is not None else '') or sources.get((system, identity), '')
                 from .batch import newer_export
                 # No report is written over what a later converter made: it would name a machine of this one.
@@ -815,11 +897,15 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 else:
                     game = Game(str(path), system, identity, title, source=source)
                 inventory.remember(refresh(game, preferences))
+                by_identity.setdefault(identity, game)
+                by_key[(game.key, identity)] = game
                 found.add(game.key)
                 count += 1
                 progress(count)
             except (OSError, ValueError, TypeError):
                 continue
+        if memo is not None:
+            memo.save(set(names))
     # Reconcile all saved paths, including stale aliases outside the new scan
     # roots. Do not prune an interrupted scan or an unavailable drive/subtree.
     if not cancel.is_set() and None not in errors and len(found) < MAX_GAMES:
