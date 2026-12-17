@@ -23,6 +23,7 @@ import zipfile
 
 from . import __label__, __version__, tls_roots
 from .platforms import target_id
+from .throttle import Throttle
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
 
@@ -1119,9 +1120,8 @@ def unpack_kit(archive: Path, staged: Path, step=None, total: int = 0) -> None:
     decompress all of it, a silent wait); `step('tools_step_unpack', done=, total=)` follows the bytes written, at most a
     few times a second, `total` being the installed size the kit pins (anvil.LINUX_INSTALLED_BYTES)."""
     import tarfile
-    import time
     from . import anvil
-    written, told, top = 0, 0.0, None
+    written, top, every = 0, None, Throttle(0.25)
     with tarfile.open(archive, 'r:xz') as package:
         for member in package:
             if top is None:
@@ -1129,8 +1129,7 @@ def unpack_kit(archive: Path, staged: Path, step=None, total: int = 0) -> None:
             if not member.name.startswith(top) or member.name == top.rstrip('/'):
                 continue
             written += member.size if member.isfile() else 0
-            if step is not None and time.monotonic() - told >= 0.25:
-                told = time.monotonic()
+            if step is not None and every.due():
                 step('tools_step_unpack', name=anvil.NAME, done=written, total=max(total, written))
             member.name = member.name[len(top):]
             if member.islnk():

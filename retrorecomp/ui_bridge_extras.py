@@ -16,6 +16,7 @@ from . import online
 from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY, base_is_newer, update_error_text
 from .i18n import STRINGS, log_text
 from .paths import program
+from .throttle import Throttle
 from .ui_bridge_online import background
 
 MUSIC_EVERY = 0.05          # seconds between two `music` events while the credits play
@@ -227,12 +228,10 @@ class ExtrasServices:
         # cancel stopped every later base update)
         cancel = self.update_cancel = threading.Event()
         stopped = lambda: self.stop_update.is_set() or cancel.is_set()
-        last = {'at': 0.0}
+        every = Throttle(0.2)
 
         def told(done, total):
-            now = time.monotonic()
-            if now - last['at'] >= 0.2 or done >= total:
-                last['at'] = now
+            if every.due(final=done >= total):
                 self.channel.event('update_progress', done=done, total=total)
         try:
             job_dir, token = prepare_update(update, program(), stopped, told)
@@ -325,12 +324,10 @@ class ExtrasServices:
         """Install what is missing, then build the shared pieces; `tools_progress` events follow the downloads and steps."""
         from . import updater
         missing = missing or {}
-        last = {'at': 0.0}
+        every = Throttle(0.15)
 
         def progress(label, done, total):
-            now = time.monotonic()
-            if now - last['at'] >= 0.15 or done >= total:
-                last['at'] = now
+            if every.due(final=done >= total):
                 self.channel.event('tools_progress', label=label, done=done, total=total)
 
         def step(text, done=None, total=None, **values):
@@ -826,12 +823,10 @@ class ExtrasServices:
         option found, best candidate first, with the notes the window shows. `current`: the Options' fields as typed."""
         from . import firmware_search
         self.firmware_cancel = cancel = threading.Event()
-        last = {'at': 0.0}
+        every = Throttle(0.1)
 
         def seen(files, _folder):
-            now = time.monotonic()
-            if now - last['at'] >= 0.1:
-                last['at'] = now
+            if every.due():
                 self.channel.event('firmware_progress', files=files)
         try:
             result = firmware_search.search(Path(folder), cancel=cancel, progress=seen)
