@@ -345,3 +345,97 @@ class IncrementalRefreshTests(TestCase):
                 self.assertEqual(reader.call_count, 2)
 
 
+
+
+class PerMachineScan(TestCase):
+    """The front-end's refresh of the machine shown (Arthur, 17 Dec 2026; a player's library of 5-6,000 games, F-V7): a scan
+    limited to some machines, a folder unchanged since the last scan not read again (datas/game-folders.json, versioned, safe
+    to delete), and in a folder that changed only the reports that changed are read."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.inventory = Inventory(self.root / 'datas/compiled-games.json')
+        env = patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(self.root / 'knowledge')})
+        env.start()
+        self.addCleanup(env.stop)
+        self.count = 0
+        for at in range(3):
+            self.export('Master System', 'sms')
+            self.export('Mega Drive', 'md')
+
+    def export(self, folder, system):
+        self.count += 1
+        identity = f'{self.count:064x}'
+        console = self.root / 'Games' / folder
+        exe = console / f'Game {self.count}.exe'
+        report = console / f'datas/reports/game-{self.count}/conversion-report.json'
+        report.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes(b'MZ[Retro-Recomp]\0' + identity.encode() + b'\0')
+        report.write_text(json.dumps({'tool': 'Retro-Recomp', 'version': '1.15.2', 'system': {'id': system},
+                                      'rom': {'sha256': identity, 'name': 'Game.rom'}, 'executable': exe.name,
+                                      'final_checks': [{'interpreter_percent': 0}]}), encoding='utf8')
+        return exe
+
+    def scanned(self, systems=None):
+        from retrorecomp import compiled_games
+        with patch.object(compiled_games, 'game_from_report', wraps=compiled_games.game_from_report) as read:
+            scan(self.inventory, [self.root / 'Games'], systems=systems)
+        return read.call_count, sorted((g.system, g.title) for g in self.inventory.snapshot())
+
+    def test_only_the_machine_shown_and_only_what_changed(self):
+        from retrorecomp.compiled_games import folders_changed
+        reads, games = self.scanned({'sms'})
+        self.assertEqual((reads, {system for system, _ in games}), (3, {'sms'}), 'the other machine is not read')
+        self.assertEqual(self.scanned({'sms'})[0], 0, 'unchanged: no report read again')
+        self.assertFalse(folders_changed(self.inventory, {'sms'}))
+        self.export('Master System', 'sms')
+        self.assertTrue(folders_changed(self.inventory, {'sms'}), 'a game added there')
+        reads, games = self.scanned({'sms'})
+        self.assertEqual((reads, len(games)), (1, 4), 'only the new report read')
+        reads, games = self.scanned()
+        self.assertEqual((reads, len(games)), (3, 7), '« All machines »: the other machine read once')
+        self.assertEqual(self.scanned()[0], 0)
+        self.assertFalse(folders_changed(self.inventory, {'sms', 'md'}))
+
+    def test_a_lost_or_damaged_cache_or_inventory_means_one_full_read(self):
+        from retrorecomp.compiled_games import FOLDERS_FILE
+        self.assertEqual(self.scanned()[0], 6)
+        cache = self.root / 'datas' / FOLDERS_FILE
+        self.assertEqual(json.loads(cache.read_text(encoding='utf8'))['schema'], 1)
+        for damage in (b'{not json', b'{"schema": 99, "folders": {}}', b'[]'):
+            cache.write_bytes(damage)
+            reads, games = self.scanned()
+            self.assertEqual((reads, len(games)), (6, 6), damage)
+        cache.unlink()
+        from retrorecomp.compiled_games import folders_changed
+        self.assertTrue(folders_changed(self.inventory, {'sms'}), 'a machine no scan recorded: scanned once on the switch')
+        self.assertEqual(self.scanned()[0], 6, 'deleted: read once')
+        self.assertFalse(folders_changed(self.inventory, {'sms'}), 'then the signatures decide')
+        self.assertEqual(self.scanned()[0], 0)
+        # the inventory lost while the cache stays: the games are read again, never left out
+        (self.root / 'datas/compiled-games.json').unlink()
+        self.inventory = Inventory(self.root / 'datas/compiled-games.json')
+        reads, games = self.scanned()
+        self.assertEqual((reads, len(games)), (6, 6))
+
+    def test_a_removed_game_leaves_and_the_others_are_not_read(self):
+        self.scanned()
+        exe = self.root / 'Games/Mega Drive/Game 2.exe'
+        exe.unlink()
+        shutil.rmtree(self.root / 'Games/Mega Drive/datas/reports/game-2')
+        reads, games = self.scanned({'md'})
+        self.assertEqual((reads, len(games)), (0, 5))
+
+    def test_an_exe_alone_in_a_folder_read_again_is_named_by_its_index(self):
+        # the signatures say which folders to read; in one read again, exe-alone's index answers for the exes without report
+        from retrorecomp.compiled_games import INDEX_NAME
+        self.scanned({'sms'})
+        exe = self.root / 'Games/Master System/Alone.exe'
+        exe.write_bytes(b'MZ[Retro-Recomp]\0' + ('f' * 64).encode() + b'\0')
+        reads, games = self.scanned({'sms'})
+        self.assertEqual((reads, len(games)), (1, 4), 'the exe alone listed, from the report the scan rebuilt for it')
+        self.assertTrue((self.root / 'Games/Master System/datas' / INDEX_NAME).is_file())
+        self.assertEqual(self.scanned({'sms'}), (1, games), 'the folder a scan wrote to read once more: the new report only')
+        self.assertEqual(self.scanned({'sms'}), (0, games), 'then nothing read again')

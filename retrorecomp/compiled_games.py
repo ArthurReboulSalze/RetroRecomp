@@ -450,13 +450,16 @@ def watch_signature(game):
     return '|'.join(parts)
 
 
-def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, budget=None):
+def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, budget=None, systems=None):
     """Refresh only the rows whose files changed since they were last read;
     the full scan stays available for new folders and moved games. With a
-    `budget` in seconds (closing), stop once it is spent."""
+    `budget` in seconds (closing), stop once it is spent; with `systems`, only
+    those machines' rows (the front-end's machine shown)."""
     changed = 0
     deadline = time.monotonic() + budget if budget is not None else None
     for game in (inventory.snapshot() if games is None else games):
+        if systems is not None and game.system not in systems:
+            continue
         if cancel is not None and cancel.is_set() or deadline is not None and time.monotonic() > deadline:
             break
         # It runs in a worker beside Tk's thread: hand the interpreter back after each game, so that the window's callbacks
@@ -777,13 +780,101 @@ class ExeIndex:
             pass
 
 
+FOLDERS_FILE = 'game-folders.json'
+FOLDERS_SCHEMA = 1
+
+
+def folder_signature(folder) -> str:
+    """What can change in a folder of exports, as one digest: each file's name, size and date (a game added, removed or
+    replaced; an executable alone, without its report, included), and the names of its folders and of its report folders (a
+    game's report added or removed). A folder's date is left out: the services write beside the games (their saves, their
+    feedback), which dates it. A report rewritten in place is seen by its row's check (refresh_changed). Read from the
+    folders' listings only: no file is opened."""
+    digest = hashlib.sha256()
+    for part, place in (('folder', Path(folder)), ('reports', Path(folder) / 'datas' / 'reports')):
+        try:
+            with os.scandir(place) as entries:
+                listed = sorted((entry.name, entry.is_dir(follow_symlinks=False), entry.stat(follow_symlinks=False))
+                                for entry in entries)
+        except OSError:
+            listed = []
+        digest.update(part.encode())
+        for name, is_dir, info in listed:
+            digest.update((f'{name}\0dir\n' if is_dir else f'{name}\0{info.st_size}\0{info.st_mtime_ns}\n').encode())
+    return digest.hexdigest()
+
+
+class FolderCache:
+    """What the last scan found in each folder of exports (datas/game-folders.json, versioned): its signature, the games it
+    listed and the executables it could not name. A folder whose signature did not change is not read again (the games are
+    in the inventory already). Safe to delete; unreadable or of another schema, it is empty: every folder is read once."""
+
+    def __init__(self, path=None):
+        self.path = Path(path) if path else data_directory() / FOLDERS_FILE
+        self.folders = {}
+        try:
+            data = read_json(self.path)
+            if data.get('schema') == FOLDERS_SCHEMA and isinstance(data.get('folders'), dict):
+                self.folders = {key: entry for key, entry in data['folders'].items() if isinstance(key, str)
+                                and isinstance(entry, dict) and isinstance(entry.get('signature'), str)
+                                and isinstance(entry.get('games'), list) and isinstance(entry.get('unidentified', []), list)}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+
+    def unchanged(self, folder, signature, inventory_keys) -> dict | None:
+        """The folder's entry when it is as the last scan left it and every game it listed is still in the inventory."""
+        entry = self.folders.get(os.path.normcase(str(folder)))
+        if entry and entry['signature'] == signature and all(key in inventory_keys for key in entry['games']):
+            return entry
+        return None
+
+    def reports(self, folder) -> dict:
+        """The reports the last scan of this folder listed a game from: {report: [size, date, game's key]}."""
+        reports = (self.folders.get(os.path.normcase(str(folder))) or {}).get('reports')
+        return reports if isinstance(reports, dict) else {}
+
+    def keep(self, folder, signature, games, unidentified, reports=None):
+        self.folders[os.path.normcase(str(folder))] = {'signature': signature, 'games': sorted(games),
+                                                       'unidentified': [str(path) for path in unidentified],
+                                                       'reports': reports or {}}
+
+    def save(self):
+        from .library import atomic_json
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_json(self.path, {'schema': FOLDERS_SCHEMA, 'folders': self.folders})
+        except OSError:
+            pass
+
+
+def folders_changed(inventory, systems, folders=None) -> bool:
+    """Whether a folder of these machines' exports changed since the last scan (a game added, removed or replaced there):
+    their folders known to the last scan and those of their rows, each read as a listing, no file opened. The front-end asks
+    it as the player switches machines, so that a machine whose folder did not change is not scanned again. A folder of its
+    games no scan recorded yet (the first switch to it in this version) counts as changed: scanned once, in the background,
+    then recorded (Arthur, 17 Dec 2026)."""
+    folders = folders if folders is not None else FolderCache(inventory.path.parent / FOLDERS_FILE)
+    places = {key for key in folders.folders if folder_system(key) in systems}
+    places.update(os.path.normcase(str(Path(game.executable).parent)) for game in inventory.snapshot() if game.system in systems)
+    for place in places:
+        entry = folders.folders.get(place)
+        if entry is None or entry['signature'] != folder_signature(place):
+            return True
+    return False
+
+
 def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None, rebuilt=None,
-         rebuild=True):
+         rebuild=True, systems=None, folders=None):
     """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
     the executables that look like ours but could not be listed (no ROM identity, or no console folder for it); `rebuilt`
-    those whose missing report this scan rebuilt (`rebuild`: False lists them « Report missing » and writes nothing)."""
+    those whose missing report this scan rebuilt (`rebuild`: False lists them « Report missing » and writes nothing).
+    `systems`: only those machines (the front-end's machine shown; None: every one). A folder unchanged since the last scan
+    (`folders`, a FolderCache; by default the data folder's) is not read again; in one read again, ExeIndex answers for its
+    executables and a report the last scan read, unchanged, gives its row as it is."""
     from .batch import _embedded_export_identity
     cancel = cancel or Event()
+    folders = folders if folders is not None else FolderCache(inventory.path.parent / FOLDERS_FILE)
+    wanted = (lambda system: True) if systems is None else (lambda system: system in systems)
     if not cancel.is_set():
         inventory.relocate()
     roots = list(dict.fromkeys(Path(p).resolve() for p in roots))
@@ -812,7 +903,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     count, found, visited, errors = 0, set(), set(), set()
     deferred = []
     def recover(folder, names):
+        """The folder's report-less executables; those that look like ours but cannot be named, returned."""
         nonlocal count
+        unnamed = []
         # Recover moved or copied executables whose reports did not come with them (29 November 2026: six games copied
         # to a second PC without `datas/reports` were listed nowhere). From the ROM identity they embed, the scan rebuilds
         # their report beside them (rebuild_report, Arthur: « il faut les recréer à la volée »); where it cannot be written
@@ -840,14 +933,15 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     if named is not None and (console is None or named[0] == console):
                         identity = named[1]
                 if not identity:
-                    if unidentified is not None and console and memo.branded(path, facts):
-                        unidentified.append(path)
+                    if console and memo.branded(path, facts):
+                        unnamed.append(path)
                     continue
                 old = by_identity.get(identity)
                 system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
                 if not system:
-                    if unidentified is not None:
-                        unidentified.append(path)      # ours (its marker), but no console folder names its machine
+                    unnamed.append(path)      # ours (its marker), but no console folder names its machine
+                    continue
+                if not wanted(system):
                     continue
                 # Only what the file itself proves: a report of another copy (the folder it was moved from) describes
                 # that copy, so the level, version and interpreter share it gave are not carried over.
@@ -875,14 +969,43 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 continue
         if memo is not None and rebuild:      # a scan that writes no report (a conversion is running) writes no index either
             memo.save(set(names))
+        if unidentified is not None:
+            unidentified.extend(unnamed)
+        return unnamed
     for folder, names in _folders(roots, cancel, visited, errors):
+        console = folder_system(folder)
+        if console is not None and not wanted(console):
+            continue                    # another machine's folder: left as the last scan found it
+        signature = folder_signature(folder)
+        kept = folders.unchanged(folder, signature, by_path)
+        if kept is not None:
+            found.update(kept['games'])
+            count += len(kept['games'])
+            if unidentified is not None:
+                unidentified.extend(Path(path) for path in kept['unidentified'])
+            progress(count)
+            continue
+        # a report as the last scan read it (same size and date) gives its row as it is: in a folder where one game was
+        # added, the others are not read again (refresh_changed, run after a scan, checks their files as the automatic
+        # refresh does)
+        known_reports, reports, reused = folders.reports(folder), {}, set()
         claims = {}
         for report in (folder / 'datas/reports').glob('*/conversion-report.json'):
             if linked(report):continue
             try:
-                game = game_from_report(report, folder)
+                info = report.stat()
+                name = f'{report.parent.name}/{report.name}'
+                last = known_reports.get(name)
+                row = by_path.get(last[2]) if isinstance(last, list) and len(last) == 3 else None
+                if (row is not None and last[:2] == [info.st_size, info.st_mtime_ns] and row.report
+                        and os.path.normcase(row.report) == os.path.normcase(str(report))):
+                    game = row
+                    reused.add(row.key)
+                else:
+                    game = game_from_report(report, folder)
                 if Path(game.executable).name not in names:
                     continue
+                reports[name] = [info.st_size, info.st_mtime_ns, game.key]
                 claims.setdefault(game.key, []).append(game)
             except (OSError, ValueError, TypeError, KeyError):
                 continue
@@ -890,6 +1013,13 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             if cancel.is_set():
                 break
             game = games[0]
+            if not wanted(game.system):
+                continue
+            if len(games) == 1 and game.key in reused:
+                found.add(game.key)
+                count += 1
+                progress(count)
+                continue
             if len({g.identity for g in games}) > 1:
                 actual = _embedded_export_identity(Path(game.executable))
                 matches = [g for g in games if g.identity == actual]
@@ -911,18 +1041,25 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             found.add(game.key)
             count += 1
             progress(count)
-        deferred.append((folder, names))
+        deferred.append((folder, names, signature, reports))
         # (the exes of every folder are looked at after the walk: see `recover`)
     # Second pass, over the folders already walked (no second walk): every report is known first, so a copy without its
     # report is named by the row of the original whichever folder is walked first.
-    for folder, names in deferred:
+    for folder, names, signature, reports in deferred:
         if cancel.is_set():
             break
-        recover(folder, names)
+        rebuilt_before = len(rebuilt) if rebuilt is not None else 0
+        unnamed = recover(folder, names)
+        # kept for the next scan, unless it was cut short or wrote reports here (read once more, as written)
+        if not cancel.is_set() and len(found) < MAX_GAMES and not (rebuilt is not None and len(rebuilt) > rebuilt_before):
+            here = os.path.normcase(str(folder))
+            folders.keep(folder, signature, {key for key in found if os.path.dirname(key) == here}, unnamed, reports)
     # Reconcile all saved paths, including stale aliases outside the new scan
     # roots. Do not prune an interrupted scan or an unavailable drive/subtree.
     if not cancel.is_set() and None not in errors and len(found) < MAX_GAMES:
         for game in inventory.snapshot():
+            if not wanted(game.system):
+                continue
             path = Path(game.executable)
             try:
                 path.stat()
@@ -939,4 +1076,5 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     from .compatibility import update
     update(inventory)
     inventory.save()
+    folders.save()
     return count

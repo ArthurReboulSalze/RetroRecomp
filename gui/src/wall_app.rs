@@ -382,12 +382,12 @@ impl App {
         if !self.ui.wall.loaded {
             self.wall_request("front_end", Json::Obj(Vec::new()), WPending::Memory);
         }
+        self.wall_rebuild(true);
         if !self.ui.games.loaded {
             self.reload_games();
         } else {
-            self.games_request("games_refresh", obj([("every", Json::Num(20.0))]), GPending::Plain);
+            self.wall_games_refresh();
         }
-        self.wall_rebuild(true);
         self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
         if fullscreen {
             self.set_wall_fullscreen(true);
@@ -435,9 +435,9 @@ impl App {
     pub(crate) fn wall_rebuild(&mut self, keep_focus: bool) {
         // the shelf left last time until it could be shown: the collection may answer after the front-end's memory
         let wall = &self.ui.wall;
-        let current = if wall.placed { wall.shelf_id().to_string() } else { wall.memory.console.clone() };
+        let (current, placed) = if wall.placed { (wall.shelf_id().to_string(), true) } else { (wall.memory.console.clone(), false) };
         self.build_shelves();
-        let index = self.ui.wall.index_of(&current);
+        let index = if placed { self.ui.wall.index_of(&current) } else { self.ui.wall.opening_index(&current) };
         self.select_shelf(index, keep_focus, false);
     }
 
@@ -457,6 +457,13 @@ impl App {
         }
         let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
         ui.wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &families);
+    }
+
+    /// The games of the machine shown read again where their files changed (a scan of its folder when it changed), at most
+    /// every 20 s for one machine; every machine's on « All machines ».
+    fn wall_games_refresh(&mut self) {
+        let systems = self.ui.wall.shown_machines(&self.ui.games.list).map_or(Json::Null, |machines| machines.into());
+        self.games_request("games_refresh", obj([("every", Json::Num(20.0)), ("systems", systems)]), GPending::Plain);
     }
 
     fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
@@ -491,6 +498,8 @@ impl App {
         wall.scroll = 0;
         if changed {
             self.wall_request("front_end_save", obj([("console", id.into())]), WPending::Pad);
+            // another machine shown: its rows checked, and its folder scanned again only if it changed (at most every 20 s)
+            self.wall_games_refresh();
         }
         self.wall_see(self.ui.wall.focus);
     }
@@ -1743,7 +1752,9 @@ impl App {
                     if !self.ui.games.working {
                         self.ui.games.working = true;
                         self.ui.games.note = Some(self.ui.tr("scanning_games"));
-                        self.games_request("games_scan", obj([("folder", Json::Null)]), GPending::Started);
+                        // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
+                        let systems = self.ui.wall.shown_machines(&self.ui.games.list).map_or(Json::Null, |machines| machines.into());
+                        self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
                 Tool::Count | Tool::Badge => {}

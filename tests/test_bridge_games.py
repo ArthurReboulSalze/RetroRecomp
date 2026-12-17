@@ -125,6 +125,15 @@ class Firmware(unittest.TestCase):
             self.assertEqual(source.read_bytes(), b'bios')
 
 
+class MachinesShown(unittest.TestCase):
+    def test_the_machines_a_refresh_is_limited_to(self):
+        from retrorecomp.ui_bridge_games import machines
+        self.assertEqual(machines(['sms', 'gg']), {'sms', 'gg'})
+        self.assertEqual(machines([]), set(), 'an empty shelf: no machine')
+        for every in (None, 'sms', [1], {'sms': 1}):
+            self.assertIsNone(machines(every), every)
+
+
 class Thumbnails(unittest.TestCase):
     """The box-art cache (Options › Disk space): one size for the services' thumbnails and the window's scaled covers, the
     least recently used out first; lowering it trims at once; « Clear » empties both folders."""

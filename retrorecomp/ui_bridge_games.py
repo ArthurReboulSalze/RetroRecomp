@@ -19,7 +19,7 @@ import threading
 import time
 
 from . import box_art_cache, core_budget, game_names, run_priority
-from .compiled_games import Game, base_key, default_roots, gone, refresh, refresh_changed, scan
+from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .path_profiles import STABLE_SHARED
@@ -71,6 +71,14 @@ def thumbnail(payload: bytes | None) -> str | None:
         return None
 
 
+def machines(systems) -> set | None:
+    """The machines a scan or a refresh is limited to, as the window names them (the front-end's machine shown); None, or
+    anything that is not a list of names: every machine."""
+    if not isinstance(systems, list) or not all(isinstance(system, str) for system in systems):
+        return None
+    return set(systems)
+
+
 def request_key(key) -> str:
     """A box-art request's key ((system, identity), or ('row', queue key)) as the window writes it."""
     return f'{key[0]}/{key[1]}'
@@ -100,7 +108,7 @@ class GamesServices(CoverApplier):
 
     def games_setup(self):
         self.games_running = False             # a scan, a rescan or a quiet refresh is at work
-        self.games_refreshed_at = 0.0
+        self.games_refreshed_at = {}           # by the machines refreshed (None: every one), when
         self.unidentified, self.rebuilt_games = [], []
         self.game_process, self.played = None, None
         self.looking_up = False
@@ -161,8 +169,10 @@ class GamesServices(CoverApplier):
         threading.Thread(target=worker, daemon=True, name='retro-recomp-games').start()
         return True
 
-    def op_games_scan(self, folder=None):
-        """Scan games (with `folder`: a folder the player added, kept among the collection's roots)."""
+    def op_games_scan(self, folder=None, systems=None):
+        """Scan games (with `folder`: a folder the player added, kept among the collection's roots; with `systems`, only those
+        machines': the front-end's refresh of the machine shown). A folder unchanged since the last scan is not read again
+        (compiled_games.FolderCache); the rows of the machines scanned whose files changed are read again."""
         from .ui_bridge import conversion_preferences
         if folder:
             path = str(Path(folder).expanduser().resolve())
@@ -170,14 +180,25 @@ class GamesServices(CoverApplier):
                 self.compiled_inventory.roots.append(path)
         preferences = conversion_preferences(self.saved)
         roots = [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
+        chosen = None if folder else machines(systems)       # a folder the player added: every machine's games in it
+        return {'started': self.games_work(lambda: self.scan_machines(chosen, preferences, roots))}
 
-        def work():
-            found, rebuilt = [], []
-            # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
-            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
-                 progress=lambda count: self.channel.event('games_progress', count=count))
-            self.unidentified, self.rebuilt_games = found, rebuilt
-        return {'started': self.games_work(work)}
+    def scan_machines(self, chosen, preferences, roots=None, progress=True):
+        """Scan these machines' exports (None: every machine's); a folder unchanged since the last scan is not read again."""
+        roots = roots or [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
+        found, rebuilt = [], []
+        # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
+        scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
+             progress=(lambda count: self.channel.event('games_progress', count=count)) if progress else (lambda count: None),
+             systems=chosen)
+        refresh_changed(self.compiled_inventory, preferences, systems=chosen)
+        if chosen is None:
+            self.unidentified = found
+        else:
+            # the status line's count: the other machines' as the last scan found them, these machines' as now
+            others = [path for path in self.unidentified if folder_system(Path(path).parent) not in chosen]
+            self.unidentified = others + found
+        self.rebuilt_games = rebuilt
 
     def op_games_rescan(self, keys):
         """Rescan the selected games (their binary checked again); a deleted one leaves the list."""
@@ -194,19 +215,28 @@ class GamesServices(CoverApplier):
             self.compiled_inventory.save()
         return {'started': bool(games) and self.games_work(work)}
 
-    def op_games_refresh(self, keys=None, every=0):
-        """Re-read, in the background, the rows whose files changed (at most once per `every` seconds); games_changed when
-        some did."""
+    def op_games_refresh(self, keys=None, every=0, systems=None):
+        """Re-read, in the background, the rows whose files changed (at most once per `every` seconds; with `systems`, only
+        those machines': the front-end's machine shown); games_changed when some did."""
         from .ui_bridge import conversion_preferences
-        if self.games_running or self.line is not None or time.monotonic() - self.games_refreshed_at < every:
+        chosen = machines(systems)
+        which = None if chosen is None else tuple(sorted(chosen))
+        if self.games_running or self.line is not None or time.monotonic() - self.games_refreshed_at.get(which, -every) < every:
             return {}
-        self.games_running, self.games_refreshed_at = True, time.monotonic()
+        self.games_running, self.games_refreshed_at[which] = True, time.monotonic()
         games = self.chosen_games(keys) if keys else None
         preferences = conversion_preferences(self.saved)
 
         def worker():
             try:
-                changed = refresh_changed(self.compiled_inventory, preferences, games)
+                # the machine shown: scanned again only when one of its folders changed (a game converted or copied there)
+                # or no scan recorded it yet (the first switch to it), at low priority; the list shown stays meanwhile
+                if chosen is not None and games is None and folders_changed(self.compiled_inventory, chosen):
+                    run_priority.background_thread()
+                    self.scan_machines(chosen, preferences, progress=False)
+                    changed = 1
+                else:
+                    changed = refresh_changed(self.compiled_inventory, preferences, games, systems=chosen)
             except Exception:
                 changed = 0
             self.games_running = False
