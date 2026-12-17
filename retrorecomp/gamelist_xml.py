@@ -4,6 +4,8 @@
   developer, publisher, genre and players. A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
   kept, and the file is written atomically. The content is English only (the card's English record, else any other as it is).
+* The cover's public link, when one is known, goes in the custom tag `<rr_cover_url>` (other front-ends ignore it), beside the
+  local `<image>` copy; it is written even when no local cover exists.
 * Read (`entry_for`): the fields of the entry that names a game, for the card's empty fields and the cover. A folder's file is
   parsed once and remembered by size and date. A file with a DTD or an entity, a malformed one or a huge one is ignored with
   one log line; a path that leaves the folder is never followed.
@@ -187,6 +189,34 @@ def _record(cards, game) -> dict:
     return {}
 
 
+COVER_URL_TAG = 'rr_cover_url'     # a custom tag: EmulationStation, ES-DE and Batocera ignore it (<thumbnail> is a local path there)
+
+
+def cover_url(game) -> str:
+    """The public link of the game's cover when one is known: the conversion report's artwork, else the saved download's
+    record, else the page it came from. Never a local path."""
+    from .artwork import _public_url
+    from .compiled_games import read_json
+    from .paths import boxart_cache_directory
+    records = []
+    try:
+        if game.report:
+            records.append(read_json(game.report).get('artwork'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    for style in ('front', 'box3d'):
+        try:
+            records.append(read_json(boxart_cache_directory(game.system) / 'Saved' / f'{game.identity}-{style}.json'))
+        except (OSError, ValueError, TypeError):
+            pass
+    for key in ('url', 'source_page'):
+        for record in records:
+            link = _public_url(record.get(key)) if isinstance(record, dict) else None
+            if link:
+                return link
+    return ''
+
+
 def _wanted(game, cards, shown_name: str) -> dict:
     record = _record(cards, game)
     return {'name': shown_name or game.title, 'desc': record.get('description', ''),
@@ -341,6 +371,8 @@ def write_folder(folder, games, cards, *, names=None) -> bool:
                     _set(element, 'image', relative, indent)
         for tag in FIELDS:
             _set(element, tag, want[tag], indent)
+        if _blank(element.find(COVER_URL_TAG)) and not cards.removed(game):
+            _set(element, COVER_URL_TAG, cover_url(game), indent)
     if ours != covers_before:
         _keep_covers(folder, ours)
     new = ('<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='unicode') + '\n').encode('utf-8')

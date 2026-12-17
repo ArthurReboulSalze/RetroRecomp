@@ -91,6 +91,24 @@ class GamelistTests(unittest.TestCase):
         self.write()
         self.assertEqual(len(ET.parse(self.path).getroot().findall('game')), 3)
 
+    def test_public_cover_link_written_without_local_cover(self):
+        beta = self.games[1]
+        with mock.patch('retrorecomp.gamelist_xml.cover_url',
+                        side_effect=lambda g: 'https://example.org/cover.png' if g is beta else ''):
+            self.write()
+        found = self.games_by_path()
+        self.assertEqual(found['./Beta.exe'].findtext('rr_cover_url'), 'https://example.org/cover.png')
+        self.assertIsNone(found['./Beta.exe'].find('image'))
+        self.assertEqual(found['./Beta.exe'].findtext('path'), './Beta.exe')
+        self.assertIsNone(found['./Alpha.exe'].find('rr_cover_url'))
+
+    def test_cover_url_from_report(self):
+        report = Path(self.temp.name) / 'r.json'
+        report.write_text('{"artwork": {"url": "https://raw.githubusercontent.com/x/y.png", "source_page": "https://github.com/x"}}')
+        game = Game(str(self.folder / 'Beta.exe'), 'nes', 'b' * 64, 'Beta', report=str(report))
+        self.assertEqual(gamelist_xml.cover_url(game), 'https://raw.githubusercontent.com/x/y.png')
+        self.assertEqual(gamelist_xml.cover_url(self.games[0]), '')
+
     def test_existing_scraper_fields_never_overwritten(self):
         self.path.write_text('<gameList><game><path>./Alpha.exe</path><name>Scraped</name><desc>Mine</desc>'
                              '<image>./media/a.png</image><developer>Them</developer></game></gameList>', encoding='utf-8')
