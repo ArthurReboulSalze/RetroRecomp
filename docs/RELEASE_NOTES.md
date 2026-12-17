@@ -1,3 +1,39 @@
+# RetroRecomp v1.15.4 — a solid library: one identity per game, a queue that stays, batches that start at once
+
+**Every export of 1.15.3 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed
+([UPGRADES.md](UPGRADES.md#exports-of-1153-in-1154)). Saves, settings and covers stay.
+
+### Your library
+
+- **One identity per game, everywhere:** the queue, the front-end and the scans find a converted game by its ROM's SHA-256, whatever its title,
+  its report folder's name or where you moved its exe. A ROM dropped again says « already converted ».
+- **Duplicate report folders** (a game renamed between two conversions had two) are merged on the first scan: the extra ones go to
+  `datas/reports-merged`, nothing is deleted or converted again, and 1.15.3 still sees every game. A game is never left out of the list because two
+  reports disagree.
+- **The queue stays as you left it:** it is saved when it changes and when you close, and comes back at start, with the ROMS folder's games added once
+  when that option is on. A row whose file is offline (a NAS) waits until it is back.
+- **« Convert all » starts at once:** the Kickstart, X68000 and CPS-1 checks that read every file before the batch now run per game, during its
+  conversion; a missing firmware stops that game only.
+
+### Neo Geo
+
+- **A ZIP holding one `.neo`** (NeoSD files) and **the loose files of a homebrew cartridge outside the MAME catalogue** (Gladmort) are converted. The
+  log says the set was assembled from its files, without a MAME check.
+
+### The window
+
+- **The time of each line in the log,** an option on by default.
+- **A « Corners » slider** replaces « Rounded corners »: from square to pills.
+
+### Fixes
+
+- A test could write the player's own settings when started in some ways; the guard now recognises every test run.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.3 — games found from their exe alone, a BIOS folder tree, gamelist.xml
 
 **Every export of 1.15.2 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed

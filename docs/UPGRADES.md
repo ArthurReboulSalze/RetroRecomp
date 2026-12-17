@@ -186,6 +186,15 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Exports of 1.15.3 in 1.15.4
+
+**Every export of 1.15.3 is kept as it is.** 1.15.4 moves no game, host or build stamp (`tests/stamp_moves.json` declares no move, and the tree's stamps are the
+ones published for 1.15.3), so nothing is converted again and nothing is refreshed. Saves, settings, covers and quick states stay where they are.
+
+What changes on disk: new report folders are named after the game's ROM identity; duplicate report folders of one game are moved to
+`datas/reports-merged` of their machine folder at the first scan (below, « One report folder per game »); the queue is kept in `datas/queue.json`
+(file paths and each row's choices, never ROM data). All are safe to delete.
+
 ## Exports of 1.15.2 in 1.15.3
 
 **Every export of 1.15.2 is kept as it is.** 1.15.3 moves no game, host or build stamp (`tests/stamp_moves.json` declares no move, and the tree's stamps are the

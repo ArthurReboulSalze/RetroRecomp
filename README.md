@@ -8,7 +8,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.15.3-d4a737" alt="Release version 1.15.3">
+  <img src="https://img.shields.io/badge/release-1.15.4-d4a737" alt="Release version 1.15.4">
   <img src="https://img.shields.io/badge/recompiled_machines-33-626262" alt="33 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -137,9 +137,9 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 33 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
-New in 1.15.3: converted games are found again from their executables alone, the firmware dialog builds a BIOS folder tree, and a
-`gamelist.xml` is written beside the games. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32,
-X Board and Y Board, and Konami's 68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
+New in 1.15.4: one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
+at once. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
+68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
 The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
