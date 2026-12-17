@@ -345,7 +345,10 @@ impl App {
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
-                if right || index == self.ui.wall.shelf {
+                // the search's tab opens its text field, as the search tool does (Arthur, 17 Dec 2026)
+                if !right && self.ui.wall.shelves.get(index).is_some_and(|shelf| shelf.id == SEARCH) {
+                    self.open_search();
+                } else if right || index == self.ui.wall.shelf {
                     self.open_consoles_menu();
                 } else {
                     self.select_shelf(index, false, true);
