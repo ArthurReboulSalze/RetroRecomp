@@ -21,6 +21,7 @@ import time
 from . import cli_support as cli
 from .compiled_games import STATUSES
 from .cli_support import Ambiguous
+from .throttle import Throttle
 
 PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
 # A headless play (an agent's) never reads or writes the game's last session (docs/HOST_KIT.md D38).
@@ -364,20 +365,17 @@ SYNC_EVERY = 5.0        # seconds between two lines of one step of the base's up
 def base_steps(say):
     """The steps of the base's update (`online.update_base`) as the window's own sentences, in English: one line when a step
     begins, one when it ends and at most one every SYNC_EVERY seconds between."""
-    import time
     from .i18n import tr
     from .shared_batch import BASE_STEPS, plan_line, step_figures
-    last = {'stage': None, 'at': 0.0}
+    every = Throttle(SYNC_EVERY)
 
     def progress(stage, done, total):
         english = lambda key, **values: tr(key, 'en', **values).replace('\u2026', '...')     # a console may lack the character
         if stage == 'base_plan':
             say(plan_line(done, total, english))
         elif stage in BASE_STEPS:
-            now = time.monotonic()
-            if stage == last['stage'] and done < total and now - last['at'] < SYNC_EVERY:
+            if not every.due(stage, final=lambda: done >= total):
                 return
-            last.update(stage=stage, at=now)
             say(english('prep_' + stage, **step_figures(stage, done, total)))
     return progress
 
@@ -395,17 +393,13 @@ def tool_steps(args, every: float = SYNC_EVERY):
     as_json = getattr(args, 'json', False)
     language = getattr(args, 'language', None) or 'en'
     say = cli.log_line(args)
-    last = {'what': None, 'at': 0.0}
+    spaced = Throttle(every)
 
     def words(key, **values) -> str:
         return tr(key, language, **values).replace('\u2026', '...')
 
     def due(what, done=None, total=None) -> bool:
-        now = time.monotonic()
-        if what == last['what'] and now - last['at'] < every and not (total and done is not None and done >= total):
-            return False
-        last.update(what=what, at=now)
-        return True
+        return spaced.due(what, final=lambda: bool(total and done is not None and done >= total))
 
     def megabytes(done, total) -> str:
         return f'{done / 1048576:.1f} / {total / 1048576:.1f} MB' if total else f'{done / 1048576:.1f} MB'

@@ -103,6 +103,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The log panel's welcome and the developer's message to the players, read from the site at start.
                                'announcement',
                                'updater', 'linux_desktop', 'queue_state',
+                               # « At most every N seconds, always the first and the last »: the progress throttle the window's
+                               # services, the command line and the updater share; it decides when a line is shown only.
+                               'throttle',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',

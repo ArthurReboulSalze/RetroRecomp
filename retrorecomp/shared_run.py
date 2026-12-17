@@ -4,9 +4,9 @@ Rust interface (ui_bridge.py); it gives `messages`, `tr` and, while converting, 
 from __future__ import annotations
 
 import threading
-import time
 
 from . import online, shared_batch
+from .throttle import Throttle
 
 
 class SharedBaseRun:
@@ -131,17 +131,15 @@ class SharedBaseRun:
         jobs = self.base_jobs()
         with self._BASE_JOBS_LOCK:
             jobs.add(cancel)
-        last = {'stage': None, 'at': 0.0}
+        every = Throttle(self.PREP_EVERY)
 
         def progress(stage, done, total):
             if stage in self.STOPPING_STEPS and cancel.is_set():
                 raise online.UpdateCancelled()
             if stage in self.STOPPING_STEPS and self.base_stop_asked():
                 raise online.UpdateStopped()
-            now = time.monotonic()
-            if stage == last['stage'] and done < total and now - last['at'] < self.PREP_EVERY:
+            if not every.due(stage, final=lambda: done >= total):
                 return
-            last.update(stage=stage, at=now)
             progress.told = True
             self.messages.put(('prep_progress', stage, done, total))
         progress.told, progress.cancel = False, cancel
