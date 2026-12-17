@@ -109,11 +109,54 @@ def entry_for(executable) -> dict:
     """What the folder's gamelist.xml says of this executable: name, desc, image (a file inside the folder, else ''),
     releasedate, developer, publisher, genre, players. Empty when there is none."""
     path = Path(executable)
-    entry = _read_folder(path.parent).get(os.path.normcase(path.name))
+    return _named(path.parent, path.name)
+
+
+def _named(folder: Path, name: str) -> dict:
+    entry = _read_folder(folder).get(os.path.normcase(name))
     if entry is None:
         return {}
     entry = dict(entry)
-    entry['image'] = _inside(path.parent, entry.get('image', ''))
+    entry['image'] = _inside(folder, entry.get('image', ''))
+    return entry
+
+
+def source_rom(game) -> Path | None:
+    """The ROM file a game was converted from: the row's source, else the one its report names."""
+    from .compiled_games import read_json
+    named = [getattr(game, 'source', '')]
+    try:
+        report = read_json(game.report) if game.report else {}
+        rom = report.get('rom') if isinstance(report.get('rom'), dict) else {}
+        named += [report.get('source_rom'), rom.get('path')]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    for value in named:
+        if isinstance(value, str) and value.strip():
+            return Path(value)
+    return None
+
+
+def rom_entry(game) -> dict:
+    """The entry of a scraped gamelist.xml (Batocera, ES-DE, RetroBat) beside the game's SOURCE ROM, matched by the ROM's file
+    name, no case; for a playlist (.m3u) its own name, else its first disc. Empty when the folder is not reachable."""
+    rom = source_rom(game)
+    if rom is None:
+        return {}
+    try:
+        if not (rom.parent / NAME).is_file():
+            return {}
+    except OSError:
+        return {}
+    entry = _named(rom.parent, rom.name)
+    if not entry and rom.suffix.lower() == '.m3u':
+        try:
+            lines = rom.read_text(encoding='utf-8', errors='replace').splitlines()
+            first = next((line.strip() for line in lines if line.strip() and not line.startswith('#')), '')
+        except OSError:
+            first = ''
+        if first and _key(rom.parent, first):
+            entry = _named(rom.parent, first)
     return entry
 
 
@@ -131,10 +174,13 @@ def _inside(folder: Path, value: str) -> str:
     return ''
 
 
-def fill_metadata(record: dict, executable) -> dict:
+def fill_metadata(record: dict, executable, game=None) -> dict:
     """The card's record with its empty fields filled from the gamelist (title, release, developer, publisher, genre,
     players, description). A field the card has is kept."""
-    entry = entry_for(executable)
+    entry = entry_for(executable) if executable else {}
+    for field, value in (rom_entry(game) if game is not None else {}).items():
+        if field != 'image' and not entry.get(field):
+            entry[field] = value
     if not entry:
         return record
     wanted = {'title': entry.get('name', ''), 'description': entry.get('desc', ''), 'developer': entry.get('developer', ''),
@@ -147,9 +193,12 @@ def fill_metadata(record: dict, executable) -> dict:
     return merged
 
 
-def cover_bytes(executable) -> bytes | None:
-    """The picture the gamelist names for this executable, as a valid image's bytes; None when none."""
-    image = entry_for(executable).get('image', '')
+def cover_bytes(executable, game=None) -> bytes | None:
+    """The picture the gamelist names for this executable (else, for `game`, the scraped gamelist beside its source ROM), as a
+    valid image's bytes; None when none."""
+    image = entry_for(executable).get('image', '') if executable else ''
+    if not image and game is not None:
+        image = rom_entry(game).get('image', '')
     if not image:
         return None
     try:
@@ -349,6 +398,11 @@ def write_folder(folder, games, cards, *, names=None) -> bool:
     covers_before = dict(ours)
     for game in sorted(games, key=lambda g: Path(g.executable).name.lower()):
         exe = Path(game.executable)
+        try:        # a scraped gamelist beside the source ROM is taken into the card now (and its cover, once)
+            cards.metadata(game, 'en')
+            cards.cached_cover(game)
+        except Exception as error:
+            _log.warning('card not completed from a gamelist.xml (%s): %s', error, exe)
         want = _wanted(game, cards, names.get(f'{game.system}/{game.identity}', ''))
         element = found.get(os.path.normcase(exe.name))
         if element is None:

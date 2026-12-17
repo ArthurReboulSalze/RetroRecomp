@@ -192,6 +192,43 @@ class GamelistTests(unittest.TestCase):
             self.assertEqual(gamelist_xml.entry_for(self.games[1].executable)['name'], 'Changed')
             self.assertEqual(parse.call_count, 2)
 
+    # --- a scraped gamelist beside the source ROM (Batocera layout) -----------------------------------------------------------
+
+    def batocera(self, rom='Sonic.zip'):
+        roms = Path(self.temp.name) / 'roms' / 'megadrive'
+        (roms / 'images').mkdir(parents=True)
+        (roms / 'images' / 'Sonic-image.png').write_bytes(png((5, 6, 7)))
+        (roms / 'gamelist.xml').write_text(
+            '<?xml version="1.0"?><gameList><game><path>./sonic.ZIP</path><name>Sonic the Hedgehog</name>'
+            '<desc>Fast.</desc><releasedate>19910623T000000</releasedate><developer>Sonic Team</developer>'
+            '<publisher>Sega</publisher><genre>Platform</genre><players>1</players><image>./images/Sonic-image.png</image></game>'
+            '<game><path>./Escape.zip</path><name>Escape</name><image>../../secret.png</image></game></gameList>', encoding='utf-8')
+        (roms / 'Disc.m3u').write_text('#x\nsonic.zip\n', encoding='utf-8')
+        return roms
+
+    def test_scraped_gamelist_beside_source_rom_fills_card_and_cover_once(self):
+        roms = self.batocera()
+        game = Game(str(self.folder / 'Beta.exe'), 'md', 'c' * 64, 'Sonic', source=str(roms / 'Sonic.zip'))
+        record = self.cards.metadata(game, 'en')
+        self.assertEqual((record['title'], record['description'], record['release'], record['developer'], record['publisher'],
+                          record['genre'], record['players']),
+                         ('Sonic the Hedgehog', 'Fast.', '1991-06-23', 'Sonic Team', 'Sega', 'Platform', '1'))
+        self.assertIsNotNone(self.cards.cached_cover(game))
+        (roms / 'images' / 'Sonic-image.png').unlink()          # the NAS goes away: the card keeps both
+        (roms / 'gamelist.xml').unlink()
+        self.assertEqual(self.cards.metadata(game, 'en')['developer'], 'Sonic Team')
+        self.assertIsNotNone(self.cards.cached_cover(game))
+
+    def test_scraped_gamelist_m3u_and_escape(self):
+        roms = self.batocera()
+        game = Game(str(self.folder / 'Beta.exe'), 'md', 'd' * 64, 'x', source=str(roms / 'Disc.m3u'))
+        self.assertEqual(gamelist_xml.rom_entry(game)['name'], 'Sonic the Hedgehog')
+        escape = Game(str(self.folder / 'Beta.exe'), 'md', 'e' * 64, 'x', source=str(roms / 'Escape.zip'))
+        self.assertEqual(gamelist_xml.rom_entry(escape)['image'], '')
+        self.assertEqual(gamelist_xml.rom_entry(Game('', 'md', 'f' * 64, 'x', source=str(roms / 'Nope.zip'))), {})
+        gone = Game('', 'md', 'f' * 64, 'x', source=str(Path(self.temp.name) / 'offline' / 'A.zip'))
+        self.assertEqual(gamelist_xml.rom_entry(gone), {})
+
 
 if __name__ == '__main__':
     unittest.main()

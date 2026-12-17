@@ -76,10 +76,16 @@ class Cards:
     def metadata(self, game, language):
         data = self.load(game).get('languages', {})
         record = data.get(language, {}) if isinstance(data, dict) else {}
-        if game.executable:     # an EmulationStation gamelist.xml beside the game fills what the card leaves empty
-            from . import gamelist_xml
-            record = gamelist_xml.fill_metadata(record, game.executable)
-        return record
+        # An EmulationStation gamelist.xml beside the game, or a scraped one beside its source ROM, fills what the card leaves
+        # empty; what the ROM's folder gave is kept in the card, since that folder (a NAS) may be offline later.
+        from . import gamelist_xml
+        filled = gamelist_xml.fill_metadata(record, game.executable, game)
+        if filled != record and gamelist_xml.rom_entry(game):
+            try:
+                taken = {k: v for k, v in filled.items() if v != record.get(k)}
+                return self.save_metadata(game, language, {**filled, 'provider': filled.get('provider') or 'gamelist.xml'} if taken else filled)
+            except (OSError, ValueError):pass
+        return filled
 
     def save_metadata(self, game, language, record):
         if language not in ('en','fr','de','it','es','ja','zh','ru'):raise ValueError('Invalid language')
@@ -230,9 +236,16 @@ class Cards:
                 self.set_cover(game,payload,source=art.get('source_page',''),report_stamp=stamp)
                 return payload, cached, stamp
             except (OSError, ValueError):pass
-        if cached is None and game.executable:      # no cover of ours: the picture a gamelist.xml names, when it is inside the folder
+        if cached is None:      # no cover of ours: the picture a gamelist.xml names, when it is inside its folder
             from . import gamelist_xml
-            cached = gamelist_xml.cover_bytes(game.executable)
+            scraped = gamelist_xml.rom_entry(game).get('image')
+            try:        # beside the source ROM (a NAS that may be offline later): copied once into the card
+                if scraped:
+                    cached = _read_image(Path(scraped))
+                    self.set_cover(game, cached, report_stamp=stamp)
+            except (OSError, ValueError):cached = None
+            if cached is None and game.executable:
+                cached = gamelist_xml.cover_bytes(game.executable)
         return None, cached, stamp
 
     def online_cover(self, game, typed=''):
