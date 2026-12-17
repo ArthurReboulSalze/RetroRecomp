@@ -79,15 +79,21 @@ def _complain(path: Path, stat_key, error) -> None:
         _log.warning('gamelist.xml ignored (%s): %s', error, path)
 
 
-def _key(folder: Path, value: str) -> str | None:
-    """A `<path>` as a comparable key, or None when it leaves the folder."""
+def _relative(value: str) -> str | None:
+    """A `<path>` as a relative path with its own case, or None when it leaves the folder."""
     text = (value or '').strip().replace('\\', '/')
     if not text or text.startswith('/') or re.match(r'^[A-Za-z]:', text):
         return None
     parts = [part for part in text.split('/') if part not in ('', '.')]
     if not parts or '..' in parts:
         return None
-    return '/'.join(parts).casefold()
+    return '/'.join(parts)
+
+
+def _key(folder: Path, value: str) -> str | None:
+    """A `<path>` as a comparable key (no case), or None when it leaves the folder."""
+    relative = _relative(value)
+    return relative.casefold() if relative is not None else None
 
 
 def _text(game, tag) -> str:
@@ -195,11 +201,11 @@ def rom_entry(game) -> dict:
 
 def _inside(folder: Path, value: str) -> str:
     """The image path as a real file inside the folder, or ''."""
-    key = _key(folder, value)
-    if key is None:
+    relative = _relative(value)      # its own case: a Linux folder is case-sensitive
+    if relative is None:
         return ''
     try:
-        target = (folder / key).resolve()
+        target = (folder / relative).resolve()
         if target.is_file() and target.is_relative_to(folder.resolve()):
             return str(target)
     except (OSError, ValueError):
