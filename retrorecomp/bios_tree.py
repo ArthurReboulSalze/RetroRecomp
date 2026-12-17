@@ -19,6 +19,7 @@ Nothing here reads a ROM; the files are the player's, copied on their word.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 
@@ -30,9 +31,14 @@ FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 FOLDER_STATES = ('found', 'set', 'missing', 'optional')
 
 
+RESERVED = re.compile(r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', re.IGNORECASE)
+
+
 def safe_name(text: str) -> str:
-    """A label as a folder name: the characters Windows refuses become a dash, no trailing dot or space."""
-    return FORBIDDEN.sub('-', text).strip().rstrip('. ') or '-'
+    """A label as a folder name: the characters Windows refuses become a dash, no trailing dot or space, and a name Windows
+    reserves (CON, NUL, COM1, LPT1...) gets an underscore."""
+    name = FORBIDDEN.sub('-', text).strip().rstrip('. ') or '-'
+    return '_' + name if RESERVED.match(name) else name
 
 
 @dataclass(frozen=True)
@@ -97,7 +103,8 @@ def listing(root=None) -> list:
 
 def lookup(wanted, root=None) -> dict:
     """{option: path} of the firmware options in `wanted` that the tree holds (a file, or the folder of a machine that reads a
-    folder), by content, wherever it lies in the tree."""
+    folder), by content, wherever it lies in the tree. The cautions of `firmware_search.review` apply: a match that cannot be told
+    from other files of its size (weak), or two different files ranking equally (ambiguous), is left for the dialog to ask about."""
     base = store_directory(root)
     wanted = [name for name in wanted if name in firmware_search.RECOGNISERS]
     if not wanted or not base.is_dir():
@@ -109,15 +116,36 @@ def lookup(wanted, root=None) -> dict:
     found = {}
     for name in wanted:
         hits = [hit for hit in result.hits.get(name, ()) if not hit.files]
-        if hits:
-            found[name] = str(hits[0].path)
+        if not hits:
+            continue
+        if len({hit.digest for hit in hits if hit.rank == hits[0].rank}) > 1:
+            continue                      # ambiguous
+        if firmware_search.RECOGNISERS[name].near is not None and not hits[0].known and len({hit.digest for hit in hits}) > 1:
+            continue                      # weak
+        found[name] = str(hits[0].path)
     return found
 
 
-def fill_options(options: dict, root=None) -> dict:
-    """`options` with the empty firmware fields filled from the tree: every conversion looks there when a field says nothing."""
+def free_choices(saved: dict, values: dict) -> list:
+    """The firmware options the player chose to run with the free replacement (OpenBIOS, C-BIOS, EmuTOS...): those that held a path
+    and were emptied (`saved` is the file as it was, `values` the fields as saved now), and those that were already so and stay
+    empty. A field never set and left empty is no choice: the tree may fill it. A field that names something is not free."""
+    held = saved.get('bios_free')
+    free = {str(name) for name in held} if isinstance(held, (list, tuple, set)) else set()
+    for name, value in values.items():
+        if str(value or '').strip():
+            free.discard(name)
+        elif str(saved.get(name) or '').strip():
+            free.add(name)
+    return sorted(free)
+
+
+def fill_options(options: dict, root=None, free=()) -> dict:
+    """`options` with the empty firmware fields filled from the tree: every conversion looks there when a field says nothing,
+    except for the options in `free`, where the player emptied the field to use the free replacement."""
     from .paths import path_option_names
-    empty = [name for name in path_option_names() if not str(options.get(name) or '').strip()]
+    free = {str(name) for name in free} if isinstance(free, (list, tuple, set, frozenset)) else set()
+    empty = [name for name in path_option_names() if name not in free and not str(options.get(name) or '').strip()]
     if not empty:
         return options
     found = lookup(empty, root)
@@ -134,19 +162,61 @@ class Fetched:
     failed: list       # (option, reason)
 
 
+def _siblings(source: Path, option: str) -> list:
+    """The files beside `source` the option's check could take as its other half (the 128K editor ROM's BASIC ROM, a CPC or 1541 half)."""
+    check = firmware_search.RECOGNISERS[option].check
+    found = []
+    try:
+        names = sorted(source.parent.iterdir())[:200]
+    except OSError:
+        return found
+    for other in names:
+        try:
+            if other == source or other.is_symlink() or not other.is_file():
+                continue
+            size = other.stat().st_size
+        except OSError:
+            continue
+        if size <= firmware_search.MAX_FILE_BYTES and check.accepts(size, other.suffix.casefold()):
+            found.append(other)
+    return found[:20]
+
+
 def _copy_one(source: Path, folder: Path, option: str, done: Fetched) -> Path:
     """One file into `folder`, skipped when the same content is already there; its SHA-256 is compared by `copy_file`, then the
-    option's own check is run on the copy when it passed on the original."""
+    option's own check is run on the copy when it passed on the original. A firmware whose check needs another file (a second half)
+    gets its companion copied too, tried among the files beside it, and is checked as a set in the folder. A file that was already
+    in the folder is never removed."""
     target = folder / source.name
     if target.is_file() and _digest(target) == _digest(source):
         done.same.append((option, target.name))
         return target
+    before = set(folder.iterdir()) if folder.is_dir() else set()
     made = copy_file(source, folder)
-    # a new file: the option's own check (the profile's digest) must pass wherever it passed on the original
+    new = [made] if made not in before else []
+    companions = []
     if firmware_search.holds(option, source) and not firmware_search.holds(option, made):
-        made.unlink()
-        raise OSError('The copy does not pass the firmware check.')
+        for other in _siblings(source, option):
+            try:
+                extra = copy_file(other, folder)
+            except OSError:
+                continue
+            fresh = extra not in before and extra != made and extra not in new
+            if fresh:
+                new.append(extra)
+            companions.append(extra)
+            if firmware_search.holds(option, made):
+                break
+            companions.remove(extra)
+            if fresh:              # tried and not the other half: only a file made now is taken away again
+                extra.unlink(missing_ok=True)
+                new.remove(extra)
+        if not firmware_search.holds(option, made):
+            for path in new:
+                path.unlink(missing_ok=True)
+            raise OSError('The copy does not pass the firmware check.')
     done.copied.append((option, made.name))
+    done.copied.extend((option, path.name) for path in companions if path in new)
     return made
 
 
@@ -175,9 +245,18 @@ def sources(lines, current: dict, ticked: dict | None = None) -> dict:
     return chosen
 
 
+def _choice_folder(folder: Path, source: Path) -> Path:
+    """A folder of its own, inside the machine's, for a firmware the player chose as a folder: the field then names a folder that holds
+    that choice only, whatever else the machine's folder holds."""
+    import hashlib
+    place = hashlib.sha256(os.path.normcase(str(source.resolve())).encode('utf-8')).hexdigest()[:8]
+    return folder / f'{safe_name(source.name)} ({place})'
+
+
 def fetch(lines, current: dict, root=None, ticked: dict | None = None) -> Fetched:
     """Copy the firmware into its machine's folder (`sources`): the ticked lines' and the fields' already set, or, without `ticked`,
-    everything found or already set. Originals are never changed."""
+    everything found or already set. Originals are never changed, and a fetch never changes which firmware was picked: a field that
+    named one file names its copy, a field that named a folder names a folder of the tree holding the copies of that folder only."""
     done = Fetched({}, [], [], [])
     listed = machines()
     base = store_directory(root)
@@ -187,28 +266,24 @@ def fetch(lines, current: dict, root=None, ticked: dict | None = None) -> Fetche
             continue
         folder = machine_folder(machine, root)
         try:
-            recogniser = firmware_search.RECOGNISERS[option]
+            if not files and Path(source).resolve().is_relative_to(base.resolve()):
+                done.values[option] = str(source)          # already in the tree: nothing to copy
+                continue
             if files:
+                target = folder / 'gathered'
                 for path in files:
-                    _copy_one(Path(path), folder, option, done)
-                done.values[option] = str(folder)
+                    _copy_one(Path(path), target, option, done)
+                done.values[option] = str(target)
             elif Path(source).is_dir():
-                if Path(source).resolve() == folder.resolve():
-                    done.values[option] = str(folder)
-                    continue
                 kept = _recognised(option, Path(source))
                 if not kept:
                     raise OSError('No recognised file in the folder.')
+                target = _choice_folder(folder, Path(source))
                 for path in kept:
-                    _copy_one(path, folder, option, done)
-                done.values[option] = str(folder)
+                    _copy_one(path, target, option, done)
+                done.values[option] = str(target)
             else:
-                source = Path(source)
-                if source.resolve().is_relative_to(base.resolve()) and source.parent.resolve() == folder.resolve():
-                    done.values[option] = str(source)
-                    continue
-                made = _copy_one(source, folder, option, done)
-                done.values[option] = str(folder if recogniser.target == 'folder' else made)
+                done.values[option] = str(_copy_one(Path(source), folder, option, done))
         except OSError as error:
             done.failed.append((option, str(error)))
     return done

@@ -693,7 +693,11 @@ impl App {
             self.message(error);
             return;
         }
-        let text = self.ui.strings.f("roms_bios_done", &[("count", count.into())]);
+        let mut text = self.ui.strings.f("roms_bios_done", &[("count", count.into())]);
+        let note = std::mem::take(&mut self.ui.extras.fetch_note);
+        if !note.is_empty() {
+            text = format!("{text} {note}");
+        }
         if let Some(roms) = self.roms() {
             roms.message = text;
         }

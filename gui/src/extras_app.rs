@@ -95,6 +95,8 @@ pub struct Extras {
     patch: Option<(String, Option<String>, bool, Vec<String>)>,
     /// The firmware search's lines: their option names, in the sheet's order.
     firmware: Vec<String>,
+    /// What the last « Fetch the BIOS » did (copied, already there, failed), said in the ROM folders panel once the settings are saved.
+    pub fetch_note: String,
 }
 
 impl Extras {
@@ -524,7 +526,6 @@ impl App {
             }
             XPending::FirmwareSearch => self.firmware_found(answer, error),
             XPending::FirmwareFetch => {
-                let fetched = true;
                 if let Some(error) = error {
                     self.message(error);
                     return;
@@ -535,14 +536,13 @@ impl App {
                     for (option, path) in values {
                         self.option_path_picked(option, vec![path.str().to_string()]);
                     }
-                    if fetched {
-                        let text = answer.get("message").str().to_string();
-                        self.message(text);
-                    }
+                    let text = answer.get("message").str().to_string();
+                    self.message(text);
                 } else if count > 0 {
                     for (option, path) in values {
                         self.ui.options.set_text(&option, path.str().to_string());
                     }
+                    self.ui.extras.fetch_note = answer.get("message").str().to_string();
                     self.roms_bios_found(count);
                 }
             }

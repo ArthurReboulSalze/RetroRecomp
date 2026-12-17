@@ -9,7 +9,7 @@ from unittest.mock import patch
 from retrorecomp import bios_tree, firmware_search as fs
 from retrorecomp.console_menu import FAMILY, MAKER, alphabetical, menu_label
 from retrorecomp.systems import get_profile
-from tests.test_firmware_search import kickstart, msx_main, tos
+from tests.test_firmware_search import disk_rom, kickstart, msx_main, tos
 
 
 class Scratch(unittest.TestCase):
@@ -80,6 +80,128 @@ class CommandLineTests(Scratch):
         with patch.object(bios_tree, 'store_directory', lambda root=None: self.bios), \
                 patch.object(RetroRecomp, 'load_preferences', return_value={'msx_bios': 'saved.rom'}):
             self.assertEqual(RetroRecomp.machine_keywords(args)['msx_bios'], 'saved.rom')
+
+
+class FreeChoiceTests(Scratch):
+    """An empty field is a real choice for optional firmware (OpenBIOS, C-BIOS, EmuTOS): the tree must not override it."""
+
+    def test_only_a_field_the_player_emptied_is_a_free_choice(self):
+        self.assertEqual(bios_tree.free_choices({}, {'msx_bios': '', 'psx_bios': ''}), [], 'never set: no choice yet')
+        self.assertEqual(bios_tree.free_choices({'msx_bios': 'old.rom'}, {'msx_bios': '', 'psx_bios': ''}), ['msx_bios'])
+        saved = {'msx_bios': '', 'bios_free': ['msx_bios']}
+        self.assertEqual(bios_tree.free_choices(saved, {'msx_bios': ''}), ['msx_bios'], 'stays free while empty')
+        self.assertEqual(bios_tree.free_choices(saved, {'msx_bios': 'mine.rom'}), [], 'a path again: no longer free')
+
+    def test_the_tree_does_not_fill_a_free_option_and_deleting_nothing_is_needed(self):
+        bios_tree.create_tree(self.bios)
+        folder = bios_tree.machine_folder(bios_tree.home_of('msx_bios'), self.bios)
+        (folder / 'x.rom').write_bytes(msx_main(0))
+        with patch.object(bios_tree, 'store_directory', lambda root=None: self.bios):
+            self.assertIn('msx_bios', bios_tree.fill_options({'msx_bios': ''}))
+            self.assertEqual(bios_tree.fill_options({'msx_bios': ''}, free=['msx_bios'])['msx_bios'], '')
+            from retrorecomp.gui_common import run_options
+            self.assertEqual(run_options({'msx_bios': '', 'bios_free': ['msx_bios']})['msx_bios'], '')
+            self.assertNotIn('bios_free', run_options({'bios_free': ['msx_bios']}))
+        self.assertTrue((folder / 'x.rom').is_file())
+
+
+class CautionTests(Scratch):
+    def test_an_ambiguous_or_weak_match_is_never_filled_automatically(self):
+        bios_tree.create_tree(self.bios)
+        folder = bios_tree.machine_folder(bios_tree.home_of('msx_bios'), self.bios)
+        (folder / 'a.rom').write_bytes(msx_main(0))
+        (folder / 'b.rom').write_bytes(msx_main(0, fill=5))
+        self.assertNotIn('msx_bios', bios_tree.lookup(['msx_bios'], self.bios), 'two different files rank equally')
+        (folder / 'b.rom').unlink()
+        self.assertIn('msx_bios', bios_tree.lookup(['msx_bios'], self.bios))
+        plus = bios_tree.machine_folder(bios_tree.home_of('msx2plus_bios'), self.bios)
+        (plus / 'main.rom').write_bytes(msx_main(2))
+        (plus / 'd1.rom').write_bytes(disk_rom(1))
+        (plus / 'd2.rom').write_bytes(disk_rom(2))
+        found = bios_tree.lookup(['msx2plus_bios', 'msx2plus_diskrom'], self.bios)
+        self.assertIn('msx2plus_bios', found)
+        self.assertNotIn('msx2plus_diskrom', found, 'a check that cannot tell it from other 16 KiB files, two of them')
+
+
+class CompanionTests(Scratch):
+    """A firmware whose check needs a second file is copied with it and checked as a set; a file already in the tree is never removed."""
+
+    def fake(self, basic):
+        real = fs.holds
+
+        def holds(option, value):
+            path = Path(value)
+            if self.bios not in path.parents:
+                return True                       # in the dump, beside its companion
+            return any(item.read_bytes() == basic for item in path.parent.iterdir() if item.is_file() and item != path)
+        return patch.object(fs, 'holds', holds), real
+
+    def test_the_companion_is_copied_with_it_and_a_wrong_neighbour_is_left_behind(self):
+        main, basic = b'M' * 0x4000, b'B' * 0x4000
+        self.write('dump/a_junk.bin', b'J' * 0x4000)
+        source = self.write('dump/os.rom', main)
+        self.write('dump/basic.rom', basic)
+        folder = self.bios / 'Computers' / 'Amstrad' / 'CPC'
+        patcher, _ = self.fake(basic)
+        done = bios_tree.Fetched({}, [], [], [])
+        with patcher:
+            made = bios_tree._copy_one(source, folder, 'cpc_system', done)
+        self.assertEqual(made.read_bytes(), main)
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ['basic.rom', 'os.rom'])
+        self.assertIn(('cpc_system', 'basic.rom'), done.copied)
+
+    def test_a_failed_set_removes_what_was_made_now_and_nothing_that_was_there(self):
+        source = self.write('dump/x.bin', b'M' * 0x4000)
+        folder = self.bios / 'Computers' / 'Amstrad' / 'CPC'
+        folder.mkdir(parents=True)
+        (folder / 'x.bin').write_bytes(b'other')                   # the name is taken by another file
+        from retrorecomp.firmware_store import copy_file
+        existing = copy_file(source, folder)                      # an identical copy under the other name: `x (sha8).bin`
+        self.assertNotEqual(existing.name, 'x.bin')
+        patcher, _ = self.fake(b'never there')
+        done = bios_tree.Fetched({}, [], [], [])
+        with patcher, self.assertRaises(OSError):
+            bios_tree._copy_one(source, folder, 'cpc_system', done)
+        self.assertTrue(existing.is_file())
+        self.assertEqual((folder / 'x.bin').read_bytes(), b'other')
+        self.assertEqual(len(list(folder.iterdir())), 2)
+
+
+class ChoiceTests(Scratch):
+    def test_a_fetch_never_changes_which_firmware_the_player_picked(self):
+        t102 = self.write('dump/tos-1.02.img', tos(0x0102, 1))
+        bios_tree.create_tree(self.bios)
+        folder = bios_tree.machine_folder(bios_tree.home_of('atarist_tos'), self.bios)
+        (folder / 'tos-1.04.img').write_bytes(tos(0x0104, 3))     # the tree already holds another TOS
+        empty = self.top / 'empty'
+        empty.mkdir()
+        lines, _ = fs.review(fs.search(empty), {'atarist_tos': str(t102)})
+        done = bios_tree.fetch(lines, {'atarist_tos': str(t102)}, self.bios)
+        self.assertEqual(done.failed, [])
+        self.assertEqual(done.values['atarist_tos'], str(folder / 'tos-1.02.img'), 'the exact copied file, not the folder')
+
+    def test_a_folder_the_player_picked_becomes_a_folder_holding_that_choice_only(self):
+        self.write('mine/st/tos-1.02.img', tos(0x0102, 1))
+        bios_tree.create_tree(self.bios)
+        folder = bios_tree.machine_folder(bios_tree.home_of('atarist_tos'), self.bios)
+        (folder / 'tos-1.04.img').write_bytes(tos(0x0104, 3))
+        value = str(self.top / 'mine' / 'st')
+        lines, _ = fs.review(fs.search(self.top / 'empty'), {'atarist_tos': value})
+        done = bios_tree.fetch(lines, {'atarist_tos': value}, self.bios)
+        chosen = Path(done.values['atarist_tos'])
+        self.assertNotEqual(chosen, folder)
+        self.assertEqual(sorted(path.name for path in chosen.iterdir()), ['tos-1.02.img'])
+        self.assertTrue((folder / 'tos-1.04.img').is_file())
+
+
+class NameTests(unittest.TestCase):
+    def test_windows_reserved_names_and_bad_characters_are_avoided(self):
+        self.assertEqual(bios_tree.safe_name('CON'), '_CON')
+        self.assertEqual(bios_tree.safe_name('lpt1'), '_lpt1')
+        self.assertEqual(bios_tree.safe_name('Nul.txt'), '_Nul.txt')
+        self.assertEqual(bios_tree.safe_name('MSX2+'), 'MSX2+')
+        self.assertEqual(bios_tree.safe_name('A:B/C. '), 'A-B-C')
+        self.assertEqual(bios_tree.safe_name('Console'), 'Console')
 
 
 class SiblingTests(Scratch):
@@ -154,9 +276,10 @@ class FetchTests(Scratch):
         self.assertEqual(done.values['msx_bios'], str(folder / 'anything.bin'))
         self.assertEqual((folder / 'anything.bin').read_bytes(), self.before[self.msx][0])
         kfolder = bios_tree.machine_folder(bios_tree.home_of('amiga_kickstart'), self.bios)
-        self.assertEqual(done.values['amiga_kickstart'], str(kfolder))
-        self.assertEqual((kfolder / 'k1.rom').read_bytes(), kickstart())
-        self.assertTrue((bios_tree.machine_folder(bios_tree.home_of('atarist_tos'), self.bios) / 't.img').is_file())
+        copies = Path(done.values['amiga_kickstart'])
+        self.assertEqual(copies.parent, kfolder)       # a folder of its own: it holds this choice only
+        self.assertEqual((copies / 'k1.rom').read_bytes(), kickstart())
+        self.assertTrue((Path(done.values['atarist_tos']) / 't.img').is_file())
         for path, (data, mtime) in self.before.items():
             self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), (data, mtime), 'originals untouched')
 

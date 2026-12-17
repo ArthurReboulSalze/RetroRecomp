@@ -253,6 +253,9 @@ class OptionsServices:
                 prefs[key.name] = next((value for value in key.choices if str(value) == shown), key.default)
             elif key.label:
                 prefs[key.name] = flag(key.name, key.default)
+        # a firmware field the player emptied is the choice of the free replacement (OpenBIOS, C-BIOS, EmuTOS): bios_tree.py
+        from .bios_tree import free_choices
+        prefs['bios_free'] = free_choices(saved, {key.name: prefs[key.name] for _, key in console_options('path')})
         for field in ('feedback_paths', 'rom_paths'):
             prefs[field] = {profile.id: _text(values.get(f'{field}/{profile.id}')).strip() for profile in PROFILES
                             if _text(values.get(f'{field}/{profile.id}')).strip()}

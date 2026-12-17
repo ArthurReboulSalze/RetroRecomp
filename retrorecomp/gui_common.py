@@ -48,7 +48,7 @@ BUSY_SEND_RETRY = 30   # seconds a waiting send waits again behind an import, ex
 
 # Preferences that only the interface reads: none of them reaches a conversion, which takes what `run_options` names and
 # nothing else (tests/test_bridge_reports.py holds the two apart). Each is said here with what reads it.
-INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_revision', 'custom_output',
+INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validation_default_revision', 'custom_output',
                          'system_mode', 'platform', 'feedback_paths', 'rom_paths', 'send_after_batch',
                          # The ROM folder mapping (rom_folder_map): where the ROMs are looked for.
                          'rom_root', 'rom_model', 'rom_folder_names',
@@ -125,7 +125,7 @@ def run_options(preferences: dict) -> dict:
     chosen = {key: value for key, value in preferences.items() if key in known or key in CONVERSION_KEYS}
     # a firmware field that says nothing: the converter's own BIOS folder is looked at (bios_tree.py)
     from .bios_tree import fill_options
-    return fill_options(chosen)
+    return fill_options(chosen, free=preferences.get('bios_free'))
 
 
 # The options that show only once Retro-Recomp starts again: each is a key of `preferences()` and the window's Tk variable of
