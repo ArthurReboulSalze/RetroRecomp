@@ -478,8 +478,11 @@ impl Dialog {
             let mut right = frame.right() - pad;
             let gap = p.px(8.0);
             let mut rects = Vec::new();
-            for choice in self.choices.iter().rev() {
-                let w = (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0)).min(inner);
+            // one width for every button of the row: the widest label's
+            let widest = self.choices.iter().map(|choice| p.text.width(&choice.label, body)).max().unwrap_or(0);
+            let room = (inner - gap * (self.choices.len() as i32 - 1).max(0)) / self.choices.len().max(1) as i32;
+            let w = (widest + p.px(28.0)).max(p.px(90.0)).min(room);
+            for _ in self.choices.iter().rev() {
                 rects.push(Rect::new(right - w, y, w, button_h));
                 right -= w + gap;
             }
