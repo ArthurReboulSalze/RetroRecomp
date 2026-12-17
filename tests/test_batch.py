@@ -265,7 +265,7 @@ class BatchTests(unittest.TestCase):
                  for letter, item in zip('AB', sorted((first, second), key=lambda game: game.sha256))}
         self.assertEqual({p.name for p in self.output.iterdir()}, folder_entries(names.values()))
         for item in (first, second):
-            report = self.output / "datas/reports" / item.key / "conversion-report.json"
+            report = self.output / "datas/reports" / item.sha256 / "conversion-report.json"     # its identity (1.15.4)
             self.assertEqual(json.loads(report.read_text())["executable"], names[item.sha256])
         # Reversed order in a later conversion must preserve revision/name pairing.
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):

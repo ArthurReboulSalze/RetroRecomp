@@ -15,7 +15,7 @@ from .core import slug, executable_name, ConversionError, StopRequested, reset_s
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import conversion_counts, core_budget, disc_digests, export_identity
+from . import conversion_counts, core_budget, disc_digests, export_identity, report_folders
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
@@ -67,6 +67,8 @@ class BatchItem:
 
     @property
     def key(self) -> str:
+        """The name a report folder had up to 1.15.3 (`<title slug>-<sha12>`) and the stem of the oldest exports: never where
+        a report is looked for (report_folders finds it by the game's identity)."""
         return f"{slug(self.title)}-{self.sha256[:12]}"
 
 
@@ -450,11 +452,17 @@ class _OutputNames:
         self.owners: dict[str, set[str]] = {}
         self.original: list[tuple[Path, str]] = []
         self.sources: dict[tuple[str, str], set[str]] = {}
+        # Every report of the folder by its game (report_folders): where a conversion of the game writes, whatever the
+        # folder's name (a title up to 1.15.3).
+        self.reports: dict[str, list] = {}
         for path in (output / 'datas/reports').glob('*/conversion-report.json'):
             if cancel and cancel.is_set():
                 break
             try:
                 report = json.loads(path.read_text(encoding='utf-8'))
+                found = report_folders.entry(path, report)
+                if found is not None:
+                    self.reports.setdefault(found.identity, []).append(found)
                 name = report['executable']
                 source = report['rom']['name']
                 identity = report['rom']['sha256']
@@ -467,6 +475,14 @@ class _OutputNames:
             self.original.append((output / name, identity))
         self.existing = {path.name.casefold() for path in output.iterdir()}
         self.reserved: dict[str, str] = {}
+
+    def report_folder(self, item: BatchItem, executable: Path | None = None) -> Path:
+        """The folder this game's conversion writes its report into: its existing one, else its new name (report_folders)."""
+        return report_folders.folder_for(self.output, item.sha256, executable=executable.name if executable else '',
+                                         entries=self.reports.get(item.sha256, ()))
+
+    def report_of(self, item: BatchItem, executable: Path) -> Path:
+        return self.report_folder(item, executable) / report_folders.REPORT
 
     def matching_export(self, item: BatchItem) -> Path | None:
         return next((path for path, identity in self.original
@@ -1044,12 +1060,12 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                             elif previous_export and not overwrite:
                                 result.update(status='existing', executable=str(previous_export),
                                     message='Jeu déjà généré ; remplacement désactivé.', **_missing_hardware(
-                                        previous_export.parent / 'datas/reports' / item.key / 'conversion-report.json'))
+                                        names[system.id].report_of(item, previous_export)))
                                 seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             else:
                                 target, previous = names[system.id].reserve(item, variant_titles.get(index))
-                                reports = game_output / "datas/reports" / item.key
+                                reports = names[system.id].report_folder(item, target)
                                 on_event("start", index, item.title)
                                 future = executor.submit(_convert_in_budget, jobs, index, item, len(items), system,
                                     game_output, reports, target, previous, emit, options)

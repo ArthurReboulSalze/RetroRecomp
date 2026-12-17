@@ -84,7 +84,7 @@ class Rebuild(Scratch):
         # Nothing measured: unknown, never « standard » or 0 %.
         self.assertEqual((game.level, game.version, game.compatible, game.tested_fallback), ('', '', '', False))
         report = json.loads(Path(game.report).read_text(encoding='utf-8'))
-        self.assertEqual(Path(game.report).parent, exe.parent / 'datas/reports' / f'Sonic-{"c" * 12}')
+        self.assertEqual(Path(game.report).parent, exe.parent / 'datas/reports' / ('c' * 64))     # its identity, never its title
         self.assertEqual(report['rebuilt']['from'], 'executable')
         self.assertEqual(report['rebuilt']['schema'], compiled_games.REBUILT_SCHEMA)
         self.assertEqual(report['export_receipt'], {'sha256': hashlib.sha256(exe.read_bytes()).hexdigest()})
@@ -195,7 +195,7 @@ class Rebuild(Scratch):
         with patch.object(compiled_games, 'atomic_json', side_effect=refusing):
             scan(self.inventory, [self.games], {})
         self.assertTrue(self.listed()['Games/Super Nintendo/Mario.exe'].reportless)
-        self.assertFalse(other.with_name('datas').joinpath('reports', f'Mario-{"d" * 12}', 'conversion-report.json').exists())
+        self.assertFalse(other.with_name('datas').joinpath('reports', 'd' * 64, 'conversion-report.json').exists())
 
     def test_an_existing_report_is_never_overwritten(self):
         exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
@@ -205,7 +205,13 @@ class Rebuild(Scratch):
         before = taken.read_bytes()
         scan(self.inventory, [self.games], {})
         self.assertEqual(taken.read_bytes(), before)
-        self.assertTrue(self.listed()['Games/Mega Drive/Sonic.exe'].reportless)
+        # the rebuilt report goes to the game's own folder (its identity, 1.15.4), never over the one there
+        self.assertEqual(Path(self.listed()['Games/Mega Drive/Sonic.exe'].report).parent.name, 'c' * 64)
+        held = exe.parent / 'datas/reports' / ('c' * 64) / 'conversion-report.json'
+        held.write_text('{"tool": "Retro-Recomp", "executable": "Other.exe"}', encoding='utf-8')
+        before = held.read_bytes()
+        self.assertEqual(rebuild_report(exe, 'md', 'c' * 64, 'Sonic').parent.name, f'{"c" * 64}-2')
+        self.assertEqual(held.read_bytes(), before)
 
     def test_never_outside_the_scanned_folder(self):
         exe = marked(self.root / 'elsewhere/Mega Drive/Sonic.exe', 'c' * 64)

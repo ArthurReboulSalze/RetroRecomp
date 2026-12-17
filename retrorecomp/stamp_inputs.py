@@ -263,6 +263,10 @@ JUDGE_MODULES = frozenset((
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
+    # Where a game's conversion report lives in its machine's folder (one folder per ROM identity, older title-based names
+    # accepted) and the merge of duplicate folders (F-V11): it locates and moves report folders, never what a report or a game
+    # holds.
+    'report_folders',
     # Which machine a file belongs to when its extension is not enough (the playlists, the names several machines share) and the
     # known formats nobody reads, said with their reason (13 December 2026). It answers before the machines do and decides which of
     # them reads a file, never what a machine reads.

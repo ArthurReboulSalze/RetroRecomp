@@ -178,7 +178,8 @@ class ReconvertSide:
             if game.identity in asked:
                 forced = asked.pop(game.identity)
             if forced in get_profile(item.system).video_modes:item.standard_override = forced
-            folder = target.parent/'datas/reports'/item.key
+            from .report_folders import folder_for
+            folder = folder_for(target.parent, item.sha256, executable=target.name)    # the game's own, whatever its name
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)
             try:

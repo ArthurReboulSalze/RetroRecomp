@@ -426,7 +426,8 @@ class ExtrasServices:
                 return {}
             report = result.get('report')
             if not report and item.system and item.sha256:
-                report = system_output(output, item.system) / 'datas/reports' / item.key / 'conversion-report.json'
+                from .report_folders import find
+                report = find(system_output(output, item.system), item.sha256)
             games = system_output(output, item.system) if item.system else None
             return {'game': {'system': item.system, 'identity': item.sha256, 'title': item.title},
                     'error': result.get('message') or item.error or None, 'log': log,
