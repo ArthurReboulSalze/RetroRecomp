@@ -2,24 +2,18 @@
 //! moving on the wall with the keys, the pointer and the gamepad, the search and its keyboard, the actions menu and its
 //! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
 
-use crate::app::{Action, App, Drag, Pending, Ui, UserEvent};
+use crate::app::{Action, App, Pending};
 use crate::games_app::GPending;
-use crate::gfx::Image;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::prompt::{Button, Field, Prompt};
-use crate::wall::{fit, icon_key, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
-                  FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
-use crate::view::Target;
-use crate::wall_draw::{entry_label, Tool, WHit};
-use crate::cover_cache::{self, Disk};
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use crate::wall::{keyboard_move, played_key, step, type_key, MenuRow, Search, WAct, WallMenu, FAVORITES, FOCUS_GROWTH, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
+use crate::wall_draw::entry_label;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use winit::event_loop::EventLoopProxy;
-use winit::keyboard::{Key, NamedKey};
+
+pub use crate::wall_decode::{Decoded, Decoder, CARTRIDGE};
+pub(crate) use crate::wall_input::Grab;
 
 /// What an answer of the services is for.
 pub enum WPending {
@@ -37,315 +31,12 @@ pub enum WPending {
     Icon(String),
 }
 
-/// What stands for a game whose machine has no icon: never the converter's own logo (Arthur, 13 Dec 2026).
-pub const CARTRIDGE: &str = "Retro-Recomp-cartridge.png";
-pub const ICON_SHARE: f32 = 0.86;
-
-/// A cover decoded off the window's thread, at its slot's size and the chosen size; or, first of all, the PNG each game's
-/// cover was read from at the last opening (cover_cache.rs).
-pub struct Decoded {
-    pub key: String,
-    pub cover: Option<Cover>,
-    pub ratio: Option<f32>,
-    pub generation: usize,
-    /// The PNG the cover was read from.
-    pub path: String,
-    /// The PNG could not be read at all (removed from the box-art cache meanwhile): not a PNG without a picture.
-    pub missing: bool,
-    pub remembered: Option<HashMap<String, String>>,
-}
-
-struct Job {
-    key: String,
-    path: String,
-    bound: (i32, i32),
-    /// The share of the slot the picture takes: a cover all of it, a machine's icon a little less.
-    share: f32,
-    generation: usize,
-    /// False: only made and kept on disk for later (the rest of the shelf), nothing sent to the window.
-    send: bool,
-}
-
-/// What the window gave the decoder: the covers on screen first, then the ones near them, then the rest of the shelf for the
-/// disk; and the PNG each game's cover is read from, to remember.
-#[derive(Default)]
-struct Queue {
-    urgent: VecDeque<Job>,
-    later: VecDeque<Job>,
-    paths: Vec<(String, Option<String>)>,
-    /// The box-art cache's size chosen in Options (MB), and « Clear »: the folder follows on the decoder's thread.
-    limit: Option<u64>,
-    clear: bool,
-    stop: bool,
-}
-
-/// The decoder's next step.
-enum Work {
-    Job(Job),
-    Clear,
-    Limit(u64),
-    Save,
-    Stop,
-}
-
-/// One thread reads the covers' PNG files and scales them, or reads them scaled from the disk (cover_cache.rs); a job of an
-/// older size is skipped (the wall changed meanwhile). The window's thread only hands it jobs: it never waits on a file.
-pub struct Decoder {
-    shared: Arc<(Mutex<Queue>, Condvar)>,
-    generation: Arc<AtomicUsize>,
-    planner: Planner,
-}
-
-/// The view the jobs behind the screen are planned for: shelf, first and end of the tiles shown, size, generation.
-type View = (String, usize, usize, (i32, i32), usize);
-
-/// New PNGs known (the services' answers, one a game) plan the jobs behind the screen again at most this often: once an
-/// answer, a shelf of 2,400 games would be gone over 2,400 times on the window's thread.
-const KNOWN_PAUSE: Duration = Duration::from_millis(500);
-/// The rest of the shelf is made for the disk once the size has stayed this long: not for every size a resize goes through.
-const STEADY: Duration = Duration::from_millis(1500);
-
-/// When the jobs behind the screen are planned again (wall_covers): at once for another view, after KNOWN_PAUSE for PNGs
-/// learnt since, and with the rest of the shelf for the disk once the size is STEADY.
-#[derive(Default)]
-struct Planner {
-    view: Option<View>,
-    known: usize,
-    at: Option<Instant>,
-    /// The size shown and since when.
-    size: Option<((i32, i32), Instant)>,
-    /// The rest of the shelf was planned for this view.
-    rest: bool,
-    /// What the last call left to do, and when it is due.
-    next: Option<Instant>,
-}
-
-impl Planner {
-    /// Whether to plan again now: None, or Some(with the rest of the shelf for the disk).
-    fn due(&mut self, view: &View, known: usize, now: Instant) -> Option<bool> {
-        if self.size.is_none_or(|(size, _)| size != view.3) {
-            self.size = Some((view.3, now));
-        }
-        let steady_at = self.size.map_or(now, |(_, since)| since + STEADY);
-        let steady = now >= steady_at;
-        let learnt_at = self.at.map_or(now, |at| at + KNOWN_PAUSE);
-        let plan = if self.view.as_ref() != Some(view) {
-            true
-        } else if known != self.known {
-            now >= learnt_at
-        } else {
-            steady && !self.rest
-        };
-        if plan {
-            self.view = Some(view.clone());
-            (self.known, self.at, self.rest) = (known, Some(now), steady);
-        }
-        // a wake for what waits: the PNGs learnt meanwhile, the rest of the shelf once the size is steady
-        let learnt = (known != self.known).then(|| self.at.map_or(now, |at| at + KNOWN_PAUSE));
-        let rest = (!self.rest).then_some(steady_at);
-        self.next = learnt.into_iter().chain(rest).min();
-        plan.then_some(self.rest)
-    }
-}
-
-impl Drop for Decoder {
-    fn drop(&mut self) {
-        let (queue, wake) = &*self.shared;
-        if let Ok(mut queue) = queue.lock() {
-            queue.stop = true;
-        }
-        wake.notify_all();
-    }
-}
-
-impl Decoder {
-    fn start(proxy: EventLoopProxy<UserEvent>, folder: Option<PathBuf>) -> Decoder {
-        let shared = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
-        let generation = Arc::new(AtomicUsize::new(0));
-        let (inbox, current) = (shared.clone(), generation.clone());
-        std::thread::Builder::new().name("retro-recomp-covers".into()).spawn(move || {
-            let limit = folder.as_deref().map_or(cover_cache::DEFAULT_MB, cover_cache::chosen_mb);
-            let mut disk = folder.map(|folder| Disk::open(folder, cover_cache::limit(limit)));
-            let mut remembered = disk.as_ref().map(Disk::paths).unwrap_or_default();
-            let first = Decoded { key: String::new(), cover: None, ratio: None, generation: usize::MAX, path: String::new(),
-                                  missing: false, remembered: Some(remembered.clone()) };
-            if proxy.send_event(UserEvent::Cover(Box::new(first))).is_err() {
-                return;
-            }
-            let mut dirty = false;
-            // the pictures made for the disk alone this run, at the size shown last: not read again when the view is planned anew
-            let mut made: HashSet<String> = HashSet::new();
-            let mut made_size = (0, 0);
-            loop {
-                let (queue, wake) = &*inbox;
-                // what to do next, taken under the lock; the disk is touched once it is let go
-                let work = {
-                    let Ok(mut queue) = queue.lock() else { return };
-                    loop {
-                        for (key, path) in std::mem::take(&mut queue.paths) {
-                            dirty |= match path {
-                                Some(path) => remembered.insert(key, path.clone()).as_ref() != Some(&path),
-                                None => remembered.remove(&key).is_some(),
-                            };
-                        }
-                        if queue.stop {
-                            break Work::Stop;
-                        }
-                        if std::mem::take(&mut queue.clear) {
-                            break Work::Clear;
-                        }
-                        if let Some(mb) = queue.limit.take() {
-                            break Work::Limit(mb);
-                        }
-                        if let Some(job) = queue.urgent.pop_front().or_else(|| queue.later.pop_front()) {
-                            break Work::Job(job);
-                        }
-                        if dirty {
-                            break Work::Save;
-                        }
-                        let Ok(waited) = wake.wait(queue) else { return };
-                        queue = waited;
-                    }
-                };
-                let job = match work {
-                    Work::Job(job) => job,
-                    Work::Clear => {
-                        if let Some(disk) = &mut disk {
-                            disk.clear();
-                        }
-                        made.clear();
-                        continue;
-                    }
-                    Work::Limit(mb) => {
-                        if let Some(disk) = &mut disk {
-                            disk.set_limit(cover_cache::limit(mb));
-                        }
-                        continue;
-                    }
-                    Work::Save | Work::Stop => {
-                        // the paths are written once the jobs are done, and at the end
-                        if let (true, Some(disk)) = (dirty, &disk) {
-                            disk.save_paths(&remembered);
-                        }
-                        dirty = false;
-                        if matches!(work, Work::Stop) {
-                            return;
-                        }
-                        continue;
-                    }
-                };
-                if job.bound != made_size {
-                    made.clear();
-                    made_size = job.bound;
-                }
-                if job.generation != current.load(Ordering::Relaxed) || !job.send && (disk.is_none() || made.contains(&job.path)) {
-                    continue;
-                }
-                let (cover, ratio, missing) = scaled(&job, disk.as_mut());
-                if cover.is_some() {
-                    made.insert(job.path.clone());
-                }
-                if job.send {
-                    let done = Decoded { key: job.key, cover, ratio, generation: job.generation, path: job.path, missing, remembered: None };
-                    if proxy.send_event(UserEvent::Cover(Box::new(done))).is_err() {
-                        return;
-                    }
-                }
-            }
-        }).ok();
-        Decoder { shared, generation, planner: Planner::default() }
-    }
-
-    /// The jobs still waiting behind the screen, taken back (the view changed): their keys.
-    fn withdraw(&self) -> Vec<String> {
-        let Ok(mut queue) = self.shared.0.lock() else { return Vec::new() };
-        queue.later.drain(..).filter(|job| job.send).map(|job| job.key).collect()
-    }
-
-    fn submit(&self, urgent: Vec<Job>, later: Vec<Job>) {
-        if let Ok(mut queue) = self.shared.0.lock() {
-            queue.urgent.extend(urgent);
-            queue.later.extend(later);
-        }
-        self.shared.1.notify_one();
-    }
-
-    /// The box-art cache's size saved in Options: over the window's share of it, the least recently used covers go.
-    pub(crate) fn limit(&self, mb: u64) {
-        if let Ok(mut queue) = self.shared.0.lock() {
-            queue.limit = Some(mb);
-        }
-        self.shared.1.notify_one();
-    }
-
-    /// « Clear » of the box-art cache: every scaled cover on disk goes (those on screen stay until made again).
-    pub(crate) fn clear(&self) {
-        if let Ok(mut queue) = self.shared.0.lock() {
-            queue.clear = true;
-        }
-        self.shared.1.notify_one();
-    }
-
-    /// The PNG a game's cover is read from now (None: it has none), for the next opening.
-    fn remember(&self, key: String, path: Option<String>) {
-        if let Ok(mut queue) = self.shared.0.lock() {
-            queue.paths.push((key, path));
-        }
-        self.shared.1.notify_one();
-    }
-}
-
-/// A job's pictures: from the disk when they were made before, else read from the PNG, scaled, and kept on the disk; and
-/// whether the PNG could not be read at all. A thumbnail of the services read here is marked as used, as their own reads mark
-/// it (box_art_cache.py keeps the most recently used).
-fn scaled(job: &Job, mut disk: Option<&mut Disk>) -> (Option<Cover>, Option<f32>, bool) {
-    let Some(file) = std::fs::read(&job.path).ok() else { return (None, None, true) };
-    let source = Path::new(&job.path);
-    if source.parent().and_then(Path::file_name).is_some_and(|folder| folder == cover_cache::THUMBNAILS) {
-        if let Ok(opened) = std::fs::File::options().write(true).open(source) {
-            let _ = opened.set_modified(SystemTime::now());
-        }
-    }
-    let name = cover_cache::name(cover_cache::digest(&file), job.bound, job.share);
-    if let Some(kept) = disk.as_deref_mut().and_then(|disk| disk.read(&name)).and_then(|bytes| cover_cache::decode(&bytes, job.bound)) {
-        return (Some(kept.0), Some(kept.1), false);
-    }
-    let Some(image) = crate::png::decode(&file).filter(|image| image.width > 0 && image.height > 0) else { return (None, None, false) };
-    let size = (image.width as i32, image.height as i32);
-    let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
-    let scale = |bound: (i32, i32)| -> Image {
-        let (w, h) = fit(size, ((bound.0 as f32 * job.share) as i32, (bound.1 as f32 * job.share) as i32));
-        crate::png::resize(&image, w as usize, h as usize)
-    };
-    let cover = Cover { normal: scale(job.bound), grown: scale(grown), bound: job.bound };
-    let ratio = image.width as f32 / image.height as f32;
-    if let Some(disk) = disk {
-        disk.write(&name, &cover_cache::encode(&cover, ratio));
-    }
-    (Some(cover), Some(ratio), false)
-}
-
-/// What a left press holds in the front-end: the covers, or the strip of consoles.
-#[derive(Clone, Copy)]
-pub(crate) struct Grab {
-    hit: Option<WHit>,
-    strip: bool,
-    from: (i32, i32),
-    scroll: i32,
-    moved: bool,
-    control: bool,
-    shift: bool,
-}
-
-/// The pointer's travel, in design pixels, that makes a press a drag: less is a click, and starts no game.
-const GRAB_LEAST: f32 = 8.0;
-
 impl App {
-    fn wall_request(&mut self, op: &str, fields: Json, pending: WPending) {
+    pub(crate) fn wall_request(&mut self, op: &str, fields: Json, pending: WPending) {
         self.request(op, fields, Pending::Wall(pending));
     }
 
-    fn now(&self) -> Instant {
+    pub(crate) fn now(&self) -> Instant {
         Instant::now()
     }
 
@@ -424,7 +115,7 @@ impl App {
         self.redraw();
     }
 
-    fn toggle_tv(&mut self) {
+    pub(crate) fn toggle_tv(&mut self) {
         let on = !self.ui.wall.fullscreen;
         self.set_wall_fullscreen(on);
     }
@@ -466,7 +157,7 @@ impl App {
         self.games_request("games_refresh", obj([("every", Json::Num(20.0)), ("systems", systems)]), GPending::Plain);
     }
 
-    fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
+    pub(crate) fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
         let now = self.now();
         let ui = &mut self.ui;
         let wall = &mut ui.wall;
@@ -509,7 +200,7 @@ impl App {
         self.wall_see(self.ui.wall.focus);
     }
 
-    fn switch(&mut self, direction: i32) {
+    pub(crate) fn switch(&mut self, direction: i32) {
         let wall = &self.ui.wall;
         if wall.menu.is_none() && !wall.shelves.is_empty() && !wall.editing {
             let count = wall.shelves.len() as i32;
@@ -518,7 +209,7 @@ impl App {
         }
     }
 
-    fn toggle_favorites(&mut self) {
+    pub(crate) fn toggle_favorites(&mut self) {
         if self.ui.wall.editing {
             self.finish_editing();
         }
@@ -535,7 +226,7 @@ impl App {
         }
     }
 
-    fn open_search(&mut self) {
+    pub(crate) fn open_search(&mut self) {
         let wall = &mut self.ui.wall;
         wall.menu = None;
         if !wall.search_open {
@@ -556,14 +247,14 @@ impl App {
         self.select_shelf(index, false, false);
     }
 
-    fn finish_editing(&mut self) {
+    pub(crate) fn finish_editing(&mut self) {
         self.ui.wall.editing = false;
         if self.ui.wall.query.trim().is_empty() {
             self.close_search();
         }
     }
 
-    fn close_search(&mut self) {
+    pub(crate) fn close_search(&mut self) {
         let wall = &mut self.ui.wall;
         wall.editing = false;
         wall.search_open = false;
@@ -574,7 +265,7 @@ impl App {
         self.select_shelf(index, false, false);
     }
 
-    fn type_search(&mut self, key: &str) {
+    pub(crate) fn type_search(&mut self, key: &str) {
         if key == "done" {
             self.finish_editing();
             return;
@@ -599,7 +290,7 @@ impl App {
         self.wall_see(focus);
     }
 
-    fn change_columns(&mut self, change: i32) {
+    pub(crate) fn change_columns(&mut self, change: i32) {
         let wall = &mut self.ui.wall;
         if wall.shelves.is_empty() || wall.menu.is_some() {
             return;
@@ -618,7 +309,7 @@ impl App {
 
     // --- moving -----------------------------------------------------------------------------------------------------------
 
-    fn wall_go(&mut self, index: usize) {
+    pub(crate) fn wall_go(&mut self, index: usize) {
         let count = self.ui.wall.games.len();
         if count == 0 {
             return;
@@ -649,7 +340,7 @@ impl App {
         }
     }
 
-    fn wall_step(&mut self, dx: i32, dy: i32) {
+    pub(crate) fn wall_step(&mut self, dx: i32, dy: i32) {
         let now = self.now();
         let wall = &mut self.ui.wall;
         if wall.editing {
@@ -664,7 +355,7 @@ impl App {
         self.wall_go(target);
     }
 
-    fn wall_page(&mut self, direction: i32) {
+    pub(crate) fn wall_page(&mut self, direction: i32) {
         let now = self.now();
         let wall = &mut self.ui.wall;
         if let Some(menu) = &mut wall.menu {
@@ -676,7 +367,7 @@ impl App {
         self.wall_go(target as usize);
     }
 
-    fn wall_end(&mut self, direction: i32) {
+    pub(crate) fn wall_end(&mut self, direction: i32) {
         let now = self.now();
         let wall = &mut self.ui.wall;
         if let Some(menu) = &mut wall.menu {
@@ -689,7 +380,7 @@ impl App {
     }
 
     /// A letter or digit jumps to the next game whose title starts with it.
-    fn wall_letter(&mut self, typed: &str) {
+    pub(crate) fn wall_letter(&mut self, typed: &str) {
         let Some(c) = typed.chars().next().filter(|c| !c.is_whitespace() && !c.is_control()) else { return };
         let wall = &self.ui.wall;
         if wall.menu.is_some() || wall.games.is_empty() {
@@ -708,7 +399,7 @@ impl App {
 
     // --- the actions menu -------------------------------------------------------------------------------------------------
 
-    fn open_menu(&mut self) {
+    pub(crate) fn open_menu(&mut self) {
         let wall = &self.ui.wall;
         if wall.games.is_empty() || wall.editing {
             return;
@@ -823,7 +514,7 @@ impl App {
     }
 
     /// X and Y together on the pad, a click on the console shown or a right click on any: every entry of the strip, the chosen one on its row.
-    fn open_consoles_menu(&mut self) {
+    pub(crate) fn open_consoles_menu(&mut self) {
         let heading = self.ui.tr("front_end_consoles");
         let wall = &self.ui.wall;
         if wall.editing || wall.shelves.is_empty() {
@@ -844,7 +535,7 @@ impl App {
         self.ui.wall.menu = Some(menu);
     }
 
-    fn wall_accept(&mut self) {
+    pub(crate) fn wall_accept(&mut self) {
         if let Some(menu) = &self.ui.wall.menu {
             let row = &menu.rows[menu.index];
             if row.enabled {
@@ -857,7 +548,7 @@ impl App {
         self.wall_act(WAct::Play);
     }
 
-    fn wall_back(&mut self) {
+    pub(crate) fn wall_back(&mut self) {
         let wall = &mut self.ui.wall;
         if wall.menu.is_some() {
             wall.menu = None;
@@ -1052,150 +743,12 @@ impl App {
         }
     }
 
-    /// A cover came back from the decoder.
-    pub(crate) fn wall_decoded(&mut self, done: Decoded) {
-        let Some(decoder) = &self.wall_decoder else { return };
-        let wall = &mut self.ui.wall;
-        if let Some(remembered) = done.remembered {
-            for (key, path) in remembered {
-                if !wall.covers.paths.contains_key(&key) {
-                    wall.covers.guesses.insert(key, path);
-                }
-            }
-            self.redraw();
-            return;
-        }
-        if done.generation != decoder.generation.load(Ordering::Relaxed) {
-            return;
-        }
-        wall.covers.decoding.remove(&done.key);
-        // read from the last opening's PNG, and the services have since given another, or none: read again, or not at all
-        if wall.covers.source(&done.key).as_deref() != Some(done.path.as_str()) && !done.key.starts_with(&icon_key("")) {
-            return;
-        }
-        if let Some(ratio) = done.ratio {
-            wall.covers.ratios.insert(done.key.clone(), ratio);
-        }
-        match done.cover {
-            Some(cover) => wall.covers.loaded(done.key, cover, done.path),
-            None => {
-                if let Some(system) = done.key.strip_prefix(&icon_key("")) {
-                    let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
-                    wall.covers.icons.insert(system.to_string(), Some(cartridge));
-                } else if wall.covers.unreadable(&done.key, done.missing) {
-                    wall.asked_view = None;
-                }
-            }
-        }
-        if wall.settle_aspect(&self.ui.games.list) {
-            self.ui.wall.see_after_layout = true;
-        }
-        self.redraw();
-    }
-
     /// What must move on its own: covers to ask for and decode, the ring of recompilations, the pad's gate, the slides.
     /// How often the front-end draws while something of it moves (the strip, a menu, the recompilations' ring).
     pub(crate) fn wall_period(&self) -> Option<u64> {
         let now = self.now();
         let wall = &self.ui.wall;
         (wall.open && wall.animated(now)).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 })
-    }
-
-    /// The pads act while the window is in front, no game runs, and the front-end or the list of converted games shows. The list
-    /// took the pad in the Tk window until 1.15.0 (up and down move, A plays); the Rust window read it in the front-end only (a
-    /// player's report, 16 December 2026: « the pad no longer moves through the interface »). Every turn of the loop.
-    pub(crate) fn pad_gate(&mut self) {
-        // a question that opens (a dialog of the window, a question of the front-end): the pads wait until they are at rest
-        // again, so a press already under way never answers it (review of spec/pad-quit: a stray A on a delete card)
-        let question = question_shown(&self.ui);
-        if question.is_some() && question != self.ui.wall.pad_question && self.ui.wall.pad {
-            self.request("pad_rest", Json::Obj(Vec::new()), Pending::Ignore);
-        }
-        self.ui.wall.pad_question = question;
-        let enabled = pad_acts(&self.ui);
-        if enabled == self.ui.wall.pad_enabled {
-            return;
-        }
-        self.ui.wall.pad_enabled = enabled;
-        // the bridge's reader opens the first time they show (the pad takes its light then, D61); it keeps trying by itself
-        // afterwards and says so (`pad_ready`)
-        if enabled && !self.ui.wall.pad {
-            self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
-        }
-        // sent whether or not a library is open: it only says whether the reader's events count
-        self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
-    }
-
-    /// A pad's event: the front-end's own mapping, else the converter's (Arthur, 16 December 2026: « juste à la manette, pouvoir
-    /// revenir dans le front-end et switcher sur la partie récomp »). In every part of the converter LB and RB go to the part
-    /// before or after (Recomp., Play, Multiplayer), Start opens the front-end and Y switches « Visible on the network »; in a
-    /// list the directions move, L2 and R2 a page, and A plays the chosen game in Play.
-    pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
-        let target = pad_target(&self.ui);
-        // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
-        if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
-            self.ui.band_motion.lead(None, Instant::now());
-        }
-        match (target, button) {
-            (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
-            (PadTarget::Nothing, _) => {}
-            (PadTarget::Dialog, _) => self.pad_dialog(button, dx, dy),
-            (_, "quit") => self.pad_quit(),
-            (_, "lb") => self.pad_part(-1),
-            (_, "rb") => self.pad_part(1),
-            (_, "start") => self.toggle_front_end(),
-            (_, "y") => self.mp_visible(),
-            (PadTarget::List, _) => self.games_pad(button, dy),
-            (PadTarget::Queue, "move") if dy != 0 => self.move_selection(dy.signum()),
-            (PadTarget::Queue, "l2" | "r2") => {
-                let rows = self.layout.rows_shown.max(1) as i32;
-                self.move_selection(if button == "l2" { -rows } else { rows });
-            }
-            _ => {}
-        }
-    }
-
-    /// A dialog of the window (the closing card, a question): the directions move, A answers, B is Escape.
-    fn pad_dialog(&mut self, button: &str, dx: i32, dy: i32) {
-        let key = match button {
-            "move" if dx < 0 => NamedKey::ArrowLeft,
-            "move" if dx > 0 => NamedKey::ArrowRight,
-            "move" if dy < 0 => NamedKey::ArrowUp,
-            "move" => NamedKey::ArrowDown,
-            "a" => NamedKey::Enter,
-            "b" => NamedKey::Escape,
-            _ => return,
-        };
-        self.ui.wall.pad_keys.push(key);
-    }
-
-    /// L3 and R3 held (front_end.GridPad), in the front-end as outside it: the card of the window's close button
-    /// (app::closing_card), never a close at once, the safe answer chosen as in the games (HOST_KIT D16). A room open asks the
-    /// room's own question.
-    pub(crate) fn pad_quit(&mut self) {
-        if self.ui.closing(self.close_when_idle) == crate::app::Closing::Room {
-            self.mp_may_close(crate::mp_app::MAct::CloseApp);
-        } else {
-            self.ui.overlay = Some(Overlay::Dialog(crate::app::closing_card(&self.ui, self.close_when_idle)));
-        }
-        self.redraw();
-    }
-
-    /// LB and RB: the part of the converter before or after the one shown, in the band's order, without going round; from
-    /// Options, LB goes to Recomp. and RB to Play. Play is the list alone: a Multiplayer pane left open (hidden under Recomp. or
-    /// Options) folds, whatever the page shown, so both ways land on the same Play; Multiplayer opens it as its tile does.
-    pub(crate) fn pad_part(&mut self, step: i32) {
-        let Some(part) = pad_part_after(&self.ui, step) else { return };
-        match part {
-            Part::Recomp => self.show_games(false),
-            Part::Play => {
-                self.show_games(true);
-                if self.ui.multi.open {
-                    self.mp_fold();
-                }
-            }
-            Part::Multi => self.mp_open(None, self.ui.nearby_count > 0 && self.ui.visible),
-        }
     }
 
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
@@ -1255,101 +808,6 @@ impl App {
         // the green tick goes away by itself; the covers behind the screen are planned again when due
         let planned = self.wall_decoder.as_ref().and_then(|decoder| decoder.planner.next).filter(|at| *at > now);
         self.ui.wall.badge.1.into_iter().chain(planned).min()
-    }
-
-    /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
-    fn wall_covers(&mut self, bound: (i32, i32)) {
-        let wall = &self.ui.wall;
-        let list = &self.ui.games.list;
-        let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
-        let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
-        let unknown = |key: &String| !wall.covers.paths.contains_key(key);
-        // « All machines » and a family read the covers of the rows that show, as they come; another shelf reads them all behind those
-        let every = wall.shelf_id() != ALL && !wall.shelf_id().starts_with(crate::wall::FAMILY);
-        if wall.asked_view.as_ref() != Some(&view) {
-            let mut keys: Vec<String> = visible.clone().filter_map(|index| list.get(wall.games[index])).map(|game| game.key.clone())
-                .filter(|key| unknown(key)).collect();
-            let shown: HashSet<String> = keys.iter().cloned().collect();
-            keys.extend(wall.games.iter().filter(|_| every).filter_map(|&at| list.get(at)).map(|game| game.key.clone())
-                .filter(|key| unknown(key) && !shown.contains(key)));
-            self.ui.wall.asked_view = Some(view);
-            if !keys.is_empty() {
-                for key in &keys {
-                    self.ui.wall.covers.asked.insert(key.clone());
-                }
-                self.request("wall_covers", obj([("keys", keys.into())]), Pending::Ignore);
-            }
-        }
-        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
-        // the machines whose games on screen have no cover: their icons stand in
-        let bare: HashSet<String> = visible.clone().filter_map(|index| list.get(wall.games[index]))
-            .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| game.system.clone()).collect();
-        let unasked: Vec<String> = bare.iter().filter(|system| !wall.covers.icons.contains_key(*system)).cloned().collect();
-        let icons: Vec<(String, String)> = bare.iter().filter_map(|system| wall.covers.icons.get(system).cloned().flatten().map(|path| (icon_key(system), path)))
-            .filter(|(key, _)| !wall.covers.fresh(key, bound) && !wall.covers.decoding.contains(key)).collect();
-        for system in unasked {
-            self.ui.wall.covers.icons.insert(system.clone(), None);
-            self.wall_request("wall_icon", obj([("system", system.clone().into())]), WPending::Icon(system));
-        }
-        // the decoder starts with the front-end: its first word is the PNGs of the last opening's covers
-        if self.wall_decoder.is_none() {
-            let folder = crate::cover_cache::folder(self.root.as_deref().map(crate::local::data_folder).as_deref());
-            self.wall_decoder = Some(Decoder::start(self.proxy.clone(), folder));
-        }
-        // the covers on screen first; then, once the view changed, those near it kept in memory, and the rest of the shelf made
-        // for the disk only (cover_cache.rs)
-        let generation = self.wall_decoder.as_ref().map_or(0, |decoder| decoder.generation.load(Ordering::Relaxed));
-        let known = self.ui.wall.covers.paths.len() + self.ui.wall.covers.guesses.len();
-        let view: View = (self.ui.wall.shelf_id().to_string(), visible.start, visible.end, bound, generation);
-        let due = self.wall_decoder.as_mut().and_then(|decoder| decoder.planner.due(&view, known, Instant::now()));
-        let (replan, with_rest) = (due.is_some(), due == Some(true));
-        if replan {
-            if let Some(decoder) = &self.wall_decoder {
-                for key in decoder.withdraw() {
-                    self.ui.wall.covers.decoding.remove(&key);
-                }
-            }
-        }
-        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
-        let wanted = |at: usize| -> Option<(String, String)> {
-            let game = list.get(*wall.games.get(at)?)?;
-            if wall.covers.fresh(&game.key, bound) || wall.covers.decoding.contains(&game.key) {
-                return None;
-            }
-            wall.covers.source(&game.key).map(|path| (game.key.clone(), path))
-        };
-        let jobs: Vec<(String, String)> = visible.clone().filter_map(wanted).collect();
-        let (mut near, mut rest) = (Vec::new(), Vec::new());
-        if replan {
-            // a screen before, two after, as many as the memory keeps beside the screen's; the rest for the disk
-            let screen = visible.len().max(1);
-            let room = crate::wall::Covers::room(bound).saturating_sub(2 * screen);
-            let after = visible.end..wall.games.len();
-            let before = (0..visible.start).rev();
-            let order: Vec<usize> = after.clone().take(2 * screen).chain(before.clone().take(screen))
-                .chain(after.skip(2 * screen)).chain(before.skip(screen)).collect();
-            let near_count = room.min(3 * screen);
-            for (rank, at) in order.into_iter().enumerate() {
-                if rank >= near_count && !with_rest {
-                    break;
-                }
-                if let Some(job) = wanted(at) {
-                    if rank < near_count { near.push(job) } else { rest.push(job) }
-                }
-            }
-        }
-        if jobs.is_empty() && icons.is_empty() && near.is_empty() && rest.is_empty() && !replan {
-            return;
-        }
-        let Some(decoder) = &mut self.wall_decoder else { return };
-        let generation = decoder.generation.load(Ordering::Relaxed);
-        let job = |(key, path): (String, String), share: f32, send: bool| Job { key, path, bound, share, generation, send };
-        let urgent: Vec<Job> = jobs.into_iter().map(|pair| job(pair, 1.0, true)).chain(icons.into_iter().map(|pair| job(pair, ICON_SHARE, true))).collect();
-        let later: Vec<Job> = near.into_iter().map(|pair| job(pair, 1.0, true)).chain(rest.into_iter().map(|pair| job(pair, 1.0, false))).collect();
-        for job in urgent.iter().chain(&later).filter(|job| job.send) {
-            self.ui.wall.covers.decoding.insert(job.key.clone());
-        }
-        decoder.submit(urgent, later);
     }
 
     // --- the services' answers and events -------------------------------------------------------------------------------
@@ -1545,693 +1003,4 @@ impl App {
         }
     }
 
-    // --- keys, pointer, wheel, gamepad ------------------------------------------------------------------------------------
-
-    pub(crate) fn wall_key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool) -> bool {
-        let named = |name: NamedKey| matches!(key, Key::Named(found) if *found == name);
-        if named(NamedKey::F11) {
-            self.toggle_tv();
-            return true;
-        }
-        if self.ui.wall.editing {
-            match key {
-                Key::Named(NamedKey::Enter) => self.finish_editing(),
-                Key::Named(NamedKey::Escape) => self.close_search(),
-                Key::Named(NamedKey::Backspace) => self.type_search("delete"),
-                Key::Named(NamedKey::ArrowLeft) => self.wall_step(-1, 0),
-                Key::Named(NamedKey::ArrowRight) => self.wall_step(1, 0),
-                Key::Named(NamedKey::ArrowUp) => self.wall_step(0, -1),
-                Key::Named(NamedKey::ArrowDown) => self.wall_step(0, 1),
-                Key::Named(NamedKey::Space) => self.type_search("space"),
-                _ => {
-                    if let Some(text) = typed.filter(|text| !control && text.chars().all(|c| !c.is_control())) {
-                        for c in text.chars() {
-                            self.type_search(&c.to_string());
-                        }
-                    }
-                }
-            }
-            return true;
-        }
-        match key {
-            Key::Named(NamedKey::ArrowLeft) if control => self.switch(-1),
-            Key::Named(NamedKey::ArrowRight) if control => self.switch(1),
-            Key::Named(NamedKey::ArrowLeft) => self.wall_step(-1, 0),
-            Key::Named(NamedKey::ArrowRight) => self.wall_step(1, 0),
-            Key::Named(NamedKey::ArrowUp) => self.wall_step(0, -1),
-            Key::Named(NamedKey::ArrowDown) => self.wall_step(0, 1),
-            Key::Named(NamedKey::PageUp) => self.wall_page(-1),
-            Key::Named(NamedKey::PageDown) => self.wall_page(1),
-            Key::Named(NamedKey::Home) => self.wall_end(-1),
-            Key::Named(NamedKey::End) => self.wall_end(1),
-            Key::Named(NamedKey::Enter) => self.wall_accept(),
-            Key::Named(NamedKey::Escape | NamedKey::Backspace) => self.wall_back(),
-            Key::Named(NamedKey::Tab) => self.switch(if shift { -1 } else { 1 }),
-            Key::Named(NamedKey::Space | NamedKey::ContextMenu) => self.open_menu(),
-            Key::Named(NamedKey::F10) if shift => self.open_menu(),
-            Key::Named(NamedKey::F3) => self.open_search(),
-            Key::Character(text) if control && text.eq_ignore_ascii_case("f") => self.open_search(),
-            Key::Character(text) if control && text.eq_ignore_ascii_case("a") => {
-                let wall = &mut self.ui.wall;
-                if wall.menu.is_none() {
-                    wall.selected = wall.games.iter().map(|&at| self.ui.games.list[at].key.clone()).collect();
-                }
-            }
-            Key::Character(text) if text == "-" => self.change_columns(-1),
-            Key::Character(text) if text == "+" || text == "=" => self.change_columns(1),
-            Key::Character(text) if !control => self.wall_letter(text),
-            _ => return false,
-        }
-        true
-    }
-
-    /// A left press on the covers or the strip takes hold of them (Arthur, 15 December 2026: for a mouse without a wheel). False
-    /// where a press answers at once: a tool, a menu, the search's keyboard.
-    pub(crate) fn wall_grabbed(&mut self, target: Option<Target>, at: (i32, i32)) -> bool {
-        let Some(layout) = &self.layout.wall else { return false };
-        if self.ui.wall.menu.is_some() || self.ui.wall.editing {
-            return false;
-        }
-        let hit = match target {
-            Some(Target::Wall(hit @ (WHit::Tile(_) | WHit::Wall | WHit::Tab(_)))) => Some(hit),
-            None => None,
-            _ => return false,
-        };
-        let strip = layout.strip.contains(at.0, at.1);
-        if hit.is_none() && !strip {
-            return false;
-        }
-        let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
-        self.drag = Some(Drag::WallGrab(Grab { hit, strip, from: at, scroll: self.ui.wall.scroll, moved: false, control, shift }));
-        true
-    }
-
-    pub(crate) fn wall_grab_moved(&mut self, mut held: Grab, x: i32, y: i32) -> Grab {
-        if !self.ui.wall.open || self.ui.wall.menu.is_some() || self.ui.wall.editing {
-            return held;            // a key or the pad opened something meanwhile
-        }
-        let (dx, dy) = (x - held.from.0, y - held.from.1);
-        if !held.moved {
-            if (if held.strip { dx } else { dy }).abs() < self.s().px(GRAB_LEAST) {
-                return held;
-            }
-            held.moved = true;
-            self.ui.tooltip = None;
-            self.hover_since = None;
-            if let Some(window) = &self.window {
-                window.set_cursor(winit::window::CursorIcon::Grabbing);
-            }
-        }
-        if !held.strip {
-            self.wall_scroll_to(held.scroll - dy);
-            return held;
-        }
-        // the strip follows the pointer; past half the way to the next entry, that one is chosen and the hold goes on from it
-        self.fresh_layout();
-        let way = |app: &App, towards: i32| app.layout.wall.as_ref().and_then(|layout| {
-            let middle = layout.tabs.first()?.1.centre().0;
-            layout.tabs.iter().skip(1).filter(|(_, _, distance)| *distance == 1).map(|(_, rect, _)| rect.centre().0 - middle)
-                .find(|way| way.signum() == towards)
-        });
-        match way(self, -dx.signum()) {
-            Some(distance) if dx.abs() * 2 > distance.abs() && self.ui.wall.shelves.len() > 1 => {
-                let count = self.ui.wall.shelves.len() as i32;
-                let index = (self.ui.wall.shelf as i32 + distance.signum()).rem_euclid(count) as usize;
-                self.select_shelf(index, false, false);
-                held.from.0 -= distance;
-            }
-            _ => {}
-        }
-        self.ui.wall.strip.hold((x - held.from.0) as f32);
-        held
-    }
-
-    pub(crate) fn wall_grab_released(&mut self, held: Grab) {
-        let now = self.now();
-        self.ui.wall.strip.let_go(now);
-        if held.moved {
-            if let Some(window) = &self.window {
-                window.set_cursor(winit::window::CursorIcon::Default);
-            }
-            self.ui.hover = None;
-        } else if let Some(hit) = held.hit {
-            // the list may have changed under a still pointer, or a menu have opened: only what is still there answers
-            self.fresh_layout();
-            let (x, y) = self.mouse;
-            let wall = &self.ui.wall;
-            let there = wall.open && wall.menu.is_none() && !wall.editing && self.ui.overlay.is_none();
-            if there && crate::view::hit(&self.ui, &self.layout, x, y) == Some(Target::Wall(hit)) {
-                self.wall_press(hit, false, held.control, held.shift);
-            }
-        }
-        self.redraw();
-    }
-
-    /// The window lost the focus, or its view, while the pointer held something: let go, and nothing is pressed.
-    pub(crate) fn wall_grab_dropped(&mut self) {
-        if matches!(self.drag, Some(Drag::WallGrab(_))) {
-            self.drag = None;
-            let now = self.now();
-            self.ui.wall.strip.let_go(now);
-            if let Some(window) = &self.window {
-                window.set_cursor(winit::window::CursorIcon::Default);
-            }
-            self.redraw();
-        }
-    }
-
-    pub(crate) fn wall_press(&mut self, hit: WHit, right: bool, control: bool, shift: bool) {
-        let now = self.now();
-        if self.ui.wall.editing && !right {
-            if let WHit::Key(row, column) = hit {
-                self.ui.wall.kb = (row, column);
-                self.type_search(KEYBOARD[row][column]);
-                return;
-            }
-            if !matches!(hit, WHit::Tool(_)) {
-                self.finish_editing();
-                if self.ui.wall.shelf_id() != SEARCH {
-                    return;
-                }
-            }
-        }
-        if self.ui.wall.menu.is_some() && !matches!(hit, WHit::Tool(_) | WHit::Tab(_)) {
-            if right {
-                return;
-            }
-            match hit {
-                WHit::MenuMark(direction) => {
-                    if let Some(menu) = &mut self.ui.wall.menu {
-                        menu.page(direction, now);
-                    }
-                }
-                WHit::MenuRow(index) => {
-                    let Some(menu) = &mut self.ui.wall.menu else { return };
-                    if index == menu.index || menu.plain {
-                        menu.index = index;
-                        self.wall_accept();
-                    } else {
-                        menu.go(index, now);
-                    }
-                }
-                WHit::Menu => {}
-                _ => self.ui.wall.menu = None,
-            }
-            return;
-        }
-        match hit {
-            WHit::Tool(tool) => match tool {
-                Tool::Screen => self.toggle_tv(),
-                Tool::Close => self.leave_front_end(),
-                Tool::Favorites => self.toggle_favorites(),
-                Tool::Search => {
-                    if self.ui.wall.editing {
-                        self.finish_editing();
-                    } else {
-                        self.open_search();
-                    }
-                }
-                Tool::Fewer => self.change_columns(-1),
-                Tool::More => self.change_columns(1),
-                Tool::Scan => {
-                    if !self.ui.games.working {
-                        self.ui.games.working = true;
-                        self.ui.games.note = Some(self.ui.tr("scanning_games"));
-                        // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
-                        let systems = self.ui.wall.shown_machines(&self.ui.games.list).map_or(Json::Null, |machines| machines.into());
-                        self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
-                    }
-                }
-                Tool::Count | Tool::Badge | Tool::Status => {}
-            },
-            WHit::Tab(index) => {
-                // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
-                if right || index == self.ui.wall.shelf {
-                    self.open_consoles_menu();
-                } else {
-                    self.select_shelf(index, false, true);
-                }
-            }
-            WHit::Tile(index) => {
-                let key = self.ui.games.list[self.ui.wall.games[index]].key.clone();
-                if right {
-                    if !self.ui.wall.selected.contains(&key) {
-                        self.ui.wall.selected.clear();
-                        self.ui.wall.anchor = index;
-                    }
-                    self.wall_go(index);
-                    self.open_menu();
-                    return;
-                }
-                let double = self.ui.wall.last_click.is_some_and(|(at, when)| at == index && when.elapsed() < Duration::from_millis(450));
-                self.ui.wall.last_click = Some((index, now));
-                let wall = &mut self.ui.wall;
-                if control || shift {
-                    if wall.selected.is_empty() && !shift {
-                        if let Some(&at) = wall.games.get(wall.focus) {
-                            wall.selected.insert(self.ui.games.list[at].key.clone());
-                        }
-                    }
-                    if shift {
-                        let (low, high) = (wall.anchor.min(index), wall.anchor.max(index));
-                        for &at in &wall.games[low..=high.min(wall.games.len() - 1)] {
-                            wall.selected.insert(self.ui.games.list[at].key.clone());
-                        }
-                    } else {
-                        if !wall.selected.remove(&key) {
-                            wall.selected.insert(key);
-                        }
-                        wall.anchor = index;
-                    }
-                } else {
-                    wall.selected.clear();
-                    wall.anchor = index;
-                }
-                self.wall_go(index);
-                if double && !control && !shift {
-                    self.wall_act(WAct::Play);
-                }
-            }
-            WHit::Wall if right => {}
-            _ => {}
-        }
-    }
-
-    pub(crate) fn wall_wheel(&mut self, lines: i32, over_strip: bool, control: bool) {
-        let notches = if lines.abs() >= 3 { lines / 3 } else { lines.signum() };
-        let now = self.now();
-        if over_strip {
-            for _ in 0..notches.abs() {
-                self.switch(if notches > 0 { -1 } else { 1 });
-            }
-            return;
-        }
-        if control {
-            self.change_columns(if notches > 0 { -1 } else { 1 });
-            return;
-        }
-        if let Some(menu) = &mut self.ui.wall.menu {
-            for _ in 0..notches.abs() {
-                menu.step(if notches > 0 { -1 } else { 1 }, now);
-            }
-            return;
-        }
-        let step = (self.ui.wall.grid.tile_h / 3).max(40);
-        self.wall_scroll_to(self.ui.wall.scroll - notches * step);
-    }
-
-    /// The wall scrolled to `to`, held within its ends before anything is drawn (a step past an end, clamped only at the next
-    /// layout, shook the covers: Arthur, 13 Dec 2026). At an end nothing changes and no cover is asked again.
-    pub(crate) fn wall_scroll_to(&mut self, to: i32) {
-        let wall = &mut self.ui.wall;
-        let to = wall_bounded(to, wall.grid.height(wall.games.len()), wall.view_h);
-        if to != wall.scroll {
-            wall.scroll = to;
-            wall.asked_view = None;
-        }
-    }
-
-    /// The gamepad (front_end.GridPad's events): the wall, the search's keyboard, the menu, or a dialog of the window.
-    pub(crate) fn wall_pad(&mut self, button: &str, dx: i32, dy: i32) {
-        if self.ui.overlay.is_some() {
-            self.pad_dialog(button, dx, dy);
-            return;
-        }
-        if self.ui.wall.editing && button != "move" {
-            match button {
-                "a" => {
-                    let (row, column) = self.ui.wall.kb;
-                    self.type_search(KEYBOARD[row][column]);
-                }
-                "x" => self.type_search("delete"),
-                "y" => self.type_search("space"),
-                "start" | "back" => self.finish_editing(),
-                "b" => self.close_search(),
-                _ => {}
-            }
-            return;
-        }
-        let menu = self.ui.wall.menu.is_some();
-        match button {
-            // L3 and R3 held, as in the games: the window's own quit card, the same in the front-end (Arthur, 16 December 2026)
-            "quit" => {
-                self.ui.wall.menu = None;
-                self.pad_quit();
-            }
-            "move" => self.wall_step(dx, dy),
-            "a" => self.wall_accept(),
-            "b" => self.wall_back(),
-            "l2" => self.change_columns(1),
-            "r2" => self.change_columns(-1),
-            "consoles" => self.open_consoles_menu(),
-            "start" | "y" => self.open_menu(),
-            "x" if !menu => self.toggle_tv(),
-            "lb" | "rb" if menu => {
-                let now = self.now();
-                if let Some(menu) = &mut self.ui.wall.menu {
-                    menu.page(if button == "lb" { -1 } else { 1 }, now);
-                }
-            }
-            "lb" => self.switch(-1),
-            "rb" => self.switch(1),
-            "back" if !menu => self.open_search(),
-            _ => {}
-        }
-    }
-}
-
-/// A scroll held within a content `height` tall seen through `view_h`.
-fn wall_bounded(to: i32, height: i32, view_h: i32) -> i32 {
-    to.clamp(0, (height - view_h).max(0))
-}
-
-/// Where a pad's event goes: the front-end, the converter's list of games (Play, with or without the Multiplayer pane), its
-/// queue (Recomp.), Options (only the buttons that change part), or nowhere.
-#[derive(Debug, PartialEq, Clone, Copy)]
-pub(crate) enum PadTarget {
-    Wall,
-    List,
-    Queue,
-    Options,
-    /// A dialog of the window over the converter (the quit card, a question): the pad answers it, nothing behind it acts.
-    Dialog,
-    Nothing,
-}
-
-/// The parts of the converter LB and RB go through, in the band's order.
-#[derive(Debug, PartialEq, Clone, Copy)]
-pub(crate) enum Part {
-    Recomp,
-    Play,
-    Multi,
-}
-
-/// The converter takes the pad only with nothing over it: a dialog, a menu, a panel (help, report, notes), the box-art,
-/// memory-card or board view, a modal of multiplayer; and not while the player types (the search, a chat, a field of
-/// Options). Nothing is ever launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays
-/// from it as Enter does.
-pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
-    if ui.wall.open {
-        return PadTarget::Wall;
-    }
-    let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
-    if matches!(ui.overlay, Some(Overlay::Dialog(_))) {
-        return if typing { PadTarget::Nothing } else { PadTarget::Dialog };
-    }
-    let free = ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.covers.is_none() && ui.memory.is_none()
-        && ui.board.is_none() && !ui.mp.modal() && !typing;
-    match (free, ui.options_open, ui.games.open) {
-        (false, _, _) => PadTarget::Nothing,
-        (true, true, _) => PadTarget::Options,
-        (true, false, true) => PadTarget::List,
-        (true, false, false) => PadTarget::Queue,
-    }
-}
-
-/// What a question shown says (a dialog of the window, a menu of the front-end), to know when a new one opens.
-pub(crate) fn question_shown(ui: &Ui) -> Option<String> {
-    match (&ui.overlay, &ui.wall.menu) {
-        (Some(Overlay::Dialog(dialog)), _) => Some(format!("{}\n{}", dialog.title, dialog.message)),
-        (None, Some(menu)) if ui.wall.open => Some(menu.heading.clone()),
-        _ => None,
-    }
-}
-
-/// The part shown (None: Options), and the one LB (-1) or RB (1) goes to; None when it would stay where it is.
-pub(crate) fn pad_part_after(ui: &Ui, step: i32) -> Option<Part> {
-    const PARTS: [Part; 3] = [Part::Recomp, Part::Play, Part::Multi];
-    let shown = if ui.options_open {
-        None
-    } else if ui.multi_shown() {
-        Some(2)
-    } else if ui.games.open {
-        Some(1)
-    } else {
-        Some(0)
-    };
-    let next = match shown {
-        None => if step < 0 { 0 } else { 1 },
-        Some(at) => (at as i32 + step).clamp(0, PARTS.len() as i32 - 1) as usize,
-    };
-    (shown != Some(next)).then_some(PARTS[next])
-}
-
-/// The pads act while the window is in front, no game runs, and the front-end or a part of the converter shows.
-pub(crate) fn pad_acts(ui: &Ui) -> bool {
-    pad_target(ui) != PadTarget::Nothing && ui.wall.focused_window && ui.games.playing.is_none()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{pad_acts, pad_part_after, pad_target, question_shown, wall_bounded, PadTarget, Part, Planner, View, KNOWN_PAUSE, STEADY};
-    use crate::app::Ui;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn a_large_shelf_is_planned_a_few_times_not_once_an_answer() {
-        // 2,400 games answered one every 2 ms, a tick each: the shelf is gone over a few times, not 2,400
-        let (mut planner, start) = (Planner::default(), Instant::now());
-        let view: View = ("all".into(), 0, 24, (150, 208), 0);
-        let (mut plans, mut with_rest) = (0, 0);
-        let mut last = start;
-        for known in 0..=2400 {
-            last = start + Duration::from_millis(2 * known as u64);
-            if let Some(rest) = planner.due(&view, known, last) {
-                plans += 1;
-                with_rest += rest as usize;
-            }
-        }
-        assert!(plans <= 4800 / KNOWN_PAUSE.as_millis() as usize + 2, "{plans} plans for 2,400 answers");
-        assert_eq!(plans - with_rest, 3, "the rest of the shelf once the size had stayed {STEADY:?} (the plans at 0, 0.5 and 1 s go without)");
-        // the last answers are planned when their pause is over (the window wakes then), and nothing waits after that
-        let wake = planner.next.expect("the answers after the last plan wait");
-        assert!(wake > last && wake <= last + KNOWN_PAUSE);
-        assert_eq!(planner.due(&view, 2400, wake), Some(true));
-        assert_eq!(planner.next, None);
-        assert_eq!(planner.due(&view, 2400, wake + Duration::from_secs(5)), None, "nothing new: never again");
-    }
-
-    #[test]
-    fn a_resize_writes_the_shelf_to_disk_for_the_size_it_stops_at_only() {
-        let (mut planner, start) = (Planner::default(), Instant::now());
-        // a drag through 30 sizes: each planned at once for the covers near the screen, none for the disk
-        for step in 0..30 {
-            let view: View = ("all".into(), 0, 24, (120 + step, 166 + step), step as usize);
-            assert_eq!(planner.due(&view, 2400, start + Duration::from_millis(16 * step as u64)), Some(false));
-        }
-        let view: View = ("all".into(), 0, 24, (149, 195), 29);
-        let stopped = start + Duration::from_millis(16 * 29);
-        assert_eq!(planner.due(&view, 2400, stopped + STEADY / 2), None);
-        assert_eq!(planner.next, Some(stopped + STEADY), "woken when the size is steady");
-        assert_eq!(planner.due(&view, 2400, stopped + STEADY), Some(true), "then the rest of the shelf, once");
-        assert_eq!(planner.due(&view, 2400, stopped + STEADY * 2), None);
-    }
-
-    #[test]
-    fn the_pad_moves_the_list_of_converted_games_too_and_waits_while_a_game_runs() {
-        // a player's report (16 December 2026): the Tk window's list took the pad (up and down, A plays), the Rust window's did not
-        let mut ui = Ui::default_for_tests();
-        ui.wall.focused_window = true;
-        assert_eq!(pad_target(&ui), PadTarget::Queue, "Recomp.: the queue");
-        assert!(pad_acts(&ui));
-        ui.games.open = true;
-        assert_eq!(pad_target(&ui), PadTarget::List);
-        assert!(pad_acts(&ui));
-        ui.games.playing = Some("a game".into());
-        assert!(!pad_acts(&ui), "a game runs: its pad is the game's");
-        ui.games.playing = None;
-        assert!(pad_acts(&ui), "the game ended: the pad acts again");
-        ui.wall.focused_window = false;
-        assert!(!pad_acts(&ui), "another window is in front");
-        ui.wall.focused_window = true;
-        ui.options_open = true;
-        assert_eq!(pad_target(&ui), PadTarget::Options, "Options: only the buttons that change part");
-        ui.options.editing = Some(crate::form::Editing::new("output".into(), ""));
-        assert_eq!(pad_target(&ui), PadTarget::Nothing, "a field of Options is being typed in");
-        ui.options.editing = None;
-        ui.options_open = false;
-        ui.extras.panels.push(crate::extras_app::Panel::Help(Default::default()));
-        assert_eq!(pad_target(&ui), PadTarget::Nothing, "a panel over the list");
-        ui.extras.panels.clear();
-        ui.games.editing = Some(crate::form::Editing::new("search".into(), ""));
-        assert_eq!(pad_target(&ui), PadTarget::Nothing, "the player types in the search field: nothing moves or launches");
-        ui.games.editing = None;
-        ui.wall.open = true;
-        assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
-        ui.wall.open = false;
-        assert!(pad_acts(&ui), "the front-end left: the list takes the pad at once");
-    }
-
-    #[test]
-    fn lb_and_rb_change_the_part_shown_and_the_pane_follows_the_same_way_from_recomp_and_from_options() {
-        // review of spec/pad-window: RB from Recomp. folded a pane left open, RB from Options did not (its save still pending)
-        let Some(mut app) = crate::app::App::for_tests() else { return };
-        app.ui.wall.focused_window = true;
-        app.pad_part(1);
-        assert!(app.ui.games.open && !app.ui.multi.open, "Recomp. → Play");
-        app.pad_part(1);
-        assert!(app.ui.multi_shown(), "Play → Multiplayer: the pane opens");
-        app.pad_part(1);
-        assert!(app.ui.multi_shown(), "Multiplayer is the last part");
-        app.pad_part(-1);
-        assert!(app.ui.games.open && !app.ui.multi.open, "Multiplayer → Play: the pane folds");
-        app.pad_part(-1);
-        assert!(!app.ui.games.open, "Play → Recomp.");
-        // a pane left open under Recomp. folds on the way to Play
-        app.ui.multi.open = true;
-        app.pad_part(1);
-        assert!(app.ui.games.open && !app.ui.multi.open, "Recomp. → Play: the list alone");
-        // from Options (its save answered later): RB lands on the same Play, LB on Recomp.
-        for (step, games) in [(1, true), (-1, false)] {
-            (app.ui.options_open, app.ui.games.open, app.ui.multi.open) = (true, false, true);
-            app.pad_part(step);
-            app.options_answer(crate::app::Pending::SaveOptions, &crate::json::Json::Obj(Vec::new()), None);
-            assert!(!app.ui.options_open, "Options saved and closed");
-            assert_eq!(app.ui.games.open, games, "from Options, step {step}");
-            if games {
-                assert!(!app.ui.multi.open, "the pane folds as from Recomp.");
-            }
-        }
-    }
-
-    #[test]
-    fn l3_and_r3_ask_to_quit_with_no_chosen_and_the_pad_answers_the_card() {
-        // Arthur, 16 December 2026: the games' Quit combination closes Retro-Recomp too, after a question, never at once
-        use crate::app::Action;
-        use crate::overlay::{Outcome, Overlay};
-        use winit::keyboard::{Key, NamedKey};
-        let Some(mut app) = crate::app::App::for_tests() else { return };
-        app.ui.wall.focused_window = true;
-        app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the quit card") };
-        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
-        assert!(dialog.message.is_empty(), "nothing runs: nothing to say");
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::None)), "No is chosen first, as in the games");
-        dialog.key(&Key::Named(NamedKey::ArrowLeft));
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseNow)), "Yes quits");
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Escape)), Outcome::Act(Action::None)), "B (Escape) cancels");
-        // with the card up the pad answers it, and nothing behind it acts
-        assert_eq!(pad_target(&app.ui), PadTarget::Dialog);
-        assert!(pad_acts(&app.ui));
-        for (button, dx, dy, key) in [("move", -1, 0, NamedKey::ArrowLeft), ("move", 1, 0, NamedKey::ArrowRight), ("a", 0, 0, NamedKey::Enter),
-                                      ("b", 0, 0, NamedKey::Escape)] {
-            app.pad_event(button, dx, dy);
-            assert_eq!(app.ui.wall.pad_keys.pop(), Some(key), "{button}");
-        }
-        for button in ["lb", "rb", "start", "y", "quit"] {
-            app.pad_event(button, 0, 0);
-            assert!(app.ui.wall.pad_keys.is_empty() && !app.ui.games.open && !app.ui.wall.open, "{button} does nothing under the card");
-        }
-        // a running line: the close button's card, stop now or let the games in hand end (chosen first); B still cancels
-        app.ui.overlay = None;
-        app.ui.converting = true;
-        app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the quit card") };
-        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseWait)), "wait for the games in hand");
-        dialog.key(&Key::Named(NamedKey::ArrowLeft));
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseNow)), "or stop now");
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Escape)), Outcome::Act(Action::None)));
-        // an update: the close button's words, Yes or No
-        (app.ui.overlay, app.ui.converting, app.ui.extras.updating) = (None, false, true);
-        app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the quit card") };
-        assert_eq!(dialog.message, app.ui.strings.t("close_during_update"));
-        // another window's dialog, a menu, a prompt or a picker open: no second card on top
-        app.ui.extras.updating = false;
-        let words = crate::overlay::PickerWords { title: String::new(), choose: String::new(), cancel: String::new(), all_files: String::new(),
-                                                  rom_files: String::new() };
-        for (name, overlay) in [("menu", Overlay::Menu(crate::overlay::Menu::new((10, 10), Vec::new()))),
-                                ("prompt", Overlay::Prompt(crate::options_app::theme_card(&app.ui))),
-                                ("picker", Overlay::Picker(crate::overlay::Picker::new(true, words, "C:/".into(), Vec::new())))] {
-            app.ui.overlay = Some(overlay);
-            app.pad_event("quit", 0, 0);
-            assert!(!matches!(app.ui.overlay, Some(Overlay::Dialog(_))), "a {name} is open: no card");
-        }
-        app.ui.overlay = Some(Overlay::Dialog(crate::overlay::Dialog::new("Delete?".into(), String::new(), Vec::new(), Action::None)));
-        app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!() };
-        assert_eq!(dialog.title, "Delete?", "a dialog open: the pad answers it, no card over it");
-        // the player types, or a game runs: no card
-        (app.ui.overlay, app.ui.extras.updating) = (None, false);
-        app.ui.games.open = true;
-        app.ui.games.editing = Some(crate::form::Editing::new("search".into(), ""));
-        app.pad_event("quit", 0, 0);
-        assert!(app.ui.overlay.is_none(), "typing in the search field");
-        app.ui.games.editing = None;
-        app.ui.games.playing = Some("a game".into());
-        assert!(!pad_acts(&app.ui), "a game runs: the pad is the game's");
-        app.ui.games.playing = None;
-        // the front-end shows the same card (Arthur, 16 December 2026), its own menu closed; the pad then answers the card there too
-        app.ui.wall.open = true;
-        app.ui.converting = true;
-        app.pad_event("quit", 0, 0);
-        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the same card in the front-end") };
-        assert_eq!(dialog.title, app.ui.strings.t("front_end_quit_question"));
-        assert!(matches!(dialog.key(&Key::Named(NamedKey::Enter)), Outcome::Act(Action::CloseWait)), "the safe answer first");
-        assert!(app.ui.wall.menu.is_none());
-        app.pad_event("b", 0, 0);
-        assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
-    }
-
-    #[test]
-    fn a_question_that_opens_is_seen_once_so_the_pad_waits_for_rest() {
-        // review of spec/pad-quit: a stray A must not answer a delete or overwrite card that just opened
-        let Some(mut app) = crate::app::App::for_tests() else { return };
-        let card = |title: &str| crate::overlay::Overlay::Dialog(crate::overlay::Dialog::new(title.into(), String::new(), Vec::new(), crate::app::Action::None));
-        assert_eq!(question_shown(&app.ui), None);
-        app.ui.overlay = Some(card("Delete?"));
-        assert_eq!(question_shown(&app.ui).as_deref(), Some("Delete?\n"));
-        app.pad_gate();
-        assert_eq!(app.ui.wall.pad_question.as_deref(), Some("Delete?\n"), "seen: one pad_rest, not one a frame");
-        app.ui.overlay = Some(card("Replace?"));
-        assert_ne!(question_shown(&app.ui), app.ui.wall.pad_question, "another card: the pad waits again");
-        app.ui.overlay = None;
-        app.ui.wall.open = true;
-        app.ui.wall.menu = Some(crate::wall::WallMenu::new("Leave the front-end?".into(), Vec::new(), 0, true));
-        assert_eq!(question_shown(&app.ui).as_deref(), Some("Leave the front-end?"), "a question of the front-end too");
-        app.pad_gate();
-        app.ui.wall.menu = None;
-        app.pad_gate();
-        assert_eq!(app.ui.wall.pad_question, None);
-    }
-
-    #[test]
-    fn a_pad_button_takes_back_the_bars_way_to_the_front_end() {
-        // review of spec/pad-window: Start, then LB, RB, Y or A before the bar arrived, still opened the front-end
-        let Some(mut app) = crate::app::App::for_tests() else { return };
-        app.ui.wall.focused_window = true;
-        for button in ["lb", "rb", "y", "a"] {
-            app.ui.band_motion.lead(Some(2), Instant::now());
-            app.pad_event(button, 0, 0);
-            assert!(app.ui.band_motion.led().is_none(), "{button} gives the front-end up");
-        }
-        app.ui.band_motion.lead(Some(2), Instant::now());
-        app.pad_event("move", 0, 1);
-        assert!(app.ui.band_motion.led().is_some(), "a move in the list does not, as a click in it does not");
-    }
-
-    #[test]
-    fn lb_and_rb_go_through_recomp_play_and_multiplayer_without_going_round() {
-        // Arthur, 16 December 2026: « quand on n'est pas sur le front-end, avec R1 et R2 on peut switcher »
-        let mut ui = Ui::default_for_tests();
-        assert_eq!(pad_part_after(&ui, -1), None, "Recomp. is the first part");
-        assert_eq!(pad_part_after(&ui, 1), Some(Part::Play));
-        ui.games.open = true;
-        assert_eq!(pad_part_after(&ui, -1), Some(Part::Recomp));
-        assert_eq!(pad_part_after(&ui, 1), Some(Part::Multi));
-        ui.multi.open = true;
-        assert_eq!(pad_part_after(&ui, -1), Some(Part::Play), "the pane folds");
-        assert_eq!(pad_part_after(&ui, 1), None, "Multiplayer is the last part");
-        ui.options_open = true;
-        assert_eq!(pad_part_after(&ui, -1), Some(Part::Recomp), "from Options, LB: Recomp.");
-        assert_eq!(pad_part_after(&ui, 1), Some(Part::Play), "from Options, RB: Play");
-    }
-
-    #[test]
-    fn a_scroll_never_passes_an_end_even_before_the_layout() {
-        assert_eq!(wall_bounded(900, 1000, 400), 600);
-        assert_eq!(wall_bounded(-40, 1000, 400), 0);
-        assert_eq!(wall_bounded(120, 300, 400), 0, "a list shorter than the view does not move");
-    }
 }

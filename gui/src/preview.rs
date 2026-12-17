@@ -623,7 +623,7 @@ fn fit_covers(ui: &mut Ui, grid: &crate::wall::Grid) {
     let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
     for (key, cover) in ui.wall.covers.images.iter_mut() {
         let source = cover.grown.clone();
-        let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_app::ICON_SHARE } else { 1.0 };
+        let share = if key.starts_with(&crate::wall::icon_key("")) { crate::wall_decode::ICON_SHARE } else { 1.0 };
         let scaled = |bound: (i32, i32)| {
             let bound = ((bound.0 as f32 * share) as i32, (bound.1 as f32 * share) as i32);
             let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);

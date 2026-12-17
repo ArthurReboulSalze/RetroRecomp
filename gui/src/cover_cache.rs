@@ -278,7 +278,7 @@ mod tests {
         assert_ne!(base, name(digest(b"another PNG"), (150, 208), 1.0), "another picture");
         assert_ne!(base, name(source, (151, 208), 1.0), "another width");
         assert_ne!(base, name(source, (150, 209), 1.0), "another height");
-        assert_ne!(base, name(source, (150, 208), crate::wall_app::ICON_SHARE), "an icon's share of the slot");
+        assert_ne!(base, name(source, (150, 208), crate::wall_decode::ICON_SHARE), "an icon's share of the slot");
         assert!(base.ends_with(SUFFIX) && base.len() == 32 + SUFFIX.len());
     }
 
