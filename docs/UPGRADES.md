@@ -7,7 +7,7 @@ rebuilt from the paths already learned, without replaying the exploration
 routes. Anything that can change which code a game runs, how it is translated
 or how it is validated still triggers a full conversion.
 
-Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most exports are only refreshed, some systems'
+Coming from 1.15.2? [Exports of 1.15.2 in 1.15.3](#exports-of-1152-in-1153): every export is kept. Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most exports are only refreshed, some systems'
 are converted once more. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
 again is converted again. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
@@ -185,6 +185,16 @@ and `native/platform_io.h` (every machine on the player shell compiles it; Scumm
 includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
+
+## Exports of 1.15.2 in 1.15.3
+
+**Every export of 1.15.2 is kept as it is.** 1.15.3 moves no game, host or build stamp (`tests/stamp_moves.json` declares no move, and the tree's stamps are the
+ones published for 1.15.2), so nothing is converted again and nothing is refreshed. Saves, settings, covers and quick states stay where they are.
+
+What changed lives in the window and in files the converter keeps beside the games, all safe to delete (the next scan writes them again):
+`games-index.json` in the `datas` of each machine folder and `game-folders.json` in the converter's `datas` (below); a `gamelist.xml` in each machine
+folder and the covers under `Games/media/<machine>/covers`, while the option « Write gamelist.xml » is on (it is on by default); the BIOS folder tree
+(`datas/bios`), whose empty folders are made at the first start and which « Fetch the BIOS » fills only when you ask.
 
 ## The front-end's games in 1.15.3 (no stamp moves)
 

@@ -1,3 +1,44 @@
+# RetroRecomp v1.15.3 — games found from their exe alone, a BIOS folder tree, gamelist.xml
+
+**Every export of 1.15.2 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed
+([UPGRADES.md](UPGRADES.md#exports-of-1152-in-1153)). Saves, settings and covers stay.
+
+### Your games and your ROMS folder
+
+- **A converted game is found from its exe alone,** without its report: a small index travels in the `datas` of each machine folder, so a machine folder
+  you moved is found again at once.
+- **The front-end refreshes only the machine shown,** from a cache kept per folder. A machine it has never shown is scanned once, in the background, and
+  it never opens on « All machines ». In a development timing on 6,000 synthetic games, refreshing one machine of 1,333 games took 1.6 s, against 168 s
+  for everything before (a dev timing, not an official figure).
+- **« Load the ROMS folder at start »** is an option, on by default.
+- **After you add games,** the converter offers to remove the ones that are already converted from the list (« Remove them » or « Keep them »).
+
+### BIOS
+
+- **A BIOS folder tree** (`datas/bios`) laid out like the machine menu: family, maker, machine. Drop a BIOS in its folder and a conversion whose
+  firmware field is empty finds it.
+- **The search starts from the folders beside your ROMS** (Batocera's and RetroArch's `bios` and `system`), and firmware already set shows as set.
+- **« Fetch the BIOS »** copies the ticked files into the tree and points the settings at the copies. Your originals are untouched, your own picks are
+  kept and the free replacements are respected. The command line looks in the tree too.
+
+### gamelist.xml
+
+- **Written beside the converted games, ES-DE style:** metadata only, with the covers in `Games/media/<machine>/covers`. What is already in the file,
+  yours or a scraper's, is merged and never overwritten.
+- **A scraped gamelist beside the source ROM** (Batocera, Skraper) fills the game cards, and its picture is copied once into the cover.
+- **An option, on by default,** and a « Write gamelist.xml now » button under the front-end options.
+
+### The window
+
+- **The update dialog** has two columns: the update actions on the left, « Release notes » and « Later » on the right. « Release notes » shows the notes
+  in the window, and every button fits its card in all eight languages.
+- **The credits' music line** opens ChipLoom, and the logo in Help is smaller.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.2 — the Commodore 64, selectable cores, the pad in the window
 
 **Most systems' games are only refreshed,** quickly, from the paths they already know. **Converted again, once,** by your next batch: Master System,
