@@ -192,6 +192,18 @@ impl App {
     /// The pointer moved: true when a panel took it (whether or not it needs drawing again, said by `redraw`).
     pub(crate) fn panel_moved(&mut self, x: i32, y: i32) -> Option<bool> {
         let panel = self.ui.extras.panels.last_mut()?;
+        if let Panel::Credits(credits) = panel {
+            let changed = credits.moved(x, y);
+            if changed {
+                // the music line: a link to ChipLoom (Arthur, 17 December 2026)
+                let on = credits.on_music();
+                self.ui.tooltip = on.then(|| ("ChipLoom".to_string(), (x, y)));
+                if let Some(window) = &self.window {
+                    window.set_cursor(if on { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
+                }
+            }
+            return Some(changed);
+        }
         if let Panel::Roms(roms) = panel {
             let changed = roms.moved(x, y);
             if changed {

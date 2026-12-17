@@ -161,6 +161,8 @@ pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/popcar2",
 /// The credits' own links besides the projects and the contributors: the music's composer, the author and the site (shown
 /// without its scheme: the wordmark at the very end opens it too).
 pub const CHIPLOOM_URL: &str = "https://github.com/ArthurReboulSalze/ChipLoom";
+/// The music line of the footer (Pixel Rush, made with ChipLoom): ChipLoom's page (Arthur, 17 December 2026).
+pub const MUSIC_URL: &str = "https://arthurreboulsalze.github.io/ChipLoom/";
 pub const SITE_NAME: &str = "retro-recomp.com";
 pub const AUTHOR_URL: &str = "https://github.com/ArthurReboulSalze";
 
@@ -749,7 +751,15 @@ impl Credits {
             info += &format!(" · {}", strings.t("credits_effects_reduced"));
         }
         let info_x = track_x + title_w + p.px(8.0);
+        let info_w = p.text.width(&info, small).min((x - info_x - p.px(8.0)).max(0));
         p.text_left(Rect::new(info_x, foot.y, (x - info_x - p.px(8.0)).max(0), foot.h), &info, small, scene.muted);
+        // the whole line opens ChipLoom's page (a pointer and a tooltip over it, extras_app)
+        self.hits.push(Rect::new(track_x, foot.y, info_x + info_w - track_x, foot.h), XAct::Open(MUSIC_URL));
+    }
+
+    /// The pointer is on the music line.
+    pub fn on_music(&self) -> bool {
+        self.hits.hover == Some(XAct::Open(MUSIC_URL))
     }
 
     pub fn moved(&mut self, x: i32, y: i32) -> bool {
