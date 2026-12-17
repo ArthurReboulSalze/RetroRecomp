@@ -95,9 +95,12 @@ pub const CORNERS_SQUARE: u8 = 0;
 pub const CORNERS_USUAL: u8 = 25;
 pub const CORNERS_PILL: u8 = 100;
 
-/// The radius a drawer asks for `rect`, at the player's strength: scaled down to square under CORNERS_USUAL, grown over it up to
-/// CORNERS_MOST times the radius asked, never past half the shape's shorter side: a long shape ends as a pill, a square one as a
-/// square with very round corners, never a disc (a tile's words stay inside it). A shape drawn square on purpose (0) stays square.
+/// The radius a drawer asks for `rect`, at the player's strength: scaled down to square under CORNERS_USUAL; over it, grown by
+/// a part of what is left to half the shape's shorter side (d = half − r): all of it for a long shape (a button: a pill), at most
+/// CORNERS_SQUARISH of it for a square one (very round corners, never a disc), and never more than CORNERS_GROWTH pixels (a large
+/// panel stays a rounded rectangle, not an arc). The growth depends on d alone, which a frame's fill drawn one pixel in with a
+/// radius one less shares with its edge: the edge stays one pixel wide at every strength (Arthur, 17 December 2026: at the most
+/// the tool buttons' fill covered their round edge). A shape drawn square on purpose (0) stays square.
 pub fn corner_radius(radius: i32, rect: Rect, corners: u8) -> i32 {
     let half = (rect.w.min(rect.h) / 2).max(0);
     let asked = radius.min(half).max(0);
@@ -109,13 +112,18 @@ pub fn corner_radius(radius: i32, rect: Rect, corners: u8) -> i32 {
     if corners <= usual {
         return (asked * corners + usual / 2) / usual;
     }
-    let most = (radius.max(0) * CORNERS_MOST).min(half);
-    let span = i32::from(CORNERS_PILL) - usual;
-    asked + ((most - asked) * (corners - usual) + span / 2) / span
+    let strength = (corners - usual) as f32 / (i32::from(CORNERS_PILL) - usual) as f32;
+    // how long the shape is: 0 for a square, 1 from twice as long as wide
+    let long = (rect.w.max(rect.h) as f32 / rect.w.min(rect.h).max(1) as f32 - 1.0).clamp(0.0, 1.0);
+    let left = (half - asked) as f32;
+    let growth = (left * (CORNERS_SQUARISH + (1.0 - CORNERS_SQUARISH) * long)).min(CORNERS_GROWTH);
+    asked + (strength * growth).round() as i32
 }
 
-/// The most a radius grows at CORNERS_PILL: four times what its drawer asks.
-const CORNERS_MOST: i32 = 4;
+/// The share of what is left to a disc a square shape takes at CORNERS_PILL.
+const CORNERS_SQUARISH: f32 = 0.4;
+/// The most a radius grows, in pixels.
+const CORNERS_GROWTH: f32 = 24.0;
 
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Canvas<'a> {
@@ -371,11 +379,21 @@ mod tests {
         assert_eq!(corner_radius(6, button, CORNERS_SQUARE), 0);
         assert_eq!(corner_radius(6, button, CORNERS_USUAL), 6);
         assert_eq!(corner_radius(6, button, CORNERS_PILL), 15, "a pill: half its height");
-        assert_eq!(corner_radius(6, tile, CORNERS_PILL), 24, "four times the radius asked, far from a disc");
+        assert_eq!(corner_radius(6, tile, CORNERS_PILL), 23, "very round, far from a disc (48)");
+        assert_eq!(corner_radius(4, Rect::new(0, 0, 320, 700), CORNERS_PILL), 28, "a large panel: a rounded rectangle, not an arc");
         assert!(corner_radius(6, button, 60) > 6 && corner_radius(6, button, 60) < 15);
         assert_eq!(corner_radius(6, button, 12), 3);
         assert_eq!(corner_radius(0, button, CORNERS_PILL), 0, "square on purpose");
         assert_eq!(corner_radius(40, button, CORNERS_USUAL), 15, "never past half the shorter side");
+        // a frame drawn as its edge, then its fill one pixel in with a radius one less: its edge stays one pixel wide at every
+        // strength (Arthur, 17 December 2026: the tool buttons' round fill covered their edge at the most)
+        for shape in [Rect::new(0, 0, 30, 30), Rect::new(0, 0, 120, 30), Rect::new(0, 0, 44, 30), Rect::new(0, 0, 96, 96), Rect::new(0, 0, 320, 700)] {
+            for strength in (0..=CORNERS_PILL).step_by(5) {
+                let outer = corner_radius(4, shape, strength);
+                let inner = corner_radius(3, shape.inset(1, 1), strength);
+                assert!((outer - 1 - inner).abs() <= 1, "{shape:?} at {strength}: {outer} then {inner}");
+            }
+        }
         let mut pixels = vec![0u32; 120 * 30];
         let mut canvas = Canvas::new(&mut pixels, 120, 30);
         canvas.corners = CORNERS_PILL;

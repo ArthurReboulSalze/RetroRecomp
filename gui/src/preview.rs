@@ -200,7 +200,7 @@ fn preview() {
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -594,7 +594,7 @@ fn preview() {
             ui.overlay = Some(Overlay::Dialog(crate::extras_app::update_choices(&ui)));
         }
         // Options' « Corners »: the window at its two ends, square and pills (Arthur, 17 December 2026)
-        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" => crate::gfx::CORNERS_PILL, _ => ui.corners };
+        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" | "options-pill" => crate::gfx::CORNERS_PILL, _ => ui.corners };
         if name == "update-choice" {
             // the update's choices with a new version and a new base (Arthur, 17 December 2026: the buttons left the card)
             ui.extras.software = Some(crate::extras_app::Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0,
