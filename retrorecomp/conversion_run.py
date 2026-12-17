@@ -20,8 +20,12 @@ def short_error(message: str, limit: int = 90) -> str:
     return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
 
 
-def check_firmware(items, options, language, tr):
-    """What the machines of `items` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
+def check_firmware(items, options, language, tr, note=None):
+    """What the machines of `items` need before they convert (BIOS, DSP ROM, IPL): ValueError if missing. Only checks of the
+    whole batch run here, before the line opens (one file each): nothing opens an item's own file, so a queue of hundreds of
+    installs on a NAS starts at once. What depends on one game (an Amiga install's Kickstart, an X68000 set's disks) is
+    checked by that game's own conversion, which fails that game alone with the same sentence. `note(text)` is told what a
+    long step does (the log)."""
     if any(item.system == 'ng' and not item.error for item in items):
         from .neogeo import validate_bios
         bios = selected_bios_path(options.get('ng_bios'))
@@ -35,27 +39,39 @@ def check_firmware(items, options, language, tr):
         from .gba import bios_status
         if bios_status(options.get('gba_bios')) != 'known':
             raise ValueError(tr('gba_bios_required'))
-    if any(item.system in ('cps1', 'cps2') and not item.error for item in items):
+    qsound = [item for item in items if item.system in ('cps1', 'cps2') and not item.error]
+    if qsound:
         from . import cps1_qsound
-        # every CPS-2 set has the QSound board; only the QSound sets of the CPS-1 do
-        if any(item.system == 'cps2' or cps1_qsound.path_needs_dsp_rom(item.path) for item in items
-               if item.system in ('cps1', 'cps2') and not item.error):
-            try:
-                cps1_qsound.validate_dsp_rom(options.get('qsound_rom'))
-            except ValueError as exc:
+        try:
+            cps1_qsound.validate_dsp_rom(options.get('qsound_rom'))      # one file: a good ROM settles it for every set
+        except ValueError as exc:
+            # every CPS-2 set has the QSound board; only the QSound sets of the CPS-1 do (a read of each set, said in the log)
+            if _any_needs_qsound(qsound, cps1_qsound, tr, note):
                 raise ValueError(tr('qsound_rom_required') + ' ' + tr('qsound_rom_invalid', error=str(exc))) from exc
-    if any(item.system in ('amiga', 'a1200') and not item.error for item in items):
-        from . import amiga_kickstart
-        # Only the installs that ask for a Kickstart need one; the others convert without (a header read decides)
-        for item in items:
-            system = item.system
-            if system in ('amiga', 'a1200') and not item.error:
-                amiga_kickstart.require(options.get(f'{system}_kickstart'), item.path, language, plain_68000=system == 'amiga',
-                                        slave=item.variant or None)     # one game of several: its own slave
-    for item in items:
-        if item.system == 'x68' and not item.error:
-            from .x68000 import machine
-            machine(item.path,options.get('x68_ipl'),options.get('x68_cgrom'),options.get('x68_ram',2))
+    if any(item.system == 'x68' and not item.error for item in items):
+        # the machine's files and memory, once; each set's disks are read by its own conversion
+        if not selected_bios_path(options.get('x68_ipl')) or not selected_bios_path(options.get('x68_cgrom')):
+            raise ValueError('Select your IPL (iplrom.dat) and font ROM (cgrom.dat) in Options → Sharp X68000.')
+        if options.get('x68_ram', 2) not in (2, 4):
+            raise ValueError('This X68000 profile accepts 2 or 4 MiB RAM.')
+
+
+def _any_needs_qsound(items, cps1_qsound, tr, note):
+    """Whether one of these CPS sets needs the QSound ROM; a CPS-2 set does at once, the CPS-1 sets are read one by one
+    (a line at the start, the count at most every few seconds, one at the end) when any is left to read."""
+    if any(item.system == 'cps2' for item in items):
+        return True
+    from .throttle import Throttle
+    throttle, total = Throttle(PROGRESS_EVERY), len(items)
+    for done, item in enumerate(items, 1):
+        if note is not None and total > 1 and throttle.due(final=done == total):
+            note(tr('firmware_scan', done=done, total=total))
+        if cps1_qsound.path_needs_dsp_rom(item.path):
+            return True
+    return False
+
+
+PROGRESS_EVERY = 2.0
 
 
 class RunHost:
