@@ -216,7 +216,7 @@ class Rebuild(Scratch):
         exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
         scan(self.inventory, [self.games], {}, rebuild=False)
         self.assertTrue(self.listed()['Games/Mega Drive/Sonic.exe'].reportless)
-        self.assertFalse((exe.parent / 'datas').exists())
+        self.assertFalse((exe.parent / 'datas/reports').exists())
 
 
 class Scan(Scratch):
@@ -230,7 +230,7 @@ class Scan(Scratch):
         self.assertEqual(self.inventory.snapshot(), [])
         self.assertEqual(sorted(path.name for path in found), ['Operation Wolf.exe', 'Rambo.exe'])
         self.assertIn(lost, found)
-        self.assertFalse((self.games / 'Master System/datas').exists())     # nothing is written for them
+        self.assertFalse((self.games / 'Master System/datas/reports').exists())     # nothing is written for them
 
     def test_markers_are_read_only_for_exes_no_report_claims(self):
         claimed = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
@@ -353,6 +353,129 @@ class Labels(unittest.TestCase):
             self.assertFalse(old.parent.exists())
             self.assertTrue(written.exists())
             self.assertFalse(retire_rebuilt(game_from_report(written), written))
+
+class ExeAlone(Scratch):
+    """An exe whose report is lost is still listed (Arthur, 17 December 2026: a player who moves the exes, deletes the Retro-Recomp
+    folder and rebuilds the list must find every one), and the scan reads each file once."""
+
+    def reads(self):
+        return patch('retrorecomp.batch._embedded_export_identity', wraps=__import__('retrorecomp.batch', fromlist=['x'])._embedded_export_identity)
+
+    def test_an_exe_without_its_report_is_listed_with_what_it_carries(self):
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        scan(self.inventory, [self.games], {}, rebuild=False)
+        game = self.listed()['Games/Mega Drive/Sonic.exe']
+        self.assertTrue(game.reportless)
+        self.assertEqual((game.system, game.identity, game.title, game.target), ('md', 'c' * 64, 'Sonic', 'windows-x86_64'))
+        self.assertFalse((exe.parent / 'datas/reports').exists())
+
+    def bare(self, inventory, **kw):
+        """A scan that may write but cannot write a report: the rows stay report-less and the index is the only memory."""
+        with patch.object(compiled_games, 'rebuild_report', return_value=None):
+            return scan(inventory, [self.games] if 'roots' not in kw else kw.pop('roots'), {}, **kw)
+
+    def test_the_batch_file_never_names_a_machine(self):
+        marked(self.games / 'Anywhere/Rambo.exe', 'd' * 64)
+        batch = self.games / 'datas/Retro-Recomp-batch.json'
+        batch.parent.mkdir(parents=True)
+        batch.write_text(json.dumps({'games': [{'system': 'msx2', 'sha256': 'd' * 64, 'rom': 'rambo.rom'}]}))
+        found = []
+        self.assertEqual(scan(self.inventory, [self.games], {}, unidentified=found), 0)
+        self.assertEqual(self.inventory.snapshot(), [])
+
+    def test_a_report_found_in_this_scan_names_a_copy_without_one(self):
+        # `Copies` is walked before `Mega Drive`: every report is known before the first exe is looked at
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        report_for(exe, 'c' * 64)
+        marked(self.games / 'Copies/Sonic copy.exe', 'c' * 64)
+        found = []
+        self.assertEqual(scan(self.inventory, [self.games], {}, unidentified=found), 2)
+        copy = self.listed()['Games/Copies/Sonic copy.exe']
+        self.assertEqual((copy.system, copy.title), ('md', 'Sonic The Hedgehog'))
+        self.assertEqual(found, [])
+
+    def test_a_replacement_with_the_same_size_and_date_is_read_again(self):
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        self.bare(self.inventory)
+        stat = exe.stat()
+        other = exe.with_name('new.tmp')
+        other.write_bytes(exe.read_bytes().replace(b'c' * 64, b'e' * 64))
+        os.utime(other, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        exe.unlink()
+        other.rename(exe)
+        self.bare(self.inventory)
+        self.assertEqual(self.listed()['Games/Mega Drive/Sonic.exe'].identity, 'e' * 64)
+
+    def test_a_scan_that_cannot_write_reports_writes_no_index(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        scan(self.inventory, [self.games], {}, rebuild=False)
+        self.assertFalse((self.games / 'Mega Drive/datas').exists())
+
+    def test_an_exe_with_its_report_is_unchanged(self):
+        exe = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        report_for(exe, 'c' * 64)
+        scan(self.inventory, [self.games], {})
+        game = self.listed()['Games/Mega Drive/Sonic.exe']
+        self.assertFalse(game.reportless)
+        self.assertEqual((game.title, game.rebuilt, game.version), ('Sonic The Hedgehog', False, '1.11.0'))
+
+    def test_an_exe_that_carries_nothing_is_skipped(self):
+        unmarked(self.games / 'Mega Drive/Other.exe', notice=False)
+        (self.games / 'Mega Drive/notes.bin').write_bytes(b'not an executable')
+        self.assertEqual(scan(self.inventory, [self.games], {}), 0)
+        self.assertEqual(self.inventory.snapshot(), [])
+
+    def test_a_second_scan_reads_no_file_again(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        unmarked(self.games / 'Master System/Operation Wolf.exe')
+        with self.reads() as first:
+            self.bare(self.inventory, unidentified=[])
+        self.assertEqual(first.call_count, 2)
+        self.assertTrue((self.games / 'Mega Drive/datas/games-index.json').is_file())
+        with self.reads() as second, patch.object(compiled_games, 'branded', side_effect=AssertionError('read again')), \
+                patch.object(compiled_games, 'trailer_record', side_effect=AssertionError('read again')):
+            found = []
+            self.assertEqual(self.bare(Inventory(self.inventory.path), unidentified=found), 1)
+        self.assertEqual(second.call_count, 0)
+        self.assertEqual([path.name for path in found], ['Operation Wolf.exe'])
+        # a file that changed is read again
+        marked(self.games / 'Mega Drive/Sonic.exe', 'e' * 64, extra=b'more')
+        with self.reads() as third:
+            self.bare(self.inventory)
+        self.assertEqual(third.call_count, 1)
+        self.assertEqual(self.listed()['Games/Mega Drive/Sonic.exe'].identity, 'e' * 64)
+
+    def test_a_moved_machine_folder_comes_back_from_its_index_without_opening_an_exe(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        marked(self.games / 'Mega Drive/Rambo.exe', 'd' * 64)
+        self.bare(self.inventory)
+        moved = self.root / 'Elsewhere/Mega Drive'
+        moved.parent.mkdir()
+        shutil.move(str(self.games / 'Mega Drive'), str(moved))      # the games with their datas folder
+        fresh = Inventory(self.root / 'converter2/compiled-games.json')
+        with self.reads() as reads, patch.object(compiled_games, 'trailer_record', side_effect=AssertionError('read')):
+            self.assertEqual(self.bare(fresh, roots=[moved.parent]), 2)
+        self.assertEqual(reads.call_count, 0)
+        self.assertEqual(sorted(game.identity for game in fresh.snapshot()), ['c' * 64, 'd' * 64])
+        self.assertTrue(all(game.system == 'md' and game.reportless for game in fresh.snapshot()))
+
+    def test_a_folder_that_cannot_be_written_still_scans(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        real = compiled_games.atomic_json
+        def refusing(target, value):
+            if Path(target).name == compiled_games.INDEX_NAME:
+                raise PermissionError('read-only')
+            return real(target, value)
+        with patch.object(compiled_games, 'atomic_json', side_effect=refusing):
+            self.assertEqual(self.bare(self.inventory), 1)
+
+    def test_a_damaged_memory_is_only_a_read(self):
+        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
+        index = self.games / 'Mega Drive/datas' / compiled_games.INDEX_NAME
+        index.parent.mkdir()
+        index.write_text('{broken')
+        self.assertEqual(self.bare(self.inventory), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
