@@ -167,7 +167,12 @@ def choose(entries, machine_folder, executable: str = '') -> Entry | None:
 def find(machine_folder, identity: str, *, executable: str = '', listing: Listing | None = None,
          entries=None) -> Path | None:
     """The report file of this game in a machine's folder (see `choose`), None when it has none. `entries`: its reports
-    already read (the batch reads every report of the folder once)."""
+    already read (the batch reads every report of the folder once). A game with one folder is answered from its name, its
+    report unread (on a NAS, a queue of 5,000 ROMs would read each report twice): the caller reads it and checks whose it is."""
+    if entries is None and not executable:
+        folders = (listing or Listing()).candidates(machine_folder, identity)
+        if len(folders) == 1 and (folders[0] / REPORT).is_file():
+            return folders[0] / REPORT
     found = list(entries) if entries is not None else entries_of(machine_folder, identity, listing=listing)
     best = choose(found, machine_folder, executable)
     return best.report if best is not None else None

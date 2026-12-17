@@ -1133,7 +1133,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             # the game is always listed, never dropped for the disagreement (F-V11).
             actual = _embedded_export_identity(Path(game.executable)) if len({g.identity for g in games}) > 1 else None
             matches = [g for g in games if g.identity == actual] or games
-            game = max(matches, key=lambda g: (not g.rebuilt, modified(g.report), os.path.normcase(g.report)))
+            game = matches[0] if len(matches) == 1 else max(
+                matches, key=lambda g: (not g.rebuilt, modified(g.report), os.path.normcase(g.report)))
             game.source = game.source or sources.get((game.system, game.identity), '')
             cached = by_key.get((game.key, game.identity))
             if cached:

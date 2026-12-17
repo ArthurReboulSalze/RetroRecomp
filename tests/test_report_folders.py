@@ -52,8 +52,17 @@ class Lookup(Scratch):
         self.assertIsNone(report_folders.find(self.machine, 'c' * 64))
 
     def test_a_folder_whose_name_holds_the_digits_but_another_game_is_not_this_one(self):
-        report(self.reports / f'Lookalike-{A[:12]}', 'a' * 12 + 'f' * 52, 'Lookalike.exe')
-        self.assertIsNone(report_folders.find(self.machine, A))
+        from types import SimpleNamespace
+        from retrorecomp.queue_import import prepare_item
+        other = report(self.reports / f'Lookalike-{A[:12]}', 'a' * 12 + 'f' * 52, 'Lookalike.exe')
+        (self.machine / 'Lookalike.exe').write_bytes(b'MZ')
+        self.assertEqual(report_folders.entries_of(self.machine, A), [])
+        self.assertIsNone(report_folders.find(self.machine, A, executable='Lookalike.exe'))
+        # A game with one folder is answered by its name, unread: the queue reads it and sees it is another game's.
+        self.assertEqual(report_folders.find(self.machine, A), other)
+        item = SimpleNamespace(system='sms', sha256=A, video_hint='ntsc', skipped=False, unknown=False, error=None)
+        with patch('retrorecomp.queue_import.system_output', return_value=self.machine):
+            self.assertIsNone(prepare_item(item, None, self.root)['result'])
 
     def test_the_choice_prefers_the_present_executable_then_a_real_report_then_the_newest(self):
         (self.machine / 'Here.exe').write_bytes(b'MZ')
