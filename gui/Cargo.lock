@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "retro-recomp-gui"
-version = "1.15.3"
+version = "1.15.4"
 dependencies = [
  "fontdue",
  "softbuffer",

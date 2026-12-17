@@ -24,6 +24,7 @@
 
 - **The time of each line in the log,** an option on by default.
 - **A « Corners » slider** replaces « Rounded corners »: from square to pills.
+- **The front-end's search tab** opens its text field when you click it.
 
 ### Fixes
 
