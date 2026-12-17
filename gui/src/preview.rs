@@ -197,7 +197,7 @@ fn preview() {
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -469,6 +469,37 @@ fn preview() {
             sheet.notes = vec![(ui.tr("delete_game_trash"), crate::sheet::Tone::Muted)];
             sheet.check = Some((ui.strings.f("delete_game_saves", &[("count", 2usize.into())]), false, true));
             sheet.after = vec![(ui.tr("delete_game_kept"), crate::sheet::Tone::Muted)];
+            ui.overlay = Some(Overlay::Sheet(sheet));
+        }
+        if name.starts_with("firmware") {
+            // the firmware dialog: found, already set, missing and optional lines under family, maker and machine
+            let item = |option: &str, kind: &str, state: &str, what: &str, file: &str, ticked: bool, grouped: bool| format!(
+                r#"{{"kind":"{kind}","option":"{option}","state":"{state}","what":"{what}","name":"{file}","ticked":{ticked},"grouped":{grouped},"status":"{}"}}"#,
+                ui.strings.t(&format!("firmware_state_{state}")));
+            let head = |kind: &str, text: &str| format!(r#"{{"kind":"{kind}","text":"{text}"}}"#);
+            let lines = [
+                head("family", &ui.strings.t("family_home")), head("maker", "Sega"),
+                item("megacd_bios", "item", "found", "Mega-CD", "bios_CD_U.bin", true, false),
+                head("maker", "Sony"), item("psx_bios", "item", "optional", "PlayStation", "", false, false),
+                head("family", &ui.strings.t("family_handheld")), head("maker", "Nintendo"),
+                item("gba_bios", "item", "set", "Game Boy Advance", "gba_bios.bin", false, false),
+                head("family", &ui.strings.t("family_arcade")), head("maker", "SNK"),
+                item("ng_bios", "item", "missing", "Neo Geo", "", false, false),
+                head("family", &ui.strings.t("family_computer")), head("maker", "Commodore"),
+                item("amiga_kickstart", "item", "found", "Amiga 500", "kick34005.A500", true, false),
+                head("maker", "MSX"), head("machine", "MSX2+"),
+                item("msx2plus_bios", "item", "found", "its main ROM", "MSX2P.rom", true, true),
+                item("msx2plus_subrom", "item", "found", "its sub-ROM", "MSX2PEXT.rom", true, true),
+                item("msx2plus_diskrom", "item", "set", "its disk ROM", "disk.rom", false, true),
+                item("msx2plus_kanji", "item", "optional", "its kanji font", "", false, true),
+            ].join(",");
+            let lines = Json::parse(&format!("[{lines}]")).unwrap();
+            let summary = format!("{}\n{}", ui.strings.f("firmware_search_summary", &[("files", Arg::N(238.0)), ("links", Arg::N(0.0)), ("large", Arg::N(2.0))]),
+                                  ui.strings.f("firmware_search_first", &[("names", Arg::S("/mnt/share/bios".into()))]));
+            let (mut sheet, _) = crate::extras_app::firmware_sheet(&ui, lines.arr(), &summary);
+            if name == "firmware-end" {
+                sheet.wheel(-100); // the list scrolled to its end
+            }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
         if name == "menu" {

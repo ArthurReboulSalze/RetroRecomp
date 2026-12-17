@@ -1433,6 +1433,7 @@ impl App {
             Action::OptionTheme(act) => self.theme_act(act),
             Action::Games(act) => self.games_act(act),
             Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareUse)) => self.firmware_use(&answer.ticks),
+            Action::Sheet(action, _) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareFetch)) => self.firmware_fetch(),
             Action::Sheet(action, answer) => self.sheet_answer(*action, answer),
             Action::Account(act) => self.account_act(act),
             Action::Wall(act) => self.wall_act(act),

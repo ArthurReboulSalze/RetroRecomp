@@ -80,6 +80,8 @@ pub enum XAct {
     PatchAs(Option<String>),
     /// The firmware search's review, answered.
     FirmwareUse,
+    /// « Fetch the BIOS »: everything found or already set is copied into the BIOS folder.
+    FirmwareFetch,
 }
 
 /// The colours of the converter's scenes, Help and the credits (themes.scene): the default look keeps its dark scene, every

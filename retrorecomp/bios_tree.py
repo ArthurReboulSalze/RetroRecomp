@@ -270,8 +270,9 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
         last_maker = machine.maker
         if len(items) > 1:
             out.append({'kind': 'machine', 'text': machine.label})
-            out.extend(items)
+            out.extend({**item, 'grouped': True} for item in items)
         else:
+            items[0]['grouped'] = False
             items[0]['what'] = machine.label if items[0]['what'] in ('', machine.label) else f"{machine.label} · {items[0]['what']}"
             out.append(items[0])
     return out
