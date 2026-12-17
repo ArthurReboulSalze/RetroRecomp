@@ -1,0 +1,177 @@
+"""One report folder per game, found by its identity (F-V11, 1.15.4): a player's 166 games had two folders each in
+datas/reports, one named after the row's file name, one after its readable title, and were neither « already converted » nor
+listed. In scratch folders only: no ROM, no conversion (the Master System's converter is replaced by one that writes a file)."""
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from retrorecomp import __version__, report_folders
+from retrorecomp.batch import convert_batch, identify
+from retrorecomp.compiled_games import Inventory, scan
+from retrorecomp.core import slug
+from retrorecomp.feedback import ingest
+
+A, B = 'a' * 64, 'b' * 64
+OLD = time.time() - 2 * report_folders.RECENT_SECONDS
+
+
+def report(folder: Path, identity: str, executable: str, *, rebuilt=False, age=None) -> Path:
+    path = folder / 'conversion-report.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {'tool': 'Retro-Recomp', 'system': {'id': 'sms'}, 'rom': {'sha256': identity}, 'executable': executable}
+    if rebuilt:
+        data['rebuilt'] = {'schema': 1}
+    path.write_text(json.dumps(data), encoding='utf-8')
+    if age is not None:
+        os.utime(path, (age, age))
+    return path
+
+
+class Scratch(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.machine = self.root / 'Master System'
+        self.reports = self.machine / 'datas/reports'
+        self.reports.mkdir(parents=True)
+
+
+class Lookup(Scratch):
+    def test_new_folders_are_named_after_the_identity_and_old_names_are_found_by_it(self):
+        self.assertEqual(report_folders.name_for(A), A)
+        self.assertEqual(report_folders.folder_for(self.machine, A), self.reports / A)
+        old = report(self.reports / f'Action_Fighter-{A[:12]}', A, 'Action Fighter.exe')
+        report(self.reports / f'Other-{B[:12]}', B, 'Other.exe')
+        self.assertEqual(report_folders.find(self.machine, A), old)
+        self.assertEqual(report_folders.folder_for(self.machine, A), old.parent)
+        self.assertIsNone(report_folders.find(self.machine, 'c' * 64))
+
+    def test_a_folder_whose_name_holds_the_digits_but_another_game_is_not_this_one(self):
+        report(self.reports / f'Lookalike-{A[:12]}', 'a' * 12 + 'f' * 52, 'Lookalike.exe')
+        self.assertIsNone(report_folders.find(self.machine, A))
+
+    def test_the_choice_prefers_the_present_executable_then_a_real_report_then_the_newest(self):
+        (self.machine / 'Here.exe').write_bytes(b'MZ')
+        gone = report(self.reports / f'Gone-{A[:12]}', A, 'Gone.exe', age=time.time())
+        here = report(self.reports / f'Here-{A[:12]}', A, 'Here.exe', age=OLD)
+        self.assertEqual(report_folders.find(self.machine, A), here)
+        rebuilt = report(self.reports / A, A, 'Here.exe', rebuilt=True, age=time.time())
+        self.assertEqual(report_folders.find(self.machine, A), here, 'a real report before a rebuilt one')
+        newer = report(self.reports / f'Here_again-{A[:12]}', A, 'Here.exe', age=time.time())
+        self.assertEqual(report_folders.find(self.machine, A), newer)
+        self.assertEqual(report_folders.find(self.machine, A, executable='Gone.exe'), gone)
+        del rebuilt
+
+    def test_one_listing_serves_a_whole_scan(self):
+        report(self.reports / f'One-{A[:12]}', A, 'One.exe')
+        listing = report_folders.Listing()
+        with patch('os.scandir', wraps=os.scandir) as listed:
+            for _ in range(50):
+                self.assertIsNotNone(report_folders.find(self.machine, A, listing=listing))
+                self.assertIsNone(report_folders.find(self.machine, B, listing=listing))
+        self.assertEqual(listed.call_count, 1)
+
+
+class Merge(Scratch):
+    def entries(self):
+        return [report_folders.entry(path) for path in sorted(self.reports.glob('*/conversion-report.json'))]
+
+    def test_duplicates_of_the_present_executable_leave_the_listing_whole(self):
+        (self.machine / 'Action Fighter.exe').write_bytes(b'MZ')
+        kept = report(self.reports / f'Action_Fighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD + 60)
+        (kept.parent / 'native.patterns').write_text('kept', encoding='utf-8')
+        older = report(self.reports / f'ActionFighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD)
+        (older.parent / 'native.patterns').write_text('older', encoding='utf-8')
+        stale = report(self.reports / f'Old_name-{A[:12]}', A, 'Old name.exe', age=OLD)
+        moved = report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
+        self.assertEqual({found.folder.name for found in moved}, {older.parent.name, stale.parent.name})
+        self.assertEqual([path.name for path in self.reports.iterdir()], [kept.parent.name])
+        merged = self.machine / 'datas' / report_folders.MERGED
+        self.assertEqual((merged / older.parent.name / 'native.patterns').read_text(encoding='utf-8'), 'older')
+        self.assertTrue((merged / stale.parent.name / 'conversion-report.json').is_file())
+        # a second merge of the same name keeps both
+        again = report(self.reports / f'ActionFighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD)
+        report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
+        self.assertTrue((merged / f'{again.parent.name}~2').is_dir())
+
+    def test_recent_reports_another_present_copy_and_unanchored_games_stay(self):
+        for name in ('Game.exe', 'Game - Copy.exe'):
+            (self.machine / name).write_bytes(b'MZ')
+        report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD)
+        report(self.reports / A, A, 'Game - Copy.exe', rebuilt=True)          # another export of the same ROM, there
+        report(self.reports / f'Game_new-{A[:12]}', A, 'Gone.exe')             # recent: a conversion may be writing it
+        report(self.reports / f'X-{B[:12]}', B, 'X.exe', age=OLD)
+        report(self.reports / f'Y-{B[:12]}', B, 'Y.exe', age=OLD)              # neither executable is there
+        self.assertEqual(report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine)), [])
+        self.assertEqual(len(list(self.reports.iterdir())), 5)
+
+
+class Upgrade(unittest.TestCase):
+    """An export of 1.15.3, its report folder named after its title, stays « unchanged »: no reconversion for the new names,
+    nor for the merge of its duplicates."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.output = self.root / 'Games'
+        rom = self.root / 'ActionFighter.sms'
+        rom.write_bytes(bytes(8192))
+        self.item = identify(rom)
+        for name, value in [('retrorecomp.publishing.compact_executable', None),
+                            ('retrorecomp.paths.load_preferences', {}),
+                            ('retrorecomp.cover_settings.load_settings', {}),
+                            ('retrorecomp.library.library_root', self.root / 'bank')]:
+            mocked = patch(name, return_value=value)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+        mocked = patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler)
+        self.compiler_mock = mocked.start()
+        self.addCleanup(mocked.stop)
+
+    def compiler(self, path, *, output, title, **options):
+        output.mkdir(parents=True, exist_ok=True)
+        exe = output / 'build.exe'
+        exe.write_bytes(b'MZ authored executable')
+        data = {'tool': 'Retro-Recomp', 'system': {'id': 'sms'}, 'version': __version__, 'rom': {'name': path.name},
+                'executable': exe.name,
+                'runtime_feedback': ingest(self.item.system, self.item.sha256, output),
+                'final_checks': [{'interpreter_percent': 0}]}
+        (output / 'conversion-report.json').write_text(json.dumps(data))
+        return exe
+
+    def run_batch(self):
+        return convert_batch([self.item], self.output, emit=lambda _: None)['games'][0]
+
+    def test_a_1153_folder_is_read_where_it_is_and_its_duplicates_merge_without_a_conversion(self):
+        first = self.run_batch()
+        reports = Path(first['report']).parents[1]
+        self.assertEqual(Path(first['report']).parent.name, self.item.sha256)
+        # The layout 1.15.3 left: the folder named after the readable title the row had at its conversion...
+        titled = reports / f'{slug("Action Fighter")}-{self.item.sha256[:12]}'
+        os.rename(Path(first['report']).parent, titled)
+        self.assertEqual(self.run_batch()['status'], 'current')
+        self.assertEqual(self.compiler_mock.call_count, 1)
+        self.assertEqual([path.name for path in reports.iterdir()], [titled.name], 'no new folder for the same game')
+        # ...and an older one under the file's name, from a conversion before it was retitled.
+        older = reports / f'{slug(self.item.title)}-{self.item.sha256[:12]}'
+        older.mkdir()
+        (older / 'conversion-report.json').write_bytes((titled / 'conversion-report.json').read_bytes())
+        os.utime(older / 'conversion-report.json', (OLD, OLD))
+        self.assertEqual(self.run_batch()['status'], 'current')
+        inventory = Inventory(self.root / 'datas/compiled-games.json', base=self.root)
+        self.assertEqual(scan(inventory, [self.output], {}), 1)
+        self.assertEqual([path.name for path in reports.iterdir()], [titled.name])
+        self.assertTrue((reports.parent / report_folders.MERGED / older.name).is_dir())
+        self.assertEqual(Path(inventory.snapshot()[0].report).parent, titled)
+        self.assertEqual(self.run_batch()['status'], 'current')
+        self.assertEqual(self.compiler_mock.call_count, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
