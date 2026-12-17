@@ -95,6 +95,35 @@ def library_result(item, known) -> tuple[dict, bool] | None:
     return None
 
 
+def report_result(item, report_path: Path, folder: Path):
+    """(result, status) from a real conversion report whose executable is in `folder` and whose ROM is this item's; None
+    otherwise (no report, a rebuilt one, another ROM, the executable gone)."""
+    try:
+        report = json.loads(report_path.read_text(encoding='utf-8'))
+        filename = report['executable']
+        if Path(filename).name != filename:
+            raise ValueError('Invalid executable filename in report')
+        if report.get('rebuilt'):
+            raise ValueError('Rebuilt from the executable: no conversion result to show')
+        target = folder / filename
+        if not (target.is_file() and report.get('rom', {}).get('sha256') == item.sha256):
+            return None
+        pending = is_pending(target)
+        summary = fallback_summary(report, lenient=True)
+        summary['video_standard'] = summary['video_standard'] or item.video_hint
+        result = dict(status='success', executable=str(target.resolve()), report=str(report_path),
+                      pending_install=pending, **summary)
+        if isinstance(report.get('route_verdict'), dict):
+            result['route_verdict'] = report['route_verdict']
+        if report.get('missing_hardware'):
+            result['missing_hardware'] = report['missing_hardware']
+        status = ('pending_install' if pending else 'created_look' if 'route_verdict' in result else
+                  'created_experimental' if report.get('status') == 'experimental' else 'created')
+        return result, status
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def prepare_item(item, set_aside, output, known=None):
     """One identified game and its existing export, without Tk calls. `known` (known_exports): the library index, asked when the
     export is not found where this converter writes it (a player moved or sorted his executables)."""
@@ -107,34 +136,19 @@ def prepare_item(item, set_aside, output, known=None):
         return prepared
     folder = system_output(output, item.system)
     report_path = folder / 'datas/reports' / item.key / 'conversion-report.json'
-    try:
-        report = json.loads(report_path.read_text(encoding='utf-8'))
-        filename = report['executable']
-        if Path(filename).name != filename:
-            raise ValueError('Invalid executable filename in report')
-        if report.get('rebuilt'):
-            raise ValueError('Rebuilt from the executable: no conversion result to show')
-        target = folder / filename
-        if target.is_file() and report.get('rom', {}).get('sha256') == item.sha256:
-            pending = is_pending(target)
-            summary = fallback_summary(report, lenient=True)
-            summary['video_standard'] = summary['video_standard'] or item.video_hint
-            prepared['result'] = dict(status='success', executable=str(target.resolve()), report=str(report_path),
-                pending_install=pending, **summary)
-            if isinstance(report.get('route_verdict'), dict):
-                prepared['result']['route_verdict'] = report['route_verdict']
-            if report.get('missing_hardware'):
-                prepared['result']['missing_hardware'] = report['missing_hardware']
-            prepared['status'] = ('pending_install' if pending else
-                                  'created_look' if 'route_verdict' in prepared['result'] else
-                                  'created_experimental' if report.get('status') == 'experimental' else 'created')
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        pass
-    if prepared['result'] is None and known:
-        found = library_result(item, known)
-        if found is not None:
-            prepared['result'] = found[0]
-            prepared['status'] = 'pending_install' if found[1] else 'created'
+    found = report_result(item, report_path, folder)
+    if found is None and known:
+        # The usual place misses when the export moved, or when the row was retitled after its conversion (item.key holds
+        # the title: a WHDLoad file name, then the readable name the cache knows): the index finds it by its ROM SHA-256,
+        # and its own report, when it has a real one, gives the full result.
+        listed = library_result(item, known)
+        if listed is not None:
+            result, _ = listed
+            report = result.get('report')
+            full = report_result(item, Path(report), Path(result['executable']).parent) if report else None
+            found = full or (result, 'pending_install' if result['pending_install'] else 'created')
+    if found is not None:
+        prepared['result'], prepared['status'] = found
     return prepared
 
 

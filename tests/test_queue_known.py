@@ -72,6 +72,21 @@ class QueueKnownTests(unittest.TestCase):
         known = known_exports(SimpleNamespace(games={gone.key: gone, here.key: here}, lock=Lock()))
         self.assertEqual(self.prepare(known)['result']['executable'], str(self.exe.resolve()))
 
+    def test_retitled_after_conversion_finds_its_own_report_with_full_figures(self):
+        """Zungaru, 17 Dec 2026: converted, restarted, dropped the same ROMs, never « already converted ». The row's key holds
+        its title, and the conversion ran after the row was retitled (file name, then the readable name): the report sits under
+        the other title's key. The index finds the game, and its real report gives the usual result."""
+        import json
+        reports = self.exe.parent / 'datas/reports/readable-name-aaaaaaaaaaaa'
+        reports.mkdir(parents=True)
+        report = reports / 'conversion-report.json'
+        report.write_text(json.dumps({'executable': self.exe.name, 'rom': {'sha256': SHA}, 'status': 'supported',
+                                      'final_checks': [{'interpreter_percent': 0}]}), encoding='utf-8')
+        prepared = self.prepare(self.library(report=str(report), level='standard'))     # item.key is 'example'
+        self.assertEqual(prepared['status'], 'created')
+        self.assertEqual(prepared['result']['report'], str(report))
+        self.assertNotIn('from_library', prepared['result'])
+
 
 if __name__ == '__main__':
     unittest.main()
