@@ -399,6 +399,10 @@ pub struct Dialog {
     pub choices: Vec<Choice>,
     /// What Escape and closing the dialog do.
     pub escape: Action,
+    /// Two columns of buttons under the text (the update's choices, Arthur, 17 December 2026): the left one's choices stacked, one
+    /// width, from the card's left margin; the right one's at its right margin, one width, the first on the top row and the last
+    /// on the bottom one. None: the buttons in one row, right-aligned.
+    pub columns: Option<(Vec<usize>, Vec<usize>)>,
     hover: Option<usize>,
     focus: usize,
     rects: Vec<Rect>,
@@ -408,7 +412,17 @@ pub struct Dialog {
 impl Dialog {
     pub fn new(title: String, message: String, choices: Vec<Choice>, escape: Action) -> Dialog {
         let focus = choices.iter().position(|choice| choice.primary).unwrap_or(0);
-        Dialog { title, message, choices, escape, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
+        Dialog { title, message, choices, escape, columns: None, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
+    }
+
+    pub fn with_columns(mut self, left: Vec<usize>, right: Vec<usize>) -> Dialog {
+        self.columns = Some((left, right));
+        self
+    }
+
+    #[cfg(test)]
+    pub fn drawn(&self) -> (Rect, &[Rect]) {
+        (self.frame, &self.rects)
     }
 
     /// A message with one OK button.
@@ -425,10 +439,21 @@ impl Dialog {
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
         let pal = p.pal;
         p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
-        let width = p.px(460.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
-        let inner = width - 2 * pad;
         let (title_style, body, note) = (p.bold(9.0), p.ui(9.0), p.ui(9.0));
+        let (gap, column_gap) = (p.px(8.0), p.px(24.0));
+        // the columns' widths: the longest words of each, as wide as the language needs
+        let column_w = |p: &mut Paint, indices: &[usize]| indices.iter()
+            .map(|i| p.text.width(&self.choices[*i].label, body) + p.px(32.0)).max().unwrap_or(0).max(p.px(110.0));
+        let columns = self.columns.clone().map(|(left, right)| {
+            let (lw, rw) = (column_w(p, &left), column_w(p, &right));
+            (left, right, lw, rw)
+        });
+        let width = match &columns {
+            Some((_, _, lw, rw)) => (lw + column_gap + rw + 2 * pad).max(p.px(400.0)),
+            None => p.px(460.0),
+        }.min(window.0 - p.px(24.0));
+        let inner = width - 2 * pad;
         let stacked = self.choices.iter().any(|choice| !choice.note.is_empty());
         let line = p.text.line_height(body);
         let message_lines = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
@@ -439,6 +464,9 @@ impl Dialog {
             for lines in &notes {
                 height += p.px(14.0) + button_h + if lines.iter().any(|l| !l.is_empty()) { p.px(4.0) + lines.len() as i32 * line } else { 0 };
             }
+        } else if let Some((left, right, _, _)) = &columns {
+            let rows = left.len().max(right.len()).max(1) as i32;
+            height += p.px(18.0) + rows * button_h + (rows - 1) * gap;
         } else {
             height += p.px(18.0) + button_h;
         }
@@ -473,10 +501,29 @@ impl Dialog {
                     }
                 }
             }
+        } else if let Some((left, right, lw, rw)) = columns {
+            y += p.px(18.0);
+            let rows = left.len().max(right.len()).max(1);
+            // never wider than the card: the right column keeps its width, the left one takes what is left
+            let rw = rw.min(inner / 2);
+            let lw = lw.min(inner - column_gap - rw);
+            let mut rects = vec![Rect::default(); self.choices.len()];
+            for (row, index) in left.iter().enumerate() {
+                rects[*index] = Rect::new(frame.x + pad, y + row as i32 * (button_h + gap), lw, button_h);
+            }
+            for (at, index) in right.iter().enumerate() {
+                let row = if at + 1 == right.len() { rows - 1 } else { at };      // the last one on the bottom row
+                rects[*index] = Rect::new(frame.right() - pad - rw, y + row as i32 * (button_h + gap), rw, button_h);
+            }
+            for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
+                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
+                p.text_centred(*rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+            }
+            self.rects = rects;
         } else {
             y += p.px(18.0);
             let mut right = frame.right() - pad;
-            let gap = p.px(8.0);
             let mut rects = Vec::new();
             for choice in self.choices.iter().rev() {
                 let w = (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0)).min(inner);

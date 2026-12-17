@@ -25,8 +25,8 @@ const PAD: [(&str, &str); 6] = [("LB RB", "help_pad_parts"), ("Start", "front_en
 const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
 const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
 const WIDTH: f32 = 680.0;
-/// The logo's height, beside the title and the first words.
-const LOGO: f32 = 84.0;
+/// The logo's height, beside the title and the first words (84 until Arthur found it too big, 17 December 2026).
+const LOGO: f32 = 56.0;
 
 #[derive(Default)]
 pub struct Help {
@@ -122,16 +122,19 @@ impl Help {
         // the logo at the left, the title and the first words beside it (Arthur, 14 Dec 2026)
         pen.y += pen.p.px(4.0);
         let top = pen.y;
-        let (mut aside, mut logo_h) = (0, 0);
-        if let Some((height, logo)) = &self.logo {
-            pen.p.c.image(logo, pen.x, top);
-            (aside, logo_h) = (logo.width as i32 + pen.p.px(18.0), *height);
-        }
+        let (aside, logo_h) = self.logo.as_ref().map_or((0, 0), |(height, logo)| (logo.width as i32 + pen.p.px(16.0), *height));
         let title = pen.p.bold(13.0);
-        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x + aside, pen.y, title, scene.gold);
-        pen.y += pen.p.text.line_height(title) + pen.p.px(2.0);
         let (x, room) = (pen.x, pen.room);
         let style = pen.p.ui(10.0);
+        // the logo and the words beside it centred on each other: the shorter of the two blocks takes the middle of the taller
+        let block_h = pen.p.text.line_height(title) + pen.p.px(2.0)
+            + pen.p.text.wrap(&t("help_intro"), room - aside, style).len() as i32 * pen.p.text.line_height(style);
+        if let Some((_, logo)) = &self.logo {
+            pen.p.c.image(logo, pen.x, top + ((block_h - logo_h) / 2).max(0));
+        }
+        pen.y = top + ((logo_h - block_h) / 2).max(0);
+        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x + aside, pen.y, title, scene.gold);
+        pen.y += pen.p.text.line_height(title) + pen.p.px(2.0);
         pen.y += pen.lines(&t("help_intro"), x + aside, room - aside, style, scene.text);
         pen.y = pen.y.max(top + logo_h) + pen.p.px(12.0);
         for (index, buttons) in STEPS.iter().enumerate() {

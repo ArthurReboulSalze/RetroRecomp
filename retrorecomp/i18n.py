@@ -1637,6 +1637,9 @@ STRINGS = {
     'update_choice_base': ('Update the base', 'Mettre à jour la base'),
     'update_choice_both': ('Update both', 'Mettre à jour les deux'),
     'update_choice_later': ('Later', 'Plus tard'),
+    'update_choice_notes': ('Release notes', 'Notes de version'),
+    'update_on_github': ('On GitHub', 'Sur GitHub'),
+    'update_back': ('Back', 'Retour'),
     # The release notes' heading and their main button (the Rust window's update panel).
     'update_whats_new': ("What's new", 'Nouveautés'),
     'update_download_restart': ('Download and restart', 'Télécharger et redémarrer'),
