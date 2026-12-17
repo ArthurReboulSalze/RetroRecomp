@@ -91,7 +91,7 @@ class SharedBaseTests(unittest.TestCase):
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert',
                    side_effect=compiler or self.compiler) as profile:
             record = convert_batch([item], self.root / 'Games', emit=messages.append, **options)
-        report = self.root / 'Games/Master System/datas/reports' / item.key / 'conversion-report.json'
+        report = self.root / 'Games/Master System/datas/reports' / item.sha256 / 'conversion-report.json'   # its identity (1.15.4)
         return record, profile, json.loads(report.read_text(encoding='utf-8')) if report.is_file() else {}, messages
 
     # --- Before a batch ------------------------------------------------------
