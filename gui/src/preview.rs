@@ -197,12 +197,12 @@ fn preview() {
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("update-choice", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
-                                          | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report" | "update-choice" | "update-notes"));
+                                          | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report" | "update-choice" | "update-base" | "update-notes"));
     }
     // RETRO_RECOMP_PREVIEW_SCALE=1.5: the display's scaling, the windows as large on the screen (the 2x pictures are left out)
     if let Some(scale) = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()) {
@@ -547,6 +547,11 @@ fn preview() {
             if name == "roms" {
                 ui.tooltip = Some((ui.tr("roms_model_tip"), (330, 300)));
             }
+        }
+        if name == "update-base" {
+            ui.extras.software = None;
+            ui.extras.base = Some("39".into());
+            ui.overlay = Some(Overlay::Dialog(crate::extras_app::update_choices(&ui)));
         }
         if name == "update-choice" {
             // the update's choices with a new version and a new base (Arthur, 17 December 2026: the buttons left the card)

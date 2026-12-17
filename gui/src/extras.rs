@@ -607,16 +607,19 @@ impl Notes {
         let button_h = p.px(30.0);
         let foot = inner.bottom() - button_h;
         self.view.paint(p, Rect::new(inner.x, y, inner.w, foot - p.px(12.0) - y), pal.field, pal.text);
-        let right = if self.back {
-            buttons_right(p, &mut self.hits, inner.right(), foot, button_h, &[(words.4.to_string(), XAct::UpdateOffer, true, false)])
-        } else {
-            buttons_right(p, &mut self.hits, inner.right(), foot, button_h,
-                          &[(words.2.to_string(), XAct::Close, false, false), (words.1.to_string(), XAct::Download, true, false)])
-        };
-        // the full notes of every release, in the browser
-        let w = button_width(p, words.3);
-        if inner.x + w + p.px(8.0) <= right {
+        if self.back {
+            // from the update's choices: « On GitHub » at the left margin, Back at the right one, one width (Arthur, 17 December 2026)
+            let w = button_width(p, words.3).max(button_width(p, words.4)).min((inner.w - p.px(8.0)) / 2);
             button(p, &mut self.hits, Rect::new(inner.x, foot, w, button_h), words.3, XAct::Open(RELEASES_URL), false, false);
+            button(p, &mut self.hits, Rect::new(inner.right() - w, foot, w, button_h), words.4, XAct::UpdateOffer, true, false);
+        } else {
+            let right = buttons_right(p, &mut self.hits, inner.right(), foot, button_h,
+                                      &[(words.2.to_string(), XAct::Close, false, false), (words.1.to_string(), XAct::Download, true, false)]);
+            // the full notes of every release, in the browser
+            let w = button_width(p, words.3);
+            if inner.x + w + p.px(8.0) <= right {
+                button(p, &mut self.hits, Rect::new(inner.x, foot, w, button_h), words.3, XAct::Open(RELEASES_URL), false, false);
+            }
         }
     }
 }
