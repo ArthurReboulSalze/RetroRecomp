@@ -480,8 +480,11 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def op_start_roms(self):
         """The ROMs of the installation's ROMS folder, queued at start when no unfinished run was restored (gui.launch). A ROM
         whose game is already converted (the collection's index names it as the source of an executable still there) stays out:
-        the import replayed every game at each start (F-V5, 16 December 2026); one log line says how many."""
+        the import replayed every game at each start (F-V5, 16 December 2026); one log line says how many. The option « Load the
+        ROMS folder at start » (`load_roms_at_start`, on by default) off: nothing is queued, the list stays as it was left."""
         from .systems import discover_roms
+        if self.saved.get('load_roms_at_start', True) is False:
+            return {'paths': []}
         folder = ROOT / 'ROMS'
         paths = [str(path) for path in discover_roms(folder)] if folder.is_dir() else []
         converted = self.converted_sources()

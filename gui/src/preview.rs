@@ -176,7 +176,7 @@ fn preview() {
              ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 760, 940, 1.0, false),
              ("pane-entry-least", 1060, 530, 1.0, false), ("pane-lobby-least", 1060, 530, 1.0, false), ("pane-lobby-hidpi", 2240, 1880, 2.0, false),
              ("pane-folded", 1120, 940, 1.0, false), ("pane-closed", 1120, 940, 1.0, false),
-             ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
+             ("games-delete", 1120, 940, 1.0, false), ("compiled-prompt", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
@@ -199,7 +199,7 @@ fn preview() {
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
              ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
-        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report" | "update-choice" | "update-base" | "update-notes"));
@@ -447,6 +447,11 @@ fn preview() {
             ui.wall.grid = grid;
             ui.wall.view_h = wall.wall.h;
             layout = view::layout(&ui, &mut text, s, (width, height));
+        }
+        if name == "compiled-prompt" {
+            // after an addition that brought converted games (never at start): « Remove them » / « Keep them »
+            let (message, choices, escape) = crate::app::compiled_prompt(&ui.strings, vec!["a".into(); 12]);
+            ui.overlay = Some(crate::overlay::Overlay::Dialog(crate::overlay::Dialog::new("Retro-Recomp".into(), message, choices, escape)));
         }
         if name == "games-delete" {
             let rows = vec![

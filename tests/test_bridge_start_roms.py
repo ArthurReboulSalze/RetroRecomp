@@ -42,6 +42,27 @@ class StartRoms(unittest.TestCase):
                 self.assertEqual(host.op_start_roms(), {'paths': [str(rom)]})
             self.assertEqual(host.lines, [])
 
+    def test_option_off_queues_nothing_and_on_by_default(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'ROMS').mkdir()
+            rom = root / 'ROMS' / 'new.sms'
+            host = bridge(compiled_inventory=SimpleNamespace(games={}, lock=Lock()))
+            with patch('retrorecomp.ui_bridge.ROOT', root), patch('retrorecomp.systems.discover_roms', return_value=[rom]) as found:
+                host.saved = {'load_roms_at_start': False}
+                self.assertEqual(host.op_start_roms(), {'paths': []})
+                found.assert_not_called()                  # the folder is not even walked
+                host.saved = {}                            # nothing saved: today's behaviour
+                self.assertEqual(host.op_start_roms(), {'paths': [str(rom)]})
+                host.saved = {'load_roms_at_start': True}
+                self.assertEqual(host.op_start_roms(), {'paths': [str(rom)]})
+
+    def test_option_is_a_common_flag_the_window_keeps(self):
+        from retrorecomp.gui_common import INTERFACE_PREFERENCES
+        from retrorecomp.ui_bridge_options import COMMON_FLAGS
+        self.assertIn(('load_roms_at_start', True), COMMON_FLAGS)
+        self.assertIn('load_roms_at_start', INTERFACE_PREFERENCES)
+
 
 if __name__ == '__main__':
     unittest.main()

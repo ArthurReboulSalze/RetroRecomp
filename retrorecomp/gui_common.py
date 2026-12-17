@@ -57,6 +57,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'startup_update_check', 'last_update_check', 'discoveries_waiting',
                          # Start in the front-end (and in full screen): read by the window at start only.
                          'start_front_end', 'start_front_end_fullscreen',
+                         # Read by the bridge's start_roms: whether the ROMS folder is queued at start.
+                         'load_roms_at_start',
                          # The front-end's actions menu, a wheel or the whole list: read by the front-end as it draws it.
                          'front_end_menu',
                          # « Pad light » (HOST_KIT D61): the window lights its pads and copies it into the games' settings files.

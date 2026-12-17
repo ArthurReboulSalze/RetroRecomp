@@ -1253,18 +1253,11 @@ impl App {
         }
     }
 
-    /// Asked once per addition: games whose export is already in the games folder stay for a reconversion (Yes) or leave the list
-    /// (No, the default and Escape): their executables are never touched.
+    /// Asked once per addition (never at start): games whose export is already in the games folder leave the list (« Remove them »:
+    /// their executables are never touched) or stay for a reconversion (« Keep them », the default and Escape).
     fn offer_compiled(&mut self, keys: Vec<String>) {
-        let ui = &self.ui;
-        let titles: Vec<String> = keys.iter().filter_map(|key| ui.queue.get(key)).take(3).map(|row| row.title.clone()).collect();
-        let examples = titles.join(", ") + if keys.len() > 3 { "…" } else { "" };
-        let message = ui.strings.f("already_compiled", &[("count", keys.len().into()), ("examples", Arg::S(examples))]);
-        let choices = vec![
-            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::KeepCompiled(keys.clone()) },
-            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::LeaveCompiled(keys.clone()) },
-        ];
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::LeaveCompiled(keys))));
+        let (message, choices, escape) = compiled_prompt(&self.ui.strings, keys);
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, escape)));
     }
 
     // --- actions ----------------------------------------------------------------------------------------------------------
@@ -2897,6 +2890,17 @@ impl App {
 
 }
 
+/// The question asked after an addition that brought converted games: its words, its two buttons and what Escape does.
+/// « Remove them » takes the rows out of the list; « Keep them », the default, changes nothing.
+pub(crate) fn compiled_prompt(strings: &Strings, keys: Vec<String>) -> (String, Vec<Choice>, Action) {
+    let message = strings.f("compiled_prompt", &[("count", keys.len().into())]);
+    let choices = vec![
+        Choice { label: strings.t("compiled_remove"), note: String::new(), primary: false, action: Action::LeaveCompiled(keys.clone()) },
+        Choice { label: strings.t("compiled_keep"), note: String::new(), primary: true, action: Action::KeepCompiled(keys.clone()) },
+    ];
+    (message, choices, Action::KeepCompiled(keys))
+}
+
 #[cfg(test)]
 #[path = "preview.rs"]
 mod preview;
@@ -2908,6 +2912,22 @@ mod match_rig;
 #[cfg(test)]
 mod protocol_tests {
     use super::*;
+
+    #[test]
+    fn the_converted_games_prompt_removes_or_keeps_and_escape_keeps() {
+        let mut strings = Strings::default();
+        strings.set([("compiled_prompt", "{count} games are already converted. Remove them from the list?"),
+                     ("compiled_remove", "Remove them"), ("compiled_keep", "Keep them")].iter()
+            .map(|(key, text)| (key.to_string(), text.to_string())).collect());
+        let keys = vec!["a".to_string(), "b".to_string()];
+        let (message, choices, escape) = compiled_prompt(&strings, keys.clone());
+        assert_eq!(message, "2 games are already converted. Remove them from the list?");
+        assert_eq!(choices.iter().map(|choice| choice.label.as_str()).collect::<Vec<_>>(), ["Remove them", "Keep them"]);
+        assert!(matches!(&choices[0].action, Action::LeaveCompiled(removed) if *removed == keys), "the first button takes the rows out");
+        assert!(matches!(&choices[1].action, Action::KeepCompiled(kept) if *kept == keys), "the second keeps them");
+        assert!(choices[1].primary && !choices[0].primary, "keeping is the default");
+        assert!(matches!(escape, Action::KeepCompiled(_)), "Escape changes nothing");
+    }
 
     #[test]
     fn a_change_of_size_scale_or_view_makes_the_layout_stale() {
