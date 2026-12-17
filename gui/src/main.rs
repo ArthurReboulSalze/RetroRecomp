@@ -58,6 +58,8 @@ mod view;
 mod wheel_pick;
 mod wall;
 mod wall_app;
+mod wall_decode;
+mod wall_input;
 mod wall_draw;
 mod logview;
 mod welcome;
