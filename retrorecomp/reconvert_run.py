@@ -182,7 +182,7 @@ class ReconvertSide:
             from .report_folders import folder_for, reports_folder
             own = Path(game.report).parent if game.report else None
             folder = own if own is not None and own.parent == reports_folder(target.parent) else folder_for(
-                target.parent, item.sha256, executable=target.name)
+                target.parent, item.sha256, executable=target.name, fallback=item.key)
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)
             try:

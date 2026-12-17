@@ -479,7 +479,7 @@ class _OutputNames:
     def report_folder(self, item: BatchItem, executable: Path | None = None) -> Path:
         """The folder this game's conversion writes its report into: its existing one, else its new name (report_folders)."""
         return report_folders.folder_for(self.output, item.sha256, executable=executable.name if executable else '',
-                                         entries=self.reports.get(item.sha256, ()))
+                                         entries=self.reports.get(item.sha256, ()), fallback=item.key)
 
     def report_of(self, item: BatchItem, executable: Path) -> Path:
         return self.report_folder(item, executable) / report_folders.REPORT
@@ -851,7 +851,9 @@ def _convert_in_budget(parallel_games, *args):
     def recorded(message):
         lines.append(message)
         emit(message)
-    result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
+    # no scan moves a report folder of this game while it converts (report_folders.retire_duplicates)
+    with report_folders.converting(getattr(args[1], 'sha256', '')):
+        result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
     trace = result.pop('_trace', None)
     if result.get('status') in ('success', 'error', 'stopped'):
         options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}

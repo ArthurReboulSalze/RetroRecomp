@@ -246,18 +246,21 @@ reconversion, the library scan and a problem report).
   1.15.3, one version back, still lists every game and finds its reports where it wrote them.
 - **Duplicates are merged** by the library scan: when one game has several folders and one is the report of the executable that is
   there, the others that describe that executable or one that is gone are moved whole (one rename each) into
-  `datas/reports-merged/`, out of every listing, nothing deleted. A report written within the hour is left for a later scan (a
-  conversion may still be writing it, here or in another converter sharing the folder); a folder that names another copy of the
-  game that is there stays. The first scan after the update reads every folder once more (`datas/game-folders.json` entries now
+  `datas/reports-merged/`, out of every listing. Never moved: a folder where anything was written within the hour (a conversion
+  may still be writing its data there, here, in 1.15.3 or on another PC sharing a NAS), a game this converter is converting, a
+  real report in favour of one the scan rebuilt, a folder that names another copy of the game that is there; a move that fails
+  leaves the folder. At most three folders of one name are kept in `reports-merged`, the oldest going first. The first scan after the update reads every folder once more (`datas/game-folders.json` entries now
   carry `layout`; an entry without it is read again), so a library of 1.15.3 is merged at its first scan.
 - The scan **never drops a game** whose reports disagree about its executable: its embedded identity decides, else the real report
-  before a rebuilt one, then the newest. An executable the player **renamed** takes back the real report of its conversion when
-  that report's receipt is this very file; one moved into a folder of his own is named by the report it left behind.
+  before a rebuilt one, then the newest. An executable the player **renamed** takes back the real report of its conversion
+  (its receipt is this very file, or the file embeds the game's identity: a cover applied since), before any merge, even when the
+  scan had rebuilt a report for it; one moved into a folder of his own is named by the report it left behind.
 - A report the scan rebuilds for an executable alone is named after the identity too (`<sha256>`, `<sha256>-2` for a second copy).
 
 The queue as the player left it (F-V12) is kept in `datas/queue.json` (schema 1: each row's file, its game in the file, the console
 menu's choice, its video timing and box art; no ROM data) and read again at start; « Load the ROMS folder at start » adds that
-folder's games to it, each file once.
+folder's games to it, each file once. A row whose file cannot be read at start (a NAS offline) stays in the file until it reads
+back or the player removes it.
 
 **What moves:** nothing. `report_folders.py` is a judge module (in no stamp); the queue's file is the window's.
 

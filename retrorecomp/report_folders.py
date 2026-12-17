@@ -19,9 +19,17 @@ reads what an earlier conversion left there.
 Duplicates (`retire_duplicates`): when one identity has several folders and one of them is the report of the executable
 that is there, the others that describe the same executable, or one that is gone, are moved whole, one rename each, into
 `datas/reports-merged/` beside them: out of every listing (the scan, the queue, the batch read `datas/reports/*`), nothing
-deleted, the learned data they hold still on disk. A folder whose report is recent (a conversion may still be writing it,
-this converter's or another's sharing the folder) is left for a later scan. A folder that names another executable that is
-there (a copy of the game beside it) is another export and stays.
+deleted, the learned data they hold still on disk under the games folder (where the Master System's conversion looks for older
+outputs of the same ROM). What is never moved: a folder where anything was written within the hour (a conversion may still
+be writing its build or learned data there, this converter's, 1.15.3's or another PC's on a NAS), a folder of a game this
+process is converting (`converting`), a real report when the one kept is a report the scan rebuilt, and a folder that names
+another executable that is there (a copy of the game beside it: another export). A move that fails leaves the folder as it
+is. At most KEEP_MERGED folders of one name are kept in `reports-merged` (a converter of the release before that names the
+game's folder again at each conversion never makes it grow), the oldest going first.
+
+A folder name is only ever made from a whole identity (64 hex digits); anything else is refused (`name_for` raises), and
+the batch falls back to the name of 1.15.3. The 64 digits are no longer than the titles 1.15.3 used (60 characters and 13),
+and no build happens in a report folder (builds are under the converter's `.build`).
 
 A judge module: it locates and moves report folders, it puts nothing into a game (stamp_inputs.JUDGE_MODULES)."""
 from __future__ import annotations
@@ -31,28 +39,70 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+from threading import Lock
 import time
+import uuid
 
 REPORT = 'conversion-report.json'
 MERGED = 'reports-merged'
-# A report written within this time may belong to a conversion still running (here or in another converter sharing the folder).
+# A folder written within this time may belong to a conversion still running (here or in another converter sharing the folder).
 RECENT_SECONDS = 3600
+# The entries looked at to date a folder; one that holds more is taken as recent (left as it is).
+WALK_LIMIT = 4000
+# Folders of one name kept in reports-merged.
+KEEP_MERGED = 3
 MAX_REPORT = 16 * 1024 * 1024
 SHA = re.compile('[0-9a-f]{64}')
+
+_CONVERTING: dict[str, int] = {}
+_CONVERTING_LOCK = Lock()
+
+
+class converting:
+    """`with converting(identity):` around a conversion of this process: no folder of that game is moved meanwhile."""
+
+    def __init__(self, identity: str):
+        self.identity = (identity or '').lower()
+
+    def __enter__(self):
+        with _CONVERTING_LOCK:
+            _CONVERTING[self.identity] = _CONVERTING.get(self.identity, 0) + 1
+        return self
+
+    def __exit__(self, *exc):
+        with _CONVERTING_LOCK:
+            left = _CONVERTING.get(self.identity, 1) - 1
+            if left:
+                _CONVERTING[self.identity] = left
+            else:
+                _CONVERTING.pop(self.identity, None)
+        return False
+
+
+def busy(identity: str) -> bool:
+    with _CONVERTING_LOCK:
+        return identity.lower() in _CONVERTING
 
 
 def reports_folder(machine_folder) -> Path:
     return Path(machine_folder) / 'datas' / 'reports'
 
 
+def valid(identity) -> bool:
+    return isinstance(identity, str) and bool(SHA.fullmatch(identity.lower()))
+
+
 def name_for(identity: str) -> str:
-    """The folder a new conversion of this game names: its identity alone."""
+    """The folder a new conversion of this game names: its identity alone. ValueError for anything but 64 hex digits."""
+    if not valid(identity):
+        raise ValueError(f'not a ROM identity: {identity!r}')
     return identity.lower()
 
 
 def may_hold(name: str, identity: str) -> bool:
     """Whether a folder of this name may hold this game's report: its name holds the identity's first 12 hex digits."""
-    return identity[:12].lower() in name.casefold()
+    return valid(identity) and identity[:12].lower() in name.casefold()
 
 
 @dataclass
@@ -111,6 +161,8 @@ class Listing:
 
     def candidates(self, machine_folder, identity: str) -> list[Path]:
         """The folders whose name may hold this game's report, the new name first."""
+        if not valid(identity):
+            return []
         reports = reports_folder(machine_folder)
         key = os.path.normcase(str(reports))
         index = self.names.get(key)
@@ -179,34 +231,71 @@ def find(machine_folder, identity: str, *, executable: str = '', listing: Listin
 
 
 def folder_for(machine_folder, identity: str, *, executable: str = '', listing: Listing | None = None,
-               entries=None) -> Path:
+               entries=None, fallback: str = '') -> Path:
     """The folder a conversion of this game writes its report into: the game's existing one (`find`), whatever its name,
-    else the new name."""
+    else the new name. An identity that is not 64 hex digits never names a folder: `fallback` (the name of 1.15.3, the
+    batch's `BatchItem.key`), else ValueError."""
+    if not valid(identity):
+        if fallback and Path(fallback).name == fallback and fallback not in ('.', '..'):
+            return reports_folder(machine_folder) / fallback
+        raise ValueError(f'not a ROM identity: {identity!r}')
     report = find(machine_folder, identity, executable=executable, listing=listing, entries=entries)
     return report.parent if report is not None else reports_folder(machine_folder) / name_for(identity)
 
 
+def newest_write(folder: Path) -> float:
+    """The newest date (seconds) of the folder and of anything in it, looked at up to WALK_LIMIT entries; infinity past that,
+    or when it cannot be read (so it counts as recent)."""
+    try:
+        newest, seen, pending = folder.stat().st_mtime, 0, [folder]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for found in entries:
+                    seen += 1
+                    if seen > WALK_LIMIT:
+                        return float('inf')
+                    info = found.stat(follow_symlinks=False)
+                    newest = max(newest, info.st_mtime)
+                    if found.is_dir(follow_symlinks=False):
+                        pending.append(Path(found.path))
+        return newest
+    except OSError:
+        return float('inf')
+
+
+def _merged_names(merged: Path, name: str) -> list[Path]:
+    """The folders of reports-merged that came from a folder of this name, oldest first."""
+    try:
+        with os.scandir(merged) as entries:
+            found = [Path(entry.path) for entry in entries if entry.is_dir(follow_symlinks=False)
+                     and (entry.name == name or entry.name.startswith(name + '~'))]
+    except OSError:
+        return []
+    return sorted(found, key=lambda path: (newest_write(path), path.name))
+
+
 def _retire(folder: Path, merged: Path) -> Path | None:
-    """Move one report folder whole into `merged`, under its own name (a number added when taken): one rename, so it is
-    either here or there, never half. None when it cannot be moved now (in use, gone, read-only)."""
+    """Move one report folder whole into `merged` (one rename: here or there, never half), under its own name, or its name and
+    a unique tail when that is taken; then keep KEEP_MERGED folders of that name at most. None when it cannot be moved now (in
+    use, gone, read-only): it is left as it is. A name that appears meanwhile is never written over: Windows refuses it, and
+    elsewhere a folder of reports-merged is never empty, which a rename refuses too."""
     try:
         merged.mkdir(parents=True, exist_ok=True)
     except OSError:
         return None
-    for number in range(1, 100):
-        target = merged / (folder.name if number == 1 else f'{folder.name}~{number}')
-        if target.exists():
+    for name in (folder.name, f'{folder.name}~{uuid.uuid4().hex[:8]}', f'{folder.name}~{uuid.uuid4().hex}'):
+        target = merged / name
+        if os.path.lexists(target):
             continue
         try:
             os.rename(folder, target)
-            return target
-        except FileExistsError:
-            continue
         except OSError:
-            # Windows: a target made meanwhile by another converter is « access denied » too; a source in use stays.
-            if target.exists() and folder.exists():
-                continue
+            if os.path.lexists(folder) and os.path.lexists(target):
+                continue                    # taken meanwhile: another name
             return None
+        for old in _merged_names(merged, folder.name)[:-KEEP_MERGED]:
+            shutil.rmtree(old, ignore_errors=True)
+        return target
     return None
 
 
@@ -216,7 +305,7 @@ def retire_duplicates(machine_folder, entries, present, *, now: float | None = N
     machine_folder = Path(machine_folder)
     reports = reports_folder(machine_folder)
     present = {name.casefold() for name in present}
-    limit = ((time.time() if now is None else now) - RECENT_SECONDS) * 1e9
+    limit = (time.time() if now is None else now) - RECENT_SECONDS
     groups: dict[str, list[Entry]] = {}
     for found in entries:
         if found.folder.parent == reports:
@@ -224,7 +313,7 @@ def retire_duplicates(machine_folder, entries, present, *, now: float | None = N
     moved = []
     for identity in sorted(groups):
         found = groups[identity]
-        if len({item.folder for item in found}) < 2:
+        if len({item.folder for item in found}) < 2 or busy(identity):
             continue
         kept = choose(found, machine_folder)
         if kept.executable.casefold() not in present:
@@ -234,8 +323,10 @@ def retire_duplicates(machine_folder, entries, present, *, now: float | None = N
                 continue
             if item.executable.casefold() in present and item.executable.casefold() != kept.executable.casefold():
                 continue                        # another export of the same ROM, still there: its own report
-            if not item.rebuilt and item.modified > limit:
-                continue                        # recent: a conversion may still be writing it
+            if kept.rebuilt and not item.rebuilt:
+                continue                        # a real report never leaves for one the scan rebuilt
+            if newest_write(item.folder) > limit:
+                continue                        # written lately: a conversion may still be writing it
             if _retire(item.folder, machine_folder / 'datas' / MERGED) is not None:
                 moved.append(item)
     return moved

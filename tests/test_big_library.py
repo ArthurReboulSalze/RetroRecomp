@@ -93,7 +93,8 @@ class BigLibrary(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data), encoding='utf-8')
         if age is not None:
-            os.utime(path, (age, age))
+            for dated in (path, path.parent):
+                os.utime(dated, (age, age))
         return path
 
     @classmethod

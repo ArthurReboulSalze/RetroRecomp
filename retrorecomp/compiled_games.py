@@ -880,12 +880,12 @@ def modified(path) -> int:
         return 0
 
 
-def merge_reports(folder, read, names) -> set:
+def merge_reports(folder, read, names, foreign=frozenset()) -> set:
     """Merge the duplicate report folders of the games of one folder of exports (report_folders.retire_duplicates), from the
     reports the scan just read (`read`: (report, its stat, its name, its Game)); the normalised paths of the reports moved.
-    Nothing is moved in a linked folder, nor when a later converter's export of the game is there (batch.newer_export)."""
+    Nothing is moved in a linked folder, nor for a game a later converter's report names there (`foreign`: their identities,
+    from the same listing)."""
     from . import report_folders
-    from .batch import newer_export
     reports = report_folders.reports_folder(folder)
     if linked(reports) or linked(reports.parent):
         return set()
@@ -897,14 +897,65 @@ def merge_reports(folder, read, names) -> set:
     entries = [found for found in entries if counted[found.identity] > 1]
     if not entries:
         return set()
-    held = {identity for identity in {found.identity for found in entries} if newer_export(folder, identity)}
-    moved = report_folders.retire_duplicates(folder, [found for found in entries if found.identity not in held], names)
+    moved = report_folders.retire_duplicates(folder, [found for found in entries if found.identity not in foreign], names)
     return {os.path.normcase(str(found.report)) for found in moved}
 
 
-def claim_orphan(path, reports):
-    """The real report (of `reports`, whose executable is gone) of the conversion that built `path`, now named again after
-    `path` (an executable the player renamed: its receipt is this very file); None when none is."""
+def later_report(report) -> str:
+    """The identity a report of a machine this converter does not know names (a later converter's), else ''."""
+    try:
+        data = read_json(report)
+        machine = (data.get('system') or {}).get('id')
+        identity = (data.get('rom') or {}).get('sha256')
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ''
+    if not (isinstance(machine, str) and isinstance(identity, str) and SHA.fullmatch(identity)):
+        return ''
+    try:
+        get_profile(machine)
+    except (KeyError, ValueError):
+        return identity
+    return ''
+
+
+def claim_rebuilt(folder, read, names, foreign=frozenset()) -> list:
+    """`read` (the scan's reports of a folder) after the real reports whose executable is gone have taken back their game's
+    executable that only a rebuilt report names (claim_orphan): their entries are read again."""
+    present = {Path(game.executable).name for _, _, _, game in read if Path(game.executable).name in names}
+    real = {Path(game.executable).name for _, _, _, game in read if not game.rebuilt and Path(game.executable).name in present}
+    orphans = {}
+    for report, _, _, game in read:
+        if not game.rebuilt and Path(game.executable).name not in names and game.identity not in foreign:
+            orphans.setdefault(game.identity, []).append(report)
+    if not orphans:
+        return read
+    claimed = {}
+    for _, _, _, game in read:
+        name = Path(game.executable).name
+        if game.rebuilt and name in present and name not in real and orphans.get(game.identity):
+            report = claim_orphan(Path(game.executable), orphans[game.identity], identified=True)
+            if report is not None:
+                orphans[game.identity].remove(report)
+                claimed[os.path.normcase(str(report))] = report
+                real.add(name)
+    result = []
+    for entry in read:
+        report = claimed.get(os.path.normcase(str(entry[0])))
+        if report is None:
+            result.append(entry)
+            continue
+        try:
+            result.append((report, report.stat(), entry[2], game_from_report(report, folder)))
+        except (OSError, ValueError, TypeError, KeyError):
+            result.append(entry)
+    return result
+
+
+def claim_orphan(path, reports, *, identified=False):
+    """The real report (of `reports`, whose executable is gone, all of `path`'s game) of the conversion that built `path`, now
+    named again after `path` (an executable the player renamed); None when none is. The one whose receipt is this very file
+    first; with `identified` (the file embeds the game's identity: it is an export of this ROM whose bytes may have changed
+    since, a cover applied to it), else the newest."""
     if not reports:
         return None
     from .library import file_sha256
@@ -912,18 +963,24 @@ def claim_orphan(path, reports):
         actual = file_sha256(Path(path))
     except OSError:
         return None
+    candidates = []
     for report in sorted(reports, key=modified, reverse=True):
         try:
             data = read_json(report)
+            if data.get('rebuilt') or (Path(report).parents[3] / str(data.get('executable', ''))).is_file():
+                continue                    # rebuilt, or its executable came back meanwhile
             receipt = data.get('export_receipt')
-            if data.get('rebuilt') or not isinstance(receipt, dict) or receipt.get('sha256') != actual:
-                continue
-            if (Path(report).parents[3] / str(data.get('executable', ''))).is_file():
-                continue                    # its executable came back meanwhile
+            candidates.append((isinstance(receipt, dict) and receipt.get('sha256') == actual, Path(report), data))
+        except (OSError, ValueError, TypeError, AttributeError, IndexError):
+            continue
+    for matched, report, data in sorted(candidates, key=lambda candidate: not candidate[0]):
+        if not (matched or identified):
+            continue
+        try:
             data['executable'] = Path(path).name
             atomic_json(report, data)
-            return Path(report)
-        except (OSError, ValueError, TypeError, AttributeError):
+            return report
+        except OSError:
             continue
     return None
 
@@ -1032,8 +1089,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     locked.add(folder)          # nothing of ours is written into a folder that holds a later converter's exports
                 # An executable the player renamed: the real report of its conversion, whose executable is gone, names it
                 # again when its receipt is this very file (F-V11), so the row keeps every figure that report holds.
-                report = claim_orphan(path, orphans.get((os.path.normcase(str(folder)), identity), ())) if (
-                    rebuild and not newer) else None
+                report = claim_orphan(path, orphans.get((os.path.normcase(str(folder)), identity), ()),
+                                      identified=True) if rebuild and not newer else None
                 if report is not None:
                     game = game_from_report(report, folder, source=source)
                     inventory.remember(refresh(game, preferences))
@@ -1083,7 +1140,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
         # added, the others are not read again (refresh_changed, run after a scan, checks their files as the automatic
         # refresh does)
         known_reports, reports, reused = folders.reports(folder), {}, set()
-        claims, read = {}, []
+        claims, read, foreign = {}, [], set()
         for report in (folder / 'datas/reports').glob('*/conversion-report.json'):
             if linked(report):continue
             try:
@@ -1099,11 +1156,17 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     game = game_from_report(report, folder)
                 read.append((report, info, name, game))
             except (OSError, ValueError, TypeError, KeyError):
+                later = later_report(report)
+                if later:
+                    foreign.add(later)          # a later converter's report: nothing of that game is moved
                 continue
         if rebuild and not cancel.is_set() and inside(folder):
+            # A real report whose executable is gone takes back that game's executable a rebuilt report names (renamed by
+            # the player, or a cover applied to it): before any merge, so it is never set aside for the rebuilt one.
+            read = claim_rebuilt(folder, read, names, foreign)
             # One folder per game (F-V11): the duplicates of a game's report folder, left by a converter that named them
             # after the row's title, are moved out of the listing (report_folders.retire_duplicates), nothing deleted.
-            moved = merge_reports(folder, read, names)
+            moved = merge_reports(folder, read, names, foreign)
             if moved:
                 reused -= {entry[3].key for entry in read if os.path.normcase(str(entry[0])) in moved}
                 read = [entry for entry in read if os.path.normcase(str(entry[0])) not in moved]

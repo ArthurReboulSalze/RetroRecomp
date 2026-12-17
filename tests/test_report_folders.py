@@ -27,8 +27,14 @@ def report(folder: Path, identity: str, executable: str, *, rebuilt=False, age=N
         data['rebuilt'] = {'schema': 1}
     path.write_text(json.dumps(data), encoding='utf-8')
     if age is not None:
-        os.utime(path, (age, age))
+        aged(path.parent, age)
     return path
+
+
+def aged(folder: Path, age: float) -> None:
+    """Date a folder and what it holds, as a folder nobody wrote into since `age`."""
+    for path in [*folder.rglob('*'), folder]:
+        os.utime(path, (age, age))
 
 
 class Scratch(unittest.TestCase):
@@ -96,6 +102,7 @@ class Merge(Scratch):
         (kept.parent / 'native.patterns').write_text('kept', encoding='utf-8')
         older = report(self.reports / f'ActionFighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD)
         (older.parent / 'native.patterns').write_text('older', encoding='utf-8')
+        aged(older.parent, OLD)
         stale = report(self.reports / f'Old_name-{A[:12]}', A, 'Old name.exe', age=OLD)
         moved = report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
         self.assertEqual({found.folder.name for found in moved}, {older.parent.name, stale.parent.name})
@@ -104,9 +111,13 @@ class Merge(Scratch):
         self.assertEqual((merged / older.parent.name / 'native.patterns').read_text(encoding='utf-8'), 'older')
         self.assertTrue((merged / stale.parent.name / 'conversion-report.json').is_file())
         # a second merge of the same name keeps both
-        again = report(self.reports / f'ActionFighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD)
-        report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
-        self.assertTrue((merged / f'{again.parent.name}~2').is_dir())
+        # the same name merged again and again (a converter of the release before naming it anew) keeps KEEP_MERGED of it
+        for _ in range(report_folders.KEEP_MERGED + 2):
+            again = report(self.reports / f'ActionFighter-{A[:12]}', A, 'Action Fighter.exe', age=OLD)
+            report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
+            self.assertFalse(again.parent.exists())
+        self.assertEqual(len([path for path in merged.iterdir() if path.name.startswith(again.parent.name)]),
+                         report_folders.KEEP_MERGED)
 
     def test_recent_reports_another_present_copy_and_unanchored_games_stay(self):
         for name in ('Game.exe', 'Game - Copy.exe'):
@@ -118,6 +129,93 @@ class Merge(Scratch):
         report(self.reports / f'Y-{B[:12]}', B, 'Y.exe', age=OLD)              # neither executable is there
         self.assertEqual(report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine)), [])
         self.assertEqual(len(list(self.reports.iterdir())), 5)
+
+
+class Guards(Scratch):
+    """What is never moved (independent review of 17 December 2026)."""
+    entries = Merge.entries
+
+    def setUp(self):
+        super().setUp()
+        (self.machine / 'Game.exe').write_bytes(b'MZ')
+        self.kept = report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD + 60)
+        self.other = report(self.reports / f'Game_old-{A[:12]}', A, 'Game.exe', age=OLD)
+
+    def retire(self):
+        return report_folders.retire_duplicates(self.machine, self.entries(), os.listdir(self.machine))
+
+    def test_a_folder_written_lately_anywhere_inside_stays(self):
+        build = self.other.parent / 'validation' / 'route-1'
+        build.mkdir(parents=True)
+        (build / 'frame.png').write_bytes(b'new')            # a conversion writes its data before its report
+        os.utime(self.other.parent, (OLD, OLD))
+        os.utime(self.other.parent / 'validation', (OLD, OLD))
+        self.assertEqual(self.retire(), [])
+        aged(self.other.parent, OLD)
+        self.assertEqual(len(self.retire()), 1)
+
+    def test_a_game_this_process_converts_and_a_failed_move_stay(self):
+        with report_folders.converting(A):
+            self.assertEqual(self.retire(), [])
+        with patch('os.rename', side_effect=PermissionError('in use')):
+            self.assertEqual(self.retire(), [])
+        self.assertTrue(self.other.is_file())
+
+    def test_a_real_report_never_leaves_for_a_rebuilt_one(self):
+        (self.machine / 'Game.exe').rename(self.machine / 'Renamed.exe')
+        report(self.reports / A, A, 'Renamed.exe', rebuilt=True, age=OLD)
+        self.assertEqual(self.retire(), [], 'the real reports whose executable is gone stay for the scan to claim')
+
+    def test_an_identity_that_is_not_one_never_names_a_folder(self):
+        for wrong in ('', 'x', 'A' * 63, '../' + 'a' * 61, 'g' * 64):
+            self.assertRaises(ValueError, report_folders.name_for, wrong)
+            self.assertRaises(ValueError, report_folders.folder_for, self.machine, wrong)
+            self.assertEqual(report_folders.folder_for(self.machine, wrong, fallback='Game-old'), self.reports / 'Game-old')
+            self.assertIsNone(report_folders.find(self.machine, wrong))
+
+
+class ScanClaims(Scratch):
+    """The scan gives a real report back to its executable before any merge, and asks no later-converter check per game."""
+
+    def exe(self, name, extra=b''):
+        path = self.machine / name
+        path.write_bytes(b'MZ' + b'\0' * 64 + b'[Retro-Recomp]\0' + A.encode() + b'\0' + extra)
+        return path
+
+    def scan(self):
+        from retrorecomp.compiled_games import Inventory, scan
+        inventory = Inventory(self.root / 'datas/compiled-games.json', base=self.root)
+        with patch('retrorecomp.batch.newer_export', return_value=False) as newer:
+            self.assertEqual(scan(inventory, [self.root], {}), 1)
+        return inventory.snapshot()[0], newer
+
+    def test_a_renamed_exe_with_a_cover_applied_takes_its_real_report_back_from_a_rebuilt_one(self):
+        real = report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD)
+        data = json.loads(real.read_text(encoding='utf-8'))
+        data.update(export_receipt={'sha256': '0' * 64}, scan_level='extended')     # the bytes changed since (a cover)
+        real.write_text(json.dumps(data), encoding='utf-8')
+        aged(real.parent, OLD)
+        self.exe('Renamed.exe', b'cover')
+        report(self.reports / A, A, 'Renamed.exe', rebuilt=True, age=OLD)
+        game, newer = self.scan()
+        self.assertEqual((Path(game.report), game.rebuilt, game.level), (real, False, 'extended'))
+        self.assertEqual(json.loads(real.read_text(encoding='utf-8'))['executable'], 'Renamed.exe')
+        self.assertEqual([path.name for path in self.reports.iterdir()], [real.parent.name])
+        self.assertTrue((self.machine / 'datas' / report_folders.MERGED / A).is_dir(), 'the rebuilt one set aside')
+        newer.assert_not_called()
+
+    def test_a_later_converters_report_holds_the_merge_from_the_same_listing(self):
+        self.exe('Game.exe')
+        report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD + 60)
+        report(self.reports / f'Game_old-{A[:12]}', A, 'Game.exe', age=OLD)
+        later = self.reports / f'Game_later-{A[:12]}' / 'conversion-report.json'
+        later.parent.mkdir()
+        later.write_text(json.dumps({'tool': 'Retro-Recomp', 'system': {'id': 'a-machine-of-later'}, 'rom': {'sha256': A},
+                                     'executable': 'Other.exe'}), encoding='utf-8')
+        aged(later.parent, OLD)
+        _, newer = self.scan()
+        self.assertEqual(len(list(self.reports.iterdir())), 3)
+        newer.assert_not_called()
 
 
 class FolderCache(Scratch):
@@ -194,7 +292,7 @@ class Upgrade(unittest.TestCase):
         older = reports / f'{slug(self.item.title)}-{self.item.sha256[:12]}'
         older.mkdir()
         (older / 'conversion-report.json').write_bytes((titled / 'conversion-report.json').read_bytes())
-        os.utime(older / 'conversion-report.json', (OLD, OLD))
+        aged(older, OLD)
         self.assertEqual(self.run_batch()['status'], 'current')
         inventory = Inventory(self.root / 'datas/compiled-games.json', base=self.root)
         self.assertEqual(scan(inventory, [self.output], {}), 1)
