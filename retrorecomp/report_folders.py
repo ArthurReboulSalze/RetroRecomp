@@ -247,7 +247,7 @@ def find(machine_folder, identity: str, *, executable: str = '', listing: Listin
 class Export:
     """A game that is converted: its executable, which is there, and its report. `data`: what the conversion measured, read
     from that report; None when the report is missing, unreadable or rebuilt by the scan (nothing was measured). `row`: the
-    library's row that named it (compiled_games.Game), None when the machine's folder did."""
+    library's row of that executable (compiled_games.Game), None when the caller's rows do not hold it."""
     executable: Path
     report: Path | None = None
     data: dict | None = None
@@ -286,13 +286,16 @@ def find_export(machine_folder, identity: str, *, listing: Listing | None = None
         return None
     report = find(machine_folder, identity, listing=listing, entries=entries)
     found = export_of(report, identity, machine_folder) if report is not None else None
-    if found is not None:
-        return found
-    for row in there(rows):
+    if found is None:
+        row = next(iter(there(rows)), None)
+        if row is None:
+            return None
         executable = Path(row.executable)
-        own = export_of(row.report, identity, executable.parent) if row.report else None
-        return own or Export(executable, Path(row.report) if row.report else None, None, row)
-    return None
+        found = (export_of(row.report, identity, executable.parent) if row.report else None) or Export(
+            executable, Path(row.report) if row.report else None)
+    place = os.path.normcase(os.path.abspath(found.executable))
+    found.row = next((row for row in rows if row.key == place), None)
+    return found
 
 
 def folder_for(machine_folder, identity: str, *, executable: str = '', listing: Listing | None = None,

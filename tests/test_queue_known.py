@@ -87,6 +87,19 @@ class QueueKnownTests(unittest.TestCase):
         self.assertEqual(prepared['result']['report'], str(report))
         self.assertNotIn('from_library', prepared['result'])
 
+    def test_a_report_whose_figures_cannot_be_read_keeps_the_level_the_library_knows(self):
+        import json
+        from retrorecomp.batch import system_output
+        folder = system_output(self.root, 'sms')
+        report = folder / 'datas/reports' / SHA / 'conversion-report.json'
+        report.parent.mkdir(parents=True)
+        self.exe = folder / 'example.exe'
+        self.exe.write_bytes(b'MZ')
+        report.write_text(json.dumps({'executable': 'example.exe', 'rom': {'sha256': SHA}, 'final_checks': 'damaged'}), encoding='utf-8')
+        prepared = self.prepare(self.library(report=str(report), level='extended'))
+        self.assertEqual((prepared['status'], prepared['result']['level'], prepared['result']['from_library']),
+                         ('created', 'extended', True))
+
     def test_the_queue_and_the_batch_name_the_same_previous_export(self):
         """Two exports of one ROM in the machine's folder: the queue shows one, and the batch takes that very one as the previous
         export (both ask report_folders.find_export), never the first by name."""
