@@ -193,6 +193,8 @@ pub struct Ui {
     pub then_home: bool,
     /// Options › « Corners »: how round the window's shapes are (gfx::CORNERS_SQUARE to gfx::CORNERS_PILL).
     pub corners: u8,
+    /// Options › « Tips »: the card at the foot of the left panel (on unless turned off; Arthur, 18 December 2026).
+    pub tips: bool,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
     pub picker_for: Option<String>,
     /// Compiled Games, shown in place of the queue when `games.open`.
@@ -268,7 +270,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
@@ -1000,6 +1002,7 @@ impl App {
         }
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.corners = corners_of(answer);
+        ui.tips = !matches!(answer.get("show_tips"), Json::Bool(false));
         // the log's times (Zungaru, 17 December 2026): on unless turned off; the converter's time zone
         ui.log.timed = matches!(answer.get("log_timestamps"), Json::Bool(true));
         if let Some(offset) = answer.get("utc_offset").opt_num() {

@@ -88,6 +88,8 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'multiplayer_auto_ready',
                          # « Internet warning » (Options): the Multiplayer window's warnings before Internet, window only.
                          'internet_warning',
+                         # « Tips » (Options, 18 December 2026): the card at the foot of the main window's left panel, window only.
+                         'show_tips',
                          # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
                          'nearby_friends',
                          # The online list's block list (tags of accounts, per host), never read by a converter.

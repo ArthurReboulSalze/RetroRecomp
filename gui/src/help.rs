@@ -23,7 +23,8 @@ const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"
 const PAD: [(&str, &str); 6] = [("LB RB", "help_pad_parts"), ("Start", "front_end"), ("Y", "help_pad_visible"), ("L2 R2", "help_pad_page"),
                                 ("A", "help_pad_play"), ("L3+R3", "help_pad_quit")];
 const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
-const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
+const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", "mp_sharing_everyone_help"),
+                                  ("mp_sharing_turns", "help_mp_turns_note")];
 const WIDTH: f32 = 680.0;
 /// The logo's height, beside the title and the first words (84 until Arthur found it too big, 17 December 2026).
 const LOGO: f32 = 56.0;
@@ -59,7 +60,20 @@ impl Pen<'_, '_, '_> {
         y - self.y
     }
 
-    /// A key cap or a mode's name: words in gold on the scene's background with the tile's edge.
+    /// An entry of a section: its name in bold over its sentence, the theme's bar along both. The height it takes.
+    fn entry(&mut self, name: &str, sentence: &str, x: i32, room: i32, scene: &Scene) -> i32 {
+        let (bold, small) = (self.p.bold(9.0), self.p.ui(8.0));
+        let top = self.y;
+        let inset = self.p.px(12.0);
+        self.y += self.lines(name, x + inset, room - inset, bold, scene.text);
+        self.y += self.lines(sentence, x + inset, room - inset, small, scene.muted);
+        let h = self.y - top;
+        self.p.c.fill(Rect::new(x, top, self.p.px(3.0).max(1), h), scene.gold);
+        self.y = top;
+        h
+    }
+
+    /// A key cap: words in gold on the scene's background with the tile's edge.
     fn cap(&mut self, x: i32, y: i32, words: &str, scene: &Scene) -> (i32, i32) {
         let style = self.p.bold(8.0);
         let w = self.p.text.width(words, style) + self.p.px(12.0);
@@ -328,7 +342,7 @@ impl Help {
     }
 
     fn together_body(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, x0: i32, room: i32, top: i32, draw: bool) -> i32 {
-        let (head, body, bold, small) = (pen.p.bold(9.0), pen.p.ui(9.0), pen.p.bold(9.0), pen.p.ui(8.0));
+        let (head, body) = (pen.p.bold(9.0), pen.p.ui(9.0));
         let saved = pen.p.c.clip;
         if !draw {
             pen.p.c.clip = Rect::new(0, 0, 0, 0);
@@ -339,37 +353,18 @@ impl Help {
         pen.y = y;
         y += pen.lines(&strings.t("help_mp_intro"), x0, room, body, scene.text) + pen.p.px(6.0);
         for key in WAYS {
-            let bar_x = x0;
-            let text_x = x0 + pen.p.px(12.0);
-            let text_room = room - pen.p.px(12.0);
-            let way_top = y;
             pen.y = y;
-            y += pen.lines(&strings.t(key), text_x, text_room, bold, scene.text);
-            pen.y = y;
-            y += pen.lines(&strings.t(&format!("{key}_text")), text_x, text_room, small, scene.muted);
-            pen.p.c.fill(Rect::new(bar_x, way_top, pen.p.px(3.0).max(1), y - way_top), scene.gold);
-            y += pen.p.px(5.0);
+            y += pen.entry(&strings.t(key), &strings.t(&format!("{key}_text")), x0, room, scene) + pen.p.px(5.0);
         }
         y += pen.p.px(3.0);
-        pen.p.text.draw(pen.p.c, &strings.t("help_mp_controls"), x0, y, bold, scene.text);
-        y += pen.p.text.line_height(bold) + pen.p.px(3.0);
-        // the three modes in two columns
-        let column_w = (room - pen.p.px(14.0)) / 2;
-        let mut row_bottom = y;
-        for (index, (mode, note)) in MODES.iter().enumerate() {
-            let x = x0 + (index as i32 % 2) * (column_w + pen.p.px(14.0));
-            if index % 2 == 0 {
-                y = row_bottom;
-            }
-            let (_, cap_h) = pen.cap(x, y, &strings.t(mode), scene);
-            let mut bottom = y + cap_h;
-            if !note.is_empty() {
-                pen.y = bottom + pen.p.px(2.0);
-                bottom = pen.y + pen.lines(&strings.t(note), x, column_w, small, scene.muted);
-            }
-            row_bottom = row_bottom.max(bottom + pen.p.px(4.0));
+        // the controller modes, entries as the ways above (Arthur, 18 December 2026: boxed names in an uneven grid before)
+        pen.p.text.draw(pen.p.c, &strings.t("help_mp_controls"), x0, y, head, scene.gold);
+        y += pen.p.text.line_height(head) + pen.p.px(3.0);
+        for (mode, sentence) in MODES {
+            pen.y = y;
+            y += pen.entry(&strings.t(mode), &strings.t(sentence), x0, room, scene) + pen.p.px(5.0);
         }
-        y = row_bottom + pen.p.px(4.0);
+        y += pen.p.px(3.0);
         let words = strings.t("help_mp_guide");
         let w = button_width(pen.p, &words);
         let h = pen.p.px(28.0);
@@ -432,4 +427,25 @@ impl Help {
 
 fn p_px(pen: &Pen, value: f32) -> i32 {
     pen.p.px(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Multiplayer section (Arthur, 18 December 2026: one controller mode had no words under it): every way to meet and every
+    /// controller mode has its name and its sentence, in the eight languages.
+    #[test]
+    fn every_multiplayer_entry_has_its_sentence_in_every_language() {
+        for language in ["en", "fr", "de", "es", "it", "ja", "ru", "zh"] {
+            let strings = Strings::of_repository(language);
+            let ways = WAYS.iter().map(|key| (key.to_string(), format!("{key}_text")));
+            let modes = MODES.iter().map(|(name, sentence)| (name.to_string(), sentence.to_string()));
+            for (name, sentence) in ways.chain(modes) {
+                for key in [name, sentence] {
+                    assert!(strings.has(&key) && !strings.t(&key).trim().is_empty(), "{language}: {key}");
+                }
+            }
+        }
+    }
 }

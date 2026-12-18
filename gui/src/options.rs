@@ -882,6 +882,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
     f.line(vec![Piece::Choice(Pick::Language, ui.languages.iter().map(|(_, name)| name.clone()).collect(), chosen, free, tip(&ui.strings, "tip_language"))]);
     f.check("internet_warning", t("internet_warning"), free, tip(&ui.strings, "tip_internet_warning"), None, 0.0);
+    f.check("show_tips", t("show_tips"), free, tip(&ui.strings, "tip_show_tips"), None, 0.0);
     f.end();
     // right under General, the ROM folders' neighbour (Arthur, 14 Dec 2026)
     f.section(t("options_firmware"));

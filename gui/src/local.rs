@@ -76,6 +76,7 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
     set(&mut answer, "theme_custom", if reset { Json::Null } else { saved.get("theme_custom").clone() });
     set(&mut answer, "rounded_corners", (!reset && matches!(saved.get("rounded_corners"), Json::Bool(true))).into());
+    set(&mut answer, "show_tips", (!matches!(saved.get("show_tips"), Json::Bool(false))).into());
     set(&mut answer, "log_timestamps", matches!(saved.get("log_timestamps"), Json::Bool(true)).into());
     // gui_common.corner_strength: the slider's value, else the former box's (on: the usual radius)
     if let Some(strength) = saved.get("corner_strength").opt_num().filter(|_| !reset) {
@@ -559,6 +560,11 @@ mod tests {
         assert_eq!(answer.get("system_mode").str(), "nes");
         assert!(answer.get("start_front_end").bool());
         assert!(answer.get("write_gamelist").bool(), "on unless switched off");
+        assert!(answer.get("show_tips").bool(), "the tips: on unless switched off");
+        let tipless = scratch("start-tips");
+        std::fs::copy(data.join(START_FILE), tipless.join(START_FILE)).unwrap();
+        std::fs::write(tipless.join(PREFERENCES_FILE), r#"{"language":"fr","show_tips":false}"#).unwrap();
+        assert!(!start_answer(&tipless, 1.0).unwrap().get("show_tips").bool(), "the first frame is already without them");
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"system_mode":"gone"}"#).unwrap();
         assert_eq!(start_answer(&data, 1.0).unwrap().get("system_mode").str(), "auto");
         assert!(!start_answer(&data, 1.0).unwrap().get("theme_random").bool(), "no theme chosen: the same at each start (16 Dec 2026)");
