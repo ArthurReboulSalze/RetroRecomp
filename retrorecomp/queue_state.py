@@ -456,3 +456,25 @@ def saved_queue(path) -> list[dict]:
             kept['ident'], kept['file'] = ident, list(row['file'])
         rows.append(kept)
     return rows
+
+
+def to_restore(path, held) -> tuple[dict, dict, list[str]]:
+    """What the saved queue adds at a start to the rows already there (`held`: (normalised path, game in the file) of each): the
+    rows of an unfinished run (`recover`) are restored first and win, row by row, over the saved queue, which brings the rest.
+    (its rows {normalised path: {game in the file: row}}, the size and time of each of these files, those that can be read now).
+    A file that cannot be (a NAS offline) keeps its rows in the first."""
+    choices = {}
+    for row in saved_queue(path):
+        place = os.path.normcase(row['path'])
+        if (place, row['variant']) not in held:
+            choices.setdefault(place, {})[row['variant']] = row
+    stats, found = {}, []
+    for place, games in choices.items():
+        file = next(iter(games.values()))['path']
+        try:
+            info = os.stat(file)
+        except OSError:
+            continue
+        stats[place] = (info.st_size, info.st_mtime_ns)
+        found.append(file)
+    return choices, stats, found

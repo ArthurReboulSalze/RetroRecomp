@@ -671,21 +671,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         """The files of the saved queue whose rows are not in the queue yet (a run restored brings its own), once each, those
         that can be read now; every such row waits in `restore_choices` (its choices) until its file is read back or the
         player removes it: a file that cannot be read now (a NAS offline at start) keeps its rows in the saved queue."""
-        from .queue_state import saved_queue
+        from .queue_state import to_restore
         held = {(os.path.normcase(str(item.path)), item.variant) for item in getattr(self, 'items', {}).values()}
-        rows = [row for row in saved_queue(self.queue_file()) if (os.path.normcase(row['path']), row['variant']) not in held]
-        choices = {}
-        for row in rows:
-            choices.setdefault(os.path.normcase(row['path']), {})[row['variant']] = row
-        stats, found = {}, []
-        for place, games in choices.items():
-            path = next(iter(games.values()))['path']
-            try:
-                info = os.stat(path)
-            except OSError:
-                continue                        # not readable now (a NAS offline): its rows wait in the saved queue
-            stats[place] = (info.st_size, info.st_mtime_ns)
-            found.append(path)
+        choices, stats, found = to_restore(self.queue_file(), held)
         with QUEUE_LOCK:
             self.restore_choices = choices
             self.restore_stats = stats

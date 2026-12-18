@@ -548,6 +548,7 @@ def _missing_hardware(report_path) -> dict:
 def _convert_one(index: int, item: BatchItem, count: int, system, game_output: Path,
                  reports: Path, target: Path, previous_executables: list[Path],
                  emit, options: dict) -> dict:
+    """Convert one game of a batch and publish it: the row's result."""
     result = {"rom": str(item.path), "title": item.title, "system": item.system,
               "sha256": item.sha256}
     # Before anything is read or written for this game: what a later converter made stays as it is.
@@ -558,268 +559,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         return result
     _recorder, clock_token = timings.start()
     try:
-        if item.cover is None:
-            from .compiled_games import Game
-            from .game_details import Cards
-            cards, game = Cards(), Game('',item.system,item.sha256,item.title)
-            item.cover = cards.override(game)
-            if item.cover is None and cards.removed(game):
-                options = {**options, 'use_cover': False}      # the player removed its box art: none is looked for
-        settings = dict(options)
-        force = settings.pop('force', False)
-        # Forcing from the queue rediscovers; Reconvert may still upgrade.
-        rediscover = settings.pop('rediscover', force)
-        # What the shared base gave this ROM before the batch (online.prepare_batch):
-        # it may choose the quick plan below and is never part of the request.
-        shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
-        # Console-specific options reach their own console's converter only:
-        # x68_*, ng_* and gb_* keys, md_advanced_scan (md, snes) and
-        # nes_advanced_scan are the profiles' option_keys.
-        drop_foreign_options(system.id, settings)
-        # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
-        # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
-        from .machine_cores import primary as primary_core, resolve as resolve_core
-        core = resolve_core(system.id, settings)
-        other_core = core is not None and core != primary_core(system.id)
-        if other_core:
-            shared = None
-        # Scan level, pass limit and frame budget resolve per console: a
-        # command-line level, else the console's saved entry, else the former
-        # switches. The former switch keys keep their meaning (and the request
-        # signature of standard conversions) for the consoles that had them.
-        from .scan_levels import plan_for
-        plan = plan_for(system.id, settings.pop('console_scan', None),
-                        passes=settings.get('passes', 3), frames=settings.get('frames'),
-                        level=settings.pop('scan_level', None),
-                        md_advanced_scan=bool(settings.get('md_advanced_scan')),
-                        nes_advanced_scan=bool(settings.get('nes_advanced_scan')))
-        settings['passes'], settings['frames'] = plan.passes, plan.frames
-        for key in ('md_advanced_scan', 'nes_advanced_scan'):
-            if key in system.option_key_names:
-                settings[key] = plan.level in ('extended', 'thorough')
-        if plan.level != 'standard':
-            settings['scan_level'] = plan.level
-        if item.standard_override is not None:
-            settings['standard_override'] = item.standard_override
-        if system.converter_publishes:
-            settings['publish_result'] = False
-        from .freshness import request_parts, current, digest, feedback, upgradable, upgrade_record
-        parts = request_parts(item, settings)
-        signature = parts['request']
-        from .paths import save_game_language, save_game_pad_light
-        save_game_language(game_output, settings.get('language', 'en'))
-        save_game_pad_light(game_output, keep=True)     # D61: a new console's folder gets the converter's choice
-        report_path = reports / 'conversion-report.json'
-        replaced = {}                       # the report of the export of another core being replaced, read before it is rewritten
-        if other_core:
-            try:
-                replaced = json.loads(report_path.read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                pass
-        if not force and target.is_file() and current(item, target, report_path, signature, emit,
-                                                      parts.get('former_requests', ())):
-            from .linux_desktop import publish_launcher
-            publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
-            emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
-            from .msu1_pack import place_for
-            place_for(system.id, item.path, target, item.title, item.sha256, emit)
-            result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
-            return result
-        # Only the player shell changed and no new paths were found: rebuild
-        # from the paths already learned, checked on the quick routes only.
-        inherited = None if rediscover or not target.is_file() else upgradable(
-            item, target, report_path, parts, emit)
-        run_settings = settings
-        legacy = inherited.get('legacy_release') if inherited else None
-        if legacy:
-            emit(f'{item.title}: exported by Retro-Recomp {legacy}; its game code is listed as equivalent, so the '
-                 'executable is rebuilt with the current tools and rechecked on the quick routes '
-                 '(a full conversion follows if that does not pass).')
-        elif inherited:
-            emit(f'{item.title}: only menus/presentation changed and no new paths were found; '
-                 'upgrading the executable without rediscovery (quick check).')
-        shared_used = None
-        # A machine whose discovery finds more than the shared paths hold (docs/X68000.md) keeps its full scan; its received paths still guide it.
-        quick_allowed = getattr(system.shared_knowledge, 'quick_check_from_shared', True)
-        if shared and not inherited:
-            from .knowledge import imported_game, imported_observations, imported_record
-            from .scan_levels import LEVELS
-            # Only while the imported banks hold them (not set aside after a failure).
-            if (imported_record(system.id, item.sha256) or imported_observations(system.id, item.sha256)
-                    or imported_game(system.id, item.sha256)):
-                level = shared.get('level') if shared.get('level') in LEVELS else None
-                shared_used = {'level': level, 'records': int(shared.get('records') or 0),
-                               'quick': bool(level and not rediscover and quick_allowed
-                                             and LEVELS.index(level) >= LEVELS.index(plan.level))}
-                emit(f'{item.title}: shared paths, level {level}: quick check instead of discovery.'
-                     if shared_used['quick'] else
-                     f'{item.title}: shared paths{f", level {level}" if level else ""}: '
-                     f'{plan.level} discovery starting from them.')
-        # A game whose paths are qualified in the base: they come from a qualified
-        # Standard conversion, so a Standard scan would find nothing more. Rebuild
-        # from them with the quick check rather than rediscover (Extended and
-        # Thorough still search further).
-        known_used = None
-        if (not inherited and not (shared_used and shared_used['quick']) and not rediscover and quick_allowed
-                and plan.level == 'standard' and not other_core):
-            from .knowledge_exchange import _bundled, _entries
-            if _entries(system.id, _bundled(system.id, item.sha256)):
-                known_used = {'level': 'standard', 'quick': True}
-                emit(f'{item.title}: paths qualified in the base: quick check instead of discovery.')
-        if inherited or (shared_used and shared_used['quick']) or known_used:
-            quick = plan_for(system.id, None, passes=settings['passes'], frames=settings['frames'], level='quick')
-            run_settings = {**settings, 'passes': quick.passes, 'frames': quick.frames, 'scan_level': 'quick'}
-            for key in ('md_advanced_scan', 'nes_advanced_scan'):
-                if key in run_settings:
-                    run_settings[key] = False
-        shown = set()
-
-        def convert_emit(message):
-            shown.add(message)
-            emit(f"[{index+1}/{count} - {item.title}] {message}")
-
-        def publish_emit(message):
-            # A console that packs its executable during the conversion (Neo Geo, CPS-1) has already said
-            # why UPX left it unpacked; the publication packs the same build again and finds the same reason.
-            if message not in shown:
-                emit(f"{item.title}: {message}")
-
-        from .machine_cores import option_names as core_options
-
-        def convert_with(arguments):
-            # A core choice is part of the request and the identity, never a converter argument: the converter is told its
-            # core's mode through `backend` (machine_cores.resolve).
-            arguments = {key: value for key, value in arguments.items() if key not in core_options()}
-            from .format_routing import prepared_input
-            with prepared_input(system, item.path, convert_emit) as source:
-                return system.convert(source, title=item.title, output=reports, cover=item.cover,
-                    emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
-        try:
-            executable = convert_with(run_settings)
-        except Exception as exc:
-            if not (legacy or known_used) or isinstance(exc, StopRequested):
-                raise
-            # The earlier export is still in place: nothing was published. Never leave it
-            # half-upgraded; convert the game in full, with every route, instead.
-            reason = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
-            emit(f'{item.title}: the rebuilt export of Retro-Recomp {legacy} did not pass its checks ({reason}); '
-                 'converting the game in full instead.' if legacy else
-                 f'{item.title}: the quick check from the qualified paths in the base did not pass ({reason}); '
-                 'discovering the game in full instead.')
-            inherited, known_used, run_settings = None, None, settings
-            timings.collapse(timings.FAILED_QUICK)
-            executable = convert_with(run_settings)
-        temporary = reports / "published-executable.tmp"
-        report_path = reports / "conversion-report.json"
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-        from .languages import GAME_LANGUAGES
-        report.update(ui_languages=list(GAME_LANGUAGES),language_switch_key='F7',
-                      language_scope='Retro-Recomp host menus; cartridge text unchanged')
-        # A game whose every test route is still or black is delivered, and said so: the report's words, the log, the window.
-        from . import route_verdict
-        found = route_verdict.verdict(report, fallback_summary(report, lenient=True)['interpreter_percent'])
-        report.pop('route_verdict', None)
-        if found:
-            report['route_verdict'] = found
-            sentence = route_verdict.words(found)
-            report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
-            publish_emit(sentence)
-        if inherited:
-            report['upgrade'] = upgrade_record(inherited)
-        if shared_used:
-            report['shared_paths'] = shared_used
-        if known_used:
-            report['bundled_paths'] = known_used
-        # Do two exports of this game compute the same frames (multiplayer)? Read from the generated sources
-        # while the build project is still there; never from the cover, the title or the folder.
-        from . import simulation_identity
-        if core is not None:
-            report['core'] = core.id          # the core the game was converted with: its identity, its stamps, the lobby's check
-        report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(system, item.sha256, settings, report)
-        stage_build(report, executable, temporary)
-        # Linux with Retro-Anvil: the program needs no glibc above the kit's (anvil.GLIBC), or nothing is published.
-        from .anvil import check_glibc_ceiling
-        try:
-            check_glibc_ceiling(temporary)
-        except RuntimeError:
-            temporary.unlink(missing_ok=True)
-            raise
-        report.setdefault('rom', {})['sha256'] = item.sha256
-        report.update(executable=target.name, published_directory=str(game_output),
-                      source_rom=str(item.path.resolve()))
-        report = _write_report(report_path, report)
-        # Finish the report before replacing a working executable.
-        from .packing import file_identity, packing_record
-        unpacked_identity = file_identity(temporary)
-        try:
-            with timings.phase('publication'):
-                pending = publish_build(temporary, target, report, trailer=system.identity_trailer, emit=publish_emit)
-        finally:
-            temporary.unlink(missing_ok=True)
-        # Record what was published (a pending installation waits as a staged copy).
-        try:
-            from .publishing import job_path
-            staged = Path(json.loads(job_path(target).read_text(encoding='utf-8'))['staged']) if pending else target
-            replayed = (report.get('native_validation') or {}).get('packed_reference_match') is True
-            report['packing'] = packing_record(unpacked_identity, staged, packed_replayed=replayed)
-        except (OSError, ValueError, KeyError):
-            report['packing'] = {'recorded': False}
-        report = _write_report(report_path, report)
-        if pending:
-            emit(f"Nouvelle version prête ; remplacement à la fermeture du jeu : {target}")
-        else:
-            from .linux_desktop import publish_launcher
-            publish_launcher(target, report_path, report)
-            for previous_executable in previous_executables:
-                try:
-                    previous_executable.unlink(missing_ok=True)
-                    from .linux_desktop import retire_launcher
-                    retire_launcher(previous_executable,item.sha256)
-                except OSError as exc:
-                    emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
-        if report.get('version') == __version__ and (feedback(report).get('fingerprint') or not system.records_play):
-            if pending:
-                from .publishing import job_path
-                published_hash = json.loads(job_path(target).read_text(encoding='utf-8'))['sha256']
-            else:
-                published_hash = digest(target)
-            if system.knowledge_identity_after_conversion:
-                # The conversion has just found the game's key in the banks (Neo Geo: the prepared
-                # cartridge of a ZIP set). The receipt carries the request as the next batch will
-                # compute it, with the record this conversion used. Fresh and upgrade decisions
-                # above still used the parts computed before the conversion.
-                parts = request_parts(item, settings)
-                signature = parts['request']
-            report['export_receipt'] = {'schema': 3, 'request': signature, 'game': parts['game'],
-                                       'host': parts['host'], 'sha256': published_hash,
-                                       **({'core': core.id} if other_core else {})}
-            report = _write_report(report_path, report)
-        try:
-            if executable != target and executable != Path(report.get('build_executable', '')):
-                executable.unlink()
-        except OSError:
-            pass
-        # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
-        from .msu1_pack import place_for
-        place_for(system.id, item.path, target, item.title, item.sha256, emit)
-        if other_core:
-            from .core_records import keep_recording_choice
-            keep_recording_choice(target.parent, system.id, item.sha256, core, replaced)
-        # Published: nothing reads the game's build project again.
-        release_build(item, report, emit)
-        summary = fallback_summary(report, lenient=True)
-        summary['video_standard'] = summary['video_standard'] or item.video_hint
-        result.update(status="success", executable=str(target), report=str(report_path),
-            upgraded=bool(inherited), pending_install=pending, **summary)
-        if found:
-            result['route_verdict'] = found
-        if report.get('missing_hardware'):
-            result['missing_hardware'] = report['missing_hardware']
-        if shared_used:
-            result['shared_paths'] = shared_used
-        line = timings.describe(report.get('timings'))
-        if line:
-            emit(f'{item.title}: {line}')
+        _Conversion(f'{index+1}/{count}', item, system, game_output, reports, target, previous_executables, emit, options,
+                    result).run()
     except StopRequested:
         # Killed by Stop: the earlier export, if any, is untouched.
         result.update(status="stopped", message="Conversion arrêtée ; l’export précédent est conservé.")
@@ -834,6 +575,333 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
     finally:
         timings.stop(clock_token)
     return result
+
+
+class _Conversion:
+    """One game converted and published, in its steps (`run`); `result` is filled for the row."""
+
+    def __init__(self, position, item, system, game_output, reports, target, previous_executables, emit, options, result):
+        self.position, self.item, self.system, self.game_output = position, item, system, game_output
+        self.reports, self.target, self.previous_executables = reports, target, previous_executables
+        self.emit, self.options, self.result = emit, options, result
+        self.report_path = reports / report_folders.REPORT
+        self.shown = set()                      # what the conversion said: the publication does not repeat it
+        self.inherited = self.legacy = self.shared_used = self.known_used = None
+
+    def run(self):
+        self.settle_cover()
+        self.resolve_settings()
+        if self.up_to_date():
+            return
+        self.choose_paths()
+        self.convert()
+        self.complete_report()
+        self.publish()
+        self.record_receipt()
+        self.finish()
+
+    # --- what to convert with ---------------------------------------------------------------------------------------------
+    def settle_cover(self):
+        """The player's own cover for this game, or none when the player removed it."""
+        item = self.item
+        if item.cover is None:
+            from .compiled_games import Game
+            from .game_details import Cards
+            cards, game = Cards(), Game('',item.system,item.sha256,item.title)
+            item.cover = cards.override(game)
+            if item.cover is None and cards.removed(game):
+                self.options = {**self.options, 'use_cover': False}      # none is looked for
+
+    def resolve_settings(self):
+        """The settings this game is converted with, its core and its scan plan, and the request they make (`parts`)."""
+        item, system = self.item, self.system
+        settings = self.settings = dict(self.options)
+        self.force = settings.pop('force', False)
+        # Forcing from the queue rediscovers; Reconvert may still upgrade.
+        self.rediscover = settings.pop('rediscover', self.force)
+        # What the shared base gave this ROM before the batch (online.prepare_batch):
+        # it may choose the quick plan below and is never part of the request.
+        self.shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
+        # Console-specific options reach their own console's converter only:
+        # x68_*, ng_* and gb_* keys, md_advanced_scan (md, snes) and
+        # nes_advanced_scan are the profiles' option_keys.
+        drop_foreign_options(system.id, settings)
+        # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
+        # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
+        from .machine_cores import primary as primary_core, resolve as resolve_core
+        self.core = resolve_core(system.id, settings)
+        self.other_core = self.core is not None and self.core != primary_core(system.id)
+        if self.other_core:
+            self.shared = None
+        # Scan level, pass limit and frame budget resolve per console: a
+        # command-line level, else the console's saved entry, else the former
+        # switches. The former switch keys keep their meaning (and the request
+        # signature of standard conversions) for the consoles that had them.
+        from .scan_levels import plan_for
+        plan = self.plan = plan_for(system.id, settings.pop('console_scan', None),
+                                    passes=settings.get('passes', 3), frames=settings.get('frames'),
+                                    level=settings.pop('scan_level', None),
+                                    md_advanced_scan=bool(settings.get('md_advanced_scan')),
+                                    nes_advanced_scan=bool(settings.get('nes_advanced_scan')))
+        settings['passes'], settings['frames'] = plan.passes, plan.frames
+        for key in ('md_advanced_scan', 'nes_advanced_scan'):
+            if key in system.option_key_names:
+                settings[key] = plan.level in ('extended', 'thorough')
+        if plan.level != 'standard':
+            settings['scan_level'] = plan.level
+        if item.standard_override is not None:
+            settings['standard_override'] = item.standard_override
+        if system.converter_publishes:
+            settings['publish_result'] = False
+        from .freshness import request_parts
+        self.parts = request_parts(item, settings)
+        self.run_settings = settings
+        from .paths import save_game_language, save_game_pad_light
+        save_game_language(self.game_output, settings.get('language', 'en'))
+        save_game_pad_light(self.game_output, keep=True)     # D61: a new console's folder gets the converter's choice
+        # the report of the export of another core being replaced, read before it is rewritten
+        self.replaced = (report_folders.read_report(self.report_path) or {}) if self.other_core else {}
+
+    def up_to_date(self) -> bool:
+        """The export there is the one this request would make: nothing to do."""
+        from .freshness import current
+        item, target, report_path, emit = self.item, self.target, self.report_path, self.emit
+        if self.force or not target.is_file() or not current(item, target, report_path, self.parts['request'], emit,
+                                                             self.parts.get('former_requests', ())):
+            return False
+        from .linux_desktop import publish_launcher
+        publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
+        emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
+        from .msu1_pack import place_for
+        place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
+        self.result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
+        return True
+
+    def choose_paths(self):
+        """The paths known before any discovery (`inherited`: the export there, `shared_used`, `known_used`), and the quick
+        settings when one of them makes discovery useless."""
+        from .freshness import upgradable
+        from .scan_levels import plan_for
+        item, system, emit, settings = self.item, self.system, self.emit, self.settings
+        # Only the player shell changed and no new paths were found: rebuild
+        # from the paths already learned, checked on the quick routes only.
+        self.inherited = None if self.rediscover or not self.target.is_file() else upgradable(
+            item, self.target, self.report_path, self.parts, emit)
+        self.legacy = self.inherited.get('legacy_release') if self.inherited else None
+        if self.legacy:
+            emit(f'{item.title}: exported by Retro-Recomp {self.legacy}; its game code is listed as equivalent, so the '
+                 'executable is rebuilt with the current tools and rechecked on the quick routes '
+                 '(a full conversion follows if that does not pass).')
+        elif self.inherited:
+            emit(f'{item.title}: only menus/presentation changed and no new paths were found; '
+                 'upgrading the executable without rediscovery (quick check).')
+        # A machine whose discovery finds more than the shared paths hold (docs/X68000.md) keeps its full scan; its received paths still guide it.
+        quick_allowed = getattr(system.shared_knowledge, 'quick_check_from_shared', True)
+        if self.shared and not self.inherited:
+            self.shared_used = self.use_shared(quick_allowed)
+        # A game whose paths are qualified in the base: they come from a qualified
+        # Standard conversion, so a Standard scan would find nothing more. Rebuild
+        # from them with the quick check rather than rediscover (Extended and
+        # Thorough still search further).
+        if (not self.inherited and not (self.shared_used and self.shared_used['quick']) and not self.rediscover and quick_allowed
+                and self.plan.level == 'standard' and not self.other_core):
+            from .knowledge_exchange import _bundled, _entries
+            if _entries(system.id, _bundled(system.id, item.sha256)):
+                self.known_used = {'level': 'standard', 'quick': True}
+                emit(f'{item.title}: paths qualified in the base: quick check instead of discovery.')
+        if self.inherited or (self.shared_used and self.shared_used['quick']) or self.known_used:
+            quick = plan_for(system.id, None, passes=settings['passes'], frames=settings['frames'], level='quick')
+            self.run_settings = {**settings, 'passes': quick.passes, 'frames': quick.frames, 'scan_level': 'quick'}
+            for key in ('md_advanced_scan', 'nes_advanced_scan'):
+                if key in self.run_settings:
+                    self.run_settings[key] = False
+
+    def use_shared(self, quick_allowed) -> dict | None:
+        """What the paths received for this game allow, while the imported banks hold them (not set aside after a failure)."""
+        from .knowledge import imported_game, imported_observations, imported_record
+        from .scan_levels import LEVELS
+        item, system, shared, plan = self.item, self.system, self.shared, self.plan
+        if not (imported_record(system.id, item.sha256) or imported_observations(system.id, item.sha256)
+                or imported_game(system.id, item.sha256)):
+            return None
+        level = shared.get('level') if shared.get('level') in LEVELS else None
+        used = {'level': level, 'records': int(shared.get('records') or 0),
+                'quick': bool(level and not self.rediscover and quick_allowed
+                              and LEVELS.index(level) >= LEVELS.index(plan.level))}
+        self.emit(f'{item.title}: shared paths, level {level}: quick check instead of discovery.'
+                  if used['quick'] else
+                  f'{item.title}: shared paths{f", level {level}" if level else ""}: '
+                  f'{plan.level} discovery starting from them.')
+        return used
+
+    # --- the conversion ---------------------------------------------------------------------------------------------------
+    def convert_emit(self, message):
+        self.shown.add(message)
+        self.emit(f"[{self.position} - {self.item.title}] {message}")
+
+    def publish_emit(self, message):
+        # A console that packs its executable during the conversion (Neo Geo, CPS-1) has already said
+        # why UPX left it unpacked; the publication packs the same build again and finds the same reason.
+        if message not in self.shown:
+            self.emit(f"{self.item.title}: {message}")
+
+    def convert_with(self, arguments):
+        # A core choice is part of the request and the identity, never a converter argument: the converter is told its
+        # core's mode through `backend` (machine_cores.resolve).
+        from .machine_cores import option_names as core_options
+        from .format_routing import prepared_input
+        item = self.item
+        arguments = {key: value for key, value in arguments.items() if key not in core_options()}
+        with prepared_input(self.system, item.path, self.convert_emit) as source:
+            return self.system.convert(source, title=item.title, output=self.reports, cover=item.cover,
+                emit=self.convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
+
+    def convert(self):
+        """The machine's converter; a quick rebuild that does not pass its checks is followed by the conversion in full."""
+        item = self.item
+        try:
+            self.executable = self.convert_with(self.run_settings)
+        except Exception as exc:
+            if not (self.legacy or self.known_used) or isinstance(exc, StopRequested):
+                raise
+            # The earlier export is still in place: nothing was published. Never leave it
+            # half-upgraded; convert the game in full, with every route, instead.
+            reason = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
+            self.emit(f'{item.title}: the rebuilt export of Retro-Recomp {self.legacy} did not pass its checks ({reason}); '
+                      'converting the game in full instead.' if self.legacy else
+                      f'{item.title}: the quick check from the qualified paths in the base did not pass ({reason}); '
+                      'discovering the game in full instead.')
+            self.inherited, self.known_used, self.run_settings = None, None, self.settings
+            timings.collapse(timings.FAILED_QUICK)
+            self.executable = self.convert_with(self.run_settings)
+
+    # --- its report and its publication -----------------------------------------------------------------------------------
+    def complete_report(self):
+        """The converter's report with what the batch knows: the verdict on its routes, the paths used, the core."""
+        report = self.report = json.loads(self.report_path.read_text(encoding="utf-8"))
+        from .languages import GAME_LANGUAGES
+        report.update(ui_languages=list(GAME_LANGUAGES),language_switch_key='F7',
+                      language_scope='Retro-Recomp host menus; cartridge text unchanged')
+        # A game whose every test route is still or black is delivered, and said so: the report's words, the log, the window.
+        from . import route_verdict
+        self.verdict = route_verdict.verdict(report, fallback_summary(report, lenient=True)['interpreter_percent'])
+        report.pop('route_verdict', None)
+        if self.verdict:
+            report['route_verdict'] = self.verdict
+            sentence = route_verdict.words(self.verdict)
+            report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
+            self.publish_emit(sentence)
+        if self.inherited:
+            from .freshness import upgrade_record
+            report['upgrade'] = upgrade_record(self.inherited)
+        if self.shared_used:
+            report['shared_paths'] = self.shared_used
+        if self.known_used:
+            report['bundled_paths'] = self.known_used
+        # Do two exports of this game compute the same frames (multiplayer)? Read from the generated sources
+        # while the build project is still there; never from the cover, the title or the folder.
+        from . import simulation_identity
+        if self.core is not None:
+            report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
+        report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
+
+    def publish(self):
+        """The build takes the place of the game there, or waits for it to close (`pending`); the report is finished first."""
+        report, target, emit = self.report, self.target, self.emit
+        temporary = self.reports / "published-executable.tmp"
+        stage_build(report, self.executable, temporary)
+        # Linux with Retro-Anvil: the program needs no glibc above the kit's (anvil.GLIBC), or nothing is published.
+        from .anvil import check_glibc_ceiling
+        try:
+            check_glibc_ceiling(temporary)
+        except RuntimeError:
+            temporary.unlink(missing_ok=True)
+            raise
+        report.setdefault('rom', {})['sha256'] = self.item.sha256
+        report.update(executable=target.name, published_directory=str(self.game_output),
+                      source_rom=str(self.item.path.resolve()))
+        report = _write_report(self.report_path, report)
+        # Finish the report before replacing a working executable.
+        from .packing import file_identity, packing_record
+        unpacked_identity = file_identity(temporary)
+        try:
+            with timings.phase('publication'):
+                pending = self.pending = publish_build(temporary, target, report, trailer=self.system.identity_trailer,
+                                                       emit=self.publish_emit)
+        finally:
+            temporary.unlink(missing_ok=True)
+        # Record what was published (a pending installation waits as a staged copy).
+        try:
+            from .publishing import job_path
+            staged = Path(json.loads(job_path(target).read_text(encoding='utf-8'))['staged']) if pending else target
+            replayed = (report.get('native_validation') or {}).get('packed_reference_match') is True
+            report['packing'] = packing_record(unpacked_identity, staged, packed_replayed=replayed)
+        except (OSError, ValueError, KeyError):
+            report['packing'] = {'recorded': False}
+        self.report = report = _write_report(self.report_path, report)
+        if pending:
+            emit(f"Nouvelle version prête ; remplacement à la fermeture du jeu : {target}")
+            return
+        from .linux_desktop import publish_launcher, retire_launcher
+        publish_launcher(target, self.report_path, report)
+        for previous_executable in self.previous_executables:
+            try:
+                previous_executable.unlink(missing_ok=True)
+                retire_launcher(previous_executable, self.item.sha256)
+            except OSError as exc:
+                emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
+
+    def record_receipt(self):
+        """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""
+        from .freshness import digest, feedback, request_parts
+        report, target, system = self.report, self.target, self.system
+        if report.get('version') != __version__ or not (feedback(report).get('fingerprint') or not system.records_play):
+            return
+        if self.pending:
+            from .publishing import job_path
+            published_hash = json.loads(job_path(target).read_text(encoding='utf-8'))['sha256']
+        else:
+            published_hash = digest(target)
+        if system.knowledge_identity_after_conversion:
+            # The conversion has just found the game's key in the banks (Neo Geo: the prepared
+            # cartridge of a ZIP set). The receipt carries the request as the next batch will
+            # compute it, with the record this conversion used. Fresh and upgrade decisions
+            # above still used the parts computed before the conversion.
+            self.parts = request_parts(self.item, self.settings)
+        report['export_receipt'] = {'schema': 3, 'request': self.parts['request'], 'game': self.parts['game'],
+                                   'host': self.parts['host'], 'sha256': published_hash,
+                                   **({'core': self.core.id} if self.other_core else {})}
+        self.report = _write_report(self.report_path, report)
+
+    def finish(self):
+        """The build's files leave, those the game reads beside it are placed, and the row gets its result."""
+        item, system, target, emit, report = self.item, self.system, self.target, self.emit, self.report
+        try:
+            if self.executable != target and self.executable != Path(report.get('build_executable', '')):
+                self.executable.unlink()
+        except OSError:
+            pass
+        # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
+        from .msu1_pack import place_for
+        place_for(system.id, item.path, target, item.title, item.sha256, emit)
+        if self.other_core:
+            from .core_records import keep_recording_choice
+            keep_recording_choice(target.parent, system.id, item.sha256, self.core, self.replaced)
+        # Published: nothing reads the game's build project again.
+        release_build(item, report, emit)
+        summary = fallback_summary(report, lenient=True)
+        summary['video_standard'] = summary['video_standard'] or item.video_hint
+        self.result.update(status="success", executable=str(target), report=str(self.report_path),
+            upgraded=bool(self.inherited), pending_install=self.pending, **summary)
+        if self.verdict:
+            self.result['route_verdict'] = self.verdict
+        if report.get('missing_hardware'):
+            self.result['missing_hardware'] = report['missing_hardware']
+        if self.shared_used:
+            self.result['shared_paths'] = self.shared_used
+        line = timings.describe(report.get('timings'))
+        if line:
+            emit(f'{item.title}: {line}')
 
 
 def _past_time_limit(error: BaseException | None) -> bool:
