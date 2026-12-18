@@ -1115,8 +1115,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         """The window closed: the queue is kept for the next start (F-V12), a pause never outlives it, a running line stops now."""
         try:
             self.save_queue()
-        except Exception:                       # never in the way of closing
-            pass
+        except Exception as error:              # never in the way of closing
+            from .game_logs import swallowed
+            swallowed('queue at close', error)
         self.closing = True                     # a scan cut by the close keeps its unread files in the saved queue
         self.resume()
         if self.line is not None:

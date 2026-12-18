@@ -74,7 +74,7 @@ def _user_names() -> set:
     names = {os.environ.get('USERNAME', ''), os.environ.get('USER', ''), Path.home().name}
     try:
         names.add(getpass.getuser())
-    except Exception:   # no user database (some containers)
+    except (OSError, ImportError, KeyError):    # no user database (some containers)
         pass
     return {name for name in names if len(name) >= 3}
 

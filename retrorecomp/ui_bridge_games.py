@@ -22,6 +22,7 @@ from . import box_art_cache, core_budget, game_names, run_priority
 from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
+from .game_logs import swallowed
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
@@ -397,8 +398,8 @@ class GamesServices(CoverApplier):
         self.game_process, self.played = process, game
         try:
             self.played_memory().mark_played(game)
-        except Exception:
-            pass
+        except Exception as error:      # the game is started: only its date is lost
+            swallowed('last played', error)
 
         def watch():
             process.wait()
@@ -468,8 +469,8 @@ class GamesServices(CoverApplier):
             cards = Cards()
             try:
                 cards.from_rom_gamelist(game)       # opening a card: a scraped gamelist beside the source ROM (never the wall)
-            except Exception:
-                pass
+            except Exception as error:          # the card is shown from what is saved
+                swallowed('card', error, ValueError)
             cover = cards.cover(game)
             if cover is None:           # its machine's icon, as in the front-end
                 from .cover_apply import stand_in

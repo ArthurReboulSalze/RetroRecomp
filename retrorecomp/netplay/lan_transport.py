@@ -1416,8 +1416,9 @@ class RoomGuest(GuestLate):
                     sink = match.sink
                     if sink is not None:
                         sink(seat, packet)
-            except Exception:
-                pass
+            except Exception as error:      # what the caller does with it never stops the room's thread
+                from ..game_logs import swallowed
+                swallowed('room', error)
 
     @property
     def counters(self) -> dict:

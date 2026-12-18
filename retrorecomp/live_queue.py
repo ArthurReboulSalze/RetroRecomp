@@ -234,8 +234,9 @@ class LiveLine:
     def _task(self, entry):
         try:
             entry.work()
-        except Exception:
-            pass                                # a task says its own failure (the reconversion counts it)
+        except Exception as error:              # a task says its own failure (the reconversion counts it)
+            from .game_logs import swallowed
+            swallowed('task of the line', error)
         finally:
             with self.condition:
                 self._finish(entry)

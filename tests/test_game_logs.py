@@ -178,5 +178,19 @@ class GuestConfig(unittest.TestCase):
         self.assertEqual(Path(config['room']['log']), Path('D:/x/datas/logs/room.log'))
 
 
+class Swallowed(unittest.TestCase):
+    def test_an_unexpected_failure_leaves_one_line_and_a_normal_one_none(self):
+        import io
+        with patch.object(sys, 'stderr', io.StringIO()) as said, patch.object(game_logs, '_SWALLOWED', set()):
+            game_logs.swallowed('place', ConnectionError('offline'))
+            game_logs.swallowed('place', ValueError('expected here'), ValueError)
+            self.assertEqual(said.getvalue(), '')
+            for _ in range(3):
+                game_logs.swallowed('place', TypeError('a bug'))
+            self.assertEqual(said.getvalue(), '[place] TypeError: a bug\n')
+        with patch.object(sys, 'stderr', None):
+            game_logs.swallowed('place', TypeError('no stderr: nothing, and no error'))
+
+
 if __name__ == '__main__':
     unittest.main()

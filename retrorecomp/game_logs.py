@@ -12,6 +12,7 @@ personal data redacted, only into a bundle the player writes himself).
 from __future__ import annotations
 
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -26,6 +27,24 @@ def logs_folder(root: Path | None = None) -> Path:
     """`datas/logs` of the converter (the room log and the games' folder live there)."""
     from . import paths
     return paths.data_directory(root) / 'logs'
+
+
+_SWALLOWED: set = set()
+
+
+def swallowed(where: str, error: BaseException, *expected) -> None:
+    """One line on the converter's stderr (datas/logs/bridge.log from a windowed build, ui_bridge.quiet_stderr) for a failure that
+    stops nothing on purpose and that nobody is told: the next reader knows it happened. Silent for what is normal there
+    (offline, a file in use: OSError, and the kinds `expected`), and said once a run for each failure. Never raises."""
+    if isinstance(error, (OSError, *expected)):
+        return
+    try:
+        line = f'[{where}] {type(error).__name__}: {error}'
+        if line not in _SWALLOWED and sys.stderr is not None:
+            _SWALLOWED.add(line)
+            print(line, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass                        # a closed stderr
 
 
 def _safe(name: str) -> str:

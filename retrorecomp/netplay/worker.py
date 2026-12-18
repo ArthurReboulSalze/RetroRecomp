@@ -155,8 +155,9 @@ def run_worker(fd_in: int, fd_out: int) -> int:
                     break
                 for kind, payload in reader.feed(chunk):
                     act(kind, payload)
-        except Exception:       # a closed channel, a broken one, a message that is not what it should be: the converter is gone
-            pass
+        except Exception as error:      # a closed channel, a broken one, a message that is not what it should be: the converter is gone
+            from ..game_logs import swallowed
+            swallowed('match worker', error)
         if not finished.is_set():       # the converter is gone: this seat leaves, the game stops by itself
             driver.stop()
             if not finished.wait(END_WAIT):

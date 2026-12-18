@@ -452,8 +452,9 @@ def resume_all() -> None:
     for pause in pauses:
         try:
             pause.stop()
-        except Exception:
-            pass
+        except Exception as error:      # the others are still resumed
+            from .game_logs import swallowed
+            swallowed('pause', error)
     core_budget.resume(every=True)
 
 

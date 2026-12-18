@@ -407,13 +407,15 @@ def after_run() -> None:
     """The end of a command-line conversion: what changed goes at once, without a word, within COMMAND_BUDGET seconds
     and without retries; the rest goes at the window's next start. Never fails nor holds a command."""
     def send():
+        from . import online_link
+        from .game_logs import swallowed
         try:
             from .paths import load_preferences
             if load_preferences().get('send_after_batch', True) is False and not owes_withdrawal():
                 return
             deliver(line={'timeout': COMMAND_BUDGET, 'retry': False})
-        except Exception:       # a network or a disk fault here must not change the command's result
-            pass
+        except Exception as error:       # a network or a disk fault here must not change the command's result
+            swallowed('counts', error, online_link.ServiceConnectionError, online_link.ServiceError)
     worker = threading.Thread(target=send, daemon=True, name='retro-recomp-counts')
     worker.start()
     worker.join(COMMAND_BUDGET)

@@ -319,8 +319,9 @@ def _tell_waiting(system_id: str, running: int) -> None:
     for listener in listeners:
         try:
             listener(system_id, running)
-        except Exception:       # a log line must never stop a conversion
-            pass
+        except Exception as error:       # a log line must never stop a conversion
+            from .game_logs import swallowed
+            swallowed('memory wait', error)
 
 
 @contextlib.contextmanager

@@ -22,6 +22,7 @@ import select
 import zipfile
 
 from . import __label__, __version__, tls_roots
+from .game_logs import swallowed
 from .platforms import target_id
 from .throttle import Throttle
 
@@ -999,8 +1000,8 @@ def install_toolchain(progress) -> None:
     for extra in (install_object_store, install_windows_sdl):
         try:
             extra(progress)
-        except Exception:
-            pass
+        except Exception as error:
+            swallowed('optional tool', error, UpdateConnectionError, UpdateServiceError, ToolInstallError)
 
 
 def install_object_store(progress) -> Path:
@@ -1175,8 +1176,8 @@ def install_anvil(progress, step=None) -> Path:
         use_installed_tools()
         try:
             install_object_store(progress)   # the compiled-code cache, from ccache's own release; optional; under the same lock
-        except Exception:
-            pass
+        except Exception as error:
+            swallowed('optional tool', error, UpdateConnectionError, UpdateServiceError, ToolInstallError)
     return target
 
 

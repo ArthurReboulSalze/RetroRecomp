@@ -13,6 +13,7 @@ import time
 import webbrowser
 
 from . import online
+from .game_logs import swallowed
 from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY, base_is_newer, update_error_text
 from .i18n import STRINGS, log_text
 from .paths import program
@@ -95,8 +96,8 @@ class ExtrasServices:
                 with urllib.request.urlopen(request, timeout=4) as answer:
                     if answer.status == 200:
                         target = address
-            except Exception:
-                pass
+            except Exception as error:          # the site does not answer: the page on GitHub
+                swallowed('faq', error)
         webbrowser.open_new_tab(target)
         return {}
 
@@ -301,8 +302,8 @@ class ExtrasServices:
                 knowledge_exchange.clean_leftovers()
                 if getattr(sys, 'frozen', False):
                     updater.clean_leftovers(program())
-            except Exception:
-                pass
+            except Exception as error:          # what is left stays on the disk
+                swallowed('clean-up at start', error)
             self.send_kept_reports()
             self.refresh_reported()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-leftovers').start()
@@ -538,8 +539,8 @@ class ExtrasServices:
                 self.set_preferences({'reports_checked': time.time()})
                 reports_sent.merge(online.my_reports())
                 self.tell_reported()
-        except Exception:
-            pass
+        except Exception as error:      # the marks wait for the next day
+            swallowed('reports', error, online.ServiceConnectionError, online.ServiceError)
 
     @background
     def op_reports_send(self, keys, logs=None, confirmed=False):
@@ -623,13 +624,13 @@ class ExtrasServices:
             try:
                 from .updater import missing_build_tools
                 state['tools_missing'] = bool(missing_build_tools())
-            except Exception:
-                pass
+            except Exception as error:          # the estimate goes without it
+                swallowed('build tools', error)
             try:
                 from .core import dependencies_ready
                 state['shared_missing'] = not dependencies_ready()
-            except Exception:
-                pass
+            except Exception as error:
+                swallowed('shared parts', error)
             self.first_use_state = state
             self.channel.event('estimate_stale')
         threading.Thread(target=worker, daemon=True, name='retro-recomp-first-use').start()

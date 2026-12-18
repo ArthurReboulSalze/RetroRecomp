@@ -519,8 +519,9 @@ def _apply_cap(gb):
     from . import object_store
     try:
         object_store.apply_cap(gb)
-    except Exception:
-        pass
+    except Exception as error:          # the cache keeps its size until the next change
+        from .game_logs import swallowed
+        swallowed('cache size', error)
 
 
 def _projects_figures(projects):

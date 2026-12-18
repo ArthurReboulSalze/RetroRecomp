@@ -354,8 +354,9 @@ class LobbyController:
         if found is not None and found.mapped:
             try:                                   # the box's port goes when the room goes (a lease ends it anyway)
                 self.unmap(found)
-            except Exception:
-                pass
+            except Exception as error:
+                from ..game_logs import swallowed
+                swallowed('closing the port', error)
         if worker is None or closed:
             return
         try:

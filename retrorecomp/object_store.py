@@ -181,11 +181,12 @@ def install_in_background() -> None:
         _INSTALL_TRIED = True
 
     def worker():
+        from .game_logs import swallowed
+        from .updater import ToolInstallError, UpdateConnectionError, UpdateServiceError, install_object_store
         try:
-            from .updater import install_object_store
             install_object_store(lambda *args: None)
-        except Exception:
-            pass                         # offline, or the download refused: the builds go on without the cache
+        except Exception as error:       # offline, or the download refused: the builds go on without the cache
+            swallowed('object store', error, ToolInstallError, UpdateConnectionError, UpdateServiceError)
     threading.Thread(target=worker, name='object-store-install', daemon=True).start()
 
 

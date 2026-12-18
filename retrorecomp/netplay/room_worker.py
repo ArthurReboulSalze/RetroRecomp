@@ -823,8 +823,9 @@ class RoomWorker:
                     break
                 for kind, payload in self.reader.feed(chunk):
                     self._channel_message(kind, payload)
-        except Exception:       # a closed channel, a broken one, a message that is not what it should be: the converter is gone
-            pass
+        except Exception as error:      # a closed channel, a broken one, a message that is not what it should be: the converter is gone
+            from ..game_logs import swallowed
+            swallowed('room worker', error)
         self.finished.set()
 
     def _channel_message(self, kind: int, payload: bytes) -> None:

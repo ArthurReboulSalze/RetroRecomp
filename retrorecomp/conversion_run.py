@@ -152,8 +152,9 @@ class RunHost:
                     return
                 rejected = rejected or flagged
             online.note_conversion(game.system, identity, rejected=rejected)
-        except Exception:
-            pass
+        except Exception as error:      # the note is lost, never the conversion
+            from .game_logs import swallowed
+            swallowed('note of a conversion', error)
 
 
 class BatchSide:

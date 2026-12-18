@@ -181,6 +181,7 @@ class OnlineService:
             self.thread.start()
 
     def run(self) -> None:
+        from .game_logs import swallowed
         while not self.stop_event.wait(STEP_SECONDS):
             now = self.clock()
             for step in (lambda: self.reader.step(now, self.shown),
@@ -188,8 +189,8 @@ class OnlineService:
                          lambda: self.flow is not None and self.flow.step(now)):
                 try:
                     step()
-                except Exception:           # a bug here never ends the thread: the list and the room go on
-                    pass
+                except Exception as error:  # a bug here never ends the thread: the list and the room go on
+                    swallowed('online list', error)
 
     def publish(self, describe) -> None:
         with self.lock:
