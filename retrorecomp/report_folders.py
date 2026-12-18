@@ -56,7 +56,9 @@ RECENT_SECONDS = 3600
 WALK_LIMIT = 4000
 # Folders of one name kept in reports-merged.
 KEEP_MERGED = 3
-MAX_REPORT = 16 * 1024 * 1024
+# The largest report read: a Nintendo 64 game's reached 55 MB (its route's full record). Up to 1.15.5 a report over 16 MB was taken as
+# damaged, and the scan listed the game from a rebuilt one, its figures unknown.
+MAX_REPORT = 128 * 1024 * 1024
 SHA = re.compile('[0-9a-f]{64}')
 
 _CONVERTING: dict[str, int] = {}

@@ -19,11 +19,12 @@ from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
 from . import game_titles
+from .report_folders import MAX_REPORT
 from .report_schema import OTHER_ROLES
 from . import __version__
 
 SHA = re.compile('[0-9a-f]{64}')
-MAX_JSON = 16 * 1024 * 1024
+MAX_JSON = MAX_REPORT
 MAX_GAMES = 50000
 SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states', 'media'}
 STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified','unknown_core'}

@@ -205,6 +205,19 @@ class ScanClaims(Scratch):
         self.assertTrue((self.machine / 'datas' / report_folders.MERGED / A).is_dir(), 'the rebuilt one set aside')
         newer.assert_not_called()
 
+    def test_a_large_report_is_read_and_takes_the_place_of_the_one_rebuilt_for_it(self):
+        """The Nintendo 64 games of a real library (18 December 2026): reports of 32 to 55 MB, over the 16 MB limit, were taken as
+        damaged; the scan had written « rebuilt » ones and the games had lost their level and version."""
+        self.exe('Game.exe')
+        real = report(self.reports / f'Game-{A[:12]}', A, 'Game.exe')
+        data = json.loads(real.read_text(encoding='utf-8'))
+        real.write_text(json.dumps({**data, 'scan_level': 'extended', 'record': 'x' * (17 << 20)}), encoding='utf-8')
+        aged(real.parent, OLD)
+        report(self.reports / A, A, 'Game.exe', rebuilt=True, age=OLD + 60)
+        game, _ = self.scan()
+        self.assertEqual((Path(game.report), game.rebuilt, game.level), (real, False, 'extended'))
+        self.assertEqual([path.name for path in self.reports.iterdir()], [real.parent.name])
+
     def test_a_later_converters_report_holds_the_merge_from_the_same_listing(self):
         self.exe('Game.exe')
         report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD + 60)
