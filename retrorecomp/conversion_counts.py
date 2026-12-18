@@ -184,12 +184,13 @@ def _reported() -> set:
     before this list existed, from a command line included."""
     from .compiled_games import game_from_report
     from .paths import games_root, load_preferences, preferred_games_root
+    from .report_folders import is_there, report_files
     found = []
     for root in {games_root(), preferred_games_root(load_preferences())[0]}:
-        for path in root.glob('*/datas/reports/*/conversion-report.json'):
+        for path in (report for folder in root.glob('*') for report in report_files(folder)):
             try:
                 game = game_from_report(path)
-                if Path(game.executable).is_file():
+                if is_there(game.executable):
                     found.append((game.system, game.identity))
             except (OSError, ValueError, TypeError, KeyError):
                 continue

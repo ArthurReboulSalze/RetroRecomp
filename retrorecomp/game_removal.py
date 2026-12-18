@@ -106,7 +106,8 @@ def _shared_saves(game, leaving=()) -> tuple[str, bool]:
     if not isinstance(archive, str) or not archive:
         return '', False
     executable = Path(game.executable)
-    for report in (executable.parent / 'datas' / 'reports').glob('*/conversion-report.json'):
+    from .report_folders import report_files
+    for report in report_files(executable.parent):
         if report == Path(game.report):
             continue
         try:

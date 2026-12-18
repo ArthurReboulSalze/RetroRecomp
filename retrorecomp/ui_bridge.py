@@ -616,8 +616,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             return set()
         with inventory.lock:
             games = list(inventory.games.values())
-        return {os.path.normcase(os.path.abspath(game.source)) for game in games
-                if game.source and os.path.isfile(game.executable)}
+        from .report_folders import there
+        return {os.path.normcase(os.path.abspath(game.source)) for game in there(game for game in games if game.source)}
 
     def op_open_url(self, which):
         """A page in the web browser: a page of the site (`site:/account`, SITE_PAGES), or a cover service's page for its key

@@ -27,6 +27,10 @@ another executable that is there (a copy of the game beside it: another export).
 is. At most KEEP_MERGED folders of one name are kept in `reports-merged` (a converter of the release before that names the
 game's folder again at each conversion never makes it grow), the oldest going first.
 
+« Is this game converted, and where are its executable and its report » is answered by `find_export` alone: the queue and the
+batch's previous export ask it, with the library's rows (`there`) when the caller has them. The executable that is there
+decides; a list that says otherwise never does.
+
 A folder name is only ever made from a whole identity (64 hex digits); anything else is refused (`name_for` raises), and
 the batch falls back to the name of 1.15.3. The 64 digits are no longer than the titles 1.15.3 used (60 characters and 13),
 and no build happens in a report folder (builds are under the converter's `.build`).
@@ -128,19 +132,28 @@ class Entry:
         return self._modified
 
 
+def report_files(machine_folder):
+    """Every report file of a machine's folder, one per report folder."""
+    return reports_folder(machine_folder).glob('*/' + REPORT)
+
+
+def read_report(report) -> dict | None:
+    """The JSON of a report file; None when it is missing, damaged, too large or not an object."""
+    try:
+        with Path(report).open('rb') as stream:
+            raw = stream.read(MAX_REPORT + 1)
+        data = json.loads(raw) if len(raw) <= MAX_REPORT else None
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def entry(report, data: dict | None = None) -> Entry | None:
     """The entry of one report file (its JSON already read: `data`), None when it is not a report of a game (unreadable, no
     identity, no executable file name)."""
     report = Path(report)
     if data is None:
-        try:
-            with report.open('rb') as stream:
-                raw = stream.read(MAX_REPORT + 1)
-            if len(raw) > MAX_REPORT:
-                return None
-            data = json.loads(raw)
-        except (OSError, ValueError):
-            return None
+        data = read_report(report)
     if not isinstance(data, dict):
         return None
     rom, name = data.get('rom'), data.get('executable')
@@ -228,6 +241,58 @@ def find(machine_folder, identity: str, *, executable: str = '', listing: Listin
     found = list(entries) if entries is not None else entries_of(machine_folder, identity, listing=listing)
     best = choose(found, machine_folder, executable)
     return best.report if best is not None else None
+
+
+@dataclass
+class Export:
+    """A game that is converted: its executable, which is there, and its report. `data`: what the conversion measured, read
+    from that report; None when the report is missing, unreadable or rebuilt by the scan (nothing was measured). `row`: the
+    library's row that named it (compiled_games.Game), None when the machine's folder did."""
+    executable: Path
+    report: Path | None = None
+    data: dict | None = None
+    row: object = None
+
+
+def is_there(executable) -> bool:
+    """Whether a converted game is there: its executable is a file now, whatever any list says."""
+    try:
+        return bool(executable) and os.path.isfile(executable)
+    except (OSError, ValueError):
+        return False
+
+
+def there(rows) -> list:
+    """The library's rows (compiled_games.Game) whose executable is there."""
+    return [row for row in rows if is_there(row.executable)]
+
+
+def export_of(report, identity: str, machine_folder) -> Export | None:
+    """The export a real report of this game describes, when its executable is in `machine_folder`; else None."""
+    data = read_report(report)
+    found = entry(report, data) if data is not None else None
+    if found is None or found.identity != identity or found.rebuilt or not is_there(Path(machine_folder) / found.executable):
+        return None
+    return Export(Path(machine_folder) / found.executable, found.report, data)
+
+
+def find_export(machine_folder, identity: str, *, listing: Listing | None = None, entries=None, rows=()) -> Export | None:
+    """« Is this game converted, and where are its executable and its report »: the one answer (see the module's text).
+
+    First the machine's folder: the report that names the game best (`choose`), when it is a conversion's own and its
+    executable is there. Then the library's `rows` of this game (an export the player moved or sorted, a report lost or
+    rebuilt): the first whose executable is there, with what its own report says when that is a real one."""
+    if not identity:
+        return None
+    report = find(machine_folder, identity, listing=listing, entries=entries)
+    found = export_of(report, identity, machine_folder) if report is not None else None
+    if found is not None:
+        return found
+    for row in there(rows):
+        executable = Path(row.executable)
+        own = export_of(row.report, identity, executable.parent) if row.report else None
+        return own or Export(executable, Path(row.report) if row.report else None, None, row)
+    return None
 
 
 def folder_for(machine_folder, identity: str, *, executable: str = '', listing: Listing | None = None,

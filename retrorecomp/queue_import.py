@@ -3,7 +3,6 @@ existing export, and its readable title. Shared by the Tk window (gui_queue.py) 
 (ui_bridge.py)."""
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -73,55 +72,31 @@ def known_exports(inventory) -> dict:
     return found
 
 
-def library_result(item, known) -> tuple[dict, bool] | None:
-    """The existing export the library index holds for this game (same machine, same ROM SHA-256) whose executable is still
-    there, wherever it sits under the games folder, with or without its report, rebuilt or not; None when there is none.
-    The result has no figures a report was not read for: a rebuilt or missing report leaves the level unknown, never standard."""
-    for game in known.get((item.system, item.sha256), ()) if known and item.sha256 else ():
-        try:
-            if not os.path.isfile(game.executable):
-                continue
-            target = Path(game.executable)
-            pending = is_pending(target)
-        except (OSError, ValueError):
-            continue
-        reportless = game.reportless or game.rebuilt
-        result = dict(status='success', executable=str(target.resolve()), report=game.report, pending_install=pending,
-                      video_standard=item.video_hint, interpreter_percent=None, from_library=True,
-                      level='' if reportless else game.level)
-        if game.missing_hardware:
-            result['missing_hardware'] = list(game.missing_hardware)
-        return result, pending
-    return None
-
-
-def report_result(item, report_path: Path, folder: Path):
-    """(result, status) from a real conversion report whose executable is in `folder` and whose ROM is this item's; None
-    otherwise (no report, a rebuilt one, another ROM, the executable gone)."""
+def export_result(item, export) -> tuple[dict, str]:
+    """(result, status) of a queue row whose game is converted (`export`, report_folders.find_export): the figures of its report,
+    or none when it has no report a conversion wrote: the level is then unknown, never standard."""
+    target, report = export.executable, export.data
+    pending = is_pending(target)
+    result = dict(status='success', executable=str(target.resolve()), report=str(export.report or ''), pending_install=pending)
     try:
-        report = json.loads(report_path.read_text(encoding='utf-8'))
-        filename = report['executable']
-        if Path(filename).name != filename:
-            raise ValueError('Invalid executable filename in report')
-        if report.get('rebuilt'):
-            raise ValueError('Rebuilt from the executable: no conversion result to show')
-        target = folder / filename
-        if not (target.is_file() and report.get('rom', {}).get('sha256') == item.sha256):
-            return None
-        pending = is_pending(target)
-        summary = fallback_summary(report, lenient=True)
-        summary['video_standard'] = summary['video_standard'] or item.video_hint
-        result = dict(status='success', executable=str(target.resolve()), report=str(report_path),
-                      pending_install=pending, **summary)
-        if isinstance(report.get('route_verdict'), dict):
-            result['route_verdict'] = report['route_verdict']
-        if report.get('missing_hardware'):
-            result['missing_hardware'] = report['missing_hardware']
-        status = ('pending_install' if pending else 'created_look' if 'route_verdict' in result else
-                  'created_experimental' if report.get('status') == 'experimental' else 'created')
-        return result, status
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
+        summary = fallback_summary(report, lenient=True) if report is not None else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        summary = report = None                     # a report nothing can be read from says nothing
+    if summary is None:
+        row = export.row
+        known = row is not None and not (row.reportless or row.rebuilt)
+        result.update(video_standard=item.video_hint, interpreter_percent=None, from_library=True, level=row.level if known else '')
+        if row is not None and row.missing_hardware:
+            result['missing_hardware'] = list(row.missing_hardware)
+        return result, 'pending_install' if pending else 'created'
+    summary['video_standard'] = summary['video_standard'] or item.video_hint
+    result.update(summary)
+    if isinstance(report.get('route_verdict'), dict):
+        result['route_verdict'] = report['route_verdict']
+    if report.get('missing_hardware'):
+        result['missing_hardware'] = report['missing_hardware']
+    return result, ('pending_install' if pending else 'created_look' if 'route_verdict' in result else
+                    'created_experimental' if report.get('status') == 'experimental' else 'created')
 
 
 def prepare_item(item, set_aside, output, known=None, listing=None):
@@ -136,20 +111,11 @@ def prepare_item(item, set_aside, output, known=None, listing=None):
         prepared['set_aside'] = set_aside   # the window says in one line why the menu's choice was set aside
     if item.error:
         return prepared
-    folder = system_output(output, item.system)
-    report_path = report_folders.find(folder, item.sha256, listing=listing) if item.sha256 else None
-    found = report_result(item, report_path, folder) if report_path is not None else None
-    if found is None and known:
-        # Not in the machine's folder (the export moved, or sits in a subfolder): the index finds it by its ROM SHA-256,
-        # and its own report, when it has a real one, gives the full result.
-        listed = library_result(item, known)
-        if listed is not None:
-            result, _ = listed
-            report = result.get('report')
-            full = report_result(item, Path(report), Path(result['executable']).parent) if report else None
-            found = full or (result, 'pending_install' if result['pending_install'] else 'created')
+    # « Is this game converted » is asked in one place (report_folders.find_export): its machine's folder, then the library index.
+    found = report_folders.find_export(system_output(output, item.system), item.sha256, listing=listing,
+                                       rows=known.get((item.system, item.sha256), ()) if known else ())
     if found is not None:
-        prepared['result'], prepared['status'] = found
+        prepared['result'], prepared['status'] = export_result(item, found)
     return prepared
 
 

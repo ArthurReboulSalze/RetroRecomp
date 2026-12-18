@@ -87,6 +87,24 @@ class QueueKnownTests(unittest.TestCase):
         self.assertEqual(prepared['result']['report'], str(report))
         self.assertNotIn('from_library', prepared['result'])
 
+    def test_the_queue_and_the_batch_name_the_same_previous_export(self):
+        """Two exports of one ROM in the machine's folder: the queue shows one, and the batch takes that very one as the previous
+        export (both ask report_folders.find_export), never the first by name."""
+        import json
+        import os
+        from retrorecomp.batch import _OutputNames, system_output
+        folder = system_output(self.root, 'sms')
+        for number, name in enumerate(('alpha', 'zeta')):
+            target = folder / (name + ('.exe' if os.name == 'nt' else ''))
+            report = folder / f'datas/reports/{name}-{SHA[:12]}/conversion-report.json'
+            report.parent.mkdir(parents=True)
+            target.write_bytes(b'MZ' if os.name == 'nt' else b'#!')
+            report.write_text(json.dumps({'executable': target.name, 'rom': {'sha256': SHA, 'name': 'rom.sms'}}), encoding='utf-8')
+            os.utime(report, (1_700_000_000 + number, 1_700_000_000 + number))
+        shown = Path(self.prepare(None)['result']['executable'])
+        self.assertEqual(shown.stem, 'zeta')
+        self.assertEqual(_OutputNames(folder).matching_export(item()).name, shown.name)
+
 
 if __name__ == '__main__':
     unittest.main()

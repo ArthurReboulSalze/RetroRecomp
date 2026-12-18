@@ -333,10 +333,7 @@ def newer_export(folder: Path, identity: str, executables=()) -> bool:
         return True
     newer, known = [], []
     for path in (folder / 'datas/reports').glob(f'*{identity[:12]}*/conversion-report.json'):
-        try:
-            report = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            continue
+        report = report_folders.read_report(path)
         if _unknown_machine(report):
             newer.append(report.get('executable'))
         elif isinstance(report, dict) and not report.get('rebuilt'):
@@ -347,14 +344,25 @@ def newer_export(folder: Path, identity: str, executables=()) -> bool:
     return not all(_proven_ours(path, known) for path in {*files, *(path for path in named if path.is_file())})
 
 
-def _export_records(output: Path, *, identities: set[str] | None = None, cancel=None):
-    """Recover exact ROM ownership from reports or branded generated EXEs."""
+def _read_reports(output: Path, cancel=None) -> list:
+    """(path, content) of every report of a machine's folder that can be read."""
+    found = []
+    for path in report_folders.report_files(output):
+        if cancel and cancel.is_set():
+            break
+        report = report_folders.read_report(path)
+        if report is not None:
+            found.append((path, report))
+    return found
+
+
+def _export_records(output: Path, *, identities: set[str] | None = None, cancel=None, reports=None):
+    """Recover exact ROM ownership from reports (`reports`: already read, _read_reports) or branded generated EXEs."""
     reported = {}
-    for path in (output / 'datas/reports').glob('*/conversion-report.json'):
+    for path, report in _read_reports(output, cancel) if reports is None else reports:
         if cancel and cancel.is_set():
             return
         try:
-            report = json.loads(path.read_text(encoding='utf-8'))
             name, identity = report['executable'], report['rom']['sha256']
             if Path(name).name != name or (os.name == 'nt' and not name.lower().endswith('.exe')):
                 continue
@@ -455,11 +463,9 @@ class _OutputNames:
         # Every report of the folder by its game (report_folders): where a conversion of the game writes, whatever the
         # folder's name (a title up to 1.15.3).
         self.reports: dict[str, list] = {}
-        for path in (output / 'datas/reports').glob('*/conversion-report.json'):
-            if cancel and cancel.is_set():
-                break
+        read = _read_reports(output, cancel)            # once, for the owners below too
+        for path, report in read:
             try:
-                report = json.loads(path.read_text(encoding='utf-8'))
                 found = report_folders.entry(path, report)
                 if found is not None:
                     self.reports.setdefault(found.identity, []).append(found)
@@ -470,7 +476,7 @@ class _OutputNames:
                     self.sources.setdefault((name.casefold(), identity), set()).add(Path(source).stem.casefold())
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-        for name, identity in _export_records(output, identities=identities, cancel=cancel):
+        for name, identity in _export_records(output, identities=identities, cancel=cancel, reports=read):
             self.owners.setdefault(name.casefold(), set()).add(identity)
             self.original.append((output / name, identity))
         self.existing = {path.name.casefold() for path in output.iterdir()}
@@ -485,8 +491,11 @@ class _OutputNames:
         return self.report_folder(item, executable) / report_folders.REPORT
 
     def matching_export(self, item: BatchItem) -> Path | None:
-        return next((path for path, identity in self.original
-                     if identity == item.sha256 and path.is_file()), None)
+        """The executable of this game's previous export: the one the queue shows (report_folders.find_export) when it is this
+        game's for sure (`owners`), else the first that is there."""
+        own = [path for path, identity in self.original if identity == item.sha256 and report_folders.is_there(path)]
+        shown = report_folders.find_export(self.output, item.sha256, entries=self.reports.get(item.sha256, ()))
+        return shown.executable if shown is not None and shown.executable in own else own[0] if own else None
 
     def same_source_name(self, item: BatchItem, previous: Path) -> bool:
         original = self.sources.get((previous.name.casefold(), item.sha256))
@@ -532,10 +541,7 @@ class _OutputNames:
 
 def _missing_hardware(report_path) -> dict:
     """The result's `missing_hardware`, from a finished report that names hardware the game needs and is not emulated."""
-    try:
-        found = json.loads(report_path.read_text(encoding='utf-8')).get('missing_hardware')
-    except (OSError, ValueError, AttributeError):
-        return {}
+    found = (report_folders.read_report(report_path) or {}).get('missing_hardware')
     return {'missing_hardware': found} if found else {}
 
 
