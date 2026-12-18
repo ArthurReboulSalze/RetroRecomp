@@ -186,6 +186,11 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Exports of 1.15.4 in 1.15.5
+
+**Every export of 1.15.4 is kept as it is.** 1.15.5 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The saved
+queue (`datas/queue.json`) moves to schema 2, which keeps each file's size, date and reading; a schema 1 file is still read, once, then rewritten.
+
 ## Exports of 1.15.3 in 1.15.4
 
 **Every export of 1.15.3 is kept as it is.** 1.15.4 moves no game, host or build stamp (`tests/stamp_moves.json` declares no move, and the tree's stamps are the

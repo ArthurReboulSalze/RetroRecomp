@@ -1,3 +1,19 @@
+# RetroRecomp v1.15.5 — a big queue comes back at once, and can always be cleared
+
+**Every export of 1.15.4 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed. Saves, settings and covers stay.
+
+- **The queue comes back at start without reading your ROMs again:** what was learned about each file is kept with the queue, and a file that did
+  not change is not opened. A queue of thousands of games on a NAS is back in seconds.
+- **« Clear list » works at any time,** even while a scan or the start restore runs, and the next start shows nothing.
+- **A new option, « Restore the queue at start »** (on by default), beside « Load the ROMS folder at start ».
+- **No row is lost:** closing during a first scan keeps the files not read yet, and the queue is saved every few seconds while a scan runs.
+- **The time of each line in the log is now off by default** (Options › Appearance).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.4 — a solid library: one identity per game, a queue that stays, batches that start at once
 
 **Every export of 1.15.3 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed
