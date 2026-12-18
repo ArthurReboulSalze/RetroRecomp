@@ -1,3 +1,27 @@
+# RetroRecomp v1.15.6 — a library that agrees with itself, and scans twice as fast
+
+**Every export of 1.15.5 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed. Saves, settings and covers stay.
+
+### Your library
+
+- **One answer to « is this game converted, and where is it? »** for the queue and for a batch of conversions. The converter's own lists (games,
+  folders, executables) are only copies now: a missing, damaged or outdated one is rebuilt, and it never wins over the files on the disk.
+- **A full scan is about twice as fast:** 9.3 s instead of 17.5 s on a real library of 2,099 games (a development timing, not an official figure).
+- **Fixed: a game could leave the list** when its executable was held for a moment by an antivirus or a network drive during a scan.
+- **Fixed: one damaged row could stop the whole queue from coming back** at start.
+- **Fixed: Nintendo 64 games lost their version and figures** when their conversion report was very large. They get them back at the first scan.
+- **An unexpected error leaves a trace** in `datas/logs/bridge.log` instead of passing in silence.
+
+### The window
+
+- **A « Tips » checkbox,** in Options under « Internet warning », hides the tips at the bottom left of the window.
+- **Help › Multiplayer:** the three ways to share the controls are laid out like the rest of the page, each with its explanation.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.5 — a big queue comes back at once, and can always be cleared
 
 **Every export of 1.15.4 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed. Saves, settings and covers stay.

@@ -186,6 +186,12 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Exports of 1.15.5 in 1.15.6
+
+**Every export of 1.15.5 is kept as it is.** 1.15.6 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The scan's
+list of folders (`datas/game-folders.json`) moves to layout 2: each machine folder is read once more at the first scan. A report a past scan had rebuilt
+because the real one was over 16 MB goes to `datas/reports-merged`, and the real one is used again.
+
 ## Exports of 1.15.4 in 1.15.5
 
 **Every export of 1.15.4 is kept as it is.** 1.15.5 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The saved
