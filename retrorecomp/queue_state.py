@@ -419,11 +419,13 @@ def save_queue(path, rows) -> bool:
 
 def _ident(value, file) -> dict | None:
     """A saved reading, when well formed (and its file's size and time with it); None otherwise: the file is then read."""
+    from .systems import system_ids
     if not (isinstance(value, dict) and isinstance(file, list) and len(file) == 2
             and all(type(number) is int for number in file)):
         return None
     if not (all(isinstance(value.get(name, ''), str) for name in IDENT_TEXT) and type(value.get('size', 0)) is int
-            and isinstance(value.get('title_checked', False), bool) and value.get('system') and value.get('sha256')):
+            and isinstance(value.get('title_checked', False), bool) and value.get('system') in system_ids()
+            and re.fullmatch('[0-9a-f]{64}', value.get('sha256', ''))):
         return None
     return {**{name: value.get(name, '') for name in IDENT_TEXT}, 'size': value.get('size', 0),
             'title_checked': value.get('title_checked', False)}
