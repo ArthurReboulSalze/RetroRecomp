@@ -316,10 +316,10 @@ For the release that ships the machine (and every release after it):
 - [ ] **RELEASE_NOTES.md**: a complete, compact list under a few headings, one line per item, checked against
   `git log v<previous>..main`; the speed figures change by change with their costs; the five-measures sentence; the Windows
   security notice.
-- [ ] **The in-app « What's new »**: a separate compact body for the GitHub release, under about 6,000 characters (the
-  dialog cuts at 12,000), readable as plain text (no table, no meaning carried by bold alone), links absolute to the tag, ending
-  with the security notice, the ScummVM source sentence and the link to the full notes. Run `updater.release_notes` on the
-  file and read what it prints.
+- [ ] **One text everywhere**: the GitHub release page, and so the in-app « What's new », is the release's section of
+  RELEASE_NOTES.md as it is, once, with links absolute to the tag: no summary in front of it. It reads as plain text (no
+  table, no meaning carried by bold alone) and stays under 12,000 characters, where the dialog cuts. Run
+  `updater.release_notes` on the file and read what it prints.
 - [ ] **Credits** « Made by Retro-Recomp »: one short line per major piece of our own work, `label: body`, in eight
   languages, every character in the font subsets (STANDARDS rule 13).
 - [ ] **README**: the version badge and the machine counts, a short « New in » paragraph, the machine's row (the machines'
