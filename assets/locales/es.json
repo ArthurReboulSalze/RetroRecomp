@@ -1696,6 +1696,8 @@
     "mp_online_open": "Ver",
     "internet_warning": "Aviso de Internet",
     "tip_internet_warning": "Multijugador: antes de Internet, mostrar los tres avisos (tu dirección, el puerto, la confianza). Desactivado: Internet se abre directamente.",
+    "show_tips": "Consejos",
+    "tip_show_tips": "Los consejos abajo a la izquierda de la ventana principal.",
     "mp_online_create": "Crear",
     "mp_online_note": "Salas que su anfitrión publicó. Tú pides, el anfitrión te acepta por el nombre de tu cuenta. Solo las salas « Públicas » muestran su dirección y su ping.",
     "mp_online_mine": "Solo mis juegos",

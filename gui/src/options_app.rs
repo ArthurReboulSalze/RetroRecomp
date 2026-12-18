@@ -382,6 +382,7 @@ impl App {
                 }
             }
             "log_timestamps" => self.ui.log.timed = o.flag("log_timestamps"),
+            "show_tips" => self.ui.tips = o.flag("show_tips"),
             crate::options::CORNERS => self.ui.corners = o.text(crate::options::CORNERS).trim().parse::<u8>().unwrap_or(0).min(crate::gfx::CORNERS_PILL),
             "theme_random" if o.flag("theme_random") => self.random_theme(),
             "theme_random" => {

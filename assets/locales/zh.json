@@ -1696,6 +1696,8 @@
     "mp_online_open": "查看",
     "internet_warning": "Internet 游戏之前的提示",
     "tip_internet_warning": "多人游戏：使用 Internet 前显示三条提示（你的地址、端口、信任）。关闭：直接进入 Internet。",
+    "show_tips": "提示",
+    "tip_show_tips": "主窗口左下角的提示。",
     "mp_online_create": "创建",
     "mp_online_note": "主机公开的会话。你提出请求，主机按你的账号名接受你。只有 « 公开 » 会话显示地址和 ping。",
     "mp_online_mine": "只看我的游戏",

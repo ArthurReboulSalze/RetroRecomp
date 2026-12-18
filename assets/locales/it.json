@@ -1696,6 +1696,8 @@
     "mp_online_open": "Sfoglia",
     "internet_warning": "Avviso Internet",
     "tip_internet_warning": "Multigiocatore: prima di Internet, mostra i tre avvisi (il tuo indirizzo, la porta, la fiducia). Spento: Internet si apre subito.",
+    "show_tips": "Suggerimenti",
+    "tip_show_tips": "I suggerimenti in basso a sinistra nella finestra principale.",
     "mp_online_create": "Crea",
     "mp_online_note": "Stanze pubblicate dal loro host. Tu chiedi, l'host ti accetta con il nome del tuo account. Solo le stanze « Pubbliche » mostrano indirizzo e ping.",
     "mp_online_mine": "Solo i miei giochi",

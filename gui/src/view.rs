@@ -477,7 +477,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
     let tip_h = tip_lines.len() as i32 * line + 2 * pad.1 + 2;
     let tip_top = foot_y - s.px(8.0) - tip_h;
-    if area_h >= s.px(TIP_AREA) && y + s.px(16.0) <= tip_top {
+    if ui.tips && area_h >= s.px(TIP_AREA) && y + s.px(16.0) <= tip_top {
         l.tip = Some(Rect::new(edge, tip_top, panel_w, tip_h));
         let cell = l.tip.unwrap();
         l.tip_arrow = Rect::new(cell.right() - 1 - pad.0 - arrow, cell.bottom() - 1 - pad.1 - arrow, arrow, arrow);
@@ -1540,6 +1540,28 @@ mod tests {
             assert!(without.badge.is_none() && without.name.right() == title.right(), "without a badge the name takes its place");
             assert_eq!(hit(&u, &l, medal.centre().0, medal.centre().1), Some(Target::PlayerLines));
         }
+    }
+
+    /// Options › « Tips » off (Arthur, 18 December 2026): the card goes with its arrow, nothing answers where it was, and nothing
+    /// else of the window moves.
+    #[test]
+    fn the_tips_turned_off_leave_nothing_behind() {
+        let mut text = text();
+        let mut u = ui();
+        u.strings = crate::i18n::Strings::of_repository("en");
+        assert!(u.tips, "on at first");
+        let size = (1113, 932);
+        let with = layout(&u, &mut text, Scale(1.0), size);
+        let card = with.tip.expect("the card has its place in this window");
+        let (x, y) = with.tip_arrow.centre();
+        assert_eq!(hit(&u, &with, x, y), Some(Target::TipArrow));
+        u.tips = false;
+        let without = layout(&u, &mut text, Scale(1.0), size);
+        assert!(without.tip.is_none() && without.tip_lines.is_empty());
+        for at in [(x, y), card.centre(), (card.x + 2, card.y + 2)] {
+            assert_eq!(hit(&u, &without, at.0, at.1), None, "nothing to press at {at:?}");
+        }
+        assert_eq!((without.language_field, without.panel, without.table, without.log), (with.language_field, with.panel, with.table, with.log));
     }
 
     #[test]

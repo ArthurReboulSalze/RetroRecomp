@@ -125,6 +125,8 @@ STRINGS = {
     'mp_online_card_short': ('Rooms open on the Internet: ask the host to enter.', "Les salons ouverts sur Internet : demande à l'hôte d'entrer."),
     'mp_online_open': ('Browse', 'Parcourir'),
     'internet_warning': ('Internet warning', 'Avertissement Internet'),
+    'show_tips': ('Tips', 'Astuces'),
+    'tip_show_tips': ('The tips at the bottom left of the main window.', 'Les astuces en bas à gauche de la fenêtre principale.'),
     'tip_internet_warning': ('Multiplayer: before Internet, show the three warnings (your address, the port, trust). Off: Internet goes straight on.', "Multijoueur : avant Internet, montrer les trois avertissements (ton adresse, le port, la confiance). Décoché : Internet s'ouvre directement."),
     'mp_online_create': ('Create', 'Créer'),
     'mp_online_note': ('Rooms their host published. You ask, the host accepts you by your account name. Only “Public” rooms show their address and ping.', "Les salons publiés par leur hôte. Tu demandes, l'hôte t'accepte par le nom de ton compte. Seuls les salons « Public » montrent leur adresse et leur ping."),

@@ -1696,6 +1696,8 @@
     "mp_online_open": "Ansehen",
     "internet_warning": "Internet-Warnung",
     "tip_internet_warning": "Mehrspieler: vor Internet die drei Warnungen zeigen (deine Adresse, der Port, Vertrauen). Aus: Internet startet sofort.",
+    "show_tips": "Tipps",
+    "tip_show_tips": "Die Tipps unten links im Hauptfenster.",
     "mp_online_create": "Erstellen",
     "mp_online_note": "Von ihrem Gastgeber veröffentlichte Räume. Du fragst, der Gastgeber nimmt dich mit deinem Kontonamen an. Nur « Öffentliche » Räume zeigen Adresse und Ping.",
     "mp_online_mine": "Nur meine Spiele",
