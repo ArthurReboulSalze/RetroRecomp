@@ -218,6 +218,22 @@ class ScanClaims(Scratch):
         self.assertEqual((Path(game.report), game.rebuilt, game.level), (real, False, 'extended'))
         self.assertEqual([path.name for path in self.reports.iterdir()], [real.parent.name])
 
+    def test_a_small_file_never_takes_a_buffer_of_the_limit(self):
+        small, asked = report(self.reports / A, A, 'Game.exe'), []
+        opened = Path.open
+
+        def watched(path, *args, **kwargs):
+            stream = opened(path, *args, **kwargs)
+            read = stream.read
+            self.addCleanup(stream.close)
+            return type('Stream', (), {'fileno': lambda _: stream.fileno(), '__enter__': lambda me: me,
+                                       '__exit__': lambda *_: stream.close(),
+                                       'read': lambda _, count=-1: asked.append(count) or read(count)})()
+        with patch.object(Path, 'open', watched):
+            self.assertEqual(report_folders.read_report(small)['rom']['sha256'], A)
+        self.assertTrue(asked and all(0 <= count <= 4096 for count in asked), asked)
+        self.assertIsNone(report_folders.read_bounded(small, 10), 'a file over the limit')
+
     def test_a_later_converters_report_holds_the_merge_from_the_same_listing(self):
         self.exe('Game.exe')
         report(self.reports / f'Game-{A[:12]}', A, 'Game.exe', age=OLD + 60)

@@ -19,7 +19,7 @@ from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
 from . import game_titles
-from .report_folders import MAX_REPORT
+from .report_folders import MAX_REPORT, read_bounded
 from .report_schema import OTHER_ROLES
 from . import __version__
 
@@ -31,9 +31,8 @@ STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','change
 
 
 def read_json(path, limit=MAX_JSON):
-    with Path(path).open('rb') as stream:
-        raw = stream.read(limit + 1)
-    if len(raw) > limit:
+    raw = read_bounded(path, limit)
+    if raw is None:
         raise ValueError('Metadata file is too large.')
     value = json.loads(raw)
     if not isinstance(value, dict):

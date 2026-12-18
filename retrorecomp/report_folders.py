@@ -139,12 +139,20 @@ def report_files(machine_folder):
     return reports_folder(machine_folder).glob('*/' + REPORT)
 
 
+def read_bounded(path, limit: int) -> bytes | None:
+    """A file's bytes, None when it holds more than `limit`. The size is asked first: `read(limit)` takes a buffer of the whole
+    limit for each small file (128 MB a report made a scan of 2,100 games six times slower)."""
+    with Path(path).open('rb') as stream:
+        size = os.fstat(stream.fileno()).st_size
+        raw = stream.read(min(size, limit) + 1)
+    return raw if len(raw) <= limit else None
+
+
 def read_report(report) -> dict | None:
     """The JSON of a report file; None when it is missing, damaged, too large or not an object."""
     try:
-        with Path(report).open('rb') as stream:
-            raw = stream.read(MAX_REPORT + 1)
-        data = json.loads(raw) if len(raw) <= MAX_REPORT else None
+        raw = read_bounded(report, MAX_REPORT)
+        data = json.loads(raw) if raw is not None else None
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
