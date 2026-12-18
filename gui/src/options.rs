@@ -856,6 +856,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     // the ROM folders beside the games folder: the entry under the machine list alone was not found (Arthur, 14 Dec 2026)
     f.line(vec![Piece::Button(Act::RomFolders, t("roms_title"), free, tip(&ui.strings, "tip_rom_folders"))]);
     f.check("load_roms_at_start", t("load_roms_at_start"), free, tip(&ui.strings, "tip_load_roms_at_start"), None, 0.0);
+    f.check("restore_queue_at_start", t("restore_queue_at_start"), free, tip(&ui.strings, "tip_restore_queue_at_start"), None, 0.0);
     f.space(4.0);
     for (key, label, hint) in [("use_shared_base", "use_shared_base", "tip_use_shared_base"),
                                ("startup_update_check", "startup_update_check", "tip_startup_update_check"),

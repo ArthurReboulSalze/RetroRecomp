@@ -473,7 +473,8 @@ impl Ui {
             Btn::ScanGames | Btn::ScanFolder => !self.games.working,
             Btn::GamesStop => self.converting && !self.stopping,
             Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
-            Btn::Clear => !self.busy() && !self.options_open,
+            // at any time but during a conversion (or a clean-up): a scan or the start's restore is cancelled by it (bridge op_clear)
+            Btn::Clear => !self.converting && !self.options.cleaning && !self.knowledge.busy && !self.options_open,
             // while a line runs, « Convert all » adds to it the rows it does not hold yet
             Btn::ConvertAll => self.may_add() && !self.options_open,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
@@ -1412,8 +1413,15 @@ impl App {
                 self.ask_estimate(false);
             }
             Action::Clear => {
-                self.ui.queue.selected = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-                self.act(Action::RemoveSelected, event_loop);
+                // the bridge empties the queue, stops a scan and writes the saved queue empty: the next start shows nothing
+                self.request("clear", Json::Obj(Vec::new()), Pending::Ignore);
+                self.ui.queue.rows.clear();
+                self.ui.queue.selected.clear();
+                self.ui.table_first = 0;
+                self.reload = None;
+                self.waiting_scans.clear();
+                self.clamp_table();
+                self.ask_estimate(false);
             }
             Action::SelectAll => self.ui.queue.selected = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect(),
             Action::StopNow | Action::StopWait => {
@@ -1591,7 +1599,7 @@ impl App {
         items.push(Item::Separator);
         let remove = ui.strings.f("remove_from_list", &[("count", selection.len().into())]);
         items.push(command(remove, free, Action::RemoveSelected));
-        items.push(command(ui.tr("clear"), free, Action::Clear));
+        items.push(command(ui.tr("clear"), ui.enabled(Btn::Clear), Action::Clear));
         items.push(command(ui.tr("select_all"), true, Action::SelectAll));
         self.ui.overlay = Some(Overlay::Menu(Menu::new(at, items)));
     }
@@ -3090,7 +3098,8 @@ mod protocol_tests {
         assert!(!ui.enabled(Btn::ConvertAll) && !ui.enabled(Btn::Convert) && !ui.enabled(Btn::Retry), "a stopped line takes nothing");
         assert!(!ui.enabled(Btn::Stop) && !ui.enabled(Btn::Pause));
         (ui.converting, ui.stopping, ui.scanning) = (false, false, Some((0, 0, 0)));
-        assert!(!ui.enabled(Btn::ConvertAll) && !ui.enabled(Btn::Convert) && !ui.enabled(Btn::Clear), "the queue is being read");
+        assert!(!ui.enabled(Btn::ConvertAll) && !ui.enabled(Btn::Convert), "the queue is being read");
+        assert!(ui.enabled(Btn::Clear), "the list can be dropped while it is being read");
     }
 
     #[test]

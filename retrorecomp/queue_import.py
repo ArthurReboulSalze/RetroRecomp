@@ -247,6 +247,25 @@ def prepare_path(path, mode, output, retitle, known=None, listing=None):
     return prepared
 
 
+def prepare_cached(saved, output, retitle, known=None, listing=None):
+    """The games of a file as the saved queue read them (queue_state, `ident`), without opening the file: the same prepared shape as
+    `prepare_path`, its export still looked for in the machine's report folder (a lookup in `listing`, not a read of the ROM). The
+    games come in the order saved; a game whose title was never looked for is retitled from what is known, as after a reading."""
+    items = []
+    for row in saved:
+        ident = row['ident']
+        items.append(BatchItem(Path(row['path']), ident['title'], ident['system'], ident['sha256'], size=ident['size'],
+                               video_hint=ident['video_hint'], selected_system=ident['selected_system'] or row['system'],
+                               variant=row['variant'], file_title=ident['file_title'], title_checked=ident['title_checked']))
+    prepared = prepare_item(items[0], None, output, known, listing)
+    if len(items) > 1:
+        prepared['also'] = [prepare_item(item, None, output, known, listing) for item in items[1:]]
+    for row in prepared_rows(prepared):
+        if not row['item'].title_checked:
+            retitle(row['item'], row['result'] is not None)
+    return prepared
+
+
 def prepared_rows(prepared) -> list:
     """The rows one prepared file gives: itself, then the other games it holds (`prepare_path`)."""
     return [prepared, *prepared.get('also', ())]

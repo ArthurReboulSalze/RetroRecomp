@@ -62,6 +62,8 @@ class StartRoms(unittest.TestCase):
         from retrorecomp.ui_bridge_options import COMMON_FLAGS
         self.assertIn(('load_roms_at_start', True), COMMON_FLAGS)
         self.assertIn('load_roms_at_start', INTERFACE_PREFERENCES)
+        self.assertIn(('restore_queue_at_start', True), COMMON_FLAGS)
+        self.assertIn('restore_queue_at_start', INTERFACE_PREFERENCES)
 
 
 if __name__ == '__main__':

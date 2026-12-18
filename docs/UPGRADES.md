@@ -271,6 +271,12 @@ menu's choice, its video timing and box art; no ROM data) and read again at star
 folder's games to it, each file once. A row whose file cannot be read at start (a NAS offline) stays in the file until it reads
 back or the player removes it.
 
+Next version: the file is schema 2 (schema 1 is still read). Each row also keeps what reading its file found (machine, SHA-256, title,
+video hint; no ROM data) with the file's size and modification time: at start a file unchanged since comes back without being read
+or hashed, a changed or new file is read as a drop is (a file saved by another version is read once). A scan cut short keeps the
+files it had not read in the saved queue, and saves it every few seconds. « Clear list » works during a scan or the start's restore
+(it stops the scan and writes an empty queue), and Options has « Restore the queue at start » (on by default).
+
 **What moves:** nothing. `report_folders.py` is a judge module (in no stamp); the queue's file is the window's.
 
 ## Exports of 1.15.1 in 1.15.2

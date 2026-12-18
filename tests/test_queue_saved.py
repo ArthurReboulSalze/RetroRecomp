@@ -3,6 +3,8 @@ off, the queue was empty after a restart, though the option's tip says it stays 
 rows' files are read again by a stand-in, nothing is identified or converted."""
 from __future__ import annotations
 
+import json
+import os
 import tempfile
 import threading
 import time
@@ -186,9 +188,175 @@ class SavedQueue(unittest.TestCase):
     def test_a_damaged_or_foreign_file_is_an_empty_queue(self):
         path = self.root / 'datas' / queue_state.QUEUE_FILE
         path.parent.mkdir(parents=True)
-        for text in ('{', '[]', '{"schema": 2, "rows": []}', '{"schema": 1, "rows": [{"path": "relative.sms"}]}'):
+        for text in ('{', '[]', '{"schema": 3, "rows": [{"path": "/x"}]}', '{"schema": 1, "rows": [{"path": "relative.sms"}]}'):
             path.write_text(text, encoding='utf-8')
             self.assertEqual(queue_state.saved_queue(path), [])
+
+
+class FastRestore(SavedQueue):
+    """1.15.5: the saved queue keeps what each file's reading found (schema 2); an unchanged file is restored without being read,
+    « Clear list » works during a scan, an unfinished scan keeps its unread files, and the option can switch the restore off."""
+    COUNT = 5000
+
+    def many(self, count):
+        folder = self.root / 'many'
+        folder.mkdir(exist_ok=True)
+        items = []
+        for number in range(count):
+            path = folder / f'game{number:05d}.lha'
+            path.write_bytes(b'x' * 8)
+            item = BatchItem(path, f'Game {number}', 'amiga', f'{number:064x}', size=8, title_checked=True)
+            item.file_stat = (os.stat(path).st_size, os.stat(path).st_mtime_ns)
+            items.append(item)
+        return items
+
+    def start(self, **saved):
+        host = self.host(load_roms_at_start=False, output=str(self.root / 'out'), **saved)
+        return host, host.op_start_roms()['paths']
+
+    def scan_real(self, host, paths, reader=None):
+        """The start's scan with the real restore and a reader that fails the test when a file is read (or is `reader`)."""
+        def refuse(path, *_):
+            raise AssertionError(f'{path} was read')
+        with patch.object(ui_bridge, 'prepare_path', side_effect=reader or refuse) as read, \
+                patch.object(ui_bridge, 'expand_paths', side_effect=lambda paths, *_: (list(paths), [])):
+            host.op_scan(paths)
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-scan':
+                    thread.join(WAIT * 4)
+        return read
+
+    def test_5000_rows_come_back_without_reading_a_file(self):
+        items = self.many(self.COUNT)
+        host = self.host()
+        host.items = {f'r{number}': item for number, item in enumerate(items)}
+        host.save_queue()
+        saved = self.saved()
+        self.assertEqual(len(saved), self.COUNT)
+        self.assertTrue(all('ident' in row and 'file' in row for row in saved))
+        host, paths = self.start()
+        self.assertEqual(len(paths), self.COUNT)
+        read = self.scan_real(host, paths)
+        read.assert_not_called()
+        self.assertEqual(len(host.items), self.COUNT, 'the rows saved are the rows restored')
+        self.assertEqual(sorted(item.sha256 for item in host.items.values()), sorted(item.sha256 for item in items))
+        first = next(item for item in host.items.values() if item.title == 'Game 7')
+        self.assertEqual((first.system, first.size, first.path), ('amiga', 8, items[7].path))
+        self.assertEqual(len(self.saved()), self.COUNT, 'saved again at the end of the scan, with its readings')
+        self.assertTrue(all('ident' in row for row in self.saved()))
+
+    def test_a_changed_file_is_read_again_and_the_others_are_not(self):
+        items = self.many(3)
+        host = self.host()
+        host.items = {f'r{number}': item for number, item in enumerate(items)}
+        host.save_queue()
+        items[1].path.write_bytes(b'longer than before')
+        host, paths = self.start()
+        names = []
+
+        def reader(path, mode, *_):
+            names.append(Path(path).name)
+            return {'item': BatchItem(Path(path), 'Again', 'amiga', 'f' * 64), 'status': 'waiting', 'result': None}
+        self.scan_real(host, paths, reader)
+        self.assertEqual(names, ['game00001.lha'])
+        self.assertEqual(sorted(item.title for item in host.items.values()), ['Again', 'Game 0', 'Game 2'])
+
+    def test_a_game_of_a_file_of_several_comes_back_with_its_choices_from_the_cache(self):
+        games = [BatchItem(self.archive, 'First', 'amiga', '2' * 64, variant='a/First.slave', title_checked=True),
+                 BatchItem(self.archive, 'Second', 'amiga', '3' * 64, variant='a/Second.slave', cover=self.cover)]
+        for game in games:
+            game.file_stat = (os.stat(self.archive).st_size, os.stat(self.archive).st_mtime_ns)
+        self.closed_with(games)
+        host, paths = self.start()
+        self.scan_real(host, paths).assert_not_called()
+        self.assertEqual([(item.variant, item.cover) for item in host.items.values()],
+                         [('a/First.slave', None), ('a/Second.slave', self.cover)])
+
+    def test_a_scan_closed_in_mid_way_keeps_the_files_it_had_not_read(self):
+        files = self.many(3)
+        paths = [item.path for item in files]
+        release, second = threading.Event(), threading.Event()
+
+        def reader(path, mode, *_):
+            if Path(path) == paths[1]:
+                second.set()
+                release.wait(WAIT)
+            return {'item': BatchItem(Path(path), Path(path).stem, 'amiga', Path(path).stem.rjust(64, '0')), 'status': 'waiting', 'result': None}
+        host = self.host()
+        host.channel = SimpleNamespace(event=lambda *args, **kwargs: None)
+        with patch.object(ui_bridge, 'prepare_path', side_effect=reader), \
+                patch.object(ui_bridge, 'expand_paths', side_effect=lambda paths, *_: (list(paths), [])):
+            host.op_scan(paths)
+            self.assertTrue(second.wait(WAIT))
+            host.save_queue()                          # the window closes here
+            self.assertEqual(sorted(Path(row['path']).name for row in self.saved()), ['game00000.lha', 'game00001.lha', 'game00002.lha'])
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-scan':
+                    thread.join(WAIT)
+        self.assertEqual(len(self.saved()), 3)
+
+    def test_clear_list_during_a_scan_stops_it_and_leaves_an_empty_saved_queue(self):
+        self.closed_with(self.items())                       # the queue of the last session, waiting to be read back
+        host, paths = self.start()
+        release, started = threading.Event(), threading.Event()
+
+        def reader(path, mode, *_):
+            started.set()
+            release.wait(WAIT)
+            return {'item': BatchItem(Path(path), 'One', 'sms', '1' * 64), 'status': 'waiting', 'result': None}
+        host.channel = SimpleNamespace(event=lambda *args, **kwargs: None)
+        with patch.object(ui_bridge, 'prepare_path', side_effect=reader), \
+                patch.object(ui_bridge, 'expand_paths', side_effect=lambda paths, *_: (list(paths), [])):
+            host.op_scan(paths)
+            self.assertTrue(started.wait(WAIT))
+            host.op_clear()
+            release.set()
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-scan':
+                    thread.join(WAIT)
+        self.assertEqual(host.items, {})
+        self.assertEqual(self.saved(), [])
+        self.assertEqual(self.host(load_roms_at_start=False).op_start_roms()['paths'], [], 'the next start shows nothing')
+
+    def test_the_option_off_restores_nothing(self):
+        self.closed_with(self.items())
+        host = self.host(restore_queue_at_start=False, load_roms_at_start=False)
+        self.assertEqual(host.op_start_roms(), {'paths': []})
+        self.assertEqual(host.restore_choices, {})
+        host = self.host(restore_queue_at_start=False)       # the ROMS folder still follows its own option
+        with patch('retrorecomp.systems.discover_roms', return_value=[self.one]):
+            self.assertEqual(host.op_start_roms()['paths'], [str(self.one)])
+
+    def test_a_schema_1_file_still_loads_and_its_files_are_read(self):
+        path = self.root / 'datas' / queue_state.QUEUE_FILE
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({'schema': 1, 'rows': [{'path': str(self.one), 'variant': '', 'system': 'sms', 'video': 'pal', 'cover': None}]}),
+                        encoding='utf-8')
+        rows = queue_state.saved_queue(path)
+        self.assertEqual([(row['path'], row['video']) for row in rows], [(str(self.one), 'pal')])
+        self.assertNotIn('ident', rows[0])
+        host, paths = self.start()
+        names = []
+
+        def reader(path, mode, *_):
+            names.append(Path(path).name)
+            return {'item': BatchItem(Path(path), 'One', 'sms', '1' * 64), 'status': 'waiting', 'result': None}
+        self.scan_real(host, paths, reader)
+        self.assertEqual((names, [item.standard_override for item in host.items.values()]), (['One.sms'], ['pal']))
+
+    def test_readings_of_another_version_are_dropped_and_the_rows_stay(self):
+        items = self.many(2)
+        host = self.host()
+        host.items = {f'r{number}': item for number, item in enumerate(items)}
+        host.save_queue()
+        path = self.root / 'datas' / queue_state.QUEUE_FILE
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['app'] = '0.0.0'
+        path.write_text(json.dumps(data), encoding='utf-8')
+        rows = queue_state.saved_queue(path)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all('ident' not in row for row in rows))
 
 
 if __name__ == '__main__':

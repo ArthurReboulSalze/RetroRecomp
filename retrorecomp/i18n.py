@@ -1892,7 +1892,9 @@ STRINGS = {
     'start_front_end_fullscreen': ('…in full screen', '…en plein écran'),
     'tip_start_front_end': ('At start, show your compiled games as a wall of box art instead of the conversion queue.', 'Au démarrage, affiche tes jeux compilés en mur de jaquettes au lieu de la file de conversion.'),
     'load_roms_at_start': ('Load the ROMS folder at start', 'Charger le dossier ROMS au démarrage'),
-    'tip_load_roms_at_start': ('At start, queue the games of the ROMS folder. Off: the queue stays as you left it.', 'Au démarrage, met en file les jeux du dossier ROMS. Désactivé : la file reste comme tu l’as laissée.'),
+    'tip_load_roms_at_start': ('At start, queue the games of the ROMS folder.', 'Au démarrage, met en file les jeux du dossier ROMS.'),
+    'restore_queue_at_start': ('Restore the queue at start', 'Rétablir la file au démarrage'),
+    'tip_restore_queue_at_start': ('At start, bring back the queue as you left it, without reading its files again. Off: the queue starts empty.', 'Au démarrage, rétablit la file comme tu l’as laissée, sans relire ses fichiers. Désactivé : la file démarre vide.'),
     'tip_start_front_end_fullscreen': ('The front-end opened at start fills the screen. X on the gamepad or F11 bring the window back.', 'Le front-end ouvert au démarrage occupe tout l’écran. X à la manette ou F11 ramènent la fenêtre.'),
     # « Pad light » (HOST_KIT D61), Options › Common.
     'pad_light': ('Pad light (DualShock 4, DualSense)', 'Lumière de la manette (DualShock 4, DualSense)'),
