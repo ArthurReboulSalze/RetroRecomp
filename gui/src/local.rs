@@ -76,7 +76,7 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     set(&mut answer, "theme_last", saved.get("theme_last").opt_str().unwrap_or("").into());
     set(&mut answer, "theme_custom", if reset { Json::Null } else { saved.get("theme_custom").clone() });
     set(&mut answer, "rounded_corners", (!reset && matches!(saved.get("rounded_corners"), Json::Bool(true))).into());
-    set(&mut answer, "log_timestamps", (!matches!(saved.get("log_timestamps"), Json::Bool(false))).into());
+    set(&mut answer, "log_timestamps", matches!(saved.get("log_timestamps"), Json::Bool(true)).into());
     // gui_common.corner_strength: the slider's value, else the former box's (on: the usual radius)
     if let Some(strength) = saved.get("corner_strength").opt_num().filter(|_| !reset) {
         set(&mut answer, "corner_strength", Json::Num(strength.clamp(0.0, f64::from(crate::gfx::CORNERS_PILL)).round()));

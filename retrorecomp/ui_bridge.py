@@ -370,7 +370,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
                 'rounded_corners': self.saved.get('rounded_corners') is True, 'corner_strength': corner_strength(self.saved),
                 # the log's times (Options, on by default) and this PC's time zone, which the window has no library for
-                'log_timestamps': self.saved.get('log_timestamps') is not False, 'utc_offset': time.localtime().tm_gmtoff,
+                'log_timestamps': self.saved.get('log_timestamps') is True, 'utc_offset': time.localtime().tm_gmtoff,
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else LOG_USUAL,
                 # a share of 1 is how the first Rust windows kept a folded log
                 'log_closed': self.saved.get('log_closed') is True or split == 1,

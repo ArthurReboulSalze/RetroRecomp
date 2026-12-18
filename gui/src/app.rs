@@ -1001,7 +1001,7 @@ impl App {
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.corners = corners_of(answer);
         // the log's times (Zungaru, 17 December 2026): on unless turned off; the converter's time zone
-        ui.log.timed = !matches!(answer.get("log_timestamps"), Json::Bool(false));
+        ui.log.timed = matches!(answer.get("log_timestamps"), Json::Bool(true));
         if let Some(offset) = answer.get("utc_offset").opt_num() {
             ui.log.utc_offset = offset as i64;
         }
