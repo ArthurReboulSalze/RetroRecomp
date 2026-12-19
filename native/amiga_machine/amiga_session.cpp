@@ -306,12 +306,16 @@ static void (*blit_begin(u16 con0, u16 con1, u32 size))(void *) {
     count.interpreted_words += size;
     return nullptr;
 }
-// Where the native code counts the Kickstart's copy in ExpMem.
+// Where the native code counts the Kickstart's copy in ExpMem, and where the CPU finds the window and the copy: a JSR of the Kickstart to
+// code outside it leaves the copy's address, as WHDLoad's relocated Kickstart would, and the copy runs at the ROM address (amiga_vamiga.py).
 static void native_kick_window() {
 #ifdef RR_AMIGA_NATIVE
     rr_amiga_kick_base = S->kick_base;
     rr_amiga_kick_size = S->kick_size;
 #endif
+    vamiga::moira::rr_moira_kick_size = S->kick_size;
+    vamiga::moira::rr_moira_kick_low = S->kick_size ? 0x1000000u - S->kick_size : 0;
+    vamiga::moira::rr_moira_kick_copy = S->kick_base;
 }
 
 // The player's Kickstart into ExpMem, when the slave's request matches it. The image keeps the addresses it was built for (no
