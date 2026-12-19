@@ -2,5 +2,18 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.6",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as WHDLoad's relocated Kickstart would (Street Rod 2's false Stack Overflow); resload_Examine names the base directory after ws_CurrentDir (Street Rod 2's SR_DISK2 request). GENERATOR_REVISION 4.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-kickstarts-return-addresses-and-the-base-directorys-name-1157"
+  }
+ ]
 }
