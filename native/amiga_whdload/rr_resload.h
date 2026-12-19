@@ -95,7 +95,6 @@ typedef struct RrResload {
     uint32_t kick_wanted_count;
     RrScan scans[RR_SCAN_SLOTS];       /* the directories Examine has opened for ExNext */
     uint16_t scan_generation;
-    char base_name[108];               /* what Examine names the base directory ("": the slave has no ws_CurrentDir) */
 } RrResload;
 
 void rr_resload_init(RrResload *r, const RrResloadHost *host, uint32_t slave_base, uint16_t version, uint16_t flags);

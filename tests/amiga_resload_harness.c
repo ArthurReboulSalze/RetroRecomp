@@ -528,18 +528,11 @@ static void examine_and_list(void) {
     puts_at(0x2000, "LEVELS/deep");
     CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "Deep", 0));   /* "Deep" sorts before "deep" */
     puts_at(0x2000, "");
-    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "", 0));       /* the data folder: no ws_CurrentDir */
-    /* with a ws_CurrentDir, the data folder is named as its last part, as AmigaDOS names every folder (Street Rod 2 took an empty
-       name for the volume of an empty floppy drive); a folder below it and the files keep their own names */
-    put16(0x100000 + 26, 0x40);
-    puts_at(0x100000 + 0x40, "game/data");
-    RrResload named = make(17, 0);
-    CHECK(!strcmp(named.base_name, "data"));
-    CHECK(rr_resload_call(&named, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "data", 0));
+    /* the data folder answers with the volume name, « WHDLoad », as AmigaDOS names a volume's root (an empty name read as the
+       volume of an empty floppy drive: Street Rod 2, Leisure Suit Larry 5); a folder below it keeps its own name */
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "WHDLoad", 0));
     puts_at(0x2000, "levels");
-    CHECK(rr_resload_call(&named, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "levels", 0));
-    put16(0x100000 + 26, 0);
-    puts_at(0x2000, "");
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "levels", 0));
     /* absent: the error, with or without WHDLF_NoError */
     puts_at(0x2000, "levels/absent");
     CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == RR_DOS_OBJECT_NOT_FOUND);

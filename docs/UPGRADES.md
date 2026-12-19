@@ -2579,18 +2579,19 @@ Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » req
   instruction reached in the copy runs at its ROM address (Moira's `execJsr`, the CPU loop, the translated JSR: `amiga_vamiga.py`,
   `amiga_translate.py`). `amiga_knowledge.GENERATOR_REVISION` is 4: the Amiga paths of the base are validated again.
 - **The base directory's name.** `resload_Examine` of `""` gave the data folder an empty name; a slave's file system gives it to the game as
-  the volume's, and Street Rod 2 matched it with the null volume name of an empty DF0:. It is now the last part of `ws_CurrentDir`
-  (`rr_resload.c`); a slave without one keeps the empty name.
+  the volume's, and Street Rod 2 matched it with the null volume name of an empty DF0:. Leisure Suit Larry 5 stopped on « Couldn't load
+  amiga3v.drv », then on « Please insert Startup Disk ». It is now the volume name the kickemu's file system mounts, « WHDLoad »
+  (`rr_resload.c`), for every slave.
 - **Not this cause:** Berlin 1948 stays black ([AMIGA.md](AMIGA.md#4-known-limits)).
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_translate.py`, `amiga_knowledge.py`,
 `native/amiga_machine/amiga_session.cpp`, `native/amiga_whdload/`). A game converted before is unchanged until it is converted again;
-only the installs that run a Kickstart, or Examine the base directory with a `ws_CurrentDir`, can behave differently. Every Amiga state of
+only the installs that run a Kickstart, or Examine the base directory, can behave differently. Every Amiga state of
 an earlier build is refused, as between any two Amiga builds.
 
 **Proof:** on the interpreted machine, Street Rod 2 reaches its driving-licence screen on the main route (4,000 frames, 3,372 pictures not
 black), where it stopped on the requester; `tests/test_amiga_translate.py` (both JSRs call the same function, which is compiled and checked
-on seven cases) and `tests/amiga_resload_harness.c` (the base directory named « data »).
+on seven cases) and `tests/amiga_resload_harness.c` (the base directory named « WHDLoad »).
 
 ## Commodore Amiga 1200: WHDLoad installs of CD32 games (1.15.0)
 

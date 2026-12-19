@@ -308,8 +308,10 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
 - **The name of the base directory (19 December 2026).** `resload_Examine` of `""` named the data folder with an empty name. AmigaDOS names
   every directory, and a slave's file system gives the name to the game as the volume's. Street Rod 2 lists the mounted devices with the
   volume each holds, and an empty floppy drive's volume, read through its null name pointer, is an empty string too: the game took the install
-  for a disk in DF0: and asked for « SR_DISK2 » for ever. The base directory is now named as the last part of the slave's `ws_CurrentDir`
-  (« data » there); a slave without one keeps the empty name, not checked against WHDLoad. With both changes the interpreted machine runs
+  for a disk in DF0: and asked for « SR_DISK2 » for ever; Leisure Suit Larry 5, the same way, failed to load its driver (« Couldn't load
+  amiga3v.drv ») and asked for its Startup Disk. The base directory now answers with the volume name the kickemu's file system mounts
+  it as, « WHDLoad » (the name it gives a null lock), whatever the slave. The folder's own name (« data ») was tried: Street Rod 2 plays
+  with it, Larry 5 stays black. Not checked against WHDLoad's own answer. With both changes the interpreted machine runs
   Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
 - **Berlin 1948 is not the same cause.** Its slave (v17) gives ExpMem only the Kickstart's 256 KiB; on the interpreted machine it stays black
   with the Kickstart idle from frame 169, with and without the two changes above. Not traced further.

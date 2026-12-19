@@ -47,9 +47,9 @@ static int refuse(RrResload *r, uint32_t what, const char *fmt, const char *deta
     return RR_RESLOAD_REFUSED;
 }
 
-static void flush(RrResload *r) { if (r->host.flush) r->host.flush(r->host.user); }
+#define RR_BASE_VOLUME "WHDLoad"
 
-static void guest_name(const RrResload *r, uint32_t address, char *out, size_t cap);
+static void flush(RrResload *r) { if (r->host.flush) r->host.flush(r->host.user); }
 
 void rr_resload_init(RrResload *r, const RrResloadHost *host, uint32_t slave_base, uint16_t version, uint16_t flags) {
     memset(r, 0, sizeof *r);
@@ -59,17 +59,6 @@ void rr_resload_init(RrResload *r, const RrResloadHost *host, uint32_t slave_bas
     r->slave_flags = flags;
     r->eclock = 709379u;
     r->monitor = 0x00021000u;
-    /* The base directory's own name, the last part of ws_CurrentDir (offset 26, relative to the header; whdload.i). AmigaDOS
-       names every directory an Examine reaches: an empty name read as the volume name of an empty floppy drive (Street Rod 2 took
-       the install for a disk in DF0: and asked for « SR_DISK2 » for ever). No ws_CurrentDir: the name stays empty, as before. */
-    uint16_t dir = (uint16_t)(rd8(r, slave_base + 26) << 8 | rd8(r, slave_base + 27));
-    if (dir) {
-        char path[256];
-        guest_name(r, slave_base + dir, path, sizeof path);
-        const char *own = path;
-        for (const char *c = path; *c; c++) if (*c == '/' || *c == ':') own = c + 1;
-        snprintf(r->base_name, sizeof r->base_name, "%.*s", (int)sizeof r->base_name - 1, own);
-    }
 }
 
 uint16_t rr_resload_crc16(const RrResload *r, uint32_t address, uint32_t length) {
@@ -813,7 +802,11 @@ static int next_child(RrResload *r, const char *dir, const char *last, DirEntry 
 /* What `path` names: 1 a file, 2 a folder, 0 nothing; `leaf` gets the object's own name as the install spells it. */
 static int resolve(RrResload *r, const char *path, DirEntry *leaf) {
     memset(leaf, 0, sizeof *leaf);
-    if (!*path) { leaf->is_dir = 1; snprintf(leaf->name, sizeof leaf->name, "%s", r->base_name); return 2; }
+    /* The base directory answers with the volume name the kickemu's file system mounts it as, « WHDLoad » (the name it gives a
+       null lock): AmigaDOS names the root of a volume by the volume's name. An empty name read as the null volume name of an empty
+       floppy drive: Street Rod 2 took the install for a disk in DF0: and asked for « SR_DISK2 » for ever, and Leisure Suit Larry 5
+       failed to load its driver (« Couldn't load amiga3v.drv ») and asked for its Startup Disk. */
+    if (!*path) { leaf->is_dir = 1; snprintf(leaf->name, sizeof leaf->name, "%s", RR_BASE_VOLUME); return 2; }
     size_t plen = strlen(path);
     const char *slash = strrchr(path, '/');
     size_t own_len = strlen(slash ? slash + 1 : path);
