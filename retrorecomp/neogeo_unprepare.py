@@ -26,7 +26,7 @@ MAX_CARTRIDGE = 512 << 20
 
 
 def cartridge(blob: bytes) -> bytes:
-    """The NEO image of resource 201 of a game (neogeo_build.prepare_project's « NGZ1 »)."""
+    """The NEO image of resource 201 of a game (the « NGZ1 » image neogeo_build stages)."""
     if blob[:4] != b'NGZ1':
         raise ValueError('not the cartridge of a Neo Geo game')
     size = int.from_bytes(blob[4:8], 'little')
