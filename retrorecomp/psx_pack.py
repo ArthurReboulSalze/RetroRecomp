@@ -127,8 +127,7 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
                     # Conquer and Red Alert, 21 December 2026). The data the EBOOT holds wins when it goes past the lead-out by more than
                     # the padding of one block.
                     image_offset = psx_disc.pbp_info(path).images[index]
-                    held = len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS
-                    size = (held if held - disc.leadout > psx_disc.PBP_BLOCK_SECTORS else min(disc.leadout, held)) * psx_disc.SECTOR
+                    size = _pbp_frames(disc, source) * psx_disc.SECTOR
                     out.append(_Entry(name, 'pbp', source.path, image=image_offset, data=_pbp_data_base(path, image_offset),
                                       blocks=len(source.blocks), size=size))
                 else:
@@ -145,6 +144,31 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
         # The core can change only to a disc it was given when the game loads: it loads this playlist, not the first sheet alone.
         out.append(_Entry(PLAYLIST, 'text', text=('\r\n'.join(sheets) + '\r\n').encode('ascii')))
     return out, sheets
+
+
+def _pbp_frames(disc, source) -> int:
+    """The sectors an EBOOT disc gives the core: its lead-out, or the data the EBOOT holds when that goes past the lead-out by more than
+    one block's padding (a PSP tool's own table of contents: `short_tables`)."""
+    held = len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS
+    return held if held - disc.leadout > psx_disc.PBP_BLOCK_SECTORS else min(disc.leadout, held)
+
+
+def short_tables(path) -> list[int]:
+    """The discs (1 the first) of an EBOOT whose table of contents ends before the data it holds: the data was used (said in the log and the
+    report, so such a dump is seen at once)."""
+    path = Path(path)
+    if path.suffix.lower() != '.pbp':
+        return []
+    out = []
+    for index in range(psx_disc.disc_count(path)):
+        disc = psx_disc.open_disc(path, index)
+        try:
+            source = disc.sources[0]
+            if isinstance(source, psx_disc._PbpSource) and _pbp_frames(disc, source) > disc.leadout:
+                out.append(index + 1)
+        finally:
+            disc.close()
+    return out
 
 
 def _sbi_beside(path) -> Path | None:
