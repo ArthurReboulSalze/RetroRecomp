@@ -9,7 +9,7 @@ import threading
 
 from . import box_art_cache, core_budget
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength
-from .i18n import STRINGS, log_text
+from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, read_preferences,
                     update_preferences)
@@ -466,12 +466,12 @@ class OptionsServices:
             return {'started': False}
         running.add(name)
 
-        def say(phase, text_key, values=None, error=None):
+        def say(phase, text_key, values=None, error=None, error_log=None):
             self.channel.event('option_action', name=name, phase=phase, key=text_key, values=values or {}, error=error)
             if error:
-                self.log(error)
+                self.log(error_log or error)
             elif text_key:
-                self.log(self.tr(text_key, **(values or {})))
+                self.log_tr(text_key, **(values or {}))
 
         def worker():
             from .core import outside_conversions
@@ -481,7 +481,8 @@ class OptionsServices:
                     result = profile.run_option_action(name, lambda text_key, **values: say('working', text_key, values))
                 say('done', result)
             except Exception as exc:          # the page says what stopped it: never a worker that ends in silence
-                say('failed', None, error=log_text(str(exc) or type(exc).__name__, self.language))
+                say('failed', None, error=log_text(str(exc) or type(exc).__name__, self.language),
+                        error_log=log_text(english_of(exc), 'en'))
             finally:
                 running.discard(name)
         threading.Thread(target=worker, daemon=True, name='retro-recomp-action').start()

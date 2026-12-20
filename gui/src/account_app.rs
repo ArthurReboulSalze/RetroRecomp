@@ -3,6 +3,7 @@
 //! export and send with their achievement card. The work is the converter's (ui_bridge_online.py); this side asks, says
 //! what came back and shows it.
 
+use crate::app::failure_log_of;
 use crate::app::{Action, App, Pending};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
@@ -68,6 +69,8 @@ pub struct Knowledge {
     pub busy: bool,
     /// A sync's base line, said once with the send's question or result.
     pub sync_line: String,
+    /// The same line in English, for the log (the sync's line as `line_log` says it).
+    pub sync_line_log: String,
     pub next: Option<Next>,
     /// The sign-in card asks for the code (it asked for the e-mail first).
     pub code_stage: bool,
@@ -278,7 +281,7 @@ impl App {
             return;
         }
         self.ui.knowledge.busy = true;
-        let line = self.ui.tr(status);
+        let line = self.ui.log_tr(status);
         self.ui.log.push(&line);
         self.account_request(op, fields, pending);
     }
@@ -316,21 +319,24 @@ impl App {
         self.ui.overlay = Some(Overlay::Prompt(card));
     }
 
-    /// A result said in the log and in a message (gui_sharing.knowledge_report).
-    fn knowledge_report(&mut self, text: String) {
-        self.ui.log.push(&text);
+    /// A result said in the log (English) and in a message (the player's language) (gui_sharing.knowledge_report).
+    fn knowledge_report(&mut self, (text, logged): (String, String)) {
+        self.ui.log.push(&logged);
         self.message(text);
     }
 
-    fn omitted_text(&self, answer: &Json, key: &str, values: &[(&str, Arg)]) -> String {
+    /// The sentence as shown and as the log says it.
+    fn omitted_text(&self, answer: &Json, key: &str, values: &[(&str, Arg)]) -> (String, String) {
         let n = |name: &str| Arg::N(answer.get(name).num());
         let mut all: Vec<(&str, Arg)> = values.to_vec();
         all.extend([("known", n("known")), ("missing", n("missing")), ("unqualified", n("unqualified"))]);
-        let mut text = self.ui.strings.f(key, &all);
-        if answer.get("missing").num() > 0.0 {
-            text = format!("{text} {}", self.ui.tr("knowledge_missing_hint"));
-        }
-        text
+        self.ui.both(|strings| {
+            let mut text = strings.f(key, &all);
+            if answer.get("missing").num() > 0.0 {
+                text = format!("{text} {}", strings.t("knowledge_missing_hint"));
+            }
+            text
+        })
     }
 
     pub(crate) fn account_answer(&mut self, pending: APending, answer: &Json, error: Option<String>) {
@@ -454,23 +460,27 @@ impl App {
                     self.ui.player.sending.remove(at);
                 }
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 if answer.get("empty").bool() {
                     self.ui.knowledge.sync_line.clear();
+                    self.ui.knowledge.sync_line_log.clear();
                     let text = self.ui.tr("knowledge_export_empty");
                     self.message(text);
                     return;
                 }
                 let base_line = std::mem::take(&mut self.ui.knowledge.sync_line);
                 let base_line = if base_line.is_empty() { String::new() } else { format!("{base_line}\n\n") };
+                let base_log = std::mem::take(&mut self.ui.knowledge.sync_line_log);
+                let base_log = if base_log.is_empty() { String::new() } else { format!("{base_log}\n\n") };
                 let games = answer.get("games").num() as usize;
                 let discoveries = answer.get("discoveries").num() as usize;
                 let scope = self.ui.tr("knowledge_scope");
                 if kind == "send_collect" {
                     if games == 0 {
-                        let text = format!("{base_line}{}", self.ui.tr("knowledge_send_none"));
+                        let text = (format!("{base_line}{}", self.ui.tr("knowledge_send_none")),
+                                    format!("{base_log}{}", self.ui.log_tr("knowledge_send_none")));
                         self.knowledge_report(text);
                         return;
                     }
@@ -501,25 +511,26 @@ impl App {
             APending::Export => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let mut text = self.omitted_text(answer, "knowledge_export_done",
                                                  &[("games", n("games")), ("consoles", n("consoles")), ("kib", n("kib"))]);
                 if answer.get("cps1").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_export_cps1", &[("count", n("cps1"))]));
+                    text = (format!("{} {}", text.0, self.ui.strings.f("knowledge_export_cps1", &[("count", n("cps1"))])),
+                            format!("{} {}", text.1, self.ui.log_f("knowledge_export_cps1", &[("count", n("cps1"))])));
                 }
                 self.knowledge_report(text);
             }
             APending::Preview => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let discoveries = answer.get("discoveries").num() as usize;
                 if discoveries == 0 {
-                    let text = self.ui.tr("knowledge_import_nothing");
+                    let text = self.ui.both(|strings| strings.t("knowledge_import_nothing"));
                     self.knowledge_report(text);
                     return;
                 }
@@ -529,53 +540,62 @@ impl App {
             APending::Import => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let games = answer.get("new").num() + answer.get("enriched").num();
-                let text = self.ui.strings.f("knowledge_import_done", &[("games", Arg::N(games)), ("new", n("new")), ("enriched", n("enriched")),
-                                                                         ("unchanged", n("unchanged"))]);
+                let text = self.ui.both(|strings| strings.f("knowledge_import_done", &[("games", Arg::N(games)), ("new", n("new")), ("enriched", n("enriched")),
+                                                                                       ("unchanged", n("unchanged"))]));
                 self.knowledge_report(text);
             }
             APending::Send => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
-                    self.knowledge_report(error);
+                    let logged = failure_log_of(answer).unwrap_or_else(|| error.clone());
+                    self.knowledge_report((error, logged));
                     return;
                 }
-                let mut text = self.ui.strings.f("knowledge_send_done", &[("games", n("games")), ("kib", n("kib"))]);
-                if answer.get("new").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_send_new", &[("count", n("new"))]));
-                }
-                if answer.get("converted").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_send_converted", &[("count", n("converted"))]));
-                }
+                let text = self.ui.both(|strings| {
+                    let mut text = strings.f("knowledge_send_done", &[("games", n("games")), ("kib", n("kib"))]);
+                    if answer.get("new").num() > 0.0 {
+                        text = format!("{text} {}", strings.f("knowledge_send_new", &[("count", n("new"))]));
+                    }
+                    if answer.get("converted").num() > 0.0 {
+                        text = format!("{text} {}", strings.f("knowledge_send_converted", &[("count", n("converted"))]));
+                    }
+                    text
+                });
                 self.knowledge_report(text);
             }
             APending::Sync => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let line = answer.get("line").str().to_string();
+                let line_log = answer.get("line_log").opt_str().unwrap_or(&line).to_string();
                 if answer.get("offline").bool() {
-                    self.knowledge_report(line);           // offline, the send would fail the same way
+                    self.knowledge_report((line, line_log));           // offline, the send would fail the same way
                 } else if !answer.get("signed").bool() {
-                    let text = format!("{line}\n\n{}", self.ui.tr("knowledge_sync_signin"));
+                    let text = (format!("{line}\n\n{}", self.ui.tr("knowledge_sync_signin")),
+                                format!("{line_log}\n\n{}", self.ui.log_tr("knowledge_sync_signin")));
                     self.knowledge_report(text);
                 } else {
-                    self.ui.log.push(&line);
+                    self.ui.log.push(&line_log);
                     self.ui.knowledge.sync_line = line;
+                    self.ui.knowledge.sync_line_log = line_log;
                     self.collect("send_collect");
                 }
             }
         }
     }
 
-    fn knowledge_failed(&mut self, error: String) {
+    fn knowledge_failed(&mut self, error: String, logged: String) {
         self.ui.knowledge.sync_line.clear();
-        let text = self.ui.strings.f("knowledge_failed", &[("error", Arg::S(error))]);
+        self.ui.knowledge.sync_line_log.clear();
+        let text = (self.ui.strings.f("knowledge_failed", &[("error", Arg::S(error))]),
+                    self.ui.log_f("knowledge_failed", &[("error", Arg::S(logged))]));
         self.knowledge_report(text);
     }
 

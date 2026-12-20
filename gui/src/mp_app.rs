@@ -320,23 +320,12 @@ impl App {
     }
 
     /// The room ended on its own: back to the page it came from, with why (multiplayer_view.room_failed).
-    fn mp_failed(&mut self, detail: &str, code: &str, gone: bool, role: &str) {
-        let strings = &self.ui.strings;
+    fn mp_failed(&mut self, detail: &str, detail_log: &str, code: &str, gone: bool, role: &str) {
         let was_in = self.ui.mp.page == Page::Lobby;
         let host = role == "host" || self.ui.mp.host();
-        let reason = if code == "too_far" {
-            strings.f("mp_error_too_far", &[("ping", (if detail.chars().all(|c| c.is_ascii_digit()) && !detail.is_empty() { detail } else { "?" }).into())])
-        } else if !code.is_empty() && strings.has(&format!("mp_error_{code}")) {
-            strings.t(&format!("mp_error_{code}"))
-        } else if !detail.is_empty() {
-            detail.to_string()
-        } else {
-            strings.t("mp_error_other")
-        };
-        let text = if gone && code == "closed" { strings.t("mp_host_closed_room") }
-                   else if gone || was_in { strings.f("mp_room_lost", &[("detail", reason.into())]) }
-                   else { strings.f(if host { "mp_room_failed" } else { "mp_join_failed" }, &[("detail", reason.into())]) };
-        self.mp_said(&text);
+        let text = mp_failure_text(&self.ui.strings, detail, code, gone, was_in, host);
+        let logged = mp_failure_text(self.ui.log_words(), detail_log, code, gone, was_in, host);
+        self.mp_said(&logged);
         let mp = &mut self.ui.mp;
         mp.role = None;
         mp.room = None;
@@ -681,7 +670,7 @@ impl App {
         if let Some(error) = error {
             match pending {
                 // the services name a sentence of the window (a bad invitation, an address off the network), or say what failed
-                MPending::Host | MPending::Join => self.mp_failed(&self.ui.tr(&error), "", false, if matches!(pending, MPending::Host) { "host" } else { "guest" }),
+                MPending::Host | MPending::Join => self.mp_failed(&self.ui.tr(&error), &self.ui.log_tr(&error), "", false, if matches!(pending, MPending::Host) { "host" } else { "guest" }),
                 MPending::Visible => {
                     self.ui.visible = false;
                 }
@@ -710,7 +699,7 @@ impl App {
             MPending::Host => {
                 if let Some(key) = answer.get("error").opt_str() {
                     let text = self.ui.strings.f("mp_room_failed", &[("detail", self.ui.tr(key).into())]);
-                    self.mp_said(&text);
+                    self.mp_said(&self.ui.log_f("mp_room_failed", &[("detail", self.ui.log_tr(key).into())]));
                     let mp = &mut self.ui.mp;
                     mp.role = None;
                     mp.host_status = (text, Tone::Error);
@@ -720,7 +709,7 @@ impl App {
             MPending::Join => {
                 if let Some(key) = answer.get("error").opt_str() {
                     let text = self.ui.tr(key);
-                    self.mp_said(&text);
+                    self.mp_said(&self.ui.log_tr(key));
                     let mp = &mut self.ui.mp;
                     mp.role = None;
                     mp.join_status = (text, Tone::Error);
@@ -839,7 +828,7 @@ impl App {
             }
             "mp_failed" => {
                 if self.ui.mp.role.is_some() {
-                    self.mp_failed(event.get("detail").str(), event.get("code").str(), event.get("gone").bool(), event.get("role").str());
+                    self.mp_failed(event.get("detail").str(), event.get("detail").str(), event.get("code").str(), event.get("gone").bool(), event.get("role").str());
                 }
             }
             "mp_picked" => {
@@ -1456,6 +1445,26 @@ impl App {
 }
 
 /// The list a click on `hit` opens, if it is one of the window's dropdowns.
+/// Why a room ended, in the words of `strings` (the window's own, or the log's English).
+fn mp_failure_text(strings: &crate::i18n::Strings, detail: &str, code: &str, gone: bool, was_in: bool, host: bool) -> String {
+    let reason = if code == "too_far" {
+        strings.f("mp_error_too_far", &[("ping", (if detail.chars().all(|c| c.is_ascii_digit()) && !detail.is_empty() { detail } else { "?" }).into())])
+    } else if !code.is_empty() && strings.has(&format!("mp_error_{code}")) {
+        strings.t(&format!("mp_error_{code}"))
+    } else if !detail.is_empty() {
+        detail.to_string()
+    } else {
+        strings.t("mp_error_other")
+    };
+    if gone && code == "closed" {
+        strings.t("mp_host_closed_room")
+    } else if gone || was_in {
+        strings.f("mp_room_lost", &[("detail", reason.into())])
+    } else {
+        strings.f(if host { "mp_room_failed" } else { "mp_join_failed" }, &[("detail", reason.into())])
+    }
+}
+
 fn list_of(hit: &Hit) -> Option<List> {
     Some(match hit {
         Hit::HostConsole => List::HostConsole,

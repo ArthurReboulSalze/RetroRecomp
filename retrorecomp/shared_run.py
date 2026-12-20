@@ -60,21 +60,21 @@ class SharedBaseRun:
         if isinstance(error, online.UpdateStopped):
             return outcome['paths']            # « Stop now »: the batch ends here, nothing failed
         if ((summary or {}).get('update') or {}).get('error') == 'stopped':
-            self.log(self.tr('base_update_cancelled'))     # the panel's Cancel: the base already here is used
+            self.log_tr('base_update_cancelled')     # the panel's Cancel: the base already here is used
         self.log_published_base(outcome.get('base'), summary, error, quiet)
         if error is not None:
-            self.messages.put(('log', self.tr('shared_unavailable', error=self.service_problem(error))))
+            self.messages.put(('log', self.tr_en('shared_unavailable', error=self.en.service_problem(error))))
         elif summary and summary['roms']:
-            self.messages.put(('log', self.tr('shared_received', games=summary['roms'], records=summary['records'],
+            self.messages.put(('log', self.tr_en('shared_received', games=summary['roms'], records=summary['records'],
                                               observations=summary['observations'])))
         if error is None and summary and summary.get('deferred'):
             # The imported banks are full: what fitted, in the batch's order; the others keep their cursors.
-            self.messages.put(('log', self.tr('shared_full', taken=summary['served'] - summary['deferred'],
+            self.messages.put(('log', self.tr_en('shared_full', taken=summary['served'] - summary['deferred'],
                                               total=summary['served'])))
         if error is None and summary:
             self.log_left_out(summary.get('dropped'))
         elif summary and summary['asked'] and not quiet:
-            self.messages.put(('log', self.tr('shared_nothing')))
+            self.messages.put(('log', self.tr_en('shared_nothing')))
         return outcome['paths']
 
     # --- Where a batch's preparation stands (Arthur, 1 December 2026: 1,300 cartridges showed only « Conversion des
@@ -179,12 +179,15 @@ class SharedBaseRun:
         this version cannot read, and the problem that stopped it, if any.
         Nothing when there is no base and nothing was asked of it. The notice
         is given once per session (shared_batch.base_lines)."""
-        for kind, text in shared_batch.base_lines(base, summary, error, self.tr, self.service_problem, quiet):
+        # the notice is a dialog's: the player's language; the log lines are always English
+        said = shared_batch.base_lines(base, summary, error, self.tr, self.service_problem, quiet)
+        logged = shared_batch.base_lines(base, summary, error, self.tr_en, self.en.service_problem, quiet)
+        for (kind, text), (_, english) in zip(said, logged):
             if kind == 'notice':
                 if getattr(self, 'base_notice_given', False):
                     continue
                 self.base_notice_given = True
-            self.messages.put((kind, text))
+            self.messages.put((kind, english if kind == 'log' else text))
 
     @staticmethod
     def byte_size(count):
@@ -220,4 +223,4 @@ class SharedBaseRun:
         lost = sum(int(dropped.get(key) or 0) for key in self.LOST_KEYS)
         invalid = sum(int(dropped.get(key) or 0) for key in self.INVALID_KEYS)
         if lost or invalid:
-            self.messages.put(('log', self.tr('knowledge_left_out', lost=lost, invalid=invalid)))
+            self.messages.put(('log', self.tr_en('knowledge_left_out', lost=lost, invalid=invalid)))

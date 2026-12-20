@@ -476,7 +476,7 @@ impl App {
                 if answer.get("ok").bool() {
                     self.ui.extras.tools_ready = true;
                     // no card: its line in the log, and the rows that waited for it convert now
-                    let done = self.ui.tr("tools_done");
+                    let done = self.ui.log_tr("tools_done");
                     self.ui.log.push(&done);
                     for key in waiting {
                         if !keys.contains(&key) {
@@ -488,7 +488,7 @@ impl App {
                     // the error card, the status back, and the rows asked meanwhile say they were not started
                     self.ui.set_status("ready", Vec::new());
                     if !waiting.is_empty() {
-                        let line = self.ui.strings.f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
+                        let line = self.ui.log_f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
                         self.ui.log.push(&line);
                     }
                     let text = error.unwrap_or_else(|| answer.get("error").str().to_string());

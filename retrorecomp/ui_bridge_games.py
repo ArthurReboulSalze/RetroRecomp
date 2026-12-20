@@ -23,6 +23,7 @@ from .compiled_games import Game, base_key, default_roots, folder_system, folder
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .game_logs import swallowed
+from .i18n import english_of
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
@@ -268,7 +269,8 @@ class GamesServices(CoverApplier):
                     changed = 1
                 else:
                     changed = refresh_changed(self.compiled_inventory, preferences, games, systems=chosen)
-            except Exception:
+            except Exception as error:
+                swallowed('games refresh', error)
                 changed = 0
             self.games_running = False
             if changed:
@@ -297,7 +299,7 @@ class GamesServices(CoverApplier):
                 changed = gamelist_xml.write_games(games, names=game_names.names())
                 self.channel.event('gamelists_written', folders=len(changed))
             except Exception as error:
-                self.channel.event('gamelists_written', error=str(error) or type(error).__name__)
+                self.channel.event('gamelists_written', error=str(error) or type(error).__name__, error_log=english_of(error))
         threading.Thread(target=work, daemon=True, name='retro-recomp-gamelist').start()
         return {}
 
@@ -579,13 +581,13 @@ class GamesServices(CoverApplier):
             if source is None and not self.lookup_cancel.is_set() and (game.system, game.identity) not in failed:
                 try:
                     if rom_from_export.available(
-                            game, lambda why: self.log(self.tr(why.key, title=game.title, **why.values))):
+                            game, lambda why: self.log_tr(why.key, title=game.title, **why.values)):
                         source, planned = rom_from_export.Embedded(), planned + 1
                 except Exception as exc:                       # this game's folder is asked for, the others go on
-                    self.log(self.tr('rom_export_failed', title=game.title, reason=str(exc)))
+                    self.log_tr('rom_export_failed', title=game.title, reason=str(exc))
             out.append((game, source))
         if planned:
-            self.log(self.tr('rom_export_planned', count=planned))
+            self.log_tr('rom_export_planned', count=planned)
         return out
 
     def saved_rom_folder(self, system):
@@ -619,7 +621,7 @@ class GamesServices(CoverApplier):
         chosen = [(game, source) for game, source in state['pairs'] if source is not None]
         for game, source in state['pairs']:
             if source is None:
-                self.log(self.tr('rom_skipped', title=game.title))
+                self.log_tr('rom_skipped', title=game.title)
         started = False
         if chosen:
             started = self.begin_reconvert(chosen, state['level'])
@@ -662,8 +664,8 @@ class GamesServices(CoverApplier):
                 paths = dict(self.saved.get('rom_paths') or {})
                 paths[system] = str(folder)
                 self.set_preferences({'rom_paths': paths})
-            self.log(self.tr('rom_folder_found', console=get_profile(system).name, found=len(sources), total=len(found),
-                             folder=str(folder)))
+            self.log_tr('rom_folder_found', console=get_profile(system).name, found=len(sources), total=len(found),
+                             folder=str(folder))
             self.locate_missing()
         self.lookup_thread(worker)
         return {}
@@ -683,7 +685,7 @@ class GamesServices(CoverApplier):
         line = self.line
         if line is not None and not self.joinable():
             if self.cancel.is_set():
-                self.log(self.tr('queue_closed'))
+                self.log_tr('queue_closed')
                 return False
             self.deferred_reconversions.append((chosen, level))
             return False
@@ -695,7 +697,7 @@ class GamesServices(CoverApplier):
             if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
                 self.deferred_reconversions.append((chosen, level))
                 return False
-            self.log(self.tr('queue_joined', count=len(chosen)))
+            self.log_tr('queue_joined', count=len(chosen))
             self.counts()
             return True
         jobs = core_budget.resolve_conversions(preferences.get('jobs', 0))
@@ -776,7 +778,7 @@ class GamesServices(CoverApplier):
             request = self.cover_list.add(game, Path(result.get('rom', '')), row)
             if request is None or request.kind != 'missing':
                 return
-            self.log(self.tr('cover_ask_listed', title=game.title))
+            self.log_tr('cover_ask_listed', title=game.title)
             self.show_cover_rows([request])
 
     def op_cover_give(self, key, path):
@@ -811,7 +813,7 @@ class GamesServices(CoverApplier):
             row = None
             if item is not None and (request.kind == 'queue' or (item.system, item.sha256) == request.key):
                 item.cover, row = cover, request.row
-            self.log(self.tr('cover_ask_given', title=request.game.title, name=Path(path).name))
+            self.log_tr('cover_ask_given', title=request.game.title, name=Path(path).name)
             self.covers_event()
         if request.kind != 'queue':
             self.channel.event('cover_applied', system=request.game.system, identity=request.game.identity,
@@ -862,7 +864,7 @@ class GamesServices(CoverApplier):
         with self.cover_lock:
             waiting = [request for request in self.cover_list.open() if request.kind == 'missing']
             if waiting:
-                self.log(self.tr('cover_ask_closed', count=len(waiting)))
+                self.log_tr('cover_ask_closed', count=len(waiting))
             self.cover_list.close()
             self.cover_shown = []
         return {}
@@ -870,7 +872,7 @@ class GamesServices(CoverApplier):
     def op_cover_never(self):
         """« Don't ask again »: the option is turned off and saved, the window closes."""
         self.set_preferences({'ask_missing_cover': False})
-        self.log(self.tr('cover_ask_never_log'))
+        self.log_tr('cover_ask_never_log')
         return self.op_covers_close()
 
     def apply_dropped_covers(self):
@@ -890,7 +892,7 @@ class GamesServices(CoverApplier):
                 return
             ready = self.cover_list.take_ready()
             self.covers_event()
-        self.log(self.tr('cover_ask_applying_log', count=len(ready)))
+        self.log_tr('cover_ask_applying_log', count=len(ready))
         jobs = []
         for request in ready:
             payload = request.payload
@@ -915,7 +917,9 @@ class GamesServices(CoverApplier):
                        busy=len(plan['busy']), same=len(plan['same']))
         if go and plan['ready']:
             self.start_cover_apply(plan['ready'])
-        return {'text': text, 'ready': len(plan['ready'])}
+        text_log = self.tr_en('cover_apply_question', count=len(plan['ready']), without=len(plan['without']),
+                              busy=len(plan['busy']), same=len(plan['same']))
+        return {'text': text, 'text_log': text_log, 'ready': len(plan['ready'])}
 
     @background
     def op_cover_remove(self, keys):
@@ -933,7 +937,7 @@ class GamesServices(CoverApplier):
                     self.cover_list.skip(request.key)
         plan = self.cover_apply_plan(games)
         for game in plan['busy']:
-            self.log(self.tr('cover_apply_left', title=game.title, reason=self.tr('cover_apply_busy')))
+            self.log_tr('cover_apply_left', title=game.title, reason=self.tr_en('cover_apply_busy'))
         if plan['ready']:
             self.start_cover_apply(plan['ready'])
         return {'removed': len(games)}
@@ -951,8 +955,8 @@ class GamesServices(CoverApplier):
                 request = self.cover_list.finished((system, identity), status in ('success', 'current'), message)
                 if request is not None:
                     applied = request.state == 'applied'
-                    self.log(self.tr('cover_ask_applied_log' if applied else 'cover_ask_failed_log',
-                                     title=request.game.title, error=message))
+                    self.log_tr('cover_ask_applied_log' if applied else 'cover_ask_failed_log',
+                                     title=request.game.title, error=message)
                     self.covers_event()
         elif kind == 'collection_changed':
             self.channel.event('games_changed')

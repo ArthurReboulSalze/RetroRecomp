@@ -157,6 +157,9 @@ pub struct ScanWatch {
 /// Everything the window shows.
 pub struct Ui {
     pub strings: Strings,
+    /// The words of the log panel: English in every language (the owner's rule, 1.15.7). The converter sends its English catalogue
+    /// (`strings_en`) when the interface is in another language; in English the log's words are the interface's own.
+    pub log_strings: Strings,
     pub pal: Palette,
     /// The theme shown (theme.rs), its name; empty until the first hello.
     pub theme: String,
@@ -277,7 +280,7 @@ impl Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
+            strings: Strings::default(), log_strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
@@ -291,6 +294,26 @@ impl Ui {
 
     pub(crate) fn tr(&self, key: &str) -> String {
         self.strings.t(key)
+    }
+
+    /// A sentence of the log panel: always English, whatever the interface's language (`log_strings`).
+    pub(crate) fn log_tr(&self, key: &str) -> String {
+        self.log_words().t(key)
+    }
+
+    /// The log's words: the English catalogue once the converter has sent it (the interface's own before that, and in English).
+    pub(crate) fn log_words(&self) -> &Strings {
+        if self.log_strings.is_empty() { &self.strings } else { &self.log_strings }
+    }
+
+    /// `log_tr` with its fields.
+    pub(crate) fn log_f(&self, key: &str, args: &[(&str, Arg)]) -> String {
+        self.log_words().f(key, args)
+    }
+
+    /// One sentence twice: as the window shows it (the player's language) and as the log says it (English).
+    pub(crate) fn both(&self, build: impl Fn(&Strings) -> String) -> (String, String) {
+        (build(&self.strings), build(self.log_words()))
     }
 
     #[cfg(test)]
@@ -335,6 +358,17 @@ impl Ui {
         self.status_to_log(true);
     }
 
+    /// A status whose figures carry words (a failure's text): `values` for the status line, `log_values` for its line in the log.
+    pub(crate) fn set_status_en(&mut self, key: &str, values: Vec<(&str, Arg)>, log_values: Vec<(&str, Arg)>) {
+        self.status = (key.to_string(), values.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
+        self.logged_status = key.to_string();
+        let line = self.log_words().f(key, &log_values);
+        if !line.trim().is_empty() {
+            self.log.push(&line);
+            self.games.log_line(&line);
+        }
+    }
+
     /// A status sentence also goes to the log: the card's panel no longer shows most of them. An import's or a preparation's step is
     /// written once, when it starts, not at each file. The hint « Add ROMs » and the batch's own lines (running, the summary the
     /// services log) stay out of it.
@@ -346,7 +380,7 @@ impl Ui {
         }
         self.logged_status = key.clone();
         let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-        let line = self.strings.f(key, &values);
+        let line = self.log_words().f(key, &values);        // the log is English: the status line itself stays in the player's language
         if !line.trim().is_empty() {
             self.log.push(&line);
             self.games.log_line(&line);         // the foot of Compiled Games shows it too: no card there
@@ -362,7 +396,7 @@ impl Ui {
         if matches!(row.status.as_str(), "waiting" | "converting") {
             return;
         }
-        let detail = RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(row, &self.queue.rows);
         let detail = detail.trim();
         // the failure's own words, when the services just wrote them
         let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
@@ -480,7 +514,7 @@ impl Ui {
 
     fn log_line(&mut self, key: &str, values: &[(String, Arg)]) {
         let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-        let line = self.strings.f(key, &values);
+        let line = self.log_words().f(key, &values);
         if !line.trim().is_empty() {
             self.log.push(&line);
             self.games.log_line(&line);
@@ -491,7 +525,7 @@ impl Ui {
     /// under an empty list.
     pub(crate) fn shared_to_log(&mut self) {
         if !std::mem::replace(&mut self.shared_said, true) {
-            let line = self.tr("shared");
+            let line = self.log_tr("shared");
             self.log.push(&line);
         }
     }
@@ -656,6 +690,11 @@ impl Ui {
 /// own error is `game_error`): the window takes the key for a failed request, closes what it was opening and says why.
 pub(crate) fn failure_of(answer: &Json) -> Option<String> {
     answer.get("error").opt_str().map(str::to_string)
+}
+
+/// The same failure as the log says it: English (`error_log`), else the answer's own `error`.
+pub(crate) fn failure_log_of(answer: &Json) -> Option<String> {
+    answer.get("error_log").opt_str().or_else(|| answer.get("error").opt_str()).map(str::to_string)
 }
 
 /// The choice of a running line: stop it now, or let the games in hand end (the Stop button, and closing while a line runs).
@@ -956,7 +995,7 @@ impl App {
                     return;
                 }
                 self.ui.language = code;
-                self.take_strings(answer.get("strings"));
+                self.take_strings(answer.get("strings"), answer.get("strings_en"));
                 self.ui.options.sort(&self.ui.strings);
                 self.ui.wall.facts.clear();
                 if self.ui.wall.open {
@@ -965,7 +1004,7 @@ impl App {
             }
             Pending::Restore => {
                 if let Some(error) = error {
-                    self.ui.log.push(&error);
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
                 }
                 if !self.ui.of_this_queue(&answer) {
                     return; // cleared since: nothing more comes back at this start
@@ -989,7 +1028,7 @@ impl App {
             }
             Pending::StartRoms => {
                 if let Some(error) = error {
-                    self.ui.log.push(&error);
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
                 }
                 if !self.ui.of_this_queue(&answer) {
                     return;
@@ -1002,7 +1041,7 @@ impl App {
             Pending::Scan => {
                 if let Some(error) = error {
                     self.ui.scanning = None;
-                    self.ui.log.push(&error);
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
                 }
             }
             Pending::NativePick => self.native_picked(&answer, error),
@@ -1122,7 +1161,7 @@ impl App {
         self.boxart_dir = answer.get("boxart").str().to_string();
         self.cover_patterns = answer.get("cover_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.ui.target = answer.get("target").str().to_string();
-        self.take_strings(answer.get("strings"));
+        self.take_strings(answer.get("strings"), answer.get("strings_en"));
         // the bridge's hello after an early start: the welcome already playing goes on, unless its words changed (an update)
         // (lines the services wrote before this hello: the welcome goes above them, never under)
         if self.ui.log.head.is_none() {
@@ -1137,8 +1176,16 @@ impl App {
         }
     }
 
-    fn take_strings(&mut self, strings: &Json) {
+    /// The interface's words, and the log's: the English catalogue the converter sends beside them when the language is not English.
+    fn take_strings(&mut self, strings: &Json, english: &Json) {
         self.ui.strings.set(strings.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+        self.ui.log_strings = if english.obj().is_empty() {
+            self.ui.strings.clone()
+        } else {
+            let mut words = Strings::default();
+            words.set(english.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+            words
+        };
         let chinese = self.ui.language == "zh";
         if chinese != self.chinese {
             if let Ok(text) = Text::load(&self.assets, chinese) {
@@ -1241,7 +1288,8 @@ impl App {
                 }
                 let (record, fatal) = (event.get("record"), event.get("fatal"));
                 if !fatal.is_null() {
-                    self.ui.set_status("fatal", vec![("error", fatal.display().into())]);
+                    let said = event.get("fatal_log").opt_str().unwrap_or(fatal.str()).to_string();
+                    self.ui.set_status_en("fatal", vec![("error", fatal.display().into())], vec![("error", said.into())]);
                 } else if !record.is_null() {
                     self.ui.status = ("summary".into(), json_args(record));
                 }
@@ -1334,14 +1382,14 @@ impl App {
         }
         if self.ui.converting {
             let again: HashSet<&str> = again.iter().map(|path| path.str()).collect();
-            let duplicate = self.ui.tr("duplicate");
+            let duplicate = self.ui.log_tr("duplicate");
             let mut lines = Vec::new();
             for row in &self.ui.queue.rows {
                 if !again.contains(row.path.as_str()) {
                     continue;
                 }
                 if matches!(row.status.as_str(), "waiting" | "converting") {
-                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.tr("label_colon")));
+                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.log_tr("label_colon")));
                 } else {
                     join.push(row.key.clone());
                 }
@@ -1478,7 +1526,7 @@ impl App {
                 let count = keys.len();
                 self.request("remove", obj([("keys", keys.clone().into())]), Pending::Ignore);
                 self.ui.queue.remove(&keys.into_iter().collect());
-                let line = self.ui.strings.f("already_compiled_left_out", &[("count", count.into())]);
+                let line = self.ui.log_f("already_compiled_left_out", &[("count", count.into())]);
                 self.ui.log.push(&line);
                 self.ask_estimate(false);
             }
@@ -3208,6 +3256,23 @@ mod protocol_tests {
                                     services wrote already is not written twice: {lines:?}");
         assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
         assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
+    }
+
+    #[test]
+    fn the_log_is_english_while_the_status_line_keeps_the_interface_language() {
+        let words = |pairs: &[(&str, &str)]| pairs.iter().map(|(key, words)| (key.to_string(), words.to_string())).collect::<std::collections::HashMap<_, _>>();
+        let mut ui = Ui::new();
+        ui.strings.set(words(&[("drop_added", "{count} 本の ROM を追加しました。"), ("shared", "システムごとに設定を共有します。"),
+                               ("fatal", "致命的: {error}"), ("label_colon", "：")]));
+        ui.log_strings.set(words(&[("drop_added", "{count} ROMs added."), ("shared", "One system, one set of settings."),
+                                   ("fatal", "Fatal: {error}"), ("label_colon", ": ")]));
+        ui.set_status("drop_added", vec![("count", 3usize.into())]);
+        ui.shared_to_log();
+        ui.set_status_en("fatal", vec![("error", "壊れた".into())], vec![("error", "broken".into())]);
+        assert_eq!(ui.strings.f(&ui.status.0, &[("count", 3usize.into())]).chars().next(), Some('致'), "the status line is the player's");
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines, ["3 ROMs added.", "One system, one set of settings.", "Fatal: broken"]);
+        assert!(lines.iter().all(|line| line.is_ascii()), "no word of the interface language in the log: {lines:?}");
     }
 
     #[test]

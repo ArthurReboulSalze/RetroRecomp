@@ -10,7 +10,7 @@ import time
 from . import online
 from .batch import convert_batch
 from .gui_common import SENDING_AVAILABLE
-from .i18n import log_text
+from .i18n import english_of, log_back, log_text
 from .paths import save_game_language, save_game_pad_light, selected_bios_path, data_directory
 
 
@@ -20,12 +20,12 @@ def short_error(message: str, limit: int = 90) -> str:
     return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
 
 
-def check_firmware(items, options, language, tr, note=None):
+def check_firmware(items, options, language, tr, note=None, log_tr=None):
     """What the machines of `items` need before they convert (BIOS, DSP ROM, IPL): ValueError if missing. Only checks of the
     whole batch run here, before the line opens (one file each): nothing opens an item's own file, so a queue of hundreds of
     installs on a NAS starts at once. What depends on one game (an Amiga install's Kickstart, an X68000 set's disks) is
     checked by that game's own conversion, which fails that game alone with the same sentence. `note(text)` is told what a
-    long step does (the log)."""
+    long step does (the log, always in English: `log_tr` is the English `tr`, else `tr` says it)."""
     if any(item.system == 'ng' and not item.error for item in items):
         from .neogeo import validate_bios
         bios = selected_bios_path(options.get('ng_bios'))
@@ -46,7 +46,7 @@ def check_firmware(items, options, language, tr, note=None):
             cps1_qsound.validate_dsp_rom(options.get('qsound_rom'))      # one file: a good ROM settles it for every set
         except ValueError as exc:
             # every CPS-2 set has the QSound board; only the QSound sets of the CPS-1 do (a read of each set, said in the log)
-            if _any_needs_qsound(qsound, cps1_qsound, tr, note):
+            if _any_needs_qsound(qsound, cps1_qsound, log_tr or tr, note):
                 raise ValueError(tr('qsound_rom_required') + ' ' + tr('qsound_rom_invalid', error=str(exc))) from exc
     if any(item.system == 'x68' and not item.error for item in items):
         # the machine's files and memory, once; each set's disks are read by its own conversion
@@ -105,8 +105,8 @@ class RunHost:
         return (('id', item.system, item.sha256), ('name', item.system, executable_name(item.title).casefold()))
 
     def batch_line(self, text):
-        """A line of a running batch (batch.py and core.py write French): the log shows it in the player's language."""
-        self.messages.put(('log', log_text(text, self.language)))
+        """A line of a running batch (batch.py and core.py write French): the log always shows it in English."""
+        self.messages.put(('log', log_text(log_back(text, self.language), 'en')))
 
     def remember_export(self, result, preferences):
         if result.get('status') not in ('success','current','existing') or not result.get('report'):return
@@ -130,7 +130,7 @@ class RunHost:
             from . import game_names, gamelist_xml
             return gamelist_xml.write_games(games, names=game_names.names())
         except Exception as error:
-            self.messages.put(('log', self.tr('gamelists_failed', error=str(error))))
+            self.messages.put(('log', self.tr_en('gamelists_failed', error=str(error))))
             return []
 
     def note_conversion(self, result, game):
@@ -202,7 +202,7 @@ class BatchSide:
                     self.journal.extend(taken[len(self.journal.definition['items']):])
             except (OSError, ValueError):
                 self.journal_failed = True
-                self.window.messages.put(('log', self.window.tr('queue_save_failed')))
+                self.window.messages.put(('log', self.window.tr_en('queue_save_failed')))
 
     def event(self, kind, index, value):
         window = self.window
@@ -220,13 +220,13 @@ class BatchSide:
                         self.recovered.settle([(str(item.path), item.variant)], value['status'])
                 except (OSError, ValueError):
                     self.checkpoint_failed = True
-                    window.messages.put(('log', window.tr('queue_save_failed')))
+                    window.messages.put(('log', window.tr_en('queue_save_failed')))
             try:       # what the window keeps of a result never ends the unit: the row still says it, the line goes on
                 window.remember_export(value, self.inventory_preferences)
                 if self.ask_covers:
                     window.check_missing_cover(self.rows[index], value)
             except Exception as exc:
-                window.messages.put(('log', str(exc) or type(exc).__name__))
+                window.messages.put(('log', english_of(exc)))
         window.messages.put((kind, index, value))
 
     def convert_unit(self, indices, forward, first):
@@ -243,7 +243,7 @@ class BatchSide:
             return self._convert_unit(indices, tracked, first)
         except Exception as exc:
             message = str(exc) or type(exc).__name__
-            self.window.messages.put(('log', message))
+            self.window.messages.put(('log', english_of(exc)))
             left = [local for local in range(len(indices)) if local not in ended]
             for local in left:
                 if self.window.cancel.is_set():
@@ -254,7 +254,7 @@ class BatchSide:
                         self._convert_unit([indices[local]], lambda kind, _, value, at=local: tracked(kind, at, value), False)
                     except Exception as again:
                         error = str(again) or type(again).__name__
-                        self.window.messages.put(('log', error))
+                        self.window.messages.put(('log', english_of(again)))
                 if local not in ended:
                     item = self.items[indices[local]]
                     tracked('result', local, {'rom': str(item.path), 'title': item.title, 'system': item.system,
@@ -295,7 +295,7 @@ class BatchSide:
         try:
             for unit in units:
                 if unit.error is not None:
-                    window.messages.put(('log', str(unit.error) or type(unit.error).__name__))
+                    window.messages.put(('log', english_of(unit.error)))
             if len(units) == 1 and len(units[0].entries) == count and units[0].record is not None:
                 record = units[0].record
             else:
@@ -314,7 +314,7 @@ class BatchSide:
                 try:
                     self.journal.finish(record)
                 except OSError:
-                    window.messages.put(('log', window.tr('queue_save_failed')))
+                    window.messages.put(('log', window.tr_en('queue_save_failed')))
             for folder in {Path(game['executable']).parent for game in record['games']
                            if game['status'] == 'success'}:
                 save_game_language(folder, window.language)
