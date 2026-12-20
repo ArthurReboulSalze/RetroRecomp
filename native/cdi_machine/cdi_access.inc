@@ -65,6 +65,13 @@ void rr_cdi_hashes(const cdi *m, RrCdiHashes *out) {
  * One list, member by member: no pointer, no padding, nothing of the logs, of the counters of instructions or of what the CPU only keeps while it runs one (its opcode, its
  * address, its clocks), which the translated regions do not write. The 4 bytes of `fields` are the low half of a
  * Linux `long` (a game would need two years to fill them). The picture is part of it: an interlaced field leaves the other field's lines as they were. */
+/* The cartridge's part, after the machine's: its own files' in a game built with the Digital Video cartridge (cdi_dvc_state.inc), nothing in
+ * the others (cdi_dvc_absent.c). */
+size_t rr_dvc_state_size(void);
+int rr_dvc_state_save(const dvc *d, uint8_t *out);
+int rr_dvc_state_load(dvc *d, const uint8_t *in);
+uint64_t rr_dvc_digest(const dvc *d, uint64_t hash);
+
 #define S(member) {offsetof(cdi, member), sizeof(((cdi *)0)->member)}
 static const struct { size_t at, size; } rr_state[] = {
     S(cpu.d), S(cpu.a), S(cpu.usp), S(cpu.ssp), S(cpu.pc), S(cpu.sr), S(cpu.stopped), S(cpu.halted), S(cpu.ipl), S(cpu.nmi_pending),
@@ -93,15 +100,21 @@ static const struct { size_t at, size; } rr_state[] = {
 size_t rr_cdi_state_size(void) {
     size_t size = 0;
     for (size_t i = 0; i < RR_STATE_ROWS; i++) size += rr_state[i].size;
-    return size;
+    return size + rr_dvc_state_size();
 }
 
-void rr_cdi_state_save(const cdi *m, uint8_t *out) {
+int rr_cdi_state_save(const cdi *m, uint8_t *out) {
     for (size_t i = 0; i < RR_STATE_ROWS; out += rr_state[i++].size) memcpy(out, (const uint8_t *)m + rr_state[i].at, rr_state[i].size);
+    return rr_dvc_state_save(&m->dv, out);
 }
 
-void rr_cdi_state_load(cdi *m, const uint8_t *in) {
+/* The cartridge first: a state it refuses leaves the machine as it was. */
+int rr_cdi_state_load(cdi *m, const uint8_t *in) {
+    size_t machine = 0;
+    for (size_t i = 0; i < RR_STATE_ROWS; i++) machine += rr_state[i].size;
+    if (!rr_dvc_state_load(&m->dv, in + machine)) return 0;
     for (size_t i = 0; i < RR_STATE_ROWS; in += rr_state[i++].size) memcpy((uint8_t *)m + rr_state[i].at, in, rr_state[i].size);
+    return 1;
 }
 
 uint64_t rr_cdi_digest(const cdi *m) {
@@ -116,5 +129,5 @@ uint64_t rr_cdi_digest(const cdi *m) {
         }
         hash = fnv(hash, at, left);
     }
-    return hash;
+    return rr_dvc_digest(&m->dv, hash);
 }

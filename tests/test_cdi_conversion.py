@@ -7,13 +7,15 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
+import zlib
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp import cdi_build, cdi_conversion, cdi_engine, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
+from retrorecomp import cdi_build, cdi_conversion, cdi_dvc, cdi_engine, cdi_rom, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
 from tests.test_cdi_codegen import names  # noqa: E402
 
 LISTED = names(op_link=0x4E55, op_moveq=0x7001, op_rts=0x4E75, op_bcc=0x6100, op_trap=0x4E40, op_lea=0x41FA, op_unlk=0x4E5D)
@@ -174,6 +176,42 @@ class ProjectTests(unittest.TestCase):
         for name in cdi_build.GAME_FILES:
             self.assertTrue((ROOT / 'native' / name).is_file(), name)
             self.assertIn('native/' + name, inputs)
+
+    def test_the_cartridge_is_built_only_with_it_and_its_files_are_the_machines(self):
+        inputs = compilation_inputs.manifest_names('cdi')
+        plain, with_cartridge = cdi_build.game_cmake(), cdi_build.game_cmake(True)
+        for name in cdi_dvc.SOURCES:
+            self.assertNotIn(name, plain)
+            self.assertIn(f'machine/{name}', with_cartridge)
+        self.assertIn('machine/cdi_dvc_absent.c', plain)
+        self.assertNotIn('cdi_dvc_absent.c', with_cartridge)
+        self.assertNotIn('RR_CDI_CARTRIDGE', plain)
+        self.assertIn('RR_CDI_CARTRIDGE', with_cartridge)
+        for name in cdi_dvc.OWN_HEADERS:
+            self.assertIn('native/cdi_machine/' + name, inputs)
+        self.assertNotEqual(cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True), cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True, 'd' * 64))
+
+    def test_the_cartridge_rom_is_found_beside_the_player_rom(self):
+        image = bytes(range(256)) * 512                                                        # authored: 128 KiB
+        even, odd = image[0::2], image[1::2]
+        known = {'CARTRIDGE_CRC': zlib.crc32(image), 'CARTRIDGE_TWICE_CRC': zlib.crc32(image * 2),
+                 'CARTRIDGE_EVEN_CRC': zlib.crc32(even), 'CARTRIDGE_ODD_CRC': zlib.crc32(odd)}
+        with mock.patch.multiple(cdi_rom, **known), tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            player = folder / 'cdi220b.rom'
+            player.write_bytes(bytes(cdi_rom.ROM_BYTES))
+            self.assertIsNone(cdi_rom.cartridge(player))
+            self.assertIsNone(cdi_rom.cartridge(None))
+            (folder / 'vmpega.rom').write_bytes(image * 2)                                     # beside the file given, or in the folder
+            for option in (player, folder):
+                self.assertEqual(cdi_rom.cartridge(option).data, image)
+            (folder / 'vmpega.rom').unlink()
+            with zipfile.ZipFile(folder / 'cdi490a.zip', 'w') as archive:                      # MAME's two halves
+                archive.writestr('fmv odd.bin', odd)
+                archive.writestr('fmv even.bin', even)
+            self.assertEqual(cdi_rom.cartridge(player).data, image)
+            (folder / 'cdi490a.zip').write_bytes(b'not a zip')
+            self.assertIsNone(cdi_rom.cartridge(player))
 
     def test_a_state_belongs_to_the_disc_the_rom_and_the_machine(self):
         first = cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True)

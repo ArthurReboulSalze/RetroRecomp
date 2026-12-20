@@ -186,6 +186,13 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Exports of 1.15.6 in 1.15.7
+
+**Only the CD-i games move.** Their game stamp moves for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i
+export of 1.15.6 is converted once more, from what it already learned. A game whose disc holds no MPEG video is built
+without the cartridge and computes the same pictures and sound. Its quick states of 1.15.6 are refused (the machine's
+sources changed); its in-game saves are kept. No other machine's stamp moves.
+
 ## Exports of 1.15.5 in 1.15.6
 
 **Every export of 1.15.5 is kept as it is.** 1.15.6 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The scan's

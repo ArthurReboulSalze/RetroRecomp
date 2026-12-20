@@ -4,9 +4,9 @@ The machine is cdiPC (vs-sr-dev/cdipc, MIT, Samuele Voltan): a Mono-I player in 
 battery memory). It is fetched at its pinned revision when a conversion needs it and never changed: a conversion compiles an adapted copy, whose
 edits are the text replacements below, each found exactly as often as it says or the conversion stops.
 
-Compiled: the machine only. Its disc containers and decoders, its window, its serial port and its model of the Digital Video cartridge with the
-MPEG decoders are not: the disc is read by our own provider (native/cdi_machine/cdi_disc.c), the cartridge slot is empty
-(cdi_dvc_absent.c).
+Compiled: the machine only. Its disc containers and decoders, its window and its serial port are not: the disc is read by our own provider
+(native/cdi_machine/cdi_disc.c). Its model of the Digital Video cartridge with the MPEG decoders is compiled only into a game whose disc holds
+MPEG video, with the player's own cartridge ROM (cdi_dvc.py); every other game has an empty slot (cdi_dvc_absent.c).
 
 What the edits do: no host clock (the player's clock is a start date and the machine's own time) and no floating point in the sound (a table of
 integers, so that Windows and Linux mix the same samples). Nothing of CD-RTOS is replaced: the player's own system boots, and the disc is started
@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
+from . import cdi_dvc
 from .cdi_codegen import handlers
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, follow_pin, serialized_setup
@@ -106,7 +107,14 @@ def adapted(checkout: Path) -> dict[str, str]:
     return texts
 
 
-def stage(checkout: Path, target: Path) -> Path:
+def machine_sources(cartridge: bool = False) -> tuple[str, ...]:
+    """The machine's source files: with the Digital Video cartridge, its own instead of the empty slot's."""
+    if cartridge:
+        return (*SOURCES, *cdi_dvc.SOURCES, *(name for name in OWN_SOURCES if name != 'cdi_dvc_absent.c'))
+    return (*SOURCES, *OWN_SOURCES)
+
+
+def stage(checkout: Path, target: Path, cartridge: bool = False) -> Path:
     """Write the adapted engine and our own machine files to `target` (a file is only written when its text changes)."""
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
@@ -114,6 +122,8 @@ def stage(checkout: Path, target: Path) -> Path:
         write_if_changed(target / name, text.encode('utf-8'))
     for name in (*OWN_SOURCES, *OWN_HEADERS):
         write_if_changed(target / name, (ASSETS / 'native/cdi_machine' / name).read_text(encoding='utf-8').encode('utf-8'))
+    if cartridge:
+        cdi_dvc.stage(checkout, target)
     return target
 
 

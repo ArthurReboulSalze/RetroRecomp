@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, cdi_translate, core_budget, disc_pack
+from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_rom, cdi_static, cdi_translate, core_budget, disc_pack
 from .core import ASSETS, ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
@@ -346,7 +346,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         timings['disc'] = round(time.perf_counter() - phase, 3)
         emit(f'Philips CD-i: {held.describe()}')
         video = cdi_static.video_discs(pack)
-        if video:
+        cartridge = cdi_rom.cartridge(cdi_player_rom) if video else None
+        if cartridge is not None:
+            emit(f'Philips CD-i: This game holds MPEG video: it is built with the Digital Video cartridge ({cartridge.path.name}), which no real game has been played with yet.')
+        elif video:
             emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, which is not emulated. Its films, or the whole game, will not play.')
         phase = time.perf_counter()
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
@@ -355,7 +358,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         cdi_engine.check_engine(checkout)
         emit('Philips CD-i: building the machine (everything interpreted, recording the instructions it runs).')
         with stages.phase('code_generation'):
-            prepared = cdi_build.prepare_game(work, item, rom, title=title, pal=pal, checkout=checkout, presentation=presentation)
+            prepared = cdi_build.prepare_game(work, item, rom, title=title, pal=pal, checkout=checkout, presentation=presentation, cartridge=cartridge)
             written = cdi_build.write_steps(work, (), [''] * 65536)
         with stages.phase('compile'):
             observer = checks / ('observer' + suffix)
@@ -475,7 +478,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                    'reset_starts_the_disc_in_the_drive': bool(item.later),
                                    'left_out': [{'disc': number, 'file': name, 'why': why} for number, name, why in item.left_out]}}
                           if item.later or item.left_out else {})},
-              'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
+              'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'},
+                           **({'digital_video_rom': {'name': cartridge.path.name, 'sha256': cartridge.sha256,
+                                                     'carried': 'embedded in the executable (resource 104); never shipped by Retro-Recomp'}}
+                              if cartridge is not None else {})},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,
                            'native_cpu': 'two tiers, counted apart. Translated: the code the routes came to, CD-RTOS and the game alike, written in C by regions from the pinned machine\'s '
@@ -484,7 +490,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'cdi_checks': {'translated_regions': {key: value for key, value in written['translated'].items() if key != 'files'} | translation,
                              'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known) - len(hinted - known), 'instructions_from_play': len(hinted), 'static_discovery': static,
                              'translation_units': len(written['files']), 'passes': attempt + 1,
-                             'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
+                             'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'present' if cartridge is not None else 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
               'final_checks': rows, 'route_warnings': warnings,
               'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True,
                                     'reference_kind': 'the same machine with every instruction on its interpreter', 'cpu_agreement': True, 'cpu_fidelity_validated': False,

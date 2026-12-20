@@ -204,7 +204,11 @@ def player_rom(option) -> cdi_rom.PlayerRom | None:
 
 
 def machine_identity(option) -> str:
-    """What the export depends on besides the disc: the player ROM chosen (its hash), or none."""
+    """What the export depends on besides the disc: the player ROM chosen (its hash), or none, and the Digital Video cartridge's ROM
+    when the player's ROM comes with one (adding it converts the CD-i games again; without it the identity is as before)."""
     rom = player_rom(option)
     tag = f'rom:{rom.sha256}' if rom else 'rom:none'
+    cartridge = cdi_rom.cartridge(option)
+    if cartridge is not None:
+        tag += f' dv:{cartridge.sha256}'
     return hashlib.sha256(b'rr-cdi-machine\0' + tag.encode()).hexdigest()

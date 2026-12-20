@@ -2,5 +2,17 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.6",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The Digital Video cartridge: the CD-i conversion, the machine start and the quick states gained its hooks (cdi_engine, cdi_build, cdi_conversion, cdi_rom, cdi_game.c, cdi_access.inc), and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7 »"
+  }
+ ]
 }

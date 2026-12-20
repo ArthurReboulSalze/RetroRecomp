@@ -86,7 +86,9 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 ## 3. What is left out, and why
 
-- **The Digital Video cartridge** (MPEG films): a stage of its own, later. The engine's model of it and its MPEG decoders are not compiled. A disc that
+- **The Digital Video cartridge** (MPEG films): being built, not yet proven on a real game. A game whose disc holds MPEG video is built with the
+  engine's model of the cartridge and its MPEG-1 decoders (`retrorecomp/cdi_dvc.py`) when the player's own cartridge ROM (`vmpega.rom` or MAME's
+  `cdi490a.zip`, 128 KiB of drivers, never shipped) is beside the player ROM or in the folder given (adding it there converts the CD-i games again); without it, as before. A disc that
   needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
   says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway. The report also names the missing hardware
   (`missing_hardware`), which the window says on the game's row (« Ready · needs Digital Video ») and in « My games ».
@@ -261,11 +263,11 @@ The engine's pin and those of the other sources are in [UPSTREAMS.md](UPSTREAMS.
 |---|---|
 | `retrorecomp/systems/philips_cdi.py` | the profile |
 | `retrorecomp/cdi_disc.py`, `cdi_rom.py`, `cdi.py` | the disc label and directories; the table of player ROMs; the input and its identity |
-| `retrorecomp/cdi_engine.py` | the pinned engine and the replacements of its copy |
+| `retrorecomp/cdi_engine.py`, `cdi_dvc.py` | the pinned engine and the replacements of its copy; the Digital Video cartridge's files |
 | `retrorecomp/cdi_translate.py`, `cdi_codegen.py`, `cdi_static.py` | the translated regions; the native steps; the candidates of the OS-9 modules |
 | `retrorecomp/cdi_build.py`, `cdi_conversion.py` | the project of a game; the routes, the comparison with the reference, the checks, the report |
 | `retrorecomp/disc_pack.py`, `native/disc_pack.c` | the discs a game holds, a format shared with the machines that join it |
-| `native/cdi_machine/` | the dispatch of the regions (`cdi_regions.*`), the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot, the clock, the gain table, the search of the steps, the machine's state |
+| `native/cdi_machine/` | the dispatch of the regions (`cdi_regions.*`), the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot or the cartridge's states (`cdi_dvc_*`), the clock, the gain table, the search of the steps, the machine's state |
 | `native/hostkit/adapters/rrhk_cdi.c` | the machine on the common player shell |
 | `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py`, `tools/cdi_translate_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
 
