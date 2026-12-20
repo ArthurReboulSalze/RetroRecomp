@@ -323,7 +323,7 @@ retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netp
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py
 retrorecomp/netplay/nearby.py retrorecomp/netplay/nearby_transport.py tests/test_netplay_nearby.py tests/test_netplay_nearby_transport.py
-retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
+retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py retrorecomp/netplay/dual_stack.py retrorecomp/netplay/ipv6_address.py retrorecomp/netplay/reach6.py retrorecomp/netplay/room_ipv6.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
 retrorecomp/validation.py retrorecomp/windows.py
 tests/test_popup_menu.py
 native/snes_dsp1_projection.inc

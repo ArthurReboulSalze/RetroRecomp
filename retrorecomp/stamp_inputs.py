@@ -162,7 +162,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # converter's side of the site's five calls (paced by the site, never faster).
                                'online_list', 'online_rooms',
                                # The room's side of the list: the Public room's ping probe and the max ping at entry.
-                               'ping_probe', 'lan_online',
+                               'ping_probe', 'lan_online', 'dual_stack', 'ipv6_address', 'reach6', 'room_ipv6',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory

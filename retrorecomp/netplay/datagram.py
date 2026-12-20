@@ -33,7 +33,7 @@ import struct
 from . import input_records as wire
 from . import sealing
 from .limits import (ADDRESS_BURST, ADDRESS_RATE, TOTAL_BURST, TOTAL_RATE, Counters, SeatLimit, TokenBucket,
-                     SEAT_BURST, SEAT_RATE, Strangers)
+                     SEAT_BURST, SEAT_RATE, Strangers, source_of)
 
 MAGIC = b'RRNG'
 PROTO = 4                        # 4: the body sealed with ChaCha20-Poly1305 (handshake protocol 4)
@@ -170,7 +170,7 @@ class SeatChannel:
 
     def __init__(self, seat: int, ip: str, key: bytes, now: float, rate: float = SEAT_RATE, burst: float = SEAT_BURST):
         self.seat, self.ip, self.key = seat, ip, key        # `ip` follows the newest datagram, as `port`
-        self.sources = [ip]                   # the first one, its TCP connection's, is always kept
+        self.sources = [source_of(ip)]        # the first one, its TCP connection's, is always kept (IPv6: by /64)
         self.window = ReplayWindow()
         self.limit = SeatLimit(now, rate, burst)
         self.port: int | None = None          # where this seat's datagrams come from (learned)
@@ -221,8 +221,8 @@ class HostReceiver:
         return [seat for seat, channel in self.channels.items() if channel.limit.over(now)]
 
     def receive(self, source: tuple, data: bytes, now: float) -> Accepted | None:
-        ip, port = source
-        stranger = ip not in self._buckets                                  # 1: an address no seat is known at
+        (ip, port), known = source, source_of(source[0])
+        stranger = known not in self._buckets                                  # 1: an address no seat is known at
         if not MIN_SIZE <= len(data) <= MAX_SIZE:                           # 2
             self.counters.count('source' if stranger else 'size', ip)
             return None
@@ -231,12 +231,12 @@ class HostReceiver:
         if channel is None:
             self.counters.count('source' if stranger else 'format', ip)
             return None
-        stranger = ip not in channel.sources                                # ... or not this seat
+        stranger = known not in channel.sources                                # ... or not this seat
         if stranger:                                                        # 4
-            if not self.strangers.take(ip, now):
+            if not self.strangers.take(known, now):
                 self.counters.count('source', ip)
                 return None
-        elif not self._buckets[ip].take(now) or not self._total.take(now):
+        elif not self._buckets[known].take(now) or not self._total.take(now):
             self.counters.count('address_rate', ip)
             return None
         body = open_body(data, channel.key, head)                           # 5
@@ -247,7 +247,7 @@ class HostReceiver:
             self.counters.count('replay', ip)
             return None
         if stranger:
-            channel.sources = [channel.sources[0], *channel.sources[1:][-(SOURCES_KEPT - 2):], ip]
+            channel.sources = [channel.sources[0], *channel.sources[1:][-(SOURCES_KEPT - 2):], known]
             self._keep_buckets(now)
         if channel.port is None or head.counter > channel.port_counter:
             channel.ip, channel.port, channel.port_counter = ip, port, head.counter
@@ -284,7 +284,7 @@ class GuestReceiver:
         if head is None or head.match_id != self.match_id or head.seat != 0:
             self.counters.count('source' if stranger else 'format', source[0])
             return None
-        if not (self.strangers.take(source[0], now) if stranger else self._address.take(now)):
+        if not (self.strangers.take(source_of(source[0]), now) if stranger else self._address.take(now)):
             self.counters.count('source' if stranger else 'address_rate', source[0])
             return None
         body = open_body(data, self.key, head)

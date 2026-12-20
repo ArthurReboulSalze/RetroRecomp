@@ -19,7 +19,7 @@ import unittest
 
 from retrorecomp.netplay import WorkerProcess, control, datagram, handshake, invitation, limits, room_log, session_pipe as pipe
 from retrorecomp.netplay import input_records as wire, worker_channel as channel
-from retrorecomp.netplay import lan_transport, room_worker, sealing
+from retrorecomp.netplay import dual_stack, lan_transport, room_worker, sealing
 from retrorecomp.netplay.launch import Refusal, launch_settings
 from retrorecomp.netplay.lockstep import Settings
 
@@ -726,11 +726,15 @@ class BindingTests(unittest.TestCase):
                 udp.close()
 
     def test_the_only_module_that_binds_never_names_a_wildcard_address(self):
+        with open(dual_stack.__file__, encoding='utf-8') as source:
+            text6 = source.read()
+        self.assertEqual(text6.count('.bind('), 1)       # the room's IPv6 sockets, on check_bind's address
         with open(lan_transport.__file__, encoding='utf-8') as source:
             text = source.read()
         for wildcard in ("'0.0.0.0'", '"0.0.0.0"', "bind(('',", 'bind(("",', "'::'", 'INADDR_ANY', 'SO_BROADCAST', 'SO_REUSEPORT'):
             self.assertNotIn(wildcard, text, wildcard)
-        self.assertEqual(text.count('.bind('), 3)        # the TCP listener, the UDP socket, the guest's UDP socket: each on a checked address
+            self.assertNotIn(wildcard, text6, wildcard)
+        self.assertEqual(text.count('.bind(('), 3)        # the TCP listener, the UDP socket, the guest's UDP socket: each on a checked address
         self.assertIn('SO_EXCLUSIVEADDRUSE', text)
 
 
@@ -1514,14 +1518,13 @@ class InternetRoomTests(unittest.TestCase):
         self.assertEqual([event for event in events if event.get('code') == 'wrong_key_attempts'],
                          [{'event': 'lobby_notice', 'code': 'wrong_key_attempts', 'detail': ''}])     # said once, not each time
 
-    def test_a_guest_joins_a_key_by_its_ipv4_address_and_waits_longer(self):
+    def test_a_guest_goes_by_the_addresses_of_the_key_ipv6_first_and_waits_longer(self):
         from retrorecomp.netplay import internet_key
         room = internet_key.parse_key(internet_key.format_key(24611, SECRET, '82.65.10.20', '2a01:e0a::5'))
         guest = lan_transport.RoomGuest(room, 'Nadia')
         self.assertTrue(guest.internet)
-        self.assertEqual(guest._host, ('82.65.10.20', 24611))
+        self.assertEqual(guest._addresses, ['2a01:e0a::5', '82.65.10.20'])
         only_v6 = internet_key.parse_key(internet_key.format_key(24611, SECRET, ipv6='2a01:e0a::5'))
-        with self.assertRaises(lan_transport.RoomError):
-            lan_transport.RoomGuest(only_v6, 'Nadia')
+        self.assertEqual(lan_transport.RoomGuest(only_v6, 'Nadia')._addresses, ['2a01:e0a::5'])
         with self.assertRaises(lan_transport.RoomError):                        # a local invitation stays local
             lan_transport.RoomGuest(invitation.Invitation('82.65.10.20', 24611, SECRET), 'Nadia')

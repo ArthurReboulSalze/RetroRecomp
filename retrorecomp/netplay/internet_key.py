@@ -92,7 +92,9 @@ def _address(text, allow_loopback: bool):
         ip = ipaddress.ip_address(text.strip() if isinstance(text, str) else text)
     except ValueError:
         return None
-    if ip.is_multicast or ip.is_unspecified or ip.is_reserved or (ip.is_loopback and not allow_loopback):
+    if ip.is_loopback:                              # ::1 is « reserved » too
+        return ip if allow_loopback else None
+    if ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         return None
     if isinstance(ip, ipaddress.IPv6Address) and (ip.ipv4_mapped or ip.is_link_local):
         return None

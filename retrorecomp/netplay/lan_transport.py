@@ -37,6 +37,7 @@ from typing import Callable
 from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
 from .lan_late import GuestLate, HostLate
+from . import dual_stack
 from .lan_online import BARRED_KEPT, HostOnline
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
@@ -53,6 +54,7 @@ NO_ANSWER = 'no answer: check the invitation, or the host\'s firewall'
 PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)'      # an Internet room's guest
 # Connected, then closed without a word: what a host does with another room's secret, or with an address it refuses for five minutes
 WRONG_KEY = 'the host turned this invitation away: it is for another room, or was tried too often'
+NO_IPV6 = 'this room is reachable over IPv6 only, and this PC has no IPv6'
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
               control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
               control.REJECT_PING: 'the link to this room is above its max ping'}
@@ -65,11 +67,11 @@ DYNAMIC_PORTS = range(49152, 65536)  # the IANA dynamic range
 
 def room_code(reason: str) -> str:
     """A short code for a room's sentence (`RoomError.reason`, a host_gone detail), for a window that says it in its own
-    language: unreachable, port_closed, wrong_key, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
+    language: unreachable, port_closed, wrong_key, no_ipv6, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
     lost, other."""
     if reason.startswith('the room could not open a port') or reason == 'this PC could not open a datagram port':
         return 'port'
-    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', REJECTIONS[control.REJECT_FULL]: 'full',
+    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', NO_IPV6: 'no_ipv6', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
              REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
              'this invitation is not for a room on a local network': 'bad_invitation',
@@ -217,6 +219,7 @@ class _Peer(_Stream):
 
     def __init__(self, sock, ip, port, now, shake):
         super().__init__(sock, ip, port, now)
+        self.source = limits.source_of(ip)       # what the limits and the bans count it by
         self.shake: handshake.HostHandshake | None = shake
         self.session: handshake.Session | None = None
         self.guest_id: int | None = None
@@ -286,11 +289,17 @@ class RoomHost(HostOnline, HostLate):
                  name: str = 'Host', tests: bool = False, log: RoomLog | None = None,
                  on_event: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.monotonic,
                  rng: Callable[[int], bytes] = secrets.token_bytes, seat_rate: float | None = None,
-                 sharing: int = seat_map.PER_PLAYER, internet: bool = False):
+                 sharing: int = seat_map.PER_PLAYER, internet: bool = False, address6: str | None = None):
         self.address = invitation.check_bind_address(address, tests)      # before any socket: nothing else is ever bound
         # An Internet room (INTERNET_PLAN.md): the same LAN address, reached from outside through the box's port (UPnP or a
         # forward); sources outside the local ranges are taken, the handshake and the rate limits are the gate.
         self.internet = bool(internet)
+        # ... and over IPv6 too, on that address of this PC and the same port number (dual_stack); None: IPv4 alone
+        if address6 is not None and not self.internet:
+            raise ValueError('a local room is over IPv4')
+        self.address6 = dual_stack.check_bind(address6, tests) if address6 is not None else None
+        self._tcp6 = self._udp6 = None
+        self._move6: tuple | None = None        # (the address to listen on from now on, or None,), for the room's own thread
         self._handshake_seconds = limits.INTERNET_HANDSHAKE_SECONDS if self.internet else limits.HANDSHAKE_SECONDS
         self._wrong_key_notice = -limits.ROOM_FAILURE_WINDOW
         if not CAPACITY_MIN <= capacity <= CAPACITY_MAX:
@@ -366,12 +375,40 @@ class RoomHost(HostOnline, HostLate):
             self._selector = selectors.DefaultSelector()
             self._selector.register(tcp, selectors.EVENT_READ, 'accept')
             self._selector.register(udp, selectors.EVENT_READ, 'datagram')
+            self._listen6(self.address6)
             self._thread = threading.Thread(target=self._run, name='netplay-room-host', daemon=True)
             self._thread.start()
             self._act([self.lobby.roster_event()])
         self.log.room('opened', self.address, self.port)
         self._flush()
         return self.port
+
+    def _listen6(self, address: str | None) -> None:
+        """The room's IPv6 sockets on `address` (None: none any more), the ones it had closed. An address that cannot be listened on
+        leaves the room over IPv4: its port number is the one the box's rule names, it does not change for IPv6."""
+        for sock in (self._tcp6, self._udp6):
+            if sock is not None:
+                self._selector.unregister(sock)
+                sock.close()
+        self._tcp6 = self._udp6 = self.address6 = None
+        if address is None:
+            return
+        try:
+            self._tcp6, self._udp6 = dual_stack.bind(address, self.port, _exclusive)
+        except OSError as error:
+            self.log.note(f'no IPv6 for this room: {error.strerror or type(error).__name__}')
+            return
+        self.address6 = address
+        self._selector.register(self._tcp6, selectors.EVENT_READ, 'accept')
+        self._selector.register(self._udp6, selectors.EVENT_READ, 'datagram')
+
+    def move_ipv6(self, address: str | None) -> None:
+        """This PC's IPv6 address changed (None: it has none): the room listens there from its next turn on, and says `room_ipv6`.
+        Who came in by the old address is gone with it."""
+        wanted = dual_stack.check_bind(address, self.tests) if address is not None else None
+        with self._lock:
+            if self.internet:
+                self._move6 = (wanted,)
 
     def close(self) -> None:
         self._stop.set()
@@ -400,9 +437,9 @@ class RoomHost(HostOnline, HostLate):
         with self._lock:
             for key, _mask in events:
                 if key.data == 'accept':
-                    self._accept(now)
+                    self._accept(now, key.fileobj)
                 elif key.data == 'datagram':
-                    self._receive_datagrams(now)
+                    self._receive_datagrams(now, key.fileobj)
                 else:
                     # What one peer's bytes cause ends that peer, never the room (the security review of the Internet
                     # room, 19 Nov 2026: a guest's message that broke a later step stopped the whole loop).
@@ -411,6 +448,10 @@ class RoomHost(HostOnline, HostLate):
                     except Exception as error:
                         self.log.note(f'{key.data.ip}: closed after {type(error).__name__}')
                         self._close(key.data, f'an error: {type(error).__name__}')
+            if self._move6 is not None:             # on this thread: the selector is not waiting on what is closed
+                (address,), self._move6 = self._move6, None
+                self._listen6(address)
+                self._emit({'event': 'room_ipv6', 'address': self.address6})
             self._timers(now)
         self._write_counts()
         self._flush()
@@ -421,7 +462,7 @@ class RoomHost(HostOnline, HostLate):
                 if peer.writer is not None and not peer.closed:
                     peer.send(control.Bye(BYE_CLOSED))
                 self._close(peer, 'the room closed', quiet=True)
-            for sock in (self._tcp, self._udp):
+            for sock in (self._tcp, self._udp, self._tcp6, self._udp6):
                 if sock is not None:
                     try:
                         self._selector.unregister(sock)
@@ -436,10 +477,11 @@ class RoomHost(HostOnline, HostLate):
 
     # ---- accepting and the handshake ----
 
-    def _accept(self, now: float) -> None:
+    def _accept(self, now: float, listener=None) -> None:
         for _ in range(16):
             try:
-                sock, (ip, port) = self._tcp.accept()
+                sock, came_from = (listener or self._tcp).accept()
+                ip, port = dual_stack.clean(came_from)
             except (BlockingIOError, InterruptedError):
                 return
             except OSError:
@@ -449,7 +491,7 @@ class RoomHost(HostOnline, HostLate):
                 self._counters.count('source_refused', ip)
                 sock.close()
                 continue
-            if not self._admission.may_accept(ip, now):
+            if not self._admission.may_accept(limits.source_of(ip), now):
                 self._counters.count('admission', ip)
                 sock.close()
                 continue
@@ -469,7 +511,7 @@ class RoomHost(HostOnline, HostLate):
                 except OSError:
                     pass
                 continue
-            self._admission.opened(ip)
+            self._admission.opened(limits.source_of(ip))
             self._peers.append(peer)
 
     def _readable(self, peer: _Peer, now: float) -> None:
@@ -511,7 +553,7 @@ class RoomHost(HostOnline, HostLate):
     def _failed(self, peer: _Peer, reason: str, now: float) -> None:
         """A handshake that did not show the secret: closed with no byte, one failure for that address."""
         self._counters.count(f'handshake_{reason}', peer.ip)
-        if self._admission.failed(peer.ip, now):
+        if self._admission.failed(peer.source, now):
             self.log.note(f'address {peer.ip} refused for five minutes after three failed handshakes')
         if self._admission.room_slowed(now) and now - self._wrong_key_notice >= limits.ROOM_FAILURE_WINDOW:
             self._wrong_key_notice = now          # once per window: the host's window says someone tries a wrong key
@@ -520,10 +562,10 @@ class RoomHost(HostOnline, HostLate):
         self._close(peer, f'handshake {reason}', quiet=True)
 
     def _joined(self, peer: _Peer, step: handshake.Step, now: float) -> None:
-        self._admission.closed(peer.ip)
+        self._admission.closed(peer.source)
         session = peer.shake.session
         peer.shake, peer.session = None, session
-        if not self._admission.joined(peer.ip, now):       # a guest that joins and leaves in a loop (N2): nothing sent, no event
+        if not self._admission.joined(peer.source, now):       # a guest that joins and leaves in a loop (N2): nothing sent, no event
             self._counters.count('join_rate', peer.ip)
             self.log.note(f'address {peer.ip} refused for five minutes: it joined the room too often')
             self._close(peer, 'joined too often', quiet=True)
@@ -535,7 +577,7 @@ class RoomHost(HostOnline, HostLate):
         guests = [other for other in self._peers if other.guest_id is not None]
         if session.proto != handshake.PROTO:
             self._reject(peer, control.REJECT_VERSION)
-        elif peer.ip in self._barred:
+        elif peer.source in self._barred:
             self._reject(peer, control.REJECT_KICKED)
         elif len(guests) >= self.capacity - 1 + control.MAX_WATCHERS:
             # lobby 7: the room takes its capacity of players and MAX_WATCHERS more, a match running or not; who arrives
@@ -589,7 +631,7 @@ class RoomHost(HostOnline, HostLate):
                         'version': list(peer.version)})
             if tag:
                 peer.tag = tag
-                self._tags = dict(list({**self._tags, tag: peer.ip}.items())[-BARRED_KEPT:])
+                self._tags = dict(list({**self._tags, tag: peer.source}.items())[-BARRED_KEPT:])
                 self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
             self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
         elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
@@ -748,7 +790,7 @@ class RoomHost(HostOnline, HostLate):
         with self._lock:
             for peer in self._peers:
                 if peer.guest_id == guest_id and not peer.closed:
-                    self._bar(peer.ip)
+                    self._bar(peer.source)
                     peer.send(control.Reject(control.REJECT_KICKED))
                     peer.closing, peer.closing_since = True, self._clock()
                     return True
@@ -838,16 +880,17 @@ class RoomHost(HostOnline, HostLate):
 
     # ---- datagrams ----
 
-    def _receive_datagrams(self, now: float) -> None:
+    def _receive_datagrams(self, now: float, sock=None) -> None:
         for _ in range(64):
             try:
-                data, source = self._udp.recvfrom(datagram.READ_SIZE)
+                data, source = (sock or self._udp).recvfrom(datagram.READ_SIZE)
+                source = dual_stack.clean(source)
             except (BlockingIOError, InterruptedError):
                 return
             except OSError:         # ConnectionResetError after a datagram sent to a closed port; 10040 for a long one
                 self._counters.count('receive_error')
                 continue
-            if ping_probe.looks_like_probe(data):       # the online list's probe (M2): never a match datagram (< 40 bytes)
+            if ping_probe.looks_like_probe(data) and ':' not in source[0]:       # the online list's probe (M2): never a match datagram (< 40 bytes)
                 self._probe(data, source, now)
                 continue
             accepted = self._receiver.receive(source, data, now)
@@ -883,9 +926,10 @@ class RoomHost(HostOnline, HostLate):
                 return
             try:
                 packet = sender.pack(kind, body, flags)
-                self._udp.sendto(packet, (channel.ip, channel.port))
+                # by the family its newest datagram came from; without IPv6 any more, that seat hears nothing until it is gone
+                (self._udp6 if ':' in channel.ip else self._udp).sendto(packet, (channel.ip, channel.port))
                 self.stats['datagrams_out'] += 1
-            except (OSError, ValueError):
+            except (OSError, ValueError, AttributeError):
                 self._counters.count('send_error')
 
     def _inject(self, match: _HostMatch, seat: int, reason: int, who: int) -> None:
@@ -963,7 +1007,7 @@ class RoomHost(HostOnline, HostLate):
         except OSError:
             pass
         if peer.shake is not None:
-            self._admission.closed(peer.ip)
+            self._admission.closed(peer.source)
         if peer in self._peers:
             self._peers.remove(peer)
         if peer.name is not None and peer.guest_id is not None:
@@ -1055,12 +1099,11 @@ class RoomGuest(GuestLate):
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
                  late_proven: frozenset | None = None, passcode: bytes = b'', listed: bool = False,
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
-        # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
-        # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
+        # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name a public IPv4 address, an IPv6 one or both; the
+        # guest then connects out as on a local network, with a longer deadline, by the first family that answers (dual_stack).
         self.internet = getattr(invited, 'kind', 'lan') == 'net'
-        address = next((item for item in getattr(invited, 'addresses', (invited.address,)) if ':' not in item), None)
-        if address is None:
-            raise RoomError('this version joins an Internet room by its IPv4 address only')
+        self._addresses = dual_stack.in_order(getattr(invited, 'addresses', (invited.address,)))
+        address = self._addresses[0]
         if not self.internet and not invitation.is_lan_address(address, tests):
             raise RoomError('this invitation is not for a room on a local network')
         self.invited, self.tests, self.version = invited, tests, tuple(version)
@@ -1099,13 +1142,28 @@ class RoomGuest(GuestLate):
     def connect(self, timeout: float | None = None) -> None:
         if timeout is None:
             timeout = limits.INTERNET_HANDSHAKE_SECONDS if self.internet else limits.HANDSHAKE_SECONDS
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            sock.settimeout(timeout)
+        left, turned_away = list(self._addresses), None
+        while True:
             try:
-                sock.connect(self._host)
+                sock, address = dual_stack.dial(left, self.invited.port, timeout)
+            except dual_stack.NoIPv6:
+                raise turned_away or RoomError(NO_IPV6) from None
             except OSError:
-                raise RoomError(PORT_CLOSED if self.internet else NO_ANSWER) from None
+                raise turned_away or RoomError(PORT_CLOSED if self.internet else NO_ANSWER) from None
+            self._host = (address, self.invited.port)
+            try:
+                return self._shake(sock, timeout)
+            except RoomError as error:
+                # Turned away without a word: the host counts by family, so the other one may still be let in (a key that is the
+                # right one and an address refused for five minutes). Any answer in words is the room's, whatever the family.
+                left.remove(address)
+                if error.reason != WRONG_KEY or not left:
+                    raise
+                turned_away = turned_away or error
+
+    def _shake(self, sock: socket.socket, timeout: float) -> None:
+        """The handshake and the welcome on a connected socket, then the room's thread."""
+        try:
             try:
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             except OSError:
@@ -1148,7 +1206,7 @@ class RoomGuest(GuestLate):
             local_ip = sock.getsockname()[0]
             if not self.internet and not invitation.is_lan_address(local_ip, self.tests):
                 raise RoomError('this PC reaches that room through an address that is not on a local network')
-            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp = socket.socket(sock.family, socket.SOCK_DGRAM)            # the match's datagrams go by the family that joined
             try:
                 _exclusive(udp, False)
                 udp.bind((local_ip, 0))
@@ -1171,7 +1229,8 @@ class RoomGuest(GuestLate):
         self._selector.register(udp, selectors.EVENT_READ, 'udp')
         self._thread = threading.Thread(target=self._run, name='netplay-room-guest', daemon=True)
         self._thread.start()
-        self._emit({'event': 'joined_room', 'guest': self.guest_id, 'capacity': self.capacity})
+        self._emit({'event': 'joined_room', 'guest': self.guest_id, 'capacity': self.capacity,
+                    'path': 'lan' if not self.internet else 'ipv6' if ':' in self._host[0] else 'ipv4'})
         with self._lock:
             for message in messages[1:]:
                 self._message(message, self._clock())
@@ -1396,6 +1455,7 @@ class RoomGuest(GuestLate):
         for _ in range(64):
             try:
                 data, source = self._udp.recvfrom(datagram.READ_SIZE)
+                source = dual_stack.clean(source)
             except (BlockingIOError, InterruptedError):
                 return
             except OSError:
