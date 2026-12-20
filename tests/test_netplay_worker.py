@@ -6,6 +6,7 @@ drivers over a pure-Python game that speaks the pipe's protocol (three seats thr
 launch refused for another boot state), and a real worker process started the way the converter starts it (a bad
 config is reported and exits 2; the channel closing before the config is not a hang). The matches with the C fake game
 and real worker processes are in tests/test_netplay_lockstep.py. No ROM, no visible window, no socket."""
+import io
 import json
 from pathlib import Path
 import os
@@ -308,6 +309,80 @@ class RoomWorkerTests(unittest.TestCase):
         worker.call({'call': 'launch', 'match_id': 4, 'game': {'exe': 'never.exe'}})
         worker.room.link.assert_not_called()
         worker.room.launched.assert_not_called()
+
+
+    def test_a_fault_in_one_call_or_one_event_is_logged_and_the_room_goes_on(self):
+        """N10: the window closes the room on « room_error », and the worker ended on any exception of a call."""
+        from retrorecomp.netplay import lobby_client
+        worker, sent = self.worker('host')
+        said = io.StringIO()
+        with mock.patch('sys.stderr', said), mock.patch('retrorecomp.game_logs._SWALLOWED', set()):
+            for message in ({'call': 'kick', 'guest': 'nobody'}, {'call': 'online_admit', 'pass': 'zz' * 16}, {'call': 'kick', 'guest': 2}):
+                worker._channel_message(channel.CALL, json.dumps(message).encode())
+            worker.room.kick.assert_called_once_with(2)                         # the next call is heard
+            worker._on_event = mock.Mock(side_effect=[OSError('a file'), None])
+            for event in ({'event': 'joined'}, {'event': 'left'}):
+                worker.inbox.put(('event', event))
+            worker.inbox.put(('stop', None))
+            worker.handle_inbox()
+        self.assertEqual(worker._on_event.call_count, 2)
+        self.assertEqual([event['event'] for event in sent], ['room_trouble'] * 3)
+        self.assertEqual(said.getvalue().count('[room worker]'), 3, said.getvalue())
+        self.assertFalse(worker.finished.is_set())
+        model = lobby_client.LobbyModel()
+        model.apply({'event': 'room_open', 'address': '127.0.0.1', 'port': 24611})
+        for event in sent:
+            model.apply(event)
+        self.assertEqual(model.room, 'open')
+        # a guest whose launch broke here tells the host, who does not wait thirty seconds for it
+        guest, _sent = self.worker('guest')
+        guest._on_launch = mock.Mock(side_effect=ValueError('x'))
+        guest.inbox.put(('launch', SimpleNamespace(match_id=6)))
+        guest.inbox.put(('stop', None))
+        with mock.patch('sys.stderr', io.StringIO()):
+            guest.handle_inbox()
+        guest.room.launched.assert_called_once_with(6, control.LAUNCHED_FAILED)
+
+    def client(self, frames, config=None, **hooks):
+        """A WorkerProcess reading `frames` from a process that is not one."""
+        worker = WorkerProcess(config or {'room': {'role': 'guest'}}, command=['never started'], **hooks)
+        chunks = [b''.join(channel.frame(channel.EVENT, json.dumps(event).encode()) for event in frames), b'']
+        worker.process = SimpleNamespace(stdout=SimpleNamespace(read1=lambda size: chunks.pop(0)), wait=lambda: 0, stdin=io.BytesIO(),
+                                         poll=lambda: 0, kill=lambda: None)
+        return worker
+
+    def test_a_fault_in_the_window_on_one_event_does_not_stop_the_next_ones(self):
+        """N10: the thread that reads the worker ran the window's handlers and ended in silence on the first fault."""
+        heard = []
+
+        def on_event(event):
+            heard.append(event['event'])
+            if event['event'] == 'joined':
+                raise ValueError('a bug in the window')
+            if event['event'] == 'left':
+                raise OSError('a file it could not write')
+        said = io.StringIO()
+        calls = []
+        worker = self.client([{'event': 'joined'}, {'event': 'left'}, {'event': 'launch_request', 'match_id': 3}, {'event': 'room_closed'}],
+                             on_event=on_event, resolve=mock.Mock(side_effect=KeyError('y')))
+        worker.call = lambda name, **fields: calls.append((name, fields))
+        with mock.patch('sys.stderr', said), mock.patch('retrorecomp.game_logs._SWALLOWED', set()):
+            worker._reader()
+        self.assertEqual(heard, ['joined', 'left', 'launch_request', 'room_closed'])
+        self.assertEqual(said.getvalue().count('[room window]'), 3, said.getvalue())
+        self.assertEqual(calls, [('launch_refused', {'match_id': 3, 'status': 3})])     # the host is told
+
+    def test_a_room_whose_worker_goes_without_a_word_is_said_lost(self):
+        heard = []
+        self.client([{'event': 'joined'}], on_event=heard.append)._reader()
+        self.assertEqual((heard[-1]['event'], heard[-1]['code']), ('room_error', 'lost'))
+        for last in ('room_closed', 'room_error', 'host_gone'):
+            heard.clear()
+            self.client([{'event': last}], on_event=heard.append)._reader()
+            self.assertEqual([event['event'] for event in heard], [last])
+        heard.clear()
+        self.client([{'event': 'joined'}], config={'settings': {'seat': 0}}, on_event=heard.append)._reader()
+        self.assertEqual([event['event'] for event in heard], ['joined'], 'a seat without a room')
 
 
 class WorkerProcessTests(unittest.TestCase):

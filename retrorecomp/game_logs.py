@@ -47,6 +47,11 @@ def swallowed(where: str, error: BaseException, *expected) -> None:
         pass                        # a closed stderr
 
 
+def unexpected(where: str, error: BaseException) -> None:
+    """`swallowed` for a place where nothing is normal, OSError included."""
+    swallowed(where, RuntimeError(f'{type(error).__name__}: {error}'))
+
+
 def _safe(name: str) -> str:
     text = re.sub(r'[^A-Za-z0-9._ -]+', '_', name).strip(' ._')
     return text[:60] or 'game'

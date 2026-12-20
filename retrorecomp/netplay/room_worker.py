@@ -37,7 +37,8 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
     EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
     EVENT   listed {guest, tag, watch} (host: a member let in by an online ask's pass: its account's tag, to block it)
     EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
-            launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error, room_closed, and the lobby's
+            launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error (the room ended), room_trouble (one event or
+            call failed, the room goes on), room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
             lobby_launch, lobby_back, lobby_error
 
@@ -212,8 +213,17 @@ class RoomWorker:
                     self._on_late(item)
                 else:
                     self._on_launch(item)
-            except Exception as error:      # said, never hidden; the room goes on
-                self.emit({'event': 'room_error', 'detail': f'{type(error).__name__} while handling the room'})
+            except Exception as error:      # said, never hidden; the room goes on (`room_error` ends it)
+                self._trouble(error, f'{type(error).__name__} while handling the room')
+                if kind == 'launch':        # the host does not wait for a game that will not start
+                    launch = item.launch if isinstance(item, control.LaunchLate) else item
+                    self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
+
+    def _trouble(self, error: Exception, detail: str) -> None:
+        """A fault in one event or one call: logged, told in the events, and nothing else stops."""
+        from ..game_logs import unexpected
+        unexpected('room worker', error)
+        self.emit({'event': 'room_trouble', 'detail': detail})
 
     def _chat_from_game(self, phrase: int, text: str) -> None:
         """A line the player typed in the game (the driver's thread): into the room's lobby, as one typed in the window."""
@@ -854,7 +864,7 @@ class RoomWorker:
                     break
                 for kind, payload in self.reader.feed(chunk):
                     self._channel_message(kind, payload)
-        except Exception as error:      # a closed channel, a broken one, a message that is not what it should be: the converter is gone
+        except Exception as error:      # a closed channel, a broken one, a message that is not JSON: the converter is gone
             from ..game_logs import swallowed
             swallowed('room worker', error)
         self.finished.set()
@@ -863,7 +873,10 @@ class RoomWorker:
         if kind == channel.CALL:
             message = json.loads(payload.decode('utf-8'))
             if isinstance(message, dict):
-                self.call(message)
+                try:
+                    self.call(message)
+                except Exception as error:      # a fault in this call, not the converter going away
+                    self._trouble(error, f'{type(error).__name__} in the call {message.get("call")!r}')
 
     def run(self) -> int:
         if not self.open_room():
