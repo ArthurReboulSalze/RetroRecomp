@@ -234,7 +234,9 @@ the imports from each profile's convert hook; the per-machine branches of shared
 first one. The game's pack now holds a playlist of its discs (`psx_pack.py`) and the session loads it (`psx_session.c`); Restart keeps the disc in the drive (`psx_main.c`);
 a quick state keeps a swap that was going on, and the core's lid follows a loaded state (`psx_beetle.py`). A 2,048-byte `.iso` opened the console's CD player instead of
 the game: it is now read as Mode 2, and the checksum table the core computes for such sectors is fixed (`psx_beetle.py`, `psx_pack.py`). Such an image still lacks the
-game's films and XA sound. **What moves:** the PlayStation's game stamp. A game of one disc plays the same; quick states of the previous release are read.
+game's films and XA sound. Every conversion now changes to each further disc, restarts on it, plays it and loads a quick state of it; a disc the core does not have in its
+drive refuses the conversion (`psx_conversion.py`). **What moves:** the PlayStation's game stamp: each PlayStation game is converted once more. A game of one disc plays the
+same. Memory cards are kept (same file, same name); a quick state of an earlier export is refused with its notice and left as it is, as at every move of this stamp.
 
 ## The queue's saved files in 1.15.7 (no stamp moves)
 

@@ -72,6 +72,7 @@ struct RrPsxSession {
     char discs[MAX_DISCS][96];
     int disc_count, disc;
     int swap_frames, swap_target;   /* a disc change in progress */
+    uint64_t disc_read[16];         /* bytes of each disc the core read since the session opened (the conversion's disc check) */
     struct { char key[64], value[64]; } options[MAX_OPTIONS];
     int option_count, options_changed;
     unsigned pad[2];
@@ -323,7 +324,11 @@ static int64_t RETRO_CALLCONV vfs_read(struct retro_vfs_file_handle *h, void *bu
         if (seek64(f, h->file->offset + h->pos) != 0) return -1;
         got = (int64_t)fread(buffer, 1, (size_t)length, f);
     }
-    if (got > 0) h->pos += (uint64_t)got;
+    if (got > 0) {
+        h->pos += (uint64_t)got;
+        const int disc = h->file->name[0] == 'd' ? atoi(h->file->name + 4) : 0;      /* "disc2-1.bin": the pack's own names */
+        if (disc > 0 && disc <= 16) g->disc_read[disc - 1] += (uint64_t)got;
+    }
     return got;
 }
 
@@ -904,6 +909,13 @@ int rr_psx_rumble(const RrPsxSession *s, int player, uint16_t *low, uint16_t *hi
 
 int rr_psx_disc_count(const RrPsxSession *s) { return s->disc_count; }
 int rr_psx_disc_current(const RrPsxSession *s) { return s->disc; }
+/* The disc the core itself has under the closed lid, 0-based; -1: none, or the lid open. Never what the session asked for. */
+int rr_psx_disc_in_drive(const RrPsxSession *s) {
+    if (!s->has_disk || s->disk.get_eject_state()) return -1;
+    const unsigned index = s->disk.get_image_index();
+    return index < s->disk.get_num_images() ? (int)index : -1;
+}
+uint64_t rr_psx_disc_read(const RrPsxSession *s, int disc) { return disc >= 0 && disc < 16 ? s->disc_read[disc] : 0; }
 int rr_psx_disc_next(const RrPsxSession *s) { return s->swap_frames ? s->swap_target : s->disc; }
 
 int rr_psx_disc_select(RrPsxSession *s, int index) {
