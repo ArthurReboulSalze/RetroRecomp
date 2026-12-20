@@ -415,11 +415,12 @@
 "retrorecomp.format_routing:ALIASES": "2719666de324",
 "retrorecomp.format_routing:ATARI_DIM_MAGIC": "58c3b7dbcc7d",
 "retrorecomp.format_routing:C64_TAPE_MAGIC": "2537c400915f",
+"retrorecomp.format_routing:COLECO_DUMPS": "0d2d5e805b11",
 "retrorecomp.format_routing:CPC_SNAPSHOT_MAGIC": "6386edab6353",
 "retrorecomp.format_routing:DISC_SUFFIXES": "ffaa87429dcc",
 "retrorecomp.format_routing:FORMATS": "8932126067e1",
 "retrorecomp.format_routing:Format": "2ca70d86b78f",
-"retrorecomp.format_routing:FormatRouter": "ffd8fcb25cb7",
+"retrorecomp.format_routing:FormatRouter": "31af227abead",
 "retrorecomp.format_routing:MSX_DISK_SIZES": "86598036ef79",
 "retrorecomp.format_routing:PLAYLIST_BYTES": "ae8061803263",
 "retrorecomp.format_routing:PLAYLIST_MACHINES": "462b9d7ce94b",
@@ -428,12 +429,14 @@
 "retrorecomp.format_routing:SUFAMI_TURBO_MAGIC": "34e4208292f3",
 "retrorecomp.format_routing:UnreadFormatError": "5b0e35d1c87f",
 "retrorecomp.format_routing:_atari_dim": "2d4f4c79f611",
+"retrorecomp.format_routing:_coleco_header": "c99100fa88a9",
 "retrorecomp.format_routing:_head": "d400d336fb6c",
 "retrorecomp.format_routing:_members": "d2a8d29f594d",
 "retrorecomp.format_routing:_not_cpc_nor_msx": "851654851be7",
 "retrorecomp.format_routing:_plus3_disk": "0dfacb86a7f2",
 "retrorecomp.format_routing:_registry": "91f51ee983ac",
 "retrorecomp.format_routing:_starts": "186f25b2a6ac",
+"retrorecomp.format_routing:coleco_by_content": "751aeddb6854",
 "retrorecomp.format_routing:looks_like_msx_disk": "9ec134f358e1",
 "retrorecomp.format_routing:prepared_reading": "032bb9205f5e",
 "retrorecomp.format_routing:reads_playlists": "9f5aba3f5386",
@@ -1046,5 +1049,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 1
+"revision": 2
 }

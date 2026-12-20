@@ -606,6 +606,12 @@ class Restored(Solid):
             rows, read = self.read_at_start(self.start())
             self.assertEqual((len(rows), len(read)), (5, 5))
 
+    def test_a_revision_that_touches_a_few_kinds_of_file_reads_only_those_again(self):
+        # 1.15.7 recognises a ColecoVision `.bin` or `.rom` anywhere: the same files of a 1.15.6 queue, and no other, are read again.
+        self.left_by('1.15.6', [self.file(name) for name in ('One.sms', 'Two.BIN', 'Three.rom', 'Four.gg')])
+        rows, read = self.read_at_start(self.start())
+        self.assertEqual((len(rows), sorted(read)), (4, ['Three.rom', 'Two.BIN']))
+
     def test_a_file_that_is_no_game_is_not_read_again_and_one_in_error_is(self):
         unknown, archive = self.file('notes.bin', b'nothing' * 200), self.file('Games.7z', b'7z')
         broken = self.file('Broken.zip', b'PK no zip')

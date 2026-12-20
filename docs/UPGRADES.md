@@ -195,7 +195,9 @@ What 1.15.6 left is read as it is; nothing is asked of the player.
   a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
   (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give
   another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
-  change was looked at. The readings of 1.15.6 are those of revision 1.
+  change was looked at. The readings of 1.15.6 are those of revision 1. 1.15.7 is revision 2
+  (a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder): of a 1.15.6 queue, only the `.bin` and `.rom` files are
+  read again, once (`READ_AGAIN_SINCE`).
 - The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
 - A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
   all is kept beside it as `queue-<date>.unread`, and named in the log.

@@ -556,7 +556,11 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # Raised when reading the same file can give another row than before (another machine, title, identity, refusal): the readings saved
 # with an older number are dropped and the files read again, once. tests/test_reading_revision.py fails when the code that
 # recognises a file changes, until this number or its pins say that the change was looked at.
-READING_REVISION = 1
+# 2 (1.15.7): a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder.
+READING_REVISION = 2
+# An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
+# good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
+READ_AGAIN_SINCE = {1: ('.bin', '.rom')}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that
@@ -640,7 +644,8 @@ def read_queue(path) -> QueueRead:
     if not isinstance(data, dict) or data.get('schema') not in QUEUE_SCHEMAS or not isinstance(data.get('rows'), list):
         return QueueRead([], damaged=True)
     made_with = data.get('reading', READING_OF_VERSION.get(str(data.get('app'))))
-    trusted = data['schema'] == QUEUE_SCHEMA and made_with == READING_REVISION
+    again = () if made_with == READING_REVISION else READ_AGAIN_SINCE.get(made_with) if isinstance(made_with, int) else None
+    trusted = data['schema'] == QUEUE_SCHEMA and again is not None
     rows = []
     for row in data['rows']:
         if not (isinstance(row, dict) and isinstance(row.get('path'), str) and Path(row['path']).is_absolute()
@@ -649,7 +654,7 @@ def read_queue(path) -> QueueRead:
             continue
         kept = {'path': row['path'], 'variant': row.get('variant', ''), 'system': row.get('system', ''),
                 'video': row.get('video'), 'cover': row.get('cover')}
-        ident = _ident(row.get('ident'), row.get('file')) if trusted else None
+        ident = _ident(row.get('ident'), row.get('file')) if trusted and Path(row['path']).suffix.casefold() not in again else None
         if ident is not None:
             kept['ident'], kept['file'] = ident, list(row['file'])
         rows.append(kept)
