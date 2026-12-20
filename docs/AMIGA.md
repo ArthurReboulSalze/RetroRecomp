@@ -69,7 +69,8 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    conversion's private work folder and into the player's own export (resource 298), never into the repository, the library
    or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Kickstart 3.1 for the A500, A600 and A2000, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
-   at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
+   at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there. On the
+   Amiga 1200 every ExpMem goes there since 1.15.7 (section 7); a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
 2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
    version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
@@ -399,11 +400,18 @@ not changed by it.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The
   clock is off; Pinball Illusions, Slam Tilt, Banshee, Fears, Gloom and Civilization give the same traces as before (none reads it).
-- **The Amiga 1200's memory keeps the slow RAM at `$C00000` (Arthur's decision, 16 November 2026: « Ok, on garde comme ça, note-le »).** A stock A1200 has 2 MiB of chip RAM and
-  nothing else, and the real WHDLoad puts ExpMem in fast RAM when a card gives some, in chip RAM otherwise. Our 1.5 MiB at `$C00000`
-  sits on the chip bus, as chip RAM does, so code there runs at a stock A1200's speed; a WHDLoad game takes ExpMem where the slave is
-  told it is. Moving it would move every address a player's record keeps, for no gain a game shows. An install whose ExpMem does
-  not fit still gets fast RAM at `$200000`, as with a card (faster: Fears, Pinball Illusions). The owner decided it on that explanation.
+- **The Amiga 1200's ExpMem is in fast RAM, for every game (Arthur's decision, 20 December 2026: « Pour tous »; 1.15.7).** It replaces
+  his decision of 16 November 2026 (« Ok, on garde comme ça, note-le »), which kept ExpMem in our 1.5 MiB of slow RAM at `$C00000`, on the
+  chip bus, at a stock A1200's speed, with fast RAM at `$200000` only for an ExpMem too large for it. That reasoning said a game shows no
+  gain; a ten-game measure showed one (20 December 2026, both routes of 3,600 frames and a quick state each, ExpMem at `$200000` against
+  `$C00000`): Alien Breed Tower Assault reached its first level about 1,200 frames sooner (on `$C00000` it held its logo, then about 20 s of
+  black; a player had taken it for a stop), Banshee was in the game at frame 1,200 instead of still on its objective screen at 3,600. Zool 2,
+  Body Blows, The Chaos Engine, Pinball Illusions and Gloom gave identical pictures; Slam Tilt and Super Stardust the same screens a few
+  frames apart; Valhalla showed its intro credits (the route's key skipped them before); nothing broke. A1200 owners mostly run WHDLoad with
+  a fast RAM card, and the real WHDLoad then puts ExpMem there. The slave area takes the start of the slow RAM. Installs without ExpMem, and
+  those whose ExpMem was already too large, keep their addresses; for the others, the addresses of ExpMem's code and of the slave area moved,
+  so the converter leaves out what it remembers or receives at addresses of the slow RAM for them (the library's observations, the paths
+  offered, the player's own record and F12 windows), and keeps the chip RAM's (`amiga_conversion.moved_window`). The Amiga 500 is unchanged.
 - **The display's speed shortcuts on the Amiga 1200 (1.7.7).** The four shortcuts of the Amiga 500's display (one pass for both
   parities of a line, a line's bitplane slots in a batch, the quiet line, the idle sprites) were switched off under AGA until they were
   checked there; an AGA game paid vAmiga's slower path for every line. They are open to AGA, each replayed against vAmiga's own path
@@ -479,7 +487,8 @@ they stay `P`; no gate was relaxed for the exit.
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
 Not converted: ADF disk images and CD32 discs (the WHDLoad installs of CD32 games are). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
-claimed. The slow RAM at `$C00000` is kept as it is, on the owner's decision of 16 November 2026 (« Ok, on garde comme ça, note-le »).
+claimed. ExpMem is in fast RAM at `$200000` for every game since 1.15.7 (the owner's decision of 20 December 2026, replacing the slow RAM
+he had kept on 16 November; see above).
 
 ## 8. Multiplayer (1.9.0)
 
