@@ -135,6 +135,18 @@ static int disk_dirty_any(void)
     return 0;
 }
 
+#if RR_MSX_DISKS > 1
+static unsigned msx_drive_disk(void) { return disk_index; }
+
+/* Disk `index` of the set in drive A, what the game wrote on the one taken out kept (msx_state_file.inc). */
+static void msx_drive_put(unsigned index)
+{
+    disk_take_written();
+    disk_index = index;
+    msx_fdc_insert(&fdc, 0, disk_data[index], disk_sizes[index], 0);
+}
+#endif
+
 static void disks_swap(void)
 {
     if (want_eject) want_eject = false;          /* eject is not offered: a disk game always has a disk in drive A */
@@ -248,6 +260,9 @@ static bool msx_game_state_file(const wchar_t *path, bool load)
         return msx_state_save(path) == RR_STATE_OK;
     if (msx_state_load(path) != RR_STATE_OK)
         return false;
+#if RR_MSX_DISKS > 1
+    rr_media_changed(&play_media);            /* a disk request still waiting belongs to the moment left */
+#endif
     handed_this_frame = machine.line >= machine.vblank_line;
     return true;
 }

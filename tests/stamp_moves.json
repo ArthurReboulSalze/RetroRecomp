@@ -2,5 +2,19 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.6",
- "moves": []
+ "moves": [
+  {
+     "release": "1.15.7",
+     "machines": [
+        "msx",
+        "msx2",
+        "msx2plus"
+     ],
+     "roles": [
+        "game"
+     ],
+     "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
+     "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
+  }
+ ]
 }
