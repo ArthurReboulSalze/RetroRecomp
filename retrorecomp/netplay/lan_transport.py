@@ -914,7 +914,9 @@ class RoomHost(HostOnline, HostLate):
                 self._close(peer, 'no HELLO')
             elif now - peer.last_ping >= PING_EVERY:
                 peer.last_ping = now
-                peer.send(control.Ping(int(now * 1000) & 0xffffffff))
+                time_ms = int(now * 1000) & 0xffffffff
+                self._pinged(peer, time_ms)
+                peer.send(control.Ping(time_ms))
         for peer in list(self._peers):
             if peer.waiting() and not peer.closed and not peer.flush():
                 self._close(peer, 'the connection broke')

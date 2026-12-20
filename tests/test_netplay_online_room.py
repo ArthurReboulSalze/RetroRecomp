@@ -88,9 +88,14 @@ class MaxPingTests(unittest.TestCase):
         self.assertEqual(lan_transport.RoomError(lan_transport.REJECTIONS[control.REJECT_PING], 250).code, 'too_far')
 
     def measured(self, host, peer, clock, rtts):
+        """The host's own PINGs, each answered `rtt` ms later."""
         for rtt in rtts:
             clock.now += 2.0
-            host._pong(peer, control.Pong((int(clock.now * 1000) - rtt) & 0xffffffff), clock.now)
+            peer.last_heard = clock.now
+            host._timers(clock.now)
+            asked = int(clock.now * 1000) & 0xffffffff
+            clock.now += rtt / 1000
+            host._pong(peer, control.Pong(asked), clock.now)
 
     def test_a_member_above_the_max_ping_is_turned_away_with_the_figure(self):
         clock = Clock()
@@ -120,6 +125,25 @@ class MaxPingTests(unittest.TestCase):
         self.assertFalse(after.closing, 'measured at entry, once')
         host.set_max_ping(5)                                    # out of the list's bounds: no max
         self.assertIsNone(host.max_ping_ms)
+
+    def test_only_the_answer_to_a_ping_of_ours_counts_and_once(self):
+        """N11: the time in a PONG is the guest's word; a far player answered with a time it made up and read as near."""
+        clock = Clock()
+        host = fake_host(clock)
+        host.set_max_ping(80)
+        clock.now = 5.0
+        peer = joined_guest(host, '10.0.0.5', clock.now)
+        for _ in range(20):
+            host._pong(peer, control.Pong(int(clock.now * 1000) - 1), clock.now)
+        self.assertEqual(host._counters.total['pong_refused'], 20)
+        self.assertFalse(getattr(peer, 'ping_done', False))
+        clock.now = peer.last_heard = 7.0
+        host._timers(clock.now)
+        for _ in range(3):
+            host._pong(peer, control.Pong(7000), 7.01)
+        self.assertEqual((peer.ping_samples, host._counters.total['pong_refused']), ([10], 22))
+        self.measured(host, peer, clock, (200, 210))
+        self.assertTrue(peer.closing)
 
     def test_the_guest_hears_the_figure(self):
         guest = lan_transport.RoomGuest.__new__(lan_transport.RoomGuest)
