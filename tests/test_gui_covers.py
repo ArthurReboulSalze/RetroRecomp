@@ -28,6 +28,8 @@ class Window(CoverApplier):
     def tr(self, key, **values):
         return key
 
+    tr_en = tr
+
 
 def game(identity=SHA_A, title='Synthetic Game', system='sms'):
     return Game(f'C:/Games/{title}.exe', system, identity, title, report=f'C:/Games/{title}.json')
