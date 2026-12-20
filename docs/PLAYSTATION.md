@@ -37,8 +37,11 @@ compared with the figures of a machine whose game code is translated, and it say
   set's sheet, the same exported file byte for byte (docs/UPGRADES.md). The cost is the size: the game holds the decoded disc (as
   large as the BIN files), not the CHD. A CHD with a parent, a GD-ROM, a DVD or a track mode other than raw Mode 1, raw Mode 2 and
   audio is refused with its reason; a CHD of another machine's disc (the PC Engine CD's) is left to that machine. A CHD holds one
-  disc: a game of several discs is given as an `.m3u` playlist of its CHDs or CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
-  out of scope).
+  disc: a game of several discs is given as an `.m3u` playlist of its CHDs or CUE sheets. Sub-channel data a CHD may hold is not read. Since 1.15.7 a
+  LibCrypt record (`<name>.sbi`) kept beside a disc's sheet, CHD or image goes into the game, where the machine reads it (a protected PAL disc
+  without it may stop early); nothing warns yet when one is missing.
+- **The BIOS's region is the disc's** (its licence text, else its serial); a disc that says neither runs as an NTSC-U disc, as the machine
+  runs it, with an NTSC-U BIOS (1.15.7: before, any region's BIOS could be taken, and a BIOS of another region stops a game after its logo).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
 - **Light guns** (1.11.0): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
   mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's

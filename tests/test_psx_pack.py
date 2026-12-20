@@ -61,6 +61,24 @@ class PackTests(unittest.TestCase):
         self.assertIn(f'#define PLAYLIST "{psx_pack.PLAYLIST}"', session)
         self.assertIn('playlist ? PLAYLIST : s->discs[s->disc]', session)
 
+    def test_a_libcrypt_record_beside_the_sheet_goes_into_the_game(self):
+        # 21 December 2026: the core reads <sheet>.sbi beside the sheet it loads; the pack named the sheet disc1.cue and left the record out.
+        one, _ = manifest(psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'none.bin'))
+        self.assertFalse(any('.sbi' in line for line in one))
+        (self.dir / 'g.sbi').write_bytes(b'SBI\0' + bytes(14) * 4)
+        for pack in (psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'with.bin'),
+                     psx_pack.write_embedded(self.dir / 'g.cue', self.dir / 'g.cue', self.dir / 'with.exe')):
+            lines, data = manifest(pack)
+            self.assertTrue(any(line.startswith('file disc1.sbi ') for line in lines), lines)
+
+    def test_a_disc_whose_region_cannot_be_read_gets_the_machines_region_bios(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from retrorecomp import psx, psx_bios
+        with mock.patch.object(psx_bios, 'choose', return_value=None) as chose:
+            psx.bios_for(SimpleNamespace(region=None, path=self.dir / 'unreadable.cue'), str(self.dir))
+        self.assertEqual(chose.call_args.args[1], 'ntsc-u')
+
     def test_an_iso_is_a_mode_2_disc_for_the_core(self):
         (self.dir / 'i.iso').write_bytes(bytes(2048 * 20))
         lines, data = manifest(psx_pack.write_in_place(self.dir / 'i.iso', self.dir / 'iso.bin'))

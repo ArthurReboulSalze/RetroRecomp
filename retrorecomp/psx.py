@@ -227,7 +227,14 @@ def bios_for(item, bios_option) -> psx_bios.Bios | None:
             region = psx_disc.describe(Path(item.path))[0].region
         except (psx_disc.DiscError, OSError, ValueError):
             region = None
-    return psx_bios.choose([Path(bios_option)], region)
+    # A region the disc does not say (no licence text, no known serial): the machine runs it as NTSC-U (Beetle's default region), so the
+    # BIOS is that region's too; any other region's BIOS stops such a game after its logo (Arthur's black screen, 21 December 2026, was
+    # looked at for this).
+    return psx_bios.choose([Path(bios_option)], region or UNREAD_REGION)
+
+
+# The region the machine gives a disc whose region cannot be read (Beetle's psx.region_default: "auto" is NTSC-U).
+UNREAD_REGION = 'ntsc-u'
 
 
 def machine_identity(item: PsxInput, bios_option) -> str:

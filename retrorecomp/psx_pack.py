@@ -130,12 +130,25 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
                     out.append(_Entry(name, 'raw', source.path, 0, source.size))
             out.append(_Entry(f'{stem}.cue', 'text', text=_cue_for(disc, names)))
             sheets.append(f'{stem}.cue')
+            sbi = None if disc.container == 'pbp' and disc.count > 1 else _sbi_beside(disc.path)
+            if sbi is not None:
+                # LibCrypt (1.15.7): a PAL disc's sub-channel record, which the core reads beside the sheet it loads (CDAccess_Image).
+                out.append(_Entry(f'{stem}.sbi', 'raw', sbi, 0, sbi.stat().st_size))
         finally:
             disc.close()
     if len(sheets) > 1:
         # The core can change only to a disc it was given when the game loads: it loads this playlist, not the first sheet alone.
         out.append(_Entry(PLAYLIST, 'text', text=('\r\n'.join(sheets) + '\r\n').encode('ascii')))
     return out, sheets
+
+
+def _sbi_beside(path) -> Path | None:
+    """The LibCrypt sub-channel record (`<name>.sbi`) the player keeps beside a disc's sheet or image, as other emulators read it."""
+    path = Path(path)
+    for candidate in path.parent.glob(psx_disc.glob_escape(path.stem) + '.*'):
+        if candidate.suffix.lower() == '.sbi' and candidate.is_file() and 4 < candidate.stat().st_size <= 1 << 20:
+            return candidate
+    return None
 
 
 def _pbp_data_base(path: Path, image: int) -> int:

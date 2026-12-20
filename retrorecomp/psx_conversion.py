@@ -355,6 +355,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     if psx_bios and bios is None:
         raise ConversionError(f'No known {(item.region or "").upper()} PlayStation BIOS in {psx_bios}: the disc needs a BIOS '
                               'of its own region (or no BIOS option, for the free OpenBIOS).')
+    if item.region is None:
+        emit('PlayStation: the disc does not say its region (no licence text, no known serial): it runs as an NTSC-U disc, '
+             'with an NTSC-U BIOS when the BIOS option names one.')
     emit('PlayStation: BIOS ' + (f'{bios.model} v{bios.version} (yours, embedded in the game).' if bios
                                   else 'OpenBIOS (free BIOS, built into the machine): no BIOS option was given.'))
     plan_frames = max(BOOT_FRAMES + 600, min(int(frames or 3600), 20000))
