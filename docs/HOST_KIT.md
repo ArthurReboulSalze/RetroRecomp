@@ -1100,8 +1100,8 @@ X68000 too, without asking again**.
   game writes a quick state of its own, and the next start loads it after its first frames. The shell's part is
   `native/hostkit/shell/rrhk_resume.inc` (included in `rrhk_main.c`, like the session).
   * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. A machine that serves
-    states at once writes `<last>.tmp`, renamed over `.last` when it is complete. A deferred one (Master System, Game Gear)
-    writes `.last` itself, atomically, and reports with `rrhk_state_done`.
+    states at once writes `<last>.tmp`, renamed over `.last` when it is complete. A deferred one (`state_deferred`; no machine
+    since 1.15.7) writes `.last` itself, atomically, and reports with `rrhk_state_done`.
   * **The tick** is `[Resume] g<16 hex>` in the preferences (a profile's, when the game runs on one): a hash of the state path,
     which names the game. A copy of the game in another folder starts with the row off.
   * **Saved on every normal stop.** Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box and a computer's own
@@ -1135,7 +1135,7 @@ X68000 too, without asking again**.
   * **The special cases.**
     * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
-    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_request_state_file`), at the same instruction
+    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_state_file_now`, since 1.15.7), at the same instruction
       boundary as F8 and F9: the F8 file is never touched. Until 1.12.1 the adapter renamed it aside around the request; a file a killed game left
       so (`<game>-quicksave.state.hold`) is given back at the next start (`rrhk_hold_recover`).
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
@@ -1660,8 +1660,10 @@ X68000 too, without asking again**.
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
-  as it is; a machine whose state is served later (`state_deferred`: the Master System, the Game Gear) writes its own file unpacked and
-  refuses a packed one before its runtime reads anything (its runtime keeps its own quick file and ignores the path it is given). A 264 KB NES state becomes about
+  as it is; a machine whose state is served later (`state_deferred`) writes its own file unpacked and refuses a packed one before
+  its runtime reads anything. Since 1.15.7 no machine is served later: the Master System and the Game Gear hand every frame to the
+  kit at the end of an instruction and write at once there, so their states are packed like the others and an unpacked one saved
+  before still loads. Their adapter still sets the flag where no state exists (the « Functions » core), which hides the save menu. A 264 KB NES state becomes about
   5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB. The packing takes a few milliseconds for a small state
   and grows with its size and content: on a development bench (a busy PC, not an official figure), 1.3 MB in 2 to 30 ms and 8 MB
   in 15 to 200 ms. So F8 in play packs a state or a picture of 1 MB or more on a thread of its own (the game's frame pays only the
@@ -1677,7 +1679,8 @@ X68000 too, without asking again**.
   finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
   rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development
   PC's SSD). A packing behind the game that fails says « Cannot save game state » as soon as it ends. Offered out
-  of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
+  of a session and where state requests are served at once: not on a `state_deferred` build (a Master System or Game Gear game of
+  the « Functions » core, which keeps no state). A
   machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
   menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
   Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons

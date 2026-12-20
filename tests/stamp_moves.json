@@ -16,6 +16,21 @@
      "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
      "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
   },
-  {"release": "1.15.7", "machines": ["psx"], "roles": ["game"], "why": "Change disc gives the core every disc, Restart keeps the disc in the drive, and a 2,048-byte ISO starts", "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"}
+  {"release": "1.15.7", "machines": ["psx"], "roles": ["game"], "why": "Change disc gives the core every disc, Restart keeps the disc in the drive, and a 2,048-byte ISO starts", "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"},
+  {
+     "release": "1.15.7",
+     "machines": [
+        "sms",
+        "gg",
+        "sms/functions",
+        "gg/functions"
+     ],
+     "roles": [
+        "game",
+        "host"
+     ],
+     "why": "The save menu on the Master System and the Game Gear: the kit is handed every frame at the end of an instruction, where the runtime writes and reads a state at once (smsrecomp_state_file_now).",
+     "change": "docs/UPGRADES.md#master-system-and-game-gear-the-save-menu-1157"
+  }
  ]
 }
