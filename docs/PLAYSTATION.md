@@ -89,7 +89,8 @@ compared with the figures of a machine whose game code is translated, and it say
   switches it itself. A stick pushed to its very edge is held at the edge of libretro's range (since 1.7.6: a gamepad whose
   stick read -32768 straight left was read by the core as full right; Ape Escape). While a pad is digital, the gamepad's left
   stick also works as the d-pad. A game the core's database knows
-  as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it.
+  as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it. On a pad (1.15.7): **Select + R1 held half a
+  second** (a fixed combination of the PlayStation, out of the menus, never in a match).
   **Restart** keeps the disc that is in the drive, as the console does: a game whose second disc is a game of its own (Command & Conquer's Nod
   campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until 1.15.7 the swap never worked: the core was given
   the first disc only, so the lid closed on an empty drive (Arthur, 18 December 2026). Checked on 20 December 2026 with scripted runs of the

@@ -20,6 +20,7 @@
 #include "psx_game.h"
 #include "psx_session.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_internal.h"      /* rrhk_pad_mask, rrhk_pad_hide: the pad's held buttons, read only (disc_combo) */
 #include "runtime_i18n.h"
 
 int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]);
@@ -40,6 +41,7 @@ RrPsxSession *rr_psx_host_session(void);
 void rr_psx_host_auto_disc(int on);
 unsigned rr_psx_host_auto_changes(void);
 static void auto_disc_notice(void);       /* a change the session made by itself, told (below) */
+static void disc_combo(void);             /* Change disc on the pad, held (below) */
 void rr_psx_host_gun(int port, int x, int y, unsigned buttons);   /* 0 to RR_PSX_GUN_SPAN - 1 across the shown picture */
 int rr_psx_host_gun_plugged(void);
 void rr_psx_host_plug_gun(int gun);
@@ -409,6 +411,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         rrhk_pad_axes(p, frame, axes[p]);   /* in a multiplayer game, the session's sticks (the same on every seat) */
         pads[p] = stick_directions(p, pads[p], axes[p]);
     }
+    disc_combo();
     const bool ran = rr_psx_host_frame(pads, axes) != 0;
     auto_disc_notice();
     /* A memory card file the game could not use never stops it: it is set aside, the player is told once. */
@@ -491,6 +494,36 @@ static void auto_disc_notice(void) {
     snprintf(plate, sizeof plate, text[row_language()], rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
     rrhk_notice(plate, 2500);
 }
+/* « Change disc » on the pad (1.15.7, the lead's choice of 21 December 2026): Select + R1 held half a second on a player's pad, in a game of
+ * several discs, out of the menus and never in a match (the host's Change disc is everyone's). The keyboard keeps N, a press (no hold on a
+ * key). Watched by the PlayStation's adapter itself: the kit's host actions fire at the press, and a hold there would move every machine's
+ * host stamp. Once it acted, the two buttons are kept from the game until let go. */
+#define DISC_COMBO ((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
+enum { DISC_COMBO_MS = 500 };
+static void disc_combo(void) {
+    static Uint64 since[2];
+    static bool acted[2];
+    for (int p = 0; p < 2; ++p) {
+        unsigned held = 0;
+        if (in_match || rrhk_ui()->menu || !several_discs() || !rrhk_pad_mask(p, &held) || (held & DISC_COMBO) != DISC_COMBO) {
+            since[p] = 0;
+            acted[p] = false;
+            continue;
+        }
+        if (!since[p]) since[p] = SDL_GetTicks64();
+        if (acted[p] || SDL_GetTicks64() - since[p] < DISC_COMBO_MS) continue;
+        acted[p] = true;
+        rrhk_pad_hide(p, DISC_COMBO);
+        RrPsxSession *s = rr_psx_host_session();
+        const int count = rr_psx_disc_count(s), next = (rr_psx_disc_next(s) + 1) % count;
+        if (rr_psx_disc_select(s, next)) {
+            char plate[48];
+            snprintf(plate, sizeof plate, rr_tr("Disc %d/%d"), next + 1, count);
+            rrhk_notice(plate, 1800);
+        }
+    }
+}
+
 static void settings_loaded(RrhkUi *ui) {
     auto_disc_on = rr_ini_int(L"PlayStation.Machine", L"auto_disc", 1, ui->ini_file) != 0;
     rr_psx_host_auto_disc(auto_disc_on);
