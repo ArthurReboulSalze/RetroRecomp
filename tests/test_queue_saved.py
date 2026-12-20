@@ -90,6 +90,31 @@ class SavedQueue(unittest.TestCase):
     def saved(self):
         return queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
 
+    def test_discs_saved_beside_their_players_playlist_leave_the_saved_queue(self):
+        """Review F1 (21 December 2026): a 1.15.6 queue held a player's own M3U and its discs as rows; the M3U keeps them now, so their
+        rows must leave the saved queue, never wait there « out of reach » for ever."""
+        from tests.test_psx_disc_sets import write_disc
+        discs = [write_disc(self.root, f'Quest (Europe) (Disc {number})', number) for number in (1, 2)]
+        own = self.root / 'Quest (Europe).m3u'
+        own.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
+        self.closed_with([BatchItem(own, 'Quest', 'psx', '6' * 64), BatchItem(discs[0], 'Quest', 'psx', '4' * 64),
+                          BatchItem(discs[1], 'Quest', 'psx', '5' * 64), self.items()[0]])
+        host = self.host(load_roms_at_start=False)
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            paths = host.op_start_roms()['paths']
+        self.assertEqual(sorted(Path(path).name for path in paths), sorted([own.name, self.one.name]))
+        self.assertFalse([place for place in host.restore_choices if place.endswith('.cue')])
+
+    def test_a_restore_cleared_meanwhile_is_left_alone(self):
+        """Review F5: a « Clear list » between the reachable files and the regrouping: nothing is written into the saved choices."""
+        host = self.host(load_roms_at_start=False)
+        host.restore_choices, host.queue_epoch = {}, 2
+        from tests.test_psx_disc_sets import write_disc
+        discs = [str(write_disc(self.root, f'Quest (Europe) (Disc {number})', number)) for number in (1, 2)]
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            self.assertEqual(host.regrouped(discs, {}, epoch=1), discs)
+        self.assertEqual(host.restore_choices, {})
+
     def test_the_discs_of_one_game_saved_as_two_rows_come_back_as_one(self):
         """A queue of 1.15.6 kept a PlayStation game's discs as two rows: it comes back as their playlist, with the first disc's
         choices, and the two rows leave the saved queue."""
