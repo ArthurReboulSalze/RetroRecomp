@@ -86,7 +86,7 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 ## 3. What is left out, and why
 
-- **The Digital Video cartridge** (MPEG films): being built, not yet proven on a real game. A game whose disc holds MPEG video is built with the
+- **The Digital Video cartridge** (MPEG films): built, tried on one real game so far (below). A game whose disc holds MPEG video is built with the
   engine's model of the cartridge and its MPEG-1 decoders (`retrorecomp/cdi_dvc.py`) when the player's own cartridge ROM (`vmpega.rom` or MAME's
   `cdi490a.zip`, 128 KiB of drivers, never shipped) is set in Options (« Find firmware in a folder… » and the BIOS tree find it by its
   checksum) or lies beside the player ROM; without it, as before. Adding it converts again only the games whose discs hold MPEG video
@@ -94,6 +94,14 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
   needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
   says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway. The report also names the missing hardware
   (`missing_hardware`), which the window says on the game's row (« Ready · needs Digital Video ») and in « My games ».
+  **Creature Shock** (Europe, two discs, the player's own dumps, the real cartridge ROM) converts: its Philips logos, loading screen, introduction
+  films with their sound, title menu, options, mission screen and the action level play; every route matches the interpreted reference (code run
+  from the cartridge's own RAM and ROM is translated like the player's; the share still interpreted was 14 % in the first 3,800 fields and 1 to 3 %
+  after, per CPU in the report); a quick state taken during a film loads in a new process to the same pictures, sound and memory; « Resume last
+  session » brings the game back where it was. **Known limit**: changing from disc 1 to disc 2 hangs the game (a black screen; the interpreted
+  reference does the same), so the mission that asks for disc 2 from disc 1 does not go on; starting on disc 2 and changing to disc 1 works.
+  This says nothing about gameplay validation, hardware fidelity (the decoders are ours, not the chips' microcode) or physical latency. The
+  warning above stays until a game is proved from its first disc to the end.
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 

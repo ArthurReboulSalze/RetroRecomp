@@ -22,6 +22,10 @@ const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
     if (a < 0x80000) return m->ram[0] + within;
     if (a >= 0x200000 && a < 0x280000) return m->ram[1] + within;
     if (a >= 0x400000 && a < 0x4ffc00) return m->rom + within;
+    if (m->dv.rom) {        /* the Digital Video cartridge plugged in: its 1 MB of RAM and its ROM hold code too */
+        if (a >= 0xd00000 && a < 0xe00000) return m->dv.ram + (a - 0xd00000);
+        if (a >= 0x500000 && a < 0x580000) return m->dv.rom + (a - 0x500000);
+    }
     return NULL;
 }
 

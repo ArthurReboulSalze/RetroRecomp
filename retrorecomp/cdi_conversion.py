@@ -29,6 +29,9 @@ BUTTON_1, BUTTON_2 = 1, 2
 # The press that starts the disc from the player's menu: PLAY CD-I of the 220 F2's screen, which is up after three seconds.
 PLAY = ((300, 572, 320, 0), (310, 572, 320, BUTTON_1), (320, 572, 320, 0))
 WALK_START = 900            # the loading of the disc, its maker's logos
+# With the Digital Video cartridge the player starts its drivers first: its menu is up at about field 390 (measured on the 220 F2), so a
+# route of such a game presses everything this much later.
+CARTRIDGE_LATE = 200
 PLAY_FRAMES = 1800          # the shortest play route
 # Discs whose own menus the walk does not get through: the places pressed with button 1 (field, x, y) before it, keyed by the disc's digest. Numbers about a disc, reviewed
 # on pictures; a disc without a row only has the walk.
@@ -91,15 +94,21 @@ def play_rows(frames: int, seed: int, opening: tuple = ()) -> list[tuple[int, in
     return [row for row in rows if row[0] < frames]
 
 
-def routes(identity: str, *, frames: int, level: str) -> list[tuple[str, int, str]]:
-    """(name, fields, script): `attract` (PLAY CD-I, then nothing), `play`, then long routes at the extended and thorough levels."""
+def delayed(rows, late: int) -> list:
+    """The same presses, `late` fields later."""
+    return [(frame + late, x, y, buttons) for frame, x, y, buttons in rows]
+
+
+def routes(identity: str, *, frames: int, level: str, late: int = 0) -> list[tuple[str, int, str]]:
+    """(name, fields, script): `attract` (PLAY CD-I, then nothing), `play`, then long routes at the extended and thorough levels; with
+    `late`, every press and every end that much later."""
     seed = int(identity[:8], 16)
-    rows = [] if level == 'quick' else [('attract', frames, script_text(PLAY))]
+    rows = [] if level == 'quick' else [('attract', frames + late, script_text(delayed(PLAY, late)))]
     opening = OPENINGS.get(identity, ())
     play = max(frames, PLAY_FRAMES) + (opening[-1][0] - WALK_START if opening else 0)          # as many fields of walk as any disc
-    rows.append(('play', play, script_text(play_rows(play, seed, opening))))
+    rows.append(('play', play + late, script_text(delayed(play_rows(play, seed, opening), late))))
     for index in range(LONG_ROUTES[level]):
-        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1), opening))))
+        rows.append((f'long-{index + 1}', LONG_FRAMES + late, script_text(delayed(play_rows(LONG_FRAMES, seed + 7919 * (index + 1), opening), late))))
     return rows
 
 
@@ -311,13 +320,17 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     output.mkdir(parents=True, exist_ok=True)
     feedback = ingest('cdi', item.sha256, output, emit=emit)
     field_count = max(1200, min(int(frames or 3600), 20000))
-    plan = routes(item.disc_sha256, frames=field_count, level=level)
+    # The cartridge, when the player's ROM of it is there and the disc holds MPEG: its boot moves the routes (CARTRIDGE_LATE).
+    cartridge = cdi_rom.cartridge(cdi_cartridge_rom, cdi_player_rom)
+    late = CARTRIDGE_LATE if cartridge is not None and cdi.holds_video(path, item.sha256) else 0
+    plan = routes(item.disc_sha256, frames=field_count, level=level, late=late)
     # Each further disc the player can start from has a route of its own, started with it in the drive: its code is seen and compared too.
     starts = {}
     for number, (member, digest) in enumerate(zip(item.later, item.disc_digests[1:]), 2):
         if cdi.recognise(member) is True:
             name = f'disc-{number}'
-            plan.append((name, max(field_count, PLAY_FRAMES), script_text(play_rows(max(field_count, PLAY_FRAMES), int(digest[:8], 16)))))
+            length = max(field_count, PLAY_FRAMES)
+            plan.append((name, length + late, script_text(delayed(play_rows(length, int(digest[:8], 16)), late))))
             starts[name] = ('--start-disc', str(number))
     work, timings = ROOT / '.build' / 'cdi' / item.sha256[:12], {}
     suffix = '.exe' if os.name == 'nt' else ''
@@ -347,7 +360,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         timings['disc'] = round(time.perf_counter() - phase, 3)
         emit(f'Philips CD-i: {held.describe()}')
         video = cdi_static.video_discs(pack)
-        cartridge = cdi_rom.cartridge(cdi_cartridge_rom, cdi_player_rom) if video else None
+        cartridge = cartridge if video else None
         if cartridge is not None:
             emit(f'Philips CD-i: This game holds MPEG video: it is built with the Digital Video cartridge ({cartridge.path.name}), which no real game has been played with yet.')
         elif video:
