@@ -450,7 +450,7 @@ class DatagramTests(unittest.TestCase):
             calls.append(1)
             return real(key, counter, sealed, associated)
         with mock.patch.object(datagram.sealing, 'open_', counting):
-            for source, data in [(('10.0.0.9', 5000), good),                                           # an address nobody authenticated
+            for source, data in [(('10.0.0.9', 5000), good[:39]), (('10.0.0.9', 5000), other_match),     # an address nobody authenticated
                                  (('192.168.1.5', 5000), good[:39]), (('192.168.1.5', 5000), good + bytes(500)),     # sizes
                                  (('192.168.1.5', 5000), b'x' * 100),                                         # not a datagram
                                  (('192.168.1.5', 5000), other_match),                                        # another match
@@ -461,7 +461,7 @@ class DatagramTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual((accepted.seat, accepted.address), (1, ('192.168.1.5', 5000)))
             self.assertEqual(wire.decode(accepted.packet).seat, 1)
-        self.assertEqual(counters.total['source'], 1)
+        self.assertEqual(counters.total['source'], 2)
         self.assertEqual(counters.total['size'], 2)
         self.assertEqual(counters.total['format'], 3)
 
@@ -478,13 +478,65 @@ class DatagramTests(unittest.TestCase):
         receiver.receive(('192.168.1.5', 6000), datagram.seal(up, wire.PING, 1, 1, 6, body), 0.0)
         self.assertEqual(receiver.channels[1].port, 6000)
 
-    def test_the_guest_takes_only_the_hosts_exact_address_and_port(self):
+    def test_a_seat_is_its_key_not_its_address_a_verified_datagram_is_taken_from_any_source(self):
+        """N16: a guest with two lines (or an operator's NAT) sends its datagrams from another public address than its TCP. The
+        tag proves the seat; a wrong tag from that address proves nothing and moves nothing."""
+        session = handshake.session_key(SECRET, 3, NONCE_G, NONCE_H)
+        up, down = handshake.udp_keys(session, 1, 1)
+        counters = limits.Counters()
+        receiver = datagram.HostReceiver(counters, 0.0)
+        receiver.begin_match(1, {1: ('203.0.113.5', up)}, 0.0, seat_count=2)
+        body = struct.pack('<I', 9)
+        damaged = bytearray(datagram.seal(up, wire.PING, 1, 1, 1, body))
+        damaged[-1] ^= 1
+        self.assertIsNone(receiver.receive(('198.51.100.7', 6000), bytes(damaged), 0.0))
+        self.assertEqual((receiver.channels[1].ip, receiver.channels[1].port), ('203.0.113.5', None))
+        accepted = receiver.receive(('198.51.100.7', 6000), datagram.seal(up, wire.PING, 1, 1, 1, body), 0.0)
+        self.assertEqual((accepted.seat, accepted.address), (1, ('198.51.100.7', 6000)))
+        self.assertEqual((receiver.channels[1].ip, receiver.channels[1].port), ('198.51.100.7', 6000))     # where the host answers
+        # that source is the seat's own now: a whole second of an honest seat passes, above what a stranger is allowed
+        taken = sum(receiver.receive(('198.51.100.7', 6000), datagram.seal(up, wire.PING, 1, 1, 2 + step, body), step / 170) is not None
+                    for step in range(170))
+        self.assertEqual(taken, 170)
+        guest = datagram.GuestReceiver(limits.Counters(), ('203.0.113.2', 24611), 1, 1, down, 2, 0.0)
+        self.assertIsNotNone(guest.receive(('198.51.100.2', 24611), datagram.seal(down, wire.PING, 0, 1, 1, body), 0.0))
+        damaged = bytearray(datagram.seal(down, wire.PING, 0, 1, 2, body))
+        damaged[-1] ^= 1
+        self.assertIsNone(guest.receive(('198.51.100.2', 24611), bytes(damaged), 0.0))
+
+    def test_strangers_cost_a_bounded_share_and_never_the_seats_own(self):
+        """The check of a stranger's tag is paid from a small bucket of its own: per source, and for all of them together."""
+        session = handshake.session_key(SECRET, 3, NONCE_G, NONCE_H)
+        up, down = handshake.udp_keys(session, 1, 1)
+        receiver = datagram.HostReceiver(limits.Counters(), 0.0)
+        receiver.begin_match(1, {1: ('203.0.113.5', up)}, 0.0, seat_count=2)
+        guest = datagram.GuestReceiver(limits.Counters(), ('203.0.113.2', 24611), 1, 1, down, 2, 0.0)
+        forged, forged_down = bytearray(datagram.seal(up, wire.PING, 1, 1, 1, bytes(4))), bytearray(datagram.seal(down, wire.PING, 0, 1, 1, bytes(4)))
+        forged[-1] ^= 1
+        forged_down[-1] ^= 1
+        calls = []
+        real = datagram.sealing.open_
+        with mock.patch.object(datagram.sealing, 'open_', lambda *args: (calls.append(1), real(*args))[1]):
+            for _ in range(5000):
+                receiver.receive(('198.51.100.7', 6000), bytes(forged), 0.0)
+            self.assertEqual(len(calls), limits.STRANGER_BURST)
+            for number in range(5000):
+                receiver.receive((f'10.{number >> 8 & 255}.{number & 255}.1', 6000), bytes(forged), 0.0)
+            self.assertEqual(len(calls), limits.STRANGERS_BURST)
+            calls.clear()
+            for number in range(5000):
+                guest.receive((f'10.{number >> 8 & 255}.{number & 255}.1', 6000), bytes(forged_down), 0.0)
+            self.assertEqual(len(calls), limits.STRANGERS_BURST)
+        self.assertEqual(receiver.counters.total['source'], 10000)
+        self.assertLessEqual(len(receiver.strangers), limits.TABLE_LIMIT)
+        for counter in range(2, 52):                               # the seat itself, from its own address, at the same moment
+            self.assertIsNotNone(receiver.receive(('203.0.113.5', 5000), datagram.seal(up, wire.PING, 1, 1, counter, struct.pack('<I', 9)), 0.0))
+
+    def test_the_guest_takes_the_hosts_datagrams_once_and_only_with_seat_0(self):
         session = handshake.session_key(SECRET, 3, NONCE_G, NONCE_H)
         _up, down = handshake.udp_keys(session, 1, 1)
         receiver = datagram.GuestReceiver(limits.Counters(), ('192.168.1.2', 24611), 1, 1, down, 2, 0.0)
         good = datagram.seal(down, wire.PING, 0, 1, 1, struct.pack('<I', 9))
-        for source in (('192.168.1.2', 24612), ('192.168.1.3', 24611)):
-            self.assertIsNone(receiver.receive(source, good, 0.0))
         self.assertIsNone(receiver.receive(('192.168.1.2', 24611), datagram.seal(down, wire.PING, 1, 1, 2, struct.pack('<I', 9)), 0.0))
         accepted = receiver.receive(('192.168.1.2', 24611), good, 0.0)
         self.assertEqual(accepted.seat, 0)
@@ -1187,6 +1239,29 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual(worker.wait_event('match_over', 0.0, after=2500)['n'], 2500)    # `after` counts in events ever reported
         self.assertIsNone(worker.wait_event('match_over', 0.0, after=2501))
         self.assertIsNone(worker.wait_event('joined', 0.0, after=2501))
+
+    def test_a_match_whose_datagrams_never_came_names_who_and_the_end_still_reaches_that_guest(self):
+        """The room is TCP, the match UDP: a host whose UDP port is closed hears nothing from a seat. Its link says which, and its
+        BYE goes over the control stream even though no datagram address was ever learned."""
+        host = fake_host()
+        peers = [joined_guest(host, f'192.168.1.{60 + number}') for number in range(2)]
+        for number, peer in enumerate(peers):
+            peer.name = ('Nadia', 'Karl')[number]
+            host.lobby.joined(peer.guest_id, peer.name, 0.0)
+        host._thread = object()
+        host._udp = mock.Mock()
+        host.launch(machine='nes', stamp=bytes(32), rom_sha=bytes(32))
+        link = host.link()
+        self.assertEqual(link.unheard(), ['Nadia', 'Karl'])
+        up, _down = handshake.udp_keys(peers[0].session.key, 1, 1)
+        host._udp.recvfrom.side_effect = [(datagram.seal(up, wire.PING, 1, 1, 1, struct.pack('<I', 9)), ('192.168.1.60', 5000)), BlockingIOError()]
+        host._receive_datagrams(0.0)
+        self.assertEqual(link.unheard(), ['Karl'])
+        sent = []
+        peers[1].send = sent.append
+        link.send(2, wire.encode_bye(0, wire.BYE_HOST_CLOSED, 0))
+        self.assertEqual([(type(message).__name__, message.reason) for message in sent], [('End', wire.BYE_HOST_CLOSED)])
+        host._udp.sendto.assert_not_called()
 
     # -- N3 --
     def test_n3_a_window_of_many_sources_is_sixteen_lines_and_one_more_in_one_open(self):

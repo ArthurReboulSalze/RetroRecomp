@@ -269,6 +269,10 @@ class LobbyModel:
         self.matches.append({key: event.get(key) for key in ('match_id', 'outcome', 'detail')})
         del self.matches[:-NOTICES_KEPT]
         self.link = None
+        quiet = event.get('udp_closed')
+        if isinstance(quiet, dict):             # it never started: the game's UDP port is closed somewhere (the host and the guest say so)
+            names = [control.display_name(name, '?') for name in quiet.get('names') or () if isinstance(name, str)]
+            self.notices.append({'code': 'udp_closed', 'detail': '', 'words': {'name': ', '.join(names), 'port': str(quiet.get('port') or '?')}})
 
     # The link line: the tier and cap the launch says, the delay the match applies (from the worker's status, `controller
     # .link()`), and `slow` when the host applied a delay above the slow-link threshold (the owner's decision: applied, said).

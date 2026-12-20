@@ -112,6 +112,18 @@ class _Match:
         self.slow_told = False
 
 
+UDP_QUIET = 10.0                    # a gate that waited this long without one datagram of a seat: its UDP does not pass
+
+
+def udp_closed(driver, link) -> dict | None:
+    """The match never started because the game's UDP port is closed: the room, the chat and the launch use TCP, the match UDP on
+    the same number, and nothing ever came from {'names'} while the gate waited. None: the match ended for something else."""
+    if driver.gate_seconds < UDP_QUIET or not hasattr(link, 'unheard'):
+        return None
+    names = link.unheard()
+    return {'names': names, 'port': link.port()} if names else None
+
+
 class RoomWorker:
     def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int):
         room = config['room']
@@ -354,8 +366,12 @@ class RoomWorker:
         seated = self.room.seated_guests() if relaunch and self.room is not None else None     # before the room ends it
         if self.role == 'host' and self.room is not None:
             self.room.end_match(match.driver.outcome or 'ended')       # and every guest is back in the lobby
+        quiet = udp_closed(match.driver, match.driver.link)
+        if quiet is not None:
+            match.driver.detail = (f'no game packet came from {" and ".join(quiet["names"])}: UDP port {quiet["port"]} is probably '
+                                   f'closed (the room itself uses TCP); {match.driver.detail}')
         self._log_end(match, result)
-        self.emit({'event': 'match_over', 'match_id': match.match_id, 'outcome': match.driver.outcome,
+        self.emit({**({'udp_closed': quiet} if quiet else {}), 'event': 'match_over', 'match_id': match.match_id, 'outcome': match.driver.outcome,
                    'detail': match.driver.detail, 'counters': self.room.counters if self.room is not None else {}})
         if relaunch:
             self._relaunch(match.driver.relaunch_options, seated)

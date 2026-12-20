@@ -39,7 +39,9 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2
   and the Atari ST (the Amiga 500 is off for now). Your PC takes a match in progress only from a room you chose yourself, by a
   pasted invitation or a call nearby, never from a room of the online list: there you play from the next start. On the other machines, and in a match over the link cable, the room says that the newcomer plays from the next start.
-- The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
+- The host must let the room's port (24611, TCP and UDP) in through its firewall. The room itself uses TCP and the match UDP:
+  when only TCP passes, everybody meets in the room, the match does not start, and the room names the closed UDP port on
+  both sides. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
   covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never

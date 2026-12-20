@@ -244,6 +244,7 @@ class _HostMatch:
         self.ready = False
         self.failed = False
         self.mirrored: set[int] = set()
+        self.heard: set[int] = set()            # the seats a datagram of this match came from
 
 
 class _HostLink:
@@ -263,6 +264,13 @@ class _HostLink:
     def set_outcome(self, outcome: str | None) -> None:
         """Why the host's driver ended the match: what the guests' lobby is told when this link closes (a relaunch, a desync)."""
         self._outcome = outcome or 'ended'
+
+    def unheard(self) -> list[str]:
+        """The players no datagram of this match ever came from: the room is TCP, the match UDP, and only the first passed."""
+        return [peer.name or f'Player {seat + 1}' for seat, peer in sorted(self._match.seats.items()) if seat not in self._match.heard]
+
+    def port(self) -> int:
+        return self._room.port
 
     def close(self) -> None:
         self._match.sink = None
@@ -836,6 +844,7 @@ class RoomHost(HostOnline, HostLate):
             accepted = self._receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
+                self._match.heard.add(accepted.seat)
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
 
     def _send_echo(self, echo: bytes, source) -> None:
@@ -850,26 +859,25 @@ class RoomHost(HostOnline, HostLate):
             if match is not self._match or self._udp is None:
                 return
             peer, sender, channel = match.seats.get(to_seat), match.senders.get(to_seat), self._receiver.channels.get(to_seat)
-            if peer is None or sender is None or channel is None or channel.port is None:
-                self._counters.count('no_address')         # a seat's UDP address is learned from its first datagram
-                return
             split = datagram.split_inner(data, 0)
-            if split is None:
-                self._counters.count('bad_outgoing')
+            if peer is None or sender is None or channel is None or split is None:
+                self._counters.count('no_address' if split is not None else 'bad_outgoing')
                 return
             kind, body, flags = split
+            if kind == wire.BYE and to_seat not in match.mirrored and len(body) == 6:
+                match.mirrored.add(to_seat)          # the control stream says it too, reliably, a datagram address known or not
+                reason, _frame, who = struct.unpack('<BIB', body)
+                if reason in control.BYE_REASONS_WIRE and (who < control.MAX_SEATS or who == wire.NO_SEAT):
+                    peer.send(control.End(match.match_id, reason, who))
+            if channel.port is None:
+                self._counters.count('no_address')         # a seat's UDP address is learned from its first datagram
+                return
             try:
                 packet = sender.pack(kind, body, flags)
                 self._udp.sendto(packet, (channel.ip, channel.port))
                 self.stats['datagrams_out'] += 1
             except (OSError, ValueError):
                 self._counters.count('send_error')
-                return
-            if kind == wire.BYE and to_seat not in match.mirrored and len(body) == 6:
-                match.mirrored.add(to_seat)          # the control stream says it too, reliably
-                reason, _frame, who = struct.unpack('<BIB', body)
-                if reason in control.BYE_REASONS_WIRE and (who < control.MAX_SEATS or who == wire.NO_SEAT):
-                    peer.send(control.End(match.match_id, reason, who))
 
     def _inject(self, match: _HostMatch, seat: int, reason: int, who: int) -> None:
         """What the control stream proved (an END, said reliably): the driver is told with the BYE of that seat."""
@@ -994,6 +1002,7 @@ class _GuestMatch:
         self.launch, self.receiver, self.sender = launch, receiver, sender
         self.sink: Callable | None = None
         self.mirrored = False
+        self.heard = False                      # a datagram of the host came
 
 
 class _GuestLink:
@@ -1009,6 +1018,12 @@ class _GuestLink:
     def send(self, to_seat: int, data: bytes) -> None:
         if to_seat == 0:
             self._room._send_datagram(self._match, data)
+
+    def unheard(self) -> list[str]:
+        return [] if self._match.heard else [self._match.launch.names[0]]
+
+    def port(self) -> int:
+        return self._room._host[1]
 
     def close(self) -> None:
         self._match.sink = None
@@ -1348,6 +1363,7 @@ class RoomGuest(GuestLate):
             accepted = match.receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
+                match.heard = True
                 self._outbox.append(('sink', match, 0, accepted.packet))
 
     def _send_datagram(self, match: _GuestMatch, data: bytes) -> None:

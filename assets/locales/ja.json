@@ -1759,6 +1759,7 @@
     "mp_publish_need_wait": "アドレスを探しています…",
     "mp_watch_only_note": "見ています。ルーム作成者がゲームにさそえます。",
     "mp_notice_ping_refused": "{name} を断りました：回線 {ping} ms は最大 {max} ms を超えています。",
+    "mp_notice_udp_closed": "試合を開始できませんでした。{name} から何も届いていません。作成者の UDP ポート {port} が閉じているようです（TCP は開いています）。",
     "mp_error_too_far": "このルームへの回線（{ping} ms）は最大 ping を超えています",
     "mp_publish_need_ipv4": "公開にはルームへの IPv4 の道が必要です。「たのまれたら」を選んでください。",
     "mp_online_accept": "受け入れる",

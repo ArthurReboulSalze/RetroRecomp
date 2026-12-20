@@ -194,6 +194,7 @@ STRINGS = {
     'mp_online_unnamed': ('(invisible name)', '(nom invisible)'),
     'mp_online_block_confirm': ('Block {name}? This account will no longer be able to ask to join your rooms.', 'Bloquer {name} ? Ce compte ne pourra plus demander à entrer dans tes salons.'),
     'mp_notice_ping_refused': ('{name} was turned away: link {ping} ms, above your max of {max} ms.', '{name} a été refusé : lien de {ping} ms, au-dessus de ton maximum de {max} ms.'),
+    'mp_notice_udp_closed': ('The match did not start: nothing came from {name}. UDP port {port} of the host is probably closed (TCP is open).', "Le match n'a pas démarré : rien n'est arrivé de {name}. Le port UDP {port} de l'hôte est sans doute fermé (le TCP est ouvert)."),
     'mp_error_too_far': ('your link to this room ({ping} ms) is above its max ping', 'ton lien vers ce salon ({ping} ms) dépasse son ping max'),
     'mp_keep_open': ('Keep seats open', 'Garder des places ouvertes'),
     'mp_go_alone_note': ('You start alone: a seat stays open for a friend.', 'Tu commences seul : une place reste ouverte pour un ami.'),

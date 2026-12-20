@@ -1759,6 +1759,7 @@
     "mp_publish_need_wait": "正在查找你的地址…",
     "mp_watch_only_note": "你在观看。主机可以请你一起玩。",
     "mp_notice_ping_refused": "{name} 被拒绝：连接 {ping} ms，高于你的上限 {max} ms。",
+    "mp_notice_udp_closed": "游戏没有开始：没有收到 {name} 的数据。主机的 UDP 端口 {port} 可能已关闭（TCP 是打开的）。",
     "mp_error_too_far": "你到这个会话的连接（{ping} ms）超过了它的最大 ping",
     "mp_publish_need_ipv4": "公开需要到你会话的 IPv4 路由：请选择「需请求」。",
     "mp_online_accept": "接受",

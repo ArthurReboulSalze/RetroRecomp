@@ -943,6 +943,21 @@ class ModelTests(unittest.TestCase):
         self.assertEqual((model.last_launch['names'], model.last_back, model.matches[0]['outcome'], model.errors[0]['detail']),
                          (['Arthur', 'Nadia'], {'match_id': 1, 'reason': 'ended'}, 'ended', 'busy'))
 
+    def test_a_match_that_never_started_because_udp_is_closed_says_so_on_either_side(self):
+        from types import SimpleNamespace
+        from retrorecomp.netplay import lobby_client, room_worker
+        link = SimpleNamespace(unheard=lambda: ['Karl'], port=lambda: 24611)
+        self.assertEqual(room_worker.udp_closed(SimpleNamespace(gate_seconds=20.0), link), {'names': ['Karl'], 'port': 24611})
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=0.0), link), 'the match had started')
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=3.0), link), 'a player closed the game at once')
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=20.0), SimpleNamespace(unheard=lambda: [], port=link.port)))
+        model = lobby_client.LobbyModel()
+        model.apply({'event': 'match_over', 'match_id': 1, 'outcome': 'seat_silent', 'detail': 'x'})
+        self.assertEqual(list(model.notices), [])
+        model.apply({'event': 'match_over', 'match_id': 2, 'outcome': 'seat_silent', 'detail': 'x',
+                     'udp_closed': {'names': ['Karl'], 'port': 24611}})
+        self.assertEqual(list(model.notices), [{'code': 'udp_closed', 'detail': '', 'words': {'name': 'Karl', 'port': '24611'}}])
+
     def test_the_model_is_bounded(self):
         model = lobby_client.LobbyModel()
         for number in range(1000):
