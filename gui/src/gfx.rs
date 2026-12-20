@@ -91,6 +91,9 @@ pub struct Canvas<'a> {
     pub corners: u8,
 }
 
+/// What `Canvas::corners_under` kept: each pixel's place, its colour and the share of it that shows again.
+pub struct Under(Vec<(usize, Rgb, u32)>);
+
 pub const CORNERS_SQUARE: u8 = 0;
 pub const CORNERS_USUAL: u8 = 25;
 pub const CORNERS_PILL: u8 = 100;
@@ -224,6 +227,30 @@ impl<'a> Canvas<'a> {
                 let cover = if inner { 1.0 } else { Self::rounded_coverage(rect, radius as f32, x, y) };
                 self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
             }
+        }
+    }
+
+    /// The pixels of `rect`'s four corners as they are now, for `round_off`: none when its corners are square.
+    pub fn corners_under(&self, rect: Rect, radius: i32) -> Under {
+        let radius = corner_radius(radius, rect, self.corners);
+        let mut kept = Vec::new();
+        let area = rect.intersect(Rect::new(0, 0, self.width, self.pixels.len() as i32 / self.width.max(1)));
+        for y in (area.y..area.bottom()).filter(|y| radius > 0 && (*y < rect.y + radius || *y >= rect.bottom() - radius)) {
+            for x in (area.x..area.right()).filter(|x| *x < rect.x + radius || *x >= rect.right() - radius) {
+                let cover = Self::rounded_coverage(rect, radius as f32, x, y);
+                if cover < 1.0 {
+                    let index = (y * self.width + x) as usize;
+                    kept.push((index, self.pixels[index], ((1.0 - cover) * 255.0) as u32));
+                }
+            }
+        }
+        Under(kept)
+    }
+
+    /// Put back what was under the corners of a shape drawn square since (a card its contents fill to the edges).
+    pub fn round_off(&mut self, under: &Under) {
+        for (index, pixel, share) in &under.0 {
+            self.pixels[*index] = blend(self.pixels[*index], *pixel, *share);
         }
     }
 
@@ -415,5 +442,23 @@ mod tests {
         canvas.round_rect(Rect::new(0, 0, 20, 20), 6, 0xffffff);
         assert_eq!(pixels[0], 0, "the corner is cut");
         assert_eq!(pixels[10 * 20], 0xffffff);
+    }
+
+    /// A card filled to its edges, cut as a rounded one: the window shows again past its corners, and square corners change nothing.
+    #[test]
+    fn a_card_filled_to_its_edges_is_rounded_off() {
+        for (corners, outside) in [(CORNERS_SQUARE, 0xffffff), (CORNERS_USUAL, 0x123456), (CORNERS_PILL, 0x123456)] {
+            let mut pixels = vec![0x123456u32; 60 * 40];
+            let mut canvas = Canvas::new(&mut pixels, 60, 40);
+            canvas.corners = corners;
+            let card = Rect::new(5, 5, 50, 30);
+            let under = canvas.corners_under(card, 8);
+            canvas.fill(card, 0xffffff);
+            canvas.round_off(&under);
+            assert_eq!(canvas.pixels[5 * 60 + 5], outside, "the corner at {corners}");
+            assert_eq!(canvas.pixels[34 * 60 + 54], outside, "the opposite corner at {corners}");
+            assert_eq!(canvas.pixels[20 * 60 + 30], 0xffffff, "the middle");
+            assert_eq!(canvas.pixels[5 * 60 + 30], 0xffffff, "the middle of an edge");
+        }
     }
 }

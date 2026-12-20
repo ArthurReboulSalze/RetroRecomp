@@ -853,8 +853,7 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     let style = p.ui(9.0);
     let line = p.text.line_height(style);
     if let (Some(rect), Some(text)) = (l.pill, ui.pill_text()) {
-        p.c.fill(rect, pal.subtle_border);
-        p.c.fill(rect.inset(1, 1), pal.button);
+        p.card(rect, pal.subtle_border, pal.button);
         let radius = p.px(7.0);
         let centre = (rect.x + p.px(7.0) + radius, rect.y + rect.h / 2);
         if ui.converting && !ui.held {
@@ -1143,8 +1142,7 @@ fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
         y = (at.1 - h - p.px(8.0)).max(4);
     }
     let rect = Rect::new(x, y, w, h);
-    p.c.fill(rect, pal.gold);
-    p.c.fill(rect.inset(1, 1), pal.field);
+    p.card(rect, pal.gold, pal.field);
     let mut top = y + 1 + pad_y;
     for text in &lines {
         p.text.draw(p.c, text, x + 1 + pad_x, top, style, pal.text);
