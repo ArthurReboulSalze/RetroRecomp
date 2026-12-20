@@ -2070,6 +2070,15 @@ LOG_TRANSLATIONS = {
     'Catalogue de covers invalide.': 'The box art catalogue is not valid.',
     'La console de cette ROM a changé depuis son ajout au lot.': 'The console of this ROM changed since it was added; add it again.',
     "Impossible d'enregistrer le profil vidéo.": 'The video profile could not be saved.',
+    # the lines batch.py and core.py write that the table did not know (found by tests/test_log_english.py)
+    'Conversion arrêtée ; l’export précédent est conservé.': 'Conversion stopped; the previous export is kept.',
+    'Jeu déjà généré ; remplacement désactivé.': 'Game already generated; replacement is turned off.',
+    'Cette ROM est identifiée comme Game Gear ; cette version cible la Master System.': 'This ROM is identified as Game Gear; this version targets the Master System.',
+    "L'en-tête indique une ROM Master System, pas Game Gear.": 'The header says Master System ROM, not Game Gear.',
+    'Le profil vidéo doit préciser ntsc ou pal.': 'The video profile must say ntsc or pal.',
+    'Le profil vidéo doit utiliser la section [video].': 'The video profile must use the [video] section.',
+    'Le profil vidéo contient plusieurs valeurs standard.': 'The video profile holds several standard values.',
+    'Ce dump est un jeu Master System (entrée révisée), pas Game Gear.': 'This dump is a Master System game (revised entry), not Game Gear.',
 }
 # The steps of dependencies() that the window names in every language (gui_updates.py): the same line in the log, in the
 # player's language (English keeps its own wording above and in LOG_PATTERNS).
@@ -2085,6 +2094,9 @@ LOG_STEP_KEYS = {
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
     (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
+    (r'^Contenu ROM identique à « (.*) » malgré le nom différent\.$', r'Same ROM content as "\1" despite the different name.'),
+    (r'^Choisis une ROM au format (.*) : aucun en-tête ne confirme la console\.$', r'Choose a ROM in \1 format: no header confirms the console.'),
+    (r"^L'interface du moteur a changé ; adaptation nécessaire : (.*)$", r'The engine interface changed; adaptation needed: \1'),
     (r'^Icône : la cartouche Retro-Recomp\.$', r"Icon: the Retro-Recomp cartridge."),
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
@@ -2174,6 +2186,68 @@ def step_timeout_text(text: str, language: str = 'en') -> str | None:
         return None
     message = tr('step_timed_out', language, step=_step_name(found.group(1)), limit=_limit_text(found.group(2)))
     return text[:found.start()] + message + text[found.end():]
+
+
+class SaidError(ValueError):
+    """An error whose sentence is the player's language (a row's message, a dialog) and that the log says in English: `english`."""
+
+    def __init__(self, text: str, english: str):
+        super().__init__(text)
+        self.english = english
+
+
+def english_of(error: BaseException) -> str:
+    """What the log says of an error: the English of a SaidError, else the error's own text (log_text turns the core's French into English)."""
+    return getattr(error, 'english', None) or str(error) or type(error).__name__
+
+
+@lru_cache(maxsize=16)
+def _log_back_rules(language: str):
+    """For a language other than English and French: the sentences a conversion's lines can carry in that language (the core's
+    own `tr` calls and what log_text turns into it), as (key, a pattern that reads them back, the French source or None)."""
+    rules = []
+    for key in ('newer_export', 'step_timed_out', *LOG_SENTENCES):
+        template = catalog(language).get('ui', {}).get(key, STRINGS[key][0])
+        parts, seen, built = re.split(r'\{(\w+)(?::[^}]*)?\}', template), set(), []
+        for at, part in enumerate(parts):
+            if at % 2 == 0:
+                built.append(re.escape(part.replace('{{', '{').replace('}}', '}')))
+            else:
+                built.append(f'(?P={part})' if part in seen else f'(?P<{part}>.*?)')
+                seen.add(part)
+        built = ''.join(built)
+        rules.append((key, re.compile(r'(?P<_before>.*?)' + built + r'(?P<_after>.*)', re.DOTALL), None))
+    for source, key in LOG_STEP_KEYS.items():
+        rules.append((key, re.compile(re.escape(tr(key, language))), source))
+    return tuple(rules)
+
+
+def log_back(text: str, language: str) -> str:
+    """A conversion line that the core already put in the player's language (sega8_conversion wraps its emit with log_text(language),
+    and batch.py says « newer export » in it) turned back into English, for the log, which is English in every language. Lines in
+    English or French, and any line these rules do not know, come back unchanged."""
+    language = language_code(language)
+    if language in ('en', 'fr') or not text:
+        return text
+    for key, pattern, source in _log_back_rules(language):
+        if source is not None:
+            if text == tr(key, language):
+                return log_text(source, 'en')
+            continue
+        found = pattern.fullmatch(text)
+        if found:
+            values = {name: value for name, value in found.groupdict().items() if not name.startswith('_')}
+            return found.group('_before') + tr(key, 'en', **values) + found.group('_after')
+    batch = BATCH_LINE.match(text)
+    if batch:
+        at = batch.end()
+        while (at := text.find('] ', at)) >= 0:
+            message = text[at + 2:]
+            back = log_back(message, language)
+            if back != message:
+                return text[:at + 2] + back
+            at += 1
+    return text
 
 
 def log_text(text: str, language: str = 'en') -> str:

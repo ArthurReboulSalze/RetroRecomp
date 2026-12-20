@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import multiplayer_services as services
+from .game_logs import record_exception
 
 POLL = 0.15
 ADDRESSES_S = 5
@@ -445,8 +446,7 @@ class MultiplayerServices:
                 try:
                     step()
                 except Exception:               # a bug here never ends the thread: the room goes on
-                    import traceback
-                    traceback.print_exc()
+                    record_exception('room poll')
             if not self.mp_window and not self.nearby_on():
                 with self.mp_lock:
                     if not self.mp_window and not self.nearby_on():

@@ -21,6 +21,8 @@ import tempfile
 import threading
 import xml.etree.ElementTree as ET
 
+from .game_logs import swallowed
+
 NAME = 'gamelist.xml'
 MEDIA = 'media'
 COVERS = 'covers'
@@ -240,7 +242,8 @@ def cover_bytes(executable) -> bytes | None:
     try:
         from .artwork import _read_image
         return _read_image(Path(image))
-    except Exception:
+    except Exception as error:
+        swallowed('gamelist image', error, ValueError)
         return None
 
 

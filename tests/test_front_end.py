@@ -341,7 +341,7 @@ class PadReader(unittest.TestCase):
         self.closing = closing
         answer = queue.SimpleQueue()
         with mock.patch.object(services, 'PAD_REOPEN', reopen), mock.patch.object(services, 'PAD_EVERY', 0.001), \
-                mock.patch('retrorecomp.player_gamepad.Controller', opening), mock.patch('traceback.print_exc') as said:
+                mock.patch('retrorecomp.player_gamepad.Controller', opening), mock.patch.object(services, 'record_exception') as said:
             reader = threading.Thread(target=services.FrontEndServices.pad_reader, args=(bridge, answer), daemon=True)
             reader.start()
             if stop_after is not None:

@@ -99,6 +99,8 @@ class WindowWorkers(unittest.TestCase):
             def tr(self, key, **values):
                 return key
 
+            tr_en = tr
+
         def apply(game, image, work, **kwargs):
             seen.put(core._window_own())
             return Outcome(game, True)
@@ -110,7 +112,7 @@ class WindowWorkers(unittest.TestCase):
         seen = queue.Queue()
         profile = SimpleNamespace(option_keys=[SimpleNamespace(kind='action', name='pack', label='pack')],
                                   run_option_action=lambda name, say: seen.put(core._window_own()) or 'done')
-        owner = bridge(converting=True, tr=lambda key, **values: key)
+        owner = bridge(converting=True, tr=lambda key, **values: key, tr_en=lambda key, **values: key)
         with patch('retrorecomp.systems.get_profile', return_value=profile):
             self.assertEqual(owner.op_option_action('scummvm', 'pack'), {'started': False})
             owner.converting = False

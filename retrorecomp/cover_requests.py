@@ -216,7 +216,8 @@ class CoverApplier:
         text = self.tr('cover_apply_question', count=len(plan['ready']), without=len(plan['without']),
                        busy=len(plan['busy']), same=len(plan['same']))
         if not plan['ready']:
-            self.messages.put(('log', text))
+            self.messages.put(('log', self.tr_en('cover_apply_question', count=len(plan['ready']), without=len(plan['without']),
+                                                 busy=len(plan['busy']), same=len(plan['same']))))
             confirm(text, None)
             return
         confirm(text, lambda: self.start_cover_apply(plan['ready']))
@@ -245,12 +246,12 @@ class CoverApplier:
                     applied += outcome.applied
                     refused += not outcome.applied
                     if not outcome.applied:
-                        self.messages.put(('log', self.tr('cover_apply_left', title=game.title,
-                                                          reason=self.cover_apply_reason(outcome))))
+                        self.messages.put(('log', self.tr_en('cover_apply_left', title=game.title,
+                                                             reason=self.en.cover_apply_reason(outcome))))
                     if each is not None:
                         each(outcome)
                     self.messages.put(('cover_applied', game))
-                self.messages.put(('log', self.tr('cover_apply_done', applied=applied, refused=refused)))
+                self.messages.put(('log', self.tr_en('cover_apply_done', applied=applied, refused=refused)))
                 self.messages.put(('collection_changed',))
         threading.Thread(target=worker, daemon=True).start()
 
@@ -266,8 +267,8 @@ class CoverApplier:
         if outcome.applied:
             from .game_details import Cards
             Cards().restore_cover(game)         # the box art removed with that apply comes back with the file
-        self.messages.put(('log', self.tr('cover_undo_done', title=game.title) if outcome.applied else
-                           self.tr('cover_apply_left', title=game.title, reason=self.cover_apply_reason(outcome))))
+        self.messages.put(('log', self.tr_en('cover_undo_done', title=game.title) if outcome.applied else
+                           self.tr_en('cover_apply_left', title=game.title, reason=self.en.cover_apply_reason(outcome))))
         self.messages.put(('cover_applied', game))
         self.messages.put(('collection_changed',))
 

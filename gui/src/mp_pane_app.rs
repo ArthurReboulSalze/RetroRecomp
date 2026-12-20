@@ -80,7 +80,7 @@ impl App {
             self.close_panel();
         }
         if self.ui.covers.is_some() || !self.ui.extras.panels.is_empty() || self.ui.options_open {
-            self.ui.say(&self.ui.tr("mp_behind"));
+            self.ui.say(&self.ui.log_tr("mp_behind"));
         }
     }
 
