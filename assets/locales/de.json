@@ -1748,7 +1748,7 @@
     "mp_publish_max_ping": "Max. Ping (ms, optional)",
     "mp_publish_spectators": "Zuschauen erlauben",
     "mp_publish_note_request": "Deine Adresse bleibt verborgen: Sie geht nur an die Spieler, die du annimmst.",
-    "mp_publish_note_public": "Öffentlich: Deine Adresse steht in der Liste, sichtbar für jeden, der sie liest. Spieler sehen deinen Ping und dürfen zuschauen.",
+    "mp_publish_note_public": "Öffentlich: Deine Adresse steht in der Liste, sichtbar für jeden, der sie liest. Spieler sehen deinen Ping.",
     "mp_publish_listed": "In den Online-Spielen gelistet.",
     "mp_publish_lost": "Der Eintrag ging verloren. Zum Veröffentlichen ab- und wieder anhaken.",
     "mp_publish_refused": "Die Online-Liste hat diesen Raum abgelehnt.",

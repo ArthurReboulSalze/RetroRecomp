@@ -63,6 +63,19 @@ class Published(unittest.TestCase):
         self.assertIsNone(services.publish_fields(room(internet=True), {'on': False}))
         self.assertIsNone(services.publish_fields(room(internet=True), None))
 
+    def test_a_published_room_offers_no_watching_whatever_the_card_says(self):
+        """Since 1.15.7 (services.LIST_WATCHING): nobody is invited to watch from the list, on an older converter either. The
+        card's choice is kept for the day the loaders of a running match are proven."""
+        choices = {'on': True, 'public': True, 'watch': True, 'ping': None, 'late': False, 'blocked': (), 'pending': 1}
+        lobby_room = room(internet=True)
+        fields = services.publish_fields(lobby_room, choices)
+        self.assertEqual((fields['kind'], fields['spectators'], fields['watching']), ('public', 0, 0))
+        full = room(internet=True, phase='playing', vacant=0)
+        self.assertIsNone(services.publish_fields(full, choices), 'a full match has nothing to offer')
+        with patch.object(services, 'LIST_WATCHING', True):
+            self.assertEqual(services.publish_fields(lobby_room, choices)['spectators'], 8)
+            self.assertEqual(services.publish_fields(lobby_room, {**choices, 'watch': False})['spectators'], 0)
+
     def test_a_ping_figure_and_a_block_list_edited_by_hand_are_checked(self):
         self.assertEqual([services.ping_ms(text) for text in ('10', ' 250 ', '9', '1001', 'fast', None)], [10, 250, None, None, None, None])
         self.assertEqual(services.blocked_tags(['not a tag', TAG, 12]), (TAG,))
@@ -236,8 +249,15 @@ class Asks(unittest.TestCase):
         owner.op_online_answer(question['call'], 'accept')
         self.assertEqual(self.answers, [(TAG, True, False, tr('mp_online_unnamed', 'en'))])
 
-    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+    def test_a_watch_ask_is_refused_since_the_list_offers_none(self):
         with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner = self.host()
+            owner.mp_online_heard(self.ask('watch'))            # a converter of 1.15.6 that read an older list
+        self.assertEqual(self.answers.pop()[1:3], (False, True))
+        self.assertEqual(events(owner, 'online_question'), [])
+
+    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'), patch.object(services, 'LIST_WATCHING', True):
             owner = self.host()
             owner.mp_online_heard(self.ask('watch'))
             self.assertEqual(self.answers.pop()[1:3], (True, True))

@@ -1748,7 +1748,7 @@
     "mp_publish_max_ping": "最大 ping（ms、任意）",
     "mp_publish_spectators": "見るのを許可",
     "mp_publish_note_request": "アドレスは見えません：許可したプレイヤーだけが受け取ります。",
-    "mp_publish_note_public": "公開：あなたのアドレスは一覧に入り、読む人なら誰でも見られます。プレイヤーは ping を見て、試合を見られます。",
+    "mp_publish_note_public": "公開：あなたのアドレスは一覧に入り、読む人なら誰でも見られます。プレイヤーには ping が見えます。",
     "mp_publish_listed": "オンライン一覧に入っています。",
     "mp_publish_lost": "公開が失われました。もう一度公開するにはチェックを外して付け直してください。",
     "mp_publish_refused": "オンライン一覧はこのルームを拒否しました。",

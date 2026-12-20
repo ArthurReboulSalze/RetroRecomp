@@ -1748,7 +1748,7 @@
     "mp_publish_max_ping": "Ping máx. (ms, opcional)",
     "mp_publish_spectators": "Dejar mirar",
     "mp_publish_note_request": "Tu dirección queda oculta: solo va a los jugadores que aceptes.",
-    "mp_publish_note_public": "Pública: tu dirección está en la lista, visible para cualquiera que la lea. Los jugadores ven tu ping y pueden mirar.",
+    "mp_publish_note_public": "Pública: tu dirección está en la lista, visible para cualquiera que la lea. Los jugadores ven tu ping.",
     "mp_publish_listed": "En la lista de partidas en línea.",
     "mp_publish_lost": "Se perdió la publicación. Desmarca y vuelve a marcar para publicar.",
     "mp_publish_refused": "La lista en línea rechazó esta sala.",

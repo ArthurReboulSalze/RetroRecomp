@@ -142,6 +142,9 @@ STEP_SECONDS = 0.5
 PINGS_AT_ONCE = 16                  # Public rooms probed in one round, one probe per address (review S5)
 # A room is listed once its port is known open: by the box, on the player's word, or by a first guest from the Internet.
 REACHABLE = ('upnp', 'typed', 'proven')
+# Watching from the online list, host and guest: off since 1.15.7, until the loaders of a running match are proven against a
+# hostile image. The card's choice is kept and the window hides its box (gui/src/mp.rs, LIST_WATCHING: change both together).
+LIST_WATCHING = False
 PENDING_WATCH = 300.0               # seconds a watch ask, answered yes, counts against the free watch slots until it arrives
 BLOCKED_KEPT = 150                  # online_list.MAX_BLOCKED
 NEEDS = {'forward_needed': 'mp_publish_need_port', 'site': 'mp_publish_need_port', 'cgnat': 'mp_publish_need_cgnat', 'probing': 'mp_publish_need_wait',
@@ -300,7 +303,7 @@ def publish_fields(model, choices) -> dict | None:
     playing = 1 + sum(1 for p in guests if p.get('role') != 'watching' and (phase == 'lobby' or p.get('in_match')))
     free = max(0, seats - playing) if phase == 'lobby' else vacant
     public = choices['public']
-    slots = 8 if public and choices['watch'] else 0
+    slots = 8 if LIST_WATCHING and public and choices['watch'] else 0
     watching = min(slots, watching + choices.get('pending', 0))     # answered yes, not arrived yet (review N8)
     if free == 0 and watching >= slots:
         return None                     # nothing to offer: the room is withdrawn at once

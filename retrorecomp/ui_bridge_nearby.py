@@ -415,7 +415,7 @@ class NearbyServices:
                     'watching': room.watching or 0, 'spectators': room.spectators or 0, 'age': room.age,
                     # « Watch » is not offered from the list: a guest takes no match in progress from a room it did not
                     # choose (lan_late's gate), so it would end in a refusal
-                    'play': bool(room.offers('play')), 'watch': False,
+                    'play': bool(room.offers('play')), 'watch': services.LIST_WATCHING and bool(room.offers('watch')),
                     'mine': (room.system, room.identity) in owned} for room in rooms],
                     loaded=view is not None, closed=bool(reader.closed), stopped=bool(reader.stopped), last=reader.last or '',
                     newer=bool(view is not None and view.newer), paused=bool(view is not None and view.paused),
