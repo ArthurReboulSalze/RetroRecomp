@@ -540,6 +540,14 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'static uint16_t SPURAM[524288 / sizeof(uint16_t)];\n'
      '/* Retro-Recomp modification (GPL-2.0, like this file): the sound RAM, read for the multiplayer digest. */\n'
      'const uint16_t *rr_psx_spu_ram(void) { return SPURAM; }\n'),
+    # SWC2 with the GTE disabled (COP2 off in the status register) raises Coprocessor Unusable, as on the console and as Beetle's own
+    # LWC2, MFC2 and the GTE commands do; Beetle stored the word (ps1-tests cpu/cop 19 of 19 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/cpu.c',
+     '    BEGIN_OPF(SWC2)\n        ITYPE;\n\tconst uint32_t address = GPR[rs] + immediate;\n\n\tif(MDFN_UNLIKELY(address & 0x3))\n',
+     '    BEGIN_OPF(SWC2)\n        ITYPE;\n\tconst uint32_t address = GPR[rs] + immediate;\n\n'
+     '\t/* Retro-Recomp modification (GPL-2.0, like this file): SWC2 with COP2 disabled (see retrorecomp/psx_beetle.py). */\n'
+     '\tif(MDFN_UNLIKELY(!(CP0.SR & (1U << (28 + 2)))))\n\t{\n\t new_PC = CPU_Exception(EXCEPTION_COPU, PC, new_PC, instr);\n\t}\n'
+     '\telse if(MDFN_UNLIKELY(address & 0x3))\n'),
 ]
 
 
