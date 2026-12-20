@@ -31,6 +31,18 @@
      ],
      "why": "The save menu on the Master System and the Game Gear: the kit is handed every frame at the end of an instruction, where the runtime writes and reads a state at once (smsrecomp_state_file_now).",
      "change": "docs/UPGRADES.md#master-system-and-game-gear-the-save-menu-1157"
+  },
+  {
+     "release": "1.15.7",
+     "machines": [
+        "amiga",
+        "a1200"
+     ],
+     "roles": [
+        "game"
+     ],
+     "why": "The slave's debug key is replaced as WHDLoad does: a key code 0 no longer ends the game.",
+     "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-key-no-longer-quits-a-game-1157"
   }
  ]
 }

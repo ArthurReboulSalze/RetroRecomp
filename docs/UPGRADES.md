@@ -15,6 +15,16 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+## Commodore Amiga 500 and 1200: a key no longer quits a game (1.15.7)
+
+Some installs ended the game a moment after the first key was pressed, as if the player had asked to quit: Project X SE, Unreal and the
+Turtles' coin-op game among them. Their own keyboard handling reads code 0 right after a key, and the install took 0 for its debug key.
+The real WHDLoad always replaces that key with one no keyboard sends; the converted games now do the same. A game made earlier needs one new
+conversion.
+
+- **Quick saves made before still load.**
+- **What moves:** the **game stamps of the Amiga 500 and the Amiga 1200**. No other machine's.
+
 ## Master System and Game Gear: the save menu (1.15.7)
 
 F2 now has its **Saves** tile on the Master System and the Game Gear: the quick save and ten slots with their pictures, Undo and Redo,
