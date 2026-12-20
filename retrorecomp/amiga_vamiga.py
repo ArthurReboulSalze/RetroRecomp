@@ -1145,6 +1145,18 @@ REPLACEMENTS = [
      f'    mem.poke{size} <Accessor::CPU> (addr, val);\n'
      f'#ifdef RR_AMIGA_SHADOW   // Retro-Recomp modification (MPL-2.0, like this file)\n    RrBus::cpuDone(agnus);\n#endif\n')
     for size in (8, 16, 32)
+] + [
+    # The vertical display window closes on the last line of every frame, a short one's too (Alien Breed: Tower Assault, AGA, 21
+    # December 2026). vAmiga closed it only on line 312 (PAL) or 262 (NTSC), the last line of a long frame. After an interlaced
+    # screen ends in a short frame, LOF stays 0 and every frame is short (0 to 311): a window whose stop is past the frame (the
+    # title's DIWSTOP $3CD1, line 316) then never closed, bitplane DMA ran through the vertical blank, the Copper got 25 slots a
+    # line instead of about 110, and the title's list, which sets its 256 colours before its bitplane pointers, wrote them on line
+    # 45 instead of about 7: the picture began 18 lines low over 18 lines of stale data. vAmiga's own line, commented out above
+    # it, closed it on the last line of every frame; this puts it back. A long frame's last line is the same line as before.
+    ('Components/Agnus/Sequencer/Sequencer.cpp',
+     '    if (agnus.pos.v == vstop || agnus.pos.v == (agnus.isPAL() ? 312 : 262)) {\n',
+     '    // Retro-Recomp modification (MPL-2.0, like this file): the last line of every frame, a short one\'s too (amiga_vamiga.py)\n'
+     '    if (agnus.pos.v == vstop || agnus.inLastRasterline()) {\n'),
 ]
 
 # What a routine checks at each slot: the bits of BLTCON0 and BLTCON1 that make a shape, all but the two shift fields, which it reads live. amiga_codegen keys its shapes on these.
