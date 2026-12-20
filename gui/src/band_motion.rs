@@ -1,6 +1,6 @@
 //! What the header band's tiles do under the pointer or the keyboard's focus (Arthur, 14 December 2026). No fill: the picture and
 //! its word pass to a lighter tint, and the picture plays once, each its own way, all on one clock and one curve: RECOMP.'s
-//! arrows run, PLAY's triangle is pushed, FRONT-END's boxes light up one after the other, MULTI's waves go out. At rest
+//! arrows run, PLAY's triangle is pushed, the light passes over FRONT-END's cabinet, MULTI's waves go out. At rest
 //! nothing is drawn again: a moving frame redraws its own tile only (App::paint). And the marks at the tiles' foot: the present
 //! page's bar slides to the next page, the multiplayer pane's three strokes come out of it, each with a little run-up and a
 //! little bounce.
