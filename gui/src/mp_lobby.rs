@@ -882,7 +882,7 @@ fn reach(room: &Room) -> (&'static str, Tone) {
     }
     match room.reach.as_deref() {
         Some("upnp") => ("mp_reach_upnp", Tone::Green),
-        Some("ipv6") => ("mp_reach_ipv6", Tone::Green),
+        Some("proven") => ("mp_reach_proven", Tone::Green),
         Some("site") => ("mp_reach_site", Tone::Gold),
         Some("typed") => ("mp_reach_typed", Tone::Green),
         Some("forward_needed") => ("mp_reach_forward", Tone::Gold),

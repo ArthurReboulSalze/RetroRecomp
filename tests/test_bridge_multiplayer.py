@@ -53,8 +53,10 @@ class Published(unittest.TestCase):
         self.assertEqual(reason(firewall='blocked'), 'mp_publish_need_firewall')
         self.assertEqual(reason(reach='cgnat'), 'mp_publish_need_cgnat')
         self.assertEqual(reason(key=None), 'mp_publish_need_wait')
-        self.assertEqual(reason(public=True, reach='ipv6'), 'mp_publish_need_ipv4')
-        self.assertIsNone(reason(reach='ipv6'), 'On request still works over IPv6')
+        for shut in ('site', 'forward_needed'):                 # N5: nothing says the port is open: not listed yet
+            self.assertEqual(reason(reach=shut), 'mp_publish_need_port')
+        for public in (False, True):
+            self.assertIsNone(reason(public=public, reach='proven'), 'a player came in from the Internet')
 
     def test_a_local_room_or_an_unticked_card_shows_nothing_in_the_list(self):
         self.assertIsNone(services.publish_fields(room(), {'on': True, 'public': False}))
@@ -314,6 +316,11 @@ class Rooms(unittest.TestCase):
                        {'by': 'address', 'address': '192.168.1.20', 'port': '24611', 'code': 'wrong'},
                        {'by': 'address', 'address': '192.168.1.20', 'port': 'x', 'code': found['code']}):
             self.assertIn('error', self.owner.op_mp_join(name='Karl', **fields), fields)
+        from retrorecomp.netplay import internet_key
+        over_ipv6 = internet_key.format_key(24611, bytes(range(16)), ipv6='2a01:e0a::5')        # a host on 1.15.6 could give one
+        for fields in ({'by': 'key', 'key': over_ipv6}, {'by': 'address', 'address': '2a01:e0a::5', 'port': '24611',
+                                                         'code': internet_key.format_code(bytes(range(16)))}):
+            self.assertEqual(self.owner.op_mp_join(name='Karl', internet=True, **fields), {'error': 'mp_error_ipv4_only'}, fields)
         self.assertEqual((self.started, self.owner.mp_role), ([], None))
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
@@ -337,6 +344,8 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_games_none'})
         self.owner.mp_games = [(entry, None)]
         self.assertEqual(self.owner.op_mp_host('game', '8.8.8.8', 24611, 'Arthur'), {'error': 'mp_error_not_local'})
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur', internet=True, public='2a01:e0a::5'),
+                         {'error': 'mp_error_ipv4_only'})
         self.assertEqual(self.started, [])
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'ok': True})
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_opening'})

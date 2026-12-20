@@ -166,13 +166,13 @@ The online list is for finding a game with people you do not know. It opened wit
   and blocks your account. Accepted, your converter receives the room's key, encrypted for you alone, with a pass that is
   yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
   never sees the key.
-- **Publishing your room** needs an account and an Internet room that others can reach. Tick **Publish in the online list**
+- **Publishing your room** needs an account and an Internet room that others can reach: your box opened the port, or you
+  opened it and typed your address, or a player already came in from the Internet. Tick **Publish in the online list**
   in the room, or open it with **Create** beside **Browse**: that room is listed as soon as it can be. Otherwise the box
   is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
-    Players see your ping. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
-    offered « On request ».
+    Players see your ping.
   Watching from the list is off since 1.15.7: a PC takes no match in progress from a room it did not choose. In Public, a player
   on 1.15.6 or earlier who asks to watch is still let in without a click while a spectator place is free. From then on, anyone
   who enters the room without a player's pass only watches, friends who pasted the key included: invite them to play with
@@ -199,9 +199,9 @@ test: the input delay is still counted in frames, and physical latency is not me
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
   closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
   off: Internet then goes straight on.
-- **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
-  only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
-  the address yourself.
+- **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
+  the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
+  then yours to open. You can always type the address yourself. Rooms use IPv4: an IPv6 address is refused.
 - **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees, and is asked again
   for as long as the room is open. Some boxes only take a rule without an end: it goes when the room closes, but a PC that
   stops dead leaves it there, to be removed in the box. When it refuses,

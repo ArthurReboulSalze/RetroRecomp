@@ -56,14 +56,39 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual((model.reach, model.public, internet_key.parse_key(model.key).address), ('upnp', '82.65.10.20', '82.65.10.20'))
         self.assertEqual(model.invitation, model.key)
         controller = lobby_client.LobbyController(library=None, model=model)
-        controller.set_public_address(' 2a01:e0a::5 ')
-        self.assertEqual((model.reach, internet_key.parse_key(model.key).addresses), ('typed', ('2a01:e0a::5',)))
+        key = model.key
+        for typed in (' 2a01:e0a::5 ', '0.0.0.0', 'my-host.example'):           # N4: no guest could join any of them
+            controller.set_public_address(typed)
+            self.assertEqual((model.reach, model.key, model.notices[-1]['code']), ('upnp', key, 'ipv4_only'))
+        controller.set_public_address(' 82.65.10.21 ')
+        self.assertEqual((model.reach, internet_key.parse_key(model.key).addresses), ('typed', ('82.65.10.21',)))
         model.apply({'event': 'launching', 'tier': 'rollback', 'prediction': 5})
         self.assertEqual(model.link['path'], 'ipv4')
         local = lobby_client.LobbyModel()
         local.apply({'event': 'launching', 'tier': 'delay'})
         self.assertEqual(local.link['path'], 'lan')
         self.assertEqual(lan_transport.room_code(lan_transport.PORT_CLOSED), 'port_closed')
+
+
+    def test_the_first_guest_from_outside_proves_the_port_and_nothing_else_does(self):
+        """N5: an address asked of the site says nothing about the port; a player who came in from the Internet does."""
+        def model_in(reach, internet=True):
+            model = lobby_client.LobbyModel()
+            model.secret, model.internet = SECRET, internet
+            model.apply({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+            model.set_public('82.65.10.20', reach)
+            return model
+        for before in ('site', 'forward_needed', 'cgnat'):
+            model = model_in(before)
+            for inside in ('192.168.1.60', '100.64.1.2'):
+                model.apply({'event': 'joined', 'guest': 1, 'name': 'Karl', 'address': inside})
+            self.assertEqual(model.reach, before)
+            model.apply({'event': 'joined', 'guest': 2, 'name': 'Zoe', 'address': '90.1.2.3'})
+            self.assertEqual((model.reach, model.public), ('proven', '82.65.10.20'))
+        for before in ('upnp', 'typed'):                                        # said better already
+            model = model_in(before)
+            model.apply({'event': 'joined', 'guest': 2, 'name': 'Zoe', 'address': '90.1.2.3'})
+            self.assertEqual(model.reach, before)
 
 
 class SearchTests(unittest.TestCase):

@@ -136,6 +136,7 @@ class MultiplayerServices:
 
     def op_mp_host(self, key, address, port, name, sharing='per_player', internet=False, public=None):
         """Open a room with one of this PC's games, on one of its addresses. {'error': key} when it cannot."""
+        from .netplay import lobby_client
         host_config = services.room_configs()[0]
         entry = self.mp_entry(key)
         if entry is None or self.mp_role is not None:
@@ -143,7 +144,10 @@ class MultiplayerServices:
         try:
             arguments = (address, int(port), name, sharing if sharing in SHARINGS else 'per_player', self.mp_log_dir())
             if internet and services.internet_ready():
-                config, text = host_config(*arguments, internet=True, public_address=(public or '').strip() or None)
+                typed = (public or '').strip() or None
+                if typed is not None and not lobby_client.joinable_address(typed):
+                    return {'error': 'mp_error_ipv4_only'}
+                config, text = host_config(*arguments, internet=True, public_address=typed)
             else:
                 config, text = host_config(*arguments)
         except (OSError, ValueError, TypeError):    # host_config refuses an address off the local network
@@ -201,6 +205,8 @@ class MultiplayerServices:
         except (invitation.InvitationError, ValueError, OSError, TypeError) as error:
             codes = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
             return {'error': codes.get(getattr(error, 'code', None), 'mp_bad_invitation')}
+        if isinstance(config.get('room'), dict) and not lobby_client.joinable_key(config['room']['invitation']):
+            return {'error': 'mp_error_ipv4_only'}
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
         if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
             config['room']['pass'] = passed[1].hex()

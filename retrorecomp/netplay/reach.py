@@ -1,13 +1,14 @@
 """How an Internet room's host becomes reachable, and which public address it gives in its key (Arthur, 19 November 2026).
 
-In order, and no call to retro-recomp.com when the first two give the address:
+In order, and no call to retro-recomp.com when the box gives the address:
   (a) the box, asked on the local network: UPnP IGD (SSDP discovery, the device description, then SOAP: the external
       address, a port mapping for TCP and UDP, removed when the room closes) or, when the box has no UPnP, NAT-PMP
       (RFC 6886: the external address and the two mappings);
-  (b) the PC's own global IPv6 address, read from its interfaces (a UDP socket "connected" to a global address: nothing
-      is sent, the system only picks the source address it would use);
-  (c) only when both fail, the address retro-recomp.com sees (`ECHO_URL`, one HTTPS GET; the window says so first);
+  (b) only when it does not, the address retro-recomp.com sees (`ECHO_URL`, one HTTPS GET over IPv4; the window says so).
+      That address says nothing about the port: nobody opened it, so the room asks for it (`SITE`, as `FORWARD_NEEDED`);
   and the address the player types is always taken instead.
+
+IPv4 only: a room listens on one IPv4 address, so an IPv6 address in a key would be one nobody can join.
 
 What cannot work is said, not guessed: an external address that is private or in 100.64.0.0/10 (shared by the operator,
 CGNAT), or that differs from the one seen from outside (two boxes in a row), means nobody can reach this PC from the
@@ -29,6 +30,8 @@ import urllib.request
 from urllib.parse import urljoin, urlparse
 from xml.etree import ElementTree
 
+from .. import service_link
+
 SSDP_ADDRESS = ('239.255.255.250', 1900)
 SEARCH_TARGETS = ('urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2')
 WAN_SERVICES = ('urn:schemas-upnp-org:service:WANIPConnection:2', 'urn:schemas-upnp-org:service:WANIPConnection:1',
@@ -42,15 +45,15 @@ SHARED = ipaddress.IPv4Network('100.64.0.0/10')
 
 # ---- what the host found, for the window (`model.reach` of the interface contract) ----
 
-PROBING, UPNP, IPV6, SITE, TYPED, FORWARD_NEEDED, CGNAT, WAITING = (
-    'probing', 'upnp', 'ipv6', 'site', 'typed', 'forward_needed', 'cgnat', 'waiting')
+# SITE, FORWARD_NEEDED and CGNAT become PROVEN once a guest from the Internet is in: whatever was read, the port is open.
+PROBING, UPNP, SITE, TYPED, FORWARD_NEEDED, CGNAT, WAITING, PROVEN = (
+    'probing', 'upnp', 'site', 'typed', 'forward_needed', 'cgnat', 'waiting', 'proven')
 
 
 @dataclass(frozen=True)
 class Reach:
     state: str                         # one of the names above
     ipv4: str | None = None            # the public IPv4 address the key carries
-    ipv6: str | None = None            # the global IPv6 address the key carries
     mapped: bool = False               # the box holds our mapping (to remove when the room closes)
     # what `release` needs to remove the mapping; they never take part in a comparison
     via: str = field(default='', compare=False, repr=False)          # 'upnp' or 'natpmp' when mapped
@@ -74,25 +77,6 @@ def classify_external(address: str | None, seen_from_outside: str | None = None)
     if seen_from_outside and seen_from_outside != str(ip):
         return 'cgnat'
     return 'public'
-
-
-# ---- (b) the PC's own global IPv6 address ----
-
-def local_ipv6(socket_module=None) -> str | None:
-    """The global IPv6 address this PC would send from, or None. No packet leaves the PC."""
-    import socket as default_socket
-    module = socket_module or default_socket
-    try:
-        with module.socket(module.AF_INET6, module.SOCK_DGRAM) as probe:
-            probe.connect(('2001:4860:4860::8888', 9))
-            address = probe.getsockname()[0].split('%')[0]
-    except OSError:
-        return None
-    try:
-        ip = ipaddress.IPv6Address(address)
-    except ValueError:
-        return None
-    return str(ip) if ip.is_global and not ip.ipv4_mapped else None
 
 
 # ---- (a) UPnP IGD ----
@@ -220,7 +204,7 @@ def parse_natpmp_map(data: bytes, protocol: str, port: int) -> int:
     return lease if result == 0 and internal == port and external == port else 0
 
 
-# ---- (c) the site's echo ----
+# ---- (b) the site's echo ----
 
 def parse_echo(body: bytes) -> str | None:
     """The address in the site's answer (`{"ip": "<address>"}`), or None."""
@@ -268,10 +252,8 @@ def udp_socket():
 
 
 def search(local_address: str, port: int) -> Reach:
-    """`find_public` with the real sockets and opener (what an Internet room's host runs, in a worker thread). The PC's
-    IPv6 is not offered yet: the room listens on its IPv4 address only, so a key must carry an IPv4 address."""
-    return find_public(local_address, port, socket_factory=udp_socket, opener=make_opener(), ipv6_reader=lambda: None,
-                       allow_site=True)
+    """`find_public` with the real sockets and opener (what an Internet room's host runs, in a worker thread)."""
+    return find_public(local_address, port, socket_factory=udp_socket, opener=make_opener(), allow_site=True)
 
 
 def extend(found: Reach, local_address: str) -> int:
@@ -286,7 +268,7 @@ def unmap(found: Reach) -> bool:
 
 def make_opener():
     """The HTTP opener for the functions below: no proxy, no redirect, nothing but plain `open(request, timeout=...)`."""
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(), service_link.LineHTTPSHandler())
 
 
 def _is_lan_address(text) -> bool:
@@ -559,24 +541,28 @@ def natpmp_unmap(gateway: str, socket_factory, port: int, timeout: float = 2.0, 
 # ---- the site's echo ----
 
 def site_echo(opener, timeout: float = HTTP_TIMEOUT) -> str | None:
-    """The address retro-recomp.com sees for this PC: one GET of ECHO_URL, read at most 513 bytes, then `parse_echo`."""
-    host = urlparse(ECHO_URL).hostname
-    body = _fetch(opener, urllib.request.Request(ECHO_URL, method='GET'), host, 512, timeout)
-    return parse_echo(body) if body is not None else None
+    """The IPv4 address retro-recomp.com sees for this PC: one GET of ECHO_URL over IPv4 (a room listens on nothing else), read
+    at most 513 bytes, then `parse_echo`. None for any other answer, a private address included."""
+    request = urllib.request.Request(ECHO_URL, method='GET')
+    request.line = service_link.Line(0, timeout, False, service_link.IPV4)
+    body = _fetch(opener, request, urlparse(ECHO_URL).hostname, 512, timeout)
+    seen = parse_echo(body) if body is not None else None
+    return seen if classify_external(seen) == 'public' else None
 
 
 # ---- the whole search, in Arthur's order ----
 
-def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_reader, allow_site: bool,
+def find_public(local_address: str, port: int, *, socket_factory, opener, allow_site: bool,
                 timeout: float = 2.5, http_timeout: float = HTTP_TIMEOUT, lease: int = LEASE_SECONDS,
                 clock=time.monotonic) -> Reach:
     """Find the public address the room's key carries, and open `port` (TCP and UDP) on the box when it allows it.
 
     (a) the box: UPnP (external address, then the mapping), then NAT-PMP. A box whose external address is private or
-        shared (CGNAT) is not mapped: nobody could reach it. (b) the PC's own global IPv6 (`ipv6_reader()`). (c) the
-        site's echo, only when `allow_site` is True; with False the opener is never asked for it.
-    The state of the answer: 'upnp' (a mapping is held, `via` says by which protocol), 'ipv6', 'site', 'cgnat',
-    'forward_needed' (an address is known, the box did not map: the player opens the port) or 'waiting' (nothing found).
+        shared (CGNAT) is not mapped: nobody could reach it. (b) the site's echo, only when `allow_site` is True; with
+        False the opener is never asked for it.
+    The state of the answer: 'upnp' (a mapping is held, `via` says by which protocol), 'site' (no box answered: the address
+    is known, the port is for the player to open), 'cgnat', 'forward_needed' (the same, the box gave its address and did not
+    map) or 'waiting' (nothing found).
     The caller calls `release` when the room closes. A call takes about `timeout` seconds for the SSDP search and up to
     2 for each NAT-PMP step, so it belongs in a worker thread."""
     box_address = None                                 # the external address a box reported, whether or not it is mapped
@@ -603,18 +589,10 @@ def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_r
                 box_address, shared = external, True
             elif held := natpmp_map(gateway, socket_factory, port, lease, timeout, clock):
                 return Reach(UPNP, ipv4=external, mapped=True, via='natpmp', gateway=gateway, port=port, lease=held)
-    try:
-        ipv6 = ipv6_reader()
-    except Exception:                                  # a reader we were given: whatever it does, the search goes on
-        ipv6 = None
-    if ipv6:
-        return Reach(IPV6, ipv6=ipv6)
     if shared:
         return Reach(CGNAT, ipv4=box_address)
     if allow_site:
         seen = site_echo(opener, http_timeout)
-        if seen and ':' in seen:
-            return Reach(SITE, ipv6=seen)
         if seen:
             if box_address and classify_external(box_address, seen) == 'cgnat':
                 return Reach(CGNAT, ipv4=box_address)  # the box says one address, the site sees another: two boxes

@@ -59,15 +59,24 @@ def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests
 
 
 def _key(public: str | None, port: int, secret: bytes, tests: bool) -> str:
-    """The RR2 key of a public address (IPv4 or IPv6), or '' when it is not one a player can join."""
+    """The RR2 key of a public IPv4 address, or '' when it is not one a player can join (a room listens on IPv4 only)."""
     if not public:
         return ''
     try:
-        if ':' in public:
-            return internet_key.format_key(port, secret, ipv6=public.strip(), tests=tests)
         return internet_key.format_key(port, secret, ipv4=public.strip(), tests=tests)
     except ValueError:
         return ''
+
+
+def joinable_address(public: str | None, tests: bool = False) -> bool:
+    """Whether a key with that public address is one a guest can join."""
+    return bool(_key(public, invitation.DEFAULT_PORT, bytes(invitation.SECRET_BYTES), tests))
+
+
+def joinable_key(text: str, tests: bool = False) -> bool:
+    """Whether an invitation or a key that parses names an IPv4 address (a host on 1.15.6 could give a key with an IPv6 one only)."""
+    found = internet_key.parse_any(text, tests)
+    return any(':' not in address for address in getattr(found, 'addresses', (found.address,)))
 
 
 def guest_config(invitation_text: str, name: str, log_dir, tests: bool = False) -> dict:
@@ -103,7 +112,7 @@ class LobbyModel:
         self.tests = False
         self.invitation: str = ''
         # An Internet room's host (the window's contract of 19 November 2026): the key and the typed code, the public address
-        # in them, and how it was found (`reach`: probing, upnp, ipv6, site, typed, forward_needed, cgnat, waiting).
+        # in them, and how it was found (`reach.Reach`'s states: probing, upnp, site, typed, forward_needed, cgnat, waiting, proven).
         self.internet = False
         self.key: str = ''
         self.code: str = ''
@@ -225,13 +234,16 @@ class LobbyModel:
     def _on_joined(self, event: dict) -> None:
         """The host's room: a guest got in. A firewall read as blocking guests is then wrong (Windows let this one through):
         the warning goes and a notice says so. A rule that lets in the local network only still keeps Internet guests out, so
-        a guest from this network does not lift that one."""
-        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
-            return
+        a guest from this network does not lift that one. An Internet room whose port nobody is known to have opened is
+        proven reachable by the first guest from outside."""
         import ipaddress
         try:
             local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
         except ValueError:
+            return
+        if self.internet and not local and self.public and self.reach in (reach.SITE, reach.FORWARD_NEEDED, reach.CGNAT):
+            self.reach = reach.PROVEN
+        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
             return
         if local and self.firewall_cause == 'remote':
             return
@@ -335,7 +347,13 @@ class LobbyController:
         self.worker = worker
 
     def set_public_address(self, text: str) -> None:
-        """The public address the host typed for its Internet room (always taken over a found one): the key follows it."""
+        """The public address the host typed for its Internet room (always taken over a found one): the key follows it. One no
+        guest could join (IPv6, a local address, a name) changes nothing and is said."""
+        if not joinable_address(text, self.model.tests):
+            with self.model.lock:
+                self.model.version += 1
+                self.model.notices.append({'code': 'ipv4_only', 'detail': ''})
+            return
         self.model.set_public(text, 'typed')
 
     def start(self, config: dict, log=None) -> WorkerProcess:
@@ -415,7 +433,7 @@ class LobbyController:
                 self.unmap(found)
             return
         if self.model.reach != 'typed':
-            self.model.set_public(found.ipv4 or found.ipv6, found.state)
+            self.model.set_public(found.ipv4, found.state)
         if found.mapped and found.lease > 0:
             self._keep_port(found, address)
 
