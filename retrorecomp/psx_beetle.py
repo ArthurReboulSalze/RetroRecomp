@@ -556,6 +556,13 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '   /* Retro-Recomp modification (GPL-2.0, like this file): E1h clears texture disable when it may not change. */\n'
      '   if(!g->TexDisableAllowChange && g->TexDisable)\n   {\n      g->TexDisable = false;\n      InvalidateTexCache(g);\n   }\n\n'
      '   g->SpriteFlip = (cmdw & 0x3000);\n'),
+    # A DMA channel moves nothing while its enable bit in DPCR is off: the transfer stays pending, as on the console; Beetle ran it
+    # (ps1-tests dma/dpcr 15 of 15 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/dma.c',
+     'static INLINE bool ChCan(const unsigned ch, const uint32_t CRModeCache)\n{\n',
+     'static INLINE bool ChCan(const unsigned ch, const uint32_t CRModeCache)\n{\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): a channel runs only while DPCR enables it. */\n'
+     '   if(!(DMAControl & (8U << (ch * 4))))\n      return false;\n\n'),
 ]
 
 
