@@ -413,6 +413,8 @@ STRINGS = {
     'mp_errnote_launch_error': ('The match could not start on this PC.', "Le match n'a pas pu démarrer sur ce PC."),
     'mp_errnote_launch_failed': ("A player's game did not start.", "Le jeu d'un joueur n'a pas démarré."),
     'mp_errnote_launch_refused': ('Your game cannot play this match: reconvert it.', 'Ton jeu ne peut pas jouer ce match : reconvertis-le.'),
+    'mp_errnote_late_listed': ('From the online list, you cannot enter or watch a match in progress.', 'Depuis la liste en ligne, on ne peut ni entrer dans un match en cours, ni le regarder.'),
+    'mp_errnote_late_machine': ('On this machine, you cannot enter or watch a match in progress.', 'Sur cette machine, on ne peut ni entrer dans un match en cours, ni le regarder.'),
     'mp_errnote_lobby_error': ('The room refused this action.', 'Le salon a refusé cette action.'),
     'options_x68': ('Sharp X68000', 'Sharp X68000'),
     'x68_ipl': ('IPL firmware (iplrom.dat)', 'Firmware IPL (iplrom.dat)'),

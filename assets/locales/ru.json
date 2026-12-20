@@ -1430,6 +1430,8 @@
     "mp_errnote_launch_error": "Матч не удалось запустить на этом ПК.",
     "mp_errnote_launch_failed": "Игра одного из игроков не запустилась.",
     "mp_errnote_launch_refused": "Ваша игра не может участвовать в матче: переконвертируйте её.",
+    "mp_errnote_late_listed": "Из онлайн-списка нельзя войти в идущий матч или смотреть его.",
+    "mp_errnote_late_machine": "На этой машине нельзя войти в идущий матч или смотреть его.",
     "mp_errnote_lobby_error": "Комната отклонила это действие.",
     "front_end_leave_question": "Выйти из фронтенда?",
     "front_end_favorites": "Избранное",

@@ -166,6 +166,13 @@ class MultiplayerServices:
             return {'bad': True}
         return {'address': found.address, 'port': found.port, 'code': invitation.encode_secret(found.secret)}
 
+    def mp_accepted(self, key, passcode):
+        """An ask of the online list was accepted: its pass, for the next join with this key only. The room itself is remembered
+        as one the player did not choose (its secret is new for every room): joined again by the same key, it still is one."""
+        from .netplay import internet_key
+        self.mp_pass = (key, passcode)
+        self.mp_listed_rooms = {*getattr(self, 'mp_listed_rooms', ()), internet_key.parse_any(key).secret}
+
     def op_mp_join(self, by, key='', address='', port='', code='', name='', internet=False):
         """Join a room: by a key or an invitation, or by its address and code. {'error': key} when the text is not one."""
         from .netplay import invitation, lobby_client
@@ -197,12 +204,19 @@ class MultiplayerServices:
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
         if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
             config['room']['pass'] = passed[1].hex()
+        if isinstance(config.get('room'), dict) and self.mp_room_listed(config):
+            config['room']['listed'] = True
         with self.mp_lock:
             self.mp_role, self.mp_name = 'guest', name
             self.mp_mode = 'internet' if internet else 'local'
             self.mp_joined_at = time.monotonic()
         self.mp_start(config)
         return {'ok': True}
+
+    def mp_room_listed(self, config) -> bool:
+        from .netplay import internet_key
+        listed = getattr(self, 'mp_listed_rooms', ())
+        return bool(listed) and internet_key.parse_any(config['room']['invitation'], bool(config.get('tests'))).secret in listed
 
     def mp_start(self, config):
         from .netplay.lobby_client import LobbyController

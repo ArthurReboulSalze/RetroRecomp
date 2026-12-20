@@ -20,7 +20,7 @@ pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "sea
                                "boot_mismatch", "error", "launch_failed", "relaunch"];
 pub const NOTICES: [&str; 8] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
                                 "firewall_ok", "ping_refused"];
-pub const ERRORS: [&str; 4] = ["launch_error", "launch_failed", "launch_refused", "lobby_error"];
+pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
 pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_converter"), ("engine", "mp_reason_engine"),
                                         ("options", "mp_reason_options"), ("learned paths", "mp_reason_paths"),
                                         ("firmware", "mp_reason_firmware"), ("identity rules", "mp_reason_rules"),

@@ -1430,6 +1430,8 @@
     "mp_errnote_launch_error": "La partida no pudo empezar en este PC.",
     "mp_errnote_launch_failed": "El juego de un jugador no arrancó.",
     "mp_errnote_launch_refused": "Tu juego no puede jugar esta partida: reconviértelo.",
+    "mp_errnote_late_listed": "Desde la lista en línea no se puede entrar en una partida en curso ni verla.",
+    "mp_errnote_late_machine": "En esta máquina no se puede entrar en una partida en curso ni verla.",
     "mp_errnote_lobby_error": "La sala rechazó esta acción.",
     "front_end_leave_question": "¿Salir del front-end?",
     "front_end_favorites": "Favoritos",

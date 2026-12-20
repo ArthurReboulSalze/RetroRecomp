@@ -290,7 +290,8 @@ class LobbyModel:
         self.link['slow'] = event.get('delay')
 
     # Launch errors: `code` is the event's name (launch_error: this PC could not start it; launch_failed: a seat did not start;
-    # launch_refused: this guest's game cannot play it), the detail an English sentence for a log.
+    # launch_refused: this guest's game cannot play it; late_listed, late_machine: this PC takes no match in progress from a
+    # room of the online list, or on that machine), the detail an English sentence for a log.
     def _on_launch_error(self, event: dict) -> None:
         self.errors.append({'call': 'launch', 'code': 'launch_error', 'detail': event.get('detail', '')})
 
@@ -298,7 +299,8 @@ class LobbyModel:
         self.errors.append({'call': 'launch', 'code': 'launch_failed', 'detail': event.get('detail', '')})
 
     def _on_launch_refused(self, event: dict) -> None:
-        self.errors.append({'call': 'launch', 'code': 'launch_refused', 'detail': event.get('detail', '')})
+        code = event.get('code') if event.get('code') in ('late_listed', 'late_machine') else 'launch_refused'
+        self.errors.append({'call': 'launch', 'code': code, 'detail': event.get('detail', '')})
 
 
 class LobbyController:

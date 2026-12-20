@@ -35,9 +35,10 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
   let in to play (**Let in**) or to watch (**Watch**), without starting again. You can even launch alone and wait for friends. Who arrives during the match waits in the room and can
-  ask to play or to watch; up to eight can watch. It works on fifteen machines: the Master System, the Game Gear,
-  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2, the Amiga 500
-  and the Atari ST. On the others, and in a match over the link cable, the room says that the newcomer plays from the next start.
+  ask to play or to watch; up to eight can watch. It works on fourteen machines: the Master System, the Game Gear,
+  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2
+  and the Atari ST (the Amiga 500 is off for now). Your PC takes a match in progress only from a room you chose yourself, by a
+  pasted invitation or a call nearby, never from a room of the online list: there you play from the next start. On the other machines, and in a match over the link cable, the room says that the newcomer plays from the next start.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
@@ -168,9 +169,10 @@ The online list is for finding a game with people you do not know. It opened wit
   is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
-    Players see your ping and can watch. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
+    Players see your ping. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
     offered « On request ».
-  In Public, a player who asks to watch is let in without a click while a spectator place is free. From then on, anyone
+  Watching from the list is off since 1.15.7: a PC takes no match in progress from a room it did not choose. In Public, a player
+  on 1.15.6 or earlier who asks to watch is still let in without a click while a spectator place is free. From then on, anyone
   who enters the room without a player's pass only watches, friends who pasted the key included: invite them to play with
   one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.

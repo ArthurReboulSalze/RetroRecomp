@@ -1430,6 +1430,8 @@
     "mp_errnote_launch_error": "游戏无法在这台电脑上开始。",
     "mp_errnote_launch_failed": "有玩家的游戏没有启动。",
     "mp_errnote_launch_refused": "你的游戏无法加入本次游戏：请重新转换。",
+    "mp_errnote_late_listed": "从在线列表进入时，不能中途加入或观看进行中的游戏。",
+    "mp_errnote_late_machine": "在此机型上，不能中途加入或观看进行中的游戏。",
     "mp_errnote_lobby_error": "会话拒绝了此操作。",
     "front_end_leave_question": "退出前端？",
     "front_end_favorites": "收藏",

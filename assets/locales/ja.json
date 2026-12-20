@@ -1430,6 +1430,8 @@
     "mp_errnote_launch_error": "このPCで試合を開始できませんでした。",
     "mp_errnote_launch_failed": "プレイヤーのゲームが起動しませんでした。",
     "mp_errnote_launch_refused": "あなたのゲームではこの試合に参加できません。再変換してください。",
+    "mp_errnote_late_listed": "オンラインの一覧からは、進行中の試合に入ることも見ることもできません。",
+    "mp_errnote_late_machine": "この機種では、進行中の試合に入ることも見ることもできません。",
     "mp_errnote_lobby_error": "ルームがこの操作を拒否しました。",
     "front_end_leave_question": "フロントエンドを終了しますか？",
     "front_end_favorites": "お気に入り",
