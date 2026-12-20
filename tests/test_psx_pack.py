@@ -46,6 +46,30 @@ class PackTests(unittest.TestCase):
         self.assertIn('TRACK 02 AUDIO', text)
         self.assertIn(f'INDEX 01 00:00:{self.frames:02d}', text)
 
+    def test_a_game_of_several_discs_holds_a_playlist_of_them(self):
+        # 20 December 2026: the core changes only to a disc it was given when the game loads; one sheet meant an empty drive.
+        (self.dir / 'two.m3u').write_text('g.cue\ng.cue\n', encoding='ascii')
+        for pack in (psx_pack.write_in_place(self.dir / 'two.m3u', self.dir / 'two.bin'),
+                     psx_pack.write_embedded(self.dir / 'two.m3u', self.dir / 'g.cue', self.dir / 'two.exe')):
+            lines, data = manifest(pack)
+            self.assertEqual([line for line in lines if line.startswith('disc ')], ['disc disc1.cue', 'disc disc2.cue'])
+            offset, size = map(int, next(line for line in lines if line.startswith(f'file {psx_pack.PLAYLIST} raw 0 ')).split()[-2:])
+            self.assertEqual(data[offset:offset + size], b'disc1.cue\r\ndisc2.cue\r\n')
+        one, _ = manifest(psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'one.bin'))
+        self.assertFalse(any(psx_pack.PLAYLIST in line for line in one))       # a game of one disc: the same pack as before
+        session = (psx_beetle.OWN / 'psx_session.c').read_text(encoding='utf-8')
+        self.assertIn(f'#define PLAYLIST "{psx_pack.PLAYLIST}"', session)
+        self.assertIn('playlist ? PLAYLIST : s->discs[s->disc]', session)
+
+    def test_an_iso_is_a_mode_2_disc_for_the_core(self):
+        (self.dir / 'i.iso').write_bytes(bytes(2048 * 20))
+        lines, data = manifest(psx_pack.write_in_place(self.dir / 'i.iso', self.dir / 'iso.bin'))
+        offset, size = map(int, next(line for line in lines if line.startswith('file disc1.cue raw 0 ')).split()[-2:])
+        self.assertIn(b'TRACK 01 MODE2/2048', data[offset:offset + size])
+        lec = [new for name, _, new in psx_beetle.REPLACEMENTS if name == 'mednafen/cdrom/lec.c']
+        self.assertEqual(len(lec), 1)
+        self.assertIn('const bool out = (r & 0x80000000) != 0;', lec[0])       # the core's own checksum table, else no sector is accepted
+
     def test_embedded_pack_carries_every_byte_after_the_program(self):
         program = self.dir / 'program.exe'
         program.write_bytes(b'MZ' + bytes(1000))

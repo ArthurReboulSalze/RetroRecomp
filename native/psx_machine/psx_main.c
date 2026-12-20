@@ -14,6 +14,7 @@
 #include <SDL.h>
 #include <math.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -511,7 +512,11 @@ static void load_gun_choice(void) {
 /* The renderer asked for (1.7.7): 1 the graphics card (Vulkan), 0 the CPU. A window starts with the card (the saved choice of F3 then
  * switches it at once); a headless run, a check of the conversion, draws with the CPU unless --gfx renderer=0 asks for the card. */
 static int want_vulkan;
+/* The disc in the drive at power-on: the console starts with the disc that is in it, so a restart keeps it. A game whose second disc is
+ * a game of its own (Command & Conquer's Nod campaign, Resident Evil 2's Claire) starts by « Change disc », then Restart. */
+static int start_disc;
 int rr_psx_host_reset(void) {
+    start_disc = session ? rr_psx_disc_next(session) : 0;
     card_sync(0);
     keep_match_card();
     rr_psx_close(session);
@@ -539,6 +544,7 @@ int rr_psx_host_reopen(void) { return session ? reopen_session() : 0; }
 static char carried[64][2][64];   /* the core options a session opened again starts with */
 static int carried_count;
 static int reopen_session(void) {
+    start_disc = rr_psx_disc_current(session);
     carried_count = rr_psx_option_count(session) < 64 ? rr_psx_option_count(session) : 64;
     for (int i = 0; i < carried_count; ++i) rr_psx_option_at(session, i, carried[i][0], carried[i][1]);
     size_t size = 0;
@@ -620,7 +626,7 @@ static int open_session(void) {
     if (bios && bios_size != RR_PSX_BIOS_BYTES) bios = NULL;
     if (pack_override) snprintf(pack, sizeof pack, "%s", pack_override);
     else if (!self_path(pack, sizeof pack)) { snprintf(fault, sizeof fault, "cannot find this executable's path"); return 0; }
-    RrPsxGame game = {pack, bios, NULL, 0, want_vulkan, (const char (*)[2][64])carried, carried_count, {plugged[0], plugged[1]}};
+    RrPsxGame game = {pack, bios, NULL, start_disc, want_vulkan, (const char (*)[2][64])carried, carried_count, {plugged[0], plugged[1]}};
     session = rr_psx_open(&game, fault, sizeof fault);
     carried_count = 0;
     if (!session) return 0;
@@ -691,6 +697,8 @@ static int execute(int argc, char **argv) {
     int gfx_at_count = 0;
     unsigned gun_at_frame[8];
     int gun_at[8], gun_at_count = 0;
+    unsigned disc_at_frame[8], reset_at = 0;
+    int disc_at[8], disc_at_count = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--headless")) headless = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--frames")) frames = atoi(argv[++i]);
@@ -725,6 +733,15 @@ static int execute(int argc, char **argv) {
             gun_at_frame[gun_at_count] = (unsigned)atoi(spec);
             gun_at[gun_at_count++] = colon[1] == 'g';
         }
+        /* --disc-at FRAME:N (tests): what « Change disc » does in play, for disc N (1 the first) */
+        else if (i + 1 < argc && !strcmp(argv[i], "--disc-at") && disc_at_count < 8) {
+            const char *spec = argv[++i], *colon = strchr(spec, ':');
+            if (!colon || atoi(colon + 1) < 1) return 2;
+            disc_at_frame[disc_at_count] = (unsigned)atoi(spec);
+            disc_at[disc_at_count++] = atoi(colon + 1) - 1;
+        }
+        /* --reset-at FRAME (tests): the window's Restart, once */
+        else if (i + 1 < argc && !strcmp(argv[i], "--reset-at")) reset_at = (unsigned)atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--pcm")) { if (!(pcm_file = file_open(argv[++i], L"wb"))) return 3; }
         else if (!strcmp(argv[i], "--input-check")) input_check = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--interpreted")) interpreted_path = argv[++i];
@@ -796,6 +813,12 @@ static int execute(int argc, char **argv) {
                     ran = 0;
                 }
             for (int k = 0; k < gun_at_count; ++k) if (gun_at_frame[k] == frame) rr_psx_host_plug_gun(gun_at[k]);
+            if (reset_at && reset_at == frame) { reset_at = 0; if (!(ran = rr_psx_host_reset())) break; }
+            for (int k = 0; k < disc_at_count; ++k)
+                if (disc_at_frame[k] == frame) {
+                    if (!rr_psx_disc_select(session, disc_at[k])) fprintf(stderr, "disc %d at frame %u refused\n", disc_at[k] + 1, frame);
+                    disc_at_frame[k] = UINT_MAX;       /* once, also after --reset-at */
+                }
             if (ran) ran = rr_psx_host_frame(released, NULL);
             if (ran && digests_file && (frame % 60 == 0 || n + 1 == frames))
                 fprintf(digests_file, "%u,%016llx\n", frame, (unsigned long long)rr_psx_digest(session));
