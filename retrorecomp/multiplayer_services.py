@@ -144,6 +144,7 @@ STEP_SECONDS = 0.5
 PINGS_AT_ONCE = 16                  # Public rooms probed in one round, one probe per address (review S5)
 # A room is listed once its port is known open: by the box, on the player's word, or by a first guest from the Internet.
 REACHABLE = ('upnp', 'typed', 'proven')
+REACHABLE6 = ('opened', 'proven')       # the same over IPv6. A Public room needs the IPv4 one: the site lists IPv4 addresses only
 # Watching from the online list, host and guest: off since 1.15.7, until the loaders of a running match are proven against a
 # hostile image. The card's choice is kept and the window hides its box (gui/src/mp.rs, LIST_WATCHING: change both together).
 LIST_WATCHING = False
@@ -278,9 +279,14 @@ def publish_reason(host: bool, model, public: bool, pseudonym=None) -> str | Non
         return 'mp_publish_need_account'
     if model.firewall == 'blocked':
         return 'mp_publish_need_firewall'
-    if model.reach not in REACHABLE or not model.key:
-        return NEEDS.get(model.reach, 'mp_publish_need_wait')
-    return None
+    if model.key and model.reach in REACHABLE:
+        return None
+    reach6 = getattr(model, 'reach6', None)
+    if model.key and reach6 in REACHABLE6:
+        return 'mp_publish_need_ipv4' if public else None
+    if model.reach == 'cgnat' and reach6 == 'needed':
+        return 'mp_publish_need_port6'
+    return NEEDS.get(model.reach, 'mp_publish_need_wait')
 
 
 def ping_ms(text) -> int | None:

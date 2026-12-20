@@ -4,13 +4,17 @@ import errno
 import hashlib
 import socket
 import struct
+import tempfile
 import threading
 import time
 import unittest
 from unittest import mock
 
-from retrorecomp.netplay import control, datagram, dual_stack, handshake, input_records as wire, internet_key, lan_transport, limits
+from retrorecomp.netplay import (adapters, control, datagram, dual_stack, handshake, input_records as wire, internet_key, ipv6_address,
+                                 lan_transport, limits, lobby_client, reach, reach6, room_ipv6)
+from retrorecomp.netplay.ipv6_address import Address6
 from tests import internet_key_1_15_6 as older
+from tests.test_netplay_reach import BOX, FAULT, LOCAL, SOAP_HEAD, SOAP_TAIL, FakeClock, FakeNetwork, FakeOpener, ssdp_answer
 from tests.test_netplay_transport import NONCE_G, NONCE_H, fake_host, joined_guest
 
 SECRET = bytes(range(16))
@@ -239,6 +243,269 @@ class BothFamiliesTests(unittest.TestCase):
         self.assertEqual(self.heard('room_ipv6', 2)[-1]['address'], '::1')
         again, _events = self.guest('Six again', ipv4=None)
         self.assertEqual(again._host[0], '::1')
+
+
+class AddressTests(unittest.TestCase):
+    """Which address of this PC a room takes. The system's answers are made up."""
+
+    def test_stable_before_temporary_and_not_the_network_cards_own(self):
+        card, stable = '2a01:e0a:1:2:21a:2bff:fe3c:4d5e', '2a01:e0a:1:2:9c3:1:2:3'
+        found = [Address6('fe80::1', 'Ethernet'), Address6('2a01:e0a:1:2:aaaa::1', 'Ethernet', temporary=True), Address6(card, 'Ethernet'),
+                 Address6('2a01:e0a:1:2::9', 'Ethernet', ready=False), Address6(stable, 'Ethernet'), Address6('2a01:e0a:7:7::1', 'Wi-Fi'),
+                 Address6('fd00::5', 'Ethernet'), Address6('2002:5156::1', 'Ethernet')]
+        self.assertEqual(ipv6_address.pick(found, 'Ethernet').address, stable)
+        self.assertEqual(ipv6_address.pick([item for item in found if item.address != stable], 'Ethernet').address, card)
+        self.assertIsNone(ipv6_address.pick(found[:2], 'Ethernet'), 'a temporary address alone: the key would not last the evening')
+        here = lambda: [adapters.LocalAddress('192.168.1.5', 'Wi-Fi'), adapters.LocalAddress('192.168.1.6', 'Ethernet')]
+        self.assertEqual(ipv6_address.for_room('192.168.1.5', here, lambda: found).address, '2a01:e0a:7:7::1', "the room's own adapter")
+        self.assertIsNone(ipv6_address.for_room('10.0.0.9', here, lambda: found))
+
+    def test_linuxs_two_tables(self):
+        inet6 = ('00000000000000000000000000000001 01 80 10 80       lo\n'
+                 '2a010e0a0001000200000000000000aa 02 40 00 00     eth0\n'
+                 '2a010e0a00010002deadbeefdeadbeef 02 40 00 01     eth0\n'
+                 '2a010e0a00010002000000000000dddd 02 40 00 20     eth0\n'
+                 'fe80000000000000021a2bfffe3c4d5e 02 40 20 80     eth0\nnot a line\n')
+        none = '0' * 32
+        routes = (f'2a010e0a000100020000000000000000 40 {none} 00 {none} 00000100 00000001 00000000 00000001     eth0\n'
+                  f'{none} 00 {none} 00 fe800000000000000000000000000001 00000400 00000001 00000000 00000003     eth0\n'
+                  f'{none} 00 {none} 00 {none} ffffffff 00000001 00000000 00200200       lo\n')
+        found = ipv6_address.linux_addresses(inet6, routes)
+        self.assertEqual([(item.address, item.temporary, item.ready) for item in found[1:4]],
+                         [('2a01:e0a:1:2::aa', False, True), ('2a01:e0a:1:2:dead:beef:dead:beef', True, True), ('2a01:e0a:1:2::dddd', False, False)])
+        self.assertEqual(ipv6_address.pick(found, 'eth0'), Address6('2a01:e0a:1:2::aa', 'eth0', gateway='fe80::1', scope=2))
+
+    def test_this_pc_is_read_without_an_error(self):
+        for item in ipv6_address.system_addresses6():
+            self.assertIn(':', item.address)
+
+
+DESCRIPTION = f"""<root><device><serviceList><service><serviceType>{reach6.SERVICE}</serviceType><controlURL>/ctl/IP6FCtl</controlURL></service>
+</serviceList></device></root>""".encode()
+
+
+def answer(action, **values):
+    return SOAP_HEAD + (f'<u:{action}Response xmlns:u="{reach6.SERVICE}">' + ''.join(f'<{k}>{v}</{k}>' for k, v in values.items())
+                        + f'</u:{action}Response>').encode() + SOAP_TAIL
+
+
+class BoxTests(unittest.TestCase):
+    """The box's IPv6 firewall, every box made up."""
+
+    def upnp(self, enabled=1, allowed=1, refuse=()):
+        numbers = iter((7, 8))
+
+        def handler(request):
+            if request.data is None:
+                return DESCRIPTION
+            action = request.get_header('Soapaction').strip('"').split('#')[1]
+            if action == 'GetFirewallStatus':
+                return answer(action, FirewallEnabled=enabled, InboundPinholeAllowed=allowed)
+            if action == 'AddPinhole':
+                protocol = 6 if b'<Protocol>6</Protocol>' in request.data else 17
+                return FAULT if protocol in refuse else answer(action, UniqueID=next(numbers))
+            return answer(action)
+        return FakeOpener(handler)
+
+    def opened(self, opener, gateway='', make_socket=None):
+        network = FakeNetwork(lambda data, address: [(ssdp_answer(), (BOX, 1900))] if address == reach.SSDP_ADDRESS else [])
+        return reach6.open_hole(SIX, 24611, LOCAL, gateway, 3, socket_factory=network, opener=opener, clock=network.clock,
+                                make_socket=make_socket or mock.Mock(side_effect=OSError), rng=lambda size: b'n' * size)
+
+    def test_upnp_lets_tcp_and_udp_in_towards_this_pc_only_renews_and_takes_it_back(self):
+        opener = self.upnp()
+        hole = self.opened(opener)
+        self.assertEqual((hole.state, hole.via, hole.ids, hole.lease), ('opened', 'upnp', (7, 8), reach6.LEASE_SECONDS))
+        self.assertEqual(opener.actions(), ['GetFirewallStatus', 'AddPinhole', 'AddPinhole'])
+        for request, protocol in zip(opener.requests[-2:], (6, 17)):
+            for part in (f'<InternalClient>{SIX}</InternalClient>', '<InternalPort>24611</InternalPort>', f'<Protocol>{protocol}</Protocol>'):
+                self.assertIn(part.encode(), request.data)
+        self.assertEqual(reach6.renew(hole, opener=opener), reach6.LEASE_SECONDS)
+        reach6.close_hole(hole, opener=opener)
+        self.assertEqual(opener.actions()[3:], ['UpdatePinhole'] * 2 + ['DeletePinhole'] * 2)
+        self.assertEqual(reach6.renew(hole, opener=FakeOpener(lambda request: FAULT)), 0)
+
+    def test_a_box_without_a_firewall_one_that_refuses_and_half_an_opening(self):
+        self.assertEqual((self.opened(self.upnp(enabled=0)).state, self.opened(self.upnp(enabled=0)).lease), ('opened', 0))
+        self.assertEqual(self.opened(self.upnp(allowed=0)).state, 'needed')
+        half = self.upnp(refuse=(17,))
+        self.assertEqual(self.opened(half).state, 'needed')
+        self.assertEqual(half.actions()[-1], 'DeletePinhole', 'TCP alone is not kept: the match is UDP')
+        self.assertIn(b'<UniqueID>7</UniqueID>', half.requests[-1].data)
+        self.assertEqual(self.opened(FakeOpener(lambda request: FAULT)).state, 'needed')
+
+    def pcp(self, change=lambda data: data, source='fe80::1', refuse=()):
+        """A router that speaks PCP, as a socket factory; `asked`: (protocol, lifetime, where it was sent)."""
+        self.asked = []
+        test = self
+
+        class Socket:
+            def __init__(self, address):
+                self.answers = []
+
+            def sendto(self, request, to):
+                protocol, lifetime = request[36], struct.unpack_from('>I', request, 4)[0]
+                test.asked.append((protocol, lifetime, to))
+                body = struct.pack('>BBBBII12x', 2, 0x81, 0, 2 if protocol in refuse else 0, min(lifetime, 900), 5) + request[24:60]
+                self.answers.append((change(body), (source, 5351, 0, 3)))
+
+            def settimeout(self, seconds):
+                pass
+
+            def recvfrom(self, size):
+                if not self.answers:
+                    raise TimeoutError
+                return self.answers.pop(0)
+
+            def close(self):
+                pass
+        return Socket
+
+    def test_pcp_is_asked_of_the_router_of_this_link_when_upnp_has_nothing(self):
+        silent = FakeOpener(lambda request: FAULT)
+        make = self.pcp()
+        hole = self.opened(silent, 'fe80::1', make)
+        self.assertEqual((hole.state, hole.via, hole.lease), ('opened', 'pcp', 900))
+        self.assertEqual(self.asked, [(6, 7200, ('fe80::1', 5351, 0, 3)), (17, 7200, ('fe80::1', 5351, 0, 3))])
+        self.assertEqual(reach6.renew(hole, make_socket=make, clock=FakeClock()), 900)
+        reach6.close_hole(hole, make_socket=make, clock=FakeClock())
+        self.assertEqual([item[:2] for item in self.asked[-2:]], [(6, 0), (17, 0)])
+        for gateway in ('', '2a01:e0a::1', '8.8.8.8', 'box'):                    # never anyone but the router of this link
+            self.assertEqual(self.opened(silent, gateway, self.pcp()).state, 'needed')
+            self.assertEqual(self.asked, [])
+
+    def test_a_pcp_answer_that_is_not_ours_or_gives_something_else_opens_nothing(self):
+        silent = FakeOpener(lambda request: FAULT)
+        other_port = lambda data: data[:42] + struct.pack('>H', 4000) + data[44:]
+        for name, settings in {'refused': {'refuse': (6, 17)}, 'UDP refused': {'refuse': (17,)}, 'another nonce': {'change': lambda data: data[:24] + b'x' * 12 + data[36:]},
+                               'another port': {'change': other_port}, 'another address': {'change': lambda data: data[:44] + bytes(16)},
+                               'short': {'change': lambda data: data[:30]}, 'a request': {'change': lambda data: data[:1] + b'\x01' + data[2:]},
+                               'another machine': {'source': 'fe80::2'}}.items():
+            self.assertEqual(self.opened(silent, 'fe80::1', self.pcp(**settings)).state, 'needed', name)
+            if name == 'UDP refused':
+                self.assertEqual(self.asked[-1][:2], (6, 0), 'what was given is taken back')
+
+
+class ModelTests(unittest.TestCase):
+    def model(self, address6=SIX):
+        model = lobby_client.LobbyModel()
+        model.secret, model.internet, model.reach = SECRET, True, 'probing'
+        model.apply({'event': 'room_open', 'address': '192.168.1.58', 'address6': address6, 'port': 24611})
+        return model
+
+    def addresses(self, model):
+        return internet_key.parse_key(model.key).addresses if model.key else ()
+
+    def test_the_key_carries_what_leads_to_the_room(self):
+        model = self.model()
+        self.assertEqual((model.key, model.public6, model.reach6), ('', SIX, 'probing'), 'no key of IPv6 alone while IPv4 is looked for')
+        for public, state, expected in ((FOUR, 'upnp', (FOUR, SIX)), (FOUR, 'forward_needed', (FOUR, SIX)), ('100.64.1.2', 'cgnat', (SIX,)),
+                                        (None, 'waiting', (SIX,))):
+            model.set_public(public, state)
+            self.assertEqual(self.addresses(model), expected, state)
+        alone = self.model(None)
+        alone.set_public('100.64.1.2', 'cgnat')
+        self.assertEqual((self.addresses(alone), alone.reach6), (('100.64.1.2',), None), 'as before without an IPv6 one')
+
+    def test_another_address_is_another_key_said_once(self):
+        model = self.model()
+        model.set_public(FOUR, 'upnp')
+        for address, state in ((SIX, 'opened'), ('2a01:e0a:1:3::5', 'probing'), ('2a01:e0a:1:3::5', 'needed')):
+            model.set_ipv6(address, state)
+        self.assertEqual((self.addresses(model), model.reach6), ((FOUR, '2a01:e0a:1:3::5'), 'needed'))
+        self.assertEqual([notice['code'] for notice in model.notices], ['ipv6_changed'])
+        model.set_ipv6(None, None)
+        self.assertEqual((self.addresses(model), model.notices[-1]['code']), ((FOUR,), 'ipv6_lost'))
+
+    def test_a_guest_of_this_network_proves_nothing_one_from_outside_does(self):
+        model = self.model()
+        model.set_public('100.64.1.2', 'cgnat')
+        model.set_ipv6(SIX, 'needed')
+        model.apply({'event': 'joined', 'guest': 1, 'name': 'Karl', 'address': '2a01:e0a:1:2::77'})      # the same /64: not through the box
+        self.assertEqual(model.reach6, 'needed')
+        model.apply({'event': 'joined', 'guest': 2, 'name': 'Zoe', 'address': '2a02:8400::9'})
+        self.assertEqual((model.reach, model.reach6), ('cgnat', 'proven'))
+        model.set_ipv6(SIX, 'needed')                                       # the box still says no
+        self.assertEqual(model.reach6, 'proven')
+        model.apply({'event': 'launching', 'tier': 'delay'})
+        self.assertEqual(model.link['path'], 'ipv6')
+        model.apply({'event': 'joined', 'guest': 3, 'name': 'Lea', 'address': '90.1.2.3'})
+        model.apply({'event': 'launching', 'tier': 'delay'})
+        self.assertEqual(model.link['path'], 'ipv4')
+
+    def test_the_config_of_a_room_names_its_ipv6_address_and_a_local_one_never(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config, _key = lobby_client.host_config('192.168.1.58', 24611, 'Arthur', 'per_player', folder, internet=True, address6=SIX)
+            self.assertEqual(config['room']['address6'], SIX)
+            config, _text = lobby_client.host_config('192.168.1.58', 24611, 'Arthur', 'per_player', folder, address6=SIX)
+            self.assertNotIn('address6', config['room'])
+
+
+class WatchTests(unittest.TestCase):
+    """room_ipv6: one thread per room, its box and its clock made up."""
+
+    def run_watch(self, here, opening=None, renewing=None, start=SIX):
+        self.said, self.calls, changed = [], [], threading.Condition()
+        self.here = here
+
+        def note(where, what):
+            with changed:
+                where.append(what)
+                changed.notify_all()
+        self.until = lambda test: changed.acquire() and (changed.wait_for(test, 10), changed.release())[0]
+        watch = room_ipv6.RoomIPv6(lambda address, state: note(self.said, (address, state)), lambda address: note(self.calls, ('move', address)),
+                                   lambda: Address6(self.here, gateway='fe80::1', scope=3) if self.here else None,
+                                   opening=opening or (lambda address, *rest: (note(self.calls, ('open', address, *rest)), reach6.Hole('opened', address))[1]),
+                                   renewing=renewing, closing=lambda hole: note(self.calls, ('close', hole.address)))
+        self.addCleanup(watch.stop)
+        with mock.patch.object(room_ipv6, 'WATCH', 0.02), mock.patch.object(room_ipv6, 'RETRY', 0.02):
+            watch.start(start, LOCAL, 24611)
+            yield watch
+
+    def test_the_address_changes_goes_and_the_box_follows_until_the_room_closes(self):
+        other = '2a01:e0a:1:3::5'
+        for watch in self.run_watch(SIX):
+            self.assertTrue(self.until(lambda: (SIX, 'opened') in self.said))
+            self.here = other
+            self.assertTrue(self.until(lambda: ('move', other) in self.calls))
+            watch.moved(other)
+            self.assertTrue(self.until(lambda: (other, 'opened') in self.said))
+            self.here = None
+            self.assertTrue(self.until(lambda: ('move', None) in self.calls))
+            watch.moved(None)
+            self.assertTrue(self.until(lambda: self.said[-1] == (None, None)))
+            self.here = SIX
+            self.assertTrue(self.until(lambda: self.calls[-1] == ('move', SIX)))
+            watch.moved(SIX)
+            self.assertTrue(self.until(lambda: self.said[-1] == (SIX, 'opened')))
+            watch.stop()
+        steps = [call for call in self.calls if call[0] != 'move']
+        self.assertEqual(steps, [('open', SIX, 24611, LOCAL, 'fe80::1', 3), ('close', SIX), ('open', other, 24611, LOCAL, 'fe80::1', 3), ('close', other),
+                                 ('open', SIX, 24611, LOCAL, 'fe80::1', 3), ('close', SIX)])
+
+    def test_the_opening_is_renewed_and_a_box_that_stops_is_said(self):
+        answers = [0.05, 0, 0, 0, 0, 0, 0]
+        opening = lambda address, *rest: reach6.Hole('opened', address, lease=0.05)
+        for _watch in self.run_watch(SIX, opening, lambda hole: answers.pop(0) if answers else 0.05):
+            self.assertTrue(self.until(lambda: (SIX, 'needed') in self.said), self.said)
+            self.assertTrue(self.until(lambda: self.said[-1] == (SIX, 'opened')), self.said)
+
+    def test_the_controller_starts_it_with_the_room_and_ends_it_with_it(self):
+        model = lobby_client.LobbyModel()
+        model.secret, model.internet, model.reach = SECRET, True, 'probing'
+        controller = lobby_client.LobbyController(library=None, model=model)
+        controller.search = lambda address, port: reach.Reach(reach.WAITING)
+        controller.firewall = None
+        controller.read6 = lambda address: Address6(SIX)
+        closed = []
+        controller.ipv6_hooks = {'opening': lambda address, *rest: reach6.Hole('opened', address), 'closing': closed.append}
+        controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'address6': SIX, 'port': 24611})
+        deadline = time.monotonic() + 10
+        while (model.reach6 != 'opened' or not model.key) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual((model.reach6, internet_key.parse_key(model.key).addresses), ('opened', (SIX,)))
+        controller.close()
+        self.assertEqual([hole.address for hole in closed], [SIX])
 
 
 if __name__ == '__main__':

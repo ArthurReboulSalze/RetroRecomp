@@ -36,6 +36,9 @@ def address_record(found) -> dict:
 class MultiplayerServices:
     """Mixin of ui_bridge.Bridge: the Multiplayer window's room (op_mp_*)."""
 
+    mp_removed_from = frozenset()           # the secrets of the rooms whose host removed this player: not joined again
+    mp_join_secret = b''
+
     def multiplayer_setup(self):
         self.mp_lock = threading.RLock()
         self.mp_window = False              # the Rust window's Multiplayer window is open
@@ -58,6 +61,7 @@ class MultiplayerServices:
         self.mp_closing = threading.Event()
         self.mp_wrong_keys = None           # the keys each host turned away (limits.Admission), over the rooms tried
         self.mp_join_address = ''
+        self.mp_join_secret = b''
         self.nearby_setup()
 
     # --- the window --------------------------------------------------------------------------------------------------
@@ -139,7 +143,7 @@ class MultiplayerServices:
 
     def op_mp_host(self, key, address, port, name, sharing='per_player', internet=False, public=None):
         """Open a room with one of this PC's games, on one of its addresses. {'error': key} when it cannot."""
-        from .netplay import lobby_client
+        from .netplay import ipv6_address, lobby_client
         host_config = services.room_configs()[0]
         entry = self.mp_entry(key)
         if entry is None or self.mp_role is not None:
@@ -150,7 +154,8 @@ class MultiplayerServices:
                 typed = (public or '').strip() or None
                 if typed is not None and not lobby_client.joinable_address(typed):
                     return {'error': 'mp_error_ipv4_only'}
-                config, text = host_config(*arguments, internet=True, public_address=typed)
+                here = ipv6_address.for_room(address)
+                config, text = host_config(*arguments, internet=True, public_address=typed, address6=here.address if here else None)
             else:
                 config, text = host_config(*arguments)
         except (OSError, ValueError, TypeError):    # host_config refuses an address off the local network
@@ -209,9 +214,10 @@ class MultiplayerServices:
             codes = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
             return {'error': codes.get(getattr(error, 'code', None), 'mp_bad_invitation')}
         if isinstance(config.get('room'), dict):
-            if not lobby_client.joinable_key(config['room']['invitation']):
-                return {'error': 'mp_error_ipv4_only'}
-            self.mp_join_address = internet_key.parse_any(config['room']['invitation'], bool(config.get('tests'))).address
+            found = internet_key.parse_any(config['room']['invitation'], bool(config.get('tests')))
+            if found.secret in self.mp_removed_from:
+                return {'error': 'mp_error_kicked'}     # over IPv4 and IPv6 alike: the host refuses the address it saw only
+            self.mp_join_address, self.mp_join_secret = found.address, found.secret
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
         if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
             config['room']['pass'] = passed[1].hex()
@@ -262,6 +268,8 @@ class MultiplayerServices:
         role = self.mp_role
         if code == 'wrong_key' and role == 'guest' and self.mp_host_wrong_key(time.monotonic()):
             code = 'too_many'
+        if code == 'kicked' and role == 'guest' and self.mp_join_secret:
+            self.mp_removed_from = frozenset((*self.mp_removed_from, self.mp_join_secret))
         self.mp_leave_room()
         self.channel.event('mp_failed', detail=str(detail or ''), code=code or '', gone=gone, role=role or '')
 
@@ -536,6 +544,7 @@ class MultiplayerServices:
                       'back': dict(model.last_back) if model.last_back else None, 'internet': model.internet,
                       'invitation': getattr(model, 'key', None) or model.invitation or self.mp_invitation,
                       'public': getattr(model, 'public', None), 'reach': getattr(model, 'reach', None),
+                      'public6': getattr(model, 'public6', None), 'reach6': getattr(model, 'reach6', None),
                       'firewall': getattr(model, 'firewall', None), 'firewall_cause': getattr(model, 'firewall_cause', ''),
                       'firewall_network': getattr(model, 'firewall_network', ''), 'listed': sorted(getattr(model, 'listed', {}) or {})}
             fields['code'] = services.room_code({'code': getattr(model, 'code', None),

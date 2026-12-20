@@ -18,8 +18,8 @@ pub const CHECKS: [&str; 8] = ["none", "asking", "same", "other", "missing", "fa
 pub const BLOCKING: [&str; 5] = ["other", "missing", "failed", "no_report", "rebuilt"];
 pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "seat_left", "seat_silent", "host_closed", "desync",
                                "boot_mismatch", "error", "launch_failed", "relaunch"];
-pub const NOTICES: [&str; 10] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
-                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only"];
+pub const NOTICES: [&str; 12] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
+                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only", "ipv6_changed", "ipv6_lost"];
 pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
 /// Watching from the online list is off (retrorecomp/multiplayer_services.py, LIST_WATCHING: change both together): the publish
 /// card does not show its box.
@@ -168,6 +168,9 @@ pub struct Room {
     pub code: String,
     pub public: Option<String>,
     pub reach: Option<String>,
+    /// The same over IPv6: this PC's own address, when the room listens on it too.
+    pub public6: Option<String>,
+    pub reach6: Option<String>,
     pub firewall: Option<String>,
     pub firewall_cause: String,
     pub firewall_network: String,
@@ -497,6 +500,7 @@ pub fn read_room(event: &Json) -> Room {
         back: (!back.is_null()).then(|| (back.get("match_id").display(), back.get("reason").str().to_string())),
         internet: event.get("internet").bool(), invitation: event.get("invitation").str().to_string(),
         code: event.get("code").str().to_string(), public: opt_text(event.get("public")), reach: opt_text(event.get("reach")),
+        public6: opt_text(event.get("public6")), reach6: opt_text(event.get("reach6")),
         firewall: opt_text(event.get("firewall")), firewall_cause: event.get("firewall_cause").str().to_string(),
         firewall_network: event.get("firewall_network").str().to_string(),
         listed: event.get("listed").arr().iter().map(int).collect(), refused: opt_text(event.get("refused")),

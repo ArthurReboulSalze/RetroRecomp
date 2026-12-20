@@ -23,7 +23,7 @@ from pathlib import Path
 import threading
 from typing import Callable
 
-from . import control, firewall_check, internet_key, invitation, lobby_check, reach
+from . import control, firewall_check, internet_key, invitation, ipv6_address, limits, lobby_check, reach, room_ipv6
 from .lobby import game_dict, game_from_dict
 from .lobby_check import LocalLibrary, game_config
 from .worker_client import WorkerProcess, worker_command
@@ -40,13 +40,14 @@ FIREWALL_SOON = 2.0                # the window came back to the front (from Win
 
 
 def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests: bool = False, internet: bool = False,
-                public_address: str | None = None) -> tuple[dict, str]:
+                public_address: str | None = None, address6: str | None = None) -> tuple[dict, str]:
     """A host's worker config and the invitation for the port asked (the room may bind another one if it is taken: the
     model's `invitation`, made when the room opened, is the one to show). Raises ValueError for an address that is not
     on a local network. The secret is new for every room and lives only in this config and the invitation.
 
     `internet`: an Internet room, still bound to this local address (the box's port leads to it). Its invitation is the RR2
-    key, made with `public_address` (what the host typed, or what was found); '' until an address is known."""
+    key, made with `public_address` (what the host typed, or what was found); '' until an address is known. `address6`: the
+    IPv6 address of this PC it listens on too (ipv6_address.for_room), known without asking anyone."""
     invitation.check_bind_address(address, tests)
     secret = invitation.new_secret()
     log = Path(log_dir)
@@ -54,29 +55,25 @@ def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests
                        'name': name, 'log': str(log / 'room.log'), 'sharing': sharing, 'internet': bool(internet)},
               'tests': tests}
     if internet:
+        if address6:
+            config['room']['address6'] = address6
         return config, (_key(public_address, int(port), secret, tests) if public_address else '')
     return config, invitation.format_invitation(address, int(port), secret, tests)
 
 
-def _key(public: str | None, port: int, secret: bytes, tests: bool) -> str:
-    """The RR2 key of a public IPv4 address, or '' when it is not one a player can join (a room listens on IPv4 only)."""
-    if not public:
+def _key(public: str | None, port: int, secret: bytes, tests: bool, public6: str | None = None) -> str:
+    """The RR2 key of a public IPv4 address, of this PC's IPv6 one or of both; '' when there is none a player can join."""
+    if not public and not public6:
         return ''
     try:
-        return internet_key.format_key(port, secret, ipv4=public.strip(), tests=tests)
+        return internet_key.format_key(port, secret, ipv4=public.strip() if public else None, ipv6=public6, tests=tests)
     except ValueError:
         return ''
 
 
 def joinable_address(public: str | None, tests: bool = False) -> bool:
-    """Whether a key with that public address is one a guest can join."""
+    """Whether the IPv4 address a host typed is one a guest can join. This PC's IPv6 address is never typed: it is known."""
     return bool(_key(public, invitation.DEFAULT_PORT, bytes(invitation.SECRET_BYTES), tests))
-
-
-def joinable_key(text: str, tests: bool = False) -> bool:
-    """Whether an invitation or a key that parses names an IPv4 address (a host on 1.15.6 could give a key with an IPv6 one only)."""
-    found = internet_key.parse_any(text, tests)
-    return any(':' not in address for address in getattr(found, 'addresses', (found.address,)))
 
 
 def guest_config(invitation_text: str, name: str, log_dir, tests: bool = False) -> dict:
@@ -118,6 +115,12 @@ class LobbyModel:
         self.code: str = ''
         self.public: str | None = None
         self.reach: str | None = None
+        # Beside it, the IPv6 address of this PC the room listens on, and what its box said of it (room_ipv6: probing, opened,
+        # needed; proven once a guest came in by it); None: the room is over IPv4 alone.
+        self.public6: str | None = None
+        self.reach6: str | None = None
+        self.path: str | None = None            # a guest's: the family it joined by (lan, ipv4, ipv6)
+        self.families: dict = {}                # a host's: guest -> whether it came by IPv6
         self.link: dict | None = None       # {tier, prediction, delay, slow, path} of the match being launched or played
         # A host's room: whether this PC's firewall lets guests in (`firewall_check`: open, blocked, doubt, unknown; None
         # before it was read), why not in words for a log, and in a word for the window with the kind of network (`Verdict`).
@@ -206,17 +209,45 @@ class LobbyModel:
         self.room, self.address = 'open', (event.get('address'), event.get('port'))
         if self.secret is not None and self.internet:
             self.code = internet_key.format_code(self.secret)
-            self.key = self.invitation = _key(self.public, event.get('port'), self.secret, self.tests)
+            self.public6 = event.get('address6')
+            self.reach6 = room_ipv6.PROBING if self.public6 else None
+            self._make_key()
         elif self.secret is not None:
             self.invitation = invitation.format_invitation(event.get('address'), event.get('port'), self.secret, self.tests)
+
+    def _make_key(self) -> None:
+        """The key as the two addresses are now. Not before the IPv4 search is over: a key of IPv6 alone is one that a converter of
+        1.15.6 cannot join. Without the IPv4 address when it is known to lead nowhere and there is an IPv6 one."""
+        if self.secret is None or self.address is None:
+            return
+        looking = not self.public and self.reach in (None, reach.PROBING)
+        public = None if self.public6 and self.reach == reach.CGNAT else self.public
+        self.key = self.invitation = '' if looking else _key(public, self.address[1], self.secret, self.tests, self.public6)
+
+    def set_ipv6(self, address: str | None, state: str | None) -> None:
+        """What `room_ipv6` says of this PC's IPv6 address and of the box in front of it. Another address is another key, said once."""
+        with self.lock:
+            self.version += 1
+            before = self.public6
+            if state == room_ipv6.reach6.NEEDED and self.reach6 == reach.PROVEN and address == before:
+                return                          # a guest is in by it: whatever the box says
+            self.public6, self.reach6 = address, state
+            self._make_key()
+            if before is not None and address != before:
+                self.families = {}
+                self.notices.append({'code': 'ipv6_changed' if address else 'ipv6_lost', 'detail': ''})
+
+    def _path(self) -> str:
+        if not self.internet:
+            return 'lan'
+        return self.path or ('ipv6' if self.families and all(self.families.values()) else 'ipv4')
 
     def set_public(self, address: str | None, reach: str) -> None:
         """The public address of an Internet room's host (found, or typed: `reach` says which); the key follows it."""
         with self.lock:
             self.version += 1
             self.public, self.reach = (address.strip() if isinstance(address, str) and address.strip() else None), reach
-            if self.secret is not None and self.address is not None:
-                self.key = self.invitation = _key(self.public, self.address[1], self.secret, self.tests)
+            self._make_key()
 
     def set_firewall(self, state: str, detail: str = '', cause: str = '', network: str = '') -> None:
         """What `firewall_check` read for this host's room. A room that becomes blocked is said once in the notices; one that
@@ -237,11 +268,18 @@ class LobbyModel:
         a guest from this network does not lift that one. An Internet room whose port nobody is known to have opened is
         proven reachable by the first guest from outside."""
         import ipaddress
+        came_from = str(event.get('address') or '')
         try:
-            local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
+            local = not ipaddress.ip_address(came_from).is_global
         except ValueError:
             return
-        if self.internet and not local and self.public and self.reach in (reach.SITE, reach.FORWARD_NEEDED, reach.CGNAT):
+        self.families[event.get('guest')] = ':' in came_from
+        if ':' in came_from:
+            # a PC of this network has a global address of the same /64: it did not come through the box
+            local = local or bool(self.public6) and limits.source_of(came_from) == limits.source_of(self.public6)
+            if not local and self.public6:
+                self.reach6 = reach.PROVEN
+        elif self.internet and not local and self.public and self.reach in (reach.SITE, reach.FORWARD_NEEDED, reach.CGNAT):
             self.reach = reach.PROVEN
         if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
             return
@@ -250,8 +288,11 @@ class LobbyModel:
         self.firewall, self.firewall_detail, self.firewall_cause = firewall_check.OPEN, 'a guest got in', ''
         self.notices.append({'code': 'firewall_ok', 'detail': ''})
 
+    def _on_left(self, event: dict) -> None:
+        self.families.pop(event.get('guest'), None)
+
     def _on_joined_room(self, event: dict) -> None:
-        self.room, self.me = 'joined', event.get('guest')
+        self.room, self.me, self.path = 'joined', event.get('guest'), event.get('path')
 
     def _on_room_error(self, event: dict) -> None:
         self.room, self.room_detail, self.room_code = 'error', event.get('detail', ''), event.get('code', 'other')
@@ -291,7 +332,7 @@ class LobbyModel:
     # .link()`), and `slow` when the host applied a delay above the slow-link threshold (the owner's decision: applied, said).
     def _on_launching(self, event: dict) -> None:
         self.link = {'tier': event.get('tier', 'delay'), 'prediction': event.get('prediction'), 'delay': None, 'slow': None,
-                     'path': 'ipv4' if self.internet else 'lan'}
+                     'path': self._path()}
 
     def _on_launch_request(self, event: dict) -> None:
         # A guest's launch (the host's lobby_launch never reaches a guest): the seats and their names, for the window's
@@ -299,11 +340,11 @@ class LobbyModel:
         self.last_launch = {'match_id': event.get('match_id'), 'seats': event.get('seats'), 'names': event.get('names'),
                             'left_out': [], 'sharing': None}
         self.link = {'tier': event.get('tier', 'delay'), 'prediction': event.get('prediction'), 'delay': None, 'slow': None,
-                     'path': 'ipv4' if self.internet else 'lan'}
+                     'path': self._path()}
 
     def _on_slow_link(self, event: dict) -> None:
         if self.link is None:
-            self.link = {'tier': None, 'prediction': None, 'delay': None, 'slow': None, 'path': 'ipv4' if self.internet else 'lan'}
+            self.link = {'tier': None, 'prediction': None, 'delay': None, 'slow': None, 'path': self._path()}
         self.link['slow'] = event.get('delay')
 
     # Launch errors: `code` is the event's name (launch_error: this PC could not start it; launch_failed: a seat did not start;
@@ -339,6 +380,9 @@ class LobbyController:
         # its own), and what the search found (released when the room closes).
         self.search, self.unmap, self.extend = reach.search, reach.unmap, reach.extend
         self._left = threading.Event()              # the room is over: the port's mapping is no longer renewed
+        self.read6 = ipv6_address.for_room          # this PC's IPv6 address for a room on that local address (a test gives its own)
+        self.ipv6: room_ipv6.RoomIPv6 | None = None
+        self.ipv6_hooks: dict = {}                  # tests: the box of `room_ipv6`
         # A host's room: Windows' firewall is read once it is open (read-only; a test gives its own or none).
         self.firewall = firewall_check.check
         self._reach_found: 'reach.Reach | None' = None
@@ -377,6 +421,10 @@ class LobbyController:
             worker, closed = self.worker, getattr(self, '_closed', False)
             self._closed = True
             self._left.set()
+            ipv6, self.ipv6 = self.ipv6, None
+        if ipv6 is not None:
+            ipv6.stop()
+        with self._lock:
             found, self._reach_found = self._reach_found, None
         if found is not None and found.mapped:
             try:                                   # the box's port goes when the room goes (a lease ends it anyway)
@@ -409,6 +457,10 @@ class LobbyController:
                 and self.model.reach != 'typed'):
             threading.Thread(target=self._search, args=(event.get('address'), event.get('port')), name='room-reach',
                              daemon=True).start()
+        if event.get('event') == 'room_open' and self.model.internet and self.model.secret is not None:
+            self._start_ipv6(event.get('address'), event.get('port'), event.get('address6'))
+        if event.get('event') == 'room_ipv6' and self.ipv6 is not None:
+            self.ipv6.moved(event.get('address'))
         if (event.get('event') == 'room_open' and self.model.secret is not None and not self.model.tests
                 and self.firewall is not None):
             self._firewall_where = (event.get('address'), event.get('port'))
@@ -416,6 +468,18 @@ class LobbyController:
             threading.Thread(target=self._firewall, args=self._firewall_where, name='room-firewall', daemon=True).start()
         if event.get('event') == 'lobby_check_request':
             threading.Thread(target=self._check, args=(event,), name='lobby-check', daemon=True).start()
+
+    def _start_ipv6(self, address: str, port: int, address6: str | None) -> None:
+        """The room's IPv6 half: watched even when this PC has none now (the line may give it one during the evening)."""
+        if self.model.tests and not self.ipv6_hooks:
+            return
+        watch = room_ipv6.RoomIPv6(self.model.set_ipv6, lambda found: self.worker.call('room_ipv6', address=found or ''),
+                                   lambda: self.read6(address), **self.ipv6_hooks)
+        with self._lock:
+            if getattr(self, '_closed', False):
+                return
+            self.ipv6 = watch
+            watch.start(address6, address, port)
 
     def _search(self, address: str, port: int) -> None:
         """An Internet room's host: ask the box (then the site, said in the window) for the public address and the port.

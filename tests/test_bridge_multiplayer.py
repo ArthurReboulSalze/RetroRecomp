@@ -57,6 +57,10 @@ class Published(unittest.TestCase):
             self.assertEqual(reason(reach=shut), 'mp_publish_need_port')
         for public in (False, True):
             self.assertIsNone(reason(public=public, reach='proven'), 'a player came in from the Internet')
+        for reach6 in ('opened', 'proven'):                     # over IPv6: on request only, the site lists IPv4 addresses
+            self.assertIsNone(reason(reach='cgnat', reach6=reach6))
+            self.assertEqual(reason(public=True, reach='cgnat', reach6=reach6), 'mp_publish_need_ipv4')
+        self.assertEqual(reason(reach='cgnat', reach6='needed'), 'mp_publish_need_port6')
 
     def test_a_local_room_or_an_unticked_card_shows_nothing_in_the_list(self):
         self.assertIsNone(services.publish_fields(room(), {'on': True, 'public': False}))
@@ -339,10 +343,6 @@ class Rooms(unittest.TestCase):
                        {'by': 'address', 'address': '192.168.1.20', 'port': 'x', 'code': found['code']}):
             self.assertIn('error', self.owner.op_mp_join(name='Karl', **fields), fields)
         from retrorecomp.netplay import internet_key
-        over_ipv6 = internet_key.format_key(24611, bytes(range(16)), ipv6='2a01:e0a::5')        # a host on 1.15.6 could give one
-        for fields in ({'by': 'key', 'key': over_ipv6}, {'by': 'address', 'address': '2a01:e0a::5', 'port': '24611',
-                                                         'code': internet_key.format_code(bytes(range(16)))}):
-            self.assertEqual(self.owner.op_mp_join(name='Karl', internet=True, **fields), {'error': 'mp_error_ipv4_only'}, fields)
         self.assertEqual((self.started, self.owner.mp_role), ([], None))
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
@@ -364,6 +364,26 @@ class Rooms(unittest.TestCase):
         self.assertEqual(fail('86.214.33.18', 30), 'wrong_key')
         self.assertEqual(fail('86.214.33.17', 40, 'port_closed'), 'port_closed')
         self.assertEqual(fail('86.214.33.17', 321), 'wrong_key')
+
+    def test_a_room_over_ipv6_is_joined_by_its_key_or_its_address(self):
+        from retrorecomp.netplay import internet_key
+        key = internet_key.format_key(24611, bytes(range(16)), ipv6='2a01:e0a::5')
+        for fields in ({'by': 'key', 'key': key}, {'by': 'address', 'address': '2a01:e0a::5', 'port': '24611',
+                                                   'code': internet_key.format_code(bytes(range(16)))}):
+            self.assertEqual(self.owner.op_mp_join(name='Karl', internet=True, **fields), {'ok': True}, fields)
+            self.assertEqual(internet_key.parse_any(self.started[-1]['room']['invitation']).addresses, ('2a01:e0a::5',))
+
+    def test_a_player_the_host_removed_does_not_go_back_by_the_other_family(self):
+        """The host refuses the address it saw; a PC with IPv4 and IPv6 has another one. This PC remembers the room itself."""
+        from retrorecomp.netplay import internet_key
+        both = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17', ipv6='2a01:e0a::5')
+        by_ipv4 = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17')
+        another = internet_key.format_key(24611, bytes(range(1, 17)), ipv4='86.214.33.17')
+        self.owner.mp_call = lambda *arguments: None
+        self.assertEqual(self.owner.op_mp_join(by='key', key=both, name='Karl', internet=True), {'ok': True})
+        self.owner.mp_failed('', 'kicked', gone=True)
+        self.assertEqual(self.owner.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'error': 'mp_error_kicked'})
+        self.assertEqual(self.owner.op_mp_join(by='key', key=another, name='Karl', internet=True), {'ok': True}, 'another room')
 
     def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
         """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted
