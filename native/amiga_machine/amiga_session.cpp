@@ -19,6 +19,7 @@ extern "C" {
 #include "../wide_digest.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -26,6 +27,7 @@ extern "C" {
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -120,6 +122,7 @@ struct RrAmigaSession {
     bool session = false, effects = true;
     std::vector<uint8_t> overlay;    // OVERLAY_CAP bytes, sized once at the start; `overlay_used` of them hold entries
     size_t overlay_used = 0;
+    std::vector<uint8_t> idle;       // the state of the machine's parts no game of ours uses (idle_parts): kept at the start, the same in any image
 };
 
 static RrAmigaSession *S;   // the hooks of Moira and of the resload layer reach the one session of the process
@@ -132,17 +135,35 @@ static constexpr size_t OVERLAY_CAP = 2u << 20;
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-// Each entry in order: its name, removed, size, bytes.
+// The entry at `at`, when it is whole inside the `used` bytes: the length of its name and the size of its bytes. false: it is not.
+static bool overlay_entry(const uint8_t *p, size_t used, size_t at, size_t &length, uint32_t &size) {
+    if (at > used || used - at < 7) return false;
+    length = (size_t)p[at] | (size_t)p[at + 1] << 8;
+    if (used - at - 7 < length) return false;
+    size = le32(p + at + 3 + length);
+    return used - at - 7 - length >= size;
+}
+
+// Each entry in order: its name, removed, size, bytes. It stops at an entry that is not whole.
 template <class F> static void overlay_walk(const uint8_t *p, size_t used, F &&f) {
-    size_t at = 0;
-    while (at + 7 <= used) {
-        const size_t length = (size_t)p[at] | (size_t)p[at + 1] << 8;
-        const uint8_t *name = p + at + 2;
-        const bool removed = p[at + 2 + length] != 0;
-        const uint32_t size = le32(p + at + 3 + length);
-        f(std::string((const char *)name, length), removed, p + at + 7 + length, size);
+    size_t length = 0;
+    uint32_t size = 0;
+    for (size_t at = 0; overlay_entry(p, used, at, length, size); at += 7 + length + size)
+        f(std::string((const char *)p + at + 2, length), p[at + 2 + length] != 0, p + at + 7 + length, size);
+}
+
+// Saves that come from outside (the host's, or those of a state image): whole entries only, to the last byte, each a name the save
+// folder could hold, and no more than the session's memory holds. Checked before a byte is kept; no allocation (a rollback loads too).
+static bool overlay_valid(const uint8_t *p, size_t used, size_t capacity) {
+    if (used > capacity) return false;
+    size_t at = 0, length = 0;
+    uint32_t size = 0;
+    while (at < used) {
+        if (!overlay_entry(p, used, at, length, size) || p[at + 2 + length] > 1) return false;
+        if (!rr_amiga_savefile::inside_folder(std::string_view((const char *)p + at + 2, length))) return false;
         at += 7 + length + size;
     }
+    return true;
 }
 
 // The last entry of `key`: -1 none, 0 removed, 1 there (its bytes in `data`, `size`).
@@ -382,7 +403,8 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
 
 static int remove_cb(void *, const char *name) {
     const std::string key = key_of(name);
-    if (S->session) { overlay_put(key, nullptr, 0, true); return 0; }
+    // A name the folder could not hold names no file: there is nothing to note, and every entry of the overlay stays one `overlay_valid` takes.
+    if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
     if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
     return 0;
@@ -626,6 +648,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     return true;
 }
 
+static std::vector<uint8_t> idle_settled(RrAmigaSession *s);
+
 extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
     if (S) { fail(error, error_size, "One Amiga session per process."); return nullptr; }
     if (game->model != RR_AMIGA_MODEL_A500 && game->model != RR_AMIGA_MODEL_A1200) { fail(error, error_size, "Unknown Amiga model."); return nullptr; }
@@ -748,6 +772,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     S->lines = S->ntsc ? RR_AMIGA_PICTURE_LINES_NTSC : RR_AMIGA_PICTURE_LINES_PAL;
     S->rows = S->lines;
     S->picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_MAX_ROWS, 0xFF000000u);
+    S->idle = idle_settled(S);
     // A session's machine starts as a snapshot's load leaves it (vAmiga's empty hard drives describe themselves again after a load,
     // which changes the bytes of their state): the same state whether a seat has rolled back yet or not.
     if (S->session) {
@@ -1209,6 +1234,134 @@ static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
     }
 }
 
+// ---- what an image may hold ------------------------------------------------------------------------------------------------
+// A quick state comes from a file and a match's image may come from another PC: everything below is checked before the machine, the
+// saves or the resload state is touched, and the image is refused whole otherwise. vAmiga's readers take some lengths from the data
+// itself; those are the machine's shape, which is this game's own and never changes while it runs.
+
+static uint64_t be64(const uint8_t *p) { uint64_t v = 0; for (int k = 0; k < 8; k++) v = v << 8 | p[k]; return v; }
+
+// The parts of vAmiga's machine that no game of ours uses: the hard drives and their controllers, the diagnostic board, and the six remote
+// servers, which nothing starts. Their state is numbers and text their own code believes (a file to open, a transport to call), and it never
+// changes here: any image of this game holds them as this process does, in the order of the machine's walk.
+static constexpr int IDLE_PARTS = 15;
+static void idle_parts(RrAmigaSession *s, CoreComponent *out[IDLE_PARTS]) {
+    Amiga &a = *s->amiga;
+    auto &m = a.remoteManager;
+    CoreComponent *const parts[IDLE_PARTS] = {&a.hd0, &a.hd1, &a.hd2, &a.hd3, &a.hd0con, &a.hd1con, &a.hd2con, &a.hd3con, &a.diagBoard,
+                                              &m.rshServer, &m.rpcServer, &m.gdbServer, &m.promServer, &m.serServer, &m.mcpServer};
+    std::copy(parts, parts + IDLE_PARTS, out);
+}
+
+// Their state, one after the other. A load gives a hard drive without a disk vAmiga's own names (HardDrive::_didLoad): done once here, at the
+// start, so the state is the same before and after the first load.
+static std::vector<uint8_t> idle_settled(RrAmigaSession *s) {
+    CoreComponent *parts[IDLE_PARTS];
+    idle_parts(s, parts);
+    std::vector<uint8_t> all;
+    for (CoreComponent *part : parts) {
+        part->_didLoad();
+        const size_t before = all.size();
+        all.resize(before + (size_t)part->size(false) - 16);
+        SerWriter writer(all.data() + before);
+        *part << writer;
+    }
+    return all;
+}
+
+// The walk of CoreComponent::rrLoad and load(): each component's size (8 bytes), its checksum (8 bytes) and its state. Beside the
+// sizes, what a reader follows in the data: the memory's six sizes, a floppy drive's disk (none is ever inserted: the resload layer answers for
+// the disks), and the idle parts, which are this process's own byte for byte.
+static bool machine_fits(RrAmigaSession *s, const uint8_t *data, size_t size) {
+    struct Walk { RrAmigaSession *s; const uint8_t *data; size_t size, at, idle; int part; bool fits; CoreComponent *parts[IDLE_PARTS]; };
+    Walk walk{s, data, size, 0, 0, 0, true, {}};
+    idle_parts(s, walk.parts);
+    Walk *const w = &walk;
+    s->amiga->rrPostorder([w](CoreComponent *c) {
+        if (!w->fits) return;
+        Amiga &amiga = *w->s->amiga;
+        const size_t expected = (size_t)c->size(false), left = w->size - w->at;
+        const uint8_t *p = w->data + w->at;
+        w->fits = left >= expected && be64(p) == expected;
+        if (!w->fits) return;
+        w->at += expected;
+        if (c == &amiga.mem) {
+            const auto &config = amiga.mem.getConfig();
+            const int64_t sizes[6] = {config.saveRoms ? config.romSize : 0, config.saveRoms ? config.womSize : 0, config.saveRoms ? config.extSize : 0,
+                                      config.chipSize, config.slowSize, config.fastSize};
+            size_t bytes = sizeof sizes;
+            for (int64_t one : sizes) bytes += (size_t)one;
+            if (bytes + 16 > expected) { w->fits = false; return; }
+            for (int k = 0; k < 6; k++) w->fits = w->fits && be64(p + expected - bytes + 8 * k) == (uint64_t)sizes[k];
+        } else if (c == &amiga.df0 || c == &amiga.df1 || c == &amiga.df2 || c == &amiga.df3) {
+            w->fits = p[expected - 1] == 0;
+        } else if (w->part < IDLE_PARTS && c == w->parts[w->part]) {
+            const size_t state = expected - 16;
+            w->fits = w->s->idle.size() - w->idle >= state && (!state || !memcmp(p + 16, w->s->idle.data() + w->idle, state));
+            w->idle += state;
+            w->part++;
+        }
+    });
+    return walk.fits && walk.at == size && walk.part == IDLE_PARTS;
+}
+
+// A quick state's snapshot file: not compressed (this build never writes it so) and the same walk after its header.
+static bool snapshot_fits(RrAmigaSession *s, const uint8_t *data, size_t size) {
+    // Two fields read where they are: the header holds a preview picture of half a megabyte, too large for the stack.
+    constexpr size_t header = sizeof(SnapshotHeader);
+    return size > header && !memcmp(data + offsetof(SnapshotHeader, magic), "VASNAP", 6) &&
+           data[offsetof(SnapshotHeader, compressor)] == (u8)Compressor::NONE && machine_fits(s, data + header, size - header);
+}
+
+// The sound path's bytes (rrSaveAudio): each sampler's count and its samples, then a part of one size.
+static bool audio_fits(RrAmigaSession *s, const uint8_t *audio, size_t size) {
+    const auto &port = s->amiga->audioPort;
+    size_t rest = port.rrAudioBound(), at = 0;
+    for (const auto &sampler : port.sampler) {
+        const size_t each = sizeof(i16) + 8;
+        int64_t count;
+        if (size - at < 8) return false;
+        memcpy(&count, audio + at, 8);
+        at += 8;
+        if (count < 0 || count >= (int64_t)sampler.cap() || (size - at) / each < (size_t)count) return false;
+        at += (size_t)count * each;
+        rest -= 8 + (size_t)sampler.cap() * each;
+    }
+    return size - at == rest;
+}
+
+template <size_t N> static bool ends(const char (&text)[N]) { return memchr(text, 0, N) != nullptr; }
+static bool flags_only(const uint8_t *p, size_t n) { for (size_t i = 0; i < n; i++) if (p[i] > 1) return false; return true; }
+
+// The resload state: what the install fixed at the start is the same, the strings end, the folders being listed are in their slots, and a
+// Kickstart that was loaded is the player's own, at the start of this install's ExpMem. The host's callbacks are never taken from an image.
+static bool resload_fits(const RrAmigaSession *s, const RrResload &rl) {
+    const RrResload &own = s->rl;
+    if (rl.slave_base != own.slave_base || rl.slave_version != own.slave_version || rl.slave_flags != own.slave_flags ||
+        memcmp(rl.custom, own.custom, sizeof rl.custom) || rl.button_wait != own.button_wait || rl.attn_flags != own.attn_flags ||
+        rl.chip_rev != own.chip_rev || rl.eclock != own.eclock || rl.monitor != own.monitor || rl.exp_mem_size != own.exp_mem_size ||
+        rl.exp_mem != own.exp_mem || rl.keytrans != own.keytrans || rl.scratch != own.scratch || rl.time_days != own.time_days ||
+        rl.time_mins != own.time_mins || rl.time_ticks != own.time_ticks) return false;
+    if (!ends(rl.message) || !ends(rl.kick_name) || !ends(rl.kick_wanted_name)) return false;
+    for (unsigned i = 0; i < RR_SCAN_SLOTS; i++)
+        if (!ends(rl.scans[i].dir) || (rl.scans[i].token && (rl.scans[i].token & 15u) != i)) return false;
+    if (rl.kick_loaded > 1) return false;
+    return !rl.kick_loaded || ((rl.kick_size == 0x40000 || rl.kick_size == 0x80000) && s->kick.size() == rl.kick_size &&
+                               !(rl.exp_mem & (rl.kick_size - 1)) && host_ram(rl.exp_mem, rl.kick_size));
+}
+
+// The inputs held: the joysticks' bits (amiga_session.h), and flags.
+static bool inputs_fit(uint32_t joy, uint32_t joy2, uint32_t mouse_left, uint32_t mouse_right, uint32_t port1_joystick, const uint8_t keys[128]) {
+    return !((joy | joy2) & ~0x7FFu) && mouse_left <= 1 && mouse_right <= 1 && port1_joystick <= 1 && flags_only(keys, 128);
+}
+
+// The resload state as an image keeps it: the host's callbacks are addresses of this process, left at zero. memcpy: every byte is the same
+// for the same state, the padding too.
+static void resload_image(const RrAmigaSession *s, RrResload &out) {
+    memcpy(&out, &s->rl, sizeof out);
+    memset(&out.host, 0, sizeof out.host);
+}
+
 // vAmiga's state and the sound path's, from a quick state (`in_process` false: a Snapshot, checked by vAmiga) or a session's
 // snapshot (CoreComponent::rrLoad, every component's size checked before a byte is read). false: refused.
 static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bool in_process, const uint8_t *audio, size_t audio_size) {
@@ -1299,8 +1452,10 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         const uint32_t next_rows = next_picture(s);
         std::vector<uint8_t> next(next_bytes(next_rows));
         rows_save(s, next.data(), (int)(next_rows & NEXT_ROWS));
+        RrResload rl;
+        resload_image(s, rl);
         uint64_t sum = fnv(14695981039346656037ull, &head, sizeof head);
-        sum = fnv(sum, &s->rl, sizeof s->rl);
+        sum = fnv(sum, &rl, sizeof rl);
         sum = fnv(sum, s->keys, sizeof s->keys);
         sum = fnv(sum, snap->data.ptr, (size_t)snap->data.size);
         sum = fnv(sum, audio.data(), audio.size());
@@ -1313,7 +1468,7 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         std::string temporary = std::string(path) + ".tmp";
         FILE *f = open_file(temporary.c_str(), "wb");
         if (!f) return 4;
-        bool ok = fwrite(&head, sizeof head, 1, f) == 1 && fwrite(&s->rl, sizeof s->rl, 1, f) == 1 &&
+        bool ok = fwrite(&head, sizeof head, 1, f) == 1 && fwrite(&rl, sizeof rl, 1, f) == 1 &&
                   fwrite(s->keys, sizeof s->keys, 1, f) == 1 && fwrite(snap->data.ptr, 1, (size_t)snap->data.size, f) == (size_t)snap->data.size &&
                   fwrite(audio.data(), 1, audio.size(), f) == audio.size() && fwrite(&held_info, sizeof held_info, 1, f) == 1 &&
                   fwrite(s->held.data(), 1, held_bytes, f) == held_bytes && fwrite(&prior_info, sizeof prior_info, 1, f) == 1 &&
@@ -1374,6 +1529,9 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &next_rows, sizeof next_rows);
         ok = fnv(sum, next.data(), next.size()) == expected;
     }
+    // A checksum says the bytes are the ones written, not who wrote them.
+    ok = ok && inputs_fit(head.joy, head.port1 >> 8, head.mouse_left, head.mouse_right, head.port1 & 1u, keys) && resload_fits(s, rl) &&
+         audio_fits(s, audio.data(), audio.size()) && snapshot_fits(s, data.data(), data.size());
     if (!ok) return 3;
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
     after_load(s, rl, head.frame, head.joy, head.port1 >> 8 & 0x7FFu, (int)head.mouse_left, (int)head.mouse_right, (int)(head.port1 & 1u), keys);
@@ -1439,7 +1597,9 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     memcpy(head.keys, s->keys, sizeof head.keys);
     s->amiga->keyboard.rrKeysDown(head.keys_down);
     memcpy(out, &head, sizeof head);
-    memcpy(out + sizeof head, &s->rl, sizeof s->rl);
+    RrResload rl;
+    resload_image(s, rl);
+    memcpy(out + sizeof head, &rl, sizeof rl);
     return at;
 }
 
@@ -1450,14 +1610,17 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     if (!buffer || size < sizeof head + sizeof rl) return 0;
     memcpy(&head, in, sizeof head);
     memcpy(&rl, in + sizeof head, sizeof rl);
-    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() || !next_valid(s, head.rows) ||
-        sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay +
-        next_bytes(head.rows) != size) return 0;
-    const uint8_t *machine = in + sizeof head + sizeof rl;
-    if (!machine_load(s, machine, head.vamiga, true, machine + head.vamiga, head.audio)) return 0;
-    memcpy(s->overlay.data(), machine + head.vamiga + head.audio, head.overlay);
+    if (head.magic != SNAP_MAGIC || !next_valid(s, head.rows) ||
+        (uint64_t)sizeof head + sizeof rl + head.vamiga + head.audio + head.overlay + next_bytes(head.rows) != size) return 0;
+    // The parts are inside the image; each is checked before the first one is loaded, so a refused image changes nothing.
+    const uint8_t *machine = in + sizeof head + sizeof rl, *audio = machine + head.vamiga, *saves = audio + head.audio, *rows = saves + head.overlay;
+    if (!inputs_fit(head.joy, head.joy2, head.mouse_left, head.mouse_right, head.port1_joystick, head.keys) || !flags_only(head.keys_down, 128) ||
+        !resload_fits(s, rl) || !overlay_valid(saves, head.overlay, s->overlay.size()) || !audio_fits(s, audio, head.audio) ||
+        !machine_fits(s, machine, head.vamiga)) return 0;
+    if (!machine_load(s, machine, head.vamiga, true, audio, head.audio)) return 0;
+    memcpy(s->overlay.data(), saves, head.overlay);
     s->overlay_used = head.overlay;
-    rows_load(s, machine + head.vamiga + head.audio + head.overlay, head.rows);
+    rows_load(s, rows, head.rows);
     after_load(s, rl, head.frame, head.joy, head.joy2, (int)head.mouse_left, (int)head.mouse_right, (int)head.port1_joystick, head.keys);
     s->amiga->keyboard.rrSetKeysDown(head.keys_down);   // exactly the keyboard's (a full queue may not have taken a held key)
     // The picture's held fields belong to the timeline left (no allocation: the buffers keep their room).
@@ -1537,18 +1700,7 @@ extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size
     if (!s->session || !in || size < sizeof SAVES_MAGIC || memcmp(p, SAVES_MAGIC, sizeof SAVES_MAGIC)) return 0;
     p += sizeof SAVES_MAGIC;
     size -= sizeof SAVES_MAGIC;
-    if (size > s->overlay.size()) return 0;
-    // Whole entries only, each a name the save folder could hold.
-    size_t at = 0;
-    while (at < size) {
-        if (size - at < 7) return 0;
-        const size_t length = (size_t)p[at] | (size_t)p[at + 1] << 8;
-        if (size - at < 7 + length || p[at + 2 + length] > 1) return 0;
-        const uint32_t n = le32(p + at + 3 + length);
-        if (size - at - 7 - length < n) return 0;
-        if (!rr_amiga_savefile::inside_folder(std::string((const char *)p + at + 2, length))) return 0;
-        at += 7 + length + n;
-    }
+    if (!overlay_valid(p, size, s->overlay.size())) return 0;
     memcpy(s->overlay.data(), p, size);
     s->overlay_used = size;
     return 1;

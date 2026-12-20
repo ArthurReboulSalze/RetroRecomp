@@ -501,6 +501,8 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every
   seat and never written, is left out); its time is not measured yet.
+- **An image is checked before it is loaded (1.15.7)**: a match's image and a quick state's file go through the same checks, whole, before any part
+  is loaded ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157)).
 - **Saves.** The host's saves travel to every seat for the match (Arthur's rule of 17 November 2026): a guest plays on the host's
   save files instead of its own, in memory only. What the game saves during the match stays in memory (inside the snapshot, so a
   rollback takes it back) and no seat writes it during the match. When the match ends cleanly (it ended, or the host closed the room or

@@ -77,6 +77,18 @@
    ],
    "why": "The Digital Video cartridge: the CD-i conversion, the machine start, the quick states and the profile (a second, optional ROM field) gained its hooks, and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
    "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state read from a file and the image of a match are checked whole before any part of them is loaded, and refused otherwise.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157"
   }
  ]
 }

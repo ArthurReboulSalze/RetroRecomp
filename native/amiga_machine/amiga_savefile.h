@@ -15,19 +15,20 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
 namespace rr_amiga_savefile {
 
 /* True when `key` (the guest's name, lower-cased, '/' between folders) stays inside the save folder. */
-inline bool inside_folder(const std::string &key) {
-    if (key.empty() || key.find_first_of(":\\") != std::string::npos || key.find('\0') != std::string::npos) return false;
+inline bool inside_folder(std::string_view key) {
+    if (key.empty() || key.find_first_of(":\\") != key.npos || key.find('\0') != key.npos) return false;
     size_t start = 0;
     for (;;) {
         size_t end = key.find('/', start);
-        if (end == std::string::npos) end = key.size();
-        const std::string part = key.substr(start, end - start);
+        if (end == key.npos) end = key.size();
+        const std::string_view part = key.substr(start, end - start);
         if (part.empty() || part == "." || part == "..") return false;
         if (end == key.size()) return true;
         start = end + 1;
