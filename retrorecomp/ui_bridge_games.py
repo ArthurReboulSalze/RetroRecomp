@@ -126,6 +126,8 @@ class GamesServices(CoverApplier):
         self.cover_retry = None
         self.cover_lock = threading.Lock()
         self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
+        self.originals_asked = []         # (game, sentence): a reconversion from its export failed, its original's folder is asked for
+        self.originals_lock = threading.Lock()
 
     # --- the collection -----------------------------------------------------------------------------------------------
     def game(self, key):
@@ -575,10 +577,12 @@ class GamesServices(CoverApplier):
         """The games whose ROM was not found, to be read from their own export when they are converted (rom_from_export,
         checked against their identity); the others stay without, and their folder is asked for."""
         from . import rom_from_export
+        from . import take_back_marks
         failed = getattr(self, 'take_back_failed', set())
         out, planned = [], 0
         for game, source in pairs:
-            if source is None and not self.lookup_cancel.is_set() and (game.system, game.identity) not in failed:
+            if (source is None and not self.lookup_cancel.is_set() and (game.system, game.identity) not in failed
+                    and not take_back_marks.marked(game.system, game.identity)):
                 try:
                     if rom_from_export.available(
                             game, lambda why: self.log_tr(why.key, title=game.title, **why.values)):
@@ -616,7 +620,7 @@ class GamesServices(CoverApplier):
             state['asking'] = system
             self.channel.event('lookup_ask', system=system, console=get_profile(system).name, count=len(games),
                                titles=[game.title for game in games], again=times == 1,
-                               start=self.saved_rom_folder(system))
+                               start=self.saved_rom_folder(system), reason=state.get('reason', '') if times == 0 else '')
             return None
         chosen = [(game, source) for game, source in state['pairs'] if source is not None]
         for game, source in state['pairs']:
@@ -634,6 +638,24 @@ class GamesServices(CoverApplier):
             waiting, self.deferred_reconversions = self.deferred_reconversions, []
             for chosen, level in waiting:
                 self.begin_reconvert(chosen, level)
+        self.next_original()
+
+    def ask_original(self, game, sentence):
+        """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
+        prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads."""
+        with self.originals_lock:
+            self.originals_asked.append((game, sentence))
+        self.next_original()
+
+    def next_original(self):
+        with self.originals_lock:
+            if self.looking_up or self.lookup is not None or not self.originals_asked:
+                return
+            game, sentence = self.originals_asked.pop(0)
+            self.looking_up = True
+            self.lookup_cancel.clear()
+            self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence}
+        self.lookup_thread(self.locate_missing)
 
     def op_lookup_answer(self, folder=None, skip=False):
         """The answer to lookup_ask: a folder to search, or (skip) the console's games left out; neither cancels."""

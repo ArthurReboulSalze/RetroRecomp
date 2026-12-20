@@ -827,7 +827,7 @@ class _Conversion:
         unpacked_identity = file_identity(temporary)
         try:
             # What this game would not give back of its original: kept at the end of its file (kept_original).
-            kept = kept_original.missing(self.system.id, self.item.path, temporary)
+            kept = kept_original.missing(self.system.id, self.item.path, temporary, self.run_settings)
             with timings.phase('publication'):
                 pending = self.pending = publish_build(temporary, target, report, trailer=self.system.identity_trailer,
                                                        emit=self.publish_emit)
@@ -1170,6 +1170,8 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                     names[identity[0]].finish(target, identity[1], succeeded)
                     if succeeded:
                         seen[identity] = items[index].title
+                        from . import take_back_marks
+                        take_back_marks.clear(*identity)        # a game whose reconversion from its export failed: its export may be asked again
                     results[index] = result
                     conversion_counts.converted([result])       # at once: a batch cut short keeps what it made
                     on_event("result", index, result)
