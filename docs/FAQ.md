@@ -188,34 +188,36 @@ waits on your PC (20 at most, for 30 days) and goes at a later start.
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
 need a quick rebuild. 1.15.0 is the exception: yes, every game has to be converted again, once
-([what to do](UPGRADES.md#exports-of-1121-in-1150)). On most machines you [don't need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
+([what to do](UPGRADES.md#exports-of-1121-in-1150)). You almost never [need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
 saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
 
 ### Do I need my ROM to update a game?
 
-On most machines, no. When your file isn't on the PC any more, the converter takes the ROM, disc or disks back from the game you
-already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
+Almost never. When your file isn't on the PC any more, the converter takes the ROM, disc, disks or romset back from the game you
+already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original)).
 On these it can't, so keep your file:
 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
-| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
-| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
-| Konami 68000, Konami GX400 | The same |
-| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
+| Capcom CPS-2 | Every set needs its key file (`ssf2.key`), which the game never holds |
+| Sega System 16, Sega System 18, Sega System 24, Sega X Board | The sets with an encrypted processor need its key file (`317-0130.key`), which the game never holds; the others don't need your file |
 <!-- /needs-original -->
 
 Only the game's own files come back. A BIOS or system ROM never does, even when the game carries it: the Amiga's Kickstart, the
 PlayStation's and Neo Geo's BIOS, the BIOS or system card of the CD units, the computers' system ROMs. If a machine needs one,
 keep it on your PC: the converter takes it from there, as for any conversion ([which files each machine
-needs](INSTALLING.md#files-some-machines-need-from-you)).
+needs](INSTALLING.md#files-some-machines-need-from-you)). An arcade game's key file never comes back either.
 
-Older games: an Amiga (WHDLoad), Adventure (ScummVM) or PC Engine CD (CUE sheet) game gives its original back only if it was
-converted with 1.15.0 or later. An older one asks for its archive, folder or disc once, and converting it again records what's
-needed. When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and
-asks for the folder.
+Older games: a few give their original back only if they were converted recently enough. An older one asks for its file once, and
+converting it again records what's needed.
+
+- Amiga (WHDLoad), Adventure (ScummVM) and PC Engine CD (CUE sheet): 1.15.0 or later.
+- ZX Spectrum: 1.15.7 or later for a tape or a `.szx`, and for about one `.z80` in ten.
+- F1 Super Lap, Jurassic Park, Rad Mobile and Rad Rally (System 32), M.I.A. and the first Teenage Mutant Ninja Turtles (Konami), and the prototype of Fantasy Zone (System 16):
+  1.15.7 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
+
+When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and asks for the folder.
 
 ## Playing
 

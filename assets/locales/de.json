@@ -1796,6 +1796,7 @@
     "saturn_bios_needed": "Dieses BIOS kann noch keine Saturn-Spiele starten. Verwende MPR-17933, das nordamerikanische BIOS 1.01 (eine Datei mit 512 KiB).",
     "rom_from_export": "{title}: Original aus dem exportierten Spiel gelesen.",
     "rom_export_old": "{title}: Dieser Export ist zu alt, um sein Original zurückzugeben; wähle den Ordner des Originals.",
+    "rom_export_part": "{title}: Das exportierte Spiel enthält {files} nicht, das zum erneuten Konvertieren nötig ist; wähle den Ordner des Originals.",
     "rom_export_room": "{title}: Nicht genug freier Platz, um das Original zu lesen ({size} MB in {folder} nötig).",
     "rom_export_failed": "{title}: Das Original konnte nicht zurückgelesen werden ({reason}).",
     "rom_export_none": "{title}: Dieser Export gibt sein Original nicht zurück; wähle den Ordner des Originals.",

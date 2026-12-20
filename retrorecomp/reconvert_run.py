@@ -68,7 +68,7 @@ def keep_original_source(report_path: Path, source: str, original: dict | None =
         data['source_rom'] = source
         rom = data.get('rom')
         if isinstance(rom, dict):
-            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format', 'file', 'bytes') if key in (original or {})})
+            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format', 'file', 'bytes', 'member', 'members', 'alternatives') if key in (original or {})})
             if 'path' in rom:
                 rom['path'] = source
         atomic_json(report_path, data)

@@ -157,12 +157,17 @@ class ApplyTests(unittest.TestCase):
         digest = hashlib.sha256(self.exe.read_bytes()).hexdigest()
         return published_was_replayed(report, digest) and report['export_receipt']['sha256'] == digest
 
-    def test_the_identity_trailer_is_set_apart_and_put_back_byte_for_byte(self):
+    def test_what_a_game_keeps_of_its_original_stays_with_the_trailer(self):
+        self.test_the_identity_trailer_is_set_apart_and_put_back_byte_for_byte({'Game.tap': b'a tape the program never reads'})
+
+    def test_the_identity_trailer_is_set_apart_and_put_back_byte_for_byte(self, original=None):
         # Since 1.11.0 the published file is the replayed program with its identity trailer (export_identity) after it: a
         # cover changes the program only, and what the lobby and a rebuilt report read stays exactly as it was.
-        from retrorecomp import export_identity
+        from retrorecomp import export_identity, kept_original
         program = self.exe.read_bytes()
         export_identity.append(self.exe, {'version': '1.11.0', 'system': {'id': 'gb'}, 'rom': {'sha256': 'a' * 64}})
+        if original:
+            self.exe.write_bytes(kept_original.insert(self.exe.read_bytes(), original))
         published = self.exe.read_bytes()
         kept = published[len(program):]
         report = json.loads(self.report.read_text(encoding='utf-8'))
@@ -178,6 +183,7 @@ class ApplyTests(unittest.TestCase):
         after = self.exe.read_bytes()
         self.assertTrue(after.endswith(kept))
         self.assertNotEqual(after[:-len(kept)], program)                     # the icon did change
+        self.assertEqual(kept_original.read(self.exe), original or {})
         self.assertEqual(export_identity.split(after)[1], export_identity.split(published)[1])
         self.assertEqual(seen, [after])                                      # the start check ran the file as published
         self.assertTrue(self.replayed())

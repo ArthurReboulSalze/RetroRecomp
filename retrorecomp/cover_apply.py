@@ -557,7 +557,9 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
             # The identity trailer (export_identity) is set apart first and put back last, byte for byte: what the lobby and a
             # rebuilt report read does not change with a cover.
             from .export_identity import split as split_identity
-            original = split_identity(whole)[0]
+            from .kept_original import split as split_kept
+            # So is what a game keeps of its original (kept_original), between the two.
+            original = split_kept(split_identity(whole)[0])[0]
             kept_trailer = whole[len(original):]
             program, members = split_pack(original)
         before_members = members_digest(original, members) if members is not None else None

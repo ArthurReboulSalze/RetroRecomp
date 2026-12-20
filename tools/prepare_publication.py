@@ -175,6 +175,8 @@ retrorecomp/compiled_games.py retrorecomp/game_removal.py tests/test_game_remova
 retrorecomp/compatibility.py assets/release-stamps.json tools/release_stamps.py tests/test_compatibility.py
 retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/rom_sources.py retrorecomp/rom_from_export.py retrorecomp/recovered.py tests/test_rom_from_export.py tests/test_needs_original.py
 retrorecomp/disc_unpack.py native/disc_pack_unpack.c
+retrorecomp/romset_from_export.py retrorecomp/neogeo_unprepare.py native/neogeo_unprepare.c native/neogeo_unprepare_checks.c tools/neogeo_unprepare_selftest.py retrorecomp/zxs_from_export.py retrorecomp/kept_original.py
+tests/test_romset_from_export.py
 tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_bulk_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md

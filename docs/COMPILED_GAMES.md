@@ -188,8 +188,8 @@ are revalidated with their parent-set context. The search runs in a worker and
 does not write beside ROMs. `datas/rom-index.json` caches unchanged candidates;
 conversion independently checks the selected source before using it.
 
-When no source is found, Reconvert takes the original back from the converted game itself, on the machines that allow it
-([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
+When no source is found, Reconvert takes the original back from the converted game itself, on nearly every machine
+([the list](UPGRADES.md#reconvert-or-update-a-game-without-its-original)).
 
 When Reconvert still finds no source for some games, it no longer asks for each
 ROM file in turn. It asks once per machine for the **folder** that holds that
