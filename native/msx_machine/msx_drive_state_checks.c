@@ -98,9 +98,28 @@ int main(void)
     expect("a load on the same disk", msx_state_load(path) == RR_STATE_OK);
     expect("puts that disk back as the state holds it", disk_index == 2 && disk_is(2, 0x12) && disk_is(0, 0x10));
 
+    /* A state of another build (the one before this field, or another binding): refused as such, nothing touched. */
+    static uint8_t other[sizeof disk + 4096];
+    static const wchar_t *older = L"drive-older.rrstate";
+    FILE *f = rr_fopen(path, L"rb");
+    const size_t size = f ? fread(other, 1, sizeof other, f) : 0;
+    if (f) fclose(f);
+    expect("the state is read back", size > RR_STATE_ENVELOPE_HEADER && size < sizeof other);
+    other[RR_STATE_ENVELOPE_HEADER] ^= 1;                    /* the first byte of the build binding */
+    const uint32_t crc = rr_state_crc(other + RR_STATE_ENVELOPE_HEADER, size - RR_STATE_ENVELOPE_HEADER);
+    for (int n = 0; n < 4; ++n) other[84 + n] = (uint8_t)(crc >> (8 * n));
+    f = rr_fopen(older, L"wb");
+    if (f) { fwrite(other, 1, size, f); fclose(f); }
+    fresh();
+    msx_drive_put(1);
+    expect("another build's state is refused as incompatible", msx_state_load(older) == RR_STATE_INCOMPATIBLE);
+    expect("the player's disk stays in after it", disk_index == 1 && fdc.disk[0].data == disk[1]);
+    expect("and it changed no disk", disk_is(0, 0x10) && disk_is(1, 0x11) && disk_is(2, 0x12));
+    rr_remove(older);
+
     /* A damaged payload: refused, the player's disk stays in and no disk changes. */
     fresh();
-    FILE *f = rr_fopen(path, L"r+b");
+    f = rr_fopen(path, L"r+b");
     expect("the file opens", f != NULL);
     if (f) {
         fseek(f, -1, SEEK_END);

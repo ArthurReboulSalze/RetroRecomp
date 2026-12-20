@@ -3,8 +3,8 @@
     python -B tools/msx_drive_state_selftest.py
 
 Builds `native/msx_machine/msx_drive_state_checks.c` with the disk controller and runs it: a state saved with one disk of the set in
-drive A and loaded with another in puts its own disk back and writes its bytes on that disk only; a damaged state leaves the
-player's disk in and every disk as it was. No ROM, no game.
+drive A and loaded with another in puts its own disk back and writes its bytes on that disk only; a damaged state, or one of
+another build, leaves the player's disk in and every disk as it was. No ROM, no game.
 """
 from __future__ import annotations
 import json
