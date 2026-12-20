@@ -167,7 +167,9 @@ class PsxInput:
     def metadata(self) -> dict:
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
                 'format': self.discs[0].container, 'serial': self.serial, 'region': self.region,
-                'discs': [d.metadata() for d in self.discs]}
+                'discs': [d.metadata() for d in self.discs],
+                # Each disc alone as a game (one exe per disc, as before 1.15.7): what links such an export to this game (psx_cards).
+                **({'disc_games': [game_key((digest,)) for digest in self.disc_digests]} if len(self.discs) > 1 else {})}
 
 
 def game_key(digests) -> str:

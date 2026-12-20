@@ -125,6 +125,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
+                               # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
+                               # at its first delivery (never over a card; the old ones only read). A save, never a game.
+                               'psx_cards',
                                # The newest version an export is compatible with (the library only; reads the stamps).
                                'compatibility',
                                'report_schema',
