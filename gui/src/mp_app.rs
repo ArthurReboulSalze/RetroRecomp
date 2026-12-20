@@ -3,12 +3,12 @@
 //! (ui_bridge_multiplayer.py, ui_bridge_nearby.py), « Visible » and its badge, and the Host entries of Compiled Games and the
 //! front-end. The room, the network and the online list are the converter's; what the window shows and says is decided here.
 
-use crate::app::{Action, App, Pending};
+use crate::app::{Action, App, Pending, Ui};
 use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
-use crate::mp::{read_link, read_online, read_room, shared_only, Area, CallDialog, ChatLine, Field, Hit, Mp, MpGame, Page, Tone, Words,
+use crate::mp::{read_link, read_online, read_room, shared_only, Area, CallDialog, ChatLine, Field, Hit, Mp, MpGame, Page, Player, Tone, Words,
                 ERRORS, NOTICES, SHARINGS};
 use crate::mp_lobby::{fix_choice, keep_open_offered, round_state, Look};
 use crate::overlay::{Choice, Dialog, Dropdown, Overlay};
@@ -51,6 +51,8 @@ pub enum MAct {
     CallAnswer(i64, bool),
     OnlineAnswer(i64, &'static str),
     Block(i64),
+    /// The member the question named, removed from the room.
+    Kick(i64, String),
 }
 
 pub enum MPending {
@@ -162,12 +164,7 @@ impl App {
     }
 
     fn mp_question(&mut self, text: String, yes: MAct) {
-        let ui = &self.ui;
-        let choices = vec![
-            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
-            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::Mp(yes) },
-        ];
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::new(ui.tr("mp_title"), text, choices, Action::None)));
+        self.ui.overlay = Some(Overlay::Dialog(question(&self.ui, text, yes)));
     }
 
     fn mp_show(&mut self, page: Page) {
@@ -181,6 +178,7 @@ impl App {
         mp.page = page;
         mp.editing = None;
         mp.hover = None;
+        mp.pad = None;
         mp.scroll.remove(&Area::Page);
         mp.scroll.remove(&Area::List);
         mp.extent.clear();                  // the page left scrolled areas of its own
@@ -911,6 +909,7 @@ impl App {
             MAct::CallAnswer(id, yes) => self.mp_request("mp_call_answer", obj([("call", Json::Num(id as f64)), ("yes", yes.into())]),
                                                           MPending::CallAnswer(id)),
             MAct::OnlineAnswer(id, choice) => self.mp_send("online_answer", obj([("call", Json::Num(id as f64)), ("choice", choice.into())])),
+            MAct::Kick(guest, name) => self.mp_send("mp_kick", obj([("guest", Json::Num(guest as f64)), ("name", name.into())])),
             MAct::Block(guest) => self.mp_send("online_block", obj([("guest", Json::Num(guest as f64))])),
         }
     }
@@ -1036,11 +1035,36 @@ impl App {
             window.set_cursor(if field { winit::window::CursorIcon::Text }
                               else if hit.is_some() { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
         }
-        if hit != self.ui.mp.hover {
+        if hit != self.ui.mp.hover || self.ui.mp.pad.is_some() {
             self.ui.mp.hover = hit;
+            self.ui.mp.pad = None;
             return true;
         }
         false
+    }
+
+    /// The pad in a room: the directions go from one button to the nearest that way (the members', Ready or Launch, the invitation,
+    /// Leave), A presses it, B goes back to the list. Every other control of the room stays the mouse's and the keyboard's.
+    pub(crate) fn mp_pad(&mut self, button: &str, dx: i32, dy: i32) {
+        let mp = &mut self.ui.mp;
+        let now = mp.pad.and_then(|pad| mp.buttons.iter().find(|(_, hit, _)| *hit == pad).map(|(rect, hit, _)| (*rect, *hit)));
+        match button {
+            "a" => {
+                if let Some((_, hit)) = now {
+                    self.mp_press(hit);
+                }
+            }
+            "b" => mp.pad = None,
+            "move" => match now {
+                None => mp.pad = mp.buttons.iter().min_by_key(|(rect, _, _)| (rect.y, rect.x)).map(|(_, hit, _)| *hit),
+                Some((from, _)) => mp.pad = nearest(from, &mp.buttons, dx, dy).or(mp.pad),
+            },
+            _ => {}
+        }
+        if button == "move" {
+            self.ui.mp.pad_in_view();
+        }
+        self.redraw();
     }
 
     pub(crate) fn mp_wheel(&mut self, lines: i32) {
@@ -1251,6 +1275,10 @@ impl App {
             Hit::LetIn(guest) => self.mp_send("mp_let_in", obj([("guest", Json::Num(guest as f64))])),
             Hit::LetWatch(guest) => self.mp_send("mp_let_watch", obj([("guest", Json::Num(guest as f64))])),
             Hit::InvitePlay(guest) => self.mp_send("mp_invite_play", obj([("guest", Json::Num(guest as f64))])),
+            Hit::Kick(guest) => {
+                let Some(player) = self.ui.mp.room.as_ref().and_then(|room| room.players.iter().find(|p| p.guest == guest)) else { return };
+                self.ui.overlay = Some(Overlay::Dialog(kick_question(&self.ui, player)));
+            }
             Hit::Block(guest) => {
                 let name = mp.room.as_ref().and_then(|room| room.players.iter().find(|p| p.guest == guest)).map_or(String::new(), |p| p.name.clone());
                 let text = self.ui.strings.f("mp_online_block_confirm", &[("name", name.into())]);
@@ -1445,7 +1473,6 @@ impl App {
     }
 }
 
-/// The list a click on `hit` opens, if it is one of the window's dropdowns.
 /// Why a room ended, in the words of `strings` (the window's own, or the log's English).
 fn mp_failure_text(strings: &crate::i18n::Strings, detail: &str, code: &str, gone: bool, was_in: bool, host: bool) -> String {
     let reason = if code == "too_far" {
@@ -1466,6 +1493,40 @@ fn mp_failure_text(strings: &crate::i18n::Strings, detail: &str, code: &str, gon
     }
 }
 
+/// A question of a room: No, chosen, or Yes.
+fn question(ui: &Ui, text: String, yes: MAct) -> Dialog {
+    let choices = vec![
+        Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+        Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::Mp(yes) },
+    ];
+    Dialog::new(ui.tr("mp_title"), text, choices, Action::None)
+}
+
+/// Before a member is removed: who, and that the match ends with them when they play.
+pub(crate) fn kick_question(ui: &Ui, player: &Player) -> Dialog {
+    let plays = player.in_match && player.role != "watching";
+    let text = ui.strings.f(if plays { "mp_kick_confirm_match" } else { "mp_kick_confirm" }, &[("name", player.name.clone().into())]);
+    question(ui, text, MAct::Kick(player.guest, player.name.clone()))
+}
+
+/// The buttons of a room the pad goes to.
+pub(crate) fn pad_takes(hit: &Hit) -> bool {
+    matches!(hit, Hit::Round | Hit::Leave | Hit::Copy | Hit::SeatUp(_) | Hit::SeatDown(_) | Hit::LetIn(_) | Hit::LetWatch(_)
+                  | Hit::InvitePlay(_) | Hit::Block(_) | Hit::Kick(_) | Hit::Give(_))
+}
+
+/// The button nearest to `from` towards (dx, dy): how far that way, and twice how far aside.
+fn nearest(from: Rect, buttons: &[(Rect, Hit, Vec<Area>)], dx: i32, dy: i32) -> Option<Hit> {
+    let (x, y) = from.centre();
+    buttons.iter().filter_map(|(rect, hit, _)| {
+        let (cx, cy) = rect.centre();
+        let (ahead, aside) = if dx != 0 { ((cx - x) * dx.signum(), (cy - y).abs()) } else { ((cy - y) * dy.signum(), (cx - x).abs()) };
+        // sideways means the same line: a button above or below it is not « to the right »
+        (ahead > 0 && (dx == 0 || ahead >= aside)).then_some((ahead + 2 * aside, *hit))
+    }).min_by_key(|(far, _)| *far).map(|(_, hit)| hit)
+}
+
+/// The list a click on `hit` opens, if it is one of the window's dropdowns.
 fn list_of(hit: &Hit) -> Option<List> {
     Some(match hit {
         Hit::HostConsole => List::HostConsole,

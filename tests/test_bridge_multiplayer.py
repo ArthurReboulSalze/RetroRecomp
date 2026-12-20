@@ -401,6 +401,18 @@ class Rooms(unittest.TestCase):
         self.owner.language = 'fr'
         self.assertNotEqual(self.owner.mp_phrase(3), english)
 
+    def test_only_the_host_removes_a_member_and_the_one_it_was_asked_about(self):
+        model = room(players=[{'guest': 0, 'name': 'Arthur'}, {'guest': 2, 'name': 'Lucas'}])
+        self.owner.mp_controller = Mock(model=model)
+        kick = self.owner.mp_controller.kick
+        for role, guest, name in (('guest', 2, 'Lucas'), ('host', 0, 'Arthur'), ('host', 5, 'Lucas'),
+                                  ('host', 2, 'Zoé')):              # Lucas left while the question was up: his number is hers
+            self.owner.mp_role = role
+            self.assertEqual(self.owner.op_mp_kick(guest, name), {})
+        kick.assert_not_called()
+        self.owner.op_mp_kick(2, 'Lucas')
+        kick.assert_called_once_with(2)
+
     def test_an_export_of_an_earlier_version_is_rebuilt_with_the_room_open_then_picked_by_itself(self):
         report = self.folder / 'report.json'
         report.write_text('{}', encoding='utf-8')

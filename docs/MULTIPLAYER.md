@@ -35,6 +35,10 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
+- **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back while
+  it is open, nor can anyone behind the same address. Removing someone who is playing ends the match for everyone.
+- With a gamepad, left or right goes from the list to the room's buttons (a player's, Ready or Launch, Copy, Leave), A presses
+  the one ringed in gold and B goes back to the list.
 - **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
   let in to play (**Let in**) or to watch (**Watch**), without starting again. You can even launch alone and wait for friends. Who arrives during the match waits in the room and can
   ask to play or to watch; up to eight can watch. It works on fourteen machines: the Master System, the Game Gear,

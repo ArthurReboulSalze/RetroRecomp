@@ -609,6 +609,10 @@ class LobbyController:
         and the next launch count it again."""
         self.worker.call('lobby_watch_only', guest=int(guest), on=False)
 
+    def kick(self, guest: int) -> None:
+        """The host removes a member, who stays out while this room is open."""
+        self.worker.call('kick', guest=int(guest))
+
     def block(self, tag: str) -> None:
         """The host blocked an account of the online list: its member leaves, and stays out while this room is open."""
         self.worker.call('online_block', tag=tag)
