@@ -1263,6 +1263,65 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual([(type(message).__name__, message.reason) for message in sent], [('End', wire.BYE_HOST_CLOSED)])
         host._udp.sendto.assert_not_called()
 
+    # -- a launch called off, a launch that comes early (review of 20 December, N9) --
+    def guest_with_launches(self):
+        clock, launches = Clock(), []
+        guest = lan_transport.RoomGuest(invitation.Invitation('127.0.0.1', 24611, SECRET), 'Karl', tests=True, clock=clock,
+                                        on_launch=launches.append)
+        guest.sent = []
+        guest._stream = types.SimpleNamespace(send=guest.sent.append, closed=False)
+        guest._session = types.SimpleNamespace(key=bytes(range(32)))
+
+        def launch(match_id):
+            guest._message(control.SaveHead(0, hashlib.sha256(b'').digest()), clock.now)
+            guest._message(control.Launch(match_id, 1, 2, 2, 60, 3, 'nes', bytes(32), bytes(32), ('Arthur', 'Karl'), '', 0, 0), clock.now)
+            guest._flush()
+        return guest, clock, launches, launch
+
+    def test_a_launch_called_off_before_the_guests_game_is_ready_leaves_no_dead_match(self):
+        guest, clock, launches, launch = self.guest_with_launches()
+        launch(1)
+        link = guest.link()                                         # its game is being started: no driver listens yet
+        guest._message(control.End(1, wire.BYE_HOST_CLOSED, wire.NO_SEAT), clock.now)
+        guest._message(control.Back(1, 9), clock.now)
+        guest._flush()
+        heard = []
+        link.open(lambda seat, packet: heard.append((seat, wire.decode(packet).reason)))
+        self.assertEqual(heard, [(0, wire.BYE_HOST_CLOSED)])        # said at once when the driver comes, not after 20 s in the gate
+        link.close()
+        with self.assertRaises(lan_transport.RoomError):
+            guest.link()                                            # the game of a launch that is off is not started
+        launch(2)
+        self.assertEqual([item.match_id for item in launches], [1, 2])          # the next one is taken at once
+
+    def test_a_launch_that_comes_while_the_last_game_closes_is_taken_once_it_closed(self):
+        guest, clock, launches, launch = self.guest_with_launches()
+        launch(1)
+        link = guest.link()
+        link.open(lambda seat, packet: None)
+        launch(2)                                                   # the host changed an option: its own game was quicker
+        self.assertEqual(([item.match_id for item in launches], guest.sent), ([1], []))
+        clock.now = 9.0
+        link.close()
+        guest._flush()
+        self.assertEqual([item.match_id for item in launches], [1, 2])
+        link = guest.link()
+        link.open(lambda seat, packet: None)
+        launch(3)
+        clock.now += lan_transport.LAUNCH_WITHIN + 1                # the host gave it up by then
+        link.close()
+        guest._flush()
+        self.assertEqual([item.match_id for item in launches], [1, 2])
+        self.assertEqual(guest.sent, [control.Launched(3, control.LAUNCHED_FAILED)])
+        launch(4)
+        link = guest.link()
+        link.open(lambda seat, packet: None)
+        launch(5)
+        guest._message(control.Back(5, 9), clock.now)               # called off while it waited
+        link.close()
+        guest._flush()
+        self.assertEqual([item.match_id for item in launches], [1, 2, 4])
+
     # -- N3 --
     def test_n3_a_window_of_many_sources_is_sixteen_lines_and_one_more_in_one_open(self):
         import tempfile

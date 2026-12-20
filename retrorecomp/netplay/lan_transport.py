@@ -1012,6 +1012,7 @@ class _GuestMatch:
         self.sink: Callable | None = None
         self.mirrored = False
         self.heard = False                      # a datagram of the host came
+        self.bye: bytes | None = None           # the host ended it before the driver listened: told when it does
 
 
 class _GuestLink:
@@ -1022,7 +1023,11 @@ class _GuestLink:
         self.seat = match.launch.seat
 
     def open(self, sink) -> None:
-        self._match.sink = sink
+        with self._room._lock:
+            self._match.sink = sink
+            bye = self._match.bye
+        if bye is not None:
+            sink(0, bye)
 
     def send(self, to_seat: int, data: bytes) -> None:
         if to_seat == 0:
@@ -1075,6 +1080,7 @@ class RoomGuest(GuestLate):
         self._stop = threading.Event()
         self._session: handshake.Session | None = None
         self._match: _GuestMatch | None = None
+        self._early: tuple | None = None        # (LAUNCH, when): it came while the last match was closing its game
         self._last_match = 0
         self._save: dict | None = None          # the host's save being received (SAVE_HEAD, then SAVE_DATA in order)
         self._saves: dict[int, bytes | None] = {}   # match id -> the host's save of that launch (None: its game has none)
@@ -1265,20 +1271,38 @@ class RoomGuest(GuestLate):
         elif isinstance(message, (control.Roster, control.Chat, control.Select, control.Notice, control.Back)):
             if isinstance(message, control.Back):
                 self._late_reset()
+                self._called_off(message.match_id)
             self._act(self.lobby.on_message(message, now))
         elif isinstance(message, control.End):
             match = self._match
             if match is not None and match.launch.match_id == message.match_id:
-                self._outbox.append(('sink', match, 0, wire.encode_bye(0, message.reason, 0, message.who)))
+                bye = wire.encode_bye(0, message.reason, 0, message.who)
+                if match.sink is None:
+                    match.bye = bye
+                else:
+                    self._outbox.append(('sink', match, 0, bye))
         elif isinstance(message, control.Reject):
             self._host_gone(REJECTIONS[message.reason], figure=message.figure)
         elif isinstance(message, control.Bye):
             self._host_gone('the host closed the room')
 
+    def _called_off(self, match_id: int) -> None:
+        """The host brought everyone back from that match. With a driver, its BYE ends it; without one (the game was still being
+        started), the match is over here too, or the next LAUNCH would find it in the way."""
+        if self._early is not None and self._early[0].match_id == match_id:
+            self._early = None
+        match = self._match
+        if match is not None and match.launch.match_id == match_id and match.sink is None:
+            match.bye = match.bye or wire.encode_bye(0, wire.BYE_HOST_CLOSED, 0)
+            self._match = None
+
     def _launch(self, launch: control.Launch, now: float) -> None:
         stream = self._stream
-        if self._match is not None or launch.match_id <= self._last_match:
+        if launch.match_id <= self._last_match:
             self._counters.count('launch_ignored')
+            return
+        if self._match is not None:
+            self._early = (launch, now)     # a relaunch: the last game is closing (seconds at most), then this one is taken
             return
         self._last_match = launch.match_id
         if not (control.MAX_SEATS >= launch.seats >= 2 and 1 <= launch.seat < launch.seats):
@@ -1356,6 +1380,13 @@ class RoomGuest(GuestLate):
         with self._lock:
             if self._match is match:
                 self._match = None
+                early, self._early = self._early, None
+                if early is not None and not self._gone:
+                    now = self._clock()
+                    if now - early[1] < LAUNCH_WITHIN:
+                        self._launch(early[0], now)
+                    else:                       # the host gave it up
+                        self._stream.send(control.Launched(early[0].match_id, control.LAUNCHED_FAILED))
 
     # ---- datagrams ----
 

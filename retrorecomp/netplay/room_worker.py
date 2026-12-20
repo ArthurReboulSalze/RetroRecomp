@@ -244,6 +244,10 @@ class RoomWorker:
             self._chat_to_game(event)
         if name == 'all_launched' and self.role == 'host':
             self._start_host_match()
+        elif name == 'lobby_back' and self.role == 'guest':
+            with self.lock:             # called off before this PC's converter answered: its game is not started
+                if self.pending is not None and self.pending['match_id'] == event.get('match_id'):
+                    self.pending = None
         elif name == 'late_refused' and self.role == 'host':
             with self.lock:
                 match = self.match
@@ -270,6 +274,10 @@ class RoomWorker:
             settings = dataclasses.replace(settings, save=save)
         if settings.rollback:       # the host decided from its game's HELLO: this game must keep snapshots too, or it refuses
             settings = dataclasses.replace(settings, rollback_required=True)
+        with self.lock:
+            last = self.match
+        if last is not None:            # its link is closed (the room gives a LAUNCH only then): what is left of it goes now
+            last.cleared.wait(END_WAIT)
         with self.lock:
             if self.match is not None or self.pending is not None:
                 self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
@@ -822,7 +830,11 @@ class RoomWorker:
             settings = test_settings(pending['settings'], {**self.test_values, **(message.get('test_settings') or {})}, self.tests)
             arguments = game_arguments(pending.get('machine', ''), settings.options or '')    # the host's machine (Neo Geo)
             game = self._with_link(game, pending.get('machine'), settings.sharing, settings.seats)
-            self._run_match(pending['match_id'], game, settings, self._link(), False, arguments=arguments)
+            try:
+                link = self._link()
+            except RoomError:           # called off while the converter answered: the room said so (lobby_back)
+                return
+            self._run_match(pending['match_id'], game, settings, link, False, arguments=arguments)
         except Exception as error:
             self.room.launched(pending['match_id'], control.LAUNCHED_FAILED)
             self.emit({'event': 'launch_error', 'match_id': pending['match_id'],

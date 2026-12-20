@@ -16,9 +16,11 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
-from retrorecomp.netplay import (LinkSimulator, LockstepDriver, PaceController, Settings, WorkerProcess,
+from retrorecomp.netplay import (LinkSimulator, LockstepDriver, PaceController, Settings, WorkerProcess, control,
                                  input_records as wire, scripted_inputs, session_pipe as pipe, worker_channel as channel)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -282,6 +284,30 @@ class StarTests(unittest.TestCase):
             simulator.close()
         self.assertEqual([driver.outcome for driver in drivers], ['seat_left', 'left', 'seat_left'])
         self.assertIn('Player 2', drivers[2].detail)
+
+
+class RoomWorkerTests(unittest.TestCase):
+    """The room worker's own code, no process and no socket."""
+
+    def worker(self, role):
+        from retrorecomp.netplay import room_worker
+        sent = []
+        writer = SimpleNamespace(send=lambda kind, payload=b'': sent.append(json.loads(payload)) or True)
+        worker = room_worker.RoomWorker({'room': {'role': role}}, channel.Reader(), writer, 0)
+        worker.room = mock.Mock()
+        return worker, sent
+
+    def test_a_guest_never_starts_the_game_of_a_launch_called_off(self):
+        """N9: its converter answers after the host's BACK."""
+        worker, sent = self.worker('guest')
+        worker.pending = {'match_id': 4, 'settings': Settings(seat=1, seats=2), 'machine': 'nes'}
+        worker._on_event({'event': 'lobby_back', 'match_id': 3, 'reason': 'ended'})
+        self.assertIsNotNone(worker.pending, 'another match')
+        worker._on_event({'event': 'lobby_back', 'match_id': 4, 'reason': 'launch_failed'})
+        self.assertIsNone(worker.pending)
+        worker.call({'call': 'launch', 'match_id': 4, 'game': {'exe': 'never.exe'}})
+        worker.room.link.assert_not_called()
+        worker.room.launched.assert_not_called()
 
 
 class WorkerProcessTests(unittest.TestCase):
