@@ -201,6 +201,29 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Arcade, Neo Geo and ZX Spectrum games give their original back (1.15.7, no stamp moves)
+
+A reconversion or an update of these games no longer asks for a file that has left the PC, for the games already converted as for new ones
+([the whole table](#reconvert-or-update-a-game-without-its-original)). Nothing has to be converted again for it.
+
+- **Arcade boards** (`retrorecomp/romset_from_export.py`). The game holds the board's memory; every byte of it came from a place of a file the
+  catalogue names. The same load operations are walked from the last to the first, after what the board does on top of them (Pang! 3's
+  program, the Kabuki's data view, the V25's program, the two boards of M.I.A. and Turtles). Bytes the converter replaced (four, in Jurassic
+  Park) are solved from the file's CRC-32 and proved by its SHA-1. One reader for the nine machines, driven by their catalogues.
+- **Neo Geo** (`native/neogeo_unprepare.c`, built once on the PC). No board has its inverse written: the pinned loader is run on made-up files
+  whose contents say where each byte is, and the image it gives says where each one went. `tools/neogeo_unprepare_selftest.py` checks it on
+  every kind of board without a ROM. A romset's identity covers every file of its archive, other versions included; the game holds its own
+  version only. So the ZIP rebuilt from a merged archive is converted under the game's recorded identity (`recovered.py`): the report, the
+  library, the saves and the cover are the same, while the marker inside the program is the one of the set alone.
+- **ZX Spectrum** (`retrorecomp/zxs_from_export.py`). The snapshot is written again from the machine the game starts with, trying the few values
+  programs give the bits a conversion does not read, until the SHA-256 is the game's. On 371 snapshots of the maintainer's library, 332.
+- **What a game does not hold is kept beside it** (`retrorecomp/kept_original.py`), for conversions from 1.15.7 on: the Spectrum file, the
+  files of the twenty-eight sets named there. It is compressed after the published program and before its identity trailer, so
+  the program is the bytes the conversion replayed, and reads nothing of it. A Spectrum game grows by the size of its file (10 to 120 KB);
+  every other game stays as it was. The report counts it (`kept_original`).
+
+A key file is never kept nor given back, and neither is a BIOS. **Moves: nothing**, neither a game, a host nor a build stamp.
+
 ## The queue's saved files in 1.15.7 (no stamp moves)
 
 What 1.15.6 left is read as it is; nothing is asked of the player.
@@ -708,7 +731,7 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 **Compiled Games** (Reconvert); what each game had already learned is kept and used.
 
 - **The original is not always needed.** On most machines the converter takes it back from the game itself when the file is no longer on the PC; the list of
-  machines is [below](#reconvert-or-update-a-game-without-its-original-1150).
+  machines is [below](#reconvert-or-update-a-game-without-its-original).
 - **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
 - **Quick states** (F8) are tied to the build that wrote them: one made by 1.12.1 may be refused cleanly by the converted game. Save inside the game
   before you convert it again.
@@ -896,7 +919,9 @@ Options › Retro-Recomp account has a new box, off at first: how many different
 ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. The converter now keeps that list on this PC, in
 `datas/conversion-counts/`, box ticked or not. **No stamp moves**, and no export changes.
 
-## Reconvert or update a game without its original (1.15.0)
+## Reconvert or update a game without its original
+
+Since 1.15.0; the arcade boards, the Neo Geo and the ZX Spectrum since 1.15.7 ([what changed there](#arcade-neo-geo-and-zx-spectrum-games-give-their-original-back-1157-no-stamp-moves)).
 
 When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
 exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
@@ -917,6 +942,9 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | from 1.15.0 on; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: from 1.15.0 on |
+| Capcom CPS-1, Konami 68000, Konami GX400, Sega System 16, 18, 24, 32, X Board and Y Board | The board's memory as its loader laid it out: the loader is undone and the romset's files come back in one ZIP, those a clone shares with its parent included | Each file's CRC-32 and SHA-1 (the catalogue's), then the set's identity | enough, but for the sets with a key (the table below) and the twenty-eight sets named under it |
+| Neo Geo | The cartridge as one image: the `.neo` as it was, or the romset's files, the loader and its decryption undone | Each file's CRC-32, and the SHA-256 the report lists for it; that list gives the identity | enough |
+| ZX Spectrum | The machine as the snapshot left it, from which the `.z80` or `.sna` is written again; from 1.15.7 on, the player's file itself | SHA-256 = the game's identity | `.sna` and about nine `.z80` in ten; a tape, a `.szx` and the others from 1.15.7 on |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
@@ -927,17 +955,21 @@ time. A disc needs its size free in the temporary folder (plus 512 MB), checked 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
-| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
-| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
-| Konami 68000, Konami GX400 | The same |
-| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
+| Capcom CPS-2 | Every set needs its key file (`ssf2.key`), which the game never holds |
+| Sega System 16, Sega System 18, Sega System 24, Sega X Board | The sets with an encrypted processor need its key file (`317-0130.key`), which the game never holds; the others don't need your file |
 <!-- /needs-original -->
+
+That is 268 sets of 268 on the CPS-2, 65 of 93 on the System 16, 22 of 26 on the System 18, 11 of 26 on the System 24 and 19 of 23 on the X
+Board. Such a game says at once which file it lacks (`rom_export_part`) and asks for the romset as before.
 
 **Only the game's own files come back**, never the machine's BIOS or firmware, even when the game carries it: the Amiga
 Kickstart, the PlayStation and Neo Geo BIOS, the BIOS or system card of the CD units, the computers' system ROMs. A machine
 that needs one needs it on the PC again, set or found as for any conversion
 ([which files each machine needs](INSTALLING.md#files-some-machines-need-from-you)).
+
+Twenty-eight sets ask for their romset once when they were converted before 1.15.7, because the game does not hold one of their files: the
+eleven System 32 sets with the program of a cabinet link (F1 Super Lap, Jurassic Park, Rad Mobile, Rad Rally and their versions), the sixteen
+Konami sets with PROMs (M.I.A. and the first Teenage Mutant Ninja Turtles), and the prototype of Fantasy Zone on the System 16.
 
 The « older ones » of the first table are exports made before 1.15.0 and never converted since. An Amiga one (WHDLoad) asks
 for its archive, an Adventure (ScummVM) one for its folder, a PC Engine CD one made from a CUE sheet for its disc: the report

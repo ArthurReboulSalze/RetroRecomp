@@ -338,8 +338,8 @@ and compiler caches can be removed with it, when you ask). Back them up if neede
 An existing portable installation is not imported automatically. You can keep
 using it, or close both copies and copy its `datas` and `Games` into the new
 installation before first use. Leave your ROMs where they are. Set per-machine
-ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game on the
-machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks for the machine's ROM folder and
+ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game
+[itself](COMPILED_GAMES.md#finding-a-source-again) where it can, else asks for the machine's ROM folder and
 remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.
