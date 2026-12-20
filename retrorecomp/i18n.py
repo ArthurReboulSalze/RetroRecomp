@@ -174,7 +174,7 @@ STRINGS = {
     'mp_publish_max_ping': ('Max ping (ms, optional)', 'Ping max (ms, facultatif)'),
     'mp_publish_spectators': ('Let players watch', 'Laisser regarder'),
     'mp_publish_note_request': ('Your address stays hidden: it goes only to the players you accept.', "Ton adresse reste cachée : elle ne va qu'aux joueurs que tu acceptes."),
-    'mp_publish_note_public': ('Public: your address is in the list, visible to anyone who reads it. Players see your ping and may watch.', 'Public : ton adresse est dans la liste, visible par quiconque la lit. Les joueurs voient ton ping et peuvent regarder.'),
+    'mp_publish_note_public': ('Public: your address is in the list, visible to anyone who reads it. Players see your ping.', 'Public : ton adresse est dans la liste, visible par quiconque la lit. Les joueurs voient ton ping.'),
     'mp_publish_listed': ('Listed in the online games.', 'Dans la liste des parties en ligne.'),
     'mp_publish_lost': ('The listing was lost. Untick and tick again to publish.', 'La publication a été perdue. Décoche puis recoche pour publier.'),
     'mp_publish_refused': ('The online list refused this room.', 'La liste en ligne a refusé ce salon.'),

@@ -159,7 +159,7 @@ The online list is for finding a game with people you do not know. It opened wit
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
   - each row shows the machine, the game, the players, the mode and the host's account name;
   - « Only my games » keeps the games you have converted, compared on your PC;
-  - a **Public** room also shows its ping and its spectators.
+  - a **Public** room also shows its ping.
 - **Asking to enter** needs a retro-recomp.com account. The host sees your account name and accepts, refuses, or refuses
   and blocks your account. Accepted, your converter receives the room's key, encrypted for you alone, with a pass that is
   yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
@@ -171,10 +171,9 @@ The online list is for finding a game with people you do not know. It opened wit
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
     Players see your ping. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
     offered « On request ».
-  Watching from the list is off since 1.15.7: a PC takes no match in progress from a room it did not choose. In Public, a player
-  on 1.15.6 or earlier who asks to watch is still let in without a click while a spectator place is free. From then on, anyone
-  who enters the room without a player's pass only watches, friends who pasted the key included: invite them to play with
-  one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
+  Nobody watches from the list since 1.15.7: a room offers no spectator place there, and an ask to watch from an older
+  converter is refused. Friends who have your key can still watch. A spectator never takes a seat by itself, neither by
+  « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.
 - **Blocking.** « Block » on a member who came from the list, or « Refuse and block » when someone asks, refuses that
   account from then on, without asking you again. The list of blocked accounts stays on your PC; your room is published

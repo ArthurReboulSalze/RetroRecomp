@@ -1746,7 +1746,7 @@
     "mp_publish_max_ping": "最大 ping（ms，可选）",
     "mp_publish_spectators": "允许观看",
     "mp_publish_note_request": "你的地址保持隐藏：只有你接受的玩家才能看到。",
-    "mp_publish_note_public": "公开：你的地址会出现在列表中，任何阅读列表的人都能看到。玩家能看到你的 ping 并可以观看。",
+    "mp_publish_note_public": "公开：你的地址会出现在列表中，任何阅读列表的人都能看到。玩家能看到你的 ping。",
     "mp_publish_listed": "已在在线游戏列表中。",
     "mp_publish_lost": "公开已丢失。取消后再选一次即可重新公开。",
     "mp_publish_refused": "在线列表拒绝了这个会话。",

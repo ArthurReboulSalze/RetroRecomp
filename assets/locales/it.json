@@ -1746,7 +1746,7 @@
     "mp_publish_max_ping": "Ping max (ms, facoltativo)",
     "mp_publish_spectators": "Lascia guardare",
     "mp_publish_note_request": "Il tuo indirizzo resta nascosto: va solo ai giocatori che accetti.",
-    "mp_publish_note_public": "Pubblica: il tuo indirizzo è nella lista, visibile a chiunque la legga. I giocatori vedono il tuo ping e possono guardare.",
+    "mp_publish_note_public": "Pubblica: il tuo indirizzo è nella lista, visibile a chiunque la legga. I giocatori vedono il tuo ping.",
     "mp_publish_listed": "Nella lista delle partite online.",
     "mp_publish_lost": "La pubblicazione è andata persa. Togli e rimetti la spunta per pubblicare.",
     "mp_publish_refused": "La lista online ha rifiutato questa stanza.",
