@@ -822,12 +822,17 @@ class _Conversion:
                       source_rom=str(self.item.path.resolve()))
         report = _write_report(self.report_path, report)
         # Finish the report before replacing a working executable.
+        from . import kept_original
         from .packing import file_identity, packing_record
         unpacked_identity = file_identity(temporary)
         try:
+            # What this game would not give back of its original: kept at the end of its file (kept_original).
+            kept = kept_original.missing(self.system.id, self.item.path, temporary)
             with timings.phase('publication'):
                 pending = self.pending = publish_build(temporary, target, report, trailer=self.system.identity_trailer,
                                                        emit=self.publish_emit)
+                if kept:
+                    pending = self.pending = kept_original.publish(target, kept, report, pending, emit=self.publish_emit)
         finally:
             temporary.unlink(missing_ok=True)
         # Record what was published (a pending installation waits as a staged copy).
