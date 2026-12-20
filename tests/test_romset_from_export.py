@@ -346,12 +346,19 @@ class Spectrum(unittest.TestCase):
                 reader.write(game, folder)
 
 
+def authored_cartridge() -> bytes:
+    header = bytearray(4096)
+    header[:4] = b'NEO\x01'
+    struct.pack_into('<6I', header, 4, 0x200, 0x20000, 0x10000, 0, 0, 128)
+    return bytes(header) + random.Random(1).randbytes(0x200 + 0x20000 + 0x10000 + 128)
+
+
 class NeoGeo(unittest.TestCase):
     """The cut itself is the C helper's (tools/neogeo_unprepare_selftest.py, which needs a compiler); here, what the converter does of it."""
 
     FILES = {name: name.encode() * 64 for name in ('1-p1.p1', '1-c1.c1', '1-m1.m1')}
     ROW = {'set': 'mine', 'parent': 'theirs', 'title': 'Mine', 'board': 'rom',
-           'files': [{'name': name, 'crc32': zlib.crc32(data), 'region': 0, 'optional': 0} for name, data in FILES.items()]}
+           'files': [{'name': name, 'crc32': zlib.crc32(data), 'region': 'p m   c'.index(name[2]), 'optional': 0} for name, data in FILES.items()]}
     PARENT = {'set': 'theirs', 'parent': '', 'title': 'Theirs', 'board': 'rom', 'files': ROW['files'][1:]}
 
     def setUp(self):
@@ -359,14 +366,18 @@ class NeoGeo(unittest.TestCase):
         built.start()
         self.addCleanup(built.stop)
 
-    def take(self, members, given=None, identity=None):
+    def take(self, members, given=None, identity=None, prepared=True):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        image = authored_cartridge()
+        cartridge = Path(folder.name) / 'prepared.neo'
+        cartridge.write_bytes(image)
+        record = neogeo.parse_neo(cartridge).metadata() if prepared else {'members': [{'sha256': 'another cartridge'}]}
         records = [{'name': name, 'bytes': len(data), 'crc32': zlib.crc32(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in members.items()]
         identity = identity or hashlib.sha256(json.dumps(sorted((r['bytes'], r['sha256']) for r in records)).encode()).hexdigest()
         exe, report = Path(folder.name) / 'Game.exe', Path(folder.name) / 'report.json'
-        exe.write_bytes(pe_with_resources({201: b'NGZ1' + struct.pack('<I', 4096) + zlib.compress(bytes(4096)), 202: b"the player's BIOS"}))
-        report.write_text(json.dumps({'rom': {'set': 'mine', 'sha256': identity, 'members': records}}), encoding='utf-8')
+        exe.write_bytes(pe_with_resources({201: b'NGZ1' + struct.pack('<I', len(image)) + zlib.compress(image), 202: b"the player's BIOS"}))
+        report.write_text(json.dumps({'rom': {'set': 'mine', 'sha256': identity, 'members': records}, 'prepared_cartridge': record}), encoding='utf-8')
         game = SimpleNamespace(executable=str(exe), system='ng', identity=identity, title='Mine', report=str(report), source='')
         out = Path(folder.name) / 'taken'
         out.mkdir()
@@ -392,6 +403,9 @@ class NeoGeo(unittest.TestCase):
         game, taken, out = self.take({'1-p1.p1': self.FILES['1-p1.p1']})
         self.assertEqual(self.names(taken), ['1-p1.p1'])
         self.assertEqual(self.names(out / 'theirs.zip'), ['1-c1.c1', '1-m1.m1'])
+        self.assertEqual(len(list(out.iterdir())), 2)
+        with self.assertRaises(reader.CannotGiveBack):              # files no list names, out of an image the report does not record
+            self.take({'1-p1.p1': self.FILES['1-p1.p1']}, prepared=False)
 
     def test_a_set_among_other_versions_is_claimed_under_the_archives_identity(self):
         game, taken, out = self.take({**self.FILES, 'other-p1.p1': b'another version'})
@@ -414,11 +428,20 @@ class NeoGeo(unittest.TestCase):
             self.take(self.FILES, given={**self.FILES, '1-c1.c1': b'other'})
         self.assertIsNone(self.take(self.FILES, identity='a' * 64)[1])      # a list of files that is not the game's
 
+    def test_a_new_game_keeps_the_files_its_cartridge_does_not_hold_whole(self):
+        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.neogeo_catalogue.catalogue', return_value=[self.ROW, self.PARENT]), \
+                patch.object(neogeo_unprepare, 'files_of', return_value=({}, ['1-p1.p1', '1-m1.m1'])):
+            source, parent, program = Path(folder) / 'mine.zip', Path(folder) / 'theirs.zip', Path(folder) / 'built'
+            for path, names in ((source, ('1-p1.p1',)), (parent, ('1-c1.c1', '1-m1.m1'))):
+                with zipfile.ZipFile(path, 'w') as archive:
+                    for name in names:
+                        archive.writestr('renamed-' + name, self.FILES[name])
+            program.write_bytes(pe_with_resources({201: b'NGZ1' + struct.pack('<I', 4096) + zlib.compress(bytes(4096))}))
+            self.assertEqual(kept_original.missing('ng', source, program), {name: self.FILES[name] for name in ('1-p1.p1', '1-m1.m1')})
+            self.assertEqual(kept_original.missing('ng', source.with_suffix('.neo'), program), {})
+
     def test_a_cartridge_file_comes_back_as_it_was(self):
-        header = bytearray(4096)
-        header[:4] = b'NEO\x01'
-        struct.pack_into('<6I', header, 4, 0x200, 0x20000, 0x10000, 0, 0, 128)
-        image = bytes(header) + random.Random(1).randbytes(0x200 + 0x20000 + 0x10000 + 128)
+        image = authored_cartridge()
         with tempfile.TemporaryDirectory() as folder:
             cartridge = Path(folder) / 'mine.neo'
             cartridge.write_bytes(image)

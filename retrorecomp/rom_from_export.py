@@ -43,6 +43,7 @@ import subprocess
 import tempfile
 import threading
 import zipfile
+import zlib
 
 from . import kept_original, packing, recovered, romset_from_export
 from .paths import ASSETS
@@ -875,12 +876,21 @@ def _neogeo_files(game, report: dict, directory: Path) -> Path | None:
         digests.setdefault(item['crc32'], set()).add(item['sha256'])
     files, _ = neogeo_unprepare.files_of(row['set'], image)
     parts = {part['name']: part for part in row['files']}
+    files.update({name: data for name, data in kept_original.read(game.executable).items()
+                  if name in parts and zlib.crc32(data) == parts[name]['crc32']})
     files = {name: data for name, data in files.items() if _digest(data) in digests.get(parts[name]['crc32'], {_digest(data)})}
     if lacking := [part for part in row['files'] if not part['optional'] and part['name'] not in files]:
         raise _not_held(lacking)
     by_digest = {_digest(data): data for data in files.values()}
     own = {item['name']: by_digest[item['sha256']] for item in members if item['sha256'] in by_digest}
     shared = {name: data for name, data in files.items() if parts[name]['crc32'] not in digests}         # a clone's, from its parent's archive
+    if shared:                                                  # not in the report's list: the image they come out of must be the one it recorded
+        whole = directory / 'cartridge.neo'
+        whole.write_bytes(image)
+        regions = [item['sha256'] for item in neogeo.parse_neo(whole).members]
+        whole.unlink()
+        if regions != [item.get('sha256') for item in (report.get('prepared_cartridge') or {}).get('members') or ()]:
+            raise _not_held(parts[name] for name in shared)
     parent = rows.get(row['parent'])
     target = directory / (row['set'] + '.zip')
     if len(own) == len(members):
@@ -892,6 +902,31 @@ def _neogeo_files(game, report: dict, directory: Path) -> Path | None:
     _zip(target, files)
     recovered.claim(target, recovered.Claim(_digest(target.read_bytes()), game.identity))
     return target
+
+
+def _keep_neogeo(source: Path, program: Path) -> dict[str, bytes]:
+    """The files of a romset that its prepared cartridge does not hold whole: a few, and some bootlegs', whose program the loader patches."""
+    from . import neogeo, neogeo_unprepare
+    from .neogeo_catalogue import catalogue
+    if source.suffix.casefold() == '.neo':
+        return {}
+    rows = {row['set']: row for row in catalogue()}
+    try:
+        row = rows[neogeo.identify_set(source, list(rows.values()))['set']]
+    except (KeyError, ValueError):
+        return {}                                               # a cartridge outside the catalogue: the game holds it as it was read
+    data = program.read_bytes()
+    blob = {**_elf_resources(data), **_pe_resources(data)}[BOARD_RESOURCE]
+    missing = set(neogeo_unprepare.files_of(row['set'], neogeo_unprepare.cartridge(blob))[1])
+    wanted = {part['crc32']: part['name'] for part in row['files'] if part['name'] in missing}
+    kept = {}
+    for archive in (source, source.with_name(row['parent'] + '.zip')):
+        if wanted and archive.is_file():
+            with zipfile.ZipFile(archive) as opened:
+                for entry in opened.infolist():
+                    if entry.CRC in wanted:
+                        kept[wanted.pop(entry.CRC)] = opened.read(entry)
+    return kept
 
 
 # ---- ZX Spectrum: the original kept beside the game, or the snapshot written again from its machine (zxs_from_export) -------------------
@@ -925,7 +960,7 @@ def _keep_zxs(source: Path, program: Path) -> dict[str, bytes]:
 
 
 # What a finished game does not give back of its original, asked by the batch when it publishes one (kept_original).
-KEEPERS = {'zxs': _keep_zxs, **{system: partial(_keep_romset, system) for system in ROMSETS}}
+KEEPERS = {'zxs': _keep_zxs, 'ng': _keep_neogeo, **{system: partial(_keep_romset, system) for system in ROMSETS}}
 
 
 def _start_file(report: dict, target: Path) -> None:

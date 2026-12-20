@@ -5,7 +5,8 @@
     python -B tools/neogeo_unprepare_selftest.py --all      every set of the loader (most of an hour)
 
 The loader prepares the made-up files as it prepares a player's; the helper reads the image; every byte it calls known must be the file's. A file
-it cannot know whole is counted: the bootlegs whose program the loader patches, and the parts of a ROM no image holds.
+it cannot know whole is counted: the parts of a ROM no image holds. A bootleg whose bytes the loader mixes or patches may have a wrong byte, which
+the converter refuses by the file's CRC-32 (and keeps that file beside a new game): counted, and no failure.
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ def main(arguments: list[str]) -> int:
     failed = 0
     for name in names:
         whole, partly, wrong = check(helper, checks, name)
-        failed += bool(wrong)
+        failed += bool(wrong) and not kinds.get(name, '').startswith('boot_')
         print(f'{name} ({kinds.get(name)}): {whole} whole, {partly} partly known, {wrong} wrong', flush=True)
     print(f'{len(names)} sets, {failed} failed')
     return 1 if failed else 0
