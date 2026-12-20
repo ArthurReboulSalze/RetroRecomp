@@ -247,6 +247,9 @@ the options' « Automatic disc change » row turns it off, and Change disc (N) s
 The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
 per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
 memory cards stay beside them.
+The names a disc set is read from grow for every machine of CDs (the PlayStation and the Philips CD-i): « (CD 1) », « (Disque 1) », « (Disco 1) »,
+« (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
+name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
 
 ## The queue's saved files in 1.15.7 (no stamp moves)
 

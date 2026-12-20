@@ -2652,6 +2652,11 @@
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 da sole: MSX; F6-F10: Maiusc+F1-F5"
   },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Cambio disco automatico: %s",
+    "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
+    "Select + R1 held": "Select + R1 tenuti"
+  },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Mouse catturato (clic centrale per liberarlo)",
     "Mouse released (click to take it back)": "Mouse liberato (clic per riprenderlo)",

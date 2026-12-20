@@ -21,6 +21,7 @@
 #include "psx_session.h"
 #include "hostkit/hostkit.h"
 #include "hostkit/hostkit_internal.h"      /* rrhk_pad_mask, rrhk_pad_hide: the pad's held buttons, read only (disc_combo) */
+#include "hostkit/words/psx.inc"   /* its own game-menu words (rr_words_add) */
 #include "runtime_i18n.h"
 
 int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]);
@@ -474,24 +475,15 @@ static bool gun_plugged(void) { return rr_psx_host_gun_plugged() != 0; }
 static int auto_disc_on = 1;
 static unsigned auto_disc_told;
 static bool several_discs(void) { return rr_psx_disc_count(rr_psx_host_session()) > 1; }
-static const char *auto_disc_label(void) {
-    static const char *const label[5] = {"Automatic disc change: %s", "Changement de disque auto : %s", "Disc automatisch wechseln: %s",
-                                         "Cambio de disco auto: %s", "Cambio disco automatico: %s"};
-    return label[row_language()];
-}
-static const char *on_off(int on) {
-    static const char *const words[2][5] = {{"Off", "Non", "Aus", "No", "No"}, {"On", "Oui", "An", "Si", "Si"}};
-    return words[on != 0][row_language()];
-}
+static const char *auto_disc_label(void) { return rr_tr("Automatic disc change: %s"); }
+static const char *on_off(int on) { return rr_tr(on ? "On" : "Off"); }
 static void auto_disc_notice(void) {
-    static const char *const text[5] = {"Disc %d/%d (automatic)", "Disque %d/%d (auto)", "Disc %d/%d (automatisch)", "Disco %d/%d (auto)",
-                                        "Disco %d/%d (auto)"};
     const unsigned changes = rr_psx_host_auto_changes();
     if (changes == auto_disc_told) return;
     auto_disc_told = changes;
     RrPsxSession *s = rr_psx_host_session();
     char plate[96];
-    snprintf(plate, sizeof plate, text[row_language()], rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
+    snprintf(plate, sizeof plate, rr_tr("Disc %d/%d (automatic)"), rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
     rrhk_notice(plate, 2500);
 }
 /* « Change disc » on the pad (1.15.7, the lead's choice of 21 December 2026): Select + R1 held half a second on a player's pad, in a game of
@@ -522,6 +514,11 @@ static void disc_combo(void) {
             rrhk_notice(plate, 1800);
         }
     }
+}
+
+/* The F1 page: Change disc on the pad, which the bindings page does not show (a combination of the PlayStation's own). */
+static void help_rows(RrhkHelp *help) {
+    if (several_discs()) rrhk_help_input(help, RRHK_HELP_PAD, "Select + R1 held", "Change disc");
 }
 
 static void settings_loaded(RrhkUi *ui) {
@@ -684,7 +681,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .page = GUN_KIND ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
             .pointer_optional = !RR_PSX_GUN1 && RR_PSX_GUN2,
             .pointer_active = RR_PSX_GUN_CHOICE ? gun_plugged : NULL, .option_rows = option_rows, .key_event = key_event,
-            .settings_loaded = settings_loaded,
+            .settings_loaded = settings_loaded, .help_rows = help_rows,
+            .words = RR_WORDS_PSX_ROWS, .word_count = RR_WORDS_PSX_COUNT,
             .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN1 && RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,

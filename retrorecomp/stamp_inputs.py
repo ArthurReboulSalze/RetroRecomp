@@ -1804,6 +1804,7 @@ INPUTS = _resolve({
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
     ('psx',): (
+        'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/psx_machine/CMakeLists.txt',
         'native/psx_machine/psx_main.c',
         'native/psx_machine/psx_observe.c',

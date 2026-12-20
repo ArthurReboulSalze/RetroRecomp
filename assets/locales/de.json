@@ -2652,6 +2652,11 @@
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 allein: MSX; F6-F10: Umschalt+F1-F5"
   },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Disc automatisch wechseln: %s",
+    "Disc %d/%d (automatic)": "Disc %d/%d (automatisch)",
+    "Select + R1 held": "Select + R1 gehalten"
+  },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Maus gefangen (mittlere Taste gibt sie frei)",
     "Mouse released (click to take it back)": "Maus frei (Klick fängt sie wieder)",

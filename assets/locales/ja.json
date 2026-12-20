@@ -2652,6 +2652,11 @@
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 だけ: MSX、F6-F10: Shift+F1-F5"
   },
+  "runtime:psx": {
+    "Automatic disc change: %s": "ディスク自動交換：%s",
+    "Disc %d/%d (automatic)": "ディスク %d/%d（自動）",
+    "Select + R1 held": "Select + R1 長押し"
+  },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "マウスをキャプチャしました（中クリックで解除）",
     "Mouse released (click to take it back)": "マウスを解除しました（クリックで戻す）",
