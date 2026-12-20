@@ -15,6 +15,7 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "console16_state.h"
+#include "display_settings.h"
 #include "retro_menu.h"
 #include "psx_game.h"
 #include "psx_session.h"
@@ -36,6 +37,9 @@ int rr_psx_host_card_commit(void);
 void rr_psx_host_effects(int allowed);
 uint64_t rr_psx_host_digest(void);
 RrPsxSession *rr_psx_host_session(void);
+void rr_psx_host_auto_disc(int on);
+unsigned rr_psx_host_auto_changes(void);
+static void auto_disc_notice(void);       /* a change the session made by itself, told (below) */
 void rr_psx_host_gun(int port, int x, int y, unsigned buttons);   /* 0 to RR_PSX_GUN_SPAN - 1 across the shown picture */
 int rr_psx_host_gun_plugged(void);
 void rr_psx_host_plug_gun(int gun);
@@ -406,6 +410,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         pads[p] = stick_directions(p, pads[p], axes[p]);
     }
     const bool ran = rr_psx_host_frame(pads, axes) != 0;
+    auto_disc_notice();
     /* A memory card file the game could not use never stops it: it is set aside, the player is told once. */
     static bool card_told;
     if (!card_told) {
@@ -460,12 +465,54 @@ static const char *gun_row_value(void) {
 }
 /* With the pad plugged the kit shows no gun at all: no reticle, no aim taken from the pad, no gun page (RrhkMachine.pointer_active). */
 static bool gun_plugged(void) { return rr_psx_host_gun_plugged() != 0; }
+/* The automatic disc change (psx_session.c), a row of the options in a game of several discs, On unless the player turned it off
+ * (kept per game, [PlayStation.Machine] auto_disc). Never in a match: the disc is everyone's, changed by the host's « Change disc ». */
+#define AUTO_DISC_ROW (SDL_NUM_SCANCODES + 3)
+static int auto_disc_on = 1;
+static unsigned auto_disc_told;
+static bool several_discs(void) { return rr_psx_disc_count(rr_psx_host_session()) > 1; }
+static const char *auto_disc_label(void) {
+    static const char *const label[5] = {"Automatic disc change: %s", "Changement de disque auto : %s", "Disc automatisch wechseln: %s",
+                                         "Cambio de disco auto: %s", "Cambio disco automatico: %s"};
+    return label[row_language()];
+}
+static const char *on_off(int on) {
+    static const char *const words[2][5] = {{"Off", "Non", "Aus", "No", "No"}, {"On", "Oui", "An", "Si", "Si"}};
+    return words[on != 0][row_language()];
+}
+static void auto_disc_notice(void) {
+    static const char *const text[5] = {"Disc %d/%d (automatic)", "Disque %d/%d (auto)", "Disc %d/%d (automatisch)", "Disco %d/%d (auto)",
+                                        "Disco %d/%d (auto)"};
+    const unsigned changes = rr_psx_host_auto_changes();
+    if (changes == auto_disc_told) return;
+    auto_disc_told = changes;
+    RrPsxSession *s = rr_psx_host_session();
+    char plate[96];
+    snprintf(plate, sizeof plate, text[row_language()], rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
+    rrhk_notice(plate, 2500);
+}
+static void settings_loaded(RrhkUi *ui) {
+    auto_disc_on = rr_ini_int(L"PlayStation.Machine", L"auto_disc", 1, ui->ini_file) != 0;
+    rr_psx_host_auto_disc(auto_disc_on);
+}
+
 static void option_rows(int slot, RrhkOptionRows *rows) {
     if (slot == 1 && RR_PSX_GUN_CHOICE != 0) rrhk_option_row_run(rows, GUN_ROW, RR_ICON_ROW_GAMEPAD, gun_row_label(), gun_row_value());
+    if (slot == 1 && several_discs()) rrhk_option_row_run(rows, AUTO_DISC_ROW, RR_ICON_ROW_DISK, auto_disc_label(), on_off(auto_disc_on));
 }
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     char plate[96];
-    (void)ui; (void)running;
+    (void)running;
+    if ((int)key == AUTO_DISC_ROW && several_discs()) {
+        if (in_match) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
+        auto_disc_on = !auto_disc_on;
+        rr_psx_host_auto_disc(auto_disc_on);
+        snprintf(plate, sizeof plate, auto_disc_label(), on_off(auto_disc_on));
+        rrhk_notice(plate, 2500);
+        if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"PlayStation.Machine", L"auto_disc", auto_disc_on))
+            snprintf(ui->status, sizeof ui->status, "%s", rr_tr("Config unavailable"));
+        return true;
+    }
     if ((int)key != GUN_ROW || !RR_PSX_GUN_CHOICE) return false;
     if (in_match && !match_host()) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
     const int gun = !gun_chosen();
@@ -604,6 +651,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .page = GUN_KIND ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
             .pointer_optional = !RR_PSX_GUN1 && RR_PSX_GUN2,
             .pointer_active = RR_PSX_GUN_CHOICE ? gun_plugged : NULL, .option_rows = option_rows, .key_event = key_event,
+            .settings_loaded = settings_loaded,
             .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN1 && RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,

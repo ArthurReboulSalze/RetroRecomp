@@ -563,6 +563,20 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'static INLINE bool ChCan(const unsigned ch, const uint32_t CRModeCache)\n{\n'
      '   /* Retro-Recomp modification (GPL-2.0, like this file): a channel runs only while DPCR enables it. */\n'
      '   if(!(DMAControl & (8U << (ch * 4))))\n      return false;\n\n'),
+    # Every command the CD controller starts is told to the session (psx_session.c, the automatic disc change): a hook, NULL until the
+    # session sets it, so a program built from this tree without the session links and runs as before.
+    ('mednafen/psx/cdc.c',
+     'static const CDC_CTEntry Commands[0x20] =\n',
+     '/* Retro-Recomp modification (GPL-2.0, like this file): each command started, for the host (see retrorecomp/psx_beetle.py). */\n'
+     'void (*rr_psx_cd_hook)(unsigned command) = NULL;\n'
+     'static const CDC_CTEntry Commands[0x20] =\n'),
+    ('mednafen/psx/cdc.c',
+     '                        const CDC_CTEntry *command = &Commands[cdc->PendingCommand];\n'
+     '                        next_time = command->func(cdc, cdc->ArgsReceiveIn, cdc->ArgsReceiveBuf);\n',
+     '                        const CDC_CTEntry *command = &Commands[cdc->PendingCommand];\n'
+     '                        if (rr_psx_cd_hook)\n'
+     '                           rr_psx_cd_hook(cdc->PendingCommand);\n'
+     '                        next_time = command->func(cdc, cdc->ArgsReceiveIn, cdc->ArgsReceiveBuf);\n'),
 ]
 
 

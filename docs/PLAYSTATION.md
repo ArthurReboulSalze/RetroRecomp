@@ -94,9 +94,19 @@ compared with the figures of a machine whose game code is translated, and it say
   Fantasy VII and Metal Gear Solid ask for disc 1 when started on disc 2, take it and start; Command & Conquer, Red Alert and Resident Evil 2 start their disc 2. These last
   three never ask: a disc changed while they load leaves them waiting, and Restart starts the new disc;
   a quick state taken during a swap and loaded by another process gives the same run on every frame. **Each conversion now checks it:** every disc
-  after the first has a route of its own (`disc-2`, `disc-3`...), which changes to that disc, restarts, and must find it in the core's drive, read it,
-  give the interpreter's run on every frame, and take a quick state that a process started on disc 1 loads; else the conversion is refused. A disc
-  with a program of its own (Resident Evil 2) is played as long as the first one, so its code becomes native steps too.
+  after the first has a route of its own (`disc-2`, `disc-3`...), which changes to that disc, restarts, and must find it in the core's drive (else
+  the conversion is refused: the change is ours), give the interpreter's run on every frame, and take a quick state that a process started on disc 1
+  loads. Whether that disc then starts by itself, shows a notice or waits is the game's: the report says it (`disc.changes`), it never refuses. A disc
+  with a program of its own (Resident Evil 2) is played as long as the first one, so its code becomes native steps too: each further disc adds
+  about 20 to 40 seconds to a conversion.
+- **Automatic disc change** (1.15.7, on unless turned off: the options' « Automatic disc change » row of a game of several discs, or `--auto-disc 0`).
+  A game that asks for another disc stops the drive (Stop) and then only asks for its status (GetStat), waiting for the lid to open. Two
+  seconds of that, the lid closed and no change going on, and the next disc goes in, as Change disc puts it, with the notice « Disc 2/3 (automatic) »;
+  a wrong disc makes the game ask again, and the next one goes in. Never in a multiplayer match (the host's Change disc changes everyone's disc).
+  Final Fantasy VII started on disc 2 asks for disc 1 and gets it (discs 3 then 1) and starts; Metal Gear Solid asks for disc 1 and gets it. Abe's
+  Exoddus waits for its disc with Pause, exactly as it waits in its own menu, so it is left to Change disc and no notice is shown. No Stop in
+  26 routes of the 13 games of several discs of the player's library and none in the panel's 14 routes, whose traces stay identical
+  (`.build/psx-auto/`, CD command logs; the routes press Start and Cross for minutes: not every game reached a game over or a save).
 - **Aspect ratio.** "Corrected", the default, shows the console's own pixel shape: with the overscan cropped (the default) that is
   1.22 wide for 1 high for most games (the part of a 4:3 line the game draws), so a fullscreen picture keeps black bars at its
   sides. "4:3" fills a 4:3 area instead and stretches the picture about 9 % wider than the console's signal; "Uncorrected" shows
