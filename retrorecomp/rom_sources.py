@@ -257,6 +257,19 @@ def _write_playlist(directory, name, disks, marker=None, left_out=()):
     return target
 
 
+SHEETS = ('.cue', '.ccd')
+
+
+def _one_per_disc(disks):
+    """The members of a set, one per disc: an image that a sheet of the same name beside it describes (« (Disc 1).cue » and
+    « (Disc 1).img », a CloneCD set) is that sheet's, not a disc of its own."""
+    disks = list(disks)
+    sheets = {(os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) for disk in disks
+              if Path(disk[4]).suffix.casefold() in SHEETS}
+    return [disk for disk in disks if Path(disk[4]).suffix.casefold() in SHEETS
+            or (os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) not in sheets]
+
+
 def disk_sets(paths, directory=None):
     """Queue each multi-disk set once, as an ordered playlist.
 
@@ -319,7 +332,7 @@ def disk_sets(paths, directory=None):
         if key in emitted:
             continue
         emitted.add(key)
-        disks = sorted(groups[key].values(), key=lambda disk: disk[2])
+        disks = sorted(_one_per_disc(groups[key].values()), key=lambda disk: disk[2])
         # Absolute: the generated playlist lives elsewhere than the disks.
         files = [Path(os.path.abspath(disk[4])) for disk in disks]
         numbers = [disk[2] for disk in disks]
