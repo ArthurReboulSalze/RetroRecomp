@@ -10,12 +10,14 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp import cdi_build, cdi_conversion, cdi_dvc, cdi_engine, cdi_rom, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
+from retrorecomp import bios_tree, cdi, firmware_search, paths, cdi_build, cdi_conversion, cdi_dvc, cdi_engine, cdi_rom, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
+from retrorecomp.systems import get_profile  # noqa: E402
 from tests.test_cdi_codegen import names  # noqa: E402
 
 LISTED = names(op_link=0x4E55, op_moveq=0x7001, op_rts=0x4E75, op_bcc=0x6100, op_trap=0x4E40, op_lea=0x41FA, op_unlk=0x4E5D)
@@ -212,6 +214,51 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(cdi_rom.cartridge(player).data, image)
             (folder / 'cdi490a.zip').write_bytes(b'not a zip')
             self.assertIsNone(cdi_rom.cartridge(player))
+
+    def test_adding_the_cartridge_rom_changes_only_the_games_that_hold_mpeg(self):
+        item = SimpleNamespace(path=Path('game.cue'), sha256='e' * 64)
+        fake = cdi_rom.CartridgeRom(Path('vmpega.rom'), bytes(cdi_rom.CARTRIDGE_BYTES))
+        with mock.patch.object(cdi, 'player_rom', return_value=None):
+            with mock.patch.object(cdi_rom, 'cartridge', return_value=None), mock.patch.object(cdi, 'holds_video') as read:
+                plain = cdi.machine_identity('player.rom', '', item)
+                read.assert_not_called()                                    # without a cartridge ROM no disc is read for it
+            with mock.patch.object(cdi_rom, 'cartridge', return_value=fake):
+                with mock.patch.object(cdi, 'holds_video', return_value=False):
+                    self.assertEqual(cdi.machine_identity('player.rom', 'vmpega.rom', item), plain)
+                with mock.patch.object(cdi, 'holds_video', return_value=True):
+                    self.assertNotEqual(cdi.machine_identity('player.rom', 'vmpega.rom', item), plain)
+
+    def test_a_disc_is_read_once_to_know_whether_it_holds_mpeg(self):
+        def sector(mode=0x08, coding=0):
+            return b'\0' * 15 + b'\x02' + bytes((1, 0, mode, coding)) * 2 + bytes(2352 - 24)
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            answers = []
+            for name, third in (('plain', sector(0x24, 0x05)), ('video', sector(0x62, 0x0F)), ('sound', sector(0x64, 0x7F))):
+                (folder / f'{name}.bin').write_bytes(sector() + sector() + third)
+                (folder / f'{name}.cue').write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+                answers.append(cdi_static.disc_holds_video(folder / f'{name}.cue'))
+            self.assertEqual(answers, [False, True, True])
+            found = SimpleNamespace(members=(folder / 'video.cue',))
+            with mock.patch.object(paths, 'data_directory', return_value=folder / 'datas'), \
+                    mock.patch.object(cdi, 'read_input', return_value=found) as read:
+                self.assertTrue(cdi.holds_video(folder / 'video.cue', 'f' * 64))
+                self.assertTrue(cdi.holds_video(folder / 'video.cue', 'f' * 64))
+                read.assert_called_once()
+
+    def test_the_folder_search_finds_the_cartridge_rom_by_its_checksum(self):
+        image = bytes(range(256)) * 512                                                        # authored: 128 KiB
+        with mock.patch.multiple(cdi_rom, CARTRIDGE_CRC=zlib.crc32(image), CARTRIDGE_TWICE_CRC=zlib.crc32(image * 2)), \
+                tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'deep' / 'down').mkdir(parents=True)
+            (root / 'deep' / 'down' / 'any name.bin').write_bytes(image * 2)
+            (root / 'other.rom').write_bytes(bytes(len(image)))
+            hits = firmware_search.search(root).hits['cdi_cartridge_rom']
+            self.assertEqual([hit.path for hit in hits], [root / 'deep' / 'down' / 'any name.bin'])
+            self.assertEqual(cdi_rom.cartridge(str(hits[0].path), None).data, image)
+        self.assertIn('cdi_cartridge_rom', get_profile('cdi').option_key_names)
+        self.assertTrue(bios_tree.optional('cdi_cartridge_rom'))
 
     def test_a_state_belongs_to_the_disc_the_rom_and_the_machine(self):
         first = cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True)

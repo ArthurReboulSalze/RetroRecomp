@@ -136,7 +136,7 @@ def choose(candidates) -> PlayerRom | None:
 CARTRIDGE_BYTES = 128 * 1024
 CARTRIDGE_CRC, CARTRIDGE_TWICE_CRC = 0x3685382E, 0xDB264E8B
 CARTRIDGE_EVEN_CRC, CARTRIDGE_ODD_CRC = 0x30BA9273, 0x623EDB1F
-# Looked for beside the player ROM, by these names (a folder or a ZIP given in Options is searched whole).
+# Looked for beside the file given, by these names (a folder or a ZIP given is searched whole).
 CARTRIDGE_NAMES = ('vmpega.rom', 'cdi490a.zip')
 
 
@@ -158,7 +158,7 @@ def _cartridge_image(blob: bytes) -> bytes | None:
     return None
 
 
-def _cartridge_in(path: Path) -> bytes | None:
+def cartridge_in(path: Path) -> bytes | None:
     """The cartridge image a file holds (a raw ROM, or a ZIP with it whole or in MAME's two halves)."""
     size = path.stat().st_size
     if path.suffix.lower() != '.zip':
@@ -182,9 +182,13 @@ def _cartridge_in(path: Path) -> bytes | None:
     return None
 
 
-def cartridge(option) -> CartridgeRom | None:
-    """The Digital Video cartridge's ROM in the player ROM's own place: the file itself or its folder's `CARTRIDGE_NAMES`, or any file
-    of the folder given (None: none there)."""
+def cartridge(*options) -> CartridgeRom | None:
+    """The first Digital Video cartridge ROM of these places, in order (the cartridge's own field, then the player ROM's): the file itself
+    or its folder's `CARTRIDGE_NAMES`, or any file of a folder given (None: none there)."""
+    return next((found for option in options if (found := _cartridge_at(option)) is not None), None)
+
+
+def _cartridge_at(option) -> CartridgeRom | None:
     if not option:
         return None
     path = Path(option)
@@ -194,7 +198,7 @@ def cartridge(option) -> CartridgeRom | None:
         return None
     for file in files:
         try:
-            if file.is_file() and (image := _cartridge_in(file)) is not None:
+            if file.is_file() and (image := cartridge_in(file)) is not None:
                 return CartridgeRom(file, image)
         except (OSError, zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError):
             continue

@@ -88,7 +88,9 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 - **The Digital Video cartridge** (MPEG films): being built, not yet proven on a real game. A game whose disc holds MPEG video is built with the
   engine's model of the cartridge and its MPEG-1 decoders (`retrorecomp/cdi_dvc.py`) when the player's own cartridge ROM (`vmpega.rom` or MAME's
-  `cdi490a.zip`, 128 KiB of drivers, never shipped) is beside the player ROM or in the folder given (adding it there converts the CD-i games again); without it, as before. A disc that
+  `cdi490a.zip`, 128 KiB of drivers, never shipped) is set in Options (« Find firmware in a folder… » and the BIOS tree find it by its
+  checksum) or lies beside the player ROM; without it, as before. Adding it converts again only the games whose discs hold MPEG video
+  (read whole once per disc to know it, remembered in `datas/cdi-video.json`). A disc that
   needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
   says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway. The report also names the missing hardware
   (`missing_hardware`), which the window says on the game's row (« Ready · needs Digital Video ») and in « My games ».
@@ -106,7 +108,7 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
-| Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. PAL or NTSC is the video timing of the conversion list. Nothing else |
+| Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. Optionally your **Digital Video cartridge ROM** (section 3). PAL or NTSC is the video timing of the conversion list. Nothing else |
 | The disc | every disc of the game, held after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.

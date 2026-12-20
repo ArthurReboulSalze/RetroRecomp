@@ -123,7 +123,9 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     embed_resources(project, resources)
     _write(project / STEPS / 'cdi_game.h', '#pragma once\n'
            f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n'
-           + (f'#define RR_CDI_HELP_{HELP[item.disc_sha256]}\n' if item.disc_sha256 in HELP else ''))
+           + (f'#define RR_CDI_HELP_{HELP[item.disc_sha256]}\n' if item.disc_sha256 in HELP else '')
+           # A game with the Digital Video cartridge is another machine: two players match only with the same one.
+           + (f'#define RR_CDI_CARTRIDGE_ROM "{cartridge.sha256}"\n' if cartridge is not None else ''))
     _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal, cartridge.sha256 if cartridge is not None else ''))
     _write(project / 'CMakeLists.txt', game_cmake(cartridge is not None))
     stage(project, 'cdi', item.sha256)

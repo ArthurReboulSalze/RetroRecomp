@@ -278,7 +278,8 @@ def read_handlers(executable: Path, target: Path) -> list[str]:
 # ------------------------------------------------------------------ the conversion
 
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=3, frames=3600, scan_level=None,
-            standard_override=None, profile=None, cdi_player_rom=None, emit=print, **unused) -> Path:
+            standard_override=None, profile=None, cdi_player_rom=None, cdi_cartridge_rom=None,
+            emit=print, **unused) -> Path:
     if not converter_available():
         raise ConversionError(NOT_YET)
     item = cdi.read_input(path)          # of a set of discs, all of them: `item.path` is the one the game starts from
@@ -346,11 +347,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         timings['disc'] = round(time.perf_counter() - phase, 3)
         emit(f'Philips CD-i: {held.describe()}')
         video = cdi_static.video_discs(pack)
-        cartridge = cdi_rom.cartridge(cdi_player_rom) if video else None
+        cartridge = cdi_rom.cartridge(cdi_cartridge_rom, cdi_player_rom) if video else None
         if cartridge is not None:
             emit(f'Philips CD-i: This game holds MPEG video: it is built with the Digital Video cartridge ({cartridge.path.name}), which no real game has been played with yet.')
         elif video:
-            emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, which is not emulated. Its films, or the whole game, will not play.')
+            emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, and no cartridge ROM was found (Options, Philips CD-i). Its films, or the whole game, will not play.')
         phase = time.perf_counter()
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}
