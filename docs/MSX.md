@@ -223,7 +223,7 @@ is a latch, 00h at power-on.
 **Not modelled:** WTE's wait states (no access slots here), the VDS pin, the horizontal scroll in the text modes. **Not yet:** cassettes,
 disks on the MSX1 and MSX2 profiles.
 
-**MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.6.4 (MIT, vendored unmodified in
+**MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.7.1 (MIT, vendored unmodified in
 `native/msx_machine/emu2413/`, the files the NES engine vendors for its VRC7), one sample every 72 Z80 cycles at its own rate, added to the
 other sounds; its BIOS in slot 3-1 page 1: C-BIOS's music ROM by default, or your own (16 KiB with the "APRLOPLL" signature, Options > MSX2+,
 never shipped). Since 1.11.0 an MSX or MSX2 cartridge that names it gets it too ([section 2](#2-how-the-conversion-works)); every other MSX or MSX2 game links nothing of it. Its level against the PSG was set to openMSX 22.0's balance on an authored cartridge (`tools/msx_fm_cart.py`, one voice

@@ -53,6 +53,23 @@ began; before, that disk kept the later bytes.
 - **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/`): their exports are outdated once. No host or
   build stamp moves, and no other machine's.
 
+## MSX-MUSIC: emu2413 1.7.1 (1.15.7)
+
+The YM2413 of MSX-MUSIC (every MSX2+, and the MSX and MSX2 games that look for it) runs on emu2413 **1.7.1** (was 1.6.4), vendored unmodified.
+Its one change for us: in the decay phase the envelope no longer takes one more decay step once it is at the sustain level, as the chip's
+envelope is described. A tone whose sustain level is reached sits one or two envelope steps louder than before; a tone that never reaches it
+sounds as before. The chip's state is unchanged, so the quick states keep their layout. It adds a YM2420 chip type our games never select.
+
+No other stamp moves than the MSX, MSX2 and MSX2+ **game** stamps already declared for 1.15.7 (above): their exports are converted again once.
+
+**Checked** (21 December 2026): 1,500 random register programs on both versions of the chip: 337 differ, and in every one the first
+differing sample is at or after the old chip's switch from decay to sustain; the programs that never reach it are identical. Seven games
+played 7,200 frames headless on one script, before and after: the picture trace, the CPU and every field of the report are equal; the
+sound differs on Laydock 2, Golvellius II, F-1 Spirit 3D Special and Arc (they write to the FM chip) and is identical, sample for sample, on
+Contra, 1942 and Quinpl. A quick state of a game converted before loads in the new one. This is the chip's envelope, not a comparison with
+a real YM2413 or a listening test.
+
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 

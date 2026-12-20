@@ -542,7 +542,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'display_aspect': '4:3'},
         'audio_cpu': None,
         'audio_model': {'kind': 'AY-3-8910, key click and Konami SCC (our own C)'
-                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.6.4' if music else '')
+                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.7.1' if music else '')
                                 + '; mixing levels stated, not validated',
                         'rate': 44100, 'channels': 1},
         'counter_unit': 'cycles', 'physical_latency_measured': False, 'latency_ms': None,
@@ -668,7 +668,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
                 f'MSX-MUSIC, for a cartridge that looks for it (I/O ports 7Ch-7Dh, its BIOS in slot {slot})')
         units.append({'id': 'ym2413', 'kind': 'audio_unit', 'mode': 'c_model',
                       'details': {'what': what,
-                                  'core': 'emu2413 v1.6.4 (MIT), one sample every 72 cycles (49,716 Hz)',
+                                  'core': 'emu2413 v1.7.1 (MIT), one sample every 72 cycles (49,716 Hz)',
                                   'mixing_levels': 'the FM against the PSG set to openMSX 22.0\'s balance on an authored cartridge (one voice, one '
                                                     'tone); not validated on games',
                                   'interpreter': 'none: the sound chip is C code in the runtime', **common}})
