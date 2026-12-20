@@ -61,6 +61,7 @@ envelope is described. A tone whose sustain level is reached sits one or two env
 sounds as before. The chip's state is unchanged, so the quick states keep their layout. It adds a YM2420 chip type our games never select.
 
 No other stamp moves than the MSX, MSX2 and MSX2+ **game** stamps already declared for 1.15.7 (above): their exports are converted again once.
+
 **Checked** (21 December 2026): 1,500 random register programs on both versions of the chip: 337 differ, and in every one the first
 differing sample is at or after the old chip's switch from decay to sustain; the programs that never reach it are identical. Seven games
 played 7,200 frames headless on one script, before and after: the picture trace, the CPU and every field of the report are equal; the
