@@ -425,8 +425,8 @@ F2 gathers every setting in one place, on every machine. It opens a **menu of ti
   working outside the menu.
 - The **machine's own page**: the DIP switches of an arcade board.
 - **Saves**: the quick save and ten slots, each with the picture of the moment it was saved. Left/Right choose one; Enter or A loads it, or saves in an empty slot; S or X saves;
-  Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not on the Master System and the Game Gear, nor in a match
-  ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
+  Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not in a match, nor on a Master System or Game Gear game
+  made with the « Functions » core, which keeps no state ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
 - In a multiplayer match: **Chat**, and the tiles that pass or share the controller.
 - **Restart the game** (in a match, the host's only), **Help** (the page of F1), then **Quit the game**, always last.
 

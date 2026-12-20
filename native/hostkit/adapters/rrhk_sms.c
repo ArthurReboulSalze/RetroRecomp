@@ -192,11 +192,16 @@ static size_t snap_save(void *buffer, size_t capacity) { return smsrecomp_snap_s
 static bool snap_load(const void *buffer, size_t size) { return smsrecomp_snap_load(buffer, size); }
 static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 #endif
-static bool state_ready(void) { return true; }
+int smsrecomp_state_file_now(const wchar_t *path, bool load);     /* gamestate.inc */
+static bool at_edge;                    /* the guest stands at a completed instruction: a state may be written or read now */
+static bool resume_possible(void);
+/* Where the runtime serves states, the kit waits for the frame edge (every frame is handed over there: host_present); elsewhere it
+ * asks at once and is refused. */
+static bool state_ready(void) { return at_edge || !resume_possible(); }
 static bool frame_edge(void);
-/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with ".last",
- * which the runtime saves and loads by its path (smsrecomp_request_state_file): the F8 file is never touched. A game of 1.12.1 or
- * earlier set the F8 file aside around that request; one that was killed there left it as ".hold", given back when the path is first asked. */
+/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with ".last"
+ * and the save menu's slots are beside it: the runtime writes and reads each by its path (smsrecomp_state_file_now). A game of
+ * 1.12.1 or earlier set the F8 file aside around that request; one that was killed there left it as ".hold", given back when the path is first asked. */
 static wchar_t quick_file[RETRO_PATH_CAP];
 static bool quick_path(void) {
     if (quick_file[0]) return true;
@@ -214,12 +219,8 @@ static bool quick_path(void) {
 static bool state_path(wchar_t *path, size_t capacity) {
     return quick_path() && rr_wide_copy(path, capacity, quick_file) == 0;     /* 0: copied */
 }
-static bool last_session(const wchar_t *path) {
-    const size_t n = path ? wcslen(path) : 0;
-    return n > 5 && !wcscmp(path + n - 5, L".last");
-}
-/* D38: the row only where the runtime serves a state: the banked engine (not the « functions » one), not the reference
- * interpreter (SMSRECOMP_REFERENCE), not two Game Gears linked by the environment's switch. */
+/* D38 and D60: « Resume last session » and the save menu only where the runtime serves a state: the banked engine (not the
+ * « functions » one), not the reference interpreter (SMSRECOMP_REFERENCE), not two Game Gears linked by the environment's switch. */
 static bool resume_possible(void) {
 #ifdef SMSRECOMP_BANKED_AOT
     if (getenv("SMSRECOMP_REFERENCE")) return false;
@@ -231,23 +232,19 @@ static bool resume_possible(void) {
     return false;
 #endif
 }
-/* The guest services the request after a completed banked CPU instruction and reports through state_completed. */
+/* The kit asks when state_ready() says so: the state is written or read before the call returns, as on the other machines. */
 static bool state_file(const wchar_t *path, bool load) {
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
-    if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
-    {   /* the game's folder of datas, as the runtime makes it before a write: a first close finds none */
+    if (!load) {                     /* the game's folder of datas: a first save finds none */
         wchar_t directory[RETRO_PATH_CAP];
         if (!retro_game_directory(directory) || !retro_make_directories(directory)) return false;
     }
-    return smsrecomp_request_state_file(path, load);
-}
-static void state_completed(int operation, int result) {
-    const bool load = operation == RR_QUICKLOAD;
+    const bool ok = smsrecomp_state_file_now(path, load) == RR_STATE_OK;
     if (load) {
-        if (result == RR_STATE_OK) audio_output_clear();
+        if (ok) audio_output_clear();
         rrhk_autofire_reset();
     }
-    rrhk_state_done(load, result);
+    return ok;
 }
 
 /* ---- the Light Phaser: the aim in the picture and the trigger. The shot off the screen (the right button, the pad's) is the
@@ -490,7 +487,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT,
             .max_width = SMS_SCREEN_W, .max_height = SMS_SCREEN_H, .frame_seconds = 1.0 / 60.0,
             .pointer = sms_light_phaser ? RRHK_POINTER_PHASER : RRHK_POINTER_NONE,
-            .own_audio = true, .driven = true, .host_pause = PAUSE + 1, .minimum_window = true, .state_deferred = true,
+            .own_audio = true, .driven = true, .host_pause = PAUSE + 1, .minimum_window = true,
             .legacy_ini = L"SMSRecomp.ini", .window_icon = window_icon,
             .pointer_keeps_player2 = true, .pointer_section = SECTION L".Pointer", .pointer_max = 5,
             .pointer_trigger_only = true,
@@ -516,6 +513,7 @@ const RrhkMachine *rrhk_adapter(void) {
         };
     }
     machine.resume = resume_possible();      /* D38 */
+    machine.state_deferred = !resume_possible();    /* no states here (the functions engine, two linked consoles): no save menu */
     return &machine;
 }
 
@@ -524,7 +522,7 @@ bool host_init(int width, int height, int x, int y, int crop_w, int crop_h, int 
     (void)width; (void)height; (void)unused_title;
     full_crop = crop = (SDL_Rect){x, y, crop_w, crop_h};
     memset(pads, 0, sizeof pads);
-    phaser_alias = phaser_blocked = paused_machine = false;
+    phaser_alias = phaser_blocked = paused_machine = at_edge = false;
     input_sample_counter = 0;
     input_poll_period = SDL_GetPerformanceFrequency() / 1000;
     if (!input_poll_period) input_poll_period = 1;
@@ -536,7 +534,6 @@ bool host_init(int width, int height, int x, int y, int crop_w, int crop_h, int 
 #ifdef RETRO_GAME_GEAR
     link_on = smsrecomp_link_enabled();       /* the environment's switch, or the link session that opened with the kit */
 #endif
-    smsrecomp_set_state_callback(state_completed);
     smsrecomp_set_frame_edge_callback(frame_edge);
 #ifdef RETRO_GAME_GEAR
     if (LINKED()) smsrecomp_link_set_host(link_present, link_frame_done);
@@ -570,15 +567,18 @@ bool host_present(const uint32_t *fb, int width, int height) {
     if (!rrhk_window()) return false;
     present_copy(fb, width);
     cart_flush(false);
-    /* In a session on the banked engine the frame is handed to the kit at the end of the instruction that follows (frame_edge). */
-    if (rrhk_session_active() && smsrecomp_defer_frame()) return true;
+    /* On the banked engine the frame is handed to the kit at the end of the instruction under way (frame_edge), where a state is
+     * whole: a session's snapshots, F8 and F9, the save menu. */
+    if (smsrecomp_defer_frame()) return true;
     return rrhk_frame_done();
 }
 
 /* The deferred end of the frame: the kit runs its iteration (the worker's commands, the snapshots, the next RUN), then the pads of
  * the frame that follows are the guest's, as sdl_frame_cb gives them after a frame handed over at once. */
 static bool frame_edge(void) {
+    at_edge = true;
     const bool keep = rrhk_frame_done();
+    at_edge = false;
     glue_set_pad1(pads[0]); glue_set_pad2(pads[1]);
     return keep;
 }
@@ -619,7 +619,6 @@ void host_refresh_input(void) {
 void host_shutdown(void) {
     if (sms_light_phaser) { lightphaser_pointer(-1, -1, false); SDL_ShowCursor(SDL_ENABLE); }
     smsrecomp_set_input_refresh(NULL);
-    smsrecomp_set_state_callback(NULL);
     smsrecomp_set_frame_edge_callback(NULL);
     input_sample_counter = 0;
     cart_flush(true);

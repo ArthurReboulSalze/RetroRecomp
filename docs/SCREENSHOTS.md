@@ -86,7 +86,7 @@ left at the next start ([GAME_STATES.md](GAME_STATES.md)).
 
 ![F2, Saves, over the same game: five slots with the picture of their moment, the fifth chosen, its date and its picture larger](../MEDIAS/RetroRecomp_Saves_en.png)
 
-On every machine but the Master System and the Game Gear, **Saves** keeps the quick save and ten slots, each with the picture of the moment
+On every machine that keeps quick states, **Saves** keeps the quick save and ten slots, each with the picture of the moment
 it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## Multiplayer

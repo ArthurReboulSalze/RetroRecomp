@@ -1,22 +1,22 @@
 {
  "compiler": "llvm-mingw 20261006",
- "profile_sha256": "089287b20e5d852132e11fab73c3db221c03534c114a22e3c8afa1d8835ec31b",
+ "profile_sha256": "af83a98bccccaddbeb8f90a975d1b6bd3e71363a381308f3406f9fb7acb442e2",
  "runtime_sha256": {
-  "gg-ntsc-codemasters": "b770cc49f01a619582f9e13ae45218be7ab5570261210d9d388f7914853e0fca",
-  "gg-ntsc-sega": "c754922dae675cf0b80cb0e57d662226fb33ae0a6ae93a2b8a52ec589bdb781a",
-  "sms-ntsc-codemasters": "6769191d88fa325c0b216056d81fc45000141bd85505a890d76407e8f01ab805",
-  "sms-ntsc-sega": "bfb10ca6528b721116a9ca1384ff66a942cb33d91334e8f2321ec10ebcd35454",
-  "sms-pal-codemasters": "e3c69266230eda5a6c6a6575f0304559613faf358464cc4fe9e62e067a5ec44e",
-  "sms-pal-sega": "94493d8514adffcb2bf222389a7ae5b39f63993d583c69f200601549e1ebcd42"
+  "gg-ntsc-codemasters": "52d5513867f2e880b0df12f2324fad3591e642bbd49353af6aeffc9e68bea2b9",
+  "gg-ntsc-sega": "c9dd33c0f67e882f4862b548c55e503e146d66e3e05caaafcff0e169725efd95",
+  "sms-ntsc-codemasters": "409bdadbc549c157c063bcd4fd5b54afba6e899b8e62a6bc24d7696bb4a681fd",
+  "sms-ntsc-sega": "62de24f0fec2870d5dba0d88de0bb0f06051b878442d63a30d4dd1ea56091233",
+  "sms-pal-codemasters": "e142bb8e3245089a6315409f460633a2ebf8183718d2968f553b2850218062d1",
+  "sms-pal-sega": "8161c34be34c5c32063cf7568ab57bd7c9d8fb0a7d627a4b70a5e9bd5b63410c"
  },
  "trained_on": [
-  "sonic",
-  "alexkidd",
-  "sonicgg",
-  "z80doc",
-  "sonicpal",
-  "micromachines",
-  "dizzyntsc"
+  "sms_sonic_B519E833_6ad738965ece_banked",
+  "sms_alexkidd_7545D7C2_68a22b12bbdc_banked",
+  "gg_sonicgg_3E31CB8C_dd605c17c8d2_banked",
+  "sms_z80doc_F7AB7893_4f0f0f2d5c2f_banked",
+  "sms_sonicpal_B519E833_6ad738965ece_banked",
+  "sms_micromachines_A577CE46_cfbc86deccdc_banked",
+  "sms_dizzyntsc_B9664AE1_f0b9f293ec53_banked"
  ],
  "trained_variants": [
   "gg-ntsc-sega",

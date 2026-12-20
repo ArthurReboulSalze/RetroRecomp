@@ -107,7 +107,7 @@ There is one quick save per game/ROM, separate from the common control settings.
 Keep the `datas` directory when moving the games. The state is about 440 KiB
 with the current fixed-size format, and contains no embedded ROM or artwork.
 
-**The save menu (1.15.0).** On every machine but the Master System and the Game Gear, F2 › **Saves** ([how it works](CONTROLS.md#f2-settings-pages)) adds ten numbered slots to the
+**The save menu (1.15.0; Master System and Game Gear since 1.15.7, with the RR-Banked core).** On every machine that keeps quick states, F2 › **Saves** ([how it works](CONTROLS.md#f2-settings-pages)) adds ten numbered slots to the
 quick save. Beside the quick state's file, `<state>`:
 
 | File | What it is |
