@@ -218,7 +218,7 @@ the imports from each profile's convert hook; the per-machine branches of shared
   The broad excepts of the converter that passed in silence now use it, except the ones whose failure is an ordinary answer (offline, a file in use)
   and the stamped ones (`core.py`, `neogeo_knowledge.py`, `delivery_evidence.py`, `systems/scummvm.py`, `anvil.py`), left until their stamps move.
 
-## PlayStation: the disc change works, and an ISO starts (next release)
+## PlayStation: the disc change works, and an ISO starts (1.15.7)
 
 « Change disc » closed the lid on an empty drive in every game of several discs: the core holds only the discs it was given when the game loads, and it was given the
 first one. The game's pack now holds a playlist of its discs (`psx_pack.py`) and the session loads it (`psx_session.c`); Restart keeps the disc in the drive (`psx_main.c`);
