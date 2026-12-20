@@ -38,6 +38,11 @@ def claim(path, value: Claim) -> None:
     _CLAIMS[_key(path)] = value
 
 
+def has(path) -> bool:
+    """Whether a claim stands under this path, asked before the file is read whole for `claimed`."""
+    return bool(_CLAIMS) and _key(path) in _CLAIMS
+
+
 def claimed(path, content_sha256: str) -> Claim | None:
     found = _CLAIMS.get(_key(path))
     return found if found is not None and found.content_sha256 == content_sha256 else None
