@@ -514,6 +514,16 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(steps, [('open', SIX, 24611, LOCAL, 'fe80::1', 3), ('close', SIX), ('open', other, 24611, LOCAL, 'fe80::1', 3), ('close', other),
                                  ('open', SIX, 24611, LOCAL, 'fe80::1', 3), ('close', SIX)])
 
+    def test_an_address_the_room_cannot_listen_on_is_asked_for_once(self):
+        """Its port number is taken over IPv6: the room stays over IPv4, it is not asked again every minute all evening."""
+        for watch in self.run_watch(SIX, start=None):
+            self.assertTrue(self.until(lambda: ('move', SIX) in self.calls))
+            watch.moved(None)                               # the worker could not
+            time.sleep(0.3)
+            self.assertEqual(self.calls.count(('move', SIX)), 1)
+            self.here = '2a01:e0a:1:3::5'                   # another address is another chance
+            self.assertTrue(self.until(lambda: ('move', '2a01:e0a:1:3::5') in self.calls))
+
     def test_the_opening_is_renewed_and_a_box_that_stops_is_said(self):
         answers = [0.05, 0, 0, 0, 0, 0, 0]
         opening = lambda address, *rest: reach6.Hole('opened', address, lease=0.05)

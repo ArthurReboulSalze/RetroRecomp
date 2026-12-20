@@ -72,6 +72,7 @@ class RoomIPv6:
 
     def _watch(self) -> None:
         opened_for, ends, again, seen = None, 0.0, None, None
+        asked = None                            # the last address the worker was sent to: not again if it could not listen there
         while True:
             with self._changed:
                 if self._left:
@@ -101,9 +102,11 @@ class RoomIPv6:
             here = self.read()
             here = here.address if here is not None else None
             if here == address:
-                seen = None
+                seen = asked = None
+            elif here is not None and here == asked:
+                continue
             elif seen == (here,):
                 self.move(here)
-                seen = None
+                seen, asked = None, here
             else:
                 seen = (here,)
