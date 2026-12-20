@@ -567,8 +567,7 @@ pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
         let height = k.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - k.px(16.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         mp.frame = frame;
-        k.p.c.fill(frame, pal.gold);
-        k.p.c.fill(frame.inset(1, 1), pal.background);
+        k.p.card(frame, pal.gold, pal.background);
         let area = Rect::new(frame.x + k.px(16.0), frame.y + k.px(14.0), frame.w - k.px(32.0), frame.h - k.px(28.0));
         let saved = k.p.c.clip;
         k.p.c.clip = saved.intersect(frame);
@@ -1086,7 +1085,9 @@ pub fn online_rows(k: &mut Kit, mp: &Mp, words: &Words, list: Rect, top: i32) ->
                 Some(ms) => words.f("mp_online_ping", &[("ms", Arg::N(ms as f64))]),
                 None => words.t("mp_online_ping_unknown"),
             });
-            parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            if room.spectators > 0 {
+                parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            }
         }
         if !room.mine {
             parts.push(words.t("mp_online_not_mine"));

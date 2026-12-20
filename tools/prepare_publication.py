@@ -119,7 +119,7 @@ native/atarist_machine/atarist_snapshot_checks.c tools/atarist_snapshot_check.py
 tools/atarist_saves_check.py tests/test_atarist_saves.py tools/atarist_keys_check.py tests/test_atarist_keys_check.py tools/atarist_prefetch_check.py tools/atarist_sweep_guard_check.py tools/atarist_saves_game.py
 native/msx_machine/msx_machine.h native/msx_machine/msx_machine.c native/msx_machine/msx_reference_main.c tools/msx_reference.py tests/test_msx_reference.py
 native/tms9918/tms9918.c native/tms9918/tms9918.h native/ay38910/ay38910.c native/ay38910/ay38910.h native/msx_machine/msx_psg.c native/msx_machine/msx_hardware_checks.c native/msx_machine/msx_cart.c retrorecomp/msx_rom.py retrorecomp/msx_disk.py retrorecomp/msx_knowledge.py retrorecomp/msx2plus_knowledge.py tests/test_msx_knowledge.py native/msx_machine/msx_music.c native/msx_machine/msx_music.h native/msx_machine/msx_opll_state.inc native/msx_machine/emu2413/LICENSE native/msx_machine/emu2413/emu2413.c native/msx_machine/emu2413/emu2413.h native/msx_machine/emu2413/revision.json tests/test_msx_music.py tests/test_msx_rom.py tools/msx_first_read.py
-native/msx_machine/msx_native_main.c tools/msx_native.py tools/msx_route_captures.py tools/msx_panel.py tools/msx_write_disk.py tools/msx_fm_cart.py tools/msx_kanji_cart.py native/media_request.h tools/msx_fdc_selftest.py native/msx_machine/msx_fdc_checks.c tests/test_msx_fdc.py tests/test_msx_native.py
+native/msx_machine/msx_native_main.c tools/msx_native.py tools/msx_route_captures.py tools/msx_panel.py tools/msx_write_disk.py tools/msx_fm_cart.py tools/msx_kanji_cart.py native/media_request.h tools/msx_fdc_selftest.py native/msx_machine/msx_fdc_checks.c tests/test_msx_fdc.py tools/msx_drive_state_selftest.py native/msx_machine/msx_drive_state_checks.c tests/test_msx_drive_state.py tests/test_msx_native.py
 retrorecomp/systems/zx_spectrum.py retrorecomp/zxs_snapshot.py retrorecomp/zxs_roms.py retrorecomp/zxs_conversion.py retrorecomp/zxs_tape.py retrorecomp/zxs_tzx.py
 licenses/zx-spectrum-roms.md docs/ZX_SPECTRUM.md tests/test_zx_spectrum.py
 retrorecomp/zxs_build.py native/zxs_machine/zxs_machine.c native/zxs_machine/zxs_machine.h native/zxs_machine/zxs_machine_checks.c tools/zxs_machine_selftest.py
@@ -185,7 +185,7 @@ tools/compare_cover_matching.py
 tools/test_rom_results.py tests/test_test_rom_results.py
 tests/test_compiled_games.py
 tests/test_queue_known.py tests/test_library_caches.py
-retrorecomp/report_folders.py tests/test_report_folders.py tests/test_big_library.py tests/test_queue_saved.py
+retrorecomp/report_folders.py tests/test_report_folders.py tests/test_big_library.py tests/test_queue_saved.py tests/test_queue_solid.py tests/test_reading_revision.py tests/reading_pins.json
 retrorecomp/credits_music.py
 tools/credits_audio/CMakeLists.txt tools/credits_audio/player.c tools/build_credits_audio.py
 tests/test_credits.py tools/credits_selftest.py
@@ -320,7 +320,7 @@ retrorecomp/netplay/late_join.py
 retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
 retrorecomp/netplay/lan_transport.py retrorecomp/netplay/lan_late.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
-tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
+tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_protocol_numbers.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py

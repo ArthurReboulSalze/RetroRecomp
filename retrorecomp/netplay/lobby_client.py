@@ -35,6 +35,7 @@ CHAT_KEPT = 200
 NOTICES_KEPT = 50
 ROOM_CAPACITY = 4                  # the host and up to three guests
 FIREWALL_RECHECK = 15.0            # seconds between two reads of a firewall that said blocked or doubtful (a rule added meanwhile)
+RENEW_RETRY = 60.0                 # the box did not renew the port's mapping: asked again after this
 FIREWALL_SOON = 2.0                # the window came back to the front (from Windows' firewall page): read again after this
 
 
@@ -58,15 +59,24 @@ def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests
 
 
 def _key(public: str | None, port: int, secret: bytes, tests: bool) -> str:
-    """The RR2 key of a public address (IPv4 or IPv6), or '' when it is not one a player can join."""
+    """The RR2 key of a public IPv4 address, or '' when it is not one a player can join (a room listens on IPv4 only)."""
     if not public:
         return ''
     try:
-        if ':' in public:
-            return internet_key.format_key(port, secret, ipv6=public.strip(), tests=tests)
         return internet_key.format_key(port, secret, ipv4=public.strip(), tests=tests)
     except ValueError:
         return ''
+
+
+def joinable_address(public: str | None, tests: bool = False) -> bool:
+    """Whether a key with that public address is one a guest can join."""
+    return bool(_key(public, invitation.DEFAULT_PORT, bytes(invitation.SECRET_BYTES), tests))
+
+
+def joinable_key(text: str, tests: bool = False) -> bool:
+    """Whether an invitation or a key that parses names an IPv4 address (a host on 1.15.6 could give a key with an IPv6 one only)."""
+    found = internet_key.parse_any(text, tests)
+    return any(':' not in address for address in getattr(found, 'addresses', (found.address,)))
 
 
 def guest_config(invitation_text: str, name: str, log_dir, tests: bool = False) -> dict:
@@ -102,7 +112,7 @@ class LobbyModel:
         self.tests = False
         self.invitation: str = ''
         # An Internet room's host (the window's contract of 19 November 2026): the key and the typed code, the public address
-        # in them, and how it was found (`reach`: probing, upnp, ipv6, site, typed, forward_needed, cgnat, waiting).
+        # in them, and how it was found (`reach.Reach`'s states: probing, upnp, site, typed, forward_needed, cgnat, waiting, proven).
         self.internet = False
         self.key: str = ''
         self.code: str = ''
@@ -224,13 +234,16 @@ class LobbyModel:
     def _on_joined(self, event: dict) -> None:
         """The host's room: a guest got in. A firewall read as blocking guests is then wrong (Windows let this one through):
         the warning goes and a notice says so. A rule that lets in the local network only still keeps Internet guests out, so
-        a guest from this network does not lift that one."""
-        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
-            return
+        a guest from this network does not lift that one. An Internet room whose port nobody is known to have opened is
+        proven reachable by the first guest from outside."""
         import ipaddress
         try:
             local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
         except ValueError:
+            return
+        if self.internet and not local and self.public and self.reach in (reach.SITE, reach.FORWARD_NEEDED, reach.CGNAT):
+            self.reach = reach.PROVEN
+        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
             return
         if local and self.firewall_cause == 'remote':
             return
@@ -269,6 +282,10 @@ class LobbyModel:
         self.matches.append({key: event.get(key) for key in ('match_id', 'outcome', 'detail')})
         del self.matches[:-NOTICES_KEPT]
         self.link = None
+        quiet = event.get('udp_closed')
+        if isinstance(quiet, dict):             # it never started: the game's UDP port is closed somewhere (the host and the guest say so)
+            names = [control.display_name(name, '?') for name in quiet.get('names') or () if isinstance(name, str)]
+            self.notices.append({'code': 'udp_closed', 'detail': '', 'words': {'name': ', '.join(names), 'port': str(quiet.get('port') or '?')}})
 
     # The link line: the tier and cap the launch says, the delay the match applies (from the worker's status, `controller
     # .link()`), and `slow` when the host applied a delay above the slow-link threshold (the owner's decision: applied, said).
@@ -290,7 +307,8 @@ class LobbyModel:
         self.link['slow'] = event.get('delay')
 
     # Launch errors: `code` is the event's name (launch_error: this PC could not start it; launch_failed: a seat did not start;
-    # launch_refused: this guest's game cannot play it), the detail an English sentence for a log.
+    # launch_refused: this guest's game cannot play it; late_listed, late_machine: this PC takes no match in progress from a
+    # room of the online list, or on that machine), the detail an English sentence for a log.
     def _on_launch_error(self, event: dict) -> None:
         self.errors.append({'call': 'launch', 'code': 'launch_error', 'detail': event.get('detail', '')})
 
@@ -298,7 +316,8 @@ class LobbyModel:
         self.errors.append({'call': 'launch', 'code': 'launch_failed', 'detail': event.get('detail', '')})
 
     def _on_launch_refused(self, event: dict) -> None:
-        self.errors.append({'call': 'launch', 'code': 'launch_refused', 'detail': event.get('detail', '')})
+        code = event.get('code') if event.get('code') in ('late_listed', 'late_machine') else 'launch_refused'
+        self.errors.append({'call': 'launch', 'code': code, 'detail': event.get('detail', '')})
 
 
 class LobbyController:
@@ -318,7 +337,8 @@ class LobbyController:
         self.answers: list[dict] = []               # this PC's answers, in order (tests, the window's own check line)
         # An Internet room's host: how its public address is searched and its box's port released (`reach`; a test gives
         # its own), and what the search found (released when the room closes).
-        self.search, self.unmap = reach.search, reach.unmap
+        self.search, self.unmap, self.extend = reach.search, reach.unmap, reach.extend
+        self._left = threading.Event()              # the room is over: the port's mapping is no longer renewed
         # A host's room: Windows' firewall is read once it is open (read-only; a test gives its own or none).
         self.firewall = firewall_check.check
         self._reach_found: 'reach.Reach | None' = None
@@ -327,7 +347,13 @@ class LobbyController:
         self.worker = worker
 
     def set_public_address(self, text: str) -> None:
-        """The public address the host typed for its Internet room (always taken over a found one): the key follows it."""
+        """The public address the host typed for its Internet room (always taken over a found one): the key follows it. One no
+        guest could join (IPv6, a name) changes nothing and is said."""
+        if not joinable_address(text, self.model.tests):
+            with self.model.lock:
+                self.model.version += 1
+                self.model.notices.append({'code': 'ipv4_only', 'detail': ''})
+            return
         self.model.set_public(text, 'typed')
 
     def start(self, config: dict, log=None) -> WorkerProcess:
@@ -342,7 +368,7 @@ class LobbyController:
                 self.model.reach = 'probing'
         worker = WorkerProcess(config, log=Path(log) if log else None, on_event=self.on_event, resolve=self.resolve)
         self.attach(worker)
-        self._closed = False
+        self._closed, self._left = False, threading.Event()
         return worker.start()
 
     def close(self, timeout: float = 15.0) -> None:
@@ -350,6 +376,7 @@ class LobbyController:
         with self._lock:
             worker, closed = self.worker, getattr(self, '_closed', False)
             self._closed = True
+            self._left.set()
             found, self._reach_found = self._reach_found, None
         if found is not None and found.mapped:
             try:                                   # the box's port goes when the room goes (a lease ends it anyway)
@@ -406,7 +433,35 @@ class LobbyController:
                 self.unmap(found)
             return
         if self.model.reach != 'typed':
-            self.model.set_public(found.ipv4 or found.ipv6, found.state)
+            self.model.set_public(found.ipv4, found.state)
+        if found.mapped and found.lease > 0:
+            self._keep_port(found, address)
+
+    def _keep_port(self, found: 'reach.Reach', address: str) -> None:
+        """The box's mapping asked again at half its lease, for as long as the room is open (the search's own thread). A box that
+        refuses is asked again every RENEW_RETRY; once the lease is over the port is shut, and the room says it is to be opened."""
+        left = self._left
+        ends, wait = self._clock() + found.lease, found.lease / 2
+        while not left.wait(wait):
+            try:
+                granted = self.extend(found, address)
+            except Exception as error:
+                from ..game_logs import swallowed
+                swallowed('keeping the port', error)
+                granted = 0
+            if left.is_set():
+                if granted:
+                    self.unmap(found)           # the room closed, and released the port, while it was asked
+                return
+            now, state = self._clock(), None
+            if granted:
+                ends, wait, state = now + granted, granted / 2, reach.UPNP
+            else:
+                wait = RENEW_RETRY
+                if now >= ends:
+                    state = reach.FORWARD_NEEDED
+            if state is not None and state != self.model.reach and self.model.reach in (reach.UPNP, reach.FORWARD_NEEDED):
+                self.model.set_public(self.model.public, state)
 
     def _firewall(self, address: str, port: int) -> None:
         """A host's room: can guests get through this PC's firewall to the worker that holds the port? Never raises."""
@@ -553,6 +608,10 @@ class LobbyController:
         """The host invites a member who watches only (let in from the online list) to play: in the lobby, its « Ready »
         and the next launch count it again."""
         self.worker.call('lobby_watch_only', guest=int(guest), on=False)
+
+    def block(self, tag: str) -> None:
+        """The host blocked an account of the online list: its member leaves, and stays out while this room is open."""
+        self.worker.call('online_block', tag=tag)
 
     def ask(self, want: str) -> None:
         """A waiting member asks the host to play or to watch ('none' withdraws): the host only sees it."""

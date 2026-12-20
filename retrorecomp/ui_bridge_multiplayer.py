@@ -55,6 +55,8 @@ class MultiplayerServices:
         self.mp_stale_wait = None
         self.mp_poll_thread = None
         self.mp_closing = threading.Event()
+        self.mp_wrong_keys = None           # the keys each host turned away (limits.Admission), over the rooms tried
+        self.mp_join_address = ''
         self.nearby_setup()
 
     # --- the window --------------------------------------------------------------------------------------------------
@@ -136,6 +138,7 @@ class MultiplayerServices:
 
     def op_mp_host(self, key, address, port, name, sharing='per_player', internet=False, public=None):
         """Open a room with one of this PC's games, on one of its addresses. {'error': key} when it cannot."""
+        from .netplay import lobby_client
         host_config = services.room_configs()[0]
         entry = self.mp_entry(key)
         if entry is None or self.mp_role is not None:
@@ -143,7 +146,10 @@ class MultiplayerServices:
         try:
             arguments = (address, int(port), name, sharing if sharing in SHARINGS else 'per_player', self.mp_log_dir())
             if internet and services.internet_ready():
-                config, text = host_config(*arguments, internet=True, public_address=(public or '').strip() or None)
+                typed = (public or '').strip() or None
+                if typed is not None and not lobby_client.joinable_address(typed):
+                    return {'error': 'mp_error_ipv4_only'}
+                config, text = host_config(*arguments, internet=True, public_address=typed)
             else:
                 config, text = host_config(*arguments)
         except (OSError, ValueError, TypeError):    # host_config refuses an address off the local network
@@ -166,9 +172,16 @@ class MultiplayerServices:
             return {'bad': True}
         return {'address': found.address, 'port': found.port, 'code': invitation.encode_secret(found.secret)}
 
+    def mp_accepted(self, key, passcode):
+        """An ask of the online list was accepted: its pass, for the next join with this key only. The room itself is remembered
+        as one the player did not choose (its secret is new for every room): joined again by the same key, it still is one."""
+        from .netplay import internet_key
+        self.mp_pass = (key, passcode)
+        self.mp_listed_rooms = {*getattr(self, 'mp_listed_rooms', ()), internet_key.parse_any(key).secret}
+
     def op_mp_join(self, by, key='', address='', port='', code='', name='', internet=False):
         """Join a room: by a key or an invitation, or by its address and code. {'error': key} when the text is not one."""
-        from .netplay import invitation, lobby_client
+        from .netplay import internet_key, invitation, lobby_client
         guest_config = services.room_configs()[1]
         internet = bool(internet) and services.internet_ready()
         key = (key or '').strip()
@@ -194,15 +207,26 @@ class MultiplayerServices:
         except (invitation.InvitationError, ValueError, OSError, TypeError) as error:
             codes = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
             return {'error': codes.get(getattr(error, 'code', None), 'mp_bad_invitation')}
+        if isinstance(config.get('room'), dict):
+            if not lobby_client.joinable_key(config['room']['invitation']):
+                return {'error': 'mp_error_ipv4_only'}
+            self.mp_join_address = internet_key.parse_any(config['room']['invitation'], bool(config.get('tests'))).address
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
         if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
             config['room']['pass'] = passed[1].hex()
+        if isinstance(config.get('room'), dict) and self.mp_room_listed(config):
+            config['room']['listed'] = True
         with self.mp_lock:
             self.mp_role, self.mp_name = 'guest', name
             self.mp_mode = 'internet' if internet else 'local'
             self.mp_joined_at = time.monotonic()
         self.mp_start(config)
         return {'ok': True}
+
+    def mp_room_listed(self, config) -> bool:
+        from .netplay import internet_key
+        listed = getattr(self, 'mp_listed_rooms', ())
+        return bool(listed) and internet_key.parse_any(config['room']['invitation'], bool(config.get('tests'))).secret in listed
 
     def mp_start(self, config):
         from .netplay.lobby_client import LobbyController
@@ -235,8 +259,18 @@ class MultiplayerServices:
     def mp_failed(self, detail, code, gone=False):
         """The room ended on its own (it did not open, could not be joined, or the host closed it): left here, then said."""
         role = self.mp_role
+        if code == 'wrong_key' and role == 'guest' and self.mp_host_wrong_key(time.monotonic()):
+            code = 'too_many'
         self.mp_leave_room()
         self.channel.event('mp_failed', detail=str(detail or ''), code=code or '', gone=gone, role=role or '')
+
+    def mp_host_wrong_key(self, now) -> bool:
+        """This PC's own count of the keys that host turned away: True while the host refuses this address without a word
+        (`limits.Admission`, the host's own rule: three in a minute, then five minutes), whatever the key."""
+        from .netplay.limits import Admission
+        tries = self.mp_wrong_keys = getattr(self, 'mp_wrong_keys', None) or Admission()
+        host = getattr(self, 'mp_join_address', '')
+        return tries.refused(host, now) or tries.failed(host, now)
 
     # --- what the lobby asks -----------------------------------------------------------------------------------------
     def mp_call(self, method, *arguments):

@@ -15,6 +15,21 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+## MSX2+: a quick state puts its own disk back (1.15.7)
+
+A quick state holds the bytes of the disk that was in drive A, but not which disk of the set that was. Loaded with another disk in, it wrote those
+bytes on the disk in the drive: a game disk or the user disk then read as another one, and a write by the game afterwards (a save) kept that on the
+copy beside the game. « Resume last session » loads the same way, so quitting with another disk than the first did it at the next start. A
+state of a game of several disks now names its disk, and loading it puts that disk back in drive A first.
+
+- **Quick states and last sessions of multi-disk games made before are refused**, the game going on and no disk touched (« No compatible quick
+  state to load », « Last session is from another version: new start »; the old last session is set aside, not deleted). In-game saves on the user
+  disk are not concerned. Cartridges and one-disk games keep their states.
+- **A disk already damaged stays so**, this way or by the automatic change before 1.15.0 (below, the 1.15 betas included): delete the game's
+  copies `datas/games/msx2plus-<identity>/disk-N.dsk` of the game disks (keep the user disk's) and the disks built into the game are used again.
+- **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/`): their exports are outdated once. No host or
+  build stamp moves, and no other machine's.
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
@@ -186,12 +201,33 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Exports of 1.15.6 in 1.15.7
+## The queue's saved files in 1.15.7 (no stamp moves)
 
-**Only the CD-i games move.** Their game stamp moves for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i
-export of 1.15.6 is converted once more, from what it already learned. A game whose disc holds no MPEG video is built
-without the cartridge and computes the same pictures and sound. Its quick states of 1.15.6 are refused (the machine's
-sources changed); its in-game saves are kept. No other machine's stamp moves.
+What 1.15.6 left is read as it is; nothing is asked of the player.
+
+- `datas/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
+  start). It also keeps why a file is no game, so that it is not read again at each start. An error whose reason may lie outside the file (a drive,
+  a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
+  (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give
+  another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
+  change was looked at. The readings of 1.15.6 are those of revision 1. 1.15.7 is revision 2
+  (a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder): of a 1.15.6 queue, only the `.bin` and `.rom` files are
+  read again, once (`READ_AGAIN_SINCE`).
+- The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
+- A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
+  all is kept beside it as `queue-<date>.unread`, and named in the log.
+- `datas/pending-batches` holds unfinished runs only. A run that ended or was cleared deletes its files, and the first start deletes those earlier versions
+  left. Several unfinished runs come back together; a row that a newer run converted does not come back from an older one. A run stopped, then converted or
+  cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
+- In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
+
+## Exports of 1.15.6 in 1.15.7: the CD-i
+
+**The game stamp of the CD-i moves** for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i export of 1.15.6 is
+converted once more, from what it already learned. A game whose disc holds no MPEG video is built without the cartridge and
+computes the same pictures and sound; adding the cartridge ROM later converts again only the games whose discs hold MPEG. Its
+quick states of 1.15.6 are refused (the machine's sources changed); its in-game saves are kept. (The MSX family moves for its
+own fix, at the top of this page.)
 
 ## Exports of 1.15.5 in 1.15.6
 

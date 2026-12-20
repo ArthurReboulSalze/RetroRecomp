@@ -27,7 +27,8 @@ import sys
 import threading
 from typing import Callable
 
-from . import worker_channel as channel
+from . import control, worker_channel as channel
+from ..game_logs import swallowed, unexpected
 
 from ..paths import ROOT     # the roots come from paths.py, never from a module's own file (the packaged exe)
 COMMAND = '_netplay-worker'
@@ -140,11 +141,15 @@ class WorkerProcess:
                         self._take(json.loads(payload.decode('utf-8')), final=False)
                     elif kind == channel.RESULT:
                         self._take(json.loads(payload.decode('utf-8')), final=True)
-        except (OSError, ValueError, channel.Broken):
-            pass
+        except (OSError, ValueError, channel.Broken) as error:      # the pipe closed (cleanup), or the channel broke
+            swallowed('room window', error)
+            self.kill()                         # nothing reads it any more: it must not wait on a full pipe
         finally:
+            exit_code = self.process.wait()
+            if 'room' in self.config and not any(self.event_totals[name] for name in ('room_closed', 'room_error', 'host_gone')):
+                self._event({'event': 'room_error', 'detail': 'the connection to the room was lost', 'code': 'lost'})
             with self._changed:
-                self.exit_code_of_process = self.process.wait()
+                self.exit_code_of_process = exit_code
                 self._changed.notify_all()
 
     def _event(self, event: dict) -> None:
@@ -154,10 +159,18 @@ class WorkerProcess:
             self.event_totals[event.get('event')] += 1
             del self.events[:-EVENT_LIMIT]
             self._changed.notify_all()
+        # What the window does with one event never ends the reading of the next ones (review of 20 December, N10).
         if self.on_event is not None:
-            self.on_event(event)
+            try:
+                self.on_event(event)
+            except Exception as error:
+                unexpected('room window', error)
         if event.get('event') == 'launch_request' and self.resolve is not None:
-            reply = self.resolve(event)
+            try:
+                reply = self.resolve(event)
+            except Exception as error:
+                unexpected('room window', error)
+                reply = {'call': 'launch_refused', 'match_id': event.get('match_id'), 'status': control.LAUNCHED_FAILED}
             if reply and 'call' in reply:
                 fields = dict(reply)
                 self.call(fields.pop('call'), **fields)

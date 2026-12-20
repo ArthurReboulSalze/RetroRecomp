@@ -37,7 +37,7 @@ from typing import Callable
 from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
 from .lan_late import GuestLate, HostLate
-from .lan_online import HostOnline
+from .lan_online import BARRED_KEPT, HostOnline
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
 from .room_log import RoomLog
@@ -51,6 +51,8 @@ BUSY_TICK, IDLE_TICK = 0.02, 0.1    # the selector's timeout: short only while s
 CAPACITY_MIN, CAPACITY_MAX = 2, 4
 NO_ANSWER = 'no answer: check the invitation, or the host\'s firewall'
 PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)'      # an Internet room's guest
+# Connected, then closed without a word: what a host does with another room's secret, or with an address it refuses for five minutes
+WRONG_KEY = 'the host turned this invitation away: it is for another room, or was tried too often'
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
               control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
               control.REJECT_PING: 'the link to this room is above its max ping'}
@@ -63,11 +65,11 @@ DYNAMIC_PORTS = range(49152, 65536)  # the IANA dynamic range
 
 def room_code(reason: str) -> str:
     """A short code for a room's sentence (`RoomError.reason`, a host_gone detail), for a window that says it in its own
-    language: unreachable, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
+    language: unreachable, port_closed, wrong_key, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
     lost, other."""
     if reason.startswith('the room could not open a port') or reason == 'this PC could not open a datagram port':
         return 'port'
-    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', REJECTIONS[control.REJECT_FULL]: 'full',
+    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
              REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
              'this invitation is not for a room on a local network': 'bad_invitation',
@@ -244,6 +246,7 @@ class _HostMatch:
         self.ready = False
         self.failed = False
         self.mirrored: set[int] = set()
+        self.heard: set[int] = set()            # the seats a datagram of this match came from
 
 
 class _HostLink:
@@ -263,6 +266,13 @@ class _HostLink:
     def set_outcome(self, outcome: str | None) -> None:
         """Why the host's driver ended the match: what the guests' lobby is told when this link closes (a relaunch, a desync)."""
         self._outcome = outcome or 'ended'
+
+    def unheard(self) -> list[str]:
+        """The players no datagram of this match ever came from: the room is TCP, the match UDP, and only the first passed."""
+        return [peer.name or f'Player {seat + 1}' for seat, peer in sorted(self._match.seats.items()) if seat not in self._match.heard]
+
+    def port(self) -> int:
+        return self._room.port
 
     def close(self) -> None:
         self._match.sink = None
@@ -525,6 +535,8 @@ class RoomHost(HostOnline, HostLate):
         guests = [other for other in self._peers if other.guest_id is not None]
         if session.proto != handshake.PROTO:
             self._reject(peer, control.REJECT_VERSION)
+        elif peer.ip in self._barred:
+            self._reject(peer, control.REJECT_KICKED)
         elif len(guests) >= self.capacity - 1 + control.MAX_WATCHERS:
             # lobby 7: the room takes its capacity of players and MAX_WATCHERS more, a match running or not; who arrives
             # during a match waits, and only the host's click lets it in (REJECT_BUSY is no longer sent)
@@ -576,6 +588,8 @@ class RoomHost(HostOnline, HostLate):
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
             if tag:
+                peer.tag = tag
+                self._tags = dict(list({**self._tags, tag: peer.ip}.items())[-BARRED_KEPT:])
                 self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
             self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
         elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
@@ -729,9 +743,12 @@ class RoomHost(HostOnline, HostLate):
         self._act(self.lobby.finished(match.match_id, reason))
 
     def kick(self, guest_id: int) -> bool:
+        """The member leaves, and its address stays out for as long as the room is open: it holds the room's key, which only a
+        new room changes."""
         with self._lock:
             for peer in self._peers:
                 if peer.guest_id == guest_id and not peer.closed:
+                    self._bar(peer.ip)
                     peer.send(control.Reject(control.REJECT_KICKED))
                     peer.closing, peer.closing_since = True, self._clock()
                     return True
@@ -836,6 +853,7 @@ class RoomHost(HostOnline, HostLate):
             accepted = self._receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
+                self._match.heard.add(accepted.seat)
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
 
     def _send_echo(self, echo: bytes, source) -> None:
@@ -850,26 +868,25 @@ class RoomHost(HostOnline, HostLate):
             if match is not self._match or self._udp is None:
                 return
             peer, sender, channel = match.seats.get(to_seat), match.senders.get(to_seat), self._receiver.channels.get(to_seat)
-            if peer is None or sender is None or channel is None or channel.port is None:
-                self._counters.count('no_address')         # a seat's UDP address is learned from its first datagram
-                return
             split = datagram.split_inner(data, 0)
-            if split is None:
-                self._counters.count('bad_outgoing')
+            if peer is None or sender is None or channel is None or split is None:
+                self._counters.count('no_address' if split is not None else 'bad_outgoing')
                 return
             kind, body, flags = split
+            if kind == wire.BYE and to_seat not in match.mirrored and len(body) == 6:
+                match.mirrored.add(to_seat)          # the control stream says it too, reliably, a datagram address known or not
+                reason, _frame, who = struct.unpack('<BIB', body)
+                if reason in control.BYE_REASONS_WIRE and (who < control.MAX_SEATS or who == wire.NO_SEAT):
+                    peer.send(control.End(match.match_id, reason, who))
+            if channel.port is None:
+                self._counters.count('no_address')         # a seat's UDP address is learned from its first datagram
+                return
             try:
                 packet = sender.pack(kind, body, flags)
                 self._udp.sendto(packet, (channel.ip, channel.port))
                 self.stats['datagrams_out'] += 1
             except (OSError, ValueError):
                 self._counters.count('send_error')
-                return
-            if kind == wire.BYE and to_seat not in match.mirrored and len(body) == 6:
-                match.mirrored.add(to_seat)          # the control stream says it too, reliably
-                reason, _frame, who = struct.unpack('<BIB', body)
-                if reason in control.BYE_REASONS_WIRE and (who < control.MAX_SEATS or who == wire.NO_SEAT):
-                    peer.send(control.End(match.match_id, reason, who))
 
     def _inject(self, match: _HostMatch, seat: int, reason: int, who: int) -> None:
         """What the control stream proved (an END, said reliably): the driver is told with the BYE of that seat."""
@@ -897,7 +914,9 @@ class RoomHost(HostOnline, HostLate):
                 self._close(peer, 'no HELLO')
             elif now - peer.last_ping >= PING_EVERY:
                 peer.last_ping = now
-                peer.send(control.Ping(int(now * 1000) & 0xffffffff))
+                time_ms = int(now * 1000) & 0xffffffff
+                self._pinged(peer, time_ms)
+                peer.send(control.Ping(time_ms))
         for peer in list(self._peers):
             if peer.waiting() and not peer.closed and not peer.flush():
                 self._close(peer, 'the connection broke')
@@ -994,6 +1013,8 @@ class _GuestMatch:
         self.launch, self.receiver, self.sender = launch, receiver, sender
         self.sink: Callable | None = None
         self.mirrored = False
+        self.heard = False                      # a datagram of the host came
+        self.bye: bytes | None = None           # the host ended it before the driver listened: told when it does
 
 
 class _GuestLink:
@@ -1004,11 +1025,21 @@ class _GuestLink:
         self.seat = match.launch.seat
 
     def open(self, sink) -> None:
-        self._match.sink = sink
+        with self._room._lock:
+            self._match.sink = sink
+            bye = self._match.bye
+        if bye is not None:
+            sink(0, bye)
 
     def send(self, to_seat: int, data: bytes) -> None:
         if to_seat == 0:
             self._room._send_datagram(self._match, data)
+
+    def unheard(self) -> list[str]:
+        return [] if self._match.heard else [self._match.launch.names[0]]
+
+    def port(self) -> int:
+        return self._room._host[1]
 
     def close(self) -> None:
         self._match.sink = None
@@ -1022,7 +1053,7 @@ class RoomGuest(GuestLate):
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
-                 late_proven: frozenset | None = None, passcode: bytes = b'',
+                 late_proven: frozenset | None = None, passcode: bytes = b'', listed: bool = False,
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -1038,6 +1069,7 @@ class RoomGuest(GuestLate):
             raise ValueError('a version of three numbers')       # the HELLO carries three 16-bit numbers (L7)
         self.name = control.display_name(name, 'Guest')
         self.passcode = bytes(passcode) if isinstance(passcode, (bytes, bytearray)) and len(passcode) == control.PASS_BYTES else b''
+        self.listed = listed            # a room of the online list, not one the player chose by itself (lan_late's gate)
         self.lobby = lobbies.GuestLobby(self.name)
         self._on_event, self._on_launch, self._clock, self._rng = on_event, on_launch, clock, rng
         self._lock = threading.RLock()
@@ -1050,6 +1082,7 @@ class RoomGuest(GuestLate):
         self._stop = threading.Event()
         self._session: handshake.Session | None = None
         self._match: _GuestMatch | None = None
+        self._early: tuple | None = None        # (LAUNCH, when): it came while the last match was closing its game
         self._last_match = 0
         self._save: dict | None = None          # the host's save being received (SAVE_HEAD, then SAVE_DATA in order)
         self._saves: dict[int, bytes | None] = {}   # match id -> the host's save of that launch (None: its game has none)
@@ -1084,9 +1117,12 @@ class RoomGuest(GuestLate):
                 step = handshake.Step()
                 while not step.done:
                     sock.settimeout(max(0.05, shake.deadline - self._clock()))
-                    data = sock.recv(256)
+                    try:
+                        data = sock.recv(256)
+                    except ConnectionError:
+                        data = b''
                     if not data:
-                        raise RoomError(NO_ANSWER)
+                        raise RoomError(WRONG_KEY)
                     step = shake.feed(data, self._clock())
                     if step.closed:
                         raise RoomError(NO_ANSWER)
@@ -1237,20 +1273,38 @@ class RoomGuest(GuestLate):
         elif isinstance(message, (control.Roster, control.Chat, control.Select, control.Notice, control.Back)):
             if isinstance(message, control.Back):
                 self._late_reset()
+                self._called_off(message.match_id)
             self._act(self.lobby.on_message(message, now))
         elif isinstance(message, control.End):
             match = self._match
             if match is not None and match.launch.match_id == message.match_id:
-                self._outbox.append(('sink', match, 0, wire.encode_bye(0, message.reason, 0, message.who)))
+                bye = wire.encode_bye(0, message.reason, 0, message.who)
+                if match.sink is None:
+                    match.bye = bye
+                else:
+                    self._outbox.append(('sink', match, 0, bye))
         elif isinstance(message, control.Reject):
             self._host_gone(REJECTIONS[message.reason], figure=message.figure)
         elif isinstance(message, control.Bye):
             self._host_gone('the host closed the room')
 
+    def _called_off(self, match_id: int) -> None:
+        """The host brought everyone back from that match. With a driver, its BYE ends it; without one (the game was still being
+        started), the match is over here too, or the next LAUNCH would find it in the way."""
+        if self._early is not None and self._early[0].match_id == match_id:
+            self._early = None
+        match = self._match
+        if match is not None and match.launch.match_id == match_id and match.sink is None:
+            match.bye = match.bye or wire.encode_bye(0, wire.BYE_HOST_CLOSED, 0)
+            self._match = None
+
     def _launch(self, launch: control.Launch, now: float) -> None:
         stream = self._stream
-        if self._match is not None or launch.match_id <= self._last_match:
+        if launch.match_id <= self._last_match:
             self._counters.count('launch_ignored')
+            return
+        if self._match is not None:
+            self._early = (launch, now)     # a relaunch: the last game is closing (seconds at most), then this one is taken
             return
         self._last_match = launch.match_id
         if not (control.MAX_SEATS >= launch.seats >= 2 and 1 <= launch.seat < launch.seats):
@@ -1328,6 +1382,13 @@ class RoomGuest(GuestLate):
         with self._lock:
             if self._match is match:
                 self._match = None
+                early, self._early = self._early, None
+                if early is not None and not self._gone:
+                    now = self._clock()
+                    if now - early[1] < LAUNCH_WITHIN:
+                        self._launch(early[0], now)
+                    else:                       # the host gave it up
+                        self._stream.send(control.Launched(early[0].match_id, control.LAUNCHED_FAILED))
 
     # ---- datagrams ----
 
@@ -1347,6 +1408,7 @@ class RoomGuest(GuestLate):
             accepted = match.receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
+                match.heard = True
                 self._outbox.append(('sink', match, 0, accepted.packet))
 
     def _send_datagram(self, match: _GuestMatch, data: bytes) -> None:

@@ -595,7 +595,7 @@ fn preview() {
             ui.overlay = Some(Overlay::Dialog(crate::extras_app::update_choices(&ui)));
         }
         // Options' « Corners »: the window at its two ends, square and pills (Arthur, 17 December 2026)
-        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" | "options-pill" => crate::gfx::CORNERS_PILL, _ => ui.corners };
+        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" | "options-pill" => crate::gfx::CORNERS_PILL, _ => std::env::var("RETRO_RECOMP_PREVIEW_CORNERS").ok().and_then(|value| value.parse().ok()).unwrap_or(ui.corners) };
         if name == "update-choice" {
             // the update's choices with a new version and a new base (Arthur, 17 December 2026: the buttons left the card)
             ui.extras.software = Some(crate::extras_app::Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0,

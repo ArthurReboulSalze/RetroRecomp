@@ -278,8 +278,7 @@ impl Memory {
         let height = p.px(510.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.background);
+        p.card(frame, pal.gold, pal.background);
         let pad = p.px(16.0);
         let inner = frame.inset(pad, pad);
         let (body, title) = (p.ui(9.0), p.bold(9.0));

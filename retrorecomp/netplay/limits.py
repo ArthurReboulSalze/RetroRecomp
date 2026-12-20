@@ -33,6 +33,11 @@ JOIN_WINDOW = 60.0
 ADDRESS_RATE, ADDRESS_BURST = 20000.0, 2000.0
 TOTAL_RATE, TOTAL_BURST = 40000.0, 4000.0
 SEAT_RATE, SEAT_BURST = 240.0, 60.0
+# A datagram from an address no seat is known at (a guest with two lines, an operator's NAT): its tag is checked too, the seat
+# being the key and never an address, but from a small share of its own, per source and for all of them together, so that the
+# seats' buckets above are never touched. One datagram that verifies makes the address the seat's own.
+STRANGER_RATE, STRANGER_BURST = 40.0, 40
+STRANGERS_RATE, STRANGERS_BURST = 1000.0, 400
 SEAT_OVER_SECONDS = 5.0            # above the seat's limit for this long, running: the seat is dropped
 SEAT_QUIET_SECONDS = 1.0           # a gap this long without an excess ends the streak
 # control frames
@@ -74,6 +79,25 @@ class SeatLimit:
         """The seat has been above its limit for `SEAT_OVER_SECONDS`, running."""
         return (self.over_since is not None and now - self.last_excess <= SEAT_QUIET_SECONDS
                 and now - self.over_since >= SEAT_OVER_SECONDS)
+
+
+class Strangers:
+    """The tag checks the addresses no seat is known at may cost: a bucket per source (a bounded table) and one for all."""
+
+    def __init__(self, now: float):
+        self._all = TokenBucket(STRANGERS_RATE, STRANGERS_BURST, now)
+        self._sources: dict[str, TokenBucket] = {}
+
+    def __len__(self) -> int:
+        return len(self._sources)
+
+    def take(self, address: str, now: float) -> bool:
+        bucket = self._sources.get(address)
+        if bucket is None:
+            while len(self._sources) >= TABLE_LIMIT:            # a flood of sources: the oldest are forgotten
+                del self._sources[next(iter(self._sources))]
+            bucket = self._sources[address] = TokenBucket(STRANGER_RATE, STRANGER_BURST, now)
+        return bucket.take(now) and self._all.take(now)
 
 
 class Admission:

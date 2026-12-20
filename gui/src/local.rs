@@ -98,8 +98,6 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     for key in ["start_front_end", "start_front_end_fullscreen"] {
         set(&mut answer, key, matches!(saved.get(key), Json::Bool(true)).into());
     }
-    // « Write gamelist.xml »: on unless the player switched it off
-    set(&mut answer, "write_gamelist", (!matches!(saved.get("write_gamelist"), Json::Bool(false))).into());
     Some(answer)
 }
 
@@ -559,7 +557,6 @@ mod tests {
         assert_eq!((answer.get("card_width").num(), answer.get("card_closed").bool()), (250.0, true));
         assert_eq!(answer.get("system_mode").str(), "nes");
         assert!(answer.get("start_front_end").bool());
-        assert!(answer.get("write_gamelist").bool(), "on unless switched off");
         assert!(answer.get("show_tips").bool(), "the tips: on unless switched off");
         let tipless = scratch("start-tips");
         std::fs::copy(data.join(START_FILE), tipless.join(START_FILE)).unwrap();

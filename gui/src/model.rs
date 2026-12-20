@@ -289,7 +289,7 @@ pub struct Log {
     pub selection: Option<(crate::logview::Pos, crate::logview::Pos)>,
     pub focused: bool,       // clicked last: Ctrl+A selects its text
     /// Each line's time of day in seconds (UTC), beside `lines` (None: the welcome's, an empty line), shown in the log's margin while
-    /// `timed` (Options › « Times in the log », on by default; Zungaru, 17 December 2026).
+    /// `timed` (Options › « Times in the log », off by default; Zungaru, 17 December 2026).
     pub stamps: VecDeque<Option<u32>>,
     pub timed: bool,
     /// Seconds east of UTC, the converter's (`utc_offset`): the local time without a time-zone crate.

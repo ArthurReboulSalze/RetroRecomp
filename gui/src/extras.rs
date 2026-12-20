@@ -212,8 +212,7 @@ pub fn frame(p: &mut Paint, size: (i32, i32), width: f32, height: i32, backgroun
     let w = p.px(width).min(size.0 - p.px(24.0));
     let h = height.min(size.1 - p.px(24.0));
     let rect = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
-    p.c.fill(rect, p.pal.gold);
-    p.c.fill(rect.inset(1, 1), background);
+    p.card(rect, p.pal.gold, background);
     rect
 }
 

@@ -6,13 +6,26 @@
   {
    "release": "1.15.7",
    "machines": [
+    "msx",
+    "msx2",
+    "msx2plus"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
+   "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "cdi"
    ],
    "roles": [
     "game"
    ],
-   "why": "The Digital Video cartridge: the CD-i conversion, the machine start and the quick states gained its hooks (cdi_engine, cdi_build, cdi_conversion, cdi_rom, cdi_game.c, cdi_access.inc), and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
-   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7 »"
+   "why": "The Digital Video cartridge: the CD-i conversion, the machine start, the quick states and the profile (a second, optional ROM field) gained its hooks, and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
   }
  ]
 }

@@ -30,7 +30,7 @@ class QueueRecoveryTests(unittest.TestCase):
         with patch.object(Path,'read_bytes',side_effect=AssertionError('ROM opened')):
             restored=recover(self.folder)
             self.assertEqual(restored.pending_items(),[self.items[1]])
-            self.assertEqual(restored.definition['output'],str(self.root/'Games'))
+            self.assertEqual(restored.output,self.root/'Games')
             restored.close()
 
     def test_clean_finish_and_explicit_discard_are_not_restored(self):
@@ -51,19 +51,23 @@ class QueueRecoveryTests(unittest.TestCase):
         newer=self.create()
         for finished in (False,True):
             if finished:newer.finish({'pending':0})
-            restored=recover(self.folder);self.assertEqual(restored.path,old.path)
+            restored=recover(self.folder)
+            self.assertEqual([journal.path for journal in restored.journals],[old.path])
             self.assertEqual(restored.pending_items(),self.items[1:]);restored.close()
 
     def test_stop_after_active_tasks_keeps_only_unfinished_rows(self):
-        journal=self.create();journal.result(0,{'status':'success'});journal.finish({'pending':2})
+        journal=self.create();journal.result(0,{'status':'success'});journal.finish({'pending':2});journal.close()
         restored=recover(self.folder);self.assertEqual(restored.pending_items(),self.items[1:]);restored.close()
 
     def test_corrupt_foreign_and_oversized_files_are_ignored(self):
         journal=self.create();journal.close()
         definition=json.loads(journal.path.read_text());definition['target']='foreign-architecture'
         journal.path.write_text(json.dumps(definition));self.assertIsNone(recover(self.folder))
+        self.assertTrue(journal.path.is_file(),'another system\'s run is left to it')
         journal.path.write_text('{broken');self.assertIsNone(recover(self.folder))
+        journal=self.create();journal.close()
         with patch('retrorecomp.queue_state.MAX_BYTES',4):self.assertIsNone(recover(self.folder))
+        self.assertEqual(len(list(self.folder.glob('*.unread'))),2)
 
     def test_definition_is_unchanged_while_small_checkpoints_advance(self):
         journal=self.create();before=journal.path.read_bytes()

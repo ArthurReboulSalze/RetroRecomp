@@ -119,7 +119,7 @@ def _describe(event: dict) -> str | None:
         return event['detail']
     if name == 'match_over':
         return f'match {event["match_id"]} over: {event["outcome"]} {event.get("detail", "")}'.rstrip()
-    if name in ('room_error', 'launch_error', 'launch_failed', 'launch_refused', 'host_gone', 'seat_dropped'):
+    if name in ('room_error', 'room_trouble', 'launch_error', 'launch_failed', 'launch_refused', 'host_gone', 'seat_dropped'):
         return f'{name.replace("_", " ")}: {event.get("detail", "")}'
     return None
 

@@ -105,8 +105,8 @@ impl Help {
         let most_h = size.1 - p.px(24.0);
         let height = if self.content_h > 0 { self.content_h.min(most_h) } else { most_h };
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
-        p.c.fill(frame, scene.gold);
-        p.c.fill(frame.inset(1, 1), scene.background);
+        let under = p.c.corners_under(frame, p.px(crate::paint::CARD_RADIUS));
+        p.card(frame, scene.gold, scene.background);
         self.hits.card = frame;
         let bar_w = p.px(10.0);
         self.view = frame.inset(1, 1);
@@ -125,6 +125,7 @@ impl Help {
         self.bar = Rect::new(self.view.right() - bar_w, self.view.y, bar_w, self.view.h);
         if scrolls {
             p.scrollbar(self.bar, self.scroll as f32, self.view.h as f32, self.content_h as f32, self.drag.is_some());
+            p.close_card(frame, scene.gold, &under);
         }
         // what lies outside the view cannot be clicked
         let view = self.view;
