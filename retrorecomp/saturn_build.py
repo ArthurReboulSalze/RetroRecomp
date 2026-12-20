@@ -200,7 +200,6 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
         _, sdl, _, _ = core.dependencies(emit)
-    command += ['--rr-pad=' + pulse for pulse in saturn_title.play_route()]
     for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
@@ -273,7 +272,7 @@ def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
                                    '--capture-every', str(PICTURE_PERIOD), drawn,
                                    *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
-        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.ppm')})
+        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.png')})
     found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
     found['pictures']['different'] = different
     return found

@@ -10,7 +10,9 @@ this repository. A conversion uses a staged copy:
   11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads,
   13 gives a run that plays the room to record all its calls, 14 makes the way from native code to the interpreter and back cheap, 17
   ends a slice of native code at an event the program has just made, 18 reads a turned
-  background's table in the colour memory, 19 holds the native code against the interpreter while a game runs; 15 and 16 are free);
+  background's table in the colour memory, 19 holds the native code against the interpreter while a game runs, 20 makes a processor wait
+  for the SCU copy still running, 22 changes stacks on Linux in a few instructions; 15, 16 and 21 are out (21 waits for the bus waits);
+  the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -29,7 +31,7 @@ from pathlib import Path
 from .paths import ROOT
 
 # The engine's commit our patches apply to.
-ENGINE_COMMIT = '41a0fde992de04996928890b653ded23bf1f0d58'
+ENGINE_COMMIT = '25be3b46c9a4c1996131b0d773fa4daa3df7c2ec'
 ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
 PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 # (patch file, the folder of the staged tree it applies to). Upstream: 01 saturnllr#10, 02 saturnllr#11, 03 saturnllr#15, 05 sh2-recomp-core#7.
@@ -57,8 +59,7 @@ ADAPTATIONS = (
          "    p.add_argument('--rr-engine-id',default='')\n"
          "    p.add_argument('--rr-core-id',default='')\n"
          "    p.add_argument('--rr-capture-id',default='')\n"
-         "    p.add_argument('--rr-configure',action='append',default=[])\n"
-         "    p.add_argument('--rr-pad',action='append',default=[])\n"),
+         "    p.add_argument('--rr-configure',action='append',default=[])\n"),
         ("              'engine':subprocess.check_output(['git','-C',str(ENGINE),'rev-parse','HEAD'],text=True).strip()}\n",
          "              'engine':args.rr_capture_id}\n"),
         ("             'core':subprocess.check_output(['git','-C',str(ENGINE/'external/sh2-recomp-core'),\n"
@@ -102,10 +103,6 @@ ADAPTATIONS = (
          "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
         ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
          "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
-        # The preparation plays (saturn_title.play_route): its pad pulses are part of what makes a capture, beside the field count.
-        ("'frames':data['prepare']['frames'],'bios':digest(args.bios),", "'frames':[data['prepare']['frames'],*args.rr_pad],'bios':digest(args.bios),"),
-        ("    media=['--disc',args.disc] if args.disc else []\n",
-         "    media=['--disc',args.disc] if args.disc else []\n    media+=[value for pulse in args.rr_pad for value in ('--pad',pulse)]\n"),
         # Every sound driver and DSP program the run goes through (saturn_learned), in place of the hand-given spans of a title and of the
         # program one game keeps at one place of its sound RAM.
         ("        for path in (trace,sound,scu,low,high,*(p for p,_ in capture_images)):\n",
@@ -170,13 +167,16 @@ LICENCE_FILES = ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/
                  'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/*',
                  'external/shared-cores/*/LICENSE', 'external/shared-cores/*/LICENSE-SCOPE.md', 'external/shared-cores/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee][Ss]/*',
                  'external/musashi/readme.txt')
+# Submodules the game does not build (the engine's own window links the audio core; our host kit replaces that window): no notice of theirs.
+NOT_BUILT = ('external/shared-cores/recomp-audio-core/',)
 
 
 def licence_texts(staged: Path) -> list[tuple[str, str]]:
     """(title, text) of each licence file of the staged engine, for `notices.notice_text(extra=...)`."""
     out = []
     for pattern in LICENCE_FILES:
-        found = sorted(path for path in staged.glob(pattern) if path.is_file())
+        found = sorted(path for path in staged.glob(pattern)
+                       if path.is_file() and not path.relative_to(staged).as_posix().startswith(NOT_BUILT))
         if not found:
             raise EngineError(f'The staged Saturn engine has no {pattern}: its notices cannot be written.')
         out += [(f'Sega Saturn engine: {path.relative_to(staged).as_posix()}', path.read_text(encoding='utf-8', errors='replace'))

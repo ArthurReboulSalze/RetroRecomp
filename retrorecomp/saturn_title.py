@@ -263,7 +263,7 @@ def play_route() -> list[str]:
     starts = [(PLAY_FROM + PLAY_START_EVERY * i, 10, START) for i in range(PLAY_STARTS)]
     first = PLAY_FROM + PLAY_START_EVERY * PLAY_STARTS
     held = [(first + PLAY_HELD_EVERY * i, PLAY_HELD_FOR, PLAY_HELD[i % len(PLAY_HELD)]) for i in range(PADS_MAX - PLAY_STARTS)]
-    return [f'{field}:{fields}:{mask:#06x}' for field, fields, mask in starts + held]
+    return [f'{field}:{fields}:{mask:04x}' for field, fields, mask in starts + held]     # no 0x: the title's own form (engine's build_title.py)
 
 
 def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
@@ -286,6 +286,7 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
                  'track_count': len(identity.geometry['tracks'])},
         'sources': ['src/empty.c'],
         'widescreen': False,
-        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges)},
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges),
+                    'pad': play_route()},          # the engine's own preparation plays it (its build_title.py), and keeps it in what makes a capture
         'bios_name': 'NTSC-U MPR-17933',
     }
