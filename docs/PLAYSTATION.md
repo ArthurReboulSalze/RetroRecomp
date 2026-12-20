@@ -78,6 +78,12 @@ compared with the figures of a machine whose game code is translated, and it say
   stick read -32768 straight left was read by the core as full right; Ape Escape). While a pad is digital, the gamepad's left
   stick also works as the d-pad. A game the core's database knows
   as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it.
+  **Restart** keeps the disc that is in the drive, as the console does: a game whose second disc is a game of its own (Command & Conquer's Nod
+  campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until the next release the swap never worked: the core was given
+  the first disc only, so the lid closed on an empty drive (Arthur, 18 December 2026). Checked on 20 December 2026 with scripted runs of the
+  player's USA discs: Metal Gear Solid asks for « Insert DISC 1 », takes it and starts; Command & Conquer and Resident Evil 2 start their disc 2;
+  a quick state taken during a swap and loaded by another process gives the same run on every frame. A conversion's routes run disc 1 only, so
+  a second disc with a program of its own runs mostly in the counted interpreter (Resident Evil 2).
 - **Aspect ratio.** "Corrected", the default, shows the console's own pixel shape: with the overscan cropped (the default) that is
   1.22 wide for 1 high for most games (the part of a 4:3 line the game draws), so a fullscreen picture keeps black bars at its
   sides. "4:3" fills a 4:3 area instead and stretches the picture about 9 % wider than the console's signal; "Uncorrected" shows
@@ -234,7 +240,7 @@ neither figure. CPU fidelity: what the core's interpreter does (each route's nat
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
 
-Test options of a delivered game (1.15.0, off unless asked; headless or not). `--tty FILE` writes what the program prints
+Test options of a delivered game (1.15.0, off unless asked; headless or not). `--disc-at FRAME:N` does what Change disc does, for disc N, and `--reset-at FRAME` what Restart does (next release, headless). `--tty FILE` writes what the program prints
 through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
 TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
 build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512

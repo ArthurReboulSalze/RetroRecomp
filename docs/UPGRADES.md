@@ -218,6 +218,14 @@ the imports from each profile's convert hook; the per-machine branches of shared
   The broad excepts of the converter that passed in silence now use it, except the ones whose failure is an ordinary answer (offline, a file in use)
   and the stamped ones (`core.py`, `neogeo_knowledge.py`, `delivery_evidence.py`, `systems/scummvm.py`, `anvil.py`), left until their stamps move.
 
+## PlayStation: the disc change works, and an ISO starts (next release)
+
+« Change disc » closed the lid on an empty drive in every game of several discs: the core holds only the discs it was given when the game loads, and it was given the
+first one. The game's pack now holds a playlist of its discs (`psx_pack.py`) and the session loads it (`psx_session.c`); Restart keeps the disc in the drive (`psx_main.c`);
+a quick state keeps a swap that was going on, and the core's lid follows a loaded state (`psx_beetle.py`). A 2,048-byte `.iso` opened the console's CD player instead of
+the game: it is now read as Mode 2, and the checksum table the core computes for such sectors is fixed (`psx_beetle.py`, `psx_pack.py`). Such an image still lacks the
+game's films and XA sound. **What moves:** the PlayStation's game stamp. A game of one disc plays the same; quick states of the previous release are read.
+
 ## The queue's saved files in 1.15.7 (no stamp moves)
 
 What 1.15.6 left is read as it is; nothing is asked of the player.

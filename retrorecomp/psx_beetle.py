@@ -110,6 +110,28 @@ DEFINES = ('__LIBRETRO__', 'NEED_CD', 'NEED_DEINTERLACER', 'WANT_32BPP', 'MEDNAF
 INCLUDES = ('.', 'mednafen', 'mednafen/include', 'libretro-common/include', 'rhi', 'khronos/include')
 
 REPLACEMENTS: list[tuple[str, str, str]] = [
+    # The lid as the machine has it: the core kept a second copy of it that a loaded state did not update, so a disc change after a
+    # state taken in another one could open the lid instead of closing it (20 December 2026).
+    ('libretro.c',
+     'static bool disk_set_eject_state(bool ejected)\n{\n',
+     'static bool disk_set_eject_state(bool ejected)\n{\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): a loaded state moves the lid (see retrorecomp/psx_beetle.py). */\n'
+     '   eject_state = CD_TrayOpen;\n'),
+    # A 2,048-byte sector image (.iso) is given to the core as Mode 2 Form 1, the mode of a PlayStation disc's files: Beetle read the
+    # bytes and left the sector without its header, and the checksum it computes for such sectors was wrong (the table shifted before
+    # looking at the top bit), so its own reader refused them: the console saw an audio disc and no game started (20 December 2026).
+    ('mednafen/cdrom/lec.c',
+     '         r <<= 1;\n         if ((r & 0x80000000) != 0)\n            r ^= EDC_POLY;\n',
+     '         /* Retro-Recomp modification (GPL-2.0, like this file): the top bit is the one shifted out. */\n'
+     '         const bool out = (r & 0x80000000) != 0;\n'
+     '         r <<= 1;\n         if (out)\n            r ^= EDC_POLY;\n'),
+    ('mednafen/cdrom/CDAccess_Image.c',
+     '                     /*encode_mode2_form1_sector(lba + 150, buf);*/\n',
+     '                     /* Retro-Recomp modification (GPL-2.0, like this file): the sub-header of a data sector, then the header and\n'
+     '                      * the checks of the sector (see retrorecomp/psx_beetle.py). */\n'
+     '                     memset(buf + 16, 0, 8);\n'
+     '                     buf[18] = buf[22] = 0x08;\n'
+     '                     encode_mode2_form1_sector(lba + 150, buf);\n'),
     # The player's BIOS comes from memory (it is embedded in the game), never from a file: the session sets rr_psx_bios_data
     # before loading the disc; NULL keeps Beetle's own behaviour (its built-in OpenBIOS when no BIOS file is found).
     ('libretro.c',
