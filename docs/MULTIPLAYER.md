@@ -145,8 +145,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   - A no, or no answer within 30 seconds, ends the call: « said no » or « No answer ».
 - **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
   Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
-  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
-  them. An invitation you send yourself is still the safest way in.
+  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can
+  still close the room. An invitation you send yourself is still the safest way in.
 - Tailscale carries no broadcast: add a friend's Tailscale address on the Nearby page and the search asks it directly.
   ZeroTier networks carry the search as a home network does.
 - The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
@@ -179,7 +179,8 @@ The online list is for finding a game with people you do not know. It opened wit
   one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.
 - **Blocking.** « Block » on a member who came from the list, or « Refuse and block » when someone asks, refuses that
-  account from then on, without asking you again. The list of blocked accounts stays on your PC; your room is published
+  account from then on, without asking you again. The member leaves the room, and its address stays out of it until you
+  close it (whoever shares that address too). The room's key does not change: a new room has a new one. The list of blocked accounts stays on your PC; your room is published
   again at once to tell the site. It holds no name, only a code that is different for every host.
 - **The limit.** Between strangers, the site introduces you; there is no number to compare. A site that lied could read a
   key meant for someone else. What protects you: you accept each person by their account name, you can block an account,

@@ -443,6 +443,8 @@ class RoomWorker:
             self.room.answer_probes(message.get('on') is True)
         elif name == 'online_max_ping' and self.role == 'host':
             self.room.set_max_ping(message.get('ms'))
+        elif name == 'online_block' and self.role == 'host':
+            self.room.block(str(message.get('tag') or ''))
         elif name == 'online_admit' and self.role == 'host':
             passcode = message.get('pass')
             if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES:

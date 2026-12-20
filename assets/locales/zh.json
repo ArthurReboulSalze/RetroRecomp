@@ -1768,7 +1768,7 @@
     "mp_online_refuse": "拒绝",
     "mp_online_refuse_block": "拒绝并封锁",
     "mp_online_block": "封锁",
-    "mp_online_block_confirm": "封锁 {name}？这个账户将不能再请求加入你的会话。",
+    "mp_online_block_confirm": "封锁 {name}？这个账户会离开会话，且不能再请求加入你的会话。密钥只有在打开新会话时才会改变。",
     "mp_online_unnamed": "（看不见的名字）",
     "mp_notice_firewall_ok": "有访客进入了：防火墙允许玩家通过。",
     "options_saturn": "Sega Saturn",

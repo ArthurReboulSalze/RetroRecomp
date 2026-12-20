@@ -482,6 +482,7 @@ class NearbyServices:
         blocked = services.with_blocked(self.mp_online_blocked(), tag)
         if blocked is not None:
             self.set_preferences({'online_blocked': list(blocked)})
+            self.mp_call('block', tag)
 
     def mp_online_pending(self) -> int:
         """Watch asks answered yes in the last PENDING_WATCH seconds whose member has not arrived (review N8)."""

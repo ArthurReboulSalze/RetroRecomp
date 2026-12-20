@@ -37,7 +37,7 @@ from typing import Callable
 from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
 from .lan_late import GuestLate, HostLate
-from .lan_online import HostOnline
+from .lan_online import BARRED_KEPT, HostOnline
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
 from .room_log import RoomLog
@@ -535,6 +535,8 @@ class RoomHost(HostOnline, HostLate):
         guests = [other for other in self._peers if other.guest_id is not None]
         if session.proto != handshake.PROTO:
             self._reject(peer, control.REJECT_VERSION)
+        elif peer.ip in self._barred:
+            self._reject(peer, control.REJECT_KICKED)
         elif len(guests) >= self.capacity - 1 + control.MAX_WATCHERS:
             # lobby 7: the room takes its capacity of players and MAX_WATCHERS more, a match running or not; who arrives
             # during a match waits, and only the host's click lets it in (REJECT_BUSY is no longer sent)
@@ -586,6 +588,8 @@ class RoomHost(HostOnline, HostLate):
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
             if tag:
+                peer.tag = tag
+                self._tags = dict(list({**self._tags, tag: peer.ip}.items())[-BARRED_KEPT:])
                 self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
             self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
         elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
@@ -739,9 +743,12 @@ class RoomHost(HostOnline, HostLate):
         self._act(self.lobby.finished(match.match_id, reason))
 
     def kick(self, guest_id: int) -> bool:
+        """The member leaves, and its address stays out for as long as the room is open: it holds the room's key, which only a
+        new room changes."""
         with self._lock:
             for peer in self._peers:
                 if peer.guest_id == guest_id and not peer.closed:
+                    self._bar(peer.ip)
                     peer.send(control.Reject(control.REJECT_KICKED))
                     peer.closing, peer.closing_since = True, self._clock()
                     return True

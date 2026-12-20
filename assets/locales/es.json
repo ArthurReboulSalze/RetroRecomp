@@ -1768,7 +1768,7 @@
     "mp_online_refuse": "Rechazar",
     "mp_online_refuse_block": "Rechazar y bloquear",
     "mp_online_block": "Bloquear",
-    "mp_online_block_confirm": "¿Bloquear a {name}? Esta cuenta ya no podrá pedir entrar en tus salas.",
+    "mp_online_block_confirm": "¿Bloquear a {name}? Esta cuenta sale de la sala y ya no podrá pedir entrar en las tuyas. La clave solo cambia al abrir una sala nueva.",
     "mp_online_unnamed": "(sin nombre)",
     "mp_notice_firewall_ok": "Un invitado ha entrado: el cortafuegos deja pasar a los jugadores.",
     "options_saturn": "Sega Saturn",

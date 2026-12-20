@@ -1768,7 +1768,7 @@
     "mp_online_refuse": "Ablehnen",
     "mp_online_refuse_block": "Ablehnen und sperren",
     "mp_online_block": "Sperren",
-    "mp_online_block_confirm": "{name} sperren? Dieses Konto kann nicht mehr fragen, deinen Räumen beizutreten.",
+    "mp_online_block_confirm": "{name} sperren? Dieses Konto verlässt den Raum und kann keine Anfragen mehr für deine Räume stellen. Der Schlüssel ändert sich erst mit einem neuen Raum.",
     "mp_online_unnamed": "(ohne Namen)",
     "mp_notice_firewall_ok": "Ein Gast ist drin: die Firewall lässt Spieler durch.",
     "options_saturn": "Sega Saturn",

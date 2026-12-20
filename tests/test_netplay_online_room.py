@@ -13,7 +13,7 @@ import socket
 import time
 import unittest
 
-from retrorecomp.netplay import control, lan_transport, lobby as lobbies, ping_probe
+from retrorecomp.netplay import control, handshake, lan_transport, lobby as lobbies, ping_probe
 from tests.test_netplay_lobby import game
 from tests.test_netplay_transport import SECRET, Clock, fake_host, joined_guest
 
@@ -245,6 +245,48 @@ class PassTests(unittest.TestCase):
         self.assertFalse(host.admit(bytes(15), 'X', 'play', ''))
         self.assertFalse(host.admit(self.PASS, 'X', 'seat', ''))
 
+    def rejected(self, peer):
+        """The reason of the REJECT the host sent that peer, or None (message 2 of the handshake, 48 bytes, came before it)."""
+        reader = control.FrameReader(handshake.tcp_keys(peer.session.key)[1], control.FROM_HOST)
+        messages = reader.feed(bytes(peer.sock.sent)[48:])
+        return next((message.reason for message in messages if isinstance(message, control.Reject)), None)
+
+    def test_a_kicked_member_does_not_come_back_while_the_room_is_open(self):
+        """N7: the key cannot change while the room lives, so the address is refused until it closes, and told why."""
+        clock = Clock()
+        host = fake_host(clock)
+        troll, friend = joined_guest(host, '10.0.0.5', clock.now), joined_guest(host, '10.0.0.6', clock.now)
+        self.assertTrue(host.kick(troll.guest_id))
+        host._close(troll, 'turned away', quiet=True)
+        clock.now = 4000.0                              # far past every other refusal
+        again = joined_guest(host, '10.0.0.5', clock.now)
+        self.assertIsNone(again.guest_id)
+        self.assertEqual(self.rejected(again), control.REJECT_KICKED)
+        self.assertIsNotNone(friend.guest_id)
+        self.assertIsNotNone(joined_guest(host, '10.0.0.7', clock.now).guest_id)
+        self.assertIsNotNone(joined_guest(fake_host(clock), '10.0.0.5', clock.now).guest_id, 'another room is another room')
+
+    def test_a_blocked_account_leaves_the_room_and_its_passes_go(self):
+        clock = Clock()
+        host = fake_host(clock)
+        tag = 'ab' * 8
+        host.admit(self.PASS, 'Lucas', 'watch', tag)
+        host.admit(bytes(16), 'Lucas', 'play', tag)
+        host.admit(b'z' * 16, 'Zoé', 'play', 'cd' * 8)
+        lucas = joined_guest(host, '10.0.0.5', clock.now)
+        self.hello(host, lucas, 'Lucas', self.PASS)
+        host.block(tag)
+        self.assertTrue(lucas.closing)
+        self.assertEqual([entry[0] for entry in host._passes.values()], ['Zoé'])
+        self.assertIsNone(joined_guest(host, '10.0.0.5', clock.now).guest_id)
+        # blocked after it left: the address it had is refused all the same
+        host.admit(self.PASS, 'Zoé', 'play', 'cd' * 8)
+        zoe = joined_guest(host, '10.0.0.8', clock.now)
+        self.hello(host, zoe, 'Zoé', self.PASS)
+        host._close(zoe, 'left the room')
+        host.block('cd' * 8)
+        self.assertIsNone(joined_guest(host, '10.0.0.8', clock.now).guest_id)
+
     def test_the_controller_invites_through_the_worker(self):
         from types import SimpleNamespace
         from retrorecomp.netplay import lobby_client
@@ -252,6 +294,8 @@ class PassTests(unittest.TestCase):
         worker = SimpleNamespace(call=lambda name, **fields: calls.append((name, fields)))
         lobby_client.LobbyController.invite_to_play(SimpleNamespace(worker=worker), 3)
         self.assertEqual(calls, [('lobby_watch_only', {'guest': 3, 'on': False})])
+        lobby_client.LobbyController.block(SimpleNamespace(worker=worker), 'ab' * 8)
+        self.assertEqual(calls[1:], [('online_block', {'tag': 'ab' * 8})])
         model = lobby_client.LobbyModel()
         model.apply({'event': 'listed', 'guest': 3, 'tag': 'ab' * 8, 'watch': True})
         model.apply({'event': 'listed', 'guest': True, 'tag': 'cd' * 8})

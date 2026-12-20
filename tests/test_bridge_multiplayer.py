@@ -250,8 +250,10 @@ class Asks(unittest.TestCase):
         owner = self.host()
         owner.op_online_block(6)
         self.assertNotIn('online_blocked', owner.saved)
+        owner.mp_controller.block = Mock()
         owner.op_online_block(5)
         self.assertEqual(owner.saved['online_blocked'], [TAG])
+        owner.mp_controller.block.assert_called_once_with(TAG)          # N7: and out of the room that is open
 
     def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
         owner = self.host()
