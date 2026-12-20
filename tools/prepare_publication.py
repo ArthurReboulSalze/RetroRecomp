@@ -318,12 +318,12 @@ retrorecomp/netplay/late_join.py
 retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
 retrorecomp/netplay/lan_transport.py retrorecomp/netplay/lan_late.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
-tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_protocol_numbers.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
+tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_ipv6.py tests/internet_key_1_15_6.py tests/test_netplay_protocol_numbers.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py
 retrorecomp/netplay/nearby.py retrorecomp/netplay/nearby_transport.py tests/test_netplay_nearby.py tests/test_netplay_nearby_transport.py
-retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
+retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py retrorecomp/netplay/dual_stack.py retrorecomp/netplay/ipv6_address.py retrorecomp/netplay/reach6.py retrorecomp/netplay/room_ipv6.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
 retrorecomp/validation.py retrorecomp/windows.py
 tests/test_popup_menu.py
 native/snes_dsp1_projection.inc

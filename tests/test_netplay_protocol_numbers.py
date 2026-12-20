@@ -18,6 +18,7 @@ NUMBERS = (
     ('ping_probe', 'VERSION', 1, 'the probe is dropped', 'the probe of a Public room'),
     ('online_list', 'VERSION', 1, 'the window: « a newer version »', 'the list and the asks (the site has the same number)'),
     ('internet_key', 'VERSION', 1, 'the key is « from another version »', 'the bytes of an RR2 key'),
+    ('internet_key', 'VERSION_V6', 2, 'the same (up to 1.15.6: every key of IPv6 alone)', 'the bytes of an RR2 key'),
 )
 # The numbers compared nowhere, with the one that stands for them at the moment both were last raised.
 TOGETHER = {('input_records', 'PROTO', 5): ('control', 'LOBBY_VERSION', 8), ('datagram', 'PROTO', 4): ('handshake', 'PROTO', 4)}

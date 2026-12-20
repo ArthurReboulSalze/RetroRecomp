@@ -8,7 +8,7 @@ In order, and no call to retro-recomp.com when the box gives the address:
       That address says nothing about the port: nobody opened it, so the room asks for it (`SITE`, as `FORWARD_NEEDED`);
   and the address the player types is always taken instead.
 
-IPv4 only: a room listens on one IPv4 address, so an IPv6 address in a key would be one nobody can join.
+This is the IPv4 side. The IPv6 one has no address to find and nothing to translate: the box's firewall only (reach6.py).
 
 What cannot work is said, not guessed: an external address that is private or in 100.64.0.0/10 (shared by the operator,
 CGNAT), or that differs from the one seen from outside (two boxes in a row), means nobody can reach this PC from the
@@ -36,6 +36,7 @@ SSDP_ADDRESS = ('239.255.255.250', 1900)
 SEARCH_TARGETS = ('urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2')
 WAN_SERVICES = ('urn:schemas-upnp-org:service:WANIPConnection:2', 'urn:schemas-upnp-org:service:WANIPConnection:1',
                 'urn:schemas-upnp-org:service:WANPPPConnection:1')
+IPV6_FIREWALL = 'urn:schemas-upnp-org:service:WANIPv6FirewallControl:1'      # reach6.py
 NATPMP_PORT = 5351
 LEASE_SECONDS = 7200
 DESCRIPTION = 'Retro-Recomp room'
@@ -110,8 +111,9 @@ def _strip(tag: str) -> str:
     return tag.rsplit('}', 1)[-1]
 
 
-def parse_description(xml: bytes, base_url: str) -> tuple[str, str] | None:
-    """(control URL, service type) of the box's WAN connection service, or None. The URL stays on the same box."""
+def parse_description(xml: bytes, base_url: str, services: tuple = WAN_SERVICES) -> tuple[str, str] | None:
+    """(control URL, service type) of the first of `services` the box has (its WAN connection), or None. The URL stays on the same
+    box."""
     if len(xml) > MAX_ANSWER or b'<!DOCTYPE' in xml or b'<!ENTITY' in xml:
         return None
     try:
@@ -124,9 +126,9 @@ def parse_description(xml: bytes, base_url: str) -> tuple[str, str] | None:
         if _strip(service.tag) != 'service':
             continue
         fields = {_strip(child.tag): (child.text or '').strip() for child in service}
-        if fields.get('serviceType') in WAN_SERVICES and fields.get('controlURL'):
+        if fields.get('serviceType') in services and fields.get('controlURL'):
             found[fields['serviceType']] = fields['controlURL']
-    for service_type in WAN_SERVICES:
+    for service_type in services:
         if service_type in found:
             url = urljoin(base, found[service_type])
             if urlparse(url).hostname == urlparse(base_url).hostname:
@@ -360,20 +362,20 @@ def upnp_discover(local_address: str, socket_factory, timeout: float, clock=time
         _close(probe)
 
 
-def upnp_service(url: str, opener, timeout: float = HTTP_TIMEOUT) -> tuple[str, str] | None:
+def upnp_service(url: str, opener, timeout: float = HTTP_TIMEOUT, services: tuple = WAN_SERVICES) -> tuple[str, str] | None:
     """Fetch the description at `url` (at most MAX_ANSWER bytes, only from a box on the local network) and return
     (control URL, service type) of its WAN connection service, or None."""
     host = _lan_host(url)
     if host is None:
         return None
     body = _fetch(opener, urllib.request.Request(url, method='GET'), host, MAX_ANSWER, timeout)
-    return parse_description(body, url) if body is not None else None
+    return parse_description(body, url, services) if body is not None else None
 
 
 def _soap_call(control: str, service: str, action: str, arguments: dict, opener, timeout: float) -> bytes | None:
     """One SOAP POST to the control URL; the answer's body (read at most MAX_ANSWER + 1 bytes), or None."""
     host = _lan_host(control)
-    if host is None or service not in WAN_SERVICES:
+    if host is None or service not in (*WAN_SERVICES, IPV6_FIREWALL):
         return None
     try:
         request = urllib.request.Request(

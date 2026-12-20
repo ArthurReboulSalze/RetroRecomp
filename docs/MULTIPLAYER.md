@@ -35,8 +35,10 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
-- **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back while
-  it is open, nor can anyone behind the same address. Removing someone who is playing ends the match for everyone.
+- **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back from the
+  same address while it is open, nor can anyone behind it (over IPv6, the same home network). A PC that has IPv4 and IPv6 has
+  two addresses: the room refuses the one it saw, and that player's own converter refuses to go back for a day. A converter
+  someone changed could go back by the other one; closing the room and opening a new one makes a new key. Removing someone who is playing ends the match for everyone.
 - With a gamepad, left or right goes from the list to the room's buttons (a player's, Ready or Launch, Copy, Leave), A presses
   the one ringed in gold and B goes back to the list.
 - **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
@@ -179,7 +181,7 @@ The online list is for finding a game with people you do not know. It opened wit
   is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
-    Players see your ping.
+    Players see your ping. Public needs an IPv4 route to your room; a room reachable over IPv6 alone is offered « On request ».
   Nobody watches from the list since 1.15.7: a room offers no spectator place there, and an ask to watch from an older
   converter is refused. Friends who have your key can still watch. A spectator never takes a seat by itself, neither by
   « Ready » nor at your next launch.
@@ -208,7 +210,17 @@ test: the input delay is still counted in frames, and physical latency is not me
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
-  then yours to open. You can always type the address yourself. Rooms use IPv4: an IPv6 address is refused.
+  then yours to open. You can always type the IPv4 address yourself.
+- **IPv6.** When your PC has a public IPv6 address, the room listens on it as well, on the same port, and the key carries both
+  addresses. A guest tries IPv6 first and IPv4 right after. So you can host behind an operator's shared IPv4 (CGNAT, DS-Lite,
+  many 4G lines) if your line has IPv6, for guests who have IPv6 too: nothing joins a guest with IPv4 only to a host with IPv6
+  only. A converter of 1.15.6 joins by the key's IPv4 address; given a key with IPv6 alone, it asks to be updated.
+  - This address is your PC's own, not your box's. It is a stable one, never the temporary ones your PC changes every day. If it
+    changes while the room is open, so does the key: the room says so. When your PC has no other stable address, it is made from
+    the network card's own number, which then travels in the key too.
+  - Many boxes have an IPv6 firewall. The converter asks the box to let the port in (UPnP, then PCP) and takes it back when the
+    room closes. **This has not been tried on a real box yet**: if nobody gets in, allow port 24611, TCP and UDP, to this PC in
+    the box's IPv6 firewall.
 - **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees, and is asked again
   for as long as the room is open. Some boxes only take a rule without an end: it goes when the room closes, but a PC that
   stops dead leaves it there, to be removed in the box. When it refuses,
