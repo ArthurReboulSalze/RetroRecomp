@@ -253,10 +253,12 @@ class DiscChangeTests(unittest.TestCase):
     def test_a_conversion_is_refused_when_the_disc_is_not_in_the_drive(self):
         from unittest import mock
         route = ('disc-2', 2400, '')
-        for drive, read in ((0, 0), (1, 9000), (2, 0)):                 # an empty drive (the bug), the first disc still there, nothing read
+        for drive, read in ((0, 0), (1, 9000)):                          # an empty drive (the bug), the first disc still there
             with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': drive, 'disc_read': read}):
                 with self.assertRaisesRegex(psx_conversion.ConversionError, 'disc 2 is not in the drive after a disc change'):
                     psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))
+        with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': 2, 'disc_read': 0}):
+            psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))     # nothing read yet: the game's, not a refusal
         with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': 2, 'disc_read': 9000}) as ran:
             psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))
         self.assertEqual(ran.call_args.args[3], 2400 + psx_conversion.DISC_RESET_AT)

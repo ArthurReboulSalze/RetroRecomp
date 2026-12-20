@@ -108,6 +108,12 @@ ISO_NOTE = ('an .iso holds the files of the disc only: the films, the XA sound a
             'waits for one of them can stop there; a CUE/BIN, CHD or EBOOT of the same disc has them')
 
 
+def liveness_moves(liveness) -> bool:
+    """Whether a route's picture moved (delivery_evidence's own rule, without its refusal)."""
+    from .delivery_evidence import frozen_route
+    return not frozen_route(liveness)
+
+
 def container_notes(discs) -> list[str]:
     """What a container cannot hold, said in the log and in the report's `route_warnings`."""
     return [ISO_NOTE] if any(disc.container == 'iso' for disc in discs) else []
@@ -146,13 +152,14 @@ def route_options(name: str) -> tuple[str, ...]:
 
 
 def run_route(executable: Path, folder: Path, route, script: Path, *extra: str) -> dict:
-    """One route's run. A disc's route ends with that disc in the core's drive, and read: else the game cannot be finished."""
+    """One route's run. A disc's route ends with that disc in the core's drive: else the change is ours that failed, and the game could not be
+    finished. What the disc then does (it starts, shows a notice, waits) is the game's: it is written in the report, never refused."""
     name, frames, _ = route
     options = route_options(name)
     result = run(executable, folder, name, frames + (DISC_RESET_AT if options else 0), script, *options, *extra, ends_at=frames)
     if options:
         wanted = int(name.removeprefix('disc-'))
-        if result['disc_in_drive'] != wanted or not result['disc_read']:
+        if result['disc_in_drive'] != wanted:
             raise ConversionError(f'PlayStation: disc {wanted} is not in the drive after a disc change '
                                   f'({result["disc_in_drive"] or "no disc"}); the game could not be finished.')
     return result
@@ -388,9 +395,14 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             planned, observed = route
             name = planned[0]
             result = run_route(observer, checks / 'reference', planned, scripts[name], '--pack', str(pack), '--observe', str(observed))
+            liveness = route_liveness(result['trace'])
+            if route_options(name):
+                # A further disc: whether it starts by itself is the game's (a notice, a disc that waits for another): reported only.
+                result['disc_started'] = bool(result['nonuniform_frames']) and liveness_moves(liveness)
+                return result
             if not result['nonuniform_frames']:
                 raise ConversionError(f'PlayStation {name}: no picture was produced.')
-            require_moving_picture(route_liveness(result['trace']), lambda: ConversionError(
+            require_moving_picture(liveness, lambda: ConversionError(
                 f'PlayStation {name}: the picture never changed during the route; the game is stuck.'))
             return result
 
@@ -487,6 +499,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                  # each disc after the first: put in by « Change disc », started by Restart, read by the core, its quick state loaded by
                  # a process that started with the first disc (the routes disc-2 and on, under the same checks as any route)
                  'changes': [{'disc': results[name]['disc_in_drive'], 'bytes_read': results[name]['disc_read'],
+                              'started_by_itself': reference[name]['disc_started'],
                               'state_loaded_from_disc_1': state['fresh_process_match']}
                              for name, state in zip((name for name, _, _ in plan if route_options(name)), disc_states)]},
         'bios': (bios.metadata() | {'kind': 'player'}) if bios else {'kind': 'free', 'name': 'OpenBIOS (PCSX-Redux, MIT)'},
