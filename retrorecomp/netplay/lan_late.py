@@ -1,6 +1,6 @@
 """A match that runs takes a member of the room (lobby 7, session ABI 11): the part of the room's transport that carries it.
 
-`RoomHost` and `RoomGuest` (`lan_transport`, the only module of the package that imports `socket`) take these mixins; nothing
+`RoomHost` and `RoomGuest` (`lan_transport`, which with `dual_stack` holds the room's sockets) take these mixins; nothing
 here opens or names a socket. The driver decides (`late_join`); this carries:
 
 * the host: `let_in` adds a member of the room to the running match under its seat or spectator id (its datagram keys are

@@ -135,16 +135,17 @@ static int disk_dirty_any(void)
     return 0;
 }
 
-#if RR_MSX_DISKS > 1
-static unsigned msx_drive_disk(void) { return disk_index; }
-
-/* Disk `index` of the set in drive A, what the game wrote on the one taken out kept (msx_state_file.inc). */
+/* Disk `index` of the set in drive A, what the game wrote on the one taken out kept. Every change of disk in a run goes through
+ * here: the player's keys, the game's own request, a route, a quick state (msx_state_file.inc), a match's state (msx_snapshot.inc). */
 static void msx_drive_put(unsigned index)
 {
     disk_take_written();
     disk_index = index;
     msx_fdc_insert(&fdc, 0, disk_data[index], disk_sizes[index], 0);
 }
+
+#if RR_MSX_DISKS > 1
+static unsigned msx_drive_disk(void) { return disk_index; }
 #endif
 
 static void disks_swap(void)
@@ -153,9 +154,7 @@ static void disks_swap(void)
     if (!want_swap) return;
     want_swap = false;
     if (RR_MSX_DISKS < 2 || swap_drive) { player_notice(RR_MSX_DISKS < 2 ? "This game has one disk" : "Drive B is not used"); return; }
-    disk_take_written();
-    disk_index = (disk_index + RR_MSX_DISKS + (swap_direction < 0 ? RR_MSX_DISKS - 1u : 1u)) % RR_MSX_DISKS;
-    msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
+    msx_drive_put((disk_index + RR_MSX_DISKS + (swap_direction < 0 ? RR_MSX_DISKS - 1u : 1u)) % RR_MSX_DISKS);
 #if RR_MSX_DISKS > 1
     rr_media_changed(&play_media);
 #endif
@@ -168,10 +167,7 @@ static void disks_swap(void)
 /* A route's disk change in a headless run (msx_route.inc): disk `index` of the embedded ones in drive A. */
 static void msx_route_disk(unsigned index)
 {
-    if (index >= RR_MSX_DISKS) return;
-    disk_take_written();
-    disk_index = index;
-    msx_fdc_insert(&fdc, 0, disk_data[index], disk_sizes[index], 0);
+    if (index < RR_MSX_DISKS) msx_drive_put(index);
 }
 static MsxFdc *msx_route_fdc(void) { return &fdc; }
 static unsigned msx_route_disk_count(void) { return RR_MSX_DISKS; }
@@ -227,9 +223,7 @@ static void play_disk_request(void)
     }
     if (!msx_media_due(&play_media, &fdc, &play_media_commands, &play_media_boot))
         return;
-    disk_take_written();
-    disk_index = (disk_index + 1u) % RR_MSX_DISKS;
-    msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
+    msx_drive_put((disk_index + 1u) % RR_MSX_DISKS);
     char text[96];
     snprintf(text, sizeof text, rrhk_tr("The game asked for a disk: disk %u of %u in drive A",
                                         "Le jeu demande une disquette : disquette %u sur %u dans le lecteur A"), disk_index + 1u,
@@ -493,6 +487,7 @@ static int setup_machine(void)
     }
     if (disk_copies)
         disks_load_copies();
+    disks_keep_base();
     memset(&fdc, 0, sizeof fdc);
     msx_set_disk_interface(&machine, 2, slot0 + 0x10000, &fdc, 8);
     msx_fdc_insert(&fdc, 0, disk_data[0], disk_sizes[0], 0);
@@ -515,6 +510,7 @@ static int run(void)
             disk_folder[n - 11] = 0;
             disk_copies = 1;
             disks_load_copies();
+            disks_keep_base();
             msx_fdc_insert(&fdc, 0, disk_data[0], disk_sizes[0], 0);
             atexit(disks_at_exit);
         }

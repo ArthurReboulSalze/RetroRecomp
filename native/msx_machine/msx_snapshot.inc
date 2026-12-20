@@ -12,6 +12,13 @@
 #define MSX_SNAP_MAGIC 0x31504E5358534D52ull       /* "RMSXSNP1" read little-endian */
 static uint8_t msx_snap_scratch[MSX_STATE_CAPACITY];
 
+#if RR_MSX_DISKS
+/* Each disk as this run began (the embedded one, the copy kept beside the game, or in a match the host's). A snapshot carries only
+ * the disks written by then: loading it puts these bytes back on a disk first written since, so no later write outlives the load. */
+static uint8_t disk_base[RR_MSX_DISKS][sizeof disk_data[0]];
+static void disks_keep_base(void) { memcpy(disk_base, disk_data, sizeof disk_base); }
+#endif
+
 /* The head, in the io's mode; in CHECK it only reads and validates (the values land in `want`). */
 typedef struct { unsigned disk; uint32_t ever; } MsxSnapHead;
 
@@ -96,29 +103,29 @@ static bool msx_snap_load(const void *buffer, size_t size)
 #if RR_MSX_DISKS
     /* The body's controller holds the disk in drive A: the snapshot's disk goes in before the body is checked. */
     const unsigned before = disk_index;
-    if (head.disk != disk_index) {
-        disk_take_written();
-        disk_index = head.disk;
-        msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
-    }
+    if (head.disk != disk_index)
+        msx_drive_put(head.disk);
 #endif
     msx_state_picture = 0;
     msx_state_body(&check);
     msx_state_picture = 1;
     if (!check.ok || check.pos != size) {
 #if RR_MSX_DISKS
-        if (before != disk_index) {
-            disk_index = before;
-            msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
-        }
+        if (before != disk_index)
+            msx_drive_put(before);
 #endif
         return false;
     }
     RetroStateIO apply = {(uint8_t *)buffer, size, 0, RR_STATE_APPLY, true};
     msx_snap_head(&apply, &head);
 #if RR_MSX_DISKS
-    for (unsigned n = 0; n < RR_MSX_DISKS; ++n)
-        disk_ever[n] = (uint8_t)(head.ever >> n & 1);
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
+        const uint8_t then = (uint8_t)(head.ever >> n & 1);
+        /* First written after the snapshot and not in the drive (the body holds that one): as the run began again. */
+        if (disk_ever[n] && !then && n != head.disk)
+            memcpy(disk_data[n], disk_base[n], disk_sizes[n]);
+        disk_ever[n] = then;
+    }
 #endif
     msx_state_picture = 0;
     msx_state_body(&apply);
@@ -252,8 +259,10 @@ static bool msx_session_image_take(const uint8_t *in, size_t size, int apply)
         }
         base += disk_sizes[n];
     }
-    if (apply)
+    if (apply) {
         for (unsigned n = 0; n < RR_MSX_DISKS; ++n) disk_dirty[n] = 0;     /* nothing of this seat's to write */
+        disks_keep_base();                                                 /* the match begins with these disks */
+    }
 #endif
     return at == size;
 }

@@ -291,7 +291,7 @@ note('installed ' + str(anvil.installed(tools / f'retro-anvil-{anvil.KIT}')))
         from retrorecomp.ui_bridge_extras import ExtrasServices
         logged = []
         bridge = SimpleNamespace(channel=SimpleNamespace(event=lambda *a, **k: None), tr=lambda key, **values: key,
-                                 log=logged.append, refresh_first_use=lambda: None, tools_running=False)
+                                 log=logged.append, log_tr=lambda key, **values: logged.append(key), refresh_first_use=lambda: None, tools_running=False)
         with patch('os.name', 'posix'), \
                 patch.object(updater, 'install_anvil', side_effect=updater.ToolInstallError('offline')), \
                 patch.object(updater, 'system_build_tools_missing', return_value={'packages': ['cmake']}), \
@@ -312,8 +312,8 @@ class InstallProgressTests(Scratch):
         from types import SimpleNamespace
         self.events = []
         return SimpleNamespace(channel=SimpleNamespace(event=lambda name, **fields: self.events.append((name, fields))),
-                               tr=lambda key, **values: key, log=lambda text: None, refresh_first_use=lambda: None,
-                               tools_running=False)
+                               tr=lambda key, **values: key, log=lambda text: None, log_tr=lambda key, **values: None,
+                               refresh_first_use=lambda: None, tools_running=False)
 
     def test_the_first_step_comes_at_once_then_every_step_of_the_kit(self):
         from retrorecomp import updater

@@ -354,7 +354,9 @@ def parse_list(data, date: float | None) -> ListView | None:
             break
         try:
             room = parse_room(item)
-        except Exception:                   # one bad row never takes the list down: it is dropped alone (review B3)
+        except Exception as error:          # one bad row never takes the list down: it is dropped alone (review B3)
+            from ..game_logs import swallowed
+            swallowed('room row', error)
             room = None
         if room is None or room.room in seen or file_age + room.age > limit:
             dropped += 1
@@ -427,7 +429,9 @@ def parse_beat_answer(raw) -> dict | None:
     for item in asks[:10]:
         try:
             entry = parse_ask_entry(item)
-        except Exception:                   # dropped alone, as a room of the list
+        except Exception as error:          # dropped alone, as a room of the list
+            from ..game_logs import swallowed
+            swallowed('ask row', error)
             entry = None
         if entry is not None and entry.ask not in seen:
             seen.add(entry.ask)

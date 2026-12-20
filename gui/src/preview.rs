@@ -188,7 +188,7 @@ fn preview() {
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
              ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
-             ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
+             ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
@@ -358,6 +358,27 @@ fn preview() {
         }
         if let Some(scene) = name.strip_prefix("pane-") {
             pane(&mut ui, scene);
+        }
+        if name.ends_with("-kick") {
+            // the question before a member is removed; in the pane, one who plays
+            let mut player = ui.mp.room.as_ref().unwrap().players[1].clone();
+            player.in_match = name.starts_with("pane-");
+            ui.overlay = Some(Overlay::Dialog(crate::mp_app::kick_question(&ui, &player)));
+        }
+        if name.ends_with("-ipv6") {
+            // the two families; in the pane, a host behind an operator's shared IPv4
+            let room = ui.mp.room.as_mut().unwrap();
+            room.public6 = Some("2001:db8:1:2:9c3a:41ff:b27e:6d05".into());
+            room.reach6 = Some("needed".into());
+            room.invitation = "RR2-041ND-NH125-G2600-1081G-81860-W40J2-GB1G6-GW3SA-0470M-00100-10000-00000-0005P-F3G".into();
+            if name.starts_with("pane-") {
+                (room.reach, room.reach6) = (Some("cgnat".into()), Some("opened".into()));
+            }
+        }
+        if name == "mp-lobby-pad" {
+            ui.mp.pad = Some(crate::mp::Hit::Kick(3));      // the pad on Lucas's « Remove », come in view
+            drawn(&mut ui, &mut text, &mut icons, (width, height), scale);
+            ui.mp.pad_in_view();
         }
         if name == "signed-bare" {
             ui.player.frame = None;
@@ -872,7 +893,7 @@ fn board(ui: &Ui, root: &std::path::Path, names: &[&str]) -> crate::board::Board
 /// The Multiplayer window as each shot shows it: its pages, a host's and a guest's room, the details, the call dialog.
 /// The Play view's pane at one of its pages: the game hosted is the list's (its keys are the list's).
 fn pane(ui: &mut Ui, scene: &str) {
-    let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi");
+    let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi").trim_end_matches("-ipv6");
     multiplayer(ui, match page {
         "entry" | "other" => "mp-entry", "warn" => "mp-warn", "host" => "mp-host", "join" => "mp-join", "nearby" => "mp-nearby", "online" => "mp-online",
         "lobby-guest" => "mp-lobby-guest", _ => "mp-lobby",

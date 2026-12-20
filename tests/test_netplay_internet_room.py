@@ -138,7 +138,7 @@ class SearchTests(unittest.TestCase):
             return granted.pop(0) if granted else 0.2
         controller.extend = extend
         seen = []
-        with mock.patch.object(lobby_client, 'RENEW_RETRY', 0.15):
+        with mock.patch.object(lobby_client, 'RENEW_RETRY', 0.15), mock.patch.object(lobby_client, 'RENEW_FLOOR', 0.0):
             controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
             self.assertTrue(self.wait(lambda: len(asked) >= 2))
             self.assertEqual((asked[0], model.reach), ((found, '192.168.1.58'), 'upnp'))

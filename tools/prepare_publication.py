@@ -168,7 +168,7 @@ tests/test_x68000_picture_line.py tests/test_x68000_play_routes.py tests/x68000_
 native/autofire.h tools/autofire_selftest.py tests/test_autofire.py tools/start_select_selftest.py
 native/game_options.h native/audio_filter.h native/audio_cushion.h
 native/player_gamepad.c retrorecomp/player_gamepad.py tools/build_player_gamepad.py
-tools/player_gamepad/CMakeLists.txt
+tools/player_gamepad/CMakeLists.txt tools/player_gamepad/converter_pads.c
 native/game_options_checks.c tools/game_options_selftest.py tests/test_player_gamepad.py
 tools/package_installers.py tools/installers/windows.iss tools/installers/deb_launcher.sh
 tools/installers/linux_install.sh tools/installers/linux_uninstall.sh
@@ -177,6 +177,8 @@ retrorecomp/compiled_games.py retrorecomp/game_removal.py tests/test_game_remova
 retrorecomp/compatibility.py assets/release-stamps.json tools/release_stamps.py tests/test_compatibility.py
 retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/rom_sources.py retrorecomp/rom_from_export.py retrorecomp/recovered.py tests/test_rom_from_export.py tests/test_needs_original.py
 retrorecomp/disc_unpack.py native/disc_pack_unpack.c
+retrorecomp/romset_from_export.py retrorecomp/neogeo_unprepare.py native/neogeo_unprepare.c native/neogeo_unprepare_checks.c tools/neogeo_unprepare_selftest.py retrorecomp/zxs_from_export.py retrorecomp/kept_original.py
+tests/test_romset_from_export.py
 tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_bulk_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md
@@ -289,7 +291,7 @@ retrorecomp/bios_tree.py tests/test_bios_tree.py
 tests/test_gui_covers.py
 retrorecomp/front_end.py retrorecomp/front_end_common.py tests/test_front_end.py
 tests/pinned_sources.py tests/test_data_directory_guard.py
-retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
+retrorecomp/game_logs.py tests/test_game_logs.py tests/test_log_english.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md docs/FORMATS.md
 retrorecomp/announcement.py tests/test_announcement.py tests/test_hostkit_adapters.py tests/test_console_order.py tests/test_f1_lines.py tests/test_packaging_excludes.py tests/test_options_restart.py
 retrorecomp/i18n.py retrorecomp/updater.py
@@ -320,12 +322,12 @@ retrorecomp/netplay/late_join.py
 retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
 retrorecomp/netplay/lan_transport.py retrorecomp/netplay/lan_late.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
-tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_protocol_numbers.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
+tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_ipv6.py tests/internet_key_1_15_6.py tests/test_netplay_protocol_numbers.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py
 retrorecomp/netplay/nearby.py retrorecomp/netplay/nearby_transport.py tests/test_netplay_nearby.py tests/test_netplay_nearby_transport.py
-retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
+retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py retrorecomp/netplay/dual_stack.py retrorecomp/netplay/ipv6_address.py retrorecomp/netplay/reach6.py retrorecomp/netplay/room_ipv6.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
 retrorecomp/validation.py retrorecomp/windows.py
 tests/test_popup_menu.py
 native/snes_dsp1_projection.inc

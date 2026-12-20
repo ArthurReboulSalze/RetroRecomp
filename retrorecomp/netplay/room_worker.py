@@ -174,10 +174,11 @@ class RoomWorker:
                                 room.get('capacity', 4), name=room.get('name', 'Host'), tests=self.tests, log=log,
                                 on_event=self._room_event, seat_rate=room.get('seat_rate') if self.tests else None,
                                 sharing=seat_map.BY_NAME.get(room.get('sharing', 'per_player'), -1),
-                                internet=room.get('internet') is True)
+                                internet=room.get('internet') is True, address6=room.get('address6'))
                 port = host.open()
                 self.room = host
-                self.emit({'event': 'room_open', 'role': 'host', 'address': host.address, 'port': port, 'capacity': host.capacity})
+                self.emit({'event': 'room_open', 'role': 'host', 'address': host.address, 'address6': host.address6, 'port': port,
+                           'capacity': host.capacity})
             else:
                 invited = internet_key.parse_any(room['invitation'], self.tests)
                 named = room.get('late_join_machines') if self.tests else None       # tests only: their own proven list
@@ -461,6 +462,8 @@ class RoomWorker:
             self.room.answer_probes(message.get('on') is True)
         elif name == 'online_max_ping' and self.role == 'host':
             self.room.set_max_ping(message.get('ms'))
+        elif name == 'room_ipv6' and self.role == 'host':
+            self.room.move_ipv6(message.get('address') or None)
         elif name == 'online_block' and self.role == 'host':
             self.room.block(str(message.get('tag') or ''))
         elif name == 'online_admit' and self.role == 'host':

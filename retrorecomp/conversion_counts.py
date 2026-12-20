@@ -21,8 +21,8 @@ import re
 import sys
 import threading
 import time
-import traceback
 
+from .game_logs import record_exception
 from .library import entry_lock
 from .online_account import _account_path, _save_account, account
 from .online_link import DEFAULT_SERVICE, ServiceConnectionError, ServiceError, _call, _write_bytes, service_url
@@ -176,7 +176,7 @@ def converted(rows) -> None:
         if keys:
             note(keys, wait=BRIEF_WAIT)
     except Exception:       # whatever it is, the batch goes on
-        traceback.print_exc()
+        record_exception('conversion counts')
 
 
 def _reported() -> set:

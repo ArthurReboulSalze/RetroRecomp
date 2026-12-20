@@ -44,6 +44,20 @@ SEAT_QUIET_SECONDS = 1.0           # a gap this long without an excess ends the 
 FRAME_RATE, FRAME_BURST = 20.0, 40.0
 
 
+def source_of(address: str) -> str:
+    """What the limits, the refusals and the bans count an address by: an IPv4 address itself, the /64 of an IPv6 one (a subscriber
+    owns at least that: 2^64 addresses to come back from), spelled 'a:b:c:d::/64'. One who owns more networks meets the room's own
+    slowdown. Text work only (about a microsecond): it is asked of every datagram that passed the size and head checks."""
+    if ':' not in address:
+        return address
+    head, middle, tail = address.split('%', 1)[0].lower().partition('::')
+    left, right = head.split(':') if head else [], tail.split(':') if tail else []
+    groups = left + ['0'] * (8 - len(left) - len(right)) + right if middle else left
+    if len(groups) != 8 or any(len(group) > 4 for group in groups):
+        return address                              # not an IPv6 address of the kind a socket gives (no IPv4 inside): itself
+    return ':'.join(group.lstrip('0') or '0' for group in groups[:4]) + '::/64'
+
+
 class TokenBucket:
     """A rate limit: `rate` a second, `burst` at once; the clock is the caller's."""
 

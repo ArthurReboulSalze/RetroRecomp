@@ -70,7 +70,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
                                # split by responsibility, and what opens the window (window.py).
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
-                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack',
+                               # The same for arcade romsets (the loaders undone), Neo Geo cartridges and Spectrum snapshots; and what a game does not
+                               # give back of its original, put after its published program, which never reads it (1.15.7).
+                               'romset_from_export', 'neogeo_unprepare', 'zxs_from_export', 'kept_original', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
@@ -162,7 +165,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # converter's side of the site's five calls (paced by the site, never faster).
                                'online_list', 'online_rooms',
                                # The room's side of the list: the Public room's ping probe and the max ping at entry.
-                               'ping_probe', 'lan_online',
+                               'ping_probe', 'lan_online', 'dual_stack', 'ipv6_address', 'reach6', 'room_ipv6',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory

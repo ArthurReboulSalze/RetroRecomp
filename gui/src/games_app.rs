@@ -279,7 +279,8 @@ impl App {
                     ];
                     self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), text, choices, Action::None)));
                 } else {
-                    self.ui.games.log_line(&text);
+                    let logged = answer.get("text_log").opt_str().unwrap_or(&text).to_string();
+                    self.ui.games.log_line(&logged);
                     self.message(text);
                 }
             }
@@ -307,9 +308,9 @@ impl App {
             "games_changed" => self.reload_games(),
             "gamelists_written" => {
                 let line = match event.get("error").opt_str() {
-                    Some(error) => self.ui.strings.f("gamelists_failed", &[("error", Arg::S(error.to_string()))]),
-                    None if event.get("folders").num() == 0.0 => self.ui.strings.t("gamelists_current"),
-                    None => self.ui.strings.f("gamelists_written", &[("count", Arg::N(event.get("folders").num()))]),
+                    Some(error) => self.ui.log_f("gamelists_failed", &[("error", Arg::S(event.get("error_log").opt_str().unwrap_or(error).to_string()))]),
+                    None if event.get("folders").num() == 0.0 => self.ui.log_tr("gamelists_current"),
+                    None => self.ui.log_f("gamelists_written", &[("count", Arg::N(event.get("folders").num()))]),
                 };
                 self.ui.log.push(&line);
             }
@@ -938,7 +939,8 @@ impl App {
                 self.message(text);
                 return;
             }
-            self.ui.games.log_line(&text);
+            let logged = self.ui.log_f("delete_game_refused", &[("titles", refused.join(", ").into())]);
+            self.ui.games.log_line(&logged);
         }
         if plans.is_empty() {
             return;

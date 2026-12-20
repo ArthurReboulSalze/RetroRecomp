@@ -499,7 +499,7 @@ class FlowTests(unittest.TestCase):
         named = lambda name: SimpleNamespace(system=name, identity=name, title=name)
         found, missing, unreadable = (named('found'), Path('a.sms')), (named('missing'), None), (named('unreadable'), None)
         with patch.object(reader, 'available', side_effect=lambda game, explain=None: game.system == 'missing'):
-            host = SimpleNamespace(lookup_cancel=threading.Event(), log=lambda text: None, tr=lambda key, **values: key)
+            host = SimpleNamespace(lookup_cancel=threading.Event(), log_tr=lambda key, **values: None)
             pairs = GamesServices.take_back_from_exports(host, [found, missing, unreadable])
         self.assertEqual(pairs[0], found)
         self.assertIsInstance(pairs[1][1], reader.Embedded)
@@ -574,8 +574,8 @@ class FailureTests(unittest.TestCase):
                 raise OSError(28, 'No space left on device')
             return True
         said = []
-        host = SimpleNamespace(lookup_cancel=threading.Event(), log=said.append,
-                               tr=lambda key, **values: f'{key}:{values.get("title", values.get("count"))}')
+        host = SimpleNamespace(lookup_cancel=threading.Event(),
+                               log_tr=lambda key, **values: said.append(f'{key}:{values.get("title", values.get("count"))}'))
         with patch.object(reader, 'available', side_effect=available):
             pairs = GamesServices.take_back_from_exports(host, [(game, None) for game in games])
         self.assertEqual([type(source) for _, source in pairs], [type(None), reader.Embedded])
@@ -668,7 +668,7 @@ class FailureTests(unittest.TestCase):
             (reports / 'conversion-report.json').write_text(
                 json.dumps({'source_rom': scratch, 'rom': {'name': 'Game.md', 'path': scratch, 'sha256': 'x'}}), 'utf-8')
             raise OSError('the executable is read-only')
-        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key,
+        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key, tr_en=lambda key, **values: key,
                                  compiled_inventory=SimpleNamespace(remember=lambda g: None, save=lambda: None),
                                  shared_rom_keys=lambda entries, options: [], prepare_shared_paths=lambda keys, enabled: {},
                                  share_source=lambda *args: None)

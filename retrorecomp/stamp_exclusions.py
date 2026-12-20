@@ -23,6 +23,8 @@ NOT_INPUTS = (
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.
     'native/disc_pack_unpack.c',
+    'native/neogeo_unprepare.c',                    # the same for a Neo Geo romset (retrorecomp/neogeo_unprepare.py), around the pinned loader
+    'native/neogeo_unprepare_checks.c',             # tools/neogeo_unprepare_selftest.py
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     # The front-end's picture for a game whose machine has no icon (gui/src/wall_app.rs): read by the interface only.
     'assets/Retro-Recomp-cartridge.png',

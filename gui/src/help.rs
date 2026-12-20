@@ -227,7 +227,8 @@ impl Help {
             p.c.fill(face, if *gold { scene.gold } else { scene.rim });
             let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
             p.c.fill(face.inset(edge, edge), scene.face);
-            let size = p.px(if *icon == Icon::TileFrontEnd { 44.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
+            // a width: the cabinet is taller than wide, its height is what the face holds
+            let size = p.px(if *icon == Icon::TileFrontEnd { 22.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
             p.icon(*icon, if *gold { scene.gold } else { scene.text }, size, false, face.centre());
             top += p.px(42.0);
         }

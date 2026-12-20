@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import threading
 import time
-import traceback
 from pathlib import Path
 
 from . import conversion_counts, online
+from .game_logs import record_exception, swallowed
 from .gui_common import BUSY_SEND_RETRY, CLOSING_SEND, SEND_EVERY, SENDING_AVAILABLE
 from .ui_bridge_games import background, thumbnail
 from .board_data import frame_fit, portrait_shift
@@ -64,7 +64,8 @@ def picture(raw):
     """A picture's bytes as a PNG file the window reads, or None; never raising: a picture is decoration."""
     try:
         return thumbnail(raw) if raw else None
-    except Exception:
+    except Exception as error:
+        swallowed('picture', error, ValueError)
         return None
 
 
@@ -178,8 +179,8 @@ class OnlineServices:
         count, days = online.queued_conversions((data or {}).get('profile'))
         if count:
             days = max(1, days)
-            wait = self.tr('conversions_wait_days' if days > 1 else 'conversions_wait_day', days=days)
-            self.log(self.tr('conversions_queued' if count > 1 else 'conversions_queued_one', count=count, wait=wait))
+            wait = self.tr_en('conversions_wait_days' if days > 1 else 'conversions_wait_day', days=days)
+            self.log_tr('conversions_queued' if count > 1 else 'conversions_queued_one', count=count, wait=wait)
 
     def read_after_send(self):
         """A send's claims were taken: the window reads the account again at once; that reading logs what waits."""
@@ -203,7 +204,7 @@ class OnlineServices:
             data = online.sign_in(str(email).strip(), str(code).strip(), f'Retro-Recomp {__version__} ({target_id()})')
         except (online.ServiceError, online.ServiceConnectionError) as error:
             return {'message': self.online_message(error)}
-        self.log(self.tr('signin_done', email=data['email']))
+        self.log_tr('signin_done', email=data['email'])
         self.send_counts()                  # and the number of games recompiled (or a withdrawal still owed)
         # No pseudonym is asked with the code: a new account, or one whose name the server generated, is asked once after.
         return {'signed': True, 'ask_pseudonym': data.get('pseudonym_chosen') is False}
@@ -217,7 +218,7 @@ class OnlineServices:
             online.set_pseudonym(chosen)
         except (online.ServiceError, online.ServiceConnectionError) as error:
             return {'message': self.online_message(error)}
-        self.log(self.tr('pseudonym_saved', name=chosen))
+        self.log_tr('pseudonym_saved', name=chosen)
         return {'saved': True}
 
     @background
@@ -227,11 +228,11 @@ class OnlineServices:
             if conversion_counts.owes_withdrawal():
                 conversion_counts.deliver()     # the last moment this account can still be told
         except Exception:
-            traceback.print_exc()
+            record_exception('withdrawal at sign-out')
         with self.knowledge_lock:
             online.sign_out()
         self.tell_reported()                # the marks were the account's
-        self.log(self.tr('signed_out'))
+        self.log_tr('signed_out')
         return self.player_view(None)
 
     def open_site(self, page):
@@ -334,13 +335,13 @@ class OnlineServices:
             with self.knowledge_lock:
                 summary = online.send(pending)
         except (online.ServiceError, online.ServiceConnectionError) as error:
-            return {'error': self.online_message(error)}
+            return {'error': self.online_message(error), 'error_log': self.en.online_message(error)}
         finally:
             self.channel.event('sending', on=False)
         self.manual_send_done()
         claims = summary.get('claims') or {}
         if summary.get('claims_refused'):
-            self.log(self.tr('claims_refused', reason=', '.join(summary['claims_refused'])))
+            self.log_tr('claims_refused', reason=', '.join(summary['claims_refused']))
         if claims:
             self.read_after_send()
         return {'games': summary['games'], 'kib': summary.get('bytes', 0) / 1024, 'new': claims.get('new') or 0,
@@ -352,7 +353,7 @@ class OnlineServices:
         can follow (signed in, online)."""
         with self.knowledge_lock:
             result = self.update_base_told()
-        return {'line': self.base_update_line(result), 'offline': result.get('error') == 'offline',
+        return {'line': self.base_update_line(result), 'line_log': self.en.base_update_line(result), 'offline': result.get('error') == 'offline',
                 'signed': bool(online.account())}
 
     def op_knowledge_cancel(self):
@@ -424,20 +425,20 @@ class OnlineServices:
 
     def auto_sent(self, summary, error):
         if error is not None:
-            self.log(self.tr('auto_send_failed', error=self.service_problem(error)))
+            self.log_tr('auto_send_failed', error=self.en.service_problem(error))
             return
         self.set_waiting(False)
         summary = summary or {}
         claims = summary.get('claims') or {}
         if summary.get('games'):
-            text = self.tr('auto_send_done', games=summary['games'])
+            text = self.tr_en('auto_send_done', games=summary['games'])
             if claims.get('new'):
-                text += ' ' + self.tr('knowledge_send_new', count=claims['new'])
+                text += ' ' + self.tr_en('knowledge_send_new', count=claims['new'])
             if claims.get('converted'):
-                text += ' ' + self.tr('knowledge_send_converted', count=claims['converted'])
+                text += ' ' + self.tr_en('knowledge_send_converted', count=claims['converted'])
             self.log(text)
         if summary.get('claims_refused'):
-            self.log(self.tr('claims_refused', reason=', '.join(summary['claims_refused'])))
+            self.log_tr('claims_refused', reason=', '.join(summary['claims_refused']))
         if summary.get('games') or claims:
             self.read_after_send()
 
@@ -496,7 +497,7 @@ class OnlineServices:
             return True                         # its answer is kept: yes, or no (erased on the site, or the box unticked in 1.15.0)
         if not self.saved.get('counts_told'):
             self.set_preferences({'counts_told': True})
-            self.log(self.tr('counts_told'))
+            self.log_tr('counts_told')
             return False
         return conversion_counts.set_consent(True)
 
@@ -510,7 +511,7 @@ class OnlineServices:
             try:
                 _outcome, wait = conversion_counts.deliver(games)
             except Exception:
-                traceback.print_exc()           # never the player's log: the next batch or start tries again
+                record_exception('conversion counts delivery')           # never the player's log: the next batch or start tries again
                 return
             if wait is None:
                 return

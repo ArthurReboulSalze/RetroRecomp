@@ -305,7 +305,9 @@ def covers_search(args, chosen) -> int:
                 row['result'] = 'unavailable' if error.down or error.temporary else 'not_found'
             except OSError:
                 row['result'] = 'unavailable'
-            except Exception:                       # the front-end's worker takes any failure as « no cover »
+            except Exception as error:              # the front-end's worker takes any failure as « no cover »
+                from .game_logs import swallowed
+                swallowed('cover search', error)
                 row['result'] = 'not_found'
             counts[row['result']] += 1
             say(f"[{number}/{len(wanted)}] {game.title}: {row['result']}")

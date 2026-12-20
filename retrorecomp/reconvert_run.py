@@ -8,6 +8,7 @@ import threading
 
 from .batch import identify
 from . import recovered, rom_from_export
+from .i18n import SaidError, english_of
 from .systems import get_profile
 
 
@@ -67,7 +68,7 @@ def keep_original_source(report_path: Path, source: str, original: dict | None =
         data['source_rom'] = source
         rom = data.get('rom')
         if isinstance(rom, dict):
-            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format', 'file', 'bytes') if key in (original or {})})
+            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format', 'file', 'bytes', 'member', 'members', 'alternatives') if key in (original or {})})
             if 'path' in rom:
                 rom['path'] = source
         atomic_json(report_path, data)
@@ -133,13 +134,14 @@ class ReconvertSide:
                     except rom_from_export.CannotGiveBack as why:
                         if why.lasting:
                             ask_its_folder_next_time()
-                        raise ValueError(window.tr(why.key, title=game.title, **why.values)) from None
+                        raise SaidError(window.tr(why.key, title=game.title, **why.values),
+                                        window.tr_en(why.key, title=game.title, **why.values)) from None
                     if taken is None:
                         ask_its_folder_next_time()
-                        raise ValueError(window.tr('rom_export_none', title=game.title))
+                        raise SaidError(window.tr('rom_export_none', title=game.title), window.tr_en('rom_export_none', title=game.title))
                     if window.cancel.is_set():
                         return None
-                    window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
+                    window.messages.put(('log', window.tr_en('rom_from_export', title=game.title)))
                     return convert_from(game, taken, scratch=folder)
                 finally:
                     recovered.forget(folder)
@@ -217,7 +219,7 @@ class ReconvertSide:
                 with self.lock:
                     self.counts['failed'] += 1
                     self.errors.append(str(exc))
-                window.messages.put(('log',str(exc)))
+                window.messages.put(('log',english_of(exc)))
                 window.messages.put(('reconverted',pair[0].system,pair[0].identity,'error',str(exc)))
 
         return [(game.system, (('id', game.system, game.identity),), lambda pair=(game, source): work(pair))
@@ -231,7 +233,7 @@ class ReconvertSide:
         except Exception as exc:
             self.counts['failed'] += 1
             self.errors.append(str(exc))
-            window.messages.put(('log',str(exc)))
+            window.messages.put(('log',english_of(exc)))
         window.forget_rejected_shared(self.shared, self.results)
         counts = dict(self.counts)
         if self.errors:counts['detail']=' · '.join(self.errors[:2])

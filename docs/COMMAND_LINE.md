@@ -228,7 +228,7 @@ results (one game: its result, as before).
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
 | Conversion logs | `datas/logs/conversions/` |
-| What the window's helper printed | `datas/logs/bridge.log` |
+| What the window's helper printed, and the failures nobody was told about (place, short trace) | `datas/logs/bridge.log` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |

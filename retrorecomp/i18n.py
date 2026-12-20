@@ -183,6 +183,8 @@ STRINGS = {
     'mp_publish_need_account': ('Sign in to your account to publish.', 'Connecte-toi à ton compte pour publier.'),
     'mp_publish_need_firewall': ('The firewall blocks this room: it cannot be published.', 'Le pare-feu bloque ce salon : il ne peut pas être publié.'),
     'mp_publish_need_port': ('Open the port in your router (help), then type your address in “Address and code”.', 'Ouvre le port dans ta box (aide), puis saisis ton adresse dans « Adresse et code ».'),
+    'mp_publish_need_port6': ("Allow the port in your router's IPv6 firewall, then let a friend in with the key first.", "Autorise le port dans le pare-feu IPv6 de ta box, puis fais d'abord entrer un ami avec la clé."),
+    'mp_publish_need_ipv4': ('Public needs an IPv4 route to your room: choose “On request”.', 'Public demande une route IPv4 vers ton salon : choisis « Sur demande ».'),
     'mp_publish_need_cgnat': ('Your connection cannot be reached from the Internet (a shared address).', "Ta connexion n'est pas joignable depuis Internet (adresse partagée)."),
     'mp_publish_need_wait': ('Looking for your address…', 'Recherche de ton adresse…'),
     'mp_watch_only_note': ('You watch. The host can invite you to play.', "Tu regardes. L'hôte peut t'inviter à jouer."),
@@ -193,7 +195,10 @@ STRINGS = {
     'mp_online_unnamed': ('(invisible name)', '(nom invisible)'),
     'mp_online_block_confirm': ("Block {name}? This account leaves the room and can no longer ask to join yours. The room's key stays the same until you open a new room.", 'Bloquer {name} ? Ce compte quitte le salon et ne pourra plus demander à entrer dans les tiens. La clé du salon ne change que si tu ouvres un nouveau salon.'),
     'mp_notice_ping_refused': ('{name} was turned away: link {ping} ms, above your max of {max} ms.', '{name} a été refusé : lien de {ping} ms, au-dessus de ton maximum de {max} ms.'),
-    'mp_notice_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7): rooms do not open over IPv6 yet.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7) : les salons ne s'ouvrent pas encore en IPv6."),
+    'mp_notice_ipv6_changed': ('Your IPv6 address changed, and the key with it: send the new one.', 'Ton adresse IPv6 a changé, et la clé avec : envoie la nouvelle.'),
+    'mp_notice_ipv6_lost': ('This PC has no IPv6 any more: the room goes on over IPv4.', "Ce PC n'a plus d'IPv6 : le salon continue en IPv4."),
+    'mp_notice_ipv6_refused': ('The room could not listen on your new IPv6 address: it goes on over IPv4.', "Le salon n'a pas pu écouter sur ta nouvelle adresse IPv6 : il continue en IPv4."),
+    'mp_notice_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7). The IPv6 address of this PC is found by itself.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7). L'adresse IPv6 de ce PC est trouvée toute seule."),
     'mp_notice_udp_closed': ('The match did not start: nothing came from {name}. UDP port {port} of the host is probably closed (TCP is open).', "Le match n'a pas démarré : rien n'est arrivé de {name}. Le port UDP {port} de l'hôte est sans doute fermé (le TCP est ouvert)."),
     'mp_error_too_far': ('your link to this room ({ping} ms) is above its max ping', 'ton lien vers ce salon ({ping} ms) dépasse son ping max'),
     'mp_keep_open': ('Keep seats open', 'Garder des places ouvertes'),
@@ -205,6 +210,9 @@ STRINGS = {
     'mp_late_watching': ('Watching', 'Regarde'),
     'mp_let_in': ('Let in', 'Faire entrer'),
     'mp_let_watch': ('Watch', 'Regarder'),
+    'mp_kick': ('Remove', 'Retirer'),
+    'mp_kick_confirm': ('Remove {name} from the room? They cannot come back from the same address while it is open.', 'Retirer {name} du salon ? Impossible de revenir depuis la même adresse tant que le salon est ouvert.'),
+    'mp_kick_confirm_match': ('Remove {name} from the room? The match ends for everyone, and they cannot come back from the same address while the room is open.', 'Retirer {name} du salon ? Le match s’arrête pour tout le monde. Impossible de revenir depuis la même adresse tant que le salon est ouvert.'),
     'mp_invite_play': ('Invite to play', 'Inviter à jouer'),
     'mp_late_open': ('{n} open seats', '{n} places libres'),
     'mp_late_watchers': ('{n} watching', '{n} spectateurs'),
@@ -246,7 +254,7 @@ STRINGS = {
     'mp_mode_local': ('Local', 'Local'),
     'mp_mode_internet': ('Internet', 'Internet'),
     'mp_warn_title': ('Before playing over the Internet', 'Avant de jouer sur Internet'),
-    'mp_warn_address': ('Your public address is in the key you share.', 'Ton adresse publique est dans la clé que tu partages.'),
+    'mp_warn_address': ("Your public address is in the key you share. Over IPv6, it is this PC's own.", 'Ton adresse publique est dans la clé que tu partages. En IPv6, c’est celle de ce PC.'),
     'mp_warn_port': ('Your router opens a port while the room is open, then closes it.', 'Ta box ouvre un port tant que le salon est ouvert, puis le ferme.'),
     'mp_warn_trust': ('Share the key only with people you trust.', "Ne partage la clé qu'avec des personnes de confiance."),
     'mp_warn_ok': ('I understand, turn on Internet', "J'ai compris, activer Internet"),
@@ -277,6 +285,9 @@ STRINGS = {
     'mp_reach_upnp': ('Your router opened the port (UPnP)', 'Ta box a ouvert le port (UPnP)'),
     'mp_reach_site': ('Open port {port} (TCP and UDP) in your router: it did not answer (see the help). Address found by retro-recomp.com.', "Ouvre le port {port} (TCP et UDP) dans ta box : elle n'a pas répondu (voir l'aide). Adresse trouvée par retro-recomp.com."),
     'mp_reach_proven': ('A player came in from the Internet: the port is open.', 'Un joueur est entré depuis Internet : le port est ouvert.'),
+    'mp_reach6_opened': ('Your router says it opened the port over IPv6.', 'Ta box dit avoir ouvert le port en IPv6.'),
+    'mp_reach6_off': ('Your router says its IPv6 firewall is off.', 'Ta box dit que son pare-feu IPv6 est coupé.'),
+    'mp_reach6_needed': ("Allow port {port} (TCP and UDP) to this PC in your router's IPv6 firewall, if it has one.", 'Autorise le port {port} (TCP et UDP) vers ce PC dans le pare-feu IPv6 de ta box, si elle en a un.'),
     'mp_reach_typed': ('Address typed by hand', 'Adresse saisie à la main'),
     'mp_reach_forward': ('Open port {port} (TCP and UDP) in your router: see the help', "Ouvre le port {port} (TCP et UDP) dans ta box : voir l'aide"),
     'mp_reach_cgnat': ('Your connection cannot host from the Internet. Try: let the other player host, open the port in your router (see the help), or a VPN between friends (Tailscale, ZeroTier).', "Ta connexion ne permet pas d'héberger depuis Internet. Essaie : laisser l'autre joueur héberger, ouvrir le port dans ta box (voir l'aide), ou un VPN entre amis (Tailscale, ZeroTier)."),
@@ -288,8 +299,10 @@ STRINGS = {
     'mp_error_key_version': ('This key is from another version: update Retro-Recomp.', "Cette clé vient d'une autre version : mets Retro-Recomp à jour."),
     'mp_error_code_typo': ('This code has a typing error.', 'Ce code a une faute de frappe.'),
     'mp_error_port_closed': ("no answer: the host's port is closed (box or firewall)", "pas de réponse : le port de l'hôte est fermé (box ou pare-feu)"),
+    'mp_error_no_ipv6': ('this room is reachable over IPv6 only, and this PC has no IPv6', "ce salon n'est joignable qu'en IPv6, et ce PC n'a pas d'IPv6"),
+    'mp_error_ipv6_silent': ("no answer over IPv6: the host's port is closed, or this PC's IPv6 does not reach the Internet", "pas de réponse en IPv6 : le port de l'hôte est fermé, ou l'IPv6 de ce PC ne va pas jusqu'à Internet"),
     'mp_error_wrong_key': ('the host turned this key away: ask for the current one', "l'hôte a refusé cette clé : demande-lui celle du moment"),
-    'mp_error_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7): rooms do not open over IPv6 yet.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7) : les salons ne s'ouvrent pas encore en IPv6."),
+    'mp_error_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7). The IPv6 address of this PC is found by itself.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7). L'adresse IPv6 de ce PC est trouvée toute seule."),
     'mp_error_too_many': ('too many tries with a wrong key: wait five minutes', "trop d'essais avec une mauvaise clé : attends cinq minutes"),
     'mp_notice_wrong_key_attempts': ('Someone is trying a wrong key.', "Quelqu'un essaie une mauvaise clé."),
     'mp_back_relaunch': ("The host changed an option: the game starts again for everyone.", "L'hôte a changé une option : la partie redémarre pour tout le monde."),
@@ -737,6 +750,8 @@ STRINGS = {
     'rom_from_export': ('{title}: original read back from the exported game.', '{title} : original repris du jeu exporté.'),
     'rom_export_old': ('{title}: this export is too old to give its original back; choose the original’s folder.',
                        '{title} : cet export est trop ancien pour rendre son original ; choisissez le dossier de l’original.'),
+    'rom_export_part': ('{title}: the exported game does not hold {files}, needed to convert it again; choose the original’s folder.',
+                        '{title} : le jeu exporté ne contient pas {files}, nécessaire pour le reconvertir ; choisissez le dossier de l’original.'),
     'rom_export_room': ('{title}: not enough free space to read the original back ({size} MB needed in {folder}).',
                         '{title} : pas assez de place pour reprendre l’original ({size} Mo nécessaires dans {folder}).'),
     'rom_export_failed': ('{title}: the original could not be read back ({reason}).',
@@ -872,7 +887,7 @@ STRINGS = {
     'help_step5': ('Share', 'Partage'),
     'help_step5_text': ('Signed in, Retro-Recomp sends your discoveries to the shared base by itself after your conversions: nothing to manage. Knowledge sends them at once if you want, or exports them as one ROM-free file. Other players can use them right away, and they earn points on the leaderboard.', 'Une fois connecté, Retro-Recomp envoie tout seul tes découvertes à la base commune après tes conversions : tu n’as rien à gérer. Connaissances les envoie tout de suite si tu veux, ou les exporte en un seul fichier sans ROM. Les autres joueurs peuvent s’en servir tout de suite, et elles rapportent des points au classement.'),
     'help_pad': ('Gamepad in this window', 'La manette dans cette fenêtre'),
-    'help_pad_lead': ('Outside the front-end. The D-pad or the left stick moves in the lists.', 'Hors du front-end. La croix ou le stick gauche se déplace dans les listes.'),
+    'help_pad_lead': ('Outside the front-end. The D-pad or the left stick moves in the lists. In a room, left or right goes to its buttons, B comes back to the list.', 'Hors du front-end. La croix ou le stick gauche se déplace dans les listes. Dans un salon, gauche ou droite va à ses boutons, B revient à la liste.'),
     'help_pad_parts': ('Recompile, Play, Multiplayer', 'Recompiler, Jouer, Multijoueur'),
     'help_pad_visible': ('Visible on the network', 'Visible sur le réseau'),
     'help_pad_page': ('A page', 'Une page'),
@@ -2071,6 +2086,15 @@ LOG_TRANSLATIONS = {
     'Catalogue de covers invalide.': 'The box art catalogue is not valid.',
     'La console de cette ROM a changé depuis son ajout au lot.': 'The console of this ROM changed since it was added; add it again.',
     "Impossible d'enregistrer le profil vidéo.": 'The video profile could not be saved.',
+    # the lines batch.py and core.py write that the table did not know (found by tests/test_log_english.py)
+    'Conversion arrêtée ; l’export précédent est conservé.': 'Conversion stopped; the previous export is kept.',
+    'Jeu déjà généré ; remplacement désactivé.': 'Game already generated; replacement is turned off.',
+    'Cette ROM est identifiée comme Game Gear ; cette version cible la Master System.': 'This ROM is identified as Game Gear; this version targets the Master System.',
+    "L'en-tête indique une ROM Master System, pas Game Gear.": 'The header says Master System ROM, not Game Gear.',
+    'Le profil vidéo doit préciser ntsc ou pal.': 'The video profile must say ntsc or pal.',
+    'Le profil vidéo doit utiliser la section [video].': 'The video profile must use the [video] section.',
+    'Le profil vidéo contient plusieurs valeurs standard.': 'The video profile holds several standard values.',
+    'Ce dump est un jeu Master System (entrée révisée), pas Game Gear.': 'This dump is a Master System game (revised entry), not Game Gear.',
 }
 # The steps of dependencies() that the window names in every language (gui_updates.py): the same line in the log, in the
 # player's language (English keeps its own wording above and in LOG_PATTERNS).
@@ -2086,6 +2110,9 @@ LOG_STEP_KEYS = {
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
     (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
+    (r'^Contenu ROM identique à « (.*) » malgré le nom différent\.$', r'Same ROM content as "\1" despite the different name.'),
+    (r'^Choisis une ROM au format (.*) : aucun en-tête ne confirme la console\.$', r'Choose a ROM in \1 format: no header confirms the console.'),
+    (r"^L'interface du moteur a changé ; adaptation nécessaire : (.*)$", r'The engine interface changed; adaptation needed: \1'),
     (r'^Icône : la cartouche Retro-Recomp\.$', r"Icon: the Retro-Recomp cartridge."),
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
@@ -2175,6 +2202,68 @@ def step_timeout_text(text: str, language: str = 'en') -> str | None:
         return None
     message = tr('step_timed_out', language, step=_step_name(found.group(1)), limit=_limit_text(found.group(2)))
     return text[:found.start()] + message + text[found.end():]
+
+
+class SaidError(ValueError):
+    """An error whose sentence is the player's language (a row's message, a dialog) and that the log says in English: `english`."""
+
+    def __init__(self, text: str, english: str):
+        super().__init__(text)
+        self.english = english
+
+
+def english_of(error: BaseException) -> str:
+    """What the log says of an error: the English of a SaidError, else the error's own text (log_text turns the core's French into English)."""
+    return getattr(error, 'english', None) or str(error) or type(error).__name__
+
+
+@lru_cache(maxsize=16)
+def _log_back_rules(language: str):
+    """For a language other than English and French: the sentences a conversion's lines can carry in that language (the core's
+    own `tr` calls and what log_text turns into it), as (key, a pattern that reads them back, the French source or None)."""
+    rules = []
+    for key in ('newer_export', 'step_timed_out', *LOG_SENTENCES):
+        template = catalog(language).get('ui', {}).get(key, STRINGS[key][0])
+        parts, seen, built = re.split(r'\{(\w+)(?::[^}]*)?\}', template), set(), []
+        for at, part in enumerate(parts):
+            if at % 2 == 0:
+                built.append(re.escape(part.replace('{{', '{').replace('}}', '}')))
+            else:
+                built.append(f'(?P={part})' if part in seen else f'(?P<{part}>.*?)')
+                seen.add(part)
+        built = ''.join(built)
+        rules.append((key, re.compile(r'(?P<_before>.*?)' + built + r'(?P<_after>.*)', re.DOTALL), None))
+    for source, key in LOG_STEP_KEYS.items():
+        rules.append((key, re.compile(re.escape(tr(key, language))), source))
+    return tuple(rules)
+
+
+def log_back(text: str, language: str) -> str:
+    """A conversion line that the core already put in the player's language (sega8_conversion wraps its emit with log_text(language),
+    and batch.py says « newer export » in it) turned back into English, for the log, which is English in every language. Lines in
+    English or French, and any line these rules do not know, come back unchanged."""
+    language = language_code(language)
+    if language in ('en', 'fr') or not text:
+        return text
+    for key, pattern, source in _log_back_rules(language):
+        if source is not None:
+            if text == tr(key, language):
+                return log_text(source, 'en')
+            continue
+        found = pattern.fullmatch(text)
+        if found:
+            values = {name: value for name, value in found.groupdict().items() if not name.startswith('_')}
+            return found.group('_before') + tr(key, 'en', **values) + found.group('_after')
+    batch = BATCH_LINE.match(text)
+    if batch:
+        at = batch.end()
+        while (at := text.find('] ', at)) >= 0:
+            message = text[at + 2:]
+            back = log_back(message, language)
+            if back != message:
+                return text[:at + 2] + back
+            at += 1
+    return text
 
 
 def log_text(text: str, language: str = 'en') -> str:

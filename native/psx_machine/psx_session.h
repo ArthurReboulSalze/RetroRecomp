@@ -104,6 +104,9 @@ int rr_psx_rumble(const RrPsxSession *s, int player, uint16_t *low, uint16_t *hi
  * disc swapped and the lid closed by the session over the following frames). */
 int rr_psx_disc_count(const RrPsxSession *s);
 int rr_psx_disc_current(const RrPsxSession *s);
+int rr_psx_disc_next(const RrPsxSession *s);   /* the disc in place, or the one a change is putting in */
+int rr_psx_disc_in_drive(const RrPsxSession *s);               /* what the core has: 0-based, -1 none or the lid open */
+uint64_t rr_psx_disc_read(const RrPsxSession *s, int disc);    /* bytes read from it since the session opened */
 int rr_psx_disc_select(RrPsxSession *s, int index);
 
 /* A core option (Beetle's key without its prefix, its value as the core names it), applied before the next frame. */

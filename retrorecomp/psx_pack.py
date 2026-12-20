@@ -28,6 +28,7 @@ from . import psx_disc
 MAGIC = b'RRPSXPK1'
 FORMAT_LINE = 'RRPSX-PACK 1'
 CHUNK = 8 * 1024 * 1024
+PLAYLIST = 'discs.m3u'              # a game of several discs: their sheets, one a line (psx_session.c gives it to the core)
 _GAP_LEAST, _GAP_MOST = 75, 150     # a stored gap of an audio track: one second (a seek may land 74 sectors early) to two
 
 
@@ -79,7 +80,8 @@ def _cue_for(disc: psx_disc.Disc, names: dict) -> bytes:
             kind = 'MOTOROLA' if getattr(source, 'swap', False) else 'BINARY'
             lines.append(f'FILE "{names[id(source)]}" {kind}')
             current = source
-        lines.append(f'  TRACK {track.number:02d} {track.mode}')
+        # An ISO holds the files' bytes only; a PlayStation disc is Mode 2, and the console's BIOS refuses any other.
+        lines.append(f"  TRACK {track.number:02d} {'MODE2/2048' if disc.container == 'iso' else track.mode}")
         stride = source.stride
         position = track.offset // stride
         unstored = track.pregap - track.stored_pregap
@@ -130,6 +132,9 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
             sheets.append(f'{stem}.cue')
         finally:
             disc.close()
+    if len(sheets) > 1:
+        # The core can change only to a disc it was given when the game loads: it loads this playlist, not the first sheet alone.
+        out.append(_Entry(PLAYLIST, 'text', text=('\r\n'.join(sheets) + '\r\n').encode('ascii')))
     return out, sheets
 
 

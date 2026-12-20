@@ -9,13 +9,14 @@ answers may come out of order. What the converter says on its own (a log line, a
 PROTOCOL, given by `hello`; the window refuses another."""
 from __future__ import annotations
 
+import inspect
 import json
 import os
 from pathlib import Path
 import sys
 import threading
 import time
-import traceback
+import types
 
 from . import core_budget, run_priority, version_text
 from .batch import BatchItem
@@ -23,7 +24,8 @@ from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, corner_strength,
                          custom_theme, random_theme, reset_look, run_options)
-from .i18n import STRINGS, catalog, game_boy_validation_default, log_text, tr
+from .game_logs import record_failure, start_bridge_log
+from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
@@ -107,6 +109,12 @@ def interface_strings(language: str) -> dict:
         return {key: texts[language == 'fr'] for key, texts in STRINGS.items()}
     ui = catalog(language).get('ui', {})
     return {key: ui.get(key, texts[0]) for key, texts in STRINGS.items()}
+
+
+def log_strings(language: str) -> dict:
+    """The English templates the window writes the log with (the log is English in every language): empty when the interface is in
+    English already, whose own strings are then the log's."""
+    return {} if language_code(language) == 'en' else interface_strings('en')
 
 
 def conversion_preferences(saved: dict) -> dict:
@@ -204,10 +212,10 @@ class Messages:
                 # a step of the base's update ends with its own last count: one that failed says how far it went
                 reached = step_done if name in shared_batch.BASE_STEPS else step_total
                 figures = shared_batch.step_figures(name, reached, step_total)
-                bridge.log(bridge.tr('prep_took', step=bridge.tr('prep_' + name, **figures), seconds=round(now - started)))
+                bridge.log_tr('prep_took', step=bridge.tr_en('prep_' + name, **figures), seconds=round(now - started))
         figures, counts = {}, {}
         if stage == 'base_plan':
-            bridge.log(shared_batch.plan_line(done, total, bridge.tr))
+            bridge.log(shared_batch.plan_line(done, total, bridge.tr_en))
             counts = {'done': 0, 'total': total['bytes']}           # the toolbar's strip: what it downloads
         elif stage == 'base_done':
             figures = {'version': done, 'size': shared_batch.byte_size(total)}
@@ -331,7 +339,7 @@ class QueueScan:
                             self.pending.pop(self.place(path), None)
                     self.send(done == len(files))
                     self.progress(len(files), done, len(files))
-                self.logs.extend(bridge.tr(note, folder=name) for note, name, roms in suspects
+                self.logs.extend(bridge.tr_en(note, folder=name) for note, name, roms in suspects
                                  if all(Path(rom) in self.refused for rom in roms))
         except Exception as exc:        # the window says what stopped the scan: the worker never ends in silence
             self.logs.append(f'{type(exc).__name__}: {exc}')
@@ -345,7 +353,7 @@ class QueueScan:
         if self.start_folder is not None:
             found, lines = self.walk([self.start_folder], suspects)
             files.extend(self.not_converted(found))
-            empty = bridge.tr('import_folder_empty', folder=self.start_folder.name)      # nobody asked for it at each start
+            empty = bridge.tr_en('import_folder_empty', folder=self.start_folder.name)      # nobody asked for it at each start
             self.logs.extend(line for line in lines if line != empty)
         files = self.restored + files
         with QUEUE_LOCK:
@@ -360,8 +368,8 @@ class QueueScan:
 
     def walk(self, paths, suspects):
         bridge = self.bridge
-        return expand_paths(paths, bridge.tr, lambda count: self.progress(count, 0, 0), bridge.scan_cancel,
-                            lambda key: bridge.log(bridge.tr(key)), suspects)
+        return expand_paths(paths, bridge.tr_en, lambda count: self.progress(count, 0, 0), bridge.scan_cancel,
+                            lambda key: bridge.log_tr(key), suspects)
 
     def not_converted(self, found):
         """The files of the start's ROMS folder still to queue: not those of the saved queue, nor a game already converted (the
@@ -373,7 +381,7 @@ class QueueScan:
         kept = [path for path in files
                 if not converted or not converted & {self.place(path), os.path.normcase(os.path.realpath(path))}]
         if len(kept) < len(files):
-            self.logs.append(self.bridge.tr('start_roms_converted', count=len(files) - len(kept)))
+            self.logs.append(self.bridge.tr_en('start_roms_converted', count=len(files) - len(kept)))
         return kept
 
     def progress(self, found, done, total):
@@ -461,6 +469,26 @@ class QueueScan:
         bridge.learn_titles()
 
 
+class EnglishView:
+    """A bridge whose `tr` is English: the services' formatting methods (service_problem, span, base_update_line...) run on it by
+    `Bridge.en` and write in English, whatever the interface's language. Reads fall to the bridge; the methods run on the view."""
+    language = 'en'
+
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    def tr(self, key, **values):
+        return tr(key, 'en', **values)
+
+    tr_en = tr
+
+    def __getattr__(self, name):
+        value = getattr(self.bridge, name)
+        if inspect.ismethod(value) and value.__self__ is self.bridge:
+            return types.MethodType(value.__func__, self)
+        return value
+
+
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
              NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
@@ -519,8 +547,27 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def tr(self, key, **values):
         return tr(key, self.language, **values)
 
+    def log_lines(self, lines):
+        self.channel.event('log', lines=[log_text(line, 'en') if line else line for line in lines])
+
+    def tr_en(self, key, **values):
+        """A sentence of the log panel: the log is always in English, whatever the interface language (the owner's rule, 1.15.7)."""
+        return tr(key, 'en', **values)
+
+    @property
+    def en(self):
+        """This bridge seen in English (EnglishView): `self.en.method(...)` runs one of the formatting methods of the services with its
+        own `tr` in English, for a sentence that goes to the log. Only for methods that format and change nothing."""
+        return EnglishView(self)
+
+    def log_tr(self, key, **values):
+        """The one way to say a sentence of the interface in the log: formatted in English, never in the player's language."""
+        self.log(self.tr_en(key, **values))
+
     def log(self, text):
-        self.channel.event('log', lines=[text])
+        """A line of the log panel, always English: a French line of the core (batch.py, core.py write French) is turned into English
+        here, an English one is left as it is (i18n.log_text)."""
+        self.channel.event('log', lines=[log_text(text, 'en')])
 
     # --- requests ---------------------------------------------------------------------------------------------------------
     def handle(self, request: dict):
@@ -538,7 +585,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             try:
                 self.channel.send({'re': number, **(method(**values) or {})})
             except Exception as exc:
-                self.channel.send({'re': number, 'error': failure_text(exc, self.language)})
+                self.channel.send({'re': number, **failure_answer(exc, self.language)})
         threading.Thread(target=worker, daemon=True, name='retro-recomp-' + op).start()
         return LATER
 
@@ -575,7 +622,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         card, multi = self.saved.get('card_width'), self.saved.get('multi_height')
         answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
-                'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
+                'language': self.language, 'strings': interface_strings(self.language), 'strings_en': log_strings(self.language),
+                'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or DEFAULT_THEME), 'output': str(output),
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
@@ -636,10 +684,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     save_game_language(folder, self.language)
                 except OSError:
                     pass
-        strings = interface_strings(self.language)
+        strings, english = interface_strings(self.language), log_strings(self.language)
         if getattr(self, 'start_values', None):
-            self.save_start({**self.start_values, 'language': self.language, 'strings': strings})
-        return {'strings': strings}
+            self.save_start({**self.start_values, 'language': self.language, 'strings': strings, 'strings_en': english})
+        return {'strings': strings, 'strings_en': english}
 
     def op_preferences(self, values):
         self.set_preferences(values)
@@ -742,9 +790,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 name = set_aside(path)
                 if not name:
                     return self.queue_trouble('queue_unreadable', name=path.name)
-                self.log(self.tr('queue_set_aside', name=name))
+                self.log_tr('queue_set_aside', name=name)
             if read.refused:
-                self.log(self.tr('queue_rows_refused', count=read.refused))
+                self.log_tr('queue_rows_refused', count=read.refused)
             held = {(os.path.normcase(str(item.path)), item.variant) for item in getattr(self, 'items', {}).values()}
             choices = by_file(read.rows, held)
             for place, games in (getattr(self, 'restore_choices', None) or {}).items():
@@ -772,14 +820,14 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         with QUEUE_LOCK:
             count = sum(len(games) for games in (getattr(self, 'restore_choices', None) or {}).values())
         if count and count != self.waiting_told:
-            self.log(self.tr('queue_waiting', count=count))
+            self.log_tr('queue_waiting', count=count)
         self.waiting_told = count
 
     def queue_trouble(self, key, **values) -> bool:
         """Say why the queue is not kept for the next start, once until a save works again."""
         if self.queue_told != key:
             self.queue_told = key
-            self.log(self.tr(key, **values))
+            self.log_tr(key, **values)
         return False
 
     def restoring(self, path) -> dict | None:
@@ -940,12 +988,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     titles[key] = item.title
         if titles:
             self.channel.event('titles', titles=titles)
-            self.log(self.tr('titles_readable', count=len(titles)))
+            self.log_tr('titles_readable', count=len(titles))
 
     def op_restore(self):
         """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle."""
         from .queue_state import recover
-        runs = recover(data_directory() / 'pending-batches', lambda name: self.log(self.tr('queue_set_aside', name=name)))
+        runs = recover(data_directory() / 'pending-batches', lambda name: self.log_tr('queue_set_aside', name=name))
         with QUEUE_LOCK:
             self.recovered_batch = runs
             epoch = getattr(self, 'queue_epoch', 0)
@@ -973,7 +1021,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         try:
             self.recovered_batch.settle(rows, status)
         except OSError:
-            self.log(self.tr('queue_save_failed'))
+            self.log_tr('queue_save_failed')
         if not self.recovered_batch:
             self.recovered_batch = None
 
@@ -1032,7 +1080,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             try:
                 runs.discard()
             except OSError:
-                self.log(self.tr('queue_save_failed'))
+                self.log_tr('queue_save_failed')
         self.queue_changed()
         return {}
 
@@ -1073,7 +1121,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
         use_shared = options.pop('use_shared_base', False)
         options = run_options(options)
-        check_firmware([self.items[key] for key in keys], options, self.language, self.tr, note=self.log)
+        check_firmware([self.items[key] for key in keys], options, self.language, self.tr, note=self.log, log_tr=self.tr_en)
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
@@ -1154,16 +1202,17 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if line.batch_side is None:
             self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
         else:
-            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log)
+            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log,
+                           log_tr=self.tr_en)
         if self.hand(line, keys) is None:
             return []
         if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
             self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)
-        self.log(self.tr('queue_joined', count=len(keys)))
+        self.log_tr('queue_joined', count=len(keys))
         return keys
 
     def run_line(self, line):
-        record = fatal = counts = None
+        record = fatal = fatal_log = counts = None
         try:
             with run_priority.conversions(line.low_priority):
                 units = line.run()
@@ -1172,8 +1221,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if line.reconvert_side is not None:
                 counts = line.reconvert_side.finish()
         except Exception as exc:
-            fatal = str(exc) or type(exc).__name__
-            traceback.print_exc()
+            fatal, fatal_log = str(exc) or type(exc).__name__, english_of(exc)
+            record_failure('conversion line', exc)
             if line.batch_side is not None:
                 line.batch_side.keep_unfinished()
         finally:
@@ -1187,6 +1236,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if record is not None:
             self.announce(record)
         self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+                           fatal_log=log_text(fatal_log, 'en') if fatal else None,
                            unfinished=sorted(self.running), counts=counts)
         self.running.clear()
         if line.batch_side is not None and line.rows:
@@ -1201,9 +1251,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def announce(self, record):
         minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
-        line = self.tr('batch_finished', total=record.get('requested', 0), succeeded=record.get('succeeded', 0),
+        line = self.tr_en('batch_finished', total=record.get('requested', 0), succeeded=record.get('succeeded', 0),
                        failed=record.get('failed', 0), minutes=minutes, seconds=seconds)
-        self.channel.event('log', lines=['', '=' * 72, line, '=' * 72])
+        self.log_lines(['', '=' * 72, line, '=' * 72])
 
     def counts(self):
         """The indicator's numbers: games running, finished and in the line, and the pause."""
@@ -1241,7 +1291,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .conversion_pause import Pause
         self.conversion_pause = Pause()
         self.conversion_pause.start()
-        self.log(self.tr('paused_log'))
+        self.log_tr('paused_log')
         self.counts()
         threading.Thread(target=self.watch_pause, daemon=True, name='retro-recomp-pause').start()
         return {}
@@ -1256,7 +1306,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def op_resume(self):
         if self.resume() and self.line is not None:
-            self.log(self.tr('resumed_log'))
+            self.log_tr('resumed_log')
         self.counts()
         return {}
 
@@ -1333,9 +1383,15 @@ QUEUE_LOCK = threading.RLock()
 SAVE_LOCK = threading.Lock()
 
 
+def failure_answer(exc, language) -> dict:
+    """The answer to a request that failed: `error` in the player's language (a dialog, the status line) and `error_log`, the same in
+    English, which is what the window writes in the log."""
+    return {'error': failure_text(exc, language), 'error_log': log_text(english_of(exc), 'en')}
+
+
 def failure_text(exc, language) -> str:
     if not isinstance(exc, (ValueError, OSError)):
-        traceback.print_exc()
+        record_failure('request', exc)
     return log_text(str(exc) or type(exc).__name__, language)
 
 
@@ -1384,6 +1440,7 @@ def serve(reader=None, writer=None) -> int:
     """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
     (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
     stderr."""
+    start_bridge_log()
     if writer is None:
         err = quiet_stderr()
         out = os.dup(sys.stdout.fileno())
@@ -1406,7 +1463,7 @@ def serve(reader=None, writer=None) -> int:
                 if answer is not LATER:
                     channel.send({'re': number, **(answer or {})})
             except Exception as exc:
-                channel.send({'re': number, 'error': failure_text(exc, bridge.language)})
+                channel.send({'re': number, **failure_answer(exc, bridge.language)})
     finally:
         bridge.close()
     return 0

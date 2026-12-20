@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Strings {
     templates: HashMap<String, String>,
 }
@@ -86,6 +86,10 @@ impl Strings {
 
     pub fn set(&mut self, templates: HashMap<String, String>) {
         self.templates = templates;
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.templates.is_empty()
     }
 
     pub fn has(&self, key: &str) -> bool {

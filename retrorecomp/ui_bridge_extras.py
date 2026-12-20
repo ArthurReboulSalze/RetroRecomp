@@ -47,7 +47,9 @@ def shared_sdl_ready(fetch: bool = False, progress=None, step=None) -> bool:
     from .platforms import sdl_install, sdl_install_current
     try:
         return sdl_install_current(sdl_install(fetch=fetch, progress=progress, step=step))
-    except Exception:
+    except Exception as error:
+        from .updater import ToolInstallError, UpdateConnectionError, UpdateServiceError
+        swallowed('SDL check', error, ToolInstallError, UpdateConnectionError, UpdateServiceError)
         return False
 
 
@@ -148,7 +150,8 @@ class ExtrasServices:
             return None
         try:
             info = check(force=True) if force else check()
-        except Exception:
+        except Exception as error:
+            swallowed('base check', error, online.ServiceConnectionError, online.ServiceError)
             return None
         return info if isinstance(info, dict) and not info.get('error') else None
 
@@ -205,15 +208,15 @@ class ExtrasServices:
         finally:
             self.updating = False
         if result.get('cancelled'):
-            self.log(self.base_update_line(result))
+            self.log(self.en.base_update_line(result))
             return {'cancelled': True}
         if result.get('error'):
             from . import shared_batch
             problem = shared_batch.update_problem(result, self.tr) or result['error']
             text = self.tr('base_update_failed', error=problem)
-            self.log(text)
+            self.log_tr('base_update_failed', error=shared_batch.update_problem(result, self.tr_en) or result['error'])
             return {'error': text}
-        self.log(self.base_update_line(result))
+        self.log(self.en.base_update_line(result))
         version = result.get('version')
         current = result.get('previous') == version and not result.get('downloaded_bytes')
         return {'version': version, 'current': current,
@@ -317,7 +320,8 @@ class ExtrasServices:
         from .updater import missing_build_tools
         try:
             missing = missing_build_tools()
-        except Exception:
+        except Exception as error:
+            swallowed('build tools check', error)
             return {'ready': True}           # the conversion reports its own precise error
         from .core import dependencies_ready
         note = self.first_use_note()
@@ -361,7 +365,7 @@ class ExtrasServices:
                 if outcome != 'kit':
                     if outcome == 'missing' and not lacking.get('packages'):
                         raise updater.ToolInstallError(error or 'Missing Linux build tools: ' + ', '.join(lacking.get('commands', ())))
-                    self.log(self.tr('anvil_fallback_system', error=error))
+                    self.log_tr('anvil_fallback_system', error=error)
                     if outcome == 'missing':
                         step('tools_step_fallback')
                         missing = {**missing, 'packages': lacking['packages']}
@@ -382,7 +386,7 @@ class ExtrasServices:
         except Exception as error:
             text = str(error) or type(error).__name__
             if shared_pieces_unreachable(text):
-                self.log(log_text(text, self.language))
+                self.log(log_text(text, 'en'))
                 return {'ok': False, 'error': self.tr('deps_download_failed')}
             cause = error.__cause__
             if isinstance(error, updater.ToolInstallError) and isinstance(cause, OSError) and cause.errno != errno.ENOSPC:
@@ -393,7 +397,7 @@ class ExtrasServices:
         finally:
             self.tools_running = False
             self.refresh_first_use()
-        self.log(self.tr('tools_done'))
+        self.log_tr('tools_done')
         return {'ok': True}
 
     # --- problem reports -----------------------------------------------------------------------------------------------
@@ -487,13 +491,13 @@ class ExtrasServices:
         except Exception as error:
             if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
                 text = self.tr('report_kept', error=self.service_problem(error))
-                self.log(text)
+                self.log_tr('report_kept', error=self.en.service_problem(error))
                 self.note_reported(key, context.get('game'))
                 return {'kept': True, 'text': text}
             signed_out = isinstance(error, online.ServiceError) and getattr(error, 'status', None) == 401
             return {'error': self.tr('report_failed', error=self.service_problem(error)), 'signed_out': signed_out}
         text = self.tr('report_sent', id=identifier)
-        self.log(text)
+        self.log_tr('report_sent', id=identifier)
         self.note_site_knows()
         self.note_reported(key, context.get('game'))
         threading.Thread(target=self.send_kept_reports, daemon=True, name='retro-recomp-kept-reports').start()
@@ -593,13 +597,15 @@ class ExtrasServices:
             reports_sent.note(context['game']['system'], context['game'].get('identity'), context['game'].get('title'))
         self.tell_reported()
         self.note_site_knows()
-        lines = [self.tr('reports_sent', count=sent)] if sent else []
-        if kept:
-            lines.append(self.tr('reports_kept', count=kept))
-        if problem is not None and sent + kept < len(chosen):
-            lines.append(self.tr('report_failed', error=self.service_problem(problem)))
-        text = '\n'.join(lines)
-        self.log(text)
+        def said(view):
+            lines = [view.tr('reports_sent', count=sent)] if sent else []
+            if kept:
+                lines.append(view.tr('reports_kept', count=kept))
+            if problem is not None and sent + kept < len(chosen):
+                lines.append(view.tr('report_failed', error=view.service_problem(problem)))
+            return '\n'.join(lines)
+        text = said(self)
+        self.log(said(self.en))
         return {'sent': sent, 'kept': kept, 'text': text}
 
     def send_kept_reports(self):
@@ -609,12 +615,13 @@ class ExtrasServices:
             if not SENDING_AVAILABLE or not online.account() or not report_queue.waiting():
                 return
             result = report_queue.send_waiting()
-        except Exception:
+        except Exception as error:
+            swallowed('kept reports', error, online.ServiceConnectionError, online.ServiceError)
             return
         if result['sent']:
-            self.log(self.tr('kept_reports_sent', ids=', '.join(str(one) for one in result['sent'])))
+            self.log_tr('kept_reports_sent', ids=', '.join(str(one) for one in result['sent']))
         if result['refused']:
-            self.log(self.tr('kept_reports_refused', count=result['refused']))
+            self.log_tr('kept_reports_refused', count=result['refused'])
 
     # --- time estimates ------------------------------------------------------------------------------------------------
     def refresh_first_use(self):
@@ -652,7 +659,8 @@ class ExtrasServices:
         state = self.first_use_state if first_use else None
         try:
             converted = {game.system for game in self.compiled_inventory.snapshot()} if state is not None else None
-        except Exception:
+        except Exception as error:
+            swallowed('time estimate', error)
             converted = None
         return time_estimates.queue_estimate(
             entries, jobs=jobs, per_console=normalize_console_jobs(self.saved.get('console_jobs')),
@@ -703,8 +711,8 @@ class ExtrasServices:
         self.job_started = {}
         self.batch_estimate = estimate = self.rows_estimate(keys, first_use=False)
         if estimate is not None and estimate.games and time_estimates.table():
-            self.log(self.tr('estimate_log', span=self.span(estimate.typical, estimate.high),
-                             reference=time_estimates.reference_label()))
+            self.log_tr('estimate_log', span=self.en.span(estimate.typical, estimate.high),
+                        reference=time_estimates.reference_label())
         self.clock_generation += 1
         generation = self.clock_generation
 
@@ -779,7 +787,7 @@ class ExtrasServices:
         if item is None or self.patching:
             return {'error': ''}
         self.patching = True
-        self.log(self.tr('patch_applying', title=item.title))
+        self.log_tr('patch_applying', title=item.title)
         try:
             game = rom_patch.apply(item.path, [Path(path) for path in patches], system=item.system, result_system=system,
                                    on_file=bool(on_file))
@@ -789,21 +797,21 @@ class ExtrasServices:
             values = {'expected': '', 'found': '', 'feature': '', **error.values}
             reason = self.tr(error.key, **values) if error.key in rom_patch.WINDOW_KEYS else str(error)
             text = self.tr('patch_refused', reason=reason)
-            self.log(text)
+            self.log_tr('patch_refused', reason=self.tr_en(error.key, **values) if error.key in rom_patch.WINDOW_KEYS else str(error))
             return {'error': text}
         finally:
             self.patching = False
         if self.line is not None:
-            self.log(self.tr('patch_kept_aside', title=game.title))
+            self.log_tr('patch_kept_aside', title=game.title)
             return {'path': None}
-        check = self.tr('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
+        check = self.tr_en('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
         crc = game.record.get('original', {}).get('crc32')
         form = game.record['patch'].get('applied_form') or ''
         if crc and form in rom_patch.FORM_WORDS:
-            check += ' ' + self.tr('patch_form_' + form, crc=crc)
+            check += ' ' + self.tr_en('patch_form_' + form, crc=crc)
         elif crc and not game.record['patch']['checked']:
-            check += ' ' + self.tr('patch_dump_crc', crc=crc)
-        self.log(self.tr('patch_applied', title=game.title, check=check))
+            check += ' ' + self.tr_en('patch_dump_crc', crc=crc)
+        self.log_tr('patch_applied', title=game.title, check=check)
         return {'path': str(game.path)}
 
     # --- the system's dialog to choose a folder or files ---------------------------------------------------------------

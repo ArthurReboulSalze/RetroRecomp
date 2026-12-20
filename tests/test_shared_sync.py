@@ -411,7 +411,7 @@ class SharedBaseTests(unittest.TestCase):
         lines = []
         while not owner.messages.empty():
             lines.append(owner.messages.get_nowait()[1])
-        self.assertIn('Base commune pleine : 640 jeux sur 1300 intégrés ; les autres au prochain lot.', lines)
+        self.assertIn('Shared base full: 640 of 1300 games taken in; the others at the next batch.', lines)      # the log is English, owner.language is fr
 
     def test_the_window_runs_nothing_without_its_options(self):
         from retrorecomp import ui_bridge

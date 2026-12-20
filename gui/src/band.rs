@@ -387,8 +387,8 @@ fn separator(slant: i32, h: i32, room: i32, thick: f32, ink: Rgb) -> Image {
 
 // --- the drawings -----------------------------------------------------------------------------------------------------------
 // Sharp cells, one a design pixel: the grain the front-end's boxes always had, now every tile's (Arthur, 14 December 2026: the
-// smooth pads read as enlarged beside them). A touch of the text's colour in each: the label and the die, the triangle, three
-// boxes, the wireless sign.
+// smooth pads read as enlarged beside them). A touch of the text's colour in each: the label and the die, the triangle, the
+// cabinet's sign and screen, the wireless sign.
 
 /// The drawing's width and height in design pixels.
 pub fn design(icon: Icon) -> (f64, f64) {
@@ -396,7 +396,7 @@ pub fn design(icon: Icon) -> (f64, f64) {
         Icon::TileRecomp => (48.0, 39.0),
         Icon::RecompOne => (27.0, 23.0),
         Icon::TilePlay => (47.0, 33.0),
-        Icon::TileFrontEnd => (59.0, 39.0),
+        Icon::TileFrontEnd => (29.0, 39.0),
         Icon::TileMulti => (53.0, 38.0),
         _ => (SIGN.0 as f64, SIGN.1 as f64),
     }
@@ -753,60 +753,65 @@ fn multi(p: &mut Pic, pose: Option<&Pose>) {
     all.emit(p);
 }
 
-/// The wall of games: small boxes leaning with the tile, the three dots of a page over them. Each glyph 7 x 8 cells.
-const GLYPHS: [[&str; 8]; 11] = [
-    ["..#.#..", ".#####.", "..###..", "..###..", "..###..", ".#####.", "#######", "......."], // a tower
-    [".......", "..#.#..", ".#####.", "#.##.##", "#######", "##...##", "#.....#", "......."], // a pad
-    ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#.", "......."], // a star
-    ["#######", ".......", "#######", ".......", ".##.##.", "#######", "#.....#", "......."], // a visor
-    ["#.....#", ".#...#.", ".#####.", "##.#.##", "#######", "#.###.#", "#.....#", ".##.##."], // an invader
-    [".####..", "##..##.", "....##.", "...##..", "..##...", ".......", "..##...", "......."], // ? (cut out of a full box)
-    ["", "", "", "", "", "", "", ""], // a road: its two bands are drawn whole (on a scale between two, steps of cells would close up)
-    ["..###..", ".#####.", "##.#.##", "#######", "##...##", ".#####.", "..###..", "......."], // a face
-    ["..##...", "..##...", "#######", "#######", "..##.##", "..##.##", "....##.", "......."], // blocks
-    [".......", ".####..", "######.", "######.", ".#####.", "..###..", ".......", "......."], // a planet
-    ["#######", "##...##", "#.....#", "#..#..#", "##.#.##", "#######", "...#...", "......."], // a helm
+/// The Front-end's arcade cabinet, from the front (Arthur, 20 December 2026: the wall of covers before it was too big and too busy
+/// beside its neighbours): the sign, the screen, the stick and three buttons, the door of the coins, the base. `#` the ink, `o` the
+/// touch of the text's colour.
+const CABINET: [&str; 39] = [
+    "...#######################...",
+    "..#########################..",
+    "..##.....................##..",
+    "..##.ooooooooooooooooooo.##..",
+    "..##.ooooooooooooooooooo.##..",
+    "..##.....................##..",
+    "..#########################..",
+    "..#########################..",
+    ".............................",
+    "...#######################...",
+    "...#######################...",
+    "...##...................##...",
+    "...##.ooooooooooooooooo.##...",
+    "...##.ooooooooooooooooo.##...",
+    "...##.ooooooooooooooooo.##...",
+    "...##.ooooooooooooooooo.##...",
+    "...##.ooooooooooooooooo.##...",
+    "...##.ooooooooooooooooo.##...",
+    "...#........ooooooooooo.##...",
+    "...#..####..ooooooooooo.##...",
+    "...#.######.............##...",
+    "...#.######.##############...",
+    "...#.######.##############...",
+    "...#..####..##############...",
+    ".......##....................",
+    ".#####.##.##################.",
+    ".##############..##..##..###.",
+    "###############..##..##..####",
+    "#############################",
+    "#############################",
+    ".............................",
+    "...#######################...",
+    "...#######.........#######...",
+    "...#######.#######.#######...",
+    "...#######.##.#.##.#######...",
+    "...#######.##.#.##.#######...",
+    "...#######.#######.#######...",
+    "..#########################..",
+    "..#########################..",
 ];
-/// The boxes with the touch of the text's colour: (row, place in its row).
-const TOUCHED: [(usize, usize); 3] = [(0, 2), (1, 1), (2, 2)];
-
-/// Played, the light goes over the boxes in a diagonal, from the bottom left to the top right, one after the other.
+/// Played, the light passes over the cabinet; its own play comes with Arthur's remarks on the buttons' animations.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
-    let light = |step: f64| ink(pose, 0.09 * step, 0.09 * step + 0.42);
-    for x in [15.0, 19.0, 23.0] {
-        p.rect(x, 0.0, x + 2.0, 2.0, 0.0, light(4.0));
-    }
-    // (row, its first column, its glyphs; the two « ? » and the blocks are full boxes)
-    let rows: [(f64, f64, &[usize]); 3] = [(4.0, 12.0, &[0, 1, 2, 3]), (16.0, 0.0, &[4, 5, 5, 6, 7]), (28.0, 0.0, &[8, 9, 10, 6])];
-    for (row, (y, start, glyphs)) in rows.into_iter().enumerate() {
-        for (index, &glyph) in glyphs.iter().enumerate() {
-            let x = start + index as f64 * 12.0;
-            let full = matches!(glyph, 5 | 8);
-            let step = x / 12.0 + (2 - row) as f64;
-            let light = || if TOUCHED.contains(&(row, index)) { touched(pose) } else { light(step) };
-            if full {
-                p.rect(x, y, x + 11.0, y + 11.0, 0.0, light());
-            } else {
-                p.frame(x, y, x + 11.0, y + 11.0, 1.0, 0.0, light());
-            }
-            if glyph == 6 {
-                p.polygon(&[(x + 2.0, y + 6.0), (x + 6.0, y + 2.0), (x + 9.0, y + 2.0), (x + 2.0, y + 9.0)], &[], light());
-                p.polygon(&[(x + 9.0, y + 4.5), (x + 9.0, y + 7.0), (x + 7.0, y + 9.0), (x + 4.5, y + 9.0)], &[], light());
-            }
-            for (row, line) in GLYPHS[glyph].iter().enumerate() {
-                let mut column = 0;
-                let cells = line.as_bytes();
-                while column < cells.len() {
-                    let run = cells[column..].iter().take_while(|&&cell| cell == b'#').count();
-                    if run > 0 {
-                        let (x1, y1) = (x + 2.0 + column as f64, y + 2.0 + row as f64);
-                        p.rect(x1, y1, x1 + run as f64, y1 + 1.0, 0.0, if full { Fill::Erase } else { light() });
-                    }
-                    column += run.max(1);
-                }
-            }
+    let (light, touch) = (Tone::from(ink(pose, 0.0, 0.6)), Tone::from(touched(pose)));
+    let mut all = Cells::new(29, 39);
+    for (y, line) in CABINET.iter().enumerate() {
+        for (x, cell) in line.bytes().enumerate() {
+            let tone = match cell {
+                b'#' => light,
+                b'o' => touch,
+                _ => continue,
+            };
+            all.set(x as i32, y as i32, Some(tone));
         }
     }
+    all.emit(p);
 }
 
 /// A mast and its waves on both sides, leaning as the tiles do (Arthur, 14 December 2026: the sign and its switch on one
