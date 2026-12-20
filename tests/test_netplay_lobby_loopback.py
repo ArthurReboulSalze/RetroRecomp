@@ -623,7 +623,7 @@ class LobbyMatchTests(unittest.TestCase):
         for number in range(3):
             host_library.add(number)
         nadia_library.add(0, sources='99' * 32)                  # the same NES game with other learned paths: the same game
-        nadia_old = nadia_library.add(1, version='1.7.8')         # another version of the second game
+        nadia_old = nadia_library.add(1, version='1.7.8', sources='99' * 32)         # another version of the second game
         karl_library.add(1)
 
         host = Player('host', host_library, {'room': {'role': 'host', 'address': '127.0.0.1', 'port': 0, 'secret': secret.hex(), 'capacity': 3,

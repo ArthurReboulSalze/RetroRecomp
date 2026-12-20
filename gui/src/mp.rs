@@ -18,9 +18,12 @@ pub const CHECKS: [&str; 8] = ["none", "asking", "same", "other", "missing", "fa
 pub const BLOCKING: [&str; 5] = ["other", "missing", "failed", "no_report", "rebuilt"];
 pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "seat_left", "seat_silent", "host_closed", "desync",
                                "boot_mismatch", "error", "launch_failed", "relaunch"];
-pub const NOTICES: [&str; 8] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
-                                "firewall_ok", "ping_refused"];
+pub const NOTICES: [&str; 10] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
+                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only"];
 pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
+/// Watching from the online list is off (retrorecomp/multiplayer_services.py, LIST_WATCHING: change both together): the publish
+/// card does not show its box.
+pub const LIST_WATCHING: bool = false;
 pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_converter"), ("engine", "mp_reason_engine"),
                                         ("options", "mp_reason_options"), ("learned paths", "mp_reason_paths"),
                                         ("firmware", "mp_reason_firmware"), ("identity rules", "mp_reason_rules"),

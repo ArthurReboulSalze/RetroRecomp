@@ -345,7 +345,8 @@ impl App {
             mp.host_status = (text, Tone::Error);
         } else {
             mp.join_status = (text, Tone::Error);
-            if !was_in && matches!(code, "unreachable" | "timeout" | "port_closed") {
+            // the note speaks of one network and its firewall: a Local room only (an Internet room's words say what is shut)
+            if !was_in && !mp.room_internet && matches!(code, "unreachable" | "timeout") {
                 mp.firewall_note = true;
             }
         }

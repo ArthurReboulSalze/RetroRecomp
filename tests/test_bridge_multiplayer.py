@@ -53,13 +53,28 @@ class Published(unittest.TestCase):
         self.assertEqual(reason(firewall='blocked'), 'mp_publish_need_firewall')
         self.assertEqual(reason(reach='cgnat'), 'mp_publish_need_cgnat')
         self.assertEqual(reason(key=None), 'mp_publish_need_wait')
-        self.assertEqual(reason(public=True, reach='ipv6'), 'mp_publish_need_ipv4')
-        self.assertIsNone(reason(reach='ipv6'), 'On request still works over IPv6')
+        for shut in ('site', 'forward_needed'):                 # N5: nothing says the port is open: not listed yet
+            self.assertEqual(reason(reach=shut), 'mp_publish_need_port')
+        for public in (False, True):
+            self.assertIsNone(reason(public=public, reach='proven'), 'a player came in from the Internet')
 
     def test_a_local_room_or_an_unticked_card_shows_nothing_in_the_list(self):
         self.assertIsNone(services.publish_fields(room(), {'on': True, 'public': False}))
         self.assertIsNone(services.publish_fields(room(internet=True), {'on': False}))
         self.assertIsNone(services.publish_fields(room(internet=True), None))
+
+    def test_a_published_room_offers_no_watching_whatever_the_card_says(self):
+        """Since 1.15.7 (services.LIST_WATCHING): nobody is invited to watch from the list, on an older converter either. The
+        card's choice is kept for the day the loaders of a running match are proven."""
+        choices = {'on': True, 'public': True, 'watch': True, 'ping': None, 'late': False, 'blocked': (), 'pending': 1}
+        lobby_room = room(internet=True)
+        fields = services.publish_fields(lobby_room, choices)
+        self.assertEqual((fields['kind'], fields['spectators'], fields['watching']), ('public', 0, 0))
+        full = room(internet=True, phase='playing', vacant=0)
+        self.assertIsNone(services.publish_fields(full, choices), 'a full match has nothing to offer')
+        with patch.object(services, 'LIST_WATCHING', True):
+            self.assertEqual(services.publish_fields(lobby_room, choices)['spectators'], 8)
+            self.assertEqual(services.publish_fields(lobby_room, {**choices, 'watch': False})['spectators'], 0)
 
     def test_a_ping_figure_and_a_block_list_edited_by_hand_are_checked(self):
         self.assertEqual([services.ping_ms(text) for text in ('10', ' 250 ', '9', '1001', 'fast', None)], [10, 250, None, None, None, None])
@@ -234,8 +249,15 @@ class Asks(unittest.TestCase):
         owner.op_online_answer(question['call'], 'accept')
         self.assertEqual(self.answers, [(TAG, True, False, tr('mp_online_unnamed', 'en'))])
 
-    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+    def test_a_watch_ask_is_refused_since_the_list_offers_none(self):
         with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner = self.host()
+            owner.mp_online_heard(self.ask('watch'))            # a converter of 1.15.6 that read an older list
+        self.assertEqual(self.answers.pop()[1:3], (False, True))
+        self.assertEqual(events(owner, 'online_question'), [])
+
+    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'), patch.object(services, 'LIST_WATCHING', True):
             owner = self.host()
             owner.mp_online_heard(self.ask('watch'))
             self.assertEqual(self.answers.pop()[1:3], (True, True))
@@ -248,8 +270,10 @@ class Asks(unittest.TestCase):
         owner = self.host()
         owner.op_online_block(6)
         self.assertNotIn('online_blocked', owner.saved)
+        owner.mp_controller.block = Mock()
         owner.op_online_block(5)
         self.assertEqual(owner.saved['online_blocked'], [TAG])
+        owner.mp_controller.block.assert_called_once_with(TAG)          # N7: and out of the room that is open
 
     def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
         owner = self.host()
@@ -314,9 +338,32 @@ class Rooms(unittest.TestCase):
                        {'by': 'address', 'address': '192.168.1.20', 'port': '24611', 'code': 'wrong'},
                        {'by': 'address', 'address': '192.168.1.20', 'port': 'x', 'code': found['code']}):
             self.assertIn('error', self.owner.op_mp_join(name='Karl', **fields), fields)
+        from retrorecomp.netplay import internet_key
+        over_ipv6 = internet_key.format_key(24611, bytes(range(16)), ipv6='2a01:e0a::5')        # a host on 1.15.6 could give one
+        for fields in ({'by': 'key', 'key': over_ipv6}, {'by': 'address', 'address': '2a01:e0a::5', 'port': '24611',
+                                                         'code': internet_key.format_code(bytes(range(16)))}):
+            self.assertEqual(self.owner.op_mp_join(name='Karl', internet=True, **fields), {'error': 'mp_error_ipv4_only'}, fields)
         self.assertEqual((self.started, self.owner.mp_role), ([], None))
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
+
+    def test_three_wrong_keys_say_wait_five_minutes_until_the_host_listens_again(self):
+        """N6: the host refuses an address for five minutes after three failed handshakes and says nothing, so the right key fails
+        too; this PC counts its own tries and says it, for that host only."""
+        from retrorecomp.netplay import internet_key
+        def key(address):
+            return internet_key.format_key(24611, bytes(range(16)), ipv4=address)
+
+        def fail(address, now, code='wrong_key'):
+            with patch('retrorecomp.ui_bridge_multiplayer.time', SimpleNamespace(monotonic=lambda: now)):
+                self.assertEqual(self.owner.op_mp_join(by='key', key=key(address), name='Karl', internet=True), {'ok': True})
+                self.owner.mp_failed('', code)
+            return events(self.owner, 'mp_failed')[-1]['code']
+        self.owner.mp_call = lambda *arguments: None
+        self.assertEqual([fail('86.214.33.17', now) for now in (0, 10, 20, 100, 319)], ['wrong_key'] * 2 + ['too_many'] * 3)
+        self.assertEqual(fail('86.214.33.18', 30), 'wrong_key')
+        self.assertEqual(fail('86.214.33.17', 40, 'port_closed'), 'port_closed')
+        self.assertEqual(fail('86.214.33.17', 321), 'wrong_key')
 
     def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
         """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted
@@ -337,6 +384,8 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_games_none'})
         self.owner.mp_games = [(entry, None)]
         self.assertEqual(self.owner.op_mp_host('game', '8.8.8.8', 24611, 'Arthur'), {'error': 'mp_error_not_local'})
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur', internet=True, public='2a01:e0a::5'),
+                         {'error': 'mp_error_ipv4_only'})
         self.assertEqual(self.started, [])
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'ok': True})
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_opening'})

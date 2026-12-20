@@ -9,9 +9,9 @@ converter version, and the guest's converter keeps the executable it found for t
 
 What is compared (`control.Game`):
 
-* always: the machine, the dump's SHA-256 (how a guest finds its candidates), the converter version of the export, the engine
-  content part of the simulation identity, the run-changing options, the firmware identity the report names, and the
-  simulation identity's schema number;
+* always: the machine, the dump's SHA-256 (how a guest finds its candidates), the engine content part of the simulation
+  identity, the run-changing options, the firmware identity the report names, and the simulation identity's schema number;
+* the converter version of the export, unless the engine and the generated sources are both equal (`compare`);
 * the generated sources (which hold what the player's own learned paths made the converter write) only in MODE_FULL. A machine
   is MODE_PORTABLE when its mixed-build gate passed: two exports of one dump with different learned paths computed the same
   frames from power-on and across a quick state (profile `netplay_portable`). Anywhere else the full simulation identity is compared
@@ -255,7 +255,11 @@ def compare(host: control.Game, mine: control.Game) -> int:
     """The reason bits that make `mine` another version of the host's game (0: the same game). Machine and dump are what
     found `mine`, so they are not compared here."""
     reasons = 0
-    for bit, same in ((R_SCHEMA, host.schema == mine.schema), (R_CONVERTER, host.converter == mine.converter),
+    # Two converter versions play together when the whole identity is equal, the generated sources included on every machine: the
+    # engine digest holds the native files, not the generators, so a generator that changed shows in the sources only. Where the
+    # sources differ, learned paths and a changed generator cannot be told apart: the version counts (review of 20 December, N8).
+    same_build = host.engine == mine.engine and host.sources == mine.sources != ZERO
+    for bit, same in ((R_SCHEMA, host.schema == mine.schema), (R_CONVERTER, host.converter == mine.converter or same_build),
                       (R_ENGINE, host.engine == mine.engine), (R_OPTIONS, host.options == mine.options),
                       (R_FIRMWARE, host.firmware == mine.firmware)):
         if not same:

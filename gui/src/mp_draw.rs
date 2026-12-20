@@ -1085,7 +1085,9 @@ pub fn online_rows(k: &mut Kit, mp: &Mp, words: &Words, list: Rect, top: i32) ->
                 Some(ms) => words.f("mp_online_ping", &[("ms", Arg::N(ms as f64))]),
                 None => words.t("mp_online_ping_unknown"),
             });
-            parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            if room.spectators > 0 {
+                parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            }
         }
         if !room.mine {
             parts.push(words.t("mp_online_not_mine"));

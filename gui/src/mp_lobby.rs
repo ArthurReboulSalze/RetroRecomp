@@ -5,7 +5,7 @@
 
 use crate::gfx::Rect;
 use crate::i18n::Arg;
-use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, SEAT_COLOURS};
+use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS};
 use crate::mp_draw::{begin, colours, end, head, sharing_choice, Glyph, Kind, Kit};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -882,7 +882,7 @@ fn reach(room: &Room) -> (&'static str, Tone) {
     }
     match room.reach.as_deref() {
         Some("upnp") => ("mp_reach_upnp", Tone::Green),
-        Some("ipv6") => ("mp_reach_ipv6", Tone::Green),
+        Some("proven") => ("mp_reach_proven", Tone::Green),
         Some("site") => ("mp_reach_site", Tone::Gold),
         Some("typed") => ("mp_reach_typed", Tone::Green),
         Some("forward_needed") => ("mp_reach_forward", Tone::Gold),
@@ -1021,7 +1021,9 @@ pub fn publish_card(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) -> i32 
             k.field(Rect::new(x, y, field_w, fh), Field::Ping, &publish.ping, "", false, true, true);
         }
         y += fh + k.px(4.0);
-        y += k.check(x, y, w, &words.t("mp_publish_spectators"), publish.watch, publish.public, Hit::PublishWatch) + k.px(4.0);
+        if LIST_WATCHING {
+            y += k.check(x, y, w, &words.t("mp_publish_spectators"), publish.watch, publish.public, Hit::PublishWatch) + k.px(4.0);
+        }
         let (text, tone) = if !reason.is_empty() {
             (words.t(&reason), Tone::Muted)
         } else if let Some(key) = match publish.state.as_str() {

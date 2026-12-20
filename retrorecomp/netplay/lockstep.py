@@ -297,6 +297,8 @@ class LockstepDriver(LateJoin):
         self._game_gone = False
         self._stop_sent = False
         self._deadline = 0.0
+        self._gate_at: float | None = None
+        self.gate_seconds = 0.0             # a match that ended before its first frame: how long its gate waited
         self._linger_until = 0.0
         self._boot_culprit = wire.NO_SEAT
         self._closing_not_before = 0.0
@@ -665,7 +667,8 @@ class LockstepDriver(LateJoin):
             self._tell(pipe.pace(self.settings.clock_ppm))
         self._tell(pipe.digest())               # the boot digest: the state after SETUP, before any frame
         self._phase = 'gate'
-        self._deadline = time.monotonic() + GATE_WITHIN
+        self._gate_at = time.monotonic()
+        self._deadline = self._gate_at + GATE_WITHIN
 
     def _tier_refusal(self, hello: pipe.Hello) -> str | None:
         """A sentence when this game cannot play the tier the launch named (the rollback tier overrides it); None otherwise."""
@@ -1320,6 +1323,8 @@ class LockstepDriver(LateJoin):
             return
         self.outcome = outcome
         now = time.monotonic()
+        if self._phase == 'gate':
+            self.gate_seconds = now - self._gate_at
         if bye_reason is not None:
             packet = wire.encode_bye(self.seat, bye_reason, self.next_run, who)
             self._byes = [packet] * BYE_COPIES
