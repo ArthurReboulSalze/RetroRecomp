@@ -979,17 +979,16 @@ time. A disc needs its size free in the temporary folder (plus 512 MB), checked 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| Capcom CPS-2 | Every set needs its key file (`ssf2.key`), which the game never holds |
-| Sega System 16, Sega System 18, Sega System 24, Sega X Board | The sets with an encrypted processor need its key file (`317-0130.key`), which the game never holds; the others don't need your file |
 <!-- /needs-original -->
 
-That is 268 sets of 268 on the CPS-2, 65 of 93 on the System 16, 22 of 26 on the System 18, 11 of 26 on the System 24 and 19 of 23 on the X
-Board. Such a game says at once which file it lacks (`rom_export_part`) and asks for the romset as before.
+No machine is in it since 1.15.7. The sets with a key file (268 sets of 268 on the CPS-2, 65 of 93 on the System 16, 22 of 26 on the System
+18, 11 of 26 on the System 24 and 19 of 23 on the X Board) come back without it ([below](#encrypted-arcade-sets-without-their-key-file-1157)).
+One of them asks for its romset only when its export cannot be proved to be the file its conversion published (no receipt, a report rebuilt
+by the scan): it says which key file it lacks (`rom_export_part`).
 
-**Only the game's own files come back**, never the machine's BIOS or firmware, even when the game carries it: the Amiga
-Kickstart, the PlayStation and Neo Geo BIOS, the BIOS or system card of the CD units, the computers' system ROMs. A machine
-that needs one needs it on the PC again, set or found as for any conversion
-([which files each machine needs](INSTALLING.md#files-some-machines-need-from-you)).
+**The firmware comes back too** since 1.15.7 ([below](#the-firmware-comes-back-from-the-game-too-1157-no-stamp-moves)): a firmware
+option that is empty, or names a file that is gone, is given the firmware the game carries, proved by the converter's own recogniser, for
+that conversion only.
 
 Twenty-eight sets ask for their romset once when they were converted before 1.15.7, because the game does not hold one of their files: the
 eleven System 32 sets with the program of a cabinet link (F1 Super Lap, Jurassic Park, Rad Mobile, Rad Rally and their versions), the sixteen
@@ -1030,7 +1029,54 @@ A reconversion or an update of these games no longer asks for a file that has le
 On Linux, a packed game of any machine now gives its original back too: UPX does not recognise a packed Linux program followed by data, and the
 identity trailer is such data since 1.11.0, so the converter asked for the file.
 
-A key file is never kept nor given back, and neither is a BIOS. **Moves: nothing**, neither a game, a host nor a build stamp.
+A key file is never kept nor given back. **Moves: nothing**, neither a game, a host nor a build stamp.
+
+## Encrypted arcade sets without their key file (1.15.7)
+
+A CPS-2 set, or a System 16, 18, 24 or X Board set with an encrypted processor, now comes back from its exported game without its key file
+(Arthur's choice of 21 December 2026, knowing that these games are converted once more). The game holds what the processor executes, decrypted
+at its conversion: the CPS-2's opcode view, the FD1094's image of each state and their table (the end of the board's description), the FD1089's
+and the MC-8123's two views. `retrorecomp/taken_keys.py`:
+
+- the romset rebuilt from the game holds every file it gives back, proved by the catalogue's checksums, and a stand-in for the key file (a few
+  bytes that are no key) and, on the FD1089 and MC-8123 boards, for the encrypted program the processor reads only through its images;
+- the machine's reader takes that romset with the stand-ins' checksums, under the identity the game recorded, and the decryption, asked with
+  a stand-in key, answers with the game's own images, exactly the bytes it gave the first conversion. They are used only when the export is
+  proved to be the file its conversion published (its receipt, or the program it replayed: `rom_from_export._replayed`);
+- all of it lives in the reconversion's process and scratch folder only. The key is never written, kept or logged.
+
+A romset with its key file is read and decrypted as before: the same executable, byte for byte (Final Fight, Super Street Fighter II, Bay Route,
+Alien Storm, Crack Down and A.B. Cop converted from the full romset before and after). **Moves:** the game stamps of the CPS-1, CPS-2, System
+16, System 18, System 24 and X Board (`tests/stamp_moves.json`): `taken_keys` is read by their romset readers and their decryptions, and the CPS-1
+owns the CPS-2's reader and decryption (`cps2.py`, `cps2_crypt.py`: one pipeline, `cps1_conversion`). The Konami boards, the GX400, the System 32
+and the Y Board do not move: the shared romset reader (`capcom_sets.py`) is unchanged. Their games are converted once more; nothing else.
+
+## A reconversion from the game that fails asks for the original (1.15.7, no stamp moves)
+
+Any failure of a reconversion whose source came from the export (the export refuses, gives nothing, the rebuilt file is refused, or the conversion
+from it fails) now marks the game (`retrorecomp/take_back_marks.py`, `datas/take-back-failed.json`) and asks at once for its original's folder,
+with the reason, by the prompt of a reconversion's missing ROMs (`rom_export_retry`, eight languages). Every later reconversion asks for the
+original instead of trying the export again, until one conversion of the game succeeds, from any source. The published game is never touched by
+a failed attempt (it is replaced only after a conversion succeeds), and a report a late failure wrote is put back as it was
+(`reconvert_run.Untouched`). The window shows the reason in the prompt (`gui/src/games_app.rs`, `lookup_ask`).
+
+## The firmware comes back from the game too (1.15.7, no stamp moves)
+
+« Comme pour les ROM » (Arthur, 21 December 2026): a converted game carries the firmware it was converted with, whole (the PlayStation, Mega-CD,
+PC Engine CD and CD-i BIOS, the Game Boy Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, a
+player's TOS, the Neo Geo BIOS members). At a reconversion, a firmware option that is empty, or names a file that is gone, is given those bytes
+(`retrorecomp/firmware_back.py`): written in the reconversion's scratch folder, for that conversion only, never into the player's BIOS folder.
+
+- Each one is proved by the converter's own recogniser of the option (`firmware_search.RECOGNISERS`), or, for a firmware nothing recognises by its
+  digest (the MSX2+ kanji ROM, a player's TOS), by the SHA-256 the report recorded. An option the player emptied for the free replacement
+  (`bios_free`) stays empty.
+- A firmware the game holds but that cannot be proved is said in the queue: the game is converted again with the free replacement
+  (`firmware_free_replacement`) instead of silently.
+- The QSound DSP: a game holds only the chip's first 8 KiB, so a CPS-1.5 or CPS-2 game converted from 1.15.7 on keeps the whole dump beside its
+  program (`kept_original`, about 10 KB compressed); an older one asks for it once.
+- Not here: the ZX Spectrum's and the CPC's ROMs, which the converter fetches itself, and the Saturn, whose BIOS is beside its game, not in it.
+
+The rule « a BIOS never comes back » (since `37e5703e7`) is withdrawn: the FAQ and this page say what is true instead.
 
 ## Every machine: the new logo (1.15.0)
 
