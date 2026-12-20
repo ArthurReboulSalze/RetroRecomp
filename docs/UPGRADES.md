@@ -186,6 +186,24 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## The queue's saved files in 1.15.7 (no stamp moves)
+
+What 1.15.6 left is read as it is; nothing is asked of the player.
+
+- `datas/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
+  start). It also keeps why a file is no game, so that it is not read again at each start. An error whose reason may lie outside the file (a drive,
+  a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
+  (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give
+  another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
+  change was looked at. The readings of 1.15.6 are those of revision 1.
+- The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
+- A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
+  all is kept beside it as `queue-<date>.unread`, and named in the log.
+- `datas/pending-batches` holds unfinished runs only. A run that ended or was cleared deletes its files, and the first start deletes those earlier versions
+  left. Several unfinished runs come back together; a row that a newer run converted does not come back from an older one. A run stopped, then converted or
+  cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
+- In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
+
 ## Exports of 1.15.5 in 1.15.6
 
 **Every export of 1.15.5 is kept as it is.** 1.15.6 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The scan's

@@ -73,8 +73,9 @@ Release 1.1.3 adds interrupted-batch recovery. On reopening the
 converter, unfinished rows are restored without reading their ROMs or starting
 conversion automatically. Press Convert to resume, or Convert selected to process
 only the chosen rows. Other recovered rows remain available after closing.
-Remove/Clear retires them. Small checkpoint files stay in the converter's private
-`datas/pending-batches`; they contain paths and progress, never ROM copies.
+Remove/Clear retires them. Small checkpoint files wait in the converter's private
+`datas/pending-batches` until their run is over (since 1.15.7 they are then deleted);
+they contain paths and progress, never ROM copies.
 
 Linux games request VSync by default, keeping the machine's clock limiter; since
 1.7.7 the options page's **Sync to display** row may lock a game to the screen's
