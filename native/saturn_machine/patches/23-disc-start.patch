@@ -1,0 +1,40 @@
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index 1c0ff6c..880dc18 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -59,7 +59,9 @@ static const char *load_first_read(const SaturnDiscSource *disc, uint8_t *high_r
+     if (!disc->read_directory || !disc->read_directory(disc->user, NULL, 2, files, &count, &more) || !count)
+         return "missing ISO 9660 first-read file";
+     const SaturnDiscFileInfo *file = &files[2];
+-    const uint32_t size = requested ? requested : file->size;
++    /* The whole file when it fits: Virtua Fighter Remix declares 0x80000 bytes of a 525,452-byte file and runs code past that point, which
++       the console has loaded (seen in a run of MAME 0.289 with the same BIOS). */
++    const uint32_t size = !requested || file->size <= FIRST_READ_LIMIT - address ? file->size : requested;
+     if ((file->attributes & 0x82) || file->unit || file->gap || !size || size > file->size ||
+         size > FIRST_READ_LIMIT - address)
+         return "invalid first-read file extent";
+@@ -121,8 +123,11 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+ 
+     const uint32_t master_stack = saturn_read_be(ip + 0xe8, 4);
+     const uint32_t slave_stack = saturn_read_be(ip + 0xec, 4);
+-    if ((master_stack && (master_stack < 0x0600b000 || master_stack > HIGH_RAM_END || (master_stack & 3))) ||
+-        (slave_stack && (slave_stack < 0x0600a200 || slave_stack > HIGH_RAM_END || (slave_stack & 3))))
++    /* A stack may start anywhere above the Initial Program, as long as it is in the high work RAM: Panzer Dragoon II Zwei puts the
++       master's just under its first file (0x06008000) and the slave's at 0x06004000. */
++    const uint32_t lowest = HIGH_RAM + IP_OFFSET + ip_size;
++    if ((master_stack && (master_stack < lowest || master_stack > HIGH_RAM_END || (master_stack & 3))) ||
++        (slave_stack && (slave_stack < lowest || slave_stack > HIGH_RAM_END || (slave_stack & 3))))
+         return "invalid SH-2 stack address in Saturn System ID";
+     /* Master/slave vectors, WRAM system service entry points and their ROM
+        code. The firmware stays the owner of services used after boot. */
+@@ -153,6 +158,10 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     saturn_write_be(high_ram + 0x248, 4, IP_OFFSET);
+     saturn_write_be(high_ram + 0x254, 4, entry);
+     saturn_write_be(high_ram + 0x284, 4, 0x1c90); /* MPR-17933 IP CD service. */
++    /* Two more ROM services the firmware's own boot leaves there (MPR-17933, seen in a run of MAME 0.289): Panzer Dragoon II Zwei calls
++       the one at 0600026c. */
++    saturn_write_be(high_ram + 0x268, 4, 0x1a18);
++    saturn_write_be(high_ram + 0x26c, 4, 0x186c);
+     /* Both ROM services are called by the post-IP system setup at 060006b0. */
+     saturn_write_be(high_ram + 0x328, 4, 0x04c8);
+     saturn_write_be(high_ram + 0x32c, 4, 0x1800);
