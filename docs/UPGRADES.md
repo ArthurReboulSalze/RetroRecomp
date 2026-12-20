@@ -2593,7 +2593,9 @@ an earlier build is refused, as between any two Amiga builds.
 **Proof:** on the interpreted machine, Street Rod 2 reaches its driving-licence screen on the main route (4,000 frames, 3,372 pictures not
 black), where it stopped on the requester; Leisure Suit Larry 5 reaches the Sierra logo, its introduction and the meeting with Vinnie
 and Bruno (12,000 frames); `tests/test_amiga_translate.py` (both JSRs call the same function, which is compiled and checked
-on seven cases) and `tests/amiga_resload_harness.c` (the base directory named « WHDLoad »).
+on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's own lines) and `tests/amiga_resload_harness.c`
+(the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
+Larry 5 plays its introduction and first scenes, natively, identical to the reference.
 
 ## Commodore Amiga 1200: WHDLoad installs of CD32 games (1.15.0)
 
