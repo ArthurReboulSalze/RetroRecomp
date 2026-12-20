@@ -46,6 +46,7 @@ Short answers, with a link to the page that says more. « I » is Arthur, who ma
 - [Do light guns work? Sinden?](#do-light-guns-work-sinden)
 - [Do steering wheels work?](#do-steering-wheels-work)
 - [Can I play keyboard games with a pad?](#can-i-play-keyboard-games-with-a-pad)
+- [Does the Steam Controller work?](#does-the-steam-controller-work)
 
 **Windows, Linux and the rest**
 
@@ -275,6 +276,12 @@ hear from people with a real wheel, so tell me on [Discord](https://discord.gg/V
 Yes. On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick, and since 1.15.0 you can put any key of the computer on a pad
 button, in F2's gamepad page ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)). To play at the real keyboard, press **Ctrl+Alt+K**, or use the **Keyboard** row in F2,
 then Options ([how it works](CONTROLS.md#keyboard-games-on-a-computer)). The choice is kept for each game.
+
+### Does the Steam Controller work?
+
+Through Steam, yes: add the game, or Retro-Recomp itself, to Steam as a non-Steam game and start it from there. Steam then shows it as a normal pad.
+Started outside Steam, the controller usually acts as a keyboard and a mouse. The 2015 model can work without Steam on Linux, with Steam closed, because
+the system has a driver for it. The 2026 model isn't supported without Steam yet.
 
 ## Windows, Linux and the rest
 

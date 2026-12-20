@@ -166,7 +166,7 @@ tests/test_x68000_picture_line.py tests/test_x68000_play_routes.py tests/x68000_
 native/autofire.h tools/autofire_selftest.py tests/test_autofire.py tools/start_select_selftest.py
 native/game_options.h native/audio_filter.h native/audio_cushion.h
 native/player_gamepad.c retrorecomp/player_gamepad.py tools/build_player_gamepad.py
-tools/player_gamepad/CMakeLists.txt
+tools/player_gamepad/CMakeLists.txt tools/player_gamepad/converter_pads.c
 native/game_options_checks.c tools/game_options_selftest.py tests/test_player_gamepad.py
 tools/package_installers.py tools/installers/windows.iss tools/installers/deb_launcher.sh
 tools/installers/linux_install.sh tools/installers/linux_uninstall.sh
