@@ -602,7 +602,32 @@ class WatchTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual((model.reach6, internet_key.parse_key(model.key).addresses), ('opened', (SIX,)))
         controller.close()
-        self.assertEqual([hole.address for hole in closed], [SIX])
+        self.assertEqual([hole.address for hole in closed], [SIX], 'taken back before close() returns')
+
+    def test_a_room_that_closes_waits_for_the_box_a_while_at_most(self):
+        """The rule is taken back before the converter may exit; a box that does not answer holds the closing STOP_WAIT at most."""
+        for delay, wait, taken_back in ((0.3, 5.0, True), (5.0, 0.3, False)):
+            model = lobby_client.LobbyModel()
+            model.secret, model.internet, model.reach = SECRET, True, 'probing'
+            controller = lobby_client.LobbyController(library=None, model=model)
+            controller.search, controller.firewall = (lambda address, port: reach.Reach(reach.WAITING)), None
+            controller.read6 = lambda address, current=None: Address6(SIX)
+            closed, unmapped = [], []
+            controller.unmap = lambda found: unmapped.append(time.monotonic())
+            controller.ipv6_hooks = {'opening': lambda address, *rest: reach6.Hole('opened', address),
+                                     'closing': lambda hole: (time.sleep(delay), closed.append(hole.address))}
+            controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'address6': SIX, 'port': 24611})
+            deadline = time.monotonic() + 10
+            while (model.reach6 != 'opened' or model.reach != 'waiting') and time.monotonic() < deadline:
+                time.sleep(0.01)
+            controller._reach_found = reach.Reach(reach.UPNP, ipv4=FOUR, mapped=True)     # an IPv4 rule to take back as well
+            with mock.patch.object(room_ipv6, 'STOP_WAIT', wait):
+                started = time.monotonic()
+                controller.close()
+                took = time.monotonic() - started
+            self.assertEqual((bool(closed), len(unmapped)), (taken_back, 1), (delay, wait))
+            self.assertLess(took, min(delay, wait) + 2.0, (delay, wait, took))
+            self.assertLessEqual(unmapped[0], started + 1.0, 'the IPv4 rule first')
 
 
 if __name__ == '__main__':

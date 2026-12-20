@@ -435,7 +435,9 @@ class LobbyController:
                 from ..game_logs import swallowed
                 swallowed('closing the port', error)
         if ipv6 is not None:
-            ipv6.stop(timeout=0)                   # its own thread puts the box's IPv6 firewall back
+            # its own thread puts the box's IPv6 firewall back; waited for, a while at most (the IPv4 rule went first): a room that
+            # closes takes its rules back before the converter may exit, and a box that does not answer does not hold it for ever
+            ipv6.stop(room_ipv6.STOP_WAIT)
         if worker is None or closed:
             return
         try:
