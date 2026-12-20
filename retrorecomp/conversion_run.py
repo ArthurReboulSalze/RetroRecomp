@@ -171,14 +171,6 @@ class BatchSide:
         self.shared, self.asked = {}, set()
         self.line, self.taken = None, 0       # the line, and how many of `items` it took (the journal holds those only)
         self.started = time.perf_counter()
-        # A selected-only conversion must leave the other recovered rows
-        # recoverable, including after a later window close or crash.
-        self.recovered_indices = {}
-        if recovered is not None:
-            for index, row in enumerate(recovered.definition['items']):
-                if str(index) not in recovered.done:
-                    # By file and game: two games of one archive share a path (docs/ARCHITECTURE.md, « Variants »).
-                    self.recovered_indices.setdefault((row['path'], row.get('variant', '')), []).append(index)
 
     def add(self, rows):
         with self.lock:
@@ -222,9 +214,10 @@ class BatchSide:
                         if self.journal is not None and index < len(self.journal.definition['items']):
                             self.journal.result(index, value)
                     if self.recovered is not None:
+                        # A selected-only conversion must leave the other recovered rows recoverable, including after a later
+                        # window close or crash: this row only, by its file and game.
                         item = self.items[index]
-                        for saved_index in self.recovered_indices.get((str(item.path), item.variant), []):
-                            self.recovered.result(saved_index, value)
+                        self.recovered.settle([(str(item.path), item.variant)], value['status'])
                 except (OSError, ValueError):
                     self.checkpoint_failed = True
                     window.messages.put(('log', window.tr('queue_save_failed')))
@@ -322,12 +315,6 @@ class BatchSide:
                     self.journal.finish(record)
                 except OSError:
                     window.messages.put(('log', window.tr('queue_save_failed')))
-            if self.recovered is not None and not self.recovered.pending_items():
-                try:
-                    self.recovered.discard()
-                    window.recovered_batch = None
-                except OSError:
-                    window.messages.put(('log', window.tr('queue_save_failed')))
             for folder in {Path(game['executable']).parent for game in record['games']
                            if game['status'] == 'success'}:
                 save_game_language(folder, window.language)
@@ -336,8 +323,17 @@ class BatchSide:
                 save_game_pad_light(folder, settings.get('pad_light'), keep=True)
             return record
         finally:
-            if self.journal is not None:
-                self.journal.close()
+            self.keep_unfinished()
+
+    def keep_unfinished(self):
+        """What is left of this run (a Stop) joins the unfinished runs the window holds: converted or removed later in this window, its
+        rows do not come back at the next start."""
+        from .queue_state import UnfinishedRuns
+        runs = self.recovered if self.recovered is not None else UnfinishedRuns()
+        journal, self.journal = self.journal, None
+        if journal is not None and journal.stream is not None:
+            runs.add(journal)
+        self.window.recovered_batch = runs or None
 
 
 def unit_record(results):

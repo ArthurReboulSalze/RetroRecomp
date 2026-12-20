@@ -92,6 +92,16 @@ class FreeChoiceTests(Scratch):
         self.assertEqual(bios_tree.free_choices(saved, {'msx_bios': ''}), ['msx_bios'], 'stays free while empty')
         self.assertEqual(bios_tree.free_choices(saved, {'msx_bios': 'mine.rom'}), [], 'a path again: no longer free')
 
+    def test_an_emptied_field_nothing_replaces_is_filled_from_the_tree(self):
+        """F9 (1.15.7): a player moved a BIOS into the tree and emptied its field: the field stayed « free » and the BIOS missing."""
+        for name in ('ng_bios', 'megacd_bios', 'amiga_kickstart', 'gba_bios', 'coleco_bios', 'msx2plus_diskrom'):
+            self.assertEqual(bios_tree.free_choices({name: 'old'}, {name: ''}), [], name)
+            self.assertEqual(bios_tree.free_choices({name: '', 'bios_free': [name]}, {name: ''}), [], name)
+            with patch.object(bios_tree, 'lookup', side_effect=lambda wanted, root=None: {option: 'found' for option in wanted}):
+                self.assertEqual(bios_tree.fill_options({name: ''}, free=[name])[name], 'found', 'as 1.15.6 saved it')
+        for name in ('psx_bios', 'msx_bios', 'msx2_bios', 'msx2plus_bios', 'atarist_tos', 'zxs_rom48'):
+            self.assertEqual(bios_tree.free_choices({name: 'old'}, {name: ''}), [name], 'a free replacement runs without it')
+
     def test_the_tree_does_not_fill_a_free_option_and_deleting_nothing_is_needed(self):
         bios_tree.create_tree(self.bios)
         folder = bios_tree.machine_folder(bios_tree.home_of('msx_bios'), self.bios)

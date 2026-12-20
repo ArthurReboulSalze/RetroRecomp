@@ -153,8 +153,15 @@ class SavedQueue(unittest.TestCase):
         extra = self.root / 'ROMS' / 'Extra.sms'
         extra.write_bytes(b'\0')
         host = self.host()
-        with patch('retrorecomp.systems.discover_roms', return_value=[self.one, extra]):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.one), str(extra)])
+        paths = host.op_start_roms()['paths']
+        self.assertEqual(paths, [str(self.one), str(self.root / 'ROMS')], 'the scan walks the folder')
+        with patch.object(ui_bridge, 'prepare_path', side_effect=lambda path, *_: {
+                'item': BatchItem(Path(path), Path(path).stem, 'sms', '1' * 64), 'status': 'waiting', 'result': None}):
+            host.op_scan(paths)
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-scan':
+                    thread.join(WAIT)
+        self.assertEqual([item.title for item in host.items.values()], ['One', 'Extra'])
 
     def test_a_run_restored_keeps_its_rows_and_the_rest_of_the_queue_comes_back_without_the_folder(self):
         items = self.items()
@@ -162,8 +169,7 @@ class SavedQueue(unittest.TestCase):
         host = self.host()
         host.items = {'r0': items[0]}
         host.recovered_batch = object()            # the journal brought the first row back
-        with patch('retrorecomp.systems.discover_roms', side_effect=AssertionError('no ROMS folder after a run restored')):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.archive)])
+        self.assertEqual(host.op_start_roms()['paths'], [str(self.archive)], 'no ROMS folder after a run restored')
 
     def test_a_window_closed_during_the_restore_keeps_the_rows_not_read_back_yet(self):
         self.closed_with(self.items())
@@ -322,11 +328,10 @@ class FastRestore(SavedQueue):
     def test_the_option_off_restores_nothing(self):
         self.closed_with(self.items())
         host = self.host(restore_queue_at_start=False, load_roms_at_start=False)
-        self.assertEqual(host.op_start_roms(), {'paths': []})
+        self.assertEqual(host.op_start_roms()['paths'], [])
         self.assertEqual(host.restore_choices, {})
         host = self.host(restore_queue_at_start=False)       # the ROMS folder still follows its own option
-        with patch('retrorecomp.systems.discover_roms', return_value=[self.one]):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.one)])
+        self.assertEqual(host.op_start_roms()['paths'], [str(self.root / 'ROMS')])
 
     def test_a_schema_1_file_still_loads_and_its_files_are_read(self):
         path = self.root / 'datas' / queue_state.QUEUE_FILE
@@ -345,14 +350,14 @@ class FastRestore(SavedQueue):
         self.scan_real(host, paths, reader)
         self.assertEqual((names, [item.standard_override for item in host.items.values()]), (['One.sms'], ['pal']))
 
-    def test_readings_of_another_version_are_dropped_and_the_rows_stay(self):
+    def test_readings_of_another_revision_are_dropped_and_the_rows_stay(self):
         items = self.many(2)
         host = self.host()
         host.items = {f'r{number}': item for number, item in enumerate(items)}
         host.save_queue()
         path = self.root / 'datas' / queue_state.QUEUE_FILE
         data = json.loads(path.read_text(encoding='utf-8'))
-        data['app'] = '0.0.0'
+        data['reading'] = queue_state.READING_REVISION + 1
         path.write_text(json.dumps(data), encoding='utf-8')
         rows = queue_state.saved_queue(path)
         self.assertEqual(len(rows), 2)

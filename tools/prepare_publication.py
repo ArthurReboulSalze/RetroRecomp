@@ -183,7 +183,7 @@ tools/compare_cover_matching.py
 tools/test_rom_results.py tests/test_test_rom_results.py
 tests/test_compiled_games.py
 tests/test_queue_known.py tests/test_library_caches.py
-retrorecomp/report_folders.py tests/test_report_folders.py tests/test_big_library.py tests/test_queue_saved.py
+retrorecomp/report_folders.py tests/test_report_folders.py tests/test_big_library.py tests/test_queue_saved.py tests/test_queue_solid.py tests/test_reading_revision.py tests/reading_pins.json
 retrorecomp/credits_music.py
 tools/credits_audio/CMakeLists.txt tools/credits_audio/player.c tools/build_credits_audio.py
 tests/test_credits.py tools/credits_selftest.py

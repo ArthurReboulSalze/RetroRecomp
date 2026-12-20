@@ -116,7 +116,8 @@ class Recovery(unittest.TestCase):
         return host
 
     def restart(self, host):
-        host.recovered_batch.close()
+        if host.recovered_batch is not None:
+            host.recovered_batch.close()
         host = self.host()
         return host, host.op_restore()['rows']
 
@@ -127,7 +128,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual([row['title'] for row in rows], ['One', 'Second'])
         self.assertEqual(list(host.items.values()), [self.items[0], self.items[2]])
         self.assertEqual(host.saved['output'], str(self.root / 'Games'), 'they go where that run was writing')
-        self.assertEqual(self.host().op_restore(), {'rows': []}, 'a second converter never takes the same rows')
+        self.assertEqual(self.host().op_restore()['rows'], [], 'a second converter never takes the same rows')
 
     def test_a_row_removed_from_a_recovered_run_is_gone_for_good_and_its_neighbours_stay(self):
         self.interrupted()
@@ -140,8 +141,8 @@ class Recovery(unittest.TestCase):
         self.assertEqual([row['title'] for row in rows], ['One', 'Second'], 'the other game of the archive is still there')
         host.op_remove(list(host.items))
         self.assertEqual(host.items, {})
-        host.recovered_batch.close()
-        self.assertEqual(self.host().op_restore(), {'rows': []}, 'a queue emptied by hand never comes back')
+        self.assertIsNone(host.recovered_batch, 'nothing is left of that run')
+        self.assertEqual(self.host().op_restore()['rows'], [], 'a queue emptied by hand never comes back')
 
     def test_reading_the_queue_again_keeps_the_chosen_box_art_and_the_recovered_run(self):
         """Another console or games folder reads the rows again: since the Rust window that marked them « removed » in the recovered

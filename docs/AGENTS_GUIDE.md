@@ -109,6 +109,9 @@ that converts a real game needs the player's own ROM, outside the repository.
 - **Four 68000 files are pinned twice.** `retrorecomp/m68000.py`, `m68000_state_rules.py`, `megadrive_rules.py` and `neogeo_codegen.py` are generator sources of both the CPS-1
   (`tests/cps1_generator_pins.json`) and the X68000 (`tests/x68_generator_pins.json`). An edit made for the Mega Drive or the Neo Geo in one of them fails both pin
   tests until `GENERATOR_REVISION` is raised in `cps1_knowledge.py` and in `x68_knowledge.py` and both pin files are updated.
+- **How a file is recognised is pinned** (`tests/reading_pins.json`): the saved queue keeps its readings across updates. A change to a machine's reader or
+  hooks fails `tests/test_reading_revision.py` until `queue_state.READING_REVISION` is raised (the same file can now give another answer) or the pins
+  are written again (it cannot): `python -B -m tests.test_reading_revision --write`.
 - Text files are LF (`.gitattributes`). A user-visible string is translated in
   the eight interface languages; characters must exist in the font subsets
   (`tests/test_languages.py` checks this).

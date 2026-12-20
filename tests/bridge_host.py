@@ -12,6 +12,7 @@ def bridge(**attributes):
     host.language, host.saved, host.lines, host.channel = 'en', {}, [], Mock()
     host.log = host.lines.append
     host.set_preferences = lambda values: host.saved.update(values)
+    host.queue_changed, host.queue_saver = host.save_queue, Mock()      # written at once: no timer outlives the test's folder
     for name, value in attributes.items():
         setattr(host, name, value)
     return host

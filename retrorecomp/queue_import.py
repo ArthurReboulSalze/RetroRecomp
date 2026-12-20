@@ -222,7 +222,8 @@ def prepare_cached(saved, output, retitle, known=None, listing=None):
         ident = row['ident']
         items.append(BatchItem(Path(row['path']), ident['title'], ident['system'], ident['sha256'], size=ident['size'],
                                video_hint=ident['video_hint'], selected_system=ident['selected_system'] or row['system'],
-                               variant=row['variant'], file_title=ident['file_title'], title_checked=ident['title_checked']))
+                               variant=row['variant'], file_title=ident['file_title'], title_checked=ident['title_checked'],
+                               error=ident['error'], refusal=ident['refusal'], unknown=ident['unknown'], skipped=ident['skipped']))
     prepared = prepare_item(items[0], None, output, known, listing)
     if len(items) > 1:
         prepared['also'] = [prepare_item(item, None, output, known, listing) for item in items[1:]]
