@@ -14,6 +14,7 @@ from . import reach6
 
 WATCH = 30.0                            # seconds between two readings of this PC's address
 RETRY = 60.0                            # the box did not renew: asked again after this
+STOP_WAIT = 10.0                        # seconds a room that closes waits for the box to take its rule back
 RENEW_FLOOR = 60.0                      # never asked again sooner, whatever lease the box gives (a lease of a second is no reason)
 PROBING, REFUSED = 'probing', 'refused'
 
@@ -44,7 +45,7 @@ class RoomIPv6:
             self._address = address
             self._changed.notify_all()
 
-    def stop(self, timeout: float = 10.0) -> None:
+    def stop(self, timeout: float = STOP_WAIT) -> None:
         """The room is over: waits (a moment) for the box's firewall to be put back."""
         with self._changed:
             self._left = True
