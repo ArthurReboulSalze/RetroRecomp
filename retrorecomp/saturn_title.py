@@ -282,7 +282,7 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
         'cover': 'assets/cover.png',
         'bios_sha256': saturn_bios.MPR_17933,
         'disc': {'product': header.product, 'revision': header.version, 'region': header.area, 'first_read_name': first.name,
-                 'first_read_address': header.first_read_address, 'first_read_bytes': header.first_read_bytes or first.size,
+                 'first_read_address': header.first_read_address, 'first_read_bytes': first.size,      # the file's own size: what the engine checks the disc against (title.hpp); the load stops at the header's
                  'track_count': len(identity.geometry['tracks'])},
         'sources': ['src/empty.c'],
         'widescreen': False,

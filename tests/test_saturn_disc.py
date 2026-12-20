@@ -170,6 +170,10 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(manifest['id'], 'saturn-mk-99999')
         self.assertEqual(manifest['disc']['first_read_name'], '0BOOT.BIN;1')
         self.assertEqual(manifest['disc']['first_read_bytes'], 1500)
+        # A header that loads less than the whole file (Virtua Fighter Remix: 512 KiB of 525,452 bytes): the title keeps the file's size, which
+        # is what the engine checks the disc against.
+        shorter = saturn_disc.describe(write_disc(self.folder, 'short', header(product='MK-99998', first_bytes=1024)))
+        self.assertEqual(saturn_title.manifest(shorter)['disc']['first_read_bytes'], 1500)
         self.assertEqual(manifest['disc']['track_count'], 2)
         self.assertEqual(manifest['bios_sha256'], saturn_title.saturn_bios.MPR_17933)
         for module in manifest['prepare']['function_modules']:

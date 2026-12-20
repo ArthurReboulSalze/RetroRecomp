@@ -1,0 +1,18 @@
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index 1c0ff6c..cf0700f 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -121,8 +121,11 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+ 
+     const uint32_t master_stack = saturn_read_be(ip + 0xe8, 4);
+     const uint32_t slave_stack = saturn_read_be(ip + 0xec, 4);
+-    if ((master_stack && (master_stack < 0x0600b000 || master_stack > HIGH_RAM_END || (master_stack & 3))) ||
+-        (slave_stack && (slave_stack < 0x0600a200 || slave_stack > HIGH_RAM_END || (slave_stack & 3))))
++    /* A stack may start anywhere above the Initial Program, as long as it is in the high work RAM: Panzer Dragoon II Zwei puts the
++       master's just under its first file (0x06008000) and the slave's at 0x06004000. */
++    const uint32_t lowest = HIGH_RAM + IP_OFFSET + ip_size;
++    if ((master_stack && (master_stack < lowest || master_stack > HIGH_RAM_END || (master_stack & 3))) ||
++        (slave_stack && (slave_stack < lowest || slave_stack > HIGH_RAM_END || (slave_stack & 3))))
+         return "invalid SH-2 stack address in Saturn System ID";
+     /* Master/slave vectors, WRAM system service entry points and their ROM
+        code. The firmware stays the owner of services used after boot. */
