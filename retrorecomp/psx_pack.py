@@ -121,9 +121,14 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
                     # The CHD's sectors, decoded (never the compressed file: the core reads raw sectors).
                     out.append(_Entry(name, 'chd', source.path, 0, source.size))
                 elif isinstance(source, psx_disc._PbpSource):
-                    # The image ends at the disc's lead-out (its last block is padded to 16 sectors).
+                    # The image ends at the disc's lead-out (its last block is padded to 16 sectors). Some PSP tools write a table of
+                    # contents of their own, the same for every disc (one data track, lead-out 27:19:22): the image then holds far more
+                    # than that lead-out, and the disc cut there stopped the game after the PlayStation logo (Arthur's French Command &
+                    # Conquer and Red Alert, 21 December 2026). The data the EBOOT holds wins when it goes past the lead-out by more than
+                    # the padding of one block.
                     image_offset = psx_disc.pbp_info(path).images[index]
-                    size = min(disc.leadout, len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS) * psx_disc.SECTOR
+                    held = len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS
+                    size = (held if held - disc.leadout > psx_disc.PBP_BLOCK_SECTORS else min(disc.leadout, held)) * psx_disc.SECTOR
                     out.append(_Entry(name, 'pbp', source.path, image=image_offset, data=_pbp_data_base(path, image_offset),
                                       blocks=len(source.blocks), size=size))
                 else:
