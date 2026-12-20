@@ -10,7 +10,7 @@ import time
 import unittest
 from unittest import mock
 
-from retrorecomp.netplay import (adapters, control, datagram, dual_stack, handshake, input_records as wire, internet_key, ipv6_address,
+from retrorecomp.netplay import (WorkerProcess, adapters, control, datagram, dual_stack, handshake, input_records as wire, internet_key, ipv6_address,
                                  lan_transport, limits, lobby_client, reach, reach6, room_ipv6)
 from retrorecomp.netplay.ipv6_address import Address6
 from tests import internet_key_1_15_6 as older
@@ -243,6 +243,37 @@ class BothFamiliesTests(unittest.TestCase):
         self.assertEqual(self.heard('room_ipv6', 2)[-1]['address'], '::1')
         again, _events = self.guest('Six again', ipv4=None)
         self.assertEqual(again._host[0], '::1')
+
+
+@unittest.skipIf(no_loopback6(), no_loopback6())
+class WorkerTests(unittest.TestCase):
+    def test_two_worker_processes_meet_over_ipv6_and_the_room_moves(self):
+        """The converter's own way: a config, a process each, the events back."""
+        with tempfile.TemporaryDirectory() as folder:
+            config, _key = lobby_client.host_config('127.0.0.1', 0, 'Arthur', 'per_player', folder, tests=True, internet=True, address6='::1')
+            host = WorkerProcess(config).start()
+            guest = None
+            try:
+                opened = host.wait_event('room_open', 30)
+                self.assertIsNotNone(opened, host.events)
+                if opened['address6'] is None:
+                    self.skipTest('that port number is taken over IPv6')
+                self.assertEqual(opened['address6'], '::1')
+                key = internet_key.format_key(opened['port'], bytes.fromhex(config['room']['secret']), ipv6='::1', tests=True)
+                guest = WorkerProcess(lobby_client.guest_config(key, 'Nadia', folder, tests=True)).start()
+                self.assertEqual((guest.wait_event('joined_room', 30) or {}).get('path'), 'ipv6', guest.events)
+                self.assertEqual(host.wait_event('joined', 30)['address'], '::1')
+                host.call('room_ipv6', address='')
+                moved = host.wait_event('room_ipv6', 10)
+                self.assertEqual(moved['address'], None)
+                host.call('room_ipv6', address='10.0.0.1')              # never an address that is not one: said, the room goes on
+                self.assertIsNotNone(host.wait_event('room_trouble', 10))
+            finally:
+                for worker in (guest, host):
+                    if worker is not None:
+                        worker.call('close_room')
+                        worker.join(30)
+                        worker.cleanup()
 
 
 class AddressTests(unittest.TestCase):
