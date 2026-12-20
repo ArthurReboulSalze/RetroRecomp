@@ -214,7 +214,7 @@ converting it again records what's needed.
 - Amiga (WHDLoad), Adventure (ScummVM) and PC Engine CD (CUE sheet): 1.15.0 or later.
 - ZX Spectrum: 1.15.7 or later for a tape or a `.szx`, and for about one `.z80` in ten.
 - F1 Super Lap, Jurassic Park, Rad Mobile and Rad Rally (System 32), M.I.A. and the first Teenage Mutant Ninja Turtles (Konami), and the prototype of Fantasy Zone (System 16):
-  1.15.7 or later.
+  1.15.7 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
 
 When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and asks for the folder.
 

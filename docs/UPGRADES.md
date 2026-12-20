@@ -920,7 +920,7 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | from 1.15.0 on; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: from 1.15.0 on |
 | Capcom CPS-1, Konami 68000, Konami GX400, Sega System 16, 18, 24, 32, X Board and Y Board | The board's memory as its loader laid it out: the loader is undone and the romset's files come back in one ZIP, those a clone shares with its parent included | Each file's CRC-32 and SHA-1 (the catalogue's), then the set's identity | enough, but for the sets with a key (the table below) and the twenty-eight sets named under it |
-| Neo Geo | The cartridge as one image: the `.neo` as it was, or the romset's files, the loader and its decryption undone | Each file's CRC-32, and the SHA-256 the report lists for it; that list gives the identity | enough |
+| Neo Geo | The cartridge as one image: the `.neo` as it was, or the romset's files, the loader and its decryption undone | Each file's CRC-32, and the SHA-256 the report lists for it; that list gives the identity | enough, but for the sets named under the table below |
 | ZX Spectrum | The machine as the snapshot left it, from which the `.z80` or `.sna` is written again; from 1.15.7 on, the player's file itself | SHA-256 = the game's identity | `.sna` and about nine `.z80` in ten; a tape, a `.szx` and the others from 1.15.7 on |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
@@ -946,7 +946,9 @@ that needs one needs it on the PC again, set or found as for any conversion
 
 Twenty-eight sets ask for their romset once when they were converted before 1.15.7, because the game does not hold one of their files: the
 eleven System 32 sets with the program of a cabinet link (F1 Super Lap, Jurassic Park, Rad Mobile, Rad Rally and their versions), the sixteen
-Konami sets with PROMs (M.I.A. and the first Teenage Mutant Ninja Turtles), and the prototype of Fantasy Zone on the System 16.
+Konami sets with PROMs (M.I.A. and the first Teenage Mutant Ninja Turtles), and the prototype of Fantasy Zone on the System 16. On the Neo Geo, so do seven sets whose loader writes one file over another (the second sets of Fatal Fury
+Special, Fight Fever and Real Bout Fatal Fury, the AES Art of Fighting 2, the Korean Real Bout and Samurai Shodown II, a prototype of Burning
+Fight) and 21 bootlegs, whose program or graphics the loader changes.
 
 The « older ones » of the first table are exports made before 1.15.0 and never converted since. An Amiga one (WHDLoad) asks
 for its archive, an Adventure (ScummVM) one for its folder, a PC Engine CD one made from a CUE sheet for its disc: the report
@@ -967,14 +969,14 @@ A reconversion or an update of these games no longer asks for a file that has le
   program, the Kabuki's data view, the V25's program, the two boards of M.I.A. and Turtles). Bytes the converter replaced (four, in Jurassic
   Park) are solved from the file's CRC-32 and proved by its SHA-1. One reader for the nine machines, driven by their catalogues.
 - **Neo Geo** (`native/neogeo_unprepare.c`, built once on the PC). No board has its inverse written: the pinned loader is run on made-up files
-  whose contents say where each byte is, and the image it gives says where each one went. `tools/neogeo_unprepare_selftest.py` checks it on
-  every kind of board without a ROM. A romset's identity covers every file of its archive, other versions included; the game holds its own
+  whose contents say where each byte is, and the image it gives says where each one went. `tools/neogeo_unprepare_selftest.py` checks it
+  without a ROM: 250 sets of 282 come back whole whatever their files hold, and King of Fighters '98 does with its own. A romset's identity covers every file of its archive, other versions included; the game holds its own
   version only. So the ZIP rebuilt from a merged archive is converted under the game's recorded identity (`recovered.py`): the report, the
   library, the saves and the cover are the same, while the marker inside the program is the one of the set alone.
 - **ZX Spectrum** (`retrorecomp/zxs_from_export.py`). The snapshot is written again from the machine the game starts with, trying the few values
   programs give the bits a conversion does not read, until the SHA-256 is the game's. On 371 snapshots of the maintainer's library, 332.
 - **What a game does not hold is kept beside it** (`retrorecomp/kept_original.py`), for conversions from 1.15.7 on: the Spectrum file, the
-  files of the twenty-eight sets named there. It is compressed after the published program and before its identity trailer, so
+  files of the arcade and Neo Geo sets named there. It is compressed after the published program and before its identity trailer, so
   the program is the bytes the conversion replayed, and reads nothing of it. A Spectrum game grows by the size of its file (10 to 120 KB);
   every other game stays as it was. The report counts it (`kept_original`).
 
