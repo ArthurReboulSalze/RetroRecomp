@@ -234,6 +234,11 @@ class DiscReaders(unittest.TestCase):
             entries, _ = psx_pack.entries(self.dir / 'p.pbp')
             image = next(entry for entry in entries if entry.name == 'disc1-1.bin')
             self.assertEqual(image.size, expected * SECTOR, leadout)
+            self.assertEqual(psx_pack.short_tables(self.dir / 'p.pbp'), [] if leadout is None else [1])
+        from types import SimpleNamespace
+        from retrorecomp import psx_conversion
+        notes = psx_conversion.container_notes([SimpleNamespace(container='pbp')], self.dir / 'p.pbp')
+        self.assertEqual(notes, [psx_conversion.TOC_NOTE])      # said in the log and the report's route_warnings
 
     def test_signed_pbp_is_refused(self):
         (self.dir / 's.pbp').write_bytes(self.pbp_image(1, signed=True))

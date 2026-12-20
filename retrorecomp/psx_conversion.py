@@ -114,9 +114,21 @@ def liveness_moves(liveness) -> bool:
     return not frozen_route(liveness)
 
 
-def container_notes(discs) -> list[str]:
-    """What a container cannot hold, said in the log and in the report's `route_warnings`."""
-    return [ISO_NOTE] if any(disc.container == 'iso' for disc in discs) else []
+TOC_NOTE = "the disc's table of contents was shorter than its data: the data was used"
+
+
+def container_notes(discs, path=None) -> list[str]:
+    """What a container cannot hold, or holds oddly (an EBOOT whose table of contents ends before its data: psx_pack.short_tables), said in
+    the log and in the report's `route_warnings`."""
+    from . import psx_disc, psx_pack
+    notes = [ISO_NOTE] if any(disc.container == 'iso' for disc in discs) else []
+    try:
+        short = psx_pack.short_tables(path) if path is not None else []
+    except (psx_disc.DiscError, OSError, ValueError):
+        short = []
+    if short:
+        notes.append(TOC_NOTE + (f' (disc {", ".join(map(str, short))})' if len(discs) > 1 else ''))
+    return notes
 
 
 def routes(identity: str, *, frames: int, level: str) -> list[tuple[str, int, str]]:
@@ -363,7 +375,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     plan_frames = max(BOOT_FRAMES + 600, min(int(frames or 3600), 20000))
     plan = routes(sha, frames=plan_frames, level=level)
     plan += disc_routes(item.discs, plan)
-    for note in container_notes(item.discs):
+    notes = container_notes(item.discs, item.path)
+    for note in notes:
         emit(f'PlayStation: {note}.')
     timings = {}
     work = ROOT / '.build' / 'psx' / sha[:12]
@@ -517,7 +530,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                                'static_candidates_added': static.get('candidates', 0)}},
         'knowledge': knowledge,
         'final_checks': checks_rows,
-        'route_warnings': route_stops(sha) + container_notes(item.discs),
+        'route_warnings': route_stops(sha) + notes,
         'native_validation': {'passed': True, 'scope': 'every route played on the published game (native steps) gives the '
                                                         'same picture, sound, RAM and CPU state (R3000A registers, HI, LO, PC, '
                                                         'SR, CAUSE, EPC, GTE registers) on every frame as the interpreter alone '
