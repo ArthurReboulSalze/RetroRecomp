@@ -548,6 +548,14 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '\t/* Retro-Recomp modification (GPL-2.0, like this file): SWC2 with COP2 disabled (see retrorecomp/psx_beetle.py). */\n'
      '\tif(MDFN_UNLIKELY(!(CP0.SR & (1U << (28 + 2)))))\n\t{\n\t new_PC = CPU_Exception(EXCEPTION_COPU, PC, new_PC, instr);\n\t}\n'
      '\telse if(MDFN_UNLIKELY(address & 0x3))\n'),
+    # With « allow texture disable » (GP1 09h) off, a GP0(E1h) write clears GPUSTAT bit 15, as on the console; Beetle left it as it was
+    # (ps1-tests gpu/gp0-e1 12 of 12 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/gpu.c',
+     '   SetTPage(g, cmdw);\n\n   g->SpriteFlip = (cmdw & 0x3000);\n',
+     '   SetTPage(g, cmdw);\n\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): E1h clears texture disable when it may not change. */\n'
+     '   if(!g->TexDisableAllowChange && g->TexDisable)\n   {\n      g->TexDisable = false;\n      InvalidateTexCache(g);\n   }\n\n'
+     '   g->SpriteFlip = (cmdw & 0x3000);\n'),
 ]
 
 
