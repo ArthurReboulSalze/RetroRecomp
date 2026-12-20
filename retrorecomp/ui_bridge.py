@@ -809,11 +809,48 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         with QUEUE_LOCK:
             choices = {place: dict(games) for place, games in (getattr(self, 'restore_choices', None) or {}).items()}
         stats, found = reachable(choices)
+        found = self.regrouped(found, stats)
         with QUEUE_LOCK:
             if epoch != getattr(self, 'queue_epoch', 0):
                 return []
             self.restore_stats = stats
         return found
+
+    def regrouped(self, found, stats) -> list[str]:
+        """The files of the saved queue with the discs of one game that it kept as separate rows (a queue of 1.15.6, before the
+        PlayStation grouped them) as one: their playlist (rom_sources.disk_sets) is read in their place, with the first disc's
+        choices (video timing, box art), and their rows leave the saved queue."""
+        from .rom_sources import disk_sets, playlist_disks
+        try:
+            sets = disk_sets([Path(path) for path in found])
+        except OSError:
+            return found
+        places = {os.path.normcase(os.path.abspath(path)): path for path in found}
+        out = []
+        for path in sets.paths:
+            place = os.path.normcase(os.path.abspath(path))
+            if place in places:
+                out.append(places[place])           # a file as it was saved
+                continue
+            members = [disk for disk in playlist_disks(path) if disk in places]
+            if not members:
+                continue
+            with QUEUE_LOCK:
+                choices = getattr(self, 'restore_choices', None) or {}
+                rows = [row for place in members for row in choices.pop(os.path.normcase(places[place]), {}).values()]
+                first = next((row for row in rows if row.get('video') or row.get('cover')), rows[0] if rows else None)
+                if first is not None:
+                    choices[os.path.normcase(str(path))] = {'': {'path': str(path), 'variant': '', 'system': first['system'],
+                                                                'video': first['video'], 'cover': first['cover']}}
+            for place in members:
+                stats.pop(os.path.normcase(places[place]), None)
+            try:
+                info = os.stat(path)
+                stats[os.path.normcase(str(path))] = (info.st_size, info.st_mtime_ns)
+            except OSError:
+                pass
+            out.append(str(path))
+        return out
 
     def tell_waiting(self):
         """One line for the rows of the saved queue that are not shown, their files out of reach; another only when their number changed."""

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 import hashlib
+import os
 from pathlib import Path
 
 from . import psx_bios, psx_disc
@@ -54,7 +55,7 @@ def described_by_sheet(path: Path) -> Path | None:
 
 def recognise(path: Path):
     """None: not a PlayStation disc. True: a PlayStation disc. A string: a PlayStation file that cannot be converted (why)."""
-    path = Path(path)
+    path = playable(path)
     suffix = path.suffix.lower()
     sheet = described_by_sheet(path)
     if sheet is not None:
@@ -71,7 +72,60 @@ def recognise(path: Path):
         return None
     if not all(i.system_id.upper().startswith('PLAYSTATION') for i in identities):
         return f'{path.name} is not a PlayStation disc.' if suffix in OWN_EXTENSIONS else None
+    if suffix == '.m3u' and len({i.region for i in identities}) > 1:
+        return f'{path.name}: its discs are of different regions.'
     return True
+
+
+def claims_set(paths) -> bool:
+    """Whether the numbered discs of one name (in their order) are one PlayStation game: every one a PlayStation disc of one disc (an
+    EBOOT of several is a game already), of one region. Otherwise each is queued on its own, as before. Each disc's volume is read, not
+    the whole disc."""
+    from .disc_zip import disc_path
+    regions = set()
+    for path in paths:
+        try:
+            disc = Path(disc_path(path))
+            if psx_disc.disc_count(disc) != 1 or recognise(disc) is not True:
+                return False
+            regions |= {identity.region for identity in psx_disc.describe(disc)}
+        except (psx_disc.DiscError, OSError, ValueError, ConversionError):
+            return False
+    return len(regions) == 1
+
+
+def playable(path) -> Path:
+    """The file the disc reader opens for a playlist that names ZIPs (each discs of a game in its own ZIP): the same playlist with each
+    ZIP's unpacked sheet (disc_zip), written under datas; any other file as it is. The identity is the discs', never the playlist's path."""
+    path = Path(path)
+    if path.suffix.lower() != '.m3u':
+        return path
+    try:
+        lines = path.read_bytes()[:1 << 16].decode('utf-8', errors='replace').splitlines()
+    except OSError:
+        return path
+    if not any(line.strip().lower().endswith('.zip') and not line.strip().startswith('#') for line in lines):
+        return path
+    from .disc_zip import disc_path
+    from .paths import data_directory
+    out = []
+    for line in (line.strip() for line in lines):
+        if line and not line.startswith('#') and line.lower().endswith('.zip') and (path.parent / line).is_file():
+            line = str(Path(disc_path(path.parent / line)).resolve())
+        out.append(line)
+    key = hashlib.sha256(os.path.normcase(str(path.resolve())).encode('utf-8')).hexdigest()[:16]
+    target = data_directory() / 'psx-sets' / 'unzipped' / key / path.name
+    text = '\n'.join(out) + '\n'
+    try:
+        if target.read_text(encoding='utf-8') == text:
+            return target
+    except (OSError, ValueError):
+        pass
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + '.tmp')
+    temporary.write_text(text, encoding='utf-8', newline='\n')
+    os.replace(temporary, target)
+    return target
 
 
 @dataclass
@@ -125,7 +179,7 @@ def game_key(digests) -> str:
 
 
 def read_input(path) -> PsxInput:
-    path = Path(path)
+    path = playable(path)
     try:
         identities = tuple(psx_disc.describe(path))
     except psx_disc.DiscError as error:
@@ -153,7 +207,7 @@ def _files(path: Path) -> list[Path]:
 
 def video_mode(path) -> str:
     try:
-        region = psx_disc.describe(Path(path))[0].region
+        region = psx_disc.describe(playable(path))[0].region
     except (psx_disc.DiscError, OSError, ValueError):
         return 'ntsc'
     return 'pal' if region == 'pal' else 'ntsc'

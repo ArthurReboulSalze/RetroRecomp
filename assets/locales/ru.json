@@ -835,6 +835,7 @@
     "x68_set_incomplete": "У {title} нет диска {missing} из {total}; в очередь добавлены только найденные диски.",
     "cdi_set_left_out": "Philips CD-i: {title}: диск {number} из {count} не входит в игру ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: дисков: {count}, одна игра, все диски в ней. В игре «Сменить диск» (N) ставит следующий; после сброса он запускается.",
+    "psx_set_queued": "PlayStation: {title}: дисков: {count}, одна игра, все диски в ней. В игре «Сменить диск» (N) ставит следующий.",
     "knowledge": "Знания",
     "knowledge_import": "Импортировать находки…",
     "knowledge_export": "Экспортировать мои находки…",

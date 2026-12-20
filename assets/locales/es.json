@@ -835,6 +835,7 @@
     "x68_set_incomplete": "A {title} le falta el disco {missing} de {total}; solo los discos encontrados pasan a la cola.",
     "cdi_set_left_out": "Philips CD-i: {title}: el disco {number} de {count} no entra en el juego ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} discos, un solo juego, que los contiene todos. En el juego, «Cambiar disco» (N) pone el siguiente; un reinicio lo arranca.",
+    "psx_set_queued": "PlayStation: {title}: {count} discos, un solo juego, que los contiene todos. En el juego, «Cambiar disco» (N) pone el siguiente.",
     "knowledge": "Conocimientos",
     "knowledge_import": "Importar descubrimientos…",
     "knowledge_export": "Exportar mis descubrimientos…",

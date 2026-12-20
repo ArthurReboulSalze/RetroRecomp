@@ -17,7 +17,15 @@ compared with the figures of a machine whose game code is translated, and it say
   sheet with its BIN files (one file for the disc or one per track), a CloneCD image (`.ccd` + `.img` + `.sub`), a CHD image
   (`.chd`, see below), a bare raw image (`.bin`, `.img`) or an ISO (`.iso`, 2,048-byte sectors: such a dump holds the file system
   only, so a game's films, XA sound and CD audio are missing from it, and the log and the report say so; until 1.15.7 such a dump opened the console's CD player and never
-  started the game). A multi-disc game is one EBOOT holding its discs (an `.m3u` playlist of discs is read too: it goes to the PlayStation by its first file, see [FORMATS.md](FORMATS.md)). A signed EBOOT from the PlayStation Store is refused (decrypting it would
+  started the game). A multi-disc game is one EBOOT holding its discs (an `.m3u` playlist of discs is read too: it goes to the PlayStation by its first file, see [FORMATS.md](FORMATS.md)).
+  Since 1.15.7 the discs of one game kept as separate files are one game too: files of one folder named with the same title and a disc number
+  (« (Disc 1) », « (Disc 1 of 2) », « (CD 1) », « (Disque 1) », « (1 of 2) », or « - Disc 1 », « CD1 » at the end of the name), each a CUE sheet,
+  a CloneCD sheet, a CHD, an image, an EBOOT of one disc or a ZIP of one disc, become one row, a playlist written under `datas/psx-sets`
+  (`rom_sources.disk_sets`, the profile's `disk_set`). It holds every disc and has the identity of the same discs in a player's own playlist, which
+  wins when it is there. Every disc is checked first (`psx.claims_set`): one that is not a PlayStation disc, an EBOOT of several discs, or discs of
+  two regions leave each file on its own row, as before. A region or a version in the name (« (USA) », « (Rev 1) ») is part of the title, so two
+  editions side by side are two games. A missing disc is said in one log line and the discs found are converted. A disc dropped alone brings the
+  others of its folder; a queue saved by 1.15.6 with the discs as separate rows comes back as one (`ui_bridge.regrouped`). A signed EBOOT from the PlayStation Store is refused (decrypting it would
   circumvent its protection).
 - **CHD images** (since 1.10.0): MAME's compressed CD images, versions 4 and 5, with any of their codecs (LZMA, Deflate, FLAC for
   the audio tracks, Zstandard). The track table and the identity are read by the pure-Python CHD reader shared with the PC Engine CD

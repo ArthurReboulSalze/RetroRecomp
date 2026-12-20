@@ -835,6 +835,7 @@
     "x68_set_incomplete": "A {title} manca il disco {missing} di {total}; in coda solo i dischi trovati.",
     "cdi_set_left_out": "Philips CD-i: {title}: il disco {number} di {count} non entra nel gioco ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} dischi, un solo gioco, che li contiene tutti. In gioco, «Cambia disco» (N) inserisce il successivo; un reset lo avvia.",
+    "psx_set_queued": "PlayStation: {title}: {count} dischi, un solo gioco, che li contiene tutti. In gioco, «Cambia disco» (N) inserisce il successivo.",
     "knowledge": "Conoscenze",
     "knowledge_import": "Importa scoperte condivise…",
     "knowledge_export": "Esporta le mie scoperte…",

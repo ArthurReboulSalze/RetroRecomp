@@ -90,6 +90,23 @@ class SavedQueue(unittest.TestCase):
     def saved(self):
         return queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
 
+    def test_the_discs_of_one_game_saved_as_two_rows_come_back_as_one(self):
+        """A queue of 1.15.6 kept a PlayStation game's discs as two rows: it comes back as their playlist, with the first disc's
+        choices, and the two rows leave the saved queue."""
+        from tests.test_psx_disc_sets import write_disc
+        discs = [write_disc(self.root, f'Quest (Europe) (Disc {number})', number) for number in (1, 2)]
+        self.closed_with([BatchItem(discs[0], 'Quest', 'psx', '4' * 64, cover=self.cover, standard_override='pal'),
+                          BatchItem(discs[1], 'Quest', 'psx', '5' * 64), self.items()[0]])
+        host = self.host(load_roms_at_start=False)
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            paths = host.op_start_roms()['paths']
+        self.assertEqual(len(paths), 2)
+        playlist = next(Path(path) for path in paths if path.endswith('.m3u'))
+        self.assertIn(str(self.one), paths)
+        choice = host.restore_choices[os.path.normcase(str(playlist))]['']
+        self.assertEqual((choice['system'], choice['video'], choice['cover']), ('', 'pal', str(self.cover)))      # the console chosen: Automatic
+        self.assertFalse([place for place in host.restore_choices if place.endswith('.cue')])
+
     def test_a_game_removed_from_a_file_of_several_stays_out_and_an_offline_file_keeps_its_rows(self):
         items = self.items()
         self.closed_with([items[0], items[2]])
