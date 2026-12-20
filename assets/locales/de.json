@@ -1425,6 +1425,8 @@
     "mp_errnote_launch_error": "Die Partie konnte auf diesem PC nicht starten.",
     "mp_errnote_launch_failed": "Das Spiel eines Spielers ist nicht gestartet.",
     "mp_errnote_launch_refused": "Dein Spiel kann diese Partie nicht spielen: konvertiere es neu.",
+    "mp_errnote_late_listed": "Aus der Online-Liste kannst du einer laufenden Partie weder beitreten noch zusehen.",
+    "mp_errnote_late_machine": "Auf dieser Maschine kannst du einer laufenden Partie weder beitreten noch zusehen.",
     "mp_errnote_lobby_error": "Der Raum hat diese Aktion abgelehnt.",
     "front_end_leave_question": "Front-end verlassen?",
     "front_end_favorites": "Favoriten",

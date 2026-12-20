@@ -890,6 +890,17 @@ class CheckTests(unittest.TestCase):
         self.assertIn('cannot be read', mine.library().game_of(nes).reason)
         self.assertEqual(lobby_check.game_config(nes), {'exe': nes.executable, 'cwd': str(Path(nes.executable).parent)})
 
+    def test_an_export_of_another_machine_is_never_the_hosts_game_whatever_machine_the_host_names(self):
+        """A row found by its executable alone may not know its machine: its report does. A host that names another machine
+        for the same dump (the late-join gate reads that name) does not get « the same game » for it."""
+        mine = Scratch(self)
+        entry = mine.add(report(machine='amiga'), machine='')
+        pick = host_pick()
+        self.assertEqual((pick.machine, entry.system), ('nes', ''))
+        self.assertEqual(mine.library().check(pick).status, control.CHECK_MISSING)
+        mine.add(report(), machine='')
+        self.assertEqual(mine.library().check(pick).status, control.CHECK_SAME)
+
     def test_the_library_is_the_one_given_and_never_the_real_one(self):
         scratch = Scratch(self)
         # Resolved on both sides: a Windows temp folder may be given by its 8.3 short name (RUNNER~1) and kept long.

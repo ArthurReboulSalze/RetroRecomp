@@ -318,6 +318,20 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
 
+    def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
+        """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted
+        ask says so, and the same key pasted or joined again later says it still; a friend's key never does."""
+        from retrorecomp.netplay import internet_key
+        listed = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17')
+        friend = internet_key.format_key(24611, bytes(range(1, 17)), ipv4='86.214.33.17')
+        self.owner.mp_accepted(listed, b'p' * internet_key.PASS_BYTES)
+        rooms = []
+        for key in (listed, listed, f' {listed.lower()} ', friend):
+            self.assertEqual(self.owner.op_mp_join(by='key', key=key, name='Karl', internet=True), {'ok': True}, key)
+            rooms.append(self.started[-1]['room'])
+        self.assertEqual([room.get('listed') for room in rooms], [True, True, True, None])
+        self.assertEqual([bool(room.get('pass')) for room in rooms], [True, False, False, False])
+
     def test_a_room_opens_with_a_listed_game_on_this_networks_address_only_and_once(self):
         entry = SimpleNamespace(key='game', title='Contra', system='nes', executable='x')
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_games_none'})

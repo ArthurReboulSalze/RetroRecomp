@@ -1022,7 +1022,7 @@ class RoomGuest(GuestLate):
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
-                 late_proven: frozenset | None = None, passcode: bytes = b'',
+                 late_proven: frozenset | None = None, passcode: bytes = b'', listed: bool = False,
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -1038,6 +1038,7 @@ class RoomGuest(GuestLate):
             raise ValueError('a version of three numbers')       # the HELLO carries three 16-bit numbers (L7)
         self.name = control.display_name(name, 'Guest')
         self.passcode = bytes(passcode) if isinstance(passcode, (bytes, bytearray)) and len(passcode) == control.PASS_BYTES else b''
+        self.listed = listed            # a room of the online list, not one the player chose by itself (lan_late's gate)
         self.lobby = lobbies.GuestLobby(self.name)
         self._on_event, self._on_launch, self._clock, self._rng = on_event, on_launch, clock, rng
         self._lock = threading.RLock()

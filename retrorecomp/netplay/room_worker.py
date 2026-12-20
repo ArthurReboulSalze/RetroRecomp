@@ -172,7 +172,8 @@ class RoomWorker:
                 passcode = bytes.fromhex(passcode) if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES else b''
                 guest = RoomGuest(invited, room.get('name', 'Guest'), tests=self.tests, version=tuple(room.get('version', (0, 0, 0))),
                                   on_event=self._room_event, on_launch=self._room_launch, passcode=passcode,
-                                  late_proven=frozenset(named) if isinstance(named, list) else None)
+                                  late_proven=frozenset(named) if isinstance(named, list) else None,
+                                  listed=bool(room.get('listed')))
                 guest.connect()
                 self.room = guest
         except (RoomError, invitation.InvitationError) as error:

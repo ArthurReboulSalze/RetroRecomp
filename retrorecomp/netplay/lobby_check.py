@@ -306,6 +306,8 @@ class LocalLibrary:
             raw = self._read(entry)
             if raw is not None:
                 candidate = game_from_report(raw, entry.title)
+                if candidate.game is not None and candidate.game.machine != machine:
+                    continue            # a row that did not know its machine: the report does, and it is another one
                 found.append((entry, replace(candidate, rebuilt=True) if rebuilt(raw) else candidate))
         return sorted(found, key=lambda item: -item[0].modified)
 

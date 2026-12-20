@@ -1425,6 +1425,8 @@
     "mp_errnote_launch_error": "La partita non è potuta partire su questo PC.",
     "mp_errnote_launch_failed": "Il gioco di un giocatore non è partito.",
     "mp_errnote_launch_refused": "Il tuo gioco non può giocare questa partita: riconvertilo.",
+    "mp_errnote_late_listed": "Dall'elenco online non si può entrare in una partita in corso né guardarla.",
+    "mp_errnote_late_machine": "Su questa macchina non si può entrare in una partita in corso né guardarla.",
     "mp_errnote_lobby_error": "La stanza ha rifiutato questa azione.",
     "front_end_leave_question": "Uscire dal front-end?",
     "front_end_favorites": "Preferiti",
