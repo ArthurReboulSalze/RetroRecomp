@@ -16,7 +16,8 @@ compared with the figures of a machine whose game code is translated, and it say
 - **Discs as the player gives them**, read in place and never changed: a PS1 Classics EBOOT (`.pbp`, one to five discs), a CUE
   sheet with its BIN files (one file for the disc or one per track), a CloneCD image (`.ccd` + `.img` + `.sub`), a CHD image
   (`.chd`, see below), a bare raw image (`.bin`, `.img`) or an ISO (`.iso`, 2,048-byte sectors: such a dump holds the file system
-  only, so a game's XA sound and CD audio are missing from it, and the report says so). A multi-disc game is one EBOOT holding its discs (an `.m3u` playlist of discs is read too: it goes to the PlayStation by its first file, see [FORMATS.md](FORMATS.md)). A signed EBOOT from the PlayStation Store is refused (decrypting it would
+  only, so a game's films, XA sound and CD audio are missing from it, and the log and the report say so; until 1.15.7 such a dump opened the console's CD player and never
+  started the game). A multi-disc game is one EBOOT holding its discs (an `.m3u` playlist of discs is read too: it goes to the PlayStation by its first file, see [FORMATS.md](FORMATS.md)). A signed EBOOT from the PlayStation Store is refused (decrypting it would
   circumvent its protection).
 - **CHD images** (since 1.10.0): MAME's compressed CD images, versions 4 and 5, with any of their codecs (LZMA, Deflate, FLAC for
   the audio tracks, Zstandard). The track table and the identity are read by the pure-Python CHD reader shared with the PC Engine CD
@@ -79,11 +80,15 @@ compared with the figures of a machine whose game code is translated, and it say
   stick also works as the d-pad. A game the core's database knows
   as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it.
   **Restart** keeps the disc that is in the drive, as the console does: a game whose second disc is a game of its own (Command & Conquer's Nod
-  campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until the next release the swap never worked: the core was given
+  campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until 1.15.7 the swap never worked: the core was given
   the first disc only, so the lid closed on an empty drive (Arthur, 18 December 2026). Checked on 20 December 2026 with scripted runs of the
-  player's USA discs: Metal Gear Solid asks for « Insert DISC 1 », takes it and starts; Command & Conquer and Resident Evil 2 start their disc 2;
-  a quick state taken during a swap and loaded by another process gives the same run on every frame. A conversion's routes run disc 1 only, so
-  a second disc with a program of its own runs mostly in the counted interpreter (Resident Evil 2).
+  player's USA discs: Abe's Exoddus asks for disc 2, takes it, plays a level of it and saves there, and that save loaded with disc 1 in asks for disc 2 again; Final
+  Fantasy VII and Metal Gear Solid ask for disc 1 when started on disc 2, take it and start; Command & Conquer, Red Alert and Resident Evil 2 start their disc 2. These last
+  three never ask: a disc changed while they load leaves them waiting, and Restart starts the new disc;
+  a quick state taken during a swap and loaded by another process gives the same run on every frame. **Each conversion now checks it:** every disc
+  after the first has a route of its own (`disc-2`, `disc-3`...), which changes to that disc, restarts, and must find it in the core's drive, read it,
+  give the interpreter's run on every frame, and take a quick state that a process started on disc 1 loads; else the conversion is refused. A disc
+  with a program of its own (Resident Evil 2) is played as long as the first one, so its code becomes native steps too.
 - **Aspect ratio.** "Corrected", the default, shows the console's own pixel shape: with the overscan cropped (the default) that is
   1.22 wide for 1 high for most games (the part of a 4:3 line the game draws), so a fullscreen picture keeps black bars at its
   sides. "4:3" fills a 4:3 area instead and stretches the picture about 9 % wider than the console's signal; "Uncorrected" shows
@@ -240,7 +245,7 @@ neither figure. CPU fidelity: what the core's interpreter does (each route's nat
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
 
-Test options of a delivered game (1.15.0, off unless asked; headless or not). `--disc-at FRAME:N` does what Change disc does, for disc N, and `--reset-at FRAME` what Restart does (next release, headless). `--tty FILE` writes what the program prints
+Test options of a delivered game (1.15.0, off unless asked; headless or not). `--disc-at FRAME:N` does what Change disc does, for disc N, and `--reset-at FRAME` what Restart does (1.15.7, headless). `--tty FILE` writes what the program prints
 through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
 TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
 build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512
