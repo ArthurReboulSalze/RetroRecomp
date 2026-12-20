@@ -648,14 +648,15 @@
 "retrorecomp.pcecd_disc:ipl_of": "c31f6179ece7",
 "retrorecomp.pcecd_disc:open_disc": "22387f7a9528",
 "retrorecomp.psx:OWN_EXTENSIONS": "e7a1162c875b",
-"retrorecomp.psx:PsxInput": "8100018c5072",
+"retrorecomp.psx:PsxInput": "c167ca47318f",
 "retrorecomp.psx:_files": "e297f7b6a301",
 "retrorecomp.psx:converter_available": "b6eb1dba2426",
 "retrorecomp.psx:described_by_sheet": "10f787529d50",
 "retrorecomp.psx:game_key": "a6b0d708a5cc",
-"retrorecomp.psx:read_input": "3fdbaff3cfe3",
-"retrorecomp.psx:recognise": "f900b9649001",
-"retrorecomp.psx:video_mode": "bafdeb789852",
+"retrorecomp.psx:playable": "68bbb2b12097",
+"retrorecomp.psx:read_input": "c9f3513e7c53",
+"retrorecomp.psx:recognise": "2ff92344a61c",
+"retrorecomp.psx:video_mode": "72202de69623",
 "retrorecomp.psx_disc:Disc": "9992c48e4b4e",
 "retrorecomp.psx_disc:DiscError": "db74451c575d",
 "retrorecomp.psx_disc:DiscIdentity": "f42bf73e3199",
@@ -915,7 +916,7 @@
 "retrorecomp.systems.philips_cdi:PhilipsCdiProfile": "3c83950c1e19",
 "retrorecomp.systems.philips_cdi:_refused": "cb1dc1634d80",
 "retrorecomp.systems.psx:DISC_EXTENSIONS": "afd2652daa9b",
-"retrorecomp.systems.psx:PlayStationProfile": "4239ba3a8044",
+"retrorecomp.systems.psx:PlayStationProfile": "c6a20574cb5e",
 "retrorecomp.systems.psx:RAW_EXTENSIONS": "068eab2053d2",
 "retrorecomp.systems.registry:FOREIGN_EXTENSIONS": "0c16d64833e7",
 "retrorecomp.systems.registry:_REGISTERED": "01204fabb876",
@@ -1051,5 +1052,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 2
+"revision": 3
 }

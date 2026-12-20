@@ -835,6 +835,7 @@
     "x68_set_incomplete": "{title} 缺少第 {missing}/{total} 个光盘；只添加找到的光盘。",
     "cdi_set_left_out": "Philips CD-i：{title}：第 {number}/{count} 个光盘不包含在游戏中（{name}）：{why}",
     "cdi_set_queued": "Philips CD-i：{title}：{count} 个光盘，一个游戏，全部包含在内。游戏中用“更换光盘”(N) 换下一个；重置后启动它。",
+    "psx_set_queued": "PlayStation：{title}：{count} 个光盘，一个游戏，全部包含在内。游戏中用“更换光盘”(N) 换下一个。",
     "knowledge": "知识库",
     "knowledge_import": "导入共享的发现…",
     "knowledge_export": "导出我的发现…",
@@ -2661,6 +2662,11 @@
   "runtime:msx": {
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "单独 F1-F5：MSX；F6-F10：Shift+F1-F5"
+  },
+  "runtime:psx": {
+    "Automatic disc change: %s": "自动换盘：%s",
+    "Disc %d/%d (automatic)": "光盘 %d/%d（自动）",
+    "Select + R1 held": "按住 Select + R1"
   },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "已捕获鼠标（单击中键释放）",

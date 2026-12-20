@@ -835,6 +835,7 @@
     "x68_set_incomplete": "{title} のディスク {missing}/{total} がありません。見つかったディスクのみを追加します。",
     "cdi_set_left_out": "Philips CD-i: {title}: ディスク {number}/{count} はゲームに入りません ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} ディスク、1つのゲームにすべて入ります。ゲーム中に「ディスクを交換」(N) で次のディスクを入れ、リセットすると起動します。",
+    "psx_set_queued": "PlayStation: {title}: {count} ディスク、1つのゲームにすべて入ります。ゲーム中に「ディスクを交換」(N) で次のディスクを入れます。",
     "knowledge": "知識",
     "knowledge_import": "共有された発見をインポート…",
     "knowledge_export": "自分の発見をエクスポート…",
@@ -2661,6 +2662,11 @@
   "runtime:msx": {
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 だけ: MSX、F6-F10: Shift+F1-F5"
+  },
+  "runtime:psx": {
+    "Automatic disc change: %s": "ディスク自動交換：%s",
+    "Disc %d/%d (automatic)": "ディスク %d/%d（自動）",
+    "Select + R1 held": "Select + R1 長押し"
   },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "マウスをキャプチャしました（中クリックで解除）",

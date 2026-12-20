@@ -807,6 +807,11 @@
     "Sprite flicker reduction: %s": "Réduction scintillement : %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 seules : au MSX ; F6-F10 : Maj+F1-F5"
   },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Changement de disque auto : %s",
+    "Disc %d/%d (automatic)": "Disque %d/%d (auto)",
+    "Select + R1 held": "Select + R1 maintenus"
+  },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Souris capturée (clic du milieu pour la libérer)",
     "Mouse released (click to take it back)": "Souris libérée (clic pour la reprendre)",
