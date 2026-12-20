@@ -3,7 +3,12 @@
 * The host listens on one IPv6 address of its own (`check_bind`), never on « :: », with IPV6_V6ONLY: an IPv4 peer is never seen
   through the IPv6 socket. TCP and UDP take the port number the IPv4 sockets have; when they cannot, the room is over IPv4 alone.
 * The guest tries IPv6 first and IPv4 `STAGGER` later, or at once when IPv6 refused (`dial`): the first that connects is the one.
-* An address is compared in one spelling (`clean`), and counted by `limits.source_of` (a /64 for IPv6).
+* An address is compared in the system's spelling (`clean`), and counted by `limits.source_of` (a /64 for IPv6).
+* Two families are two addresses: a key holder refused by one (too many joins, five minutes after failed tries) still gets in by
+  the other at once. That is accepted: these limits guard the room's load, and only who holds the key gets that far.
+* The family that loses the race is closed before it connects in nearly every case. When both connect within the same moment,
+  the loser is a connection that said nothing, one failed try for that family at the host; three in a minute are needed for a
+  refusal.
 """
 from __future__ import annotations
 
@@ -26,9 +31,10 @@ class NoIPv6(OSError):
 
 
 def clean(source) -> tuple[str, int]:
-    """(address, port) of a socket's peer, whatever the family: one spelling, no scope."""
+    """(address, port) of a socket's peer, whatever the family, without an IPv6 scope. The system's text is already one spelling
+    (RFC 5952): nothing is parsed here, this is on every datagram's way."""
     ip = source[0]
-    return (str(ipaddress.IPv6Address(ip.split('%', 1)[0])) if ':' in ip else ip), source[1]
+    return (ip.split('%', 1)[0] if '%' in ip else ip), source[1]
 
 
 def usable(address, tests: bool = False) -> bool:

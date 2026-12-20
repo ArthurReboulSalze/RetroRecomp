@@ -13,7 +13,7 @@ sticks (a game with sticks, session ABI 7); it is under the tag like the rest of
 What a receiver does with a datagram, in this order, each failure being a silent drop and one count
 (`SECURITY_REVIEW.md` 2.6):
 
-1. the source address: one a seat is known at (its TCP connection's, or one a datagram of it already verified from; for a
+1. (after 2 and 3, which ask nothing of it) the source address: one a seat is known at (its TCP connection's, or one a datagram of it already verified from; for a
    guest, the host's exact address and port), or a stranger's;
 2. 40 <= size <= 508;
 3. magic, proto, flags (0, or FLAG_AXES on an INPUT), the running match, a seat of the match;
@@ -221,17 +221,17 @@ class HostReceiver:
         return [seat for seat, channel in self.channels.items() if channel.limit.over(now)]
 
     def receive(self, source: tuple, data: bytes, now: float) -> Accepted | None:
-        (ip, port), known = source, source_of(source[0])
-        stranger = known not in self._buckets                                  # 1: an address no seat is known at
-        if not MIN_SIZE <= len(data) <= MAX_SIZE:                           # 2
-            self.counters.count('source' if stranger else 'size', ip)
+        ip, port = source
+        if not MIN_SIZE <= len(data) <= MAX_SIZE:                           # 2: before anything is asked of the address
+            self.counters.count('size', ip)
             return None
         head = parse_head(data)                                             # 3
         channel = self.channels.get(head.seat) if head is not None and head.match_id == self.match_id else None
         if channel is None:
-            self.counters.count('source' if stranger else 'format', ip)
+            self.counters.count('format', ip)
             return None
-        stranger = known not in channel.sources                                # ... or not this seat
+        known = source_of(ip)                                               # 1: an address this seat is known at, or a stranger
+        stranger = known not in channel.sources
         if stranger:                                                        # 4
             if not self.strangers.take(known, now):
                 self.counters.count('source', ip)
@@ -276,14 +276,14 @@ class GuestReceiver:
 
     def receive(self, source: tuple, data: bytes, now: float) -> Accepted | None:
         source = tuple(source)
-        stranger = source != tuple(self.host) and source != self._other
         if not MIN_SIZE <= len(data) <= MAX_SIZE:
-            self.counters.count('source' if stranger else 'size', source[0])
+            self.counters.count('size', source[0])
             return None
         head = parse_head(data)
         if head is None or head.match_id != self.match_id or head.seat != 0:
-            self.counters.count('source' if stranger else 'format', source[0])
+            self.counters.count('format', source[0])
             return None
+        stranger = source != tuple(self.host) and source != self._other
         if not (self.strangers.take(source_of(source[0]), now) if stranger else self._address.take(now)):
             self.counters.count('source' if stranger else 'address_rate', source[0])
             return None

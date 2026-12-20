@@ -461,9 +461,8 @@ class DatagramTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual((accepted.seat, accepted.address), (1, ('192.168.1.5', 5000)))
             self.assertEqual(wire.decode(accepted.packet).seat, 1)
-        self.assertEqual(counters.total['source'], 2)
-        self.assertEqual(counters.total['size'], 2)
-        self.assertEqual(counters.total['format'], 3)
+        self.assertEqual(counters.total['size'], 3)
+        self.assertEqual(counters.total['format'], 4)
 
     def test_the_host_learns_a_seats_port_from_the_newest_datagram_only(self):
         session = handshake.session_key(SECRET, 3, NONCE_G, NONCE_H)
