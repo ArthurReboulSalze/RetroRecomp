@@ -348,7 +348,7 @@ class LobbyController:
 
     def set_public_address(self, text: str) -> None:
         """The public address the host typed for its Internet room (always taken over a found one): the key follows it. One no
-        guest could join (IPv6, a local address, a name) changes nothing and is said."""
+        guest could join (IPv6, a name) changes nothing and is said."""
         if not joinable_address(text, self.model.tests):
             with self.model.lock:
                 self.model.version += 1
