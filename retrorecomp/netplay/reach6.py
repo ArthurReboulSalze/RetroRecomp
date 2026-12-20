@@ -26,7 +26,7 @@ SERVICE = reach.IPV6_FIREWALL
 LEASE_SECONDS = reach.LEASE_SECONDS
 PROTOCOLS = (6, 17)                             # TCP, UDP
 PCP_PORT, PCP_VERSION, PCP_MAP = 5351, 2, 1
-OPENED, NEEDED = 'opened', 'needed'
+OPENED, NEEDED, OFF = 'opened', 'needed', 'off'          # OFF: the box says its IPv6 firewall is off (nothing was opened)
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ def _upnp(address, port, local_address, socket_factory, opener, timeout, http_ti
     if status is None:
         return None
     if reach.parse_soap(status, 'FirewallEnabled') == '0':
-        return Hole(OPENED, address, port)
+        return Hole(OFF, address, port)
     if reach.parse_soap(status, 'InboundPinholeAllowed') != '1':
         return None
     ids = []

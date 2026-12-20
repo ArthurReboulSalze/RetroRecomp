@@ -144,7 +144,7 @@ STEP_SECONDS = 0.5
 PINGS_AT_ONCE = 16                  # Public rooms probed in one round, one probe per address (review S5)
 # A room is listed once its port is known open: by the box, on the player's word, or by a first guest from the Internet.
 REACHABLE = ('upnp', 'typed', 'proven')
-REACHABLE6 = ('opened', 'proven')       # the same over IPv6. A Public room needs the IPv4 one: the site lists IPv4 addresses only
+REACHABLE6 = ('opened', 'off', 'proven')       # the same over IPv6. A Public room needs the IPv4 one: the site lists IPv4 addresses only
 # Watching from the online list, host and guest: off since 1.15.7, until the loaders of a running match are proven against a
 # hostile image. The card's choice is kept and the window hides its box (gui/src/mp.rs, LIST_WATCHING: change both together).
 LIST_WATCHING = False

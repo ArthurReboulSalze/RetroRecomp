@@ -55,6 +55,7 @@ PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)' 
 # Connected, then closed without a word: what a host does with another room's secret, or with an address it refuses for five minutes
 WRONG_KEY = 'the host turned this invitation away: it is for another room, or was tried too often'
 NO_IPV6 = 'this room is reachable over IPv6 only, and this PC has no IPv6'
+IPV6_SILENT = "no answer over IPv6: the host's port is closed, or this PC's IPv6 does not reach the Internet"
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
               control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
               control.REJECT_PING: 'the link to this room is above its max ping'}
@@ -71,7 +72,7 @@ def room_code(reason: str) -> str:
     lost, other."""
     if reason.startswith('the room could not open a port') or reason == 'this PC could not open a datagram port':
         return 'port'
-    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', NO_IPV6: 'no_ipv6', REJECTIONS[control.REJECT_FULL]: 'full',
+    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', NO_IPV6: 'no_ipv6', IPV6_SILENT: 'ipv6_silent', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
              REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
              'this invitation is not for a room on a local network': 'bad_invitation',
@@ -451,7 +452,7 @@ class RoomHost(HostOnline, HostLate):
             if self._move6 is not None:             # on this thread: the selector is not waiting on what is closed
                 (address,), self._move6 = self._move6, None
                 self._listen6(address)
-                self._emit({'event': 'room_ipv6', 'address': self.address6})
+                self._emit({'event': 'room_ipv6', 'address': self.address6, 'refused': address is not None and self.address6 is None})
             self._timers(now)
         self._write_counts()
         self._flush()
@@ -1149,6 +1150,8 @@ class RoomGuest(GuestLate):
             except dual_stack.NoIPv6:
                 raise turned_away or RoomError(NO_IPV6) from None
             except OSError:
+                if turned_away is None and self.internet and all(':' in item for item in self._addresses):
+                    raise RoomError(IPV6_SILENT) from None
                 raise turned_away or RoomError(PORT_CLOSED if self.internet else NO_ANSWER) from None
             self._host = (address, self.invited.port)
             try:

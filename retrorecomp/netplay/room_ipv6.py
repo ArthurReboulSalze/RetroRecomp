@@ -14,13 +14,15 @@ from . import reach6
 
 WATCH = 30.0                            # seconds between two readings of this PC's address
 RETRY = 60.0                            # the box did not renew: asked again after this
-PROBING = 'probing'
+RENEW_FLOOR = 60.0                      # never asked again sooner, whatever lease the box gives (a lease of a second is no reason)
+PROBING, REFUSED = 'probing', 'refused'
 
 
 class RoomIPv6:
     def __init__(self, tell: Callable, move: Callable, read: Callable, *, opening=None, renewing=None, closing=None,
                  clock=time.monotonic):
-        """`tell(address, state)`: the model; `move(address or None)`: the worker; `read()`: this PC's `Address6` now, or None."""
+        """`tell(address, state)`: the model; `move(address or None)`: the worker; `read(current)`: this PC's `Address6` now, or None,
+        `current` kept while it is still good."""
         self.tell, self.move, self.read, self.clock = tell, move, read, clock
         self.opening, self.renewing, self.closing = opening or reach6.open_hole, renewing or reach6.renew, closing or reach6.close_hole
         self._changed = threading.Condition()
@@ -33,8 +35,11 @@ class RoomIPv6:
         self._thread = threading.Thread(target=self._run, name='room-ipv6', daemon=True)
         self._thread.start()
 
-    def moved(self, address: str | None) -> None:
-        """The worker's word: the room listens there now (None: over IPv4 alone)."""
+    def moved(self, address: str | None, refused: bool = False) -> None:
+        """The worker's word: the room listens there now (None: over IPv4 alone; `refused`: it could not listen on the address it was
+        sent, which this PC has)."""
+        if refused:
+            self.tell(None, REFUSED)
         with self._changed:
             self._address = address
             self._changed.notify_all()
@@ -64,11 +69,11 @@ class RoomIPv6:
 
     def _open(self, address: str) -> tuple[float, float | None]:
         """The box asked for that address; (when its lease ends, when to renew it or None)."""
-        here = self.read()
+        here = self.read(address)
         hole = self._hole = self.opening(address, self.port, self.local_address, getattr(here, 'gateway', ''), getattr(here, 'scope', 0))
         now = self.clock()
         self.tell(address, hole.state)
-        return now + hole.lease, now + hole.lease / 2 if hole.lease else None
+        return now + hole.lease, now + max(hole.lease / 2, RENEW_FLOOR) if hole.lease else None
 
     def _watch(self) -> None:
         opened_for, ends, again, seen = None, 0.0, None, None
@@ -93,13 +98,13 @@ class RoomIPv6:
             if again is not None and now >= again:
                 granted = self.renewing(self._hole)
                 if granted:
-                    ends, again = now + granted, now + granted / 2
+                    ends, again = now + granted, now + max(granted / 2, RENEW_FLOOR)
                     self.tell(address, reach6.OPENED)
                 else:
                     again = now + RETRY
                     if now >= ends:
                         self.tell(address, reach6.NEEDED)
-            here = self.read()
+            here = self.read(address)
             here = here.address if here is not None else None
             if here == address:
                 seen = asked = None

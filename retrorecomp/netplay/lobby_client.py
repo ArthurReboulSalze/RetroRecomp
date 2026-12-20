@@ -36,6 +36,7 @@ NOTICES_KEPT = 50
 ROOM_CAPACITY = 4                  # the host and up to three guests
 FIREWALL_RECHECK = 15.0            # seconds between two reads of a firewall that said blocked or doubtful (a rule added meanwhile)
 RENEW_RETRY = 60.0                 # the box did not renew the port's mapping: asked again after this
+RENEW_FLOOR = 60.0                 # and never sooner than this, whatever lease the box grants
 FIREWALL_SOON = 2.0                # the window came back to the front (from Windows' firewall page): read again after this
 
 
@@ -233,7 +234,10 @@ class LobbyModel:
                 return                          # a guest is in by it: whatever the box says
             self.public6, self.reach6 = address, state
             self._make_key()
-            if before is not None and address != before:
+            if state == room_ipv6.REFUSED:
+                self.reach6 = None
+                self.notices.append({'code': 'ipv6_refused', 'detail': ''})
+            elif before is not None and address != before:
                 self.families = {}
                 self.notices.append({'code': 'ipv6_changed' if address else 'ipv6_lost', 'detail': ''})
 
@@ -422,8 +426,6 @@ class LobbyController:
             self._closed = True
             self._left.set()
             ipv6, self.ipv6 = self.ipv6, None
-        if ipv6 is not None:
-            ipv6.stop()
         with self._lock:
             found, self._reach_found = self._reach_found, None
         if found is not None and found.mapped:
@@ -432,6 +434,8 @@ class LobbyController:
             except Exception as error:
                 from ..game_logs import swallowed
                 swallowed('closing the port', error)
+        if ipv6 is not None:
+            ipv6.stop(timeout=0)                   # its own thread puts the box's IPv6 firewall back
         if worker is None or closed:
             return
         try:
@@ -460,7 +464,7 @@ class LobbyController:
         if event.get('event') == 'room_open' and self.model.internet and self.model.secret is not None:
             self._start_ipv6(event.get('address'), event.get('port'), event.get('address6'))
         if event.get('event') == 'room_ipv6' and self.ipv6 is not None:
-            self.ipv6.moved(event.get('address'))
+            self.ipv6.moved(event.get('address'), event.get('refused') is True)
         if (event.get('event') == 'room_open' and self.model.secret is not None and not self.model.tests
                 and self.firewall is not None):
             self._firewall_where = (event.get('address'), event.get('port'))
@@ -474,7 +478,7 @@ class LobbyController:
         if self.model.tests and not self.ipv6_hooks:
             return
         watch = room_ipv6.RoomIPv6(self.model.set_ipv6, lambda found: self.worker.call('room_ipv6', address=found or ''),
-                                   lambda: self.read6(address), **self.ipv6_hooks)
+                                   lambda current: self.read6(address, current), **self.ipv6_hooks)
         with self._lock:
             if getattr(self, '_closed', False):
                 return
@@ -505,7 +509,7 @@ class LobbyController:
         """The box's mapping asked again at half its lease, for as long as the room is open (the search's own thread). A box that
         refuses is asked again every RENEW_RETRY; once the lease is over the port is shut, and the room says it is to be opened."""
         left = self._left
-        ends, wait = self._clock() + found.lease, found.lease / 2
+        ends, wait = self._clock() + found.lease, max(found.lease / 2, RENEW_FLOOR)
         while not left.wait(wait):
             try:
                 granted = self.extend(found, address)
@@ -519,7 +523,7 @@ class LobbyController:
                 return
             now, state = self._clock(), None
             if granted:
-                ends, wait, state = now + granted, granted / 2, reach.UPNP
+                ends, wait, state = now + granted, max(granted / 2, RENEW_FLOOR), reach.UPNP
             else:
                 wait = RENEW_RETRY
                 if now >= ends:

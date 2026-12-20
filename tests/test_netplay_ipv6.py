@@ -61,7 +61,33 @@ class LimitTests(unittest.TestCase):
 
     def test_an_address_is_counted_by_its_64(self):
         self.assertEqual([limits.source_of(a) for a in ('192.168.1.5', '2a01:e0a:1:2::5', '2a01:e0a:1:2:ffff:1:2:3', '2a01:e0a:1:3::5', '::1')],
-                         ['192.168.1.5', '2a01:e0a:1:2::/64', '2a01:e0a:1:2::/64', '2a01:e0a:1:3::/64', '::/64'])
+                         ['192.168.1.5', '2a01:e0a:1:2::/64', '2a01:e0a:1:2::/64', '2a01:e0a:1:3::/64', '0:0:0:0::/64'])
+        import ipaddress
+        for address in ('2A01:0E0A:0001:0002::5', '2a01:e0a::1:2:3', '2a01:e0a:1:2:3:4:5:6', 'fe80::1%12', '::', '2a01::',
+                        '2001:db8:0:0:1::1', '1::2:3:4:5:6:7'):
+            expected = ipaddress.IPv6Network((ipaddress.IPv6Address(address.split('%')[0]), 64), strict=False).network_address
+            self.assertEqual(limits.source_of(address), ':'.join(f'{part:x}' for part in struct.unpack('>4H', expected.packed[:8])) + '::/64', address)
+        self.assertEqual([limits.source_of(a) for a in ('::ffff:1.2.3.4', 'nonsense:1', '1:2:3:4:5:6:7:8:9')],
+                         ['::ffff:1.2.3.4', 'nonsense:1', '1:2:3:4:5:6:7:8:9'], 'not what a socket gives: themselves, never a /64 shared')
+
+    def test_a_strangers_datagram_costs_little_before_it_is_checked_whatever_its_family(self):
+        """Review F1: each IPv6 datagram was parsed whole before its size was looked at (about 40 µs against 1 µs)."""
+        up, _down = handshake.udp_keys(handshake.session_key(SECRET, 3, NONCE_G, NONCE_H), 1, 1)
+        receiver = datagram.HostReceiver(limits.Counters(), 0.0)
+        receiver.begin_match(1, {1: ('2a01:e0a:1:2::5', up)}, 0.0, seat_count=2)
+        good = bytearray(datagram.seal(up, wire.PING, 1, 1, 1, struct.pack('<I', 9)))
+        good[-1] ^= 1
+        sources = {family: [((f'10.{n >> 8 & 255}.{n & 255}.1' if family == 4 else f'2a02:{n:x}:1:1::{n:x}%7'), 6000) for n in range(4000)]
+                   for family in (4, 6)}
+        with mock.patch.object(datagram.sealing, 'open_', return_value=None):
+            costs = {}
+            for family, addresses in sources.items():
+                started = time.perf_counter()
+                for source in addresses:
+                    receiver.receive(dual_stack.clean(source), b'x' * 12, 0.0)
+                    receiver.receive(dual_stack.clean(source), bytes(good), 0.0)
+                costs[family] = time.perf_counter() - started
+        self.assertLess(costs[6], 3 * costs[4] + 0.02, costs)
 
     def test_refusals_joins_and_bans_hold_across_a_64_and_not_beyond(self):
         host = fake_host()
@@ -219,7 +245,7 @@ class BothFamiliesTests(unittest.TestCase):
                 with self.assertRaises(lan_transport.RoomError) as told:
                     key = internet_key.format_key(self.port, SECRET, ipv6='::1', tests=True)
                     lan_transport.RoomGuest(internet_key.parse_key(key, tests=True), 'Lea', tests=True).connect(timeout=0.6)
-                self.assertEqual(told.exception.code, 'port_closed' if six is Silent else 'no_ipv6', name)
+                self.assertEqual(told.exception.code, 'ipv6_silent' if six is Silent else 'no_ipv6', name)       # review F9
 
     def test_an_address_refused_over_one_family_still_gets_in_by_the_other_with_the_right_key(self):
         host = self.room()
@@ -288,8 +314,8 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(ipv6_address.pick([item for item in found if item.address != stable], 'Ethernet').address, card)
         self.assertIsNone(ipv6_address.pick(found[:2], 'Ethernet'), 'a temporary address alone: the key would not last the evening')
         here = lambda: [adapters.LocalAddress('192.168.1.5', 'Wi-Fi'), adapters.LocalAddress('192.168.1.6', 'Ethernet')]
-        self.assertEqual(ipv6_address.for_room('192.168.1.5', here, lambda: found).address, '2a01:e0a:7:7::1', "the room's own adapter")
-        self.assertIsNone(ipv6_address.for_room('10.0.0.9', here, lambda: found))
+        self.assertEqual(ipv6_address.for_room('192.168.1.5', None, here, lambda: found).address, '2a01:e0a:7:7::1', "the room's own adapter")
+        self.assertIsNone(ipv6_address.for_room('10.0.0.9', None, here, lambda: found))
 
     def test_linuxs_two_tables(self):
         inet6 = ('00000000000000000000000000000001 01 80 10 80       lo\n'
@@ -357,7 +383,8 @@ class BoxTests(unittest.TestCase):
         self.assertEqual(reach6.renew(hole, opener=FakeOpener(lambda request: FAULT)), 0)
 
     def test_a_box_without_a_firewall_one_that_refuses_and_half_an_opening(self):
-        self.assertEqual((self.opened(self.upnp(enabled=0)).state, self.opened(self.upnp(enabled=0)).lease), ('opened', 0))
+        self.assertEqual(self.opened(self.upnp(enabled=0)).lease, 0)
+        self.assertEqual(self.opened(self.upnp(enabled=0)).state, 'off', 'review F8: nothing was opened, it said its firewall is off')
         self.assertEqual(self.opened(self.upnp(allowed=0)).state, 'needed')
         half = self.upnp(refuse=(17,))
         self.assertEqual(self.opened(half).state, 'needed')
@@ -485,11 +512,12 @@ class WatchTests(unittest.TestCase):
                 changed.notify_all()
         self.until = lambda test: changed.acquire() and (changed.wait_for(test, 10), changed.release())[0]
         watch = room_ipv6.RoomIPv6(lambda address, state: note(self.said, (address, state)), lambda address: note(self.calls, ('move', address)),
-                                   lambda: Address6(self.here, gateway='fe80::1', scope=3) if self.here else None,
+                                   lambda current: Address6(self.here, gateway='fe80::1', scope=3) if self.here else None,
                                    opening=opening or (lambda address, *rest: (note(self.calls, ('open', address, *rest)), reach6.Hole('opened', address))[1]),
                                    renewing=renewing, closing=lambda hole: note(self.calls, ('close', hole.address)))
         self.addCleanup(watch.stop)
-        with mock.patch.object(room_ipv6, 'WATCH', 0.02), mock.patch.object(room_ipv6, 'RETRY', 0.02):
+        with mock.patch.object(room_ipv6, 'WATCH', 0.02), mock.patch.object(room_ipv6, 'RETRY', 0.02), \
+                mock.patch.object(room_ipv6, 'RENEW_FLOOR', getattr(self, 'floor', 0.0)):
             watch.start(start, LOCAL, 24611)
             yield watch
 
@@ -524,6 +552,34 @@ class WatchTests(unittest.TestCase):
             self.here = '2a01:e0a:1:3::5'                   # another address is another chance
             self.assertTrue(self.until(lambda: ('move', '2a01:e0a:1:3::5') in self.calls))
 
+    def test_a_box_that_grants_a_second_is_not_asked_every_half_second(self):
+        """Review F5: the box's lease is its word; the renewals have a floor."""
+        renewals = []
+        opening = lambda address, *rest: reach6.Hole('opened', address, lease=1)
+        with mock.patch.object(room_ipv6, 'RENEW_FLOOR', 0.2):
+            for _watch in self.run_watch(SIX, opening, lambda hole: renewals.append(time.monotonic()) or 1):
+                time.sleep(0.9)
+        self.assertLessEqual(len(renewals), 5, renewals)
+        self.assertTrue(all(b - a >= 0.18 for a, b in zip(renewals, renewals[1:])), renewals)
+
+    def test_the_address_it_has_is_kept_while_it_is_good(self):
+        """Review F7: a second stable address that appears does not move the room."""
+        first, second = Address6('2a01:e0a:1:2::bbbb', 'eth0'), Address6('2a01:e0a:1:2:21a:2bff:fe3c:4d5e', 'eth0')
+        self.assertEqual(ipv6_address.pick([second, first], 'eth0').address, first.address, 'the card number last')
+        self.assertEqual(ipv6_address.pick([second, first], 'eth0', current=second.address).address, second.address)
+        self.assertEqual(ipv6_address.pick([first], 'eth0', current=second.address).address, first.address, 'gone: another one')
+
+    def test_a_room_that_could_not_listen_on_the_new_address_says_so_not_that_ipv6_is_gone(self):
+        """Review F6."""
+        for watch in self.run_watch(SIX, start=None):
+            self.assertTrue(self.until(lambda: ('move', SIX) in self.calls))
+            watch.moved(None, refused=True)
+            self.assertTrue(self.until(lambda: (None, 'refused') in self.said))
+        model = ModelTests.model(self)
+        model.set_public(FOUR, 'upnp')
+        model.set_ipv6(None, 'refused')
+        self.assertEqual(([notice['code'] for notice in model.notices], model.reach6), (['ipv6_refused'], None))
+
     def test_the_opening_is_renewed_and_a_box_that_stops_is_said(self):
         answers = [0.05, 0, 0, 0, 0, 0, 0]
         opening = lambda address, *rest: reach6.Hole('opened', address, lease=0.05)
@@ -537,7 +593,7 @@ class WatchTests(unittest.TestCase):
         controller = lobby_client.LobbyController(library=None, model=model)
         controller.search = lambda address, port: reach.Reach(reach.WAITING)
         controller.firewall = None
-        controller.read6 = lambda address: Address6(SIX)
+        controller.read6 = lambda address, current=None: Address6(SIX)
         closed = []
         controller.ipv6_hooks = {'opening': lambda address, *rest: reach6.Hole('opened', address), 'closing': closed.append}
         controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'address6': SIX, 'port': 24611})

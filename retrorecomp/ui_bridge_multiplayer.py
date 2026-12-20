@@ -215,7 +215,7 @@ class MultiplayerServices:
             return {'error': codes.get(getattr(error, 'code', None), 'mp_bad_invitation')}
         if isinstance(config.get('room'), dict):
             found = internet_key.parse_any(config['room']['invitation'], bool(config.get('tests')))
-            if found.secret in self.mp_removed_from:
+            if self.mp_removed(found.secret):
                 return {'error': 'mp_error_kicked'}     # over IPv4 and IPv6 alike: the host refuses the address it saw only
             self.mp_join_address, self.mp_join_secret = found.address, found.secret
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
@@ -269,9 +269,30 @@ class MultiplayerServices:
         if code == 'wrong_key' and role == 'guest' and self.mp_host_wrong_key(time.monotonic()):
             code = 'too_many'
         if code == 'kicked' and role == 'guest' and self.mp_join_secret:
-            self.mp_removed_from = frozenset((*self.mp_removed_from, self.mp_join_secret))
+            self.mp_remember_removed(self.mp_join_secret)
         self.mp_leave_room()
         self.channel.event('mp_failed', detail=str(detail or ''), code=code or '', gone=gone, role=role or '')
+
+    REMOVED_KEPT, REMOVED_DAYS = 32, 1.0
+
+    def mp_removed(self, secret: bytes) -> bool:
+        """Whether the host of that room removed this player in the last day (kept in the preferences: a restart of the converter
+        changes nothing). Only a digest of the room's secret is kept, never the key."""
+        import hashlib
+        digest, now = hashlib.sha256(b'retro-recomp-removed\0' + secret).hexdigest()[:32], time.time()
+        kept = getattr(self, 'saved', {}).get('mp_removed') or []
+        return secret in self.mp_removed_from or any(isinstance(item, list) and len(item) == 2 and item[0] == digest
+                                                     and isinstance(item[1], (int, float)) and now - item[1] < self.REMOVED_DAYS * 86400
+                                                     for item in kept)
+
+    def mp_remember_removed(self, secret: bytes) -> None:
+        import hashlib
+        self.mp_removed_from = frozenset((*self.mp_removed_from, secret))
+        digest, now = hashlib.sha256(b'retro-recomp-removed\0' + secret).hexdigest()[:32], time.time()
+        kept = [item for item in (getattr(self, 'saved', {}).get('mp_removed') or [])
+                if isinstance(item, list) and len(item) == 2 and isinstance(item[1], (int, float)) and now - item[1] < self.REMOVED_DAYS * 86400]
+        if hasattr(self, 'set_preferences'):
+            self.set_preferences({'mp_removed': (kept + [[digest, int(now)]])[-self.REMOVED_KEPT:]})
 
     def mp_host_wrong_key(self, now) -> bool:
         """This PC's own count of the keys that host turned away: True while the host refuses this address without a word

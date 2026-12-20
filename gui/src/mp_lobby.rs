@@ -899,6 +899,7 @@ fn reach(room: &Room) -> (&'static str, Tone) {
 fn reach6(room: &Room) -> (&'static str, Tone) {
     match room.reach6.as_deref() {
         Some("opened") => ("mp_reach6_opened", Tone::Green),
+        Some("off") => ("mp_reach6_off", Tone::Green),
         Some("proven") => ("mp_reach_proven", Tone::Green),
         Some("needed") => ("mp_reach6_needed", Tone::Gold),
         _ => ("mp_reach_probing", Tone::Muted),

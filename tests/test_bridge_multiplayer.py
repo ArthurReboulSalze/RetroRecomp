@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -355,7 +356,7 @@ class Rooms(unittest.TestCase):
             return internet_key.format_key(24611, bytes(range(16)), ipv4=address)
 
         def fail(address, now, code='wrong_key'):
-            with patch('retrorecomp.ui_bridge_multiplayer.time', SimpleNamespace(monotonic=lambda: now)):
+            with patch('retrorecomp.ui_bridge_multiplayer.time', SimpleNamespace(monotonic=lambda: now, time=time.time)):
                 self.assertEqual(self.owner.op_mp_join(by='key', key=key(address), name='Karl', internet=True), {'ok': True})
                 self.owner.mp_failed('', code)
             return events(self.owner, 'mp_failed')[-1]['code']
@@ -384,6 +385,15 @@ class Rooms(unittest.TestCase):
         self.owner.mp_failed('', 'kicked', gone=True)
         self.assertEqual(self.owner.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'error': 'mp_error_kicked'})
         self.assertEqual(self.owner.op_mp_join(by='key', key=another, name='Karl', internet=True), {'ok': True}, 'another room')
+        # review F2: kept for a day across a restart of the converter, and nothing of the key in the preferences
+        restarted = bridge(saved=dict(self.owner.saved), mp_lock=threading.RLock(), mp_role=None, mp_games=[], mp_stale=set(),
+                           mp_controller=None, mp_invitation='', mp_pending_pick=None, mp_joined_at=None, mp_reconverting=None,
+                           mp_stale_wait=None, converting=False, looking_up=False, publish_left=Mock(), mp_log_dir=lambda: self.folder,
+                           mp_start=self.started.append)
+        self.assertEqual(restarted.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'error': 'mp_error_kicked'})
+        self.assertNotIn(bytes(range(16)).hex(), repr(self.owner.saved))
+        with patch('time.time', return_value=time.time() + 90000):
+            self.assertEqual(restarted.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'ok': True}, 'a day later')
 
     def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
         """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted

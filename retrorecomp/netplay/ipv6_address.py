@@ -96,13 +96,14 @@ def system_addresses6() -> list[Address6]:
     return []
 
 
-def pick(found, adapter: str) -> Address6 | None:
-    """The address a room takes among `found` (the module's rules), of that adapter only."""
+def pick(found, adapter: str, current: str | None = None) -> Address6 | None:
+    """The address a room takes among `found` (the module's rules), of that adapter only. The one it has (`current`) while it is still
+    good: another stable address that appears is no reason to change the key."""
     kept = [item for item in found if item.adapter == adapter and item.ready and not item.temporary and dual_stack.usable(item.address)]
-    return min(kept, key=lambda item: item.from_card, default=None)
+    return next((item for item in kept if item.address == current), None) or min(kept, key=lambda item: item.from_card, default=None)
 
 
-def for_room(ipv4: str, system=None, system6=None) -> Address6 | None:
+def for_room(ipv4: str, current: str | None = None, system=None, system6=None) -> Address6 | None:
     """The address of this PC for a room on the local address `ipv4`."""
     adapter = next((item.adapter for item in (system or adapters.system_addresses)() if item.address == ipv4 and item.adapter), None)
-    return pick((system6 or system_addresses6)(), adapter) if adapter else None
+    return pick((system6 or system_addresses6)(), adapter, current) if adapter else None
