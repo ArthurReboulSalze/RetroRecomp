@@ -202,7 +202,9 @@ test: the input delay is still counted in frames, and physical latency is not me
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
   only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
   the address yourself.
-- **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees. When it refuses,
+- **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees, and is asked again
+  for as long as the room is open. Some boxes only take a rule without an end: it goes when the room closes, but a PC that
+  stops dead leaves it there, to be removed in the box. When it refuses,
   you open it by hand in the box ("port forwarding", "NAT/PAT") towards your PC's local address; the window's help gives
   the steps for the usual French boxes, and you remove the rule after playing.
 - **When the host cannot be reached** (an address shared with other subscribers, a second router, a phone hotspot), the

@@ -58,6 +58,7 @@ class Reach:
     service: str = field(default='', compare=False, repr=False)      # UPnP: the WAN service type
     gateway: str = field(default='', compare=False, repr=False)      # NAT-PMP: the box's address
     port: int = field(default=0, compare=False, repr=False)          # the mapped port (TCP and UDP)
+    lease: float = field(default=0, compare=False, repr=False)       # seconds the box granted (0: until it is removed)
 
 
 def classify_external(address: str | None, seen_from_outside: str | None = None) -> str:
@@ -210,13 +211,13 @@ def natpmp_map_request(protocol: str, port: int, lease: int = LEASE_SECONDS) -> 
     return struct.pack('>BBHHHI', 0, opcode, 0, port, port, lease)
 
 
-def parse_natpmp_map(data: bytes, protocol: str, port: int) -> bool:
-    """Whether the box mapped `port` to itself on the same external port (another external port is not used: the key
-    names one port)."""
+def parse_natpmp_map(data: bytes, protocol: str, port: int) -> int:
+    """The seconds for which the box mapped `port` to itself on the same external port (another external port is not used:
+    the key names one port); 0 when it did not."""
     if len(data) != 16 or data[0] != 0 or data[1] != 128 + {'UDP': 1, 'TCP': 2}[protocol]:
-        return False
+        return 0
     result, _epoch, internal, external, lease = struct.unpack_from('>HIHHI', data, 2)
-    return result == 0 and internal == port and external == port and lease > 0
+    return lease if result == 0 and internal == port and external == port else 0
 
 
 # ---- (c) the site's echo ----
@@ -271,6 +272,11 @@ def search(local_address: str, port: int) -> Reach:
     IPv6 is not offered yet: the room listens on its IPv4 address only, so a key must carry an IPv4 address."""
     return find_public(local_address, port, socket_factory=udp_socket, opener=make_opener(), ipv6_reader=lambda: None,
                        allow_site=True)
+
+
+def extend(found: Reach, local_address: str) -> int:
+    """`renew` with the real sockets and opener (while the room is open)."""
+    return renew(found, local_address, socket_factory=udp_socket, opener=make_opener())
 
 
 def unmap(found: Reach) -> bool:
@@ -432,6 +438,14 @@ def upnp_map(control: str, service: str, opener, port: int, local_address: str, 
     return True
 
 
+def upnp_lease(control: str, service: str, opener, port: int, local_address: str, lease: int = LEASE_SECONDS,
+               timeout: float = HTTP_TIMEOUT) -> int | None:
+    """`upnp_map`, and once more without a lease when it is refused: many boxes take permanent mappings only (error 725). The
+    lease held (0: until it is removed, which the room's end does), or None."""
+    return next((asked for asked in dict.fromkeys((lease, 0))
+                 if upnp_map(control, service, opener, port, local_address, asked, timeout)), None)
+
+
 def upnp_unmap(control: str, service: str, opener, port: int, timeout: float = HTTP_TIMEOUT) -> bool:
     """Remove the TCP and the UDP mapping of `port` (DeletePortMapping). Both are tried; True when the box accepted both."""
     if not _valid_port(port):
@@ -513,21 +527,23 @@ def _natpmp_remove(gateway: str, socket_factory, protocol: str, port: int, timeo
 
 
 def natpmp_map(gateway: str, socket_factory, port: int, lease: int = LEASE_SECONDS, timeout: float = 2.0,
-               clock=time.monotonic) -> bool:
-    """Ask a NAT-PMP box to map `port` to this PC on the same external port, TCP then UDP. True only when both are
-    granted; when the second is refused, the first is removed again."""
+               clock=time.monotonic) -> int:
+    """Ask a NAT-PMP box to map `port` to this PC on the same external port, TCP then UDP. The seconds granted (the shorter of
+    the two), or 0; when the second is refused, the first is removed again."""
     if not _valid_port(port) or not isinstance(lease, int) or lease <= 0:
-        return False
-    done = []
+        return 0
+    done, granted = [], lease
     for protocol in PROTOCOLS:
         data = _natpmp_exchange(gateway, socket_factory, natpmp_map_request(protocol, port, lease),
                                 128 + _PMP_OPCODE[protocol], timeout, clock)
-        if data is None or not parse_natpmp_map(data, protocol, port):
+        seconds = parse_natpmp_map(data, protocol, port) if data is not None else 0
+        if not seconds:
             for held in done:
                 _natpmp_remove(gateway, socket_factory, held, port, timeout, clock)
-            return False
+            return 0
         done.append(protocol)
-    return True
+        granted = min(granted, seconds)
+    return granted
 
 
 def natpmp_unmap(gateway: str, socket_factory, port: int, timeout: float = 2.0, clock=time.monotonic) -> bool:
@@ -572,9 +588,11 @@ def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_r
             external = upnp_external_address(control, service_type, opener, http_timeout)
             if external:
                 box_address = external
-                if (classify_external(external) != 'cgnat'
-                        and upnp_map(control, service_type, opener, port, local_address, lease, http_timeout)):
-                    return Reach(UPNP, ipv4=external, mapped=True, via='upnp', control=control, service=service_type, port=port)
+                held = (None if classify_external(external) == 'cgnat' else
+                        upnp_lease(control, service_type, opener, port, local_address, lease, http_timeout))
+                if held is not None:
+                    return Reach(UPNP, ipv4=external, mapped=True, via='upnp', control=control, service=service_type, port=port,
+                                 lease=held)
     shared = box_address is not None and classify_external(box_address) == 'cgnat'
     gateway = urlparse(description).hostname if description else gateway_guess(local_address)
     if gateway and not shared:
@@ -583,8 +601,8 @@ def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_r
             box_address = box_address or external
             if classify_external(external) == 'cgnat':
                 box_address, shared = external, True
-            elif natpmp_map(gateway, socket_factory, port, lease, timeout, clock):
-                return Reach(UPNP, ipv4=external, mapped=True, via='natpmp', gateway=gateway, port=port)
+            elif held := natpmp_map(gateway, socket_factory, port, lease, timeout, clock):
+                return Reach(UPNP, ipv4=external, mapped=True, via='natpmp', gateway=gateway, port=port, lease=held)
     try:
         ipv6 = ipv6_reader()
     except Exception:                                  # a reader we were given: whatever it does, the search goes on
@@ -604,6 +622,16 @@ def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_r
     if box_address:
         return Reach(FORWARD_NEEDED, ipv4=box_address)
     return Reach(WAITING)
+
+
+def renew(reach: Reach, local_address: str, *, socket_factory, opener, timeout: float = 2.5, http_timeout: float = HTTP_TIMEOUT,
+          clock=time.monotonic) -> int:
+    """Ask for the mapping `find_public` made again, before its lease runs out. The seconds granted; 0 when the box did not."""
+    if reach.mapped and reach.via == 'upnp':
+        return LEASE_SECONDS if upnp_map(reach.control, reach.service, opener, reach.port, local_address, LEASE_SECONDS, http_timeout) else 0
+    if reach.mapped and reach.via == 'natpmp':
+        return natpmp_map(reach.gateway, socket_factory, reach.port, LEASE_SECONDS, timeout, clock)
+    return 0
 
 
 def release(reach: Reach, *, socket_factory, opener, timeout: float = 2.5, http_timeout: float = HTTP_TIMEOUT,

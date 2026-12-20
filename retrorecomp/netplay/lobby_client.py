@@ -35,6 +35,7 @@ CHAT_KEPT = 200
 NOTICES_KEPT = 50
 ROOM_CAPACITY = 4                  # the host and up to three guests
 FIREWALL_RECHECK = 15.0            # seconds between two reads of a firewall that said blocked or doubtful (a rule added meanwhile)
+RENEW_RETRY = 60.0                 # the box did not renew the port's mapping: asked again after this
 FIREWALL_SOON = 2.0                # the window came back to the front (from Windows' firewall page): read again after this
 
 
@@ -324,7 +325,8 @@ class LobbyController:
         self.answers: list[dict] = []               # this PC's answers, in order (tests, the window's own check line)
         # An Internet room's host: how its public address is searched and its box's port released (`reach`; a test gives
         # its own), and what the search found (released when the room closes).
-        self.search, self.unmap = reach.search, reach.unmap
+        self.search, self.unmap, self.extend = reach.search, reach.unmap, reach.extend
+        self._left = threading.Event()              # the room is over: the port's mapping is no longer renewed
         # A host's room: Windows' firewall is read once it is open (read-only; a test gives its own or none).
         self.firewall = firewall_check.check
         self._reach_found: 'reach.Reach | None' = None
@@ -348,7 +350,7 @@ class LobbyController:
                 self.model.reach = 'probing'
         worker = WorkerProcess(config, log=Path(log) if log else None, on_event=self.on_event, resolve=self.resolve)
         self.attach(worker)
-        self._closed = False
+        self._closed, self._left = False, threading.Event()
         return worker.start()
 
     def close(self, timeout: float = 15.0) -> None:
@@ -356,6 +358,7 @@ class LobbyController:
         with self._lock:
             worker, closed = self.worker, getattr(self, '_closed', False)
             self._closed = True
+            self._left.set()
             found, self._reach_found = self._reach_found, None
         if found is not None and found.mapped:
             try:                                   # the box's port goes when the room goes (a lease ends it anyway)
@@ -413,6 +416,34 @@ class LobbyController:
             return
         if self.model.reach != 'typed':
             self.model.set_public(found.ipv4 or found.ipv6, found.state)
+        if found.mapped and found.lease > 0:
+            self._keep_port(found, address)
+
+    def _keep_port(self, found: 'reach.Reach', address: str) -> None:
+        """The box's mapping asked again at half its lease, for as long as the room is open (the search's own thread). A box that
+        refuses is asked again every RENEW_RETRY; once the lease is over the port is shut, and the room says it is to be opened."""
+        left = self._left
+        ends, wait = self._clock() + found.lease, found.lease / 2
+        while not left.wait(wait):
+            try:
+                granted = self.extend(found, address)
+            except Exception as error:
+                from ..game_logs import swallowed
+                swallowed('keeping the port', error)
+                granted = 0
+            if left.is_set():
+                if granted:
+                    self.unmap(found)           # the room closed, and released the port, while it was asked
+                return
+            now, state = self._clock(), None
+            if granted:
+                ends, wait, state = now + granted, granted / 2, reach.UPNP
+            else:
+                wait = RENEW_RETRY
+                if now >= ends:
+                    state = reach.FORWARD_NEEDED
+            if state is not None and state != self.model.reach and self.model.reach in (reach.UPNP, reach.FORWARD_NEEDED):
+                self.model.set_public(self.model.public, state)
 
     def _firewall(self, address: str, port: int) -> None:
         """A host's room: can guests get through this PC's firewall to the worker that holds the port? Never raises."""

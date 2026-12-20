@@ -653,6 +653,34 @@ class FindPublicTests(unittest.TestCase):
         result = self.run_search(upnp=False, ipv6=RuntimeError('no interface'))
         self.assertEqual(result, reach.Reach('site', ipv4='82.65.10.20'))
 
+    def test_a_box_that_takes_permanent_mappings_only_is_asked_once_more_with_lease_0(self):
+        """N17: the first boxes with UPnP answer 725 (OnlyPermanentLeasesSupported) to any lease."""
+        def permanent(request):
+            if b'AddPortMapping' in (request.data or b'') and b'<NewLeaseDuration>0</NewLeaseDuration>' not in request.data:
+                return FAULT
+            return box_handler()(request)
+        result = self.run_search(http=permanent)
+        self.assertEqual((result.state, result.mapped, result.lease), ('upnp', True, 0))
+        self.assertEqual(self.opener.actions(), ['GetExternalIPAddress'] + ['AddPortMapping'] * 3)
+        self.assertEqual(self.run_search().lease, reach.LEASE_SECONDS)
+        self.assertEqual(self.run_search(upnp=False, natpmp=True, pmp_gateway='192.168.1.1').lease, reach.LEASE_SECONDS)
+
+    def test_a_mapping_is_renewed_the_way_it_was_made(self):
+        """N3: the lease runs out after two hours; asked again before that, by the same protocol, for the same port."""
+        held = self.run_search()
+        opener = FakeOpener(box_handler())
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=FakeNetwork(), opener=opener), reach.LEASE_SECONDS)
+        self.assertEqual(opener.actions(), ['AddPortMapping'] * 2)
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=FakeNetwork(), opener=FakeOpener(box_handler(map_ok=False))), 0)
+        held = self.run_search(upnp=False, natpmp=True, pmp_gateway='192.168.1.1')
+
+        def shorter(data, address):
+            _v, opcode, _r, internal, wanted, lease = struct.unpack('>BBHHHI', data)
+            return [(struct.pack('>BBHIHHI', 0, 128 + opcode, 0, 99, internal, wanted, 600), ('192.168.1.1', 5351))]
+        network = FakeNetwork(shorter)
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=network, opener=FakeOpener(), clock=network.clock), 600)   # what the box granted
+        self.assertEqual(reach.renew(reach.Reach('site', ipv4='1.2.3.4'), LOCAL, socket_factory=FakeNetwork(), opener=FakeOpener()), 0)
+
     def test_a_silent_network_waits_a_bounded_time(self):
         result = self.run_search(upnp=False, allow_site=False)
         self.assertEqual(result, reach.Reach('waiting'))

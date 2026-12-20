@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from retrorecomp.netplay import internet_key, invitation, lan_transport, lobby_client
 from retrorecomp.netplay.invitation import InvitationError
@@ -98,6 +99,43 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(calls['search'], [('192.168.1.58', 24700)])            # the port the room really bound
         self.assertEqual(internet_key.parse_key(model.key).address, '82.65.10.20')
         controller.close()
+        self.assertEqual(calls['unmap'], [found])
+
+    def test_the_boxs_mapping_is_renewed_while_the_room_is_open_and_its_end_is_said(self):
+        """N3: a box that honours the lease closes the port two hours after the room opened; the room said « opened » for ever."""
+        from retrorecomp.netplay import reach
+        found = reach.Reach(reach.UPNP, ipv4='82.65.10.20', mapped=True, via='upnp', port=24611, lease=0.2)
+        controller, model, calls, _ = self.controller(found)
+        granted, asked = [0.2, 0.2, 0, 0, 0], []
+
+        def extend(held, address):
+            asked.append((held, address))
+            return granted.pop(0) if granted else 0.2
+        controller.extend = extend
+        seen = []
+        with mock.patch.object(lobby_client, 'RENEW_RETRY', 0.15):
+            controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+            self.assertTrue(self.wait(lambda: len(asked) >= 2))
+            self.assertEqual((asked[0], model.reach), ((found, '192.168.1.58'), 'upnp'))
+            self.assertTrue(self.wait(lambda: (seen.append(model.reach), model.reach == 'forward_needed')[1]))     # refused until the lease ended
+            self.assertEqual(model.public, '82.65.10.20')
+            self.assertTrue(self.wait(lambda: model.reach == 'upnp'))            # the box took it again
+        controller.close()
+        count = len(asked)
+        self.assertEqual(calls['unmap'], [found])
+        threading.Event().wait(0.4)
+        self.assertLessEqual(len(asked), count + 1)                              # over with the room
+
+    def test_a_permanent_mapping_is_not_renewed_and_still_goes_with_the_room(self):
+        from retrorecomp.netplay import reach
+        found = reach.Reach(reach.UPNP, ipv4='82.65.10.20', mapped=True, via='upnp', port=24611, lease=0)
+        controller, model, calls, _ = self.controller(found)
+        controller.extend = mock.Mock()
+        controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+        self.assertTrue(self.wait(lambda: model.reach == 'upnp'))
+        threading.Event().wait(0.1)
+        controller.close()
+        controller.extend.assert_not_called()
         self.assertEqual(calls['unmap'], [found])
 
     def test_a_typed_address_is_kept_and_nothing_is_searched_for_a_local_room(self):
