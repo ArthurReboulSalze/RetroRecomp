@@ -71,6 +71,11 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
    at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
+2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
+   version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
+   often 0, a game whose keyboard handler reads code 0 after a key (Project X SE, Unreal, the Turtles' coin-op game) was ended for
+   debugging (`resload_Abort` reason 5). `ws_keyexit` stays the slave's: WHDLoad changes it only for a `QuitKey` option.
+
 3. **The machine.** The games run on the Amiga machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) (Agnus, Denise, Paula,
    the CIAs, the floppy drive), pinned at one revision and adapted at build time by `retrorecomp/amiga_vamiga.py`, which drives it
    frame by frame inside the game. Its 68000 core, Moira, is the reference CPU of the Amiga profile.

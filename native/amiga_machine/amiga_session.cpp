@@ -589,6 +589,12 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     if (rr_resload_call(&boot, 0x50, regs) != RR_RESLOAD_RETURN) return fail(error, error_size, std::string("Slave relocation: ") + boot.message);
     uint32_t loader = slave_area + peek16(slave_area + 24);   // ws_GameLoader
     if (exp_base) poke32(slave_area + 32, exp_base);          // ws_ExpMem now holds the address, as WHDLoad does
+    // ws_keydebug as WHDLoad leaves it. Its autodoc: « Starting WHDLoad version 17.0 the contents of this variable is ignored. It is always
+    // overwritten by WHDLoad with the default or the specified DebugKey »; WHDLoad 20.1 writes $78 there (read in a private run of the real
+    // WHDLoad, 20 December 2026), a code no key of the keyboard sends. Left at the slave's own value (most hold 0), a key code 0 made the slave
+    // end the program for debugging (resload_Abort reason 5): Project X SE, Unreal and the Turtles' coin-op game read 0 right after a key, from
+    // a serial register their game writes $FF into in its keyboard handshake and reads again on its next keyboard interrupt.
+    poke(nullptr, slave_area + 30, 0x78);
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does
     // (resload_LoadKick serves the older slaves at run time). A 512 KiB image (3.x) goes to the Amiga 1200, or to the Amiga 500 when it
     // is one for a 68000 (the 3.1 for the A500, A600 and A2000, 40.063): the conversion chooses it (amiga_kickstart.py).
