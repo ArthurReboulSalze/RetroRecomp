@@ -81,15 +81,17 @@ def claims_set(paths) -> bool:
     """Whether the numbered discs of one name (in their order) are one PlayStation game: every one a PlayStation disc of one disc (an
     EBOOT of several is a game already), of one region. Otherwise each is queued on its own, as before. Each disc's volume is read, not
     the whole disc."""
-    from .disc_zip import disc_path
+    from .disc_zip import disc_path, sheet_in
     regions = set()
     for path in paths:
         try:
+            if Path(path).suffix.lower() == '.zip' and not sheet_in(path):
+                return False                     # another machine's ZIP: nothing is unpacked for it
             disc = Path(disc_path(path))
             if psx_disc.disc_count(disc) != 1 or recognise(disc) is not True:
                 return False
             regions |= {identity.region for identity in psx_disc.describe(disc)}
-        except (psx_disc.DiscError, OSError, ValueError, ConversionError):
+        except Exception:                        # a claim is a yes or a no: a damaged disc costs its set, never the drop
             return False
     return len(regions) == 1
 
@@ -110,8 +112,9 @@ def playable(path) -> Path:
     from .paths import data_directory
     out = []
     for line in (line.strip() for line in lines):
-        if line and not line.startswith('#') and line.lower().endswith('.zip') and (path.parent / line).is_file():
-            line = str(Path(disc_path(path.parent / line)).resolve())
+        if line and not line.startswith('#'):
+            member = Path(line) if Path(line).is_absolute() else path.parent / line     # the written list lives elsewhere
+            line = str(Path(disc_path(member)).resolve()) if line.lower().endswith('.zip') and member.is_file() else str(member)
         out.append(line)
     key = hashlib.sha256(os.path.normcase(str(path.resolve())).encode('utf-8')).hexdigest()[:16]
     target = data_directory() / 'psx-sets' / 'unzipped' / key / path.name

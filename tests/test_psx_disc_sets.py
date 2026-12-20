@@ -122,6 +122,39 @@ class SeparateDiscsTests(unittest.TestCase):
         self.assertEqual(files, [first, other])
         self.assertFalse([key for key, _ in logs if key.endswith('_set_queued')])
 
+    def test_a_sheet_and_its_image_are_one_disc(self):
+        """Review F2: « (Disc 1).cue » beside « (Disc 1).img » is one disc, the sheet (a CloneCD set too): the set groups."""
+        discs = self.discs('Quest (Europe)')
+        for disc in discs:
+            disc.with_suffix('.bin').rename(disc.with_suffix('.img'))
+            disc.write_text(disc.read_text(encoding='utf-8').replace('.bin', '.img'), encoding='utf-8')
+        images = [disc.with_suffix('.img') for disc in discs]
+        files, logs = self.queue([*discs, *images])
+        self.assertEqual([path.suffix for path in files], ['.m3u'])
+        self.assertEqual([Path(line).name for line in files[0].read_text(encoding='utf-8').splitlines() if not line.startswith('#')],
+                         [disc.name for disc in discs])
+
+    def test_a_players_playlist_of_a_zipped_and_a_loose_disc(self):
+        """Review F3: the loose disc of a playlist that also names a ZIP is read where the playlist is."""
+        first = write_disc(self.folder, 'Quest (Europe) (Disc 1)', 1)
+        archive = self.folder / 'Quest (Europe) (Disc 1).zip'
+        with ZipFile(archive, 'w') as out:
+            out.write(first, first.name)
+            out.write(first.with_suffix('.bin'), first.with_suffix('.bin').name)
+        first.unlink(); first.with_suffix('.bin').unlink()
+        second = write_disc(self.folder, 'Quest (Europe) (Disc 2)', 2)
+        own = self.folder / 'Quest.m3u'
+        own.write_text(f'{archive.name}\n{second.name}\n', encoding='utf-8')
+        with mock.patch('retrorecomp.disc_zip._cache_root', return_value=self.root / 'unzipped'):
+            self.assertIs(psx.recognise(own), True)
+            self.assertEqual(len(psx.read_input(own).discs), 2)
+
+    def test_a_damaged_disc_costs_its_set_never_the_drop(self):
+        """Review F6: any error of a disc's reader leaves the set apart; the drop goes on."""
+        discs = self.discs('Quest (Europe)')
+        with mock.patch.object(psx.psx_disc, 'describe', side_effect=RuntimeError('damaged')):
+            self.assertFalse(psx.claims_set(discs))
+
     def test_discs_of_two_regions_under_one_name_stay_apart(self):
         first = write_disc(self.folder, 'Quest (Disc 1)', 1)
         second = write_disc(self.folder, 'Quest (Disc 2)', 2, licence=AMERICA, boot='SLUS_123.45')
