@@ -17,7 +17,7 @@ import zlib
 
 from retrorecomp import (arcade_game, arcade_regions, cps1_board, cps1_build, cps2_crypt, export_identity, gx400_board, kept_original,
                          konami_board, konami_machine, neogeo, neogeo_homebrew, neogeo_unprepare, publishing, recovered, rom_from_export as reader,
-                         romset_from_export as undone, sega_decrypt, sys16_project, sys24_board, sys32_board, xboard_board, yboard_board, zxs_build,
+                         romset_from_export as undone, sega_decrypt, sys16_project, taken_keys, sys24_board, sys32_board, xboard_board, yboard_board, zxs_build,
                          zxs_from_export, zxs_snapshot)
 from retrorecomp.capcom_catalogue import files as catalogue_files
 from retrorecomp.systems import get_profile
@@ -27,6 +27,9 @@ from test_rom_from_export import elf_with_resources, pe_with_resources
 SETS = (('cps1', 'ffight'), ('cps1', 'pang3'), ('cps1', 'dino'), ('cps1', 'forgottn'), ('konami', 'tmnt'), ('konami', 'mia'), ('konami', 'tmnt2'),
         ('konami', 'rungun'), ('gx400', 'gradius'), ('gx400', 'salamand'), ('sys16', 'shinobi'), ('sys16', 'altbeast'), ('sys18', 'shdancer'),
         ('sys24', 'bnzabros'), ('sys32', 'ga2'), ('sys32', 'jpark'), ('sys32', 'f1lap'), ('xboard', 'aburner2'), ('yboard', 'pdrift'))
+# Encrypted boards, one set each way: the CPS-2, the FD1094 of three machines, the two FD1089 and an MC-8123 sound processor.
+KEYED = (('cps2', 'ssf2'), ('sys16', 'bayroute'), ('sys16', 'aurail1'), ('sys16', 'wb35'), ('sys16', 'shinobi3'), ('sys18', 'astorm'), ('sys24', 'gground'),
+         ('xboard', 'smgp'))
 # What the game of a set never holds: PROMs, the program of the link between two cabinets. A game from 1.15.7 on keeps them beside it.
 # The unused end of Pang! 3's sound ROM is empty in the real one, which the game then gives back whole; here it is noise.
 KEPT = {'tmnt': {'proms'}, 'mia': {'proms'}, 'f1lap': {'user2'}, 'jpark': {'cpu2'}, 'pang3': {'audiocpu'}}
@@ -45,15 +48,42 @@ def authored_row(system: str, name: str) -> tuple[dict, dict]:
     return row, files
 
 
-def packed(system: str, row: dict, files: dict, found) -> bytes:
+FLIP = tuple(bytes((value ^ mask) & 0xff for value in range(256)) for mask in (0x5a, 0xa5, 0x3c))
+LOADED = random.Random('loaded').randbytes(0x40000)
+
+
+def made_up_decryption(kind, rom, key, label, address=0):
+    """A stand-in for sega_decrypt's tool, in its own forms: what a key would give, made up from the program and the key."""
+    if taken_keys.answer(key, kind, address, len(rom)) is not None:
+        return taken_keys.answer(key, kind, address, len(rom))
+    salt = key[:1] * len(rom)
+    if kind == 'fd1094':
+        images = [bytes(a ^ b for a, b in zip(rom.translate(flip), salt)) for flip in FLIP]
+        return bytes([3]) + b'\0\0\0\1\1\x17' + b''.join(images)
+    return rom.translate(FLIP[0]) + bytes(a ^ b for a, b in zip(rom.translate(FLIP[1]), salt))
+
+
+def made_up_cps2(program, key):
+    found = taken_keys.answer(key, 'cps2', 0, len(program))
+    return found if found is not None else bytes(a ^ key[0] for a in program.translate(FLIP[2]))
+
+
+@contextlib.contextmanager
+def decryption(real=False):
+    """The decryptions with made-up keys (`real`: as they are, a stand-in key answered by taken_keys and nothing else asked)."""
+    if real:
+        with patch.object(sega_decrypt, 'run_process', side_effect=AssertionError('the tool is asked')), patch.object(sys24_board, 'loaded_program', return_value=LOADED):
+            yield
+        return
+    with patch.object(sega_decrypt, '_run', side_effect=made_up_decryption), patch.object(cps2_crypt, 'decrypt', side_effect=made_up_cps2), \
+            patch.object(sys24_board, 'loaded_program', return_value=LOADED):
+        yield
+
+
+def packed(system: str, row: dict, files: dict, found, real=False) -> bytes:
     """Resource 201 of the game of a set, by the machine's own modules (the parts of `prepare` that make what the game carries)."""
     module = undone.catalogue(system)
-
-    def same(kind, rom, key, label, address=0):
-        return rom, rom
-    with patch.object(module, 'by_set', return_value={row['set']: row}), patch.object(sega_decrypt, 'two_images', side_effect=same), \
-            patch.object(sega_decrypt, 'fd1094', side_effect=lambda rom, key, label: sega_decrypt.States((rom, rom), b'\1\2\1\3')), \
-            patch.object(cps2_crypt, 'decrypt', side_effect=lambda program, key: bytes(program)):
+    with patch.object(module, 'by_set', return_value={row['set']: row}), decryption(real):
         if system in ('cps1', 'cps2'):
             with tempfile.TemporaryDirectory() as folder:
                 cps1_board.write_board(Path(folder), found, row, b'DSP' if row['machine'] in ('qsound', 'cps2') else None)
@@ -70,13 +100,20 @@ def packed(system: str, row: dict, files: dict, found) -> bytes:
             images = gx400_board.images(found, row)
         elif system in ('sys16', 'sys18'):
             board = import_module(f'retrorecomp.{system}_board').board(row)
-            images = {**sys16_project.regions(board, row, found), 'board': sys16_project.board_bytes(board, row)}
+            images = sys16_project.regions(board, row, found)
+            images = {**{name: data for name, data in images.items() if name != 'states'}, 'board': sys16_project.board_bytes(board, row) + images.get('states', b'')}
         elif system == 'sys32':
             images = sys32_board.regions(found, ('maincpu', 'soundcpu', 'tiles', 'sprites') + (('mcu',) if row['board'].startswith('v25') else ()))
             if 'mcu' in images:
                 images['v25_program'] = images.pop('mcu')
+        elif system == 'sys24':
+            images = sys24_board.decrypted(None, found, row, sys24_board.regions(found))
+            images = {**{name: data for name, data in images.items() if name not in ('states', 'settings')}, 'board': sys24_board.board_region(row) + images.get('states', b'')}
+        elif system == 'xboard':
+            images = xboard_board.regions(found)
+            images = {**{name: data for name, data in images.items() if name != 'states'}, 'board': xboard_board.board_region(row) + images.get('states', b'')}
         else:
-            images = {'sys24': sys24_board, 'xboard': xboard_board, 'yboard': yboard_board}[system].regions(found)
+            images = yboard_board.regions(found)
     return arcade_game.pack(images)
 
 
@@ -86,7 +123,7 @@ def as_built(executable, scratch) -> bytes:
 
 
 @contextlib.contextmanager
-def authored_game(system: str, name: str, *, keep=True, container=pe_with_resources):
+def authored_game(system: str, name: str, *, keep=True, container=pe_with_resources, receipt=True):
     """The catalogue's row, the files, the ZIP and the game of a made-up romset, in a scratch folder, with the catalogue answering for it."""
     row, files = authored_row(system, name)
     module = undone.catalogue(system)
@@ -106,11 +143,12 @@ def authored_game(system: str, name: str, *, keep=True, container=pe_with_resour
         kept = kept_original.missing(system, source, program) if keep else {}
         exe.write_bytes(kept_original.insert(whole, kept) if kept else whole)
         report = folder / 'conversion-report.json'
-        report.write_text(json.dumps({'tool': 'Retro-Recomp', 'system': {'id': system}, 'rom': found.metadata()}), encoding='utf-8')
+        receipt = {'export_receipt': {'sha256': hashlib.sha256(exe.read_bytes()).hexdigest()}} if receipt else {}
+        report.write_text(json.dumps({'tool': 'Retro-Recomp', 'system': {'id': system}, 'rom': found.metadata(), **receipt}), encoding='utf-8')
         game = SimpleNamespace(executable=str(exe), system=system, identity=found.sha256, title='Game', report=str(report), source='')
         out = folder / 'taken'
         out.mkdir()
-        yield SimpleNamespace(row=row, files=files, game=game, out=out, kept=kept, report=report, exe=exe)
+        yield SimpleNamespace(row=row, files=files, game=game, out=out, kept=kept, report=report, exe=exe, found=found)
 
 
 class Romsets(unittest.TestCase):
@@ -141,6 +179,43 @@ class Romsets(unittest.TestCase):
                     if item['region'] in KEPT[name]:
                         self.assertIn(item['name'], said.exception.values['files'])
                 self.assertEqual(list(made.out.iterdir()), [])
+
+    def test_a_set_without_its_key_file_is_read_with_what_its_game_holds(self):
+        for system, name in KEYED:
+            with self.subTest(name), authored_game(system, name) as made:
+                before = zlib.decompress(reader._pe_resources(made.exe.read_bytes())[201][8:])
+                taken = reader.write(made.game, made.out)
+                with zipfile.ZipFile(taken) as archive:
+                    given = {member: archive.read(member) for member in archive.namelist()}
+                keys = {item['name'] for item in undone.key_files(made.row)}
+                self.assertTrue(keys and keys <= set(given))
+                for key in keys:                        # no byte of the key file in the romset, nor in what is registered
+                    self.assertNotIn(made.files[key][:16], given[key])
+                    self.assertNotEqual(given[key], made.files[key])
+                read_through = undone.decrypted(system, made.row, undone.unpack(reader._pe_resources(made.exe.read_bytes())[201]))[1]
+                stood = {item['name'] for item in catalogue_files(made.row, system) if item['region'] in read_through}
+                self.assertEqual(bool(stood), name in ('aurail1', 'wb35', 'shinobi3'))
+                self.assertEqual({member: data for member, data in given.items() if member not in keys | stood},
+                                 {member: made.files[member] for member in given if member not in keys | stood})
+                found = get_profile(system).read_rom(taken)
+                self.assertEqual(found.sha256, made.game.identity)
+                # The game made again from the rebuilt set, the decryptions as they are: the same pack, byte for byte, and the tool never asked.
+                again = packed(system, made.row, {member: given[member] for member in given}, found, real=True)
+                self.assertEqual(zlib.decompress(again[8:]), before)
+                recovered.forget(made.out)
+                self.assertIsNone(taken_keys.answer(given[sorted(keys)[0]], *next(iter(undone.decrypted(system, made.row, undone.unpack(again))[0]))))
+
+    def test_without_the_record_of_its_export_a_set_still_asks_for_its_key(self):
+        with authored_game('sys16', 'bayroute', receipt=False) as made:
+            why = []
+            self.assertFalse(reader.available(made.game, why.append))
+            self.assertEqual(why[0].key, 'rom_export_part')
+            made.report.write_text(json.dumps({**json.loads(made.report.read_text(encoding='utf-8')), 'export_receipt': {'sha256': 'f' * 64}}), encoding='utf-8')
+            self.assertFalse(reader.available(made.game))
+            with self.assertRaises(reader.CannotGiveBack):
+                reader.write(made.game, made.out)
+            self.assertEqual(list(made.out.iterdir()), [])
+        self.assertIsNone(taken_keys.answer(b'\0' * 8192, 'fd1094', 0, 0x80000))
 
     def test_a_key_file_is_neither_kept_nor_given_back(self):
         for system, name in (('cps2', 'ssf2'), ('sys16', 'bayroute'), ('sys16', 'aurail1'), ('sys18', 'astorm'), ('sys24', 'gground'), ('xboard', 'smgp')):
@@ -283,7 +358,7 @@ class Kept(unittest.TestCase):
         self.assertGreater(len(unpacked), 2 * len(packed_program))
 
     def test_a_failure_never_stops_a_publication(self):
-        with patch.dict(reader.KEEPERS, {'zxs': lambda source, program: 1 / 0}), patch('sys.stderr'):
+        with patch.dict(reader.KEEPERS, {'zxs': lambda source, program, options: 1 / 0}), patch('sys.stderr'):
             self.assertEqual(kept_original.missing('zxs', Path('a'), Path('b')), {})
         self.assertEqual(kept_original.missing('nes', Path('a'), Path('b')), {})
 

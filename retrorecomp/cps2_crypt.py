@@ -15,7 +15,7 @@ from array import array
 from functools import lru_cache
 import sys
 
-from . import cps2_tables as tables
+from . import cps2_tables as tables, taken_keys
 
 KEY_BYTES = 20
 # What the 160 key bits hold besides the 64-bit key (MAME's notes in init_cps2crypt): words 7 and 8 are constants of every real key.
@@ -136,6 +136,8 @@ def decrypt(program: bytes, key: bytes) -> bytes:
     assemble), not the file order of the ROM chips."""
     if len(program) % 2:
         raise ValueError('A CPS-2 program is a whole number of 16-bit words.')
+    if (taken := taken_keys.answer(key, 'cps2', 0, len(program))) is not None:
+        return taken                    # a set without its key file: the image its own game holds (taken_keys)
     info = parse_key(key)
     luts_all = _network_tables()
     rom = array('H')
