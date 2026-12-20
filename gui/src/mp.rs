@@ -366,6 +366,10 @@ pub struct Mp {
     pub hits: Vec<(Rect, Hit)>,
     pub hover: Option<Hit>,
     pub pressed: Option<Hit>,
+    /// The button of the room the pad is on (mp_app.rs, mp_pad); the mouse moving takes it away.
+    pub pad: Option<Hit>,
+    /// The buttons it goes to, where they are whether or not their area shows them, and the areas they scroll in, the innermost first.
+    pub buttons: Vec<(Rect, Hit, Vec<Area>)>,
     pub scroll: HashMap<Area, i32>,
     /// What each scrolling area showed last: its room and its content's height.
     pub extent: HashMap<Area, (Rect, i32)>,
@@ -431,6 +435,7 @@ pub enum Hit {
     LetWatch(i64),
     InvitePlay(i64),
     Block(i64),
+    Kick(i64),
     Give(i64),
     ShareSwitch,
     ForcedFix,
@@ -705,6 +710,27 @@ impl Mp {
         let most = self.extent.get(&area).map_or(0, |(view, content)| (content - view.h).max(0));
         let now = self.scroll.get(&area).copied().unwrap_or(0).min(most);
         self.scroll.insert(area, (now + by).clamp(0, most));
+    }
+
+    /// The pad's button comes in view, with half its height around it.
+    pub fn pad_in_view(&mut self) {
+        let Some((mut rect, _, areas)) = self.buttons.iter().find(|(_, hit, _)| Some(*hit) == self.pad).cloned() else { return };
+        for area in areas {
+            let Some((room, _)) = self.extent.get(&area).copied() else { continue };
+            let margin = rect.h / 2;
+            let by = if rect.bottom() + margin > room.bottom() { rect.bottom() + margin - room.bottom() }
+                     else if rect.y - margin < room.y { rect.y - margin - room.y } else { 0 };
+            let before = self.scroll.get(&area).copied().unwrap_or(0);
+            self.scroll_by(area, by);
+            let moved = self.scroll.get(&area).copied().unwrap_or(0) - before;
+            rect.y -= moved;
+            // until the next picture says it again: a second press may come first
+            for (other, _, inside) in &mut self.buttons {
+                if inside.contains(&area) {
+                    other.y -= moved;
+                }
+            }
+        }
     }
 
     /// The area under the pointer that scrolls, the innermost first.

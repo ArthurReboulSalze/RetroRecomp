@@ -327,6 +327,16 @@ class MultiplayerServices:
             self.mp_call('let_in', int(guest))
         return {}
 
+    def op_mp_kick(self, guest, name):
+        """The host removes a member. `name`: who the question was about (a number goes to the next one who comes)."""
+        model = self.mp_model()
+        if self.mp_role == 'host' and model is not None and int(guest) > 0:
+            with model.lock:
+                there = any(player.get('guest') == int(guest) and player.get('name') == name for player in model.players)
+            if there:
+                self.mp_call('kick', int(guest))
+        return {}
+
     def op_mp_let_watch(self, guest):
         if self.mp_role == 'host':
             self.mp_call('watch', int(guest))

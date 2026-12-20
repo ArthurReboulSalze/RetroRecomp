@@ -709,6 +709,9 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
             buttons.push((words.t("mp_online_block"), Kind::RowSoft, Hit::Block(guest)));
         }
     }
+    if host && guest != 0 {
+        buttons.push((words.t("mp_kick"), Kind::RowSoft, Hit::Kick(guest)));
+    }
     let moves = host && seat != 0 && phase == "lobby" && guests.len() > 1;
     let small = k.ui(9.0);
     let bold = k.bold(9.0);
