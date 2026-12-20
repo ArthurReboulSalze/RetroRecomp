@@ -28,7 +28,15 @@ import hashlib
 import os
 from pathlib import Path
 import stat
+import struct
 from typing import Callable
+import zipfile
+import zlib
+
+from .game_logs import swallowed
+
+# What a reader raises on a damaged or foreign file: an ordinary answer (the file is left out), never a line in bridge.log.
+DAMAGED_FILE = (ValueError, EOFError, struct.error, zlib.error, zipfile.BadZipFile)
 
 FORMAT = 1
 MAX_FILE_BYTES = 16 * 1024 * 1024     # the largest firmware file a machine reads is a few MiB (an MVS BIOS archive)
@@ -586,7 +594,8 @@ def search(root, cancel=None, progress=None, first=()) -> Search:
                 continue
             try:
                 found = check.identify(path)
-            except Exception:       # a damaged or foreign file is left out, whatever its reader raised
+            except Exception as error:      # a damaged or foreign file is left out, whatever its reader raised
+                swallowed('firmware reader', error, *DAMAGED_FILE)
                 continue
             for option, role, rank, digest, *ident in found:
                 raw.setdefault(option, []).append(Hit(option, path, role, rank, digest, *ident))
@@ -774,7 +783,8 @@ def holds(option: str, value) -> bool:
         if size > MAX_FILE_BYTES or not recogniser.check.accepts(size, path.suffix.casefold()):
             return False
         return any(hit[0] == option for hit in recogniser.check.identify(path))
-    except Exception:
+    except Exception as error:
+        swallowed('firmware reader', error, *DAMAGED_FILE)
         return False
 
 

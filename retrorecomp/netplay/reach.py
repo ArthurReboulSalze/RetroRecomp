@@ -587,7 +587,9 @@ def find_public(local_address: str, port: int, *, socket_factory, opener, ipv6_r
                 return Reach(UPNP, ipv4=external, mapped=True, via='natpmp', gateway=gateway, port=port)
     try:
         ipv6 = ipv6_reader()
-    except Exception:                                  # a reader we were given: whatever it does, the search goes on
+    except Exception as error:                         # a reader we were given: whatever it does, the search goes on
+        from ..game_logs import swallowed
+        swallowed('ipv6 reader', error)
         ipv6 = None
     if ipv6:
         return Reach(IPV6, ipv6=ipv6)

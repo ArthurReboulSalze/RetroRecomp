@@ -14,8 +14,9 @@ from __future__ import annotations
 import queue
 import threading
 import time
-import traceback
 
+from .cover_sources import CoverServiceError
+from .game_logs import record_exception, swallowed
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
 
@@ -105,7 +106,8 @@ class FrontEndServices:
                 try:
                     path = thumbnail(self.wall_cards().cached_cover(game))
                     removed = path is None and self.wall_cards().removed(game)
-                except Exception:
+                except Exception as error:
+                    swallowed('wall cover', error, ValueError)
                     path = None
             self.channel.event('wall_cover', key=key, path=path, removed=removed)
 
@@ -135,14 +137,16 @@ class FrontEndServices:
                         return
                     try:
                         payload = cards.online_cover(game, typed) if typed else cards.online_cover(game)
-                    except Exception:
+                    except Exception as error:
+                        swallowed('online cover search', error, CoverServiceError, ValueError)
                         payload = None
                     found += bool(payload)
                     limit = None
                     if done == len(games) or not payload:
                         try:
                             returns = search_limit_returns()
-                        except Exception:
+                        except Exception as error:
+                            swallowed('cover search limit', error, CoverServiceError)
                             returns = None
                         limit = time.strftime('%H:%M', time.localtime(returns)) if returns else None
                     self.channel.event('wall_found', key=game.key, path=thumbnail(payload) if payload else None,
@@ -229,7 +233,7 @@ class FrontEndServices:
                 except Exception:       # whatever failed (library, driver, a ctypes error): never the end of the reader
                     if not failing:
                         failing = True  # said once: a library that keeps failing does not fill the log
-                        traceback.print_exc()
+                        record_exception('pad reader')
                     first = False
                     if not answered:
                         answered = True
@@ -247,7 +251,7 @@ class FrontEndServices:
             try:
                 controller.close()
             except Exception:
-                traceback.print_exc()
+                record_exception('pad close')
         return None
 
     def front_end_close(self):

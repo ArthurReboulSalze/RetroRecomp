@@ -15,6 +15,8 @@ import secrets
 import threading
 import time
 
+from .game_logs import swallowed
+
 # ---- the room ----
 
 # A game that refused one of the host's options (RRHK_REFUSED_OPTION, its text the option key), as the match driver says it
@@ -347,7 +349,8 @@ def answer_ask(listing, controller, ask, accept, auto, pseudonym) -> bool:
     passcode = secrets.token_bytes(internet_key.PASS_BYTES)
     try:
         payload = internet_key.online_payload(controller.model.key, passcode, controller.model.tests)
-    except Exception:
+    except Exception as error:
+        swallowed('room key payload', error)
         payload = None
     sealed = online_list.seal_key(listing.room, ask.ask, ask.pubkey, payload, secrets.token_bytes(32)) if payload else None
     worker = getattr(controller, 'worker', None)
