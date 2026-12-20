@@ -325,6 +325,24 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
 
+    def test_three_wrong_keys_say_wait_five_minutes_until_the_host_listens_again(self):
+        """N6: the host refuses an address for five minutes after three failed handshakes and says nothing, so the right key fails
+        too; this PC counts its own tries and says it, for that host only."""
+        from retrorecomp.netplay import internet_key
+        def key(address):
+            return internet_key.format_key(24611, bytes(range(16)), ipv4=address)
+
+        def fail(address, now, code='wrong_key'):
+            with patch('retrorecomp.ui_bridge_multiplayer.time', SimpleNamespace(monotonic=lambda: now)):
+                self.assertEqual(self.owner.op_mp_join(by='key', key=key(address), name='Karl', internet=True), {'ok': True})
+                self.owner.mp_failed('', code)
+            return events(self.owner, 'mp_failed')[-1]['code']
+        self.owner.mp_call = lambda *arguments: None
+        self.assertEqual([fail('86.214.33.17', now) for now in (0, 10, 20, 100, 319)], ['wrong_key'] * 2 + ['too_many'] * 3)
+        self.assertEqual(fail('86.214.33.18', 30), 'wrong_key')
+        self.assertEqual(fail('86.214.33.17', 40, 'port_closed'), 'port_closed')
+        self.assertEqual(fail('86.214.33.17', 321), 'wrong_key')
+
     def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
         """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted
         ask says so, and the same key pasted or joined again later says it still; a friend's key never does."""

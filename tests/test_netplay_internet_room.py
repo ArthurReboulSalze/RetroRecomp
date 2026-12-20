@@ -199,6 +199,12 @@ def loopback_refused():
     return None
 
 
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
 @unittest.skipIf(loopback_refused(), loopback_refused() or '')
 class LoopbackInternetRoomTests(unittest.TestCase):
     def test_a_guest_joins_an_internet_room_with_its_key_and_a_wrong_key_gets_port_silence(self):
@@ -218,7 +224,11 @@ class LoopbackInternetRoomTests(unittest.TestCase):
             wrong = internet_key.format_key(port, bytes(16), '127.0.0.1', tests=True)
             with self.assertRaises(lan_transport.RoomError) as refused:
                 lan_transport.RoomGuest(internet_key.parse_key(wrong, tests=True), 'Mallory', tests=True).connect(timeout=2.0)
-            self.assertIn(refused.exception.code, ('unreachable', 'port_closed'))
+            self.assertEqual(refused.exception.code, 'wrong_key')         # N6: the port is open, the key is not this room's
+            with self.assertRaises(lan_transport.RoomError) as refused:
+                closed = internet_key.format_key(free_port(), SECRET, '127.0.0.1', tests=True)
+                lan_transport.RoomGuest(internet_key.parse_key(closed, tests=True), 'Nadia', tests=True).connect(timeout=2.0)
+            self.assertEqual(refused.exception.code, 'port_closed')
         finally:
             host.close()
 

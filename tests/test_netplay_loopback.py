@@ -198,7 +198,7 @@ class LoopbackTests(unittest.TestCase):
             late = RoomGuest(invitation.parse(text, tests=True), 'Late', tests=True)
             with self.assertRaises(RoomError) as refused:
                 late.connect(timeout=2.0)
-            self.assertIn('no answer', refused.exception.reason)
+            self.assertEqual(refused.exception.code, 'wrong_key')
         finally:
             for worker in (guest, host):
                 if worker is not None:

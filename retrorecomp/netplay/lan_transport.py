@@ -51,6 +51,8 @@ BUSY_TICK, IDLE_TICK = 0.02, 0.1    # the selector's timeout: short only while s
 CAPACITY_MIN, CAPACITY_MAX = 2, 4
 NO_ANSWER = 'no answer: check the invitation, or the host\'s firewall'
 PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)'      # an Internet room's guest
+# Connected, then closed without a word: what a host does with another room's secret, or with an address it refuses for five minutes
+WRONG_KEY = 'the host turned this invitation away: it is for another room, or was tried too often'
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
               control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
               control.REJECT_PING: 'the link to this room is above its max ping'}
@@ -63,11 +65,11 @@ DYNAMIC_PORTS = range(49152, 65536)  # the IANA dynamic range
 
 def room_code(reason: str) -> str:
     """A short code for a room's sentence (`RoomError.reason`, a host_gone detail), for a window that says it in its own
-    language: unreachable, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
+    language: unreachable, port_closed, wrong_key, full, other_version, match_running, kicked, bad_invitation, not_local, port, closed, timeout,
     lost, other."""
     if reason.startswith('the room could not open a port') or reason == 'this PC could not open a datagram port':
         return 'port'
-    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', REJECTIONS[control.REJECT_FULL]: 'full',
+    known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', WRONG_KEY: 'wrong_key', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
              REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
              'this invitation is not for a room on a local network': 'bad_invitation',
@@ -1100,9 +1102,12 @@ class RoomGuest(GuestLate):
                 step = handshake.Step()
                 while not step.done:
                     sock.settimeout(max(0.05, shake.deadline - self._clock()))
-                    data = sock.recv(256)
+                    try:
+                        data = sock.recv(256)
+                    except ConnectionError:
+                        data = b''
                     if not data:
-                        raise RoomError(NO_ANSWER)
+                        raise RoomError(WRONG_KEY)
                     step = shake.feed(data, self._clock())
                     if step.closed:
                         raise RoomError(NO_ANSWER)
