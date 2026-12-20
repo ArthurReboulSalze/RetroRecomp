@@ -28,7 +28,9 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
   while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
-  its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
+  its conversion report. Since 1.15.7, two exports made by two versions of the converter are the same game when everything
+  that computes it is equal (the engine, the options, the firmware and the generated code). A guest on an older version still
+  has to convert again. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the room asks you to copy the original folder or
   to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
