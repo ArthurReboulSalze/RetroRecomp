@@ -238,6 +238,9 @@ game's films and XA sound. Every conversion now changes to each further disc, re
 drive refuses the conversion (`psx_conversion.py`). **What moves:** the PlayStation's game stamp: each PlayStation game is converted once more. A game of one disc plays the
 same. Memory cards are kept (same file, same name); a quick state of an earlier export is refused with its notice and left as it is, as at every move of this stamp.
 
+Three behaviours of the machine now match the console's (SWC2 with the GTE off, GPUSTAT bit 15 after GP0(E1h), a DMA channel disabled in DPCR):
+six games play the same, frame by frame (docs/PLAYSTATION.md, section 5).
+
 The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
 per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
 memory cards stay beside them.

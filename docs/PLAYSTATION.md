@@ -345,6 +345,11 @@ player's own BIOS, then run headless with native code and on the interpreter (Be
 - **The differences from the console** belong to the machine (Beetle PSX), not to the translation. Five programs differ in timing (access times, DMA
   chains, timers). Eight differ in named behaviours: the DMA master enable, SWC2 with COP2 disabled, GPUSTAT bit 15, code run from the scratchpad,
   I/O read widths and the MDEC's DMA readout. The two remaining pictures are above 99.6 % of the console's.
+- **Three fixed in 1.15.7** (`psx_beetle.py`, one replacement each, offered upstream on Arthur's word): SWC2 with COP2 disabled raises Coprocessor
+  Unusable (cpu/cop 19 of 19), a GP0(E1h) write clears GPUSTAT bit 15 when texture disable may not change (gpu/gp0-e1 12 of 12), and a DMA channel
+  waits while its DPCR enable bit is off (dma/dpcr 15 of 15). Measured again on the 1.15.7 code (21 December 2026): the 27 other programs print what
+  they printed, and six games give the same trace, frame by frame, on an attract route and a play route with and without them. The DMA master enable
+  and the others above stay as they are.
 - **AmiDog's tests:** `psxtest_cpu` shows every test OK; `psxtest_cpx` and `psxtest_gte` show errors; `psxtest_gpu` was not read, its screen
   stayed black for the 180-second run. They have no stated licence: they are run privately and never shipped.
 
