@@ -980,6 +980,9 @@ A reconversion or an update of these games no longer asks for a file that has le
   the program is the bytes the conversion replayed, and reads nothing of it. A Spectrum game grows by the size of its file (10 to 120 KB);
   every other game stays as it was. The report counts it (`kept_original`).
 
+On Linux, a packed game of any machine now gives its original back too: UPX does not recognise a packed Linux program followed by data, and the
+identity trailer is such data since 1.11.0, so the converter asked for the file.
+
 A key file is never kept nor given back, and neither is a BIOS. **Moves: nothing**, neither a game, a host nor a build stamp.
 
 ## Every machine: the new logo (1.15.0)

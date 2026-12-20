@@ -9,7 +9,7 @@ What a board does to its regions after the loader is undone first (`UNDO`, one r
 by a chip whose rule is public, a second half the board never reads. What the game does not hold stays unknown: a few bytes the converter
 replaced are solved from the file's CRC-32, an unused part is tried as empty or as a repeat, and the rest is missing.
 
-Never given back: a key file. A game whose processor is encrypted holds what the processor executes, not its key (`KEY_REGIONS`).
+Never given back: a key file. A game whose processor is encrypted holds what the processor executes, not its key (`is_key`).
 An interface module: no stamp hashes it.
 """
 from __future__ import annotations
@@ -23,7 +23,13 @@ from importlib import import_module
 import sys
 import zlib
 
-KEY_REGIONS = frozenset(('key', 'maincpu:key', 'subcpu:key', 'soundcpu:key'))
+
+
+def is_key(region: str) -> bool:
+    """Whether a region of a catalogue holds a key file (`key`, `maincpu:key`, `subpcb:maincpu:key`...)."""
+    return region.rpartition(':')[2] == 'key'
+
+
 MAX_PACK = 512 << 20
 # The load operations that read a file: (bytes written together, bytes skipped after them, whether the group is written backwards).
 # Both loaders' tables say the same of every operation of their catalogues (tests/test_romset_from_export.py).
@@ -362,7 +368,7 @@ def catalogue(system: str):
 
 def key_files(game: dict) -> list[dict]:
     """The key files of a set as the catalogue knows them: never their contents."""
-    return [load for region in game['regions'] if region['tag'] in KEY_REGIONS for load in region['loads'] if load.get('name')]
+    return [load for region in game['regions'] if is_key(region['tag']) for load in region['loads'] if load.get('name')]
 
 
 def keyed(system: str) -> bool:
@@ -401,9 +407,9 @@ def files_of(system: str, game: dict, pack: dict[str, bytes], kept: dict[str, by
     wanted = catalogue_files(game, system)
     sizes = {region['tag']: region['bytes'] for region in game['regions']}
     kept = {item['name']: kept[item['name']] for item in wanted if item['name'] in (kept or {})
-            and item['region'] not in KEY_REGIONS and hashlib.sha1(kept[item['name']]).hexdigest() == item['sha1']}
+            and not is_key(item['region']) and hashlib.sha1(kept[item['name']]).hexdigest() == item['sha1']}
     regions = UNDO[system].undo(game, pack, lambda tag: sizes.get(tag, 0), kept)
-    cut_files = cut(game['regions'], regions, {item['name']: item['bytes'] for item in wanted if item['region'] not in KEY_REGIONS})
+    cut_files = cut(game['regions'], regions, {item['name']: item['bytes'] for item in wanted if not is_key(item['region'])})
     found, missing = {}, []
     for item in wanted:
         data = kept.get(item['name']) or (proved(cut_files[item['name']], item) if item['name'] in cut_files else None)

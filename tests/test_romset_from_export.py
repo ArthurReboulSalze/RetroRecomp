@@ -255,8 +255,32 @@ class Kept(unittest.TestCase):
             whole = bytearray(kept_original.insert(b'MZ' * 100, {'a': b'data' * 100}))
             whole[210] ^= 0xff
             path.write_bytes(whole)
-            with self.assertRaises((ValueError, zlib.error)):
-                kept_original.read(path)
+            with patch('sys.stderr'):
+                self.assertEqual(kept_original.read(path), {})
+
+    def test_a_failure_after_the_publication_leaves_the_published_game(self):
+        with tempfile.TemporaryDirectory() as folder, patch('sys.stderr'):
+            target, report = Path(folder) / 'Game.exe', {'identity_trailer': {'sha256': 'old'}}
+            target.write_bytes(b'MZ new')
+            with patch.object(publishing, 'publish_executable', side_effect=OSError('full')):
+                self.assertFalse(kept_original.publish(target, {'x': b'y'}, report, False))
+            self.assertEqual((target.read_bytes(), report), (b'MZ new', {'identity_trailer': {'sha256': 'old'}}))
+            # It was to wait for the game to close, and the game has closed: the new one is in its place.
+            self.assertFalse(kept_original.publish(target, {'x': b'y'}, report, True))
+            self.assertEqual(kept_original.read(target), {'x': b'y'})
+
+    def test_a_packed_linux_program_is_unpacked_without_what_follows_it(self):
+        from retrorecomp.packing import UPX_LINUX
+        from retrorecomp.paths import ASSETS
+        packed_program = (ASSETS / UPX_LINUX).read_bytes()              # UPX's own program, an ELF packed by itself
+        trailer = export_identity.trailer(export_identity.record_of({'rom': {'sha256': 'c' * 64}}))
+        with tempfile.TemporaryDirectory() as folder:
+            game, scratch = Path(folder) / 'Game', Path(folder) / 'scratch'
+            scratch.mkdir()
+            game.write_bytes(kept_original.insert(packed_program + trailer, {'x.tap': b'a tape'}))
+            unpacked = reader._unpack(game, scratch)
+        self.assertEqual(unpacked[:4], b'\x7fELF')
+        self.assertGreater(len(unpacked), 2 * len(packed_program))
 
     def test_a_failure_never_stops_a_publication(self):
         with patch.dict(reader.KEEPERS, {'zxs': lambda source, program: 1 / 0}), patch('sys.stderr'):

@@ -22,6 +22,7 @@ import tempfile
 import zlib
 
 from . import export_identity
+from .game_logs import swallowed
 
 MAGIC = b'RRORIG01'
 TRAILER = struct.Struct('<Q8s')
@@ -47,7 +48,16 @@ def split(program: bytes) -> tuple[bytes, bytes]:
 
 
 def read(executable) -> dict[str, bytes]:
-    """{name: bytes} kept in the game at `executable`, each checked; {} when it keeps nothing. Only the end of the file is read."""
+    """{name: bytes} kept in the game at `executable`, each checked; {} when it keeps nothing, or a damaged block. Only the end of the file is
+    read. OSError as reading does."""
+    try:
+        return _read(executable)
+    except (ValueError, TypeError, struct.error, zlib.error) as error:
+        swallowed('kept_original.read', error)
+        return {}
+
+
+def _read(executable) -> dict[str, bytes]:
     with open(executable, 'rb') as stream:
         size = stream.seek(0, os.SEEK_END)
         stream.seek(max(0, size - export_identity.TAIL))
@@ -84,7 +94,6 @@ def insert(whole: bytes, files: dict[str, bytes]) -> bytes:
 def missing(system: str, source: Path, program: Path) -> dict[str, bytes]:
     """What `program` (the game as built, not packed) does not give back of the player's `source`: {name: bytes}, empty for most games."""
     from . import rom_from_export
-    from .game_logs import swallowed
     reader = rom_from_export.KEEPERS.get(system)
     if reader is None:
         return {}
@@ -97,12 +106,25 @@ def missing(system: str, source: Path, program: Path) -> dict[str, bytes]:
 
 def publish(target: Path, files: dict[str, bytes], report: dict, pending: bool, emit=None) -> bool:
     """Put `files` into the game just published as `target` (or waiting to be, `pending`), by the same atomic replacement; returns whether it
-    waits for the game to close. The report's record of the identity trailer names the new bytes; the program's own hash does not change."""
-    from .publishing import job_path, publish_executable
-    target = Path(target)
+    waits for the game to close. The report's record of the identity trailer names the new bytes; the program's own hash does not change.
+    The game is already published when this is called: a failure here leaves it, and its report, as they are."""
+    from .publishing import is_pending
+    try:
+        return _publish(Path(target), files, report, pending, emit)
+    except Exception as error:
+        swallowed('kept_original.publish', error)
+        return is_pending(Path(target))
+
+
+def _publish(target: Path, files: dict[str, bytes], report: dict, pending: bool, emit) -> bool:
+    from .publishing import is_pending, job_path, publish_executable
+    pending = pending and is_pending(target)                    # the game may have closed since: the new one is then in its place
     source = Path(json.loads(job_path(target).read_text(encoding='utf-8'))['staged']) if pending else target
+    added = block(files)
     whole = insert(source.read_bytes(), files)
-    handle, name = tempfile.mkstemp(prefix='kept-', dir=job_path(target).parent)
+    folder = job_path(target).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix='kept-', dir=folder)
     staged = Path(name)
     try:
         with os.fdopen(handle, 'wb') as stream:
@@ -115,5 +137,5 @@ def publish(target: Path, files: dict[str, bytes], report: dict, pending: bool, 
     trailer = report.get('identity_trailer')
     if isinstance(trailer, dict):
         trailer['sha256'] = hashlib.sha256(whole).hexdigest()
-    report['kept_original'] = {'files': len(files), 'bytes': len(block(files))}
+    report['kept_original'] = {'files': len(files), 'bytes': len(added)}
     return waits

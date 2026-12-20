@@ -45,7 +45,7 @@ import threading
 import zipfile
 import zlib
 
-from . import kept_original, packing, recovered, romset_from_export
+from . import export_identity, kept_original, packing, recovered, romset_from_export
 from .paths import ASSETS
 
 # Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge as the player gave it, per machine.
@@ -112,8 +112,16 @@ def _digest(data: bytes) -> str:
 
 
 def _unpack(executable: Path, scratch: Path) -> bytes:
-    """The program as built: the export itself when it is not packed, else `upx -d` of it on a scratch copy."""
+    """The program as built: the export itself when it is not packed, else `upx -d` of it on a scratch copy. What follows the program (the
+    identity trailer, what the game keeps of its original) is left out first: UPX does not know a packed ELF followed by data."""
     target = scratch / 'unpacked'
+    whole = executable.read_bytes()
+    program = kept_original.split(export_identity.split(whole)[0])[0]
+    if len(program) != len(whole):
+        _room(scratch, len(program), spare=32 << 20)
+        executable = scratch / 'packed'
+        executable.write_bytes(program)
+    del whole
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     private = None
     if os.name == 'nt':
@@ -131,7 +139,7 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
     if done.returncode == 0 and target.is_file():
         return target.read_bytes()
     _room(scratch, 8 * executable.stat().st_size, spare=32 << 20)    # an unpacking that failed for want of room says so
-    return executable.read_bytes()
+    return program
 
 
 def _pe_resources(data: bytes) -> dict:
