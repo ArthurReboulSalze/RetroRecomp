@@ -1,6 +1,6 @@
 """A match that runs takes a member of the room (lobby 7, session ABI 11): the part of the room's transport that carries it.
 
-`RoomHost` and `RoomGuest` (`lan_transport`, the only module of the package that imports `socket`) take these mixins; nothing
+`RoomHost` and `RoomGuest` (`lan_transport`, which with `dual_stack` holds the room's sockets) take these mixins; nothing
 here opens or names a socket. The driver decides (`late_join`); this carries:
 
 * the host: `let_in` adds a member of the room to the running match under its seat or spectator id (its datagram keys are
@@ -8,7 +8,8 @@ here opens or names a socket. The driver decides (`late_join`); this carries:
   LAUNCH_LATE, STATE_HEAD and the image in STATE_DATA chunks. `late_settled` follows the driver's word (joined, watching,
   dropped, left) in the room and its lobby. A late member whose game does not start (LAUNCHED other than ready) is reported
   (`late_refused`) and never fails the match that runs;
-* the guest: a LAUNCH_LATE is taken only for a machine THIS PC knows to load another process's state (its own
+* the guest: a LAUNCH_LATE is never taken in a room of the online list (`listed`: an accepted ask, not a room the player chose
+  by itself), to play or to watch; elsewhere only for a machine THIS PC knows to load another process's state (its own
   late_join.PROVEN_MACHINES, never a link match: a hostile host does not run our window), only while the host's roster shows this
   member waiting, being let in or watching, and only for the pick it answered "same" to; an image larger than its own
   late_join.MAX_IMAGE is refused at STATE_HEAD, before one byte of it is kept; the image is taken whole, then checked (its size and SHA-256 against STATE_HEAD, the kit's
@@ -180,18 +181,23 @@ class GuestLate:
             return
         self._last_match = launch.match_id
         proven = self._late_proven if self._late_proven is not None else late_join.PROVEN_MACHINES
-        status = self.lobby.launch_status(launch)
+        status, code = self.lobby.launch_status(launch), 'launch_refused'
         detail = 'this PC does not hold the game the host picked, in the same version'
-        if launch.machine not in proven or launch.sharing == seat_map.LINK:
-            # the gate on THIS side: a machine this PC does not know to load another process's state never gets an image
-            status, detail = control.LAUNCHED_FAILED, 'this machine does not take a player in a match that runs'
+        # The gate on THIS side, before a byte of the image is kept: a native loader gets another PC's state only from a room the
+        # player chose (never one of the online list), and only on a machine this PC knows to load another process's state.
+        if self.listed:
+            status, code = control.LAUNCHED_FAILED, 'late_listed'
+            detail = 'a room of the online list: this PC takes no match in progress from it'
+        elif launch.machine not in proven or launch.sharing == seat_map.LINK:
+            status, code = control.LAUNCHED_FAILED, 'late_machine'
+            detail = 'this machine does not take a player in a match that runs'
         save, self._save = self._save, None
         if status == control.LAUNCHED_READY and (save is None or len(save['data']) != save['size']
                                                   or hashlib.sha256(bytes(save['data'])).digest() != save['sha256']):
             status = control.LAUNCHED_FAILED
         if status != control.LAUNCHED_READY:
             stream.send(control.Launched(launch.match_id, status))
-            self._emit({'event': 'launch_refused', 'match_id': launch.match_id, 'detail': detail})
+            self._emit({'event': 'launch_refused', 'match_id': launch.match_id, 'detail': detail, 'code': code})
             self._late = {'swallow': True, 'size': None}            # its image follows: read, never kept, never counted
             return
         self._late = {'late': late, 'save': bytes(save['data']) if save['size'] else None, 'size': None}

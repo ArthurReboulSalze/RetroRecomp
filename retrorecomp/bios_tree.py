@@ -129,7 +129,7 @@ def lookup(wanted, root=None) -> dict:
 def free_choices(saved: dict, values: dict) -> list:
     """The firmware options the player chose to run with the free replacement (OpenBIOS, C-BIOS, EmuTOS...): those that held a path
     and were emptied (`saved` is the file as it was, `values` the fields as saved now), and those that were already so and stay
-    empty. A field never set and left empty is no choice: the tree may fill it. A field that names something is not free."""
+    empty. A field never set and left empty is no choice, nor is one nothing replaces (`replaceable`): the tree may fill it. A field that names something is not free."""
     held = saved.get('bios_free')
     free = {str(name) for name in held} if isinstance(held, (list, tuple, set)) else set()
     for name, value in values.items():
@@ -137,14 +137,15 @@ def free_choices(saved: dict, values: dict) -> list:
             free.discard(name)
         elif str(saved.get(name) or '').strip():
             free.add(name)
-    return sorted(free)
+    return sorted(name for name in free if replaceable(name))
 
 
 def fill_options(options: dict, root=None, free=()) -> dict:
     """`options` with the empty firmware fields filled from the tree: every conversion looks there when a field says nothing,
-    except for the options in `free`, where the player emptied the field to use the free replacement."""
+    except for the options in `free`, where the player emptied the field to use the free replacement (up to 1.15.6 the settings
+    also named there fields that have none: they are filled)."""
     from .paths import path_option_names
-    free = {str(name) for name in free} if isinstance(free, (list, tuple, set, frozenset)) else set()
+    free = {str(name) for name in free if replaceable(str(name))} if isinstance(free, (list, tuple, set, frozenset)) else set()
     empty = [name for name in path_option_names() if name not in free and not str(options.get(name) or '').strip()]
     if not empty:
         return options
@@ -297,6 +298,16 @@ def optional(option: str) -> bool:
     from .paths import console_options
     label = next((key.label for _, key in console_options('path') if key.name == option), '') or ''
     return option == 'psx_bios' or ('optional' in STRINGS[label][0] if label in STRINGS else False)
+
+
+# Fields whose label does not say « optional » although a free replacement runs without them: EmuTOS, and C-BIOS for the MSX2+'s
+# cartridges (its disks need the player's own).
+REPLACED = frozenset(('atarist_tos', 'msx2plus_bios', 'msx2plus_subrom'))
+
+
+def replaceable(option: str) -> bool:
+    """A firmware whose empty field can be the player's choice: a free replacement takes its place, or the machine does without."""
+    return option in REPLACED or optional(option)
 
 
 def short_label(text: str, machine: str) -> str:

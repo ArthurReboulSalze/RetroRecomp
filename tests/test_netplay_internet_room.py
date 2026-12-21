@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from retrorecomp.netplay import internet_key, invitation, lan_transport, lobby_client
 from retrorecomp.netplay.invitation import InvitationError
@@ -55,14 +56,39 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual((model.reach, model.public, internet_key.parse_key(model.key).address), ('upnp', '82.65.10.20', '82.65.10.20'))
         self.assertEqual(model.invitation, model.key)
         controller = lobby_client.LobbyController(library=None, model=model)
-        controller.set_public_address(' 2a01:e0a::5 ')
-        self.assertEqual((model.reach, internet_key.parse_key(model.key).addresses), ('typed', ('2a01:e0a::5',)))
+        key = model.key
+        for typed in (' 2a01:e0a::5 ', '0.0.0.0', 'my-host.example'):           # N4: no guest could join any of them
+            controller.set_public_address(typed)
+            self.assertEqual((model.reach, model.key, model.notices[-1]['code']), ('upnp', key, 'ipv4_only'))
+        controller.set_public_address(' 82.65.10.21 ')
+        self.assertEqual((model.reach, internet_key.parse_key(model.key).addresses), ('typed', ('82.65.10.21',)))
         model.apply({'event': 'launching', 'tier': 'rollback', 'prediction': 5})
         self.assertEqual(model.link['path'], 'ipv4')
         local = lobby_client.LobbyModel()
         local.apply({'event': 'launching', 'tier': 'delay'})
         self.assertEqual(local.link['path'], 'lan')
         self.assertEqual(lan_transport.room_code(lan_transport.PORT_CLOSED), 'port_closed')
+
+
+    def test_the_first_guest_from_outside_proves_the_port_and_nothing_else_does(self):
+        """N5: an address asked of the site says nothing about the port; a player who came in from the Internet does."""
+        def model_in(reach, internet=True):
+            model = lobby_client.LobbyModel()
+            model.secret, model.internet = SECRET, internet
+            model.apply({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+            model.set_public('82.65.10.20', reach)
+            return model
+        for before in ('site', 'forward_needed', 'cgnat'):
+            model = model_in(before)
+            for inside in ('192.168.1.60', '100.64.1.2'):
+                model.apply({'event': 'joined', 'guest': 1, 'name': 'Karl', 'address': inside})
+            self.assertEqual(model.reach, before)
+            model.apply({'event': 'joined', 'guest': 2, 'name': 'Zoe', 'address': '90.1.2.3'})
+            self.assertEqual((model.reach, model.public), ('proven', '82.65.10.20'))
+        for before in ('upnp', 'typed'):                                        # said better already
+            model = model_in(before)
+            model.apply({'event': 'joined', 'guest': 2, 'name': 'Zoe', 'address': '90.1.2.3'})
+            self.assertEqual(model.reach, before)
 
 
 class SearchTests(unittest.TestCase):
@@ -98,6 +124,43 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(calls['search'], [('192.168.1.58', 24700)])            # the port the room really bound
         self.assertEqual(internet_key.parse_key(model.key).address, '82.65.10.20')
         controller.close()
+        self.assertEqual(calls['unmap'], [found])
+
+    def test_the_boxs_mapping_is_renewed_while_the_room_is_open_and_its_end_is_said(self):
+        """N3: a box that honours the lease closes the port two hours after the room opened; the room said « opened » for ever."""
+        from retrorecomp.netplay import reach
+        found = reach.Reach(reach.UPNP, ipv4='82.65.10.20', mapped=True, via='upnp', port=24611, lease=0.2)
+        controller, model, calls, _ = self.controller(found)
+        granted, asked = [0.2, 0.2, 0, 0, 0], []
+
+        def extend(held, address):
+            asked.append((held, address))
+            return granted.pop(0) if granted else 0.2
+        controller.extend = extend
+        seen = []
+        with mock.patch.object(lobby_client, 'RENEW_RETRY', 0.15), mock.patch.object(lobby_client, 'RENEW_FLOOR', 0.0):
+            controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+            self.assertTrue(self.wait(lambda: len(asked) >= 2))
+            self.assertEqual((asked[0], model.reach), ((found, '192.168.1.58'), 'upnp'))
+            self.assertTrue(self.wait(lambda: (seen.append(model.reach), model.reach == 'forward_needed')[1]))     # refused until the lease ended
+            self.assertEqual(model.public, '82.65.10.20')
+            self.assertTrue(self.wait(lambda: model.reach == 'upnp'))            # the box took it again
+        controller.close()
+        count = len(asked)
+        self.assertEqual(calls['unmap'], [found])
+        threading.Event().wait(0.4)
+        self.assertLessEqual(len(asked), count + 1)                              # over with the room
+
+    def test_a_permanent_mapping_is_not_renewed_and_still_goes_with_the_room(self):
+        from retrorecomp.netplay import reach
+        found = reach.Reach(reach.UPNP, ipv4='82.65.10.20', mapped=True, via='upnp', port=24611, lease=0)
+        controller, model, calls, _ = self.controller(found)
+        controller.extend = mock.Mock()
+        controller.on_event({'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+        self.assertTrue(self.wait(lambda: model.reach == 'upnp'))
+        threading.Event().wait(0.1)
+        controller.close()
+        controller.extend.assert_not_called()
         self.assertEqual(calls['unmap'], [found])
 
     def test_a_typed_address_is_kept_and_nothing_is_searched_for_a_local_room(self):
@@ -136,6 +199,12 @@ def loopback_refused():
     return None
 
 
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
 @unittest.skipIf(loopback_refused(), loopback_refused() or '')
 class LoopbackInternetRoomTests(unittest.TestCase):
     def test_a_guest_joins_an_internet_room_with_its_key_and_a_wrong_key_gets_port_silence(self):
@@ -155,7 +224,11 @@ class LoopbackInternetRoomTests(unittest.TestCase):
             wrong = internet_key.format_key(port, bytes(16), '127.0.0.1', tests=True)
             with self.assertRaises(lan_transport.RoomError) as refused:
                 lan_transport.RoomGuest(internet_key.parse_key(wrong, tests=True), 'Mallory', tests=True).connect(timeout=2.0)
-            self.assertIn(refused.exception.code, ('unreachable', 'port_closed'))
+            self.assertEqual(refused.exception.code, 'wrong_key')         # N6: the port is open, the key is not this room's
+            with self.assertRaises(lan_transport.RoomError) as refused:
+                closed = internet_key.format_key(free_port(), SECRET, '127.0.0.1', tests=True)
+                lan_transport.RoomGuest(internet_key.parse_key(closed, tests=True), 'Nadia', tests=True).connect(timeout=2.0)
+            self.assertEqual(refused.exception.code, 'port_closed')
         finally:
             host.close()
 

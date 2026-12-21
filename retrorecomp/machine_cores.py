@@ -94,7 +94,9 @@ def is_available(core: Core) -> bool:
     module, _, function = core.available.partition(':')
     try:
         return bool(getattr(importlib.import_module(module), function)())
-    except Exception:            # a broken check offers nothing, never a crash of the Options page
+    except Exception as error:   # a broken check offers nothing, never a crash of the Options page
+        from .game_logs import swallowed
+        swallowed('core availability', error, ImportError)
         return False
 
 

@@ -21,6 +21,8 @@ import tempfile
 import threading
 import xml.etree.ElementTree as ET
 
+from .game_logs import swallowed
+
 NAME = 'gamelist.xml'
 MEDIA = 'media'
 COVERS = 'covers'
@@ -240,7 +242,8 @@ def cover_bytes(executable) -> bytes | None:
     try:
         from .artwork import _read_image
         return _read_image(Path(image))
-    except Exception:
+    except Exception as error:
+        swallowed('gamelist image', error, ValueError)
         return None
 
 
@@ -407,13 +410,16 @@ def _write_folder(folder, games, cards, names) -> bool:
     changed = False
     ours = _our_covers(folder)
     covers_before = dict(ours)
+    from .game_names import disc_tags
+    discs = disc_tags(games)            # an exe of one disc alone beside the game of all its discs: « (Disc 2 of 3) »
     for game in sorted(games, key=lambda g: Path(g.executable).name.lower()):
         exe = Path(game.executable)
         try:        # a scraped gamelist beside the source ROM is taken into the card now (and its cover, once)
             cards.from_rom_gamelist(game)
         except Exception as error:
             _log.warning('card not completed from a gamelist.xml (%s): %s', error, exe)
-        want = _wanted(game, cards, names.get(f'{game.system}/{game.identity}', ''))
+        shown = names.get(f'{game.system}/{game.identity}', '')
+        want = _wanted(game, cards, (shown or game.title) + discs[game.key] if game.key in discs else shown)
         element = found.get(exe.name.casefold())
         if element is None:
             element = ET.Element('game')

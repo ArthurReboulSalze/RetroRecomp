@@ -174,7 +174,7 @@ STRINGS = {
     'mp_publish_max_ping': ('Max ping (ms, optional)', 'Ping max (ms, facultatif)'),
     'mp_publish_spectators': ('Let players watch', 'Laisser regarder'),
     'mp_publish_note_request': ('Your address stays hidden: it goes only to the players you accept.', "Ton adresse reste cachée : elle ne va qu'aux joueurs que tu acceptes."),
-    'mp_publish_note_public': ('Public: your address is in the list, visible to anyone who reads it. Players see your ping and may watch.', 'Public : ton adresse est dans la liste, visible par quiconque la lit. Les joueurs voient ton ping et peuvent regarder.'),
+    'mp_publish_note_public': ('Public: your address is in the list, visible to anyone who reads it. Players see your ping.', 'Public : ton adresse est dans la liste, visible par quiconque la lit. Les joueurs voient ton ping.'),
     'mp_publish_listed': ('Listed in the online games.', 'Dans la liste des parties en ligne.'),
     'mp_publish_lost': ('The listing was lost. Untick and tick again to publish.', 'La publication a été perdue. Décoche puis recoche pour publier.'),
     'mp_publish_refused': ('The online list refused this room.', 'La liste en ligne a refusé ce salon.'),
@@ -182,18 +182,24 @@ STRINGS = {
     'mp_publish_need_internet': ('Publishing needs an open Internet room.', 'Publier demande un salon Internet ouvert.'),
     'mp_publish_need_account': ('Sign in to your account to publish.', 'Connecte-toi à ton compte pour publier.'),
     'mp_publish_need_firewall': ('The firewall blocks this room: it cannot be published.', 'Le pare-feu bloque ce salon : il ne peut pas être publié.'),
-    'mp_publish_need_port': ('Your router does not open the port: open it by hand first.', "Ta box n'ouvre pas le port : ouvre-le d'abord à la main."),
+    'mp_publish_need_port': ('Open the port in your router (help), then type your address in “Address and code”.', 'Ouvre le port dans ta box (aide), puis saisis ton adresse dans « Adresse et code ».'),
+    'mp_publish_need_port6': ("Allow the port in your router's IPv6 firewall, then let a friend in with the key first.", "Autorise le port dans le pare-feu IPv6 de ta box, puis fais d'abord entrer un ami avec la clé."),
+    'mp_publish_need_ipv4': ('Public needs an IPv4 route to your room: choose “On request”.', 'Public demande une route IPv4 vers ton salon : choisis « Sur demande ».'),
     'mp_publish_need_cgnat': ('Your connection cannot be reached from the Internet (a shared address).', "Ta connexion n'est pas joignable depuis Internet (adresse partagée)."),
     'mp_publish_need_wait': ('Looking for your address…', 'Recherche de ton adresse…'),
     'mp_watch_only_note': ('You watch. The host can invite you to play.', "Tu regardes. L'hôte peut t'inviter à jouer."),
-    'mp_publish_need_ipv4': ('Public needs an IPv4 route to your room: choose “On request”.', 'Public demande une route IPv4 vers ton salon : choisis « Sur demande ».'),
     'mp_online_accept': ('Accept', 'Accepter'),
     'mp_online_refuse': ('Refuse', 'Refuser'),
     'mp_online_refuse_block': ('Refuse and block', 'Refuser et bloquer'),
     'mp_online_block': ('Block', 'Bloquer'),
     'mp_online_unnamed': ('(invisible name)', '(nom invisible)'),
-    'mp_online_block_confirm': ('Block {name}? This account will no longer be able to ask to join your rooms.', 'Bloquer {name} ? Ce compte ne pourra plus demander à entrer dans tes salons.'),
+    'mp_online_block_confirm': ("Block {name}? This account leaves the room and can no longer ask to join yours. The room's key stays the same until you open a new room.", 'Bloquer {name} ? Ce compte quitte le salon et ne pourra plus demander à entrer dans les tiens. La clé du salon ne change que si tu ouvres un nouveau salon.'),
     'mp_notice_ping_refused': ('{name} was turned away: link {ping} ms, above your max of {max} ms.', '{name} a été refusé : lien de {ping} ms, au-dessus de ton maximum de {max} ms.'),
+    'mp_notice_ipv6_changed': ('Your IPv6 address changed, and the key with it: send the new one.', 'Ton adresse IPv6 a changé, et la clé avec : envoie la nouvelle.'),
+    'mp_notice_ipv6_lost': ('This PC has no IPv6 any more: the room goes on over IPv4.', "Ce PC n'a plus d'IPv6 : le salon continue en IPv4."),
+    'mp_notice_ipv6_refused': ('The room could not listen on your new IPv6 address: it goes on over IPv4.', "Le salon n'a pas pu écouter sur ta nouvelle adresse IPv6 : il continue en IPv4."),
+    'mp_notice_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7). The IPv6 address of this PC is found by itself.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7). L'adresse IPv6 de ce PC est trouvée toute seule."),
+    'mp_notice_udp_closed': ('The match did not start: nothing came from {name}. UDP port {port} of the host is probably closed (TCP is open).', "Le match n'a pas démarré : rien n'est arrivé de {name}. Le port UDP {port} de l'hôte est sans doute fermé (le TCP est ouvert)."),
     'mp_error_too_far': ('your link to this room ({ping} ms) is above its max ping', 'ton lien vers ce salon ({ping} ms) dépasse son ping max'),
     'mp_keep_open': ('Keep seats open', 'Garder des places ouvertes'),
     'mp_go_alone_note': ('You start alone: a seat stays open for a friend.', 'Tu commences seul : une place reste ouverte pour un ami.'),
@@ -204,6 +210,9 @@ STRINGS = {
     'mp_late_watching': ('Watching', 'Regarde'),
     'mp_let_in': ('Let in', 'Faire entrer'),
     'mp_let_watch': ('Watch', 'Regarder'),
+    'mp_kick': ('Remove', 'Retirer'),
+    'mp_kick_confirm': ('Remove {name} from the room? They cannot come back from the same address while it is open.', 'Retirer {name} du salon ? Impossible de revenir depuis la même adresse tant que le salon est ouvert.'),
+    'mp_kick_confirm_match': ('Remove {name} from the room? The match ends for everyone, and they cannot come back from the same address while the room is open.', 'Retirer {name} du salon ? Le match s’arrête pour tout le monde. Impossible de revenir depuis la même adresse tant que le salon est ouvert.'),
     'mp_invite_play': ('Invite to play', 'Inviter à jouer'),
     'mp_late_open': ('{n} open seats', '{n} places libres'),
     'mp_late_watchers': ('{n} watching', '{n} spectateurs'),
@@ -245,7 +254,7 @@ STRINGS = {
     'mp_mode_local': ('Local', 'Local'),
     'mp_mode_internet': ('Internet', 'Internet'),
     'mp_warn_title': ('Before playing over the Internet', 'Avant de jouer sur Internet'),
-    'mp_warn_address': ('Your public address is in the key you share.', 'Ton adresse publique est dans la clé que tu partages.'),
+    'mp_warn_address': ("Your public address is in the key you share. Over IPv6, it is this PC's own.", 'Ton adresse publique est dans la clé que tu partages. En IPv6, c’est celle de ce PC.'),
     'mp_warn_port': ('Your router opens a port while the room is open, then closes it.', 'Ta box ouvre un port tant que le salon est ouvert, puis le ferme.'),
     'mp_warn_trust': ('Share the key only with people you trust.', "Ne partage la clé qu'avec des personnes de confiance."),
     'mp_warn_ok': ('I understand, turn on Internet', "J'ai compris, activer Internet"),
@@ -274,8 +283,11 @@ STRINGS = {
     'mp_code_note': ('The code is hidden like a password: it is enough to enter your room.', 'Le code est masqué comme un mot de passe : il suffit pour entrer dans ton salon.'),
     'mp_reach_probing': ('Opening the port on your router…', 'Ouverture du port sur ta box…'),
     'mp_reach_upnp': ('Your router opened the port (UPnP)', 'Ta box a ouvert le port (UPnP)'),
-    'mp_reach_ipv6': ('Reachable over IPv6', 'Joignable en IPv6'),
-    'mp_reach_site': ('Your address was asked of retro-recomp.com (your router and IPv6 did not answer).', "On a demandé ton adresse à retro-recomp.com (ta box et l'IPv6 n'ont pas répondu)."),
+    'mp_reach_site': ('Open port {port} (TCP and UDP) in your router: it did not answer (see the help). Address found by retro-recomp.com.', "Ouvre le port {port} (TCP et UDP) dans ta box : elle n'a pas répondu (voir l'aide). Adresse trouvée par retro-recomp.com."),
+    'mp_reach_proven': ('A player came in from the Internet: the port is open.', 'Un joueur est entré depuis Internet : le port est ouvert.'),
+    'mp_reach6_opened': ('Your router says it opened the port over IPv6.', 'Ta box dit avoir ouvert le port en IPv6.'),
+    'mp_reach6_off': ('Your router says its IPv6 firewall is off.', 'Ta box dit que son pare-feu IPv6 est coupé.'),
+    'mp_reach6_needed': ("Allow port {port} (TCP and UDP) to this PC in your router's IPv6 firewall, if it has one.", 'Autorise le port {port} (TCP et UDP) vers ce PC dans le pare-feu IPv6 de ta box, si elle en a un.'),
     'mp_reach_typed': ('Address typed by hand', 'Adresse saisie à la main'),
     'mp_reach_forward': ('Open port {port} (TCP and UDP) in your router: see the help', "Ouvre le port {port} (TCP et UDP) dans ta box : voir l'aide"),
     'mp_reach_cgnat': ('Your connection cannot host from the Internet. Try: let the other player host, open the port in your router (see the help), or a VPN between friends (Tailscale, ZeroTier).', "Ta connexion ne permet pas d'héberger depuis Internet. Essaie : laisser l'autre joueur héberger, ouvrir le port dans ta box (voir l'aide), ou un VPN entre amis (Tailscale, ZeroTier)."),
@@ -287,7 +299,11 @@ STRINGS = {
     'mp_error_key_version': ('This key is from another version: update Retro-Recomp.', "Cette clé vient d'une autre version : mets Retro-Recomp à jour."),
     'mp_error_code_typo': ('This code has a typing error.', 'Ce code a une faute de frappe.'),
     'mp_error_port_closed': ("no answer: the host's port is closed (box or firewall)", "pas de réponse : le port de l'hôte est fermé (box ou pare-feu)"),
-    'mp_error_too_many': ('too many tries: wait a minute', "trop d'essais : attends une minute"),
+    'mp_error_no_ipv6': ('this room is reachable over IPv6 only, and this PC has no IPv6', "ce salon n'est joignable qu'en IPv6, et ce PC n'a pas d'IPv6"),
+    'mp_error_ipv6_silent': ("no answer over IPv6: the host's port is closed, or this PC's IPv6 does not reach the Internet", "pas de réponse en IPv6 : le port de l'hôte est fermé, ou l'IPv6 de ce PC ne va pas jusqu'à Internet"),
+    'mp_error_wrong_key': ('the host turned this key away: ask for the current one', "l'hôte a refusé cette clé : demande-lui celle du moment"),
+    'mp_error_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7). The IPv6 address of this PC is found by itself.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7). L'adresse IPv6 de ce PC est trouvée toute seule."),
+    'mp_error_too_many': ('too many tries with a wrong key: wait five minutes', "trop d'essais avec une mauvaise clé : attends cinq minutes"),
     'mp_notice_wrong_key_attempts': ('Someone is trying a wrong key.', "Quelqu'un essaie une mauvaise clé."),
     'mp_back_relaunch': ("The host changed an option: the game starts again for everyone.", "L'hôte a changé une option : la partie redémarre pour tout le monde."),
     'mp_notice_firewall_blocked': ("Firewall: guests can't get in.", 'Pare-feu : les invités ne peuvent pas entrer.'),
@@ -413,6 +429,8 @@ STRINGS = {
     'mp_errnote_launch_error': ('The match could not start on this PC.', "Le match n'a pas pu démarrer sur ce PC."),
     'mp_errnote_launch_failed': ("A player's game did not start.", "Le jeu d'un joueur n'a pas démarré."),
     'mp_errnote_launch_refused': ('Your game cannot play this match: reconvert it.', 'Ton jeu ne peut pas jouer ce match : reconvertis-le.'),
+    'mp_errnote_late_listed': ('From the online list, you cannot enter or watch a match in progress.', 'Depuis la liste en ligne, on ne peut ni entrer dans un match en cours, ni le regarder.'),
+    'mp_errnote_late_machine': ('On this machine, you cannot enter or watch a match in progress.', 'Sur cette machine, on ne peut ni entrer dans un match en cours, ni le regarder.'),
     'mp_errnote_lobby_error': ('The room refused this action.', 'Le salon a refusé cette action.'),
     'options_x68': ('Sharp X68000', 'Sharp X68000'),
     'x68_ipl': ('IPL firmware (iplrom.dat)', 'Firmware IPL (iplrom.dat)'),
@@ -426,6 +444,8 @@ STRINGS = {
     'x68_set_incomplete': ('{title} lacks disk {missing} of {total}; only the disks found are queued.', 'Il manque à {title} le disque {missing} sur {total} ; seuls les disques trouvés sont dans la file.'),
     'cdi_set_queued': ('Philips CD-i: {title}: {count} discs, one game, all of them in it. In play, « Change disc » (N) puts the next one in; a reset then starts it.',
         'Philips CD-i : {title} : {count} disques, un seul jeu, qui les contient tous. En jeu, « Changer de disque » (N) met le suivant ; un reset le démarre ensuite.'),
+    'psx_set_queued': ('PlayStation: {title}: {count} discs, one game, all of them in it. In play, « Change disc » (N) puts the next one in.',
+        'PlayStation : {title} : {count} disques, un seul jeu, qui les contient tous. En jeu, « Changer de disque » (N) met le suivant.'),
     'options_amiga': ('Commodore Amiga', 'Commodore Amiga'),
     'options_a1200': ('Commodore Amiga 1200', 'Commodore Amiga 1200'),
     'options_a1200_note': ('Commodore Amiga 1200 profile: Amiga 1200 WHDLoad installs (.lha) on the A1200 model (68EC020, AGA, 2 MiB of chip RAM). An install that asks for a Kickstart needs your own image (3.1 or 1.3): choose the file or a folder of images below and press Check; it is recognised by its content, kept only in your own exports, never shared. The code seen running from RAM is compiled to guarded native steps; the rest is counted on the interpreter. Common menus, filters, controls and F8/F9.', 'Profil Commodore Amiga 1200 : installations WHDLoad (.lha) de l’Amiga 1200, sur le modèle A1200 (68EC020, AGA, 2 Mio de mémoire chip). Une installation qui demande un Kickstart a besoin de ta propre image (3.1 ou 1.3) : choisis le fichier ou un dossier d’images ci-dessous puis appuie sur Vérifier ; elle est reconnue à son contenu, gardée seulement dans tes propres exports, jamais partagée. Le code vu en exécution depuis la RAM est compilé en étapes natives gardées ; le reste est compté sur l’interpréteur. Menus, filtres, contrôles et F8/F9 communs.'),
@@ -732,6 +752,13 @@ STRINGS = {
     'rom_from_export': ('{title}: original read back from the exported game.', '{title} : original repris du jeu exporté.'),
     'rom_export_old': ('{title}: this export is too old to give its original back; choose the original’s folder.',
                        '{title} : cet export est trop ancien pour rendre son original ; choisissez le dossier de l’original.'),
+    'firmware_from_export': ('{title}: {firmware} read back from the exported game.', '{title} : {firmware} repris du jeu exporté.'),
+    'firmware_free_replacement': ('{title}: its {firmware} is not on this PC and its game does not prove it; converted again without it (with the free replacement, if there is one).',
+                                  '{title} : son {firmware} n’est pas sur ce PC et son jeu ne le prouve pas ; reconverti sans lui (avec le remplaçant libre, s’il y en a un).'),
+    'rom_export_retry': ('Could not rebuild {title} from its game: choose its original.',
+                         'Impossible de refaire {title} à partir de son jeu : choisissez son original.'),
+    'rom_export_part': ('{title}: the exported game does not hold {files}, needed to convert it again; choose the original’s folder.',
+                        '{title} : le jeu exporté ne contient pas {files}, nécessaire pour le reconvertir ; choisissez le dossier de l’original.'),
     'rom_export_room': ('{title}: not enough free space to read the original back ({size} MB needed in {folder}).',
                         '{title} : pas assez de place pour reprendre l’original ({size} Mo nécessaires dans {folder}).'),
     'rom_export_failed': ('{title}: the original could not be read back ({reason}).',
@@ -867,7 +894,7 @@ STRINGS = {
     'help_step5': ('Share', 'Partage'),
     'help_step5_text': ('Signed in, Retro-Recomp sends your discoveries to the shared base by itself after your conversions: nothing to manage. Knowledge sends them at once if you want, or exports them as one ROM-free file. Other players can use them right away, and they earn points on the leaderboard.', 'Une fois connecté, Retro-Recomp envoie tout seul tes découvertes à la base commune après tes conversions : tu n’as rien à gérer. Connaissances les envoie tout de suite si tu veux, ou les exporte en un seul fichier sans ROM. Les autres joueurs peuvent s’en servir tout de suite, et elles rapportent des points au classement.'),
     'help_pad': ('Gamepad in this window', 'La manette dans cette fenêtre'),
-    'help_pad_lead': ('Outside the front-end. The D-pad or the left stick moves in the lists.', 'Hors du front-end. La croix ou le stick gauche se déplace dans les listes.'),
+    'help_pad_lead': ('Outside the front-end. The D-pad or the left stick moves in the lists. In a room, left or right goes to its buttons, B comes back to the list.', 'Hors du front-end. La croix ou le stick gauche se déplace dans les listes. Dans un salon, gauche ou droite va à ses boutons, B revient à la liste.'),
     'help_pad_parts': ('Recompile, Play, Multiplayer', 'Recompiler, Jouer, Multijoueur'),
     'help_pad_visible': ('Visible on the network', 'Visible sur le réseau'),
     'help_pad_page': ('A page', 'Une page'),
@@ -946,6 +973,11 @@ STRINGS = {
     'drop_unreadable': ('Some dropped files or folders could not be read.', 'Certains fichiers ou dossiers déposés sont illisibles.'),
     'queue_restored': ('{count} unfinished ROMs restored. Use Convert to resume.', '{count} ROMs du lot interrompu retrouvées. Clique sur Convertir pour reprendre.'),
     'queue_save_failed': ('Batch recovery could not be saved. Check free disk space and folder access.', 'Impossible de mémoriser la reprise du lot. Vérifie l’espace disque et l’accès au dossier.'),
+    'queue_waiting': ('{count} games of the queue are not shown: their files cannot be reached now. They stay saved; Clear list forgets them.', '{count} jeux de la file ne sont pas affichés : leurs fichiers sont inaccessibles. Ils restent enregistrés ; Vider la liste les oublie.'),
+    'queue_unreadable': ('The saved queue ({name}) cannot be read now: it is left as it is, and changes to the queue are not saved.', 'La file enregistrée ({name}) est illisible pour l’instant : elle reste telle quelle et les changements ne sont pas enregistrés.'),
+    'queue_set_aside': ('A saved queue could not be read: it was kept as {name}.', 'Une file enregistrée est illisible : elle a été gardée sous le nom {name}.'),
+    'queue_rows_refused': ('{count} rows of the saved queue could not be read and were left out.', '{count} lignes de la file enregistrée sont illisibles et ont été écartées.'),
+    'queue_too_long': ('Only the first {count} games of the queue are kept for the next start.', 'Seuls les {count} premiers jeux de la file sont gardés pour le prochain démarrage.'),
     'tagline': ('As native as possible.', 'Le plus natif possible.'),
     'library': ('GAME LIBRARY', 'BIBLIOTHÈQUE'),
     'language': ('Language', 'Langue'),
@@ -1054,6 +1086,15 @@ STRINGS = {
     'delete_game_confirm': ('Delete', 'Supprimer'),
     'delete_game_busy': ('A game cannot be deleted while a conversion, an update or a scan is running.', 'Impossible de supprimer un jeu pendant une conversion, une mise à jour ou un scan.'),
     'delete_game_running': ('Close the game before deleting it.', 'Ferme le jeu avant de le supprimer.'),
+    # A game converted one exe per disc before its discs were one game (earlier.rs, ui_bridge_earlier.py).
+    'earlier_exes': ('Old exes, one per disc', 'Anciens exes, un par disque'),
+    'earlier_keep_both': ('Keep both', 'Garder les deux'),
+    'earlier_replace': ("Replace disc 1's exe", 'Remplacer l’exe du disque 1'),
+    'earlier_notice': ('These exes were made one per disc, before the discs became one game:\n{names}\n\nRemove them? Their saves stay.',
+                       'Ces exes ont été faits un par disque, avant que les disques forment un seul jeu :\n{names}\n\nLes supprimer ? Leurs sauvegardes restent.'),
+    'earlier_remove': ('Remove', 'Supprimer'),
+    'earlier_keep': ('Keep', 'Garder'),
+    'earlier_kept': ('These exes stay (in use, or not made by Retro-Recomp):\n{names}', 'Ces exes restent (en cours d’utilisation, ou pas faits par Retro-Recomp) :\n{names}'),
     'custom_settings': ('Custom settings', 'Réglages personnalisés'),
     'custom_settings_reset': ('Reset custom settings', 'Réinitialiser les réglages'),
     'custom_settings_reset_question': ('Replace this game’s custom settings with the system’s settings?', 'Remplacer les réglages personnalisés de ce jeu par ceux du système ?'),
@@ -1354,9 +1395,10 @@ STRINGS = {
     'tip_psx_static_discovery': ('Off by default. Also turns code found on the disc (compressed overlays included) into native code before the game has run it, so parts the conversion never played need the interpreter much less. The game gets 55 to 80 MB bigger and the conversion a few minutes longer (measured on two games). The game can also run slower: Gran Turismo 2 took 11 to 20 % more time per frame (timed). Same pictures; the report counts these instructions apart.', 'Désactivé par défaut. Transforme aussi en code natif le code trouvé sur le disque (overlays compressés compris) avant que le jeu l’exécute : les passages que la conversion n’a pas joués sollicitent beaucoup moins l’interpréteur. Le jeu grossit de 55 à 80 Mo et la conversion dure quelques minutes de plus (mesuré sur deux jeux). Le jeu peut aussi devenir plus lent : Gran Turismo 2 prend 11 à 20 % de temps en plus par image (mesuré). Mêmes images ; le rapport compte ces instructions à part.'),
     'psx_bios': ('PlayStation BIOS (file or folder)', 'BIOS PlayStation (fichier ou dossier)'),
     'options_cdi': ('Philips CD-i', 'Philips CD-i'),
-    'options_cdi_note': ('Philips CD-i: discs as CHD or CUE/BIN in raw sectors. Your own player ROM (CD-i 220 F2 or 200), checked by its hash, is needed and is never supplied. The disc is held inside the game.',
-                         'Philips CD-i : disques en CHD ou CUE/BIN, en secteurs bruts. Ta propre ROM de lecteur (CD-i 220 F2 ou 200), vérifiée par son empreinte, est nécessaire et n’est jamais fournie. Le disque est contenu dans le jeu.'),
+    'options_cdi_note': ('Philips CD-i: discs as CHD or CUE/BIN in raw sectors. Your own player ROM (CD-i 220 F2 or 200), checked by its hash, is needed and is never supplied. The disc is held inside the game. Games with films also need your Digital Video cartridge ROM (in development).',
+                         'Philips CD-i : disques en CHD ou CUE/BIN, en secteurs bruts. Ta propre ROM de lecteur (CD-i 220 F2 ou 200), vérifiée par son empreinte, est nécessaire et n’est jamais fournie. Le disque est contenu dans le jeu. Les jeux avec des films demandent aussi ta ROM de cartouche Digital Video (en développement).'),
     'cdi_player_rom': ('Philips CD-i player ROM (file, ZIP or folder)', 'ROM de lecteur Philips CD-i (fichier, ZIP ou dossier)'),
+    'cdi_cartridge_rom': ('Digital Video cartridge ROM (optional)', 'ROM de cartouche Digital Video (facultative)'),
     'options_saturn': ('Sega Saturn', 'Sega Saturn'),
     'options_saturn_note': ('Sega Saturn profile (in development, developer only): discs as CUE/BIN, CHD or ISO with your own BIOS (MPR-17933, North America, first), checked by its hash and never supplied. It converts nothing yet.', 'Profil Sega Saturn (en développement, réservé au développeur) : disques en CUE/BIN, CHD ou ISO, avec ton propre BIOS (MPR-17933, Amérique du Nord, pour commencer), vérifié par son empreinte et jamais fourni. Pour l’instant il ne convertit rien.'),
     'saturn_bios': ('Sega Saturn BIOS (file or folder)', 'BIOS Sega Saturn (fichier ou dossier)'),
@@ -1423,6 +1465,7 @@ STRINGS = {
     'created_look': ('Ready · check the picture', 'Créé · image à vérifier'),
     'route_verdict_black': ('Check this game before counting on it: the picture is nearly always black on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image est presque toujours noire sur tous les parcours de test (parcours : {log})."),
     'route_verdict_still': ('Check this game before counting on it: the picture stops moving very early on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image se fige très tôt sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_needs_tos': ("Needs Atari's TOS 1.04 (EmuTOS cannot run it): add yours in Options > Atari ST, then convert again.", "Demande le TOS 1.04 d'Atari (EmuTOS ne le fait pas tourner) : ajoute le tien dans Options > Atari ST, puis reconvertis."),
     'route_verdict_interpreted': ('up to {percent} % of the processor was interpreted there', "jusqu'à {percent} % du processeur y était interprété"),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
@@ -1896,7 +1939,7 @@ STRINGS = {
     'load_roms_at_start': ('Load the ROMS folder at start', 'Charger le dossier ROMS au démarrage'),
     'tip_load_roms_at_start': ('At start, queue the games of the ROMS folder.', 'Au démarrage, met en file les jeux du dossier ROMS.'),
     'restore_queue_at_start': ('Restore the queue at start', 'Rétablir la file au démarrage'),
-    'tip_restore_queue_at_start': ('At start, bring back the queue as you left it, without reading its files again. Off: the queue starts empty.', 'Au démarrage, rétablit la file comme tu l’as laissée, sans relire ses fichiers. Désactivé : la file démarre vide.'),
+    'tip_restore_queue_at_start': ('At start, bring back the queue as you left it. Off: only the ROMS folder (its own option) and an unfinished run come back.', 'Au démarrage, rétablit la file comme tu l’as laissée. Désactivé : seuls le dossier ROMS (son option) et un lot interrompu reviennent.'),
     'tip_start_front_end_fullscreen': ('The front-end opened at start fills the screen. X on the gamepad or F11 bring the window back.', 'Le front-end ouvert au démarrage occupe tout l’écran. X à la manette ou F11 ramènent la fenêtre.'),
     # « Pad light » (HOST_KIT D61), Options › Common.
     'pad_light': ('Pad light (DualShock 4, DualSense)', 'Lumière de la manette (DualShock 4, DualSense)'),
@@ -2060,6 +2103,15 @@ LOG_TRANSLATIONS = {
     'Catalogue de covers invalide.': 'The box art catalogue is not valid.',
     'La console de cette ROM a changé depuis son ajout au lot.': 'The console of this ROM changed since it was added; add it again.',
     "Impossible d'enregistrer le profil vidéo.": 'The video profile could not be saved.',
+    # the lines batch.py and core.py write that the table did not know (found by tests/test_log_english.py)
+    'Conversion arrêtée ; l’export précédent est conservé.': 'Conversion stopped; the previous export is kept.',
+    'Jeu déjà généré ; remplacement désactivé.': 'Game already generated; replacement is turned off.',
+    'Cette ROM est identifiée comme Game Gear ; cette version cible la Master System.': 'This ROM is identified as Game Gear; this version targets the Master System.',
+    "L'en-tête indique une ROM Master System, pas Game Gear.": 'The header says Master System ROM, not Game Gear.',
+    'Le profil vidéo doit préciser ntsc ou pal.': 'The video profile must say ntsc or pal.',
+    'Le profil vidéo doit utiliser la section [video].': 'The video profile must use the [video] section.',
+    'Le profil vidéo contient plusieurs valeurs standard.': 'The video profile holds several standard values.',
+    'Ce dump est un jeu Master System (entrée révisée), pas Game Gear.': 'This dump is a Master System game (revised entry), not Game Gear.',
 }
 # The steps of dependencies() that the window names in every language (gui_updates.py): the same line in the log, in the
 # player's language (English keeps its own wording above and in LOG_PATTERNS).
@@ -2075,6 +2127,9 @@ LOG_STEP_KEYS = {
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
     (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
+    (r'^Contenu ROM identique à « (.*) » malgré le nom différent\.$', r'Same ROM content as "\1" despite the different name.'),
+    (r'^Choisis une ROM au format (.*) : aucun en-tête ne confirme la console\.$', r'Choose a ROM in \1 format: no header confirms the console.'),
+    (r"^L'interface du moteur a changé ; adaptation nécessaire : (.*)$", r'The engine interface changed; adaptation needed: \1'),
     (r'^Icône : la cartouche Retro-Recomp\.$', r"Icon: the Retro-Recomp cartridge."),
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
@@ -2125,7 +2180,7 @@ LOG_PATTERNS = [
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown',
+                 'route_verdict_still', 'route_verdict_needs_tos', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
                  'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
@@ -2164,6 +2219,68 @@ def step_timeout_text(text: str, language: str = 'en') -> str | None:
         return None
     message = tr('step_timed_out', language, step=_step_name(found.group(1)), limit=_limit_text(found.group(2)))
     return text[:found.start()] + message + text[found.end():]
+
+
+class SaidError(ValueError):
+    """An error whose sentence is the player's language (a row's message, a dialog) and that the log says in English: `english`."""
+
+    def __init__(self, text: str, english: str):
+        super().__init__(text)
+        self.english = english
+
+
+def english_of(error: BaseException) -> str:
+    """What the log says of an error: the English of a SaidError, else the error's own text (log_text turns the core's French into English)."""
+    return getattr(error, 'english', None) or str(error) or type(error).__name__
+
+
+@lru_cache(maxsize=16)
+def _log_back_rules(language: str):
+    """For a language other than English and French: the sentences a conversion's lines can carry in that language (the core's
+    own `tr` calls and what log_text turns into it), as (key, a pattern that reads them back, the French source or None)."""
+    rules = []
+    for key in ('newer_export', 'step_timed_out', *LOG_SENTENCES):
+        template = catalog(language).get('ui', {}).get(key, STRINGS[key][0])
+        parts, seen, built = re.split(r'\{(\w+)(?::[^}]*)?\}', template), set(), []
+        for at, part in enumerate(parts):
+            if at % 2 == 0:
+                built.append(re.escape(part.replace('{{', '{').replace('}}', '}')))
+            else:
+                built.append(f'(?P={part})' if part in seen else f'(?P<{part}>.*?)')
+                seen.add(part)
+        built = ''.join(built)
+        rules.append((key, re.compile(r'(?P<_before>.*?)' + built + r'(?P<_after>.*)', re.DOTALL), None))
+    for source, key in LOG_STEP_KEYS.items():
+        rules.append((key, re.compile(re.escape(tr(key, language))), source))
+    return tuple(rules)
+
+
+def log_back(text: str, language: str) -> str:
+    """A conversion line that the core already put in the player's language (sega8_conversion wraps its emit with log_text(language),
+    and batch.py says « newer export » in it) turned back into English, for the log, which is English in every language. Lines in
+    English or French, and any line these rules do not know, come back unchanged."""
+    language = language_code(language)
+    if language in ('en', 'fr') or not text:
+        return text
+    for key, pattern, source in _log_back_rules(language):
+        if source is not None:
+            if text == tr(key, language):
+                return log_text(source, 'en')
+            continue
+        found = pattern.fullmatch(text)
+        if found:
+            values = {name: value for name, value in found.groupdict().items() if not name.startswith('_')}
+            return found.group('_before') + tr(key, 'en', **values) + found.group('_after')
+    batch = BATCH_LINE.match(text)
+    if batch:
+        at = batch.end()
+        while (at := text.find('] ', at)) >= 0:
+            message = text[at + 2:]
+            back = log_back(message, language)
+            if back != message:
+                return text[:at + 2] + back
+            at += 1
+    return text
 
 
 def log_text(text: str, language: str = 'en') -> str:

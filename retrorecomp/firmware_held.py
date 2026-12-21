@@ -69,6 +69,11 @@ def _cdi(path, tr) -> str:
     return _one(tr, rom.known.model if rom else '')
 
 
+def _cdi_cartridge(path, tr) -> str:
+    from .cdi_rom import cartridge
+    return _one(tr, 'Digital Video (VMPEG)' if cartridge(path) else '')
+
+
 def _saturn(path, tr) -> str:
     from .saturn_bios import SaturnBiosError, find
     try:
@@ -78,7 +83,8 @@ def _saturn(path, tr) -> str:
 
 
 ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx}       # said even when nothing is set
-SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'saturn_bios': _saturn}
+SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'cdi_cartridge_rom': _cdi_cartridge,
+          'saturn_bios': _saturn}
 
 
 def _by_content(option: str, path: Path, tr) -> str:

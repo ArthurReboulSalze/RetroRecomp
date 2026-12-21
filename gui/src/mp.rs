@@ -18,9 +18,12 @@ pub const CHECKS: [&str; 8] = ["none", "asking", "same", "other", "missing", "fa
 pub const BLOCKING: [&str; 5] = ["other", "missing", "failed", "no_report", "rebuilt"];
 pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "seat_left", "seat_silent", "host_closed", "desync",
                                "boot_mismatch", "error", "launch_failed", "relaunch"];
-pub const NOTICES: [&str; 8] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
-                                "firewall_ok", "ping_refused"];
-pub const ERRORS: [&str; 4] = ["launch_error", "launch_failed", "launch_refused", "lobby_error"];
+pub const NOTICES: [&str; 13] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
+                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only", "ipv6_changed", "ipv6_lost", "ipv6_refused"];
+pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
+/// Watching from the online list is off (retrorecomp/multiplayer_services.py, LIST_WATCHING: change both together): the publish
+/// card does not show its box.
+pub const LIST_WATCHING: bool = false;
 pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_converter"), ("engine", "mp_reason_engine"),
                                         ("options", "mp_reason_options"), ("learned paths", "mp_reason_paths"),
                                         ("firmware", "mp_reason_firmware"), ("identity rules", "mp_reason_rules"),
@@ -165,6 +168,9 @@ pub struct Room {
     pub code: String,
     pub public: Option<String>,
     pub reach: Option<String>,
+    /// The same over IPv6: this PC's own address, when the room listens on it too.
+    pub public6: Option<String>,
+    pub reach6: Option<String>,
     pub firewall: Option<String>,
     pub firewall_cause: String,
     pub firewall_network: String,
@@ -363,6 +369,10 @@ pub struct Mp {
     pub hits: Vec<(Rect, Hit)>,
     pub hover: Option<Hit>,
     pub pressed: Option<Hit>,
+    /// The button of the room the pad is on (mp_app.rs, mp_pad); the mouse moving takes it away.
+    pub pad: Option<Hit>,
+    /// The buttons it goes to, where they are whether or not their area shows them, and the areas they scroll in, the innermost first.
+    pub buttons: Vec<(Rect, Hit, Vec<Area>)>,
     pub scroll: HashMap<Area, i32>,
     /// What each scrolling area showed last: its room and its content's height.
     pub extent: HashMap<Area, (Rect, i32)>,
@@ -428,6 +438,7 @@ pub enum Hit {
     LetWatch(i64),
     InvitePlay(i64),
     Block(i64),
+    Kick(i64),
     Give(i64),
     ShareSwitch,
     ForcedFix,
@@ -489,6 +500,7 @@ pub fn read_room(event: &Json) -> Room {
         back: (!back.is_null()).then(|| (back.get("match_id").display(), back.get("reason").str().to_string())),
         internet: event.get("internet").bool(), invitation: event.get("invitation").str().to_string(),
         code: event.get("code").str().to_string(), public: opt_text(event.get("public")), reach: opt_text(event.get("reach")),
+        public6: opt_text(event.get("public6")), reach6: opt_text(event.get("reach6")),
         firewall: opt_text(event.get("firewall")), firewall_cause: event.get("firewall_cause").str().to_string(),
         firewall_network: event.get("firewall_network").str().to_string(),
         listed: event.get("listed").arr().iter().map(int).collect(), refused: opt_text(event.get("refused")),
@@ -702,6 +714,27 @@ impl Mp {
         let most = self.extent.get(&area).map_or(0, |(view, content)| (content - view.h).max(0));
         let now = self.scroll.get(&area).copied().unwrap_or(0).min(most);
         self.scroll.insert(area, (now + by).clamp(0, most));
+    }
+
+    /// The pad's button comes in view, with half its height around it.
+    pub fn pad_in_view(&mut self) {
+        let Some((mut rect, _, areas)) = self.buttons.iter().find(|(_, hit, _)| Some(*hit) == self.pad).cloned() else { return };
+        for area in areas {
+            let Some((room, _)) = self.extent.get(&area).copied() else { continue };
+            let margin = rect.h / 2;
+            let by = if rect.bottom() + margin > room.bottom() { rect.bottom() + margin - room.bottom() }
+                     else if rect.y - margin < room.y { rect.y - margin - room.y } else { 0 };
+            let before = self.scroll.get(&area).copied().unwrap_or(0);
+            self.scroll_by(area, by);
+            let moved = self.scroll.get(&area).copied().unwrap_or(0) - before;
+            rect.y -= moved;
+            // until the next picture says it again: a second press may come first
+            for (other, _, inside) in &mut self.buttons {
+                if inside.contains(&area) {
+                    other.y -= moved;
+                }
+            }
+        }
     }
 
     /// The area under the pointer that scrolls, the innermost first.

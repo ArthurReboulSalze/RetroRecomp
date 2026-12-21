@@ -5,6 +5,9 @@ generically (`route_warnings`: the picture stopped changing early); this table s
 SHA-256 of the dump (the report's `source_identity`), each sentence something the reference run showed on the panel boots of 13 November
 2026. It changes nothing a conversion does: no protection is answered, skipped or patched, and no route is chosen from it. Words about a
 game, never its bytes.
+
+`BOOT_RESOLUTION` is the other reviewed table, and it does change the machine: the games that ask for a higher resolution than the low one
+start their desktop in it. Keyed by the SHA-256 of the first disk's image, so a ZIP and the bare image are the same game.
 """
 from __future__ import annotations
 
@@ -24,11 +27,20 @@ ROUTE_STOPS: dict[str, str] = {
         "the converter does not answer or skip it",
     '1f204778eb5298535821944c74f2cc2d1f853bdfbfad33de63924ba8abb77805':
         "Metro-Cross: on EmuTOS the screen stays blank; the game starts its own title with the player's own TOS 1.04 (Options > Atari ST)",
-    '407ada38c7050f5d86557464a484f10149e7a279b35f0be8d5b398906bf0613c':
-        "Trinity: the game says that its screen resolution is too low and exits; it asks for a higher resolution than the low-resolution colour screen this machine starts in",
     '1d04ed8256e85f30930c20cd9f9c4f07a8bf4aa89339cef334d8f14a22e93219':
         "Pharaoh III: on EmuTOS its program ends in a 'Panic: Bus Error'; it starts its menu with the player's own TOS 1.04 (Options > Atari ST)",
 }
+
+
+BOOT_RESOLUTION: dict[str, str] = {
+    # Trinity (Europe) (r11): "Your screen resolution is too low" in low resolution (and in high); its title and play in medium.
+    '8409cfc0e9edb51e1f00a998eac394e1e05a5f3e863faa2fafbccb350d15c019': 'med',
+}
+
+
+def boot_resolution(disk_sha256: str) -> str | None:
+    """The desktop resolution a reviewed first disk starts in ("med"), None for any other disk: the TOS's own."""
+    return BOOT_RESOLUTION.get(disk_sha256)
 
 
 def route_stops(source_identity: str) -> list[str]:

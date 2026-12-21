@@ -103,6 +103,9 @@ pub enum Kind {
 pub struct Kit<'k, 'a, 'b> {
     pub p: &'k mut Paint<'a, 'b>,
     pub hits: Vec<(Rect, Hit)>,
+    pub buttons: Vec<(Rect, Hit, Vec<Area>)>,
+    /// The scrolling areas being drawn, the outermost first.
+    pub inside: Vec<Area>,
     pub fields: Vec<(Field, Rect)>,
     pub hover: Option<Hit>,
     pub pressed: Option<Hit>,
@@ -132,6 +135,10 @@ impl Kit<'_, '_, '_> {
 
     /// Where `hit` can be pointed at: the part of `rect` that shows.
     pub fn hit(&mut self, rect: Rect, hit: Hit) {
+        if crate::mp_app::pad_takes(&hit) {
+            self.buttons.retain(|(_, known, _)| *known != hit);      // a card drawn once to be measured, then in its place
+            self.buttons.push((rect, hit, self.inside.iter().rev().copied().collect()));
+        }
         let shown = rect.intersect(self.p.c.clip);
         if !shown.is_empty() {
             self.hits.push((shown, hit));
@@ -456,6 +463,7 @@ pub fn colours(p: &Paint) -> Colours {
 /// Start drawing a scrolling `area` in `room`: the clip narrowed, and the content's top (scrolled).
 pub fn begin(k: &mut Kit, mp: &Mp, area: Area, room: Rect) -> (Rect, i32) {
     let saved = k.p.c.clip;
+    k.inside.push(area);
     k.p.c.clip = saved.intersect(room);
     let content = mp.extent.get(&area).map_or(0, |(_, content)| *content);
     let first = mp.scroll.get(&area).copied().unwrap_or(0).min((content - room.h).max(0)).max(0);
@@ -465,6 +473,7 @@ pub fn begin(k: &mut Kit, mp: &Mp, area: Area, room: Rect) -> (Rect, i32) {
 /// The end of a scrolling area: the clip back, its extent kept, its bar drawn. `bottom`: where its content ended.
 pub fn end(k: &mut Kit, mp: &mut Mp, area: Area, room: Rect, saved: Rect, top: i32, bottom: i32) {
     k.p.c.clip = saved;
+    k.inside.pop();
     let content = bottom - top;
     let most = (content - room.h).max(0);
     let first = mp.scroll.get(&area).copied().unwrap_or(0).clamp(0, most);
@@ -545,11 +554,20 @@ pub fn with_kit(ui: &mut Ui, p: &mut Paint, pane: bool, draw: impl FnOnce(&mut K
     let mut mp = std::mem::take(&mut ui.mp);
     let windows = ui.target.to_lowercase().contains("windows");
     let mut kit = Kit {
-        p, hits: Vec::new(), fields: Vec::new(), hover: mp.hover, pressed: mp.pressed, editing: mp.editing.take(),
+        p, hits: Vec::new(), buttons: Vec::new(), inside: Vec::new(), fields: Vec::new(), hover: mp.hover, pressed: mp.pressed, editing: mp.editing.take(),
         pics: std::mem::take(&mut ui.mp_pictures), windows, pane,
     };
     draw(&mut kit, &mut mp, &Words { strings: &ui.strings, systems: &ui.systems });
+    // the pad's button: a gold ring around it
+    if let Some((rect, _)) = mp.pad.and_then(|pad| kit.hits.iter().find(|(_, hit)| *hit == pad).copied()) {
+        let (gap, width) = (kit.px(3.0), kit.px(2.0));
+        let ring = rect.inset(-gap, -gap);
+        let radius = if pane { kit.px(5.0) + gap } else { ring.h / 2 };
+        let gold = kit.p.pal.gold_hover;
+        kit.p.c.round_frame(ring, radius, width, gold);
+    }
     mp.hits = kit.hits;
+    mp.buttons = kit.buttons;
     mp.fields = kit.fields;
     mp.editing = kit.editing;
     ui.mp_pictures = kit.pics;
@@ -567,8 +585,7 @@ pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
         let height = k.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - k.px(16.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         mp.frame = frame;
-        k.p.c.fill(frame, pal.gold);
-        k.p.c.fill(frame.inset(1, 1), pal.background);
+        k.p.card(frame, pal.gold, pal.background);
         let area = Rect::new(frame.x + k.px(16.0), frame.y + k.px(14.0), frame.w - k.px(32.0), frame.h - k.px(28.0));
         let saved = k.p.c.clip;
         k.p.c.clip = saved.intersect(frame);
@@ -1086,7 +1103,9 @@ pub fn online_rows(k: &mut Kit, mp: &Mp, words: &Words, list: Rect, top: i32) ->
                 Some(ms) => words.f("mp_online_ping", &[("ms", Arg::N(ms as f64))]),
                 None => words.t("mp_online_ping_unknown"),
             });
-            parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            if room.spectators > 0 {
+                parts.push(words.f("mp_online_watching", &[("n", Arg::N(room.watching as f64)), ("max", Arg::N(room.spectators as f64))]));
+            }
         }
         if !room.mine {
             parts.push(words.t("mp_online_not_mine"));

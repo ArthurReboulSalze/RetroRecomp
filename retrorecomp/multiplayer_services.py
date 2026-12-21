@@ -15,6 +15,8 @@ import secrets
 import threading
 import time
 
+from .game_logs import swallowed
+
 # ---- the room ----
 
 # A game that refused one of the host's options (RRHK_REFUSED_OPTION, its text the option key), as the match driver says it
@@ -140,11 +142,15 @@ def stamp_now(report):
 
 STEP_SECONDS = 0.5
 PINGS_AT_ONCE = 16                  # Public rooms probed in one round, one probe per address (review S5)
-REACHABLE = ('upnp', 'ipv6', 'typed', 'site')
-REACHABLE_IPV4 = ('upnp', 'typed', 'site')       # Public needs an IPv4 route (contract §9): the list gives IPv4 addresses only
+# A room is listed once its port is known open: by the box, on the player's word, or by a first guest from the Internet.
+REACHABLE = ('upnp', 'typed', 'proven')
+REACHABLE6 = ('opened', 'off', 'proven')       # the same over IPv6. A Public room needs the IPv4 one: the site lists IPv4 addresses only
+# Watching from the online list, host and guest: off since 1.15.7, until the loaders of a running match are proven against a
+# hostile image. The card's choice is kept and the window hides its box (gui/src/mp.rs, LIST_WATCHING: change both together).
+LIST_WATCHING = False
 PENDING_WATCH = 300.0               # seconds a watch ask, answered yes, counts against the free watch slots until it arrives
 BLOCKED_KEPT = 150                  # online_list.MAX_BLOCKED
-NEEDS = {'forward_needed': 'mp_publish_need_port', 'cgnat': 'mp_publish_need_cgnat', 'probing': 'mp_publish_need_wait',
+NEEDS = {'forward_needed': 'mp_publish_need_port', 'site': 'mp_publish_need_port', 'cgnat': 'mp_publish_need_cgnat', 'probing': 'mp_publish_need_wait',
          'waiting': 'mp_publish_need_wait', None: 'mp_publish_need_wait'}
 ASK_WORDS = {'accepted': 'mp_online_accepted', 'expired': 'mp_online_expired', 'cancelled': 'mp_online_cancelled'}
 REFUSED_WORDS = {'full': 'mp_online_refused_full', 'closed': 'mp_online_refused', 'refused': 'mp_online_refused'}
@@ -265,25 +271,22 @@ def online_pseudonym() -> str:
     return name if isinstance(name, str) else ''
 
 
-def publish_ipv4(model) -> bool:
-    public = getattr(model, 'public', None)
-    return model.reach in REACHABLE_IPV4 and isinstance(public, str) and bool(public) and ':' not in public
-
-
 def publish_reason(host: bool, model, public: bool, pseudonym=None) -> str | None:
-    """Why this room cannot be published, as an interface key; None when it can. Public needs an IPv4 route: the list gives
-    IPv4 addresses only, so a room reachable over IPv6 alone is offered « On request » (review S1)."""
+    """Why this room cannot be published, as an interface key; None when it can."""
     if not host or model is None or not model.internet or model.room != 'open':
         return 'mp_publish_need_internet'
     if not (online_pseudonym() if pseudonym is None else pseudonym):
         return 'mp_publish_need_account'
     if model.firewall == 'blocked':
         return 'mp_publish_need_firewall'
-    if model.reach not in REACHABLE or not model.key:
-        return NEEDS.get(model.reach, 'mp_publish_need_wait')
-    if public and not publish_ipv4(model):
-        return 'mp_publish_need_ipv4'
-    return None
+    if model.key and model.reach in REACHABLE:
+        return None
+    reach6 = getattr(model, 'reach6', None)
+    if model.key and reach6 in REACHABLE6:
+        return 'mp_publish_need_ipv4' if public else None
+    if model.reach == 'cgnat' and reach6 == 'needed':
+        return 'mp_publish_need_port6'
+    return NEEDS.get(model.reach, 'mp_publish_need_wait')
 
 
 def ping_ms(text) -> int | None:
@@ -308,7 +311,7 @@ def publish_fields(model, choices) -> dict | None:
     playing = 1 + sum(1 for p in guests if p.get('role') != 'watching' and (phase == 'lobby' or p.get('in_match')))
     free = max(0, seats - playing) if phase == 'lobby' else vacant
     public = choices['public']
-    slots = 8 if public and choices['watch'] else 0
+    slots = 8 if LIST_WATCHING and public and choices['watch'] else 0
     watching = min(slots, watching + choices.get('pending', 0))     # answered yes, not arrived yet (review N8)
     if free == 0 and watching >= slots:
         return None                     # nothing to offer: the room is withdrawn at once
@@ -347,7 +350,8 @@ def answer_ask(listing, controller, ask, accept, auto, pseudonym) -> bool:
     passcode = secrets.token_bytes(internet_key.PASS_BYTES)
     try:
         payload = internet_key.online_payload(controller.model.key, passcode, controller.model.tests)
-    except Exception:
+    except Exception as error:
+        swallowed('room key payload', error)
         payload = None
     sealed = online_list.seal_key(listing.room, ask.ask, ask.pubkey, payload, secrets.token_bytes(32)) if payload else None
     worker = getattr(controller, 'worker', None)

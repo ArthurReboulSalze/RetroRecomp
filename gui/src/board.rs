@@ -279,8 +279,7 @@ impl Board {
         let height = p.px(812.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.background);
+        p.card(frame, pal.gold, pal.background);
         let (pad_x, pad_y) = (p.px(18.0), p.px(14.0));
         let inner = Rect::new(frame.x + pad_x, frame.y + pad_y, frame.w - 2 * pad_x, frame.h - 2 * pad_y);
         // the top: the trophy, the title, the rules' link and the state; the period's switch at the right
@@ -362,8 +361,7 @@ impl Board {
             let w = lines.iter().map(|text| p.text.width(text, body)).max().unwrap_or(0) + p.px(28.0);
             let h = lines.len() as i32 * line + p.px(20.0);
             let tip = Rect::new(self.rules.x.min(frame.right() - w - p.px(8.0)), self.rules.bottom() + p.px(6.0), w, h);
-            p.c.fill(tip, pal.border);
-            p.c.fill(tip.inset(1, 1), pal.panel);
+            p.card(tip, pal.border, pal.panel);
             let mut ty = tip.y + p.px(10.0);
             for text in &lines {
                 p.text.draw(p.c, text, tip.x + p.px(14.0), ty, body, pal.text);

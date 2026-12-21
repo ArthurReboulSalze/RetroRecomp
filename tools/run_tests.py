@@ -296,7 +296,7 @@ def run(args) -> int:
         if under_load:
             print(f'failed under load only, passed alone ({seconds:.1f} s): ' + ', '.join(under_load))
         if still:
-            print(output.rstrip())
+            print(output.rstrip().encode(sys.stdout.encoding or 'utf-8', 'replace').decode(sys.stdout.encoding or 'utf-8'))
         failed = still
     if failed:
         print(f'FAILED: {len(failed)} module(s): {" ".join(sorted(failed))}')

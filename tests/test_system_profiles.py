@@ -478,7 +478,7 @@ class ConvertedOptionsTests(unittest.TestCase):
     def test_batch_hands_every_converter_its_worker_count_option(self):
         seen = {}
 
-        def record(parallel, index, item, count, system, game_output, reports, target, previous, emit, options):
+        def record(parallel, index, item, count, system, game_output, reports, target, previous, emit, options, *earlier):
             seen.update(options)
             return {'status': 'error', 'message': '', 'rom': str(item.path), 'title': item.title,
                     'system': item.system, 'sha256': item.sha256}

@@ -307,7 +307,7 @@ CBIOS = Upstream(
 
 EMU2413 = Upstream(
     'emu2413', 'digital-sound-antiques/emu2413', 'develop', 'YM2413 (OPLL) sound chip: MSX-MUSIC on the MSX family', 'MIT',
-    'emu2413.c and emu2413.h v1.6.4, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
+    'emu2413.c and emu2413.h v1.7.1, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
     'revision.json, the same files the NES engine vendors); compiled into an MSX2+ game and an MSX or MSX2 one that plays FM, with its notice (licenses/emu2413.md)',
     Pin('json', 'native/msx_machine/emu2413/revision.json', 'commit'))
 

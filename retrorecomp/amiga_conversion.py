@@ -714,6 +714,48 @@ def game_entry(source, kick=None, system: str = 'amiga') -> Path:
     return entry / f'kick-{kick.sha256[:16]}' if kick is not None else entry
 
 
+# The Amiga 1200's memory since 1.15.7 (Arthur, 20 December 2026: « Pour tous », after a ten-game measure): every ExpMem in the fast RAM
+# at $200000 and the slave area at the start of the slow RAM (native/amiga_machine/amiga_session.cpp, exp_in_fast). Before, an ExpMem that
+# fitted sat at $C00000 with the slave area after it. For those installs the code of ExpMem and of the slave area changed address, the chip
+# RAM did not: an address of the slow RAM remembered or received from before means something else now, one of the chip RAM the same, and
+# one of the fast RAM can only come from now (the old layout had no fast RAM for them). So what the library remembers, the paths offered
+# (the shared base, imported files, the player's own record) and the player's F12 record lose their rows in the slow RAM for those installs;
+# the fresh runs of each conversion observe the slave area again.
+SLOW_RAM = (0xC00000, 0xD80000)
+
+
+def moved_window(model: 'Model', exp_mem: int) -> tuple[int, int] | None:
+    """The addresses (low, end) whose meaning the 1.15.7 layout changed for an install of `model` with this ws_ExpMem, or None when
+    nothing moved: the Amiga 500, an install without ExpMem, or one whose ExpMem was already in fast RAM (too large for the slow RAM)."""
+    size = abs(int(exp_mem or 0))
+    if model.system != 'a1200' or not size:
+        return None
+    slave_area = (SLOW_RAM[0] + size + 0xFFF) & ~0xFFF
+    return None if slave_area + 0x7FFF0 >= SLOW_RAM[1] else SLOW_RAM
+
+
+def outside(window, pairs) -> list:
+    """The (address, ...) pairs not in `window` (all of them when `window` is None)."""
+    return [pair for pair in pairs if window is None or not window[0] <= pair[0] < window[1]]
+
+
+def record_outside(model: 'Model', window, record):
+    """The player's own record without its span rows in `window` (the Kickstart rows stay), or the record itself when it has none there
+    or cannot be read; None when nothing would be left."""
+    if window is None or not isinstance(record, dict):
+        return record
+    knowledge = model.knowledge
+    try:
+        knowledge.validate_record(record)
+        hints = knowledge.hints(record)
+    except (ValueError, KeyError, TypeError):
+        return record
+    kept = {(name, row) for name, row in hints if name != knowledge.span_path or not window[0] <= row[0] < window[1]}
+    if kept == hints:
+        return record
+    return knowledge.rebuild(record, kept) if kept else None
+
+
 def exact_pairs(pairs, isa=None) -> set:
     """The (pc, words) of observed 12-byte windows cut to the instruction each starts with (`m68k_media_knowledge.exact`): the form of a shared
     path, and of the instructions rebuilt from one. A window that does not hold a whole instruction is left out."""
@@ -731,13 +773,14 @@ def install_media(source) -> bytes | None:
         return None
 
 
-def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500) -> tuple[set, set, dict]:
+def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500, moved=None) -> tuple[set, set, dict]:
     """(RAM rows, Kickstart addresses, info): the instructions the shared base, an imported file and this player's own record name for this
     install, rebuilt from the player's own install (and Kickstart), and what each gave or why it was ignored (`amiga_knowledge.shared_rows`).
 
     Build input only: the rows go to the generator and are never added to the observations the library keeps. They are read through the same
     checks as an observation file, so a record that names what the generator cannot take fails the conversion (and the batch then converts
-    again without the imported discoveries; one that came from the player's own record is left out like the remembered observations)."""
+    again without the imported discoveries; one that came from the player's own record is left out like the remembered observations).
+    `moved` (`moved_window`): addresses whose meaning changed since the records were made; their rows are left out (`info['moved']`)."""
     from . import amiga_knowledge, knowledge
     if media is None:
         return set(), set(), {'qualified': 0, 'library': 0, 'imported': 0, 'ignored': {'install': 'unreadable'}}
@@ -745,6 +788,10 @@ def shared_hints(source, media, kick_image, *, use_library=True, model: Model = 
                                              qualified=knowledge.qualified_game(model.system, source.game_key),
                                              imported=knowledge.imported_game(model.system, source.game_key),
                                              library=amiga_knowledge.library_record(source.game_key, model.system) if use_library else None)
+    if moved is not None:
+        kept = outside(moved, rows)
+        info['moved'] = len(rows) - len(kept)
+        rows = kept
     observed = get_profile(model.system).observed_code
     ram, kick = set(), set()
     low, end = model.knowledge.firmware_window       # the Kickstart's window of this model: $FC0000 (A500), $F80000 (A1200)
@@ -764,13 +811,13 @@ def played_pairs(windows) -> list[tuple[int, str]]:
     return [(address, bytes(data[:len(data) // 2 * 2]).hex()) for address, data in windows or () if len(data) >= 2]
 
 
-def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model: Model = A500, played=()) -> tuple[dict | None, dict | None]:
+def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model: Model = A500, played=(), moved=None) -> tuple[dict | None, dict | None]:
     """(record, counts) of this conversion's fresh reference runs and of the instructions the player's game ran during play that this
     conversion made native (`played`, from `played_pairs`; 1.7.9, the owner's decision of 16 November 2026: play reaches code the routes do
     not, and other players gain it), merged with the player's own record of the install (`amiga_knowledge.promote`). `counts['play']` says
     what play added: the instructions it named that the fresh runs did not see (`new`) and how many of those sit in the install (`tied`,
     `anchored`) or stay private (code a game unpacks or builds). (None, None) when the media cannot be read or the record cannot be made (the
-    conversion is not failed for it)."""
+    conversion is not failed for it). `moved` (`moved_window`): the held record's rows there are dropped before the merge."""
     from . import amiga_knowledge
     if media is None:
         return None, None
@@ -779,7 +826,7 @@ def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model
     new = sorted(play - fresh)
     try:
         record, counts = model.knowledge.promote(source.game_key, media, kick_image, [{'pc': pc, 'words': words} for pc, words in sorted(fresh | play)],
-                                                 sorted(fresh_kick), previous=amiga_knowledge.library_record(source.game_key, model.system))
+                                                 sorted(fresh_kick), previous=record_outside(model, moved, amiga_knowledge.library_record(source.game_key, model.system)))
         ram = model.knowledge.translate(media, None, [{'pc': pc, 'words': words} for pc, words in new], ())[2]['ram']
     except ValueError:
         return None, None
@@ -867,9 +914,10 @@ def cover_source(source, work: Path, title: str) -> Path:
     return stand_in
 
 
-def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
+def load_remembered(memory: Path, kick, emit, moved=None) -> tuple[set, set, list]:
     """The (instructions, Kickstart addresses, what was ignored) the library remembers of this install; a file that cannot be read
-    (damaged, or past the bounds of an observation) is ignored, never a reason to stop."""
+    (damaged, or past the bounds of an observation) is ignored, never a reason to stop. `moved` (`moved_window`): addresses whose meaning
+    changed since they were remembered, left out."""
     samples: set = set()
     addresses: set = set()
     ignored: list = []
@@ -881,10 +929,16 @@ def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
             emit('Amiga: the remembered Kickstart addresses are unreadable; this conversion uses its own only.')
     if (memory / OBSERVATIONS).is_file():
         try:
-            samples |= set(read_observations(memory / OBSERVATIONS))
+            remembered = read_observations(memory / OBSERVATIONS)
         except (OSError, ValueError, ConversionError):
             ignored.append('observations')
             emit('Amiga: the remembered observations are unreadable; this conversion uses its own only.')
+        else:
+            kept = outside(moved, remembered)
+            if len(kept) < len(remembered):
+                emit(f'Amiga: {len(remembered) - len(kept)} remembered instructions of the slow RAM are left out (the Amiga 1200\'s memory '
+                     'changed in 1.15.7).')
+            samples |= set(kept)
     return samples, addresses, ignored
 
 
@@ -922,7 +976,9 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
     stamp = sdk_stamp()
-    base = ROOT / '.build/amiga' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]
+    # One folder per toolchain on Linux too: a build folder keeps its compiler in CMake's cache, so a conversion with the system's compilers
+    # after one with Retro-Anvil (or the reverse) reused the other's and failed the same way (GitHub issue 22).
+    base = ROOT / '.build/amiga' / (('win' if os.name == 'nt' else 'linux') + toolchain_suffix()) / stamp[:12]
     base.mkdir(parents=True, exist_ok=True)
     if not output:
         from .paths import games_directory
@@ -947,6 +1003,12 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if kick is not None:
             place_kickstart(work / 'install', kick)
         slave: amiga_whdload.Slave = extracted['install'].slave
+        moved = moved_window(model, slave.exp_mem)
+        kept_windows = outside(moved, windows)
+        if len(kept_windows) < len(windows):
+            emit(f'Amiga: {len(windows) - len(kept_windows)} windows of the play record in the slow RAM are left out (the Amiga 1200\'s memory '
+                 'changed in 1.15.7).')
+        windows = kept_windows
         pad = cd32_pad(source, extracted['slave'])      # the reference runs hold the same pads as the exported game
         count = max(1000, min(int(frames or 3000), 36000))
         answer = ROUTE_ANSWERS.get(source.sha256) if qualification_events is None else None
@@ -996,7 +1058,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         before = (len(samples), len(kick_addresses))
         ignored: list = []
         if use_remembered:
-            remembered_samples, remembered_addresses, ignored = load_remembered(memory, kick, emit)
+            remembered_samples, remembered_addresses, ignored = load_remembered(memory, kick, emit, moved)
             samples |= remembered_samples
             kick_addresses |= remembered_addresses
         added = (len(samples) - before[0], len(kick_addresses) - before[1])
@@ -1005,7 +1067,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if dropped_reason is not None:
             emit('Amiga: the remembered observations are left out of this conversion; its own replace them in the library.')
         media = install_media(source)
-        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model)
+        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model, moved=moved)
         received_all = set(received_ram)           # for `knowledge.received`
         received_ram -= exact_pairs(samples, model.isa)      # what this conversion observed itself is generated from its own window
         if hints_used.get('library') and trace is not None:
@@ -1147,7 +1209,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         # The shared path record: numbers about this install's own media (and Kickstart), made from the fresh reference runs of this
         # conversion and from the player's own play record it made native (every check above passed). What cannot be tied to them stays
         # private and is counted; received paths never enter it.
-        record, promotion = promoted_record(source, media, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows))
+        record, promotion = promoted_record(source, media, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows), moved)
         from .m68k_media_knowledge import received_use as _received_use
         received_use = _received_use(received_all | {('kickstart', pc) for pc in received_kick},
                                      exact_pairs(fresh_observed, model.isa) | {('kickstart', pc) for pc, _ in fresh_kick})

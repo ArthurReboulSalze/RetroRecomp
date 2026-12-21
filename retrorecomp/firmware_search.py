@@ -28,7 +28,15 @@ import hashlib
 import os
 from pathlib import Path
 import stat
+import struct
 from typing import Callable
+import zipfile
+import zlib
+
+from .game_logs import swallowed
+
+# What a reader raises on a damaged or foreign file: an ordinary answer (the file is left out), never a line in bridge.log.
+DAMAGED_FILE = (ValueError, EOFError, struct.error, zlib.error, zipfile.BadZipFile)
 
 FORMAT = 1
 MAX_FILE_BYTES = 16 * 1024 * 1024     # the largest firmware file a machine reads is a few MiB (an MVS BIOS archive)
@@ -165,6 +173,12 @@ def _cdi(path: Path) -> list:
     from . import cdi_rom
     best = cdi_rom.scan(path)[0]
     return [('cdi_player_rom', best.known.model, (cdi_rom.KNOWN.index(best.known),), best.sha256)]
+
+
+def _cdi_cartridge(path: Path) -> list:
+    from . import cdi_rom
+    image = cdi_rom.cartridge_in(path)
+    return [] if image is None else [('cdi_cartridge_rom', 'Digital Video cartridge (VMPEG)', (0,), hashlib.sha256(image).hexdigest())]
 
 
 def _kickstart(path: Path) -> list:
@@ -309,6 +323,8 @@ def _checks() -> dict:
         'psx': Check(_sizes(psx_bios.BIOS_BYTES), _psx),
         'pcecd': Check(_sizes(pcecd_card.CARD_BYTES), _pcecd),
         'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
+        'cdi_dv': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE)
+                        or size in (cdi_rom.CARTRIDGE_BYTES, 2 * cdi_rom.CARTRIDGE_BYTES), _cdi_cartridge),
         'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
         'saturn': Check(_sizes(saturn_bios.BIOS_BYTES), _saturn),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
@@ -335,6 +351,7 @@ RECOGNISERS = {
     'psx_bios': Recogniser(CHECKS['psx'], 'psx_bios.identify: the SHA-1 table of the retail images', target='folder'),
     'pcecd_system_card': Recogniser(CHECKS['pcecd'], 'pcecd_card.identify: the SHA-1 table of the known System Cards'),
     'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
+    'cdi_cartridge_rom': Recogniser(CHECKS['cdi_dv'], 'cdi_rom.cartridge_in: CRC-32 and size of the known images, a file or a ZIP'),
     'megacd_bios': Recogniser(CHECKS['megacd'], 'megacd_bios.identify: the SHA-1 table of the known BIOS files', target='folder'),
     'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of the supported BIOS (MPR-17933)'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
@@ -586,7 +603,8 @@ def search(root, cancel=None, progress=None, first=()) -> Search:
                 continue
             try:
                 found = check.identify(path)
-            except Exception:       # a damaged or foreign file is left out, whatever its reader raised
+            except Exception as error:      # a damaged or foreign file is left out, whatever its reader raised
+                swallowed('firmware reader', error, *DAMAGED_FILE)
                 continue
             for option, role, rank, digest, *ident in found:
                 raw.setdefault(option, []).append(Hit(option, path, role, rank, digest, *ident))
@@ -774,7 +792,8 @@ def holds(option: str, value) -> bool:
         if size > MAX_FILE_BYTES or not recogniser.check.accepts(size, path.suffix.casefold()):
             return False
         return any(hit[0] == option for hit in recogniser.check.identify(path))
-    except Exception:
+    except Exception as error:
+        swallowed('firmware reader', error, *DAMAGED_FILE)
         return False
 
 

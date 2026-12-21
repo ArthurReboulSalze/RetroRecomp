@@ -101,6 +101,73 @@ fn motion() {
     }
 }
 
+/// The band's tiles in their states (Arthur, 21 December 2026): RETRO_RECOMP_BAND_STATES=<folder> writes the band's group at
+/// rest, with the pointer on Play, just after a click on it (the pointer still there) and once the pointer has left, as
+/// « <state>.ppm »; then its moves, 20 ms apart (« move-0000.ppm »...): the pointer comes onto Play, clicks, stays, leaves.
+/// RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+#[test]
+#[ignore]
+fn band_states() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_BAND_STATES") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scale = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(1.0);
+    let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
+    let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
+    let play = Some(Target::Button(Btn::Library));
+    let fresh = || {
+        let mut ui = Ui::new();
+        ui.strings = strings(&root, "en");
+        ui.ready = true;
+        ui.visible = false;
+        if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+            ui.pal = crate::theme::Palette::named(&theme);
+        }
+        ui
+    };
+    let mut shoot = |ui: &mut Ui, at: Instant, file: String| {
+        let lit = crate::band::lit(ui);
+        ui.band_motion.frozen = Some(at);
+        ui.band_motion.follow(lit, at);
+        ui.band_motion.aim(crate::band::shown(ui), crate::band::mark(ui, Btn::Multiplayer) == crate::band::Mark::Strokes, at);
+        let layout = view::layout(ui, &mut text, s, (width, (940.0 * scale) as i32));
+        let mut pixels = vec![0u32; (width * height) as usize];
+        let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+        canvas.corners = ui.corners;
+        view::paint(ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+        // the band's group, a little room on each side
+        let band = &layout.band;
+        let left = (band.tiles[0].1.x - s.px(8.0)).max(0) as usize;
+        let right = ((band.visible.right() + s.px(8.0)).min(width)) as usize;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(folder.join(file)).unwrap());
+        write!(out, "P6\n{} {height}\n255\n", right - left).unwrap();
+        for row in pixels.chunks_exact(width as usize) {
+            out.write_all(&row[left..right].iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+        }
+    };
+    // the states, each from a window just opened, its moves over
+    let start = Instant::now();
+    let settled = start + Duration::from_secs(2);
+    for (state, hover, clicked) in [("rest", None, false), ("hover", play, false), ("selected", play, true), ("left", None, true)] {
+        let mut ui = fresh();
+        ui.band_motion.follow(crate::band::lit(&ui), start);
+        ui.band_motion.aim(crate::band::shown(&ui), false, start);
+        ui.hover = hover;
+        ui.games.open = clicked;
+        ui.band_motion.follow(crate::band::lit(&ui), start);
+        ui.band_motion.aim(crate::band::shown(&ui), false, start);
+        shoot(&mut ui, settled, format!("{state}.ppm"));
+    }
+    // the moves: the pointer comes at 100 ms, clicks at 900, leaves at 1500
+    let mut ui = fresh();
+    for frame in 0..100u64 {
+        let ms = frame * 20;
+        ui.hover = if (100..1500).contains(&ms) { play } else { None };
+        ui.games.open = ms >= 900;
+        shoot(&mut ui, start + Duration::from_millis(ms), format!("move-{frame:04}.ppm"));
+    }
+}
+
 #[test]
 #[ignore]
 fn preview() {
@@ -188,7 +255,7 @@ fn preview() {
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
              ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
-             ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
+             ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
@@ -200,7 +267,9 @@ fn preview() {
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
+             ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
+             ("earlier-least", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -359,6 +428,27 @@ fn preview() {
         if let Some(scene) = name.strip_prefix("pane-") {
             pane(&mut ui, scene);
         }
+        if name.ends_with("-kick") {
+            // the question before a member is removed; in the pane, one who plays
+            let mut player = ui.mp.room.as_ref().unwrap().players[1].clone();
+            player.in_match = name.starts_with("pane-");
+            ui.overlay = Some(Overlay::Dialog(crate::mp_app::kick_question(&ui, &player)));
+        }
+        if name.ends_with("-ipv6") {
+            // the two families; in the pane, a host behind an operator's shared IPv4
+            let room = ui.mp.room.as_mut().unwrap();
+            room.public6 = Some("2001:db8:1:2:9c3a:41ff:b27e:6d05".into());
+            room.reach6 = Some("needed".into());
+            room.invitation = "RR2-041ND-NH125-G2600-1081G-81860-W40J2-GB1G6-GW3SA-0470M-00100-10000-00000-0005P-F3G".into();
+            if name.starts_with("pane-") {
+                (room.reach, room.reach6) = (Some("cgnat".into()), Some("opened".into()));
+            }
+        }
+        if name == "mp-lobby-pad" {
+            ui.mp.pad = Some(crate::mp::Hit::Kick(3));      // the pad on Lucas's « Remove », come in view
+            drawn(&mut ui, &mut text, &mut icons, (width, height), scale);
+            ui.mp.pad_in_view();
+        }
         if name == "signed-bare" {
             ui.player.frame = None;
         } else if name == "signed-long" {
@@ -506,6 +596,35 @@ fn preview() {
             }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
+        if name.starts_with("earlier") {
+            // a PlayStation game converted one exe per disc before 1.15.7, queued again with its discs as one game (earlier.rs)
+            let done = r#"{"status":"success","interpreter_cycles":0,"executable":"/g/Command & Conquer (3).exe","earlier":[{"disc":1,"executable":"/g/Command & Conquer.exe"},{"disc":2,"executable":"/g/Command & Conquer (2).exe"}]}"#;
+            let converted = name != "earlier-menu";
+            ui.queue.rows = vec![row("p0", "Command & Conquer", "psx", if converted { "created" } else { "waiting" }, if converted { done } else { "" }),
+                                 row("p1", "Command & Conquer - Alerte Rouge", "psx", "waiting", "")];
+            ui.queue.selected = HashSet::from(["p0".to_string()]);
+            ui.converting = false;
+            ui.systems.insert("psx".into(), System { id: "psx".into(), label: "PlayStation".into(), name: "Sony PlayStation".into(),
+                                                     video_modes: vec!["ntsc".into(), "pal".into()], ..Default::default() });
+            if name == "earlier-menu" {
+                let info = Json::parse(r#"{"earlier":[{"name":"Command & Conquer.exe","disc":1},{"name":"Command & Conquer (2).exe","disc":2}],"replace_earlier":false}"#).unwrap();
+                let mut items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("report_problem"), enabled: false, action: Action::None }, Item::Separator,
+                                     Item::Command { label: ui.tr("cover_into_exe"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("auto_cover"), enabled: true, action: Action::None },
+                                     Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
+                                         Item::Radio { label: ui.tr("auto"), checked: true, enabled: true, action: Action::None }] },
+                                     Item::Command { label: ui.tr("apply_patch"), enabled: false, action: Action::None }];
+                items.extend(crate::earlier::earlier_items(&ui, &info, true));
+                items.extend([Item::Separator, Item::Command { label: ui.tr("open_rom_folder"), enabled: true, action: Action::None }]);
+                ui.overlay = Some(Overlay::Menu(Menu::new((420, 230), items)));
+            } else {
+                // earlier-final: the exes on a network or removable drive, where « Remove » deletes them for good
+                let names = ["• Command & Conquer.exe".to_string(), "• Command & Conquer (2).exe".to_string()];
+                let trash = name != "earlier-final";
+                ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names, trash)));
+            }
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -595,7 +714,7 @@ fn preview() {
             ui.overlay = Some(Overlay::Dialog(crate::extras_app::update_choices(&ui)));
         }
         // Options' « Corners »: the window at its two ends, square and pills (Arthur, 17 December 2026)
-        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" | "options-pill" => crate::gfx::CORNERS_PILL, _ => ui.corners };
+        ui.corners = match name { "corners-square" => crate::gfx::CORNERS_SQUARE, "corners-pill" | "options-pill" => crate::gfx::CORNERS_PILL, _ => std::env::var("RETRO_RECOMP_PREVIEW_CORNERS").ok().and_then(|value| value.parse().ok()).unwrap_or(ui.corners) };
         if name == "update-choice" {
             // the update's choices with a new version and a new base (Arthur, 17 December 2026: the buttons left the card)
             ui.extras.software = Some(crate::extras_app::Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0,
@@ -621,6 +740,12 @@ fn preview() {
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
+        if let ("earlier-menu", Some(Overlay::Menu(menu))) = (name, ui.overlay.as_mut()) {
+            let cascade = menu.items.iter().position(|item| matches!(item, Item::Cascade { label, .. } if *label == ui.strings.t("earlier_exes")));
+            if let Some(index) = cascade {
+                menu.open(index);           // its two choices shown, as the pointer over it shows them
+            }
+        }
         // RETRO_RECOMP_PREVIEW_ROLL: where « credits-end » stands in the roll, 1 its end
         if let ("credits-end", Some(crate::extras_app::Panel::Credits(credits))) = (name, ui.extras.panels.last_mut()) {
             credits.go_to(std::env::var("RETRO_RECOMP_PREVIEW_ROLL").ok().and_then(|share| share.parse().ok()).unwrap_or(1.0));
@@ -872,7 +997,7 @@ fn board(ui: &Ui, root: &std::path::Path, names: &[&str]) -> crate::board::Board
 /// The Multiplayer window as each shot shows it: its pages, a host's and a guest's room, the details, the call dialog.
 /// The Play view's pane at one of its pages: the game hosted is the list's (its keys are the list's).
 fn pane(ui: &mut Ui, scene: &str) {
-    let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi");
+    let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi").trim_end_matches("-ipv6");
     multiplayer(ui, match page {
         "entry" | "other" => "mp-entry", "warn" => "mp-warn", "host" => "mp-host", "join" => "mp-join", "nearby" => "mp-nearby", "online" => "mp-online",
         "lobby-guest" => "mp-lobby-guest", _ => "mp-lobby",

@@ -39,6 +39,12 @@ static cdi *machine;
 static disc *media;
 static const uint8_t *rom;
 static size_t rom_bytes;
+#ifdef RR_CDI_CARTRIDGE
+/* The Digital Video cartridge: the player's own ROM (resource 104), the cartridge's own 128 KiB image. */
+#define CARTRIDGE_ROM_BYTES 0x20000
+static const uint8_t *cartridge;
+static size_t cartridge_bytes;
+#endif
 static uint32_t frame;
 static int headless, frames, scripted, diagnostics, reference;
 static bool effects_allowed = true;
@@ -60,8 +66,8 @@ static unsigned script_count, script_pos;
 static int script_buttons;
 
 /* Part of the states: what the pad has been doing (its pointer moves faster the longer a direction is held), whether the last field was silent, the disc in the
- * drive (from 0) and the change asked for (the disc's number from 1; 0: none). */
-typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; int32_t disc, change_to; } HostState;
+ * drive (from 0), the change asked for (the disc's number from 1; 0: none) and whether a drawer the game opened waits for the player's next press. */
+typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; int32_t disc, change_to, drawer; } HostState;
 static HostState host = {.silent = 1};
 
 static wchar_t *wide(const char *text) {
@@ -149,6 +155,9 @@ static bool power_on(void) {
     }
     machine = cdi_create(rom, rom_bytes);
     if (!machine) { snprintf(fault, sizeof fault, "not enough memory"); return false; }
+#ifdef RR_CDI_CARTRIDGE
+    if (!cdi_set_dvc(machine, 1, cartridge, cartridge_bytes)) { snprintf(fault, sizeof fault, "not enough memory for the Digital Video cartridge"); return false; }
+#endif
     memcpy(rr_cdi_nvram(machine), kept, sizeof kept);
     cdi_set_pal(machine, RR_CDI_PAL);
     cdi_set_disc(machine, media);
@@ -205,6 +214,14 @@ static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
     host.fy %= 256;
 }
 
+/* The game's software opens the drawer itself when it asks for another disc; the player pushes it back by hand. Here the next press does it, with the disc
+ * still in (« Change disc » puts the other one in first): a press with the drawer left open had the game wait for it for ever, on a black screen. */
+static void push_drawer(int buttons) {
+    if (rr_cdi_media_count() < 2 || host.change_to || rr_cdi_tray(machine) != SLAVE_TRAY_OPEN) { host.drawer = 0; return; }
+    if (!buttons) host.drawer = 1;
+    else if (host.drawer && rr_cdi_tray_move(machine, 0)) host.drawer = 0;
+}
+
 static int pointed[4];                           /* where the last field's hand took the pointer from and to (rr_cdi_pointed) */
 void rr_cdi_pointed(int moved[4]) { for (int i = 0; i < 4; i++) moved[i] = pointed[i]; }
 
@@ -225,6 +242,7 @@ static void point(const RrCdiInput *in) {
         y += in->mouse_y;
     }
     pointed[0] = from_x; pointed[1] = from_y;
+    push_drawer(buttons);
     cdi_set_pointer(machine, x, y, buttons);
     cdi_get_pointer(machine, &pointed[2], &pointed[3]);
 }
@@ -396,15 +414,14 @@ size_t rr_cdi_snap_save(void *buffer, size_t capacity) {
     memcpy(out, "RRCDIST1", 8);
     memcpy(out + 8, &frame, 4);
     memcpy(out + 12, &host, sizeof host);
-    rr_cdi_state_save(machine, out + STATE_HEADER);
-    return size;
+    return rr_cdi_state_save(machine, out + STATE_HEADER) ? size : 0;
 }
 bool rr_cdi_snap_load(const void *buffer, size_t size) {
     const uint8_t *in = buffer;
     if (!in || !machine || size != rr_cdi_snap_bound() || memcmp(in, "RRCDIST1", 8)) return false;
+    if (!rr_cdi_state_load(machine, in + STATE_HEADER)) return false;
     memcpy(&frame, in + 8, 4);
     memcpy(&host, in + 12, sizeof host);
-    rr_cdi_state_load(machine, in + STATE_HEADER);
     rr_cdi_disc_select(media, host.disc);
     /* Between the tray going out and the new disc being in, the drive reads nothing. */
     rr_cdi_disc_attach(machine, host.change_to && host.disc != host.change_to - 1 && rr_cdi_tray(machine) != SLAVE_TRAY_CLOSED ? NULL : media);
@@ -502,6 +519,10 @@ static int execute(int argc, char **argv) {
     if (SDL_Init(SDL_INIT_TIMER)) return 3;
     rom = rr_resource(103, &rom_bytes);
     if (!rom || rom_bytes != PLAYER_ROM_BYTES) return refuse("no player ROM in this executable");
+#ifdef RR_CDI_CARTRIDGE
+    cartridge = rr_resource(104, &cartridge_bytes);
+    if (!cartridge || cartridge_bytes != CARTRIDGE_ROM_BYTES) return refuse("no Digital Video cartridge ROM in this executable");
+#endif
     media = disc_open(disc_path, fault, sizeof fault, NULL, NULL);
     if (!media) return refuse(fault);
     if (start_disc < 1 || start_disc > rr_cdi_disc_count(media)) return refuse("the game has no such disc");

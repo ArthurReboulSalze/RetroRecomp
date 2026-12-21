@@ -99,7 +99,8 @@ A pad button can press a key of the machine, for a game played at the keyboard (
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 
 Ctrl+F8 saves a quick state and Ctrl+F9 loads it (F8 and F9 are the computer's since R26, 6 December 2026), at the end of a frame, in the game's folder beside its settings (`datas/games/msx-<identity>`, or `msx2-<identity>`
-on the MSX2). A state is refused, and the game goes on untouched, when anything differs: the cartridge, the BIOS, the options or the build. Each conversion
+on the MSX2). A state is refused, and the game goes on untouched, when anything differs: the cartridge, the BIOS, the options or the build. The state of a game of several disks also names the disk in drive A and puts it back when loaded (1.15.7; the
+states of before are refused), so its bytes land on that disk only (`tools/msx_drive_state_selftest.py`). Each conversion
 checks it on the delivered file: a state saved near the end of the route is loaded by a fresh process, which must continue the same frames for 600 frames,
 and damaged or missing states must be refused and left as they were. The F2 pages, autofire and the speed and sound controls are the common ones of the host kit.
 
@@ -222,7 +223,7 @@ is a latch, 00h at power-on.
 **Not modelled:** WTE's wait states (no access slots here), the VDS pin, the horizontal scroll in the text modes. **Not yet:** cassettes,
 disks on the MSX1 and MSX2 profiles.
 
-**MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.6.4 (MIT, vendored unmodified in
+**MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.7.1 (MIT, vendored unmodified in
 `native/msx_machine/emu2413/`, the files the NES engine vendors for its VRC7), one sample every 72 Z80 cycles at its own rate, added to the
 other sounds; its BIOS in slot 3-1 page 1: C-BIOS's music ROM by default, or your own (16 KiB with the "APRLOPLL" signature, Options > MSX2+,
 never shipped). Since 1.11.0 an MSX or MSX2 cartridge that names it gets it too ([section 2](#2-how-the-conversion-works)); every other MSX or MSX2 game links nothing of it. Its level against the PSG was set to openMSX 22.0's balance on an authored cartridge (`tools/msx_fm_cart.py`, one voice

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -53,13 +54,32 @@ class Published(unittest.TestCase):
         self.assertEqual(reason(firewall='blocked'), 'mp_publish_need_firewall')
         self.assertEqual(reason(reach='cgnat'), 'mp_publish_need_cgnat')
         self.assertEqual(reason(key=None), 'mp_publish_need_wait')
-        self.assertEqual(reason(public=True, reach='ipv6'), 'mp_publish_need_ipv4')
-        self.assertIsNone(reason(reach='ipv6'), 'On request still works over IPv6')
+        for shut in ('site', 'forward_needed'):                 # N5: nothing says the port is open: not listed yet
+            self.assertEqual(reason(reach=shut), 'mp_publish_need_port')
+        for public in (False, True):
+            self.assertIsNone(reason(public=public, reach='proven'), 'a player came in from the Internet')
+        for reach6 in ('opened', 'proven'):                     # over IPv6: on request only, the site lists IPv4 addresses
+            self.assertIsNone(reason(reach='cgnat', reach6=reach6))
+            self.assertEqual(reason(public=True, reach='cgnat', reach6=reach6), 'mp_publish_need_ipv4')
+        self.assertEqual(reason(reach='cgnat', reach6='needed'), 'mp_publish_need_port6')
 
     def test_a_local_room_or_an_unticked_card_shows_nothing_in_the_list(self):
         self.assertIsNone(services.publish_fields(room(), {'on': True, 'public': False}))
         self.assertIsNone(services.publish_fields(room(internet=True), {'on': False}))
         self.assertIsNone(services.publish_fields(room(internet=True), None))
+
+    def test_a_published_room_offers_no_watching_whatever_the_card_says(self):
+        """Since 1.15.7 (services.LIST_WATCHING): nobody is invited to watch from the list, on an older converter either. The
+        card's choice is kept for the day the loaders of a running match are proven."""
+        choices = {'on': True, 'public': True, 'watch': True, 'ping': None, 'late': False, 'blocked': (), 'pending': 1}
+        lobby_room = room(internet=True)
+        fields = services.publish_fields(lobby_room, choices)
+        self.assertEqual((fields['kind'], fields['spectators'], fields['watching']), ('public', 0, 0))
+        full = room(internet=True, phase='playing', vacant=0)
+        self.assertIsNone(services.publish_fields(full, choices), 'a full match has nothing to offer')
+        with patch.object(services, 'LIST_WATCHING', True):
+            self.assertEqual(services.publish_fields(lobby_room, choices)['spectators'], 8)
+            self.assertEqual(services.publish_fields(lobby_room, {**choices, 'watch': False})['spectators'], 0)
 
     def test_a_ping_figure_and_a_block_list_edited_by_hand_are_checked(self):
         self.assertEqual([services.ping_ms(text) for text in ('10', ' 250 ', '9', '1001', 'fast', None)], [10, 250, None, None, None, None])
@@ -234,8 +254,15 @@ class Asks(unittest.TestCase):
         owner.op_online_answer(question['call'], 'accept')
         self.assertEqual(self.answers, [(TAG, True, False, tr('mp_online_unnamed', 'en'))])
 
-    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+    def test_a_watch_ask_is_refused_since_the_list_offers_none(self):
         with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner = self.host()
+            owner.mp_online_heard(self.ask('watch'))            # a converter of 1.15.6 that read an older list
+        self.assertEqual(self.answers.pop()[1:3], (False, True))
+        self.assertEqual(events(owner, 'online_question'), [])
+
+    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'), patch.object(services, 'LIST_WATCHING', True):
             owner = self.host()
             owner.mp_online_heard(self.ask('watch'))
             self.assertEqual(self.answers.pop()[1:3], (True, True))
@@ -248,8 +275,10 @@ class Asks(unittest.TestCase):
         owner = self.host()
         owner.op_online_block(6)
         self.assertNotIn('online_blocked', owner.saved)
+        owner.mp_controller.block = Mock()
         owner.op_online_block(5)
         self.assertEqual(owner.saved['online_blocked'], [TAG])
+        owner.mp_controller.block.assert_called_once_with(TAG)          # N7: and out of the room that is open
 
     def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
         owner = self.host()
@@ -314,15 +343,79 @@ class Rooms(unittest.TestCase):
                        {'by': 'address', 'address': '192.168.1.20', 'port': '24611', 'code': 'wrong'},
                        {'by': 'address', 'address': '192.168.1.20', 'port': 'x', 'code': found['code']}):
             self.assertIn('error', self.owner.op_mp_join(name='Karl', **fields), fields)
+        from retrorecomp.netplay import internet_key
         self.assertEqual((self.started, self.owner.mp_role), ([], None))
         self.assertEqual(self.owner.op_mp_join(by='address', address='192.168.1.20', port='24612', code=found['code'], name='Karl'), {'ok': True})
         self.assertIn(':24612:', self.started[0]['room']['invitation'], 'the fields typed over the invitation win')
+
+    def test_three_wrong_keys_say_wait_five_minutes_until_the_host_listens_again(self):
+        """N6: the host refuses an address for five minutes after three failed handshakes and says nothing, so the right key fails
+        too; this PC counts its own tries and says it, for that host only."""
+        from retrorecomp.netplay import internet_key
+        def key(address):
+            return internet_key.format_key(24611, bytes(range(16)), ipv4=address)
+
+        def fail(address, now, code='wrong_key'):
+            with patch('retrorecomp.ui_bridge_multiplayer.time', SimpleNamespace(monotonic=lambda: now, time=time.time)):
+                self.assertEqual(self.owner.op_mp_join(by='key', key=key(address), name='Karl', internet=True), {'ok': True})
+                self.owner.mp_failed('', code)
+            return events(self.owner, 'mp_failed')[-1]['code']
+        self.owner.mp_call = lambda *arguments: None
+        self.assertEqual([fail('86.214.33.17', now) for now in (0, 10, 20, 100, 319)], ['wrong_key'] * 2 + ['too_many'] * 3)
+        self.assertEqual(fail('86.214.33.18', 30), 'wrong_key')
+        self.assertEqual(fail('86.214.33.17', 40, 'port_closed'), 'port_closed')
+        self.assertEqual(fail('86.214.33.17', 321), 'wrong_key')
+
+    def test_a_room_over_ipv6_is_joined_by_its_key_or_its_address(self):
+        from retrorecomp.netplay import internet_key
+        key = internet_key.format_key(24611, bytes(range(16)), ipv6='2a01:e0a::5')
+        for fields in ({'by': 'key', 'key': key}, {'by': 'address', 'address': '2a01:e0a::5', 'port': '24611',
+                                                   'code': internet_key.format_code(bytes(range(16)))}):
+            self.assertEqual(self.owner.op_mp_join(name='Karl', internet=True, **fields), {'ok': True}, fields)
+            self.assertEqual(internet_key.parse_any(self.started[-1]['room']['invitation']).addresses, ('2a01:e0a::5',))
+
+    def test_a_player_the_host_removed_does_not_go_back_by_the_other_family(self):
+        """The host refuses the address it saw; a PC with IPv4 and IPv6 has another one. This PC remembers the room itself."""
+        from retrorecomp.netplay import internet_key
+        both = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17', ipv6='2a01:e0a::5')
+        by_ipv4 = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17')
+        another = internet_key.format_key(24611, bytes(range(1, 17)), ipv4='86.214.33.17')
+        self.owner.mp_call = lambda *arguments: None
+        self.assertEqual(self.owner.op_mp_join(by='key', key=both, name='Karl', internet=True), {'ok': True})
+        self.owner.mp_failed('', 'kicked', gone=True)
+        self.assertEqual(self.owner.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'error': 'mp_error_kicked'})
+        self.assertEqual(self.owner.op_mp_join(by='key', key=another, name='Karl', internet=True), {'ok': True}, 'another room')
+        # review F2: kept for a day across a restart of the converter, and nothing of the key in the preferences
+        restarted = bridge(saved=dict(self.owner.saved), mp_lock=threading.RLock(), mp_role=None, mp_games=[], mp_stale=set(),
+                           mp_controller=None, mp_invitation='', mp_pending_pick=None, mp_joined_at=None, mp_reconverting=None,
+                           mp_stale_wait=None, converting=False, looking_up=False, publish_left=Mock(), mp_log_dir=lambda: self.folder,
+                           mp_start=self.started.append)
+        self.assertEqual(restarted.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'error': 'mp_error_kicked'})
+        self.assertNotIn(bytes(range(16)).hex(), repr(self.owner.saved))
+        with patch('time.time', return_value=time.time() + 90000):
+            self.assertEqual(restarted.op_mp_join(by='key', key=by_ipv4, name='Karl', internet=True), {'ok': True}, 'a day later')
+
+    def test_a_room_of_the_online_list_is_told_to_the_worker_and_stays_one_when_its_key_is_used_again(self):
+        """The guest's gate on a match in progress (lan_late) needs to know that the player did not choose this room: an accepted
+        ask says so, and the same key pasted or joined again later says it still; a friend's key never does."""
+        from retrorecomp.netplay import internet_key
+        listed = internet_key.format_key(24611, bytes(range(16)), ipv4='86.214.33.17')
+        friend = internet_key.format_key(24611, bytes(range(1, 17)), ipv4='86.214.33.17')
+        self.owner.mp_accepted(listed, b'p' * internet_key.PASS_BYTES)
+        rooms = []
+        for key in (listed, listed, f' {listed.lower()} ', friend):
+            self.assertEqual(self.owner.op_mp_join(by='key', key=key, name='Karl', internet=True), {'ok': True}, key)
+            rooms.append(self.started[-1]['room'])
+        self.assertEqual([room.get('listed') for room in rooms], [True, True, True, None])
+        self.assertEqual([bool(room.get('pass')) for room in rooms], [True, False, False, False])
 
     def test_a_room_opens_with_a_listed_game_on_this_networks_address_only_and_once(self):
         entry = SimpleNamespace(key='game', title='Contra', system='nes', executable='x')
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_games_none'})
         self.owner.mp_games = [(entry, None)]
         self.assertEqual(self.owner.op_mp_host('game', '8.8.8.8', 24611, 'Arthur'), {'error': 'mp_error_not_local'})
+        self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur', internet=True, public='2a01:e0a::5'),
+                         {'error': 'mp_error_ipv4_only'})
         self.assertEqual(self.started, [])
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'ok': True})
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_opening'})
@@ -337,6 +430,18 @@ class Rooms(unittest.TestCase):
         english = self.owner.mp_phrase(3)
         self.owner.language = 'fr'
         self.assertNotEqual(self.owner.mp_phrase(3), english)
+
+    def test_only_the_host_removes_a_member_and_the_one_it_was_asked_about(self):
+        model = room(players=[{'guest': 0, 'name': 'Arthur'}, {'guest': 2, 'name': 'Lucas'}])
+        self.owner.mp_controller = Mock(model=model)
+        kick = self.owner.mp_controller.kick
+        for role, guest, name in (('guest', 2, 'Lucas'), ('host', 0, 'Arthur'), ('host', 5, 'Lucas'),
+                                  ('host', 2, 'Zoé')):              # Lucas left while the question was up: his number is hers
+            self.owner.mp_role = role
+            self.assertEqual(self.owner.op_mp_kick(guest, name), {})
+        kick.assert_not_called()
+        self.owner.op_mp_kick(2, 'Lucas')
+        kick.assert_called_once_with(2)
 
     def test_an_export_of_an_earlier_version_is_rebuilt_with_the_room_open_then_picked_by_itself(self):
         report = self.folder / 'report.json'

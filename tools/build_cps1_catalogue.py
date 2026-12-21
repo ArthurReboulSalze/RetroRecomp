@@ -47,8 +47,9 @@ EXPERIMENTAL_TIER_KINDS = frozenset(('cons',))
 # The machines whose sound CPU is a Kabuki Z80: their set names an init function with the keys of the decryption.
 KABUKI_MACHINES = frozenset(('qsound',))
 EXCLUDED_MACHINES = {'wofhfh': 'qsound', 'ganbare': 'timekeeper'}
-# Start-up handling of a set that the converter reproduces: Pang! 3's program decryption (cps1_board.py), and its EEPROM.
-INIT_MACHINES = {'pang3': 'init_pang3'}
+# Start-up handling of a set that the converter reproduces (cps1_board.py): Pang! 3's program decryption and EEPROM, and the B-board of
+# Street Fighter II World 910228 that maps the CPS-B registers at 0x8001c0.
+BOARD_INITS = {('pang3', 'init_pang3'), ('cps1_10MHz', 'init_sf2ee')}
 GFX_TYPES = {'GFXTYPE_SPRITES': 1, 'GFXTYPE_SCROLL1': 2, 'GFXTYPE_SCROLL2': 4,
              'GFXTYPE_SCROLL3': 8, 'GFXTYPE_STARS': 16}
 BOARD_FIELDS = ('id_address', 'id_value', 'mult_factor1', 'mult_factor2', 'mult_result_lo',
@@ -128,7 +129,7 @@ def support(row: dict, config: dict, kabuki: dict) -> tuple[str, str]:
     if row['machine'] not in PHASE1_MACHINES:
         return 'excluded', 'other_hardware'
     if row['init'] != 'empty_init' and not (row['machine'] in KABUKI_MACHINES and row['init'] in kabuki) \
-            and INIT_MACHINES.get(row['machine']) != row['init']:
+            and (row['machine'], row['init']) not in BOARD_INITS:
         return 'excluded', 'special_init'
     if config['board'].startswith('HACK_B_'):
         return 'excluded', 'bootleg_or_hack'

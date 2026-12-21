@@ -5,7 +5,7 @@
 
 use crate::gfx::Rect;
 use crate::i18n::Arg;
-use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, SEAT_COLOURS};
+use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS};
 use crate::mp_draw::{begin, colours, end, head, sharing_choice, Glyph, Kind, Kit};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -709,6 +709,9 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
             buttons.push((words.t("mp_online_block"), Kind::RowSoft, Hit::Block(guest)));
         }
     }
+    if host && guest != 0 {
+        buttons.push((words.t("mp_kick"), Kind::RowSoft, Hit::Kick(guest)));
+    }
     let moves = host && seat != 0 && phase == "lobby" && guests.len() > 1;
     let small = k.ui(9.0);
     let bold = k.bold(9.0);
@@ -882,7 +885,7 @@ fn reach(room: &Room) -> (&'static str, Tone) {
     }
     match room.reach.as_deref() {
         Some("upnp") => ("mp_reach_upnp", Tone::Green),
-        Some("ipv6") => ("mp_reach_ipv6", Tone::Green),
+        Some("proven") => ("mp_reach_proven", Tone::Green),
         Some("site") => ("mp_reach_site", Tone::Gold),
         Some("typed") => ("mp_reach_typed", Tone::Green),
         Some("forward_needed") => ("mp_reach_forward", Tone::Gold),
@@ -892,11 +895,32 @@ fn reach(room: &Room) -> (&'static str, Tone) {
     }
 }
 
-/// An Internet room's public address as the details say it: found, still searched, or not found.
+/// The same over IPv6.
+fn reach6(room: &Room) -> (&'static str, Tone) {
+    match room.reach6.as_deref() {
+        Some("opened") => ("mp_reach6_opened", Tone::Green),
+        Some("off") => ("mp_reach6_off", Tone::Green),
+        Some("proven") => ("mp_reach_proven", Tone::Green),
+        Some("needed") => ("mp_reach6_needed", Tone::Gold),
+        _ => ("mp_reach_probing", Tone::Muted),
+    }
+}
+
+/// Whether the IPv4 side has nothing to say beside an IPv6 one: no address, or one that leads nowhere.
+fn ipv6_alone(room: &Room) -> bool {
+    room.public6.is_some() && (room.reach.as_deref() == Some("cgnat") || room.public.is_none() && room.reach.as_deref() == Some("waiting"))
+}
+
+/// An Internet room's public addresses as the details say them: found, still searched, or not found.
 pub fn public_where(words: &Words, room: &Room) -> String {
-    room.public.clone().unwrap_or_else(|| {
+    let ipv4 = room.public.clone().unwrap_or_else(|| {
         words.t(if matches!(room.reach.as_deref(), None | Some("probing")) { "mp_public_searching" } else { "mp_public_not_found" })
-    })
+    });
+    match &room.public6 {
+        Some(ipv6) if ipv6_alone(room) => ipv6.clone(),
+        Some(ipv6) => format!("{ipv4}   ·   {ipv6}"),
+        None => ipv4,
+    }
 }
 
 pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i32 {
@@ -929,16 +953,25 @@ pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: R
             y += k.button_h(Kind::Gold);
             if internet {
                 y += k.px(8.0);
-                let (key, tone) = reach(room);
                 let port = room.address.as_ref().map_or(String::new(), |(_, port)| port.to_string());
-                let dot = k.tone(tone);
+                let ipv4 = Room { public6: None, ..room.clone() };
+                let mut sides = Vec::new();
+                if !ipv6_alone(room) {
+                    sides.push((reach(room), words.t("mp_public_address"), public_where(words, &ipv4)));
+                }
+                if let Some(ipv6) = &room.public6 {
+                    sides.push((reach6(room), "IPv6".into(), ipv6.clone()));
+                }
                 let size = k.px(10.0);
-                k.dot(x + size / 2, y + k.px(3.0) + size / 2, size, if tone == Tone::Muted { pal.muted } else { dot });
                 let tx = x + size + k.px(6.0);
                 let bold = k.bold(9.0);
-                let line_text = words.colon(&words.t("mp_public_address")) + &public_where(words, room);
-                y += k.para(tx, y, w - size - k.px(6.0), &line_text, bold, pal.text);
-                y += k.para(tx, y, w - size - k.px(6.0), &words.f(key, &[("port", port.into())]), small, dot);
+                for (number, ((key, tone), label, place)) in sides.into_iter().enumerate() {
+                    y += if number > 0 { k.px(6.0) } else { 0 };
+                    let dot = k.tone(tone);
+                    k.dot(x + size / 2, y + k.px(3.0) + size / 2, size, if tone == Tone::Muted { pal.muted } else { dot });
+                    y += k.para(tx, y, w - size - k.px(6.0), &(words.colon(&label) + &place), bold, pal.text);
+                    y += k.para(tx, y, w - size - k.px(6.0), &words.f(key, &[("port", port.clone().into())]), small, dot);
+                }
             }
             if matches!(room.firewall.as_deref(), Some("blocked" | "doubt")) {
                 y += k.px(8.0);
@@ -1021,7 +1054,9 @@ pub fn publish_card(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) -> i32 
             k.field(Rect::new(x, y, field_w, fh), Field::Ping, &publish.ping, "", false, true, true);
         }
         y += fh + k.px(4.0);
-        y += k.check(x, y, w, &words.t("mp_publish_spectators"), publish.watch, publish.public, Hit::PublishWatch) + k.px(4.0);
+        if LIST_WATCHING {
+            y += k.check(x, y, w, &words.t("mp_publish_spectators"), publish.watch, publish.public, Hit::PublishWatch) + k.px(4.0);
+        }
         let (text, tone) = if !reason.is_empty() {
             (words.t(&reason), Tone::Muted)
         } else if let Some(key) = match publish.state.as_str() {
@@ -1076,7 +1111,7 @@ pub fn details(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
         y += k.para(x, y, inner, &format!("{}{place}   ·   {}{port}", words.colon(&label), words.colon(&words.t("mp_port"))), body, pal.text);
         if internet {
             // typing the address is a fallback: open at once when none was found, else behind a fold
-            let missing = room.public.is_none() && !matches!(room.reach.as_deref(), None | Some("probing"));
+            let missing = room.public.is_none() && room.public6.is_none() && !matches!(room.reach.as_deref(), None | Some("probing"));
             let typed = room.reach.as_deref() == Some("typed");
             let opened = missing || typed || mp.manual_open;
             if !(missing || typed) {

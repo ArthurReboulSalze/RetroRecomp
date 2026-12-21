@@ -15,6 +15,211 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+## Atari ST: The Pawn saves, Trinity starts and Linux converts again (1.15.7)
+
+- **The Pawn saves.** A disk you change (Ctrl+Alt+Page Up or Page Down) is now noticed even after a game's own loader: the machine shows the
+  write-protect signal of the disk leaving after any command, where Hatari showed it after some only. The Pawn saves to the blank save disk
+  and a later game restores it; the first save or restore after the change still fails once, the second works. This behaviour is chosen, not
+  measured on a real floppy controller ([ATARI_ST.md](ATARI_ST.md#5-known-limits)).
+- **Trinity starts.** It asks for more than the low resolution: its desktop now starts in medium resolution (TOS 1.04 or EmuTOS). Only the
+  disks of a reviewed list are changed.
+- **On Linux**, a conversion with the bundled build tools (Retro-Anvil) stopped while the machine was compiled. It converts again.
+- A game made earlier needs one new conversion. Quick saves made before may be refused; the file is left as it is.
+- **What moves:** the **game stamp of the Atari ST** (the adapted Hatari, the player, the conversion). No other machine's.
+
+## CPS-1: Street Fighter II World 910228 (1.15.7)
+
+`sf2ee` and `sf2ue` convert ([CPS1.md](CPS1.md#street-fighter-ii-world-910228)); they were refused before. The board model gained the
+address of the CPS-B registers (`native/cps1_machine.*`), which moves the **CPS-1 and CPS-2 game stamps**, both already moving in 1.15.7.
+Quick states and every other game's board description are unchanged.
+
+## Sega System 32: opaque tile pens, sprites that blend with a layer below, pen priority (1.15.7)
+
+The System 32 picture now also follows two newer MAME commits, checked by their author against real boards: pen 0 of a tile plane can be
+opaque (`2ff302b`), a sprite can blend with a layer below that asks for it, and a tile plane's pens 8 to F can cover a sprite of its own
+priority (`3fbae46`). A few games' pictures change where they use these: Dark Edge's sky, the title screens of Dark Edge, Rad Mobile and
+Dragon Ball Z: V.R. V.S., Title Fight's backgrounds, Rad Mobile's rear-view mirror. What the games run is the same. A game made earlier keeps
+its old picture until it is converted again: System 32 games are on the 1.15.7 reconversion list.
+
+- **Quick saves made before are refused** with « No compatible quick state to load », and the file is left as it is: each sprite buffer
+  now keeps a blend mark beside it, part of the state.
+- **What moves:** the **game stamp of the Sega System 32**. No other machine's.
+
+## Commodore Amiga 1200: ExpMem in fast RAM for every game (1.15.7)
+
+An Amiga 1200 game now always gets the memory it asks for as extra (ExpMem) in fast RAM, as on an A1200 with a fast RAM card, the
+usual way to run WHDLoad. Before, it sat in the slow RAM, which shares the chip bus: Alien Breed Tower Assault reached its first level
+about 1,200 frames later, Banshee was still on its objective screen after a minute. Of ten AGA games measured, five play exactly as before
+and none broke. The Amiga 500 keeps its memory as it was. A game made earlier needs one new conversion.
+
+- **Quick saves made before are refused** with « No compatible quick state to load », and the file is left as it is.
+- **What the converter remembers of a game is kept where it still holds.** For the installs whose memory moved, what it learned at
+  addresses of the slow RAM, and the same rows of a player's play record or of received paths, is left out, never used at the wrong place;
+  the chip RAM's is kept, and the conversion learns the rest again.
+- **What moves:** the **game stamps of the Amiga 1200 and the Amiga 500**, which shares the files that changed (its memory and its games
+  play as before; its stamp moves in this release anyway, for the key below). No other machine's.
+
+## Commodore Amiga 500 and 1200: a key no longer quits a game (1.15.7)
+
+Some installs ended the game a moment after the first key was pressed, as if the player had asked to quit: Project X SE, Unreal and the
+Turtles' coin-op game among them. Their own keyboard handling reads code 0 right after a key, and the install took 0 for its debug key.
+The real WHDLoad always replaces that key with one no keyboard sends; the converted games now do the same. A game made earlier needs one new
+conversion.
+
+- **Quick saves made before are refused** with « No compatible quick state to load », and the file is left as it is: the state's key
+  includes the machine's code that changed.
+- **What moves:** the **game stamps of the Amiga 500 and the Amiga 1200**. No other machine's.
+
+## Commodore Amiga 500 and 1200: an image is checked whole before it is loaded (1.15.7)
+
+A quick state read from a file and the image of a match are checked before any part of them is loaded, and refused whole otherwise, the
+game staying where it was: the sizes of every part, the match's saves entry by entry (the same check as the saves the host sends), the
+state of the install's layer (what the install fixed is this game's own, its texts end, the Kickstart is the player's), the inputs, the sound, and the
+machine's shape (its memory sizes, its drives, the parts of the emulated machine no game uses). An image no longer holds addresses of the
+process that wrote it.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`native/amiga_machine/amiga_session.cpp`, `amiga_savefile.h`). A game converted
+before is unchanged until it is converted again. What a game does is the same: ten installs on the interpreted machine (both routes, a quick
+state each) give the same whole traces as before. Two seats of one match need the same build of the game, as always.
+
+**Proof:** `tools/amiga_rollback_selftest.py` (both models): about 690 authored images and quick states refused with the machine's digest unchanged, 73
+accepted ones run, and a real one loads and plays the same; `--sanitize` runs it all under the toolchain's AddressSanitizer. **Not covered:** the values inside
+vAmiga's own state are its own to judge; `--mutations` counts what random bytes there do, and proves nothing.
+
+## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.15.7)
+
+Contributed by Lorenzo Castelletta (GitHub pull request 23).
+
+Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » requester, then, once past it, on « Insert 'SR_DISK2' floppy ».
+
+- **The Kickstart's return addresses.** WHDLoad runs the Kickstart relocated inside ExpMem; ours keeps its ROM addresses, so a return address
+  it left on a stack was `$FCxxxx`, above every process stack, where WHDLoad's lies below them. The slave calls the game from a CLI command
+  without the stack size a CLI pushes, and the game's Lattice C startup took the Kickstart's return address for that size: every stack
+  check failed. A JSR of the Kickstart to code outside it now leaves the address of its copy in ExpMem, as WHDLoad's would, and an
+  instruction reached in the copy runs at its ROM address (Moira's `execJsr`, the CPU loop, the translated JSR: `amiga_vamiga.py`,
+  `amiga_translate.py`). Only a 256 KiB Kickstart (1.x) is redirected: the slaves that load the 512 KiB Kickstart 3.1 themselves
+  (`resload_LoadKick`) showed a green screen with it (Spot, Jouster 3, Super Loopz on the Amiga 1200). `amiga_knowledge.GENERATOR_REVISION` is 4: the Amiga paths of the base are validated again.
+- **The base directory's name.** `resload_Examine` of `""` gave the data folder an empty name; a slave's file system gives it to the game as
+  the volume's, and Street Rod 2 matched it with the null volume name of an empty DF0:. Leisure Suit Larry 5 stopped on « Couldn't load
+  amiga3v.drv », then on « Please insert Startup Disk ». It is now the volume name the kickemu's file system mounts, « WHDLoad »,
+  with the type of a volume's root, `ST_ROOT` (1), as WHDLoad 20.1 answers (`rr_resload.c`), for every slave.
+- **Which change each game needs:** Leisure Suit Larry 5 the name alone; Street Rod 2 both; Trivial Pursuit: A New Beginning (black before) the
+  return addresses alone.
+- **Not this cause:** Berlin 1948 stays black ([AMIGA.md](AMIGA.md#4-known-limits)).
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_translate.py`, `amiga_knowledge.py`,
+`native/amiga_machine/amiga_session.cpp`, `native/amiga_whdload/`). A game converted before is unchanged until it is converted again;
+only the installs that run a Kickstart, or Examine the base directory, can behave differently. Every Amiga state of
+an earlier build is refused, as between any two Amiga builds.
+
+**Proof:** on the interpreted machine, Street Rod 2 reaches its driving-licence screen on the main route (4,000 frames, 3,372 pictures not
+black), where it stopped on the requester; Leisure Suit Larry 5 reaches the Sierra logo, its introduction and the meeting with Vinnie
+and Bruno (12,000 frames); `tests/test_amiga_translate.py` (both JSRs call the same function, which is compiled and checked
+on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's own lines) and `tests/amiga_resload_harness.c`
+(the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
+Larry 5 plays its introduction and first scenes, natively, identical to the reference.
+
+**Proof (both sections, 18 installs as above, against 1.15.6's code with the 1.15.7 changes before them):** 7 whole traces equal (Armageddon
+Man, Cannon Fodder, Lotus 2, Jouster 3, Spot, Super Loopz, Zool 2); Ambermoon (DE), Banshee and Pinball Illusions differ in memory only;
+Butcher Hill, Dune 2, Skidmarks and Arcade Pool show the same pictures a few frames apart; Street Rod 2, Leisure Suit Larry 5 and
+Trivial Pursuit: A New Beginning are corrected. Only Alien Breed: Tower Assault differs between the two sections.
+
+## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.15.7)
+
+Contributed by Lorenzo Castelletta (GitHub pull request 24).
+
+vAmiga closed the vertical display window on its stop line or on line 312 (PAL) or 262 (NTSC), the last line of a long frame only. Once an
+interlaced screen ends on a short frame, the long-frame bit stays 0 and every frame is short: a window whose stop line lies past the frame never
+closed, bitplane DMA ran through the vertical blank and the Copper lost most of its slots. Alien Breed: Tower Assault (AGA) sets its title's 256
+colours before its bitplane pointers; they came about 38 lines late and the title and the menu began 18 lines low over stale data. The window
+now closes on the last line of every frame, as vAmiga's own earlier line did (`Sequencer::eolHandler`, `amiga_vamiga.py`; the shadow bus model in
+`native/amiga_machine/amiga_bus.cpp` follows). A long frame's last line is the same line as before; only short frames, and NTSC long frames of
+263 lines, can behave differently.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_knowledge.py`, `native/amiga_machine/amiga_bus.cpp`),
+in the same `GENERATOR_REVISION` 4 as the section above. A game converted before is unchanged until it is converted again. Every Amiga state of
+an earlier build is refused, as between any two Amiga builds.
+
+**Proof:** 18 installs (8 Amiga 1200, 10 Amiga 500), both routes, 3,600 frames, whole traces (registers, memory, picture and sound of every
+frame) with and without this change: 17 equal; Alien Breed: Tower Assault's title, broken on 1.15.6's layout, is drawn whole. vAmiga made
+the line a long frame's on purpose with its NTSC overscan fix of 29 December 2024 (its issue 852, which says nothing of this line);
+a screen that keeps its window open across the end of a short frame into the next one's first lines would now lose those lines. None
+of the 18 does.
+
+## Commodore Amiga 500 and 1200 on Linux: a conversion with Retro-Anvil builds (1.15.7)
+
+Reported on GitHub (issue 22). On Linux every Amiga conversion with the default kit stopped while compiling vAmiga: its build stamp
+(`utlib`'s `chrono/Time.cpp`, `__DATE__` and `__TIME__`) is a warning for Retro-Anvil's clang, and vAmiga builds its own files with
+`-Werror`. It stays a warning now (`native/amiga_machine/CMakeLists.txt`, `-Wno-error=date-time` on vAmiga's libraries, not on
+Windows' MSVC). The Amiga's build folder on Linux is also one per toolchain (`linux` and `linux-anvil`, as Windows already had): a
+conversion with `RETRO_RECOMP_TOOLCHAIN=system` after a failed one with the kit reused the kit's folder, whose compiler CMake keeps,
+and failed the same way.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`native/amiga_machine/CMakeLists.txt`, `retrorecomp/amiga_conversion.py`).
+The flag changes nothing the compiler makes; a game converted before is unchanged until it is converted again.
+
+**Proof:** on a Debian 13 PC (WSL), with Retro-Anvil 1 (zig 0.17.1) and vAmiga placed by the kit's own git: Lotus 2 (Kickstart 1.3) stopped
+on `Time.cpp:26` before, and converts after, supported, 0 interpreted instructions on both routes, every frame equal to the reference.
+
+## Master System and Game Gear: the save menu (1.15.7)
+
+F2 now has its **Saves** tile on the Master System and the Game Gear: the quick save and ten slots with their pictures, Undo and Redo,
+delete, as on the other machines; F8 / F9 and « Resume last session » work as before. A game made earlier needs one new conversion.
+
+- **Quick saves made before still load.** New ones are packed: an executable made before refuses them with « No compatible quick state to
+  load » and leaves the file as it is.
+- **Not with the « Functions » core**, which keeps no state: no tile there, and F8 says so, as before. Not in a match, as elsewhere.
+- **What moves:** the **game and host stamps of the Master System and the Game Gear** (both cores). No other machine's.
+
+## MSX2+: a quick state puts its own disk back (1.15.7)
+
+A quick state holds the bytes of the disk that was in drive A, but not which disk of the set that was. Loaded with another disk in, it wrote those
+bytes on the disk in the drive: a game disk or the user disk then read as another one, and a write by the game afterwards (a save) kept that on the
+copy beside the game. « Resume last session » loads the same way, so quitting with another disk than the first did it at the next start. A
+state of a game of several disks now names its disk, and loading it puts that disk back in drive A first.
+
+In a match, the host's F9 (and a correction under rollback) also puts a disk the game first wrote **after** the loaded state back as the match
+began; before, that disk kept the later bytes.
+
+- **Quick states and last sessions of multi-disk games made before are refused**, the game going on and no disk touched (« No compatible quick
+  state to load », « Last session is from another version: new start »; the old last session is set aside, not deleted). In-game saves on the user
+  disk are not concerned. Cartridges and one-disk games keep their states.
+- **A disk already damaged stays so**, this way or by the automatic change before 1.15.0 (below, the 1.15 betas included): delete the game's
+  copies `datas/games/msx2plus-<identity>/disk-N.dsk` of the game disks (keep the user disk's) and the disks built into the game are used again.
+- **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/`): their exports are outdated once. No host or
+  build stamp moves, and no other machine's.
+
+## MSX-MUSIC: emu2413 1.7.1 (1.15.7)
+
+The YM2413 of MSX-MUSIC (every MSX2+, and the MSX and MSX2 games that look for it) runs on emu2413 **1.7.1** (was 1.6.4), vendored unmodified.
+Its one change for us: in the decay phase the envelope no longer takes one more decay step once it is at the sustain level, as the chip's
+envelope is described. A tone whose sustain level is reached sits one or two envelope steps louder than before; a tone that never reaches it
+sounds as before. The chip's state is unchanged, so the quick states keep their layout. It adds a YM2420 chip type our games never select.
+
+No other stamp moves than the MSX, MSX2 and MSX2+ **game** stamps already declared for 1.15.7 (above): their exports are converted again once.
+
+**Checked** (21 December 2026): 1,500 random register programs on both versions of the chip: 337 differ, and in every one the first
+differing sample is at or after the old chip's switch from decay to sustain; the programs that never reach it are identical. Seven games
+played 7,200 frames headless on one script, before and after: the picture trace, the CPU and every field of the report are equal; the
+sound differs on Laydock 2, Golvellius II, F-1 Spirit 3D Special and Arc (they write to the FM chip) and is identical, sample for sample, on
+Contra, 1942 and Quinpl. A quick state of a game converted before loads in the new one. This is the chip's envelope, not a comparison with
+a real YM2413 or a listening test.
+
+
+## Konami 68000: Teenage Mutant Ninja Turtles without the overscan columns (1.15.7)
+
+The Teenage Mutant Ninja Turtles board sends 320 columns, and its first 8 fall in the overscan of the monitor: a test on a real US 4-player
+board found them drawn there, hidden on a monitor set up for the game ([MAME Testers 04790](https://mametesters.org/view.php?id=4790)).
+At the start of a level the game leaves its own scenery there, a bar of wall colour down the left edge until the picture scrolls. The
+picture of the 14 sets of this board (`tmnt` and its clones, two and four players) now starts at column 9: 312 columns, the right edge as before.
+The flip of the screen still turns the 320 columns the chips send. Reported by Dax Rider on Discord.
+
+- **What moves:** the **game stamps of the « base » unit of the Konami 68000** (`native/konami_machine/konami_board1.c`,
+  `retrorecomp/konami_base.py`): the 14 Turtles sets and M.I.A. (`mia`, `mia2`), whose picture is unchanged. Their exports are converted
+  again once. The Turtles in Time, X-Men and Run and Gun boards do not move, and no other machine.
+- **Checked** against MAME 0.289, whose picture keeps the 8 columns: with them taken off, MAME's frames and ours are compared pixel
+  for pixel (`tools/konami_mame_compare.py`).
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
@@ -185,6 +390,90 @@ and `native/platform_io.h` (every machine on the player shell compiles it; Scumm
 includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
+
+## The log panel is English, and a silent failure leaves a trace (1.15.7, no stamp moves)
+
+- The log panel, the line under Compiled Games when it repeats the log, the conversion log files (`datas/logs/conversions`, what « Report a
+  problem » sends) and the lines of a running conversion are English in every interface language; the status line, the dialogs, the tooltips and
+  the tables keep the player's language. A sentence shown in both is formatted twice: `Bridge.log_tr` on the converter's side, `Ui::log_tr`
+  (fed by `strings_en`, the English catalogue the converter sends when the language is not English) on the window's. The lines batch.py and core.py write in
+  French go through `i18n.log_text(text, 'en')`; `tests/test_log_english.py` fails on a French sentence of the core with no English entry, and on a new
+  `self.log(self.tr(` or its Rust equivalent. The command line keeps `--language`.
+- `datas/logs/bridge.log` is written on Windows and Linux, from the source and from the exe, by one helper (`game_logs.record_failure`): the failure's line,
+  its place and a short traceback, cut at the start of the converter, e-mail addresses and tokens removed, at most five lines per place and a few
+  hundred per run (a failure at each frame or each file leaves a few lines, then one that says the rest is not written). It is also on stderr when there is one.
+  The broad excepts of the converter that passed in silence now use it, except the ones whose failure is an ordinary answer (offline, a file in use)
+  and the stamped ones (`core.py`, `neogeo_knowledge.py`, `delivery_evidence.py`, `systems/scummvm.py`, `anvil.py`), left until their stamps move.
+
+## PlayStation: the disc change works, and an ISO starts (1.15.7)
+
+« Change disc » closed the lid on an empty drive in every game of several discs: the core holds only the discs it was given when the game loads, and it was given the
+first one. The game's pack now holds a playlist of its discs (`psx_pack.py`) and the session loads it (`psx_session.c`); Restart keeps the disc in the drive (`psx_main.c`);
+a quick state keeps a swap that was going on, and the core's lid follows a loaded state (`psx_beetle.py`). A 2,048-byte `.iso` opened the console's CD player instead of
+the game: it is now read as Mode 2, and the checksum table the core computes for such sectors is fixed (`psx_beetle.py`, `psx_pack.py`). Such an image still lacks the
+game's films and XA sound. Every conversion now changes to each further disc, restarts on it, plays it and loads a quick state of it; a disc the core does not have in its
+drive refuses the conversion (`psx_conversion.py`). **What moves:** the PlayStation's game stamp: each PlayStation game is converted once more. A game of one disc plays the
+same. Memory cards are kept (same file, same name); a quick state of an earlier export is refused with its notice and left as it is, as at every move of this stamp.
+
+Three behaviours of the machine now match the console's (SWC2 with the GTE off, GPUSTAT bit 15 after GP0(E1h), a DMA channel disabled in DPCR):
+six games play the same, frame by frame (docs/PLAYSTATION.md, section 5).
+
+A game of several discs now changes disc by itself when it asks for another one and waits for the lid (Final Fantasy VII, Metal Gear Solid);
+the options' « Automatic disc change » row turns it off, and Change disc (N) stays (docs/PLAYSTATION.md, section 1).
+
+The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
+per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
+memory cards stay beside them. When such exports are in the games folder, the row's menu offers « Old exes, one per disc »: Keep both (the default, the new game
+gets a name of its own) or Replace disc 1's exe (it is removed like Delete game, for good on a network or removable drive, and the new game takes its name). After the line, the disc exes still there are
+removed (Remove, as Delete game does: to the Recycle Bin, for good on a network or removable drive, which the question says) or kept
+(Keep, the default); their saves always stay.
+The new game's memory card is made from the disc exes' cards the first time it is delivered, never over a card (`earlier_exports.py`, `psx_cards.py`).
+Compiled Games and the front-end's gamelist show a disc exe beside its whole game as « (Disc 2 of 2) ». In a multiplayer room, a guest whose discs are grouped
+otherwise than the host's is told « other version », by the identity rules, instead of « not found ». Nothing here moves a stamp beyond the PlayStation's.
+An EBOOT made by some PSP tools (the same table of contents on every disc: one data track, a lead-out of 27:19:22) gave the game a disc cut at
+about 270 MB: the game stopped after the PlayStation logo, on a black screen (Arthur's French Command & Conquer and Red Alert). The game now gets
+the whole image the EBOOT holds; its identity is unchanged, so its reconversion replaces the export and keeps its memory card.
+
+The names a disc set is read from grow for every machine of CDs (the PlayStation and the Philips CD-i): « (CD 1) », « (Disque 1) », « (Disco 1) »,
+« (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
+name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
+
+The same move of the stamp carries three checks of the conversion (`psx_conversion.py`, the PlayStation's own): each route row of the report says that the
+route equals its reference and that the routes ran on the delivered file (the release check read them as differing); the quick-state check refuses twenty
+damaged states and checks that loading a missing one creates nothing (`console16_states.py`, owned by the PlayStation alone); and an EBOOT whose table of
+contents lists no music track while it holds CD audio is named in the log and the report (its music is not heard; the game plays the same). A disc the
+conversion only identified reports the profile's status. No other machine's stamp moves.
+
+## The queue's saved files in 1.15.7 (no stamp moves)
+
+What 1.15.6 left is read as it is; nothing is asked of the player.
+
+- `datas/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
+  start). It also keeps why a file is no game, so that it is not read again at each start. An error whose reason may lie outside the file (a drive,
+  a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
+  (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give
+  another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
+  change was looked at. The readings of 1.15.6 are those of revision 1. 1.15.7 is revision 2
+  (a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder): of a 1.15.6 queue, only the `.bin` and `.rom` files are
+  read again, once (`READ_AGAIN_SINCE`). Revision 3 reads a playlist of PlayStation discs whole (each disc checked, a disc in its own ZIP read): of a
+  1.15.6 queue, the `.bin`, `.rom` and `.m3u` files are read again; of a revision 2 queue, the `.m3u` files. A queue that kept the discs of one
+  PlayStation game as separate rows brings them back as one row, with the first disc's video timing and box art.
+- The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
+- A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
+  all is kept beside it as `queue-<date>.unread`, and named in the log.
+- `datas/pending-batches` holds unfinished runs only. A run that ended or was cleared deletes its files, and the first start deletes those earlier versions
+  left. Several unfinished runs come back together; a row that a newer run converted does not come back from an older one. A run stopped, then converted or
+  cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
+- In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
+
+## Exports of 1.15.6 in 1.15.7: the CD-i
+
+**The game stamp of the CD-i moves** for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i export of 1.15.6 is
+converted once more, from what it already learned. A game whose disc holds no MPEG video is built without the cartridge and
+computes the same pictures and sound; adding the cartridge ROM later converts again only the games whose discs hold MPEG. Its
+quick states of 1.15.6 are refused (the machine's sources changed); its in-game saves are kept. The same move carries a fix of the player's change
+of disc: a game that asks for another disc while it runs (Creature Shock, from disc 1 to disc 2) went black, and now goes on; a game that never changes disc
+computes the same as before. (The MSX family moves for its own fix, at the top of this page.)
 
 ## Exports of 1.15.5 in 1.15.6
 
@@ -673,7 +962,7 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 **Compiled Games** (Reconvert); what each game had already learned is kept and used.
 
 - **The original is not always needed.** On most machines the converter takes it back from the game itself when the file is no longer on the PC; the list of
-  machines is [below](#reconvert-or-update-a-game-without-its-original-1150).
+  machines is [below](#reconvert-or-update-a-game-without-its-original).
 - **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
 - **Quick states** (F8) are tied to the build that wrote them: one made by 1.12.1 may be refused cleanly by the converted game. Save inside the game
   before you convert it again.
@@ -861,7 +1150,9 @@ Options › Retro-Recomp account has a new box, off at first: how many different
 ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. The converter now keeps that list on this PC, in
 `datas/conversion-counts/`, box ticked or not. **No stamp moves**, and no export changes.
 
-## Reconvert or update a game without its original (1.15.0)
+## Reconvert or update a game without its original
+
+Since 1.15.0; the arcade boards, the Neo Geo and the ZX Spectrum since 1.15.7 ([what changed there](#arcade-neo-geo-and-zx-spectrum-games-give-their-original-back-1157-no-stamp-moves)).
 
 When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
 exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
@@ -882,6 +1173,9 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | from 1.15.0 on; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: from 1.15.0 on |
+| Capcom CPS-1, Konami 68000, Konami GX400, Sega System 16, 18, 24, 32, X Board and Y Board | The board's memory as its loader laid it out: the loader is undone and the romset's files come back in one ZIP, those a clone shares with its parent included | Each file's CRC-32 and SHA-1 (the catalogue's), then the set's identity | enough, but for the sets with a key (the table below) and the twenty-eight sets named under it |
+| Neo Geo | The cartridge as one image: the `.neo` as it was, or the romset's files, the loader and its decryption undone | Each file's CRC-32, and the SHA-256 the report lists for it; that list gives the identity | enough, but for the sets named under the table below |
+| ZX Spectrum | The machine as the snapshot left it, from which the `.z80` or `.sna` is written again; from 1.15.7 on, the player's file itself | SHA-256 = the game's identity | `.sna` and about nine `.z80` in ten; a tape, a `.szx` and the others from 1.15.7 on |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
@@ -892,17 +1186,22 @@ time. A disc needs its size free in the temporary folder (plus 512 MB), checked 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
-| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
-| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
-| Konami 68000, Konami GX400 | The same |
-| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
 <!-- /needs-original -->
 
-**Only the game's own files come back**, never the machine's BIOS or firmware, even when the game carries it: the Amiga
-Kickstart, the PlayStation and Neo Geo BIOS, the BIOS or system card of the CD units, the computers' system ROMs. A machine
-that needs one needs it on the PC again, set or found as for any conversion
-([which files each machine needs](INSTALLING.md#files-some-machines-need-from-you)).
+No machine is in it since 1.15.7. The sets with a key file (268 sets of 268 on the CPS-2, 65 of 93 on the System 16, 22 of 26 on the System
+18, 11 of 26 on the System 24 and 19 of 23 on the X Board) come back without it ([below](#encrypted-arcade-sets-without-their-key-file-1157)).
+One of them asks for its romset only when its export cannot be proved to be the file its conversion published (no receipt, a report rebuilt
+by the scan): it says which key file it lacks (`rom_export_part`).
+
+**The firmware comes back too** since 1.15.7 ([below](#the-firmware-comes-back-from-the-game-too-1157-no-stamp-moves)): a firmware
+option that is empty, or names a file that is gone, is given the firmware the game carries, proved by the converter's own recogniser, for
+that conversion only.
+
+Twenty-eight sets ask for their romset once when they were converted before 1.15.7, because the game does not hold one of their files: the
+eleven System 32 sets with the program of a cabinet link (F1 Super Lap, Jurassic Park, Rad Mobile, Rad Rally and their versions), the sixteen
+Konami sets with PROMs (M.I.A. and the first Teenage Mutant Ninja Turtles), and the prototype of Fantasy Zone on the System 16. On the Neo Geo, so do seven sets whose loader writes one file over another (the second sets of Fatal Fury
+Special, Fight Fever and Real Bout Fatal Fury, the AES Art of Fighting 2, the Korean Real Bout and Samurai Shodown II, a prototype of Burning
+Fight) and 21 bootlegs, whose program or graphics the loader changes.
 
 The « older ones » of the first table are exports made before 1.15.0 and never converted since. An Amiga one (WHDLoad) asks
 for its archive, an Adventure (ScummVM) one for its folder, a PC Engine CD one made from a CUE sheet for its disc: the report
@@ -912,6 +1211,79 @@ that table takes its original back from any of its exports.
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000, CD-i and Mega-CD. The Amiga and Atari ST game stamps move
 (their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD and Adventure ones (their
 reports gain the record); no exe grows.
+
+## Arcade, Neo Geo and ZX Spectrum games give their original back (1.15.7, no stamp moves)
+
+A reconversion or an update of these games no longer asks for a file that has left the PC, for the games already converted as for new ones
+([the whole table](#reconvert-or-update-a-game-without-its-original)). Nothing has to be converted again for it.
+
+- **Arcade boards** (`retrorecomp/romset_from_export.py`). The game holds the board's memory; every byte of it came from a place of a file the
+  catalogue names. The same load operations are walked from the last to the first, after what the board does on top of them (Pang! 3's
+  program, the Kabuki's data view, the V25's program, the two boards of M.I.A. and Turtles). Bytes the converter replaced (four, in Jurassic
+  Park) are solved from the file's CRC-32 and proved by its SHA-1. One reader for the nine machines, driven by their catalogues.
+- **Neo Geo** (`native/neogeo_unprepare.c`, built once on the PC). No board has its inverse written: the pinned loader is run on made-up files
+  whose contents say where each byte is, and the image it gives says where each one went. `tools/neogeo_unprepare_selftest.py` checks it
+  without a ROM: 250 sets of 282 come back whole whatever their files hold, and King of Fighters '98 does with its own. A romset's identity covers every file of its archive, other versions included; the game holds its own
+  version only. So the ZIP rebuilt from a merged archive is converted under the game's recorded identity (`recovered.py`): the report, the
+  library, the saves and the cover are the same, while the marker inside the program is the one of the set alone.
+- **ZX Spectrum** (`retrorecomp/zxs_from_export.py`). The snapshot is written again from the machine the game starts with, trying the few values
+  programs give the bits a conversion does not read, until the SHA-256 is the game's. On 371 snapshots of the maintainer's library, 332.
+- **What a game does not hold is kept beside it** (`retrorecomp/kept_original.py`), for conversions from 1.15.7 on: the Spectrum file, the
+  files of the arcade and Neo Geo sets named there. It is compressed after the published program and before its identity trailer, so
+  the program is the bytes the conversion replayed, and reads nothing of it. A Spectrum game grows by the size of its file (10 to 120 KB);
+  every other game stays as it was. The report counts it (`kept_original`).
+
+On Linux, a packed game of any machine now gives its original back too: UPX does not recognise a packed Linux program followed by data, and the
+identity trailer is such data since 1.11.0, so the converter asked for the file.
+
+A key file is never kept nor given back. **Moves: nothing**, neither a game, a host nor a build stamp.
+
+## Encrypted arcade sets without their key file (1.15.7)
+
+A CPS-2 set, or a System 16, 18, 24 or X Board set with an encrypted processor, now comes back from its exported game without its key file
+(Arthur's choice of 21 December 2026, knowing that these games are converted once more). The game holds what the processor executes, decrypted
+at its conversion: the CPS-2's opcode view, the FD1094's image of each state and their table (the end of the board's description), the FD1089's
+and the MC-8123's two views. `retrorecomp/taken_keys.py`:
+
+- the romset rebuilt from the game holds every file it gives back, proved by the catalogue's checksums, and a stand-in for the key file (a few
+  bytes that are no key) and, on the FD1089 and MC-8123 boards, for the encrypted program the processor reads only through its images;
+- the machine's reader takes that romset with the stand-ins' checksums, under the identity the game recorded, and the decryption, asked with
+  a stand-in key, answers with the game's own images, exactly the bytes it gave the first conversion. They are used only when the export is
+  proved to be the file its conversion published (its receipt, or the program it replayed: `rom_from_export._replayed`);
+- all of it lives in the reconversion's process and scratch folder only. The key is never written, kept or logged.
+
+A romset with its key file is read and decrypted as before: the same executable, byte for byte (Final Fight, Super Street Fighter II, Bay Route,
+Alien Storm, Crack Down and A.B. Cop converted from the full romset before and after). **Moves:** the game stamps of the CPS-1, CPS-2, System
+16, System 18, System 24 and X Board (`tests/stamp_moves.json`): `taken_keys` is read by their romset readers and their decryptions, and the CPS-1
+owns the CPS-2's reader and decryption (`cps2.py`, `cps2_crypt.py`: one pipeline, `cps1_conversion`). The Konami boards, the GX400, the System 32
+and the Y Board do not move: the shared romset reader (`capcom_sets.py`) is unchanged. Their games are converted once more; nothing else.
+
+## A reconversion from the game that fails asks for the original (1.15.7, no stamp moves)
+
+Any failure of a reconversion whose source came from the export (the export refuses, gives nothing, the rebuilt file is refused, or the conversion
+from it fails) now marks the game (`retrorecomp/take_back_marks.py`, `datas/take-back-failed.json`) and asks at once for its original's folder,
+with the reason, by the prompt of a reconversion's missing ROMs (`rom_export_retry`, eight languages). Every later reconversion asks for the
+original instead of trying the export again, until one conversion of the game succeeds, from any source. The published game is never touched by
+a failed attempt (it is replaced only after a conversion succeeds), and a report a late failure wrote is put back as it was
+(`reconvert_run.Untouched`). The window shows the reason in the prompt (`gui/src/games_app.rs`, `lookup_ask`).
+
+## The firmware comes back from the game too (1.15.7, no stamp moves)
+
+« Comme pour les ROM » (Arthur, 21 December 2026): a converted game carries the firmware it was converted with, whole (the PlayStation, Mega-CD,
+PC Engine CD and CD-i BIOS, the Game Boy Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, a
+player's TOS, the Neo Geo BIOS members). At a reconversion, a firmware option that is empty, or names a file that is gone, is given those bytes
+(`retrorecomp/firmware_back.py`): written in the reconversion's scratch folder, for that conversion only, never into the player's BIOS folder.
+
+- Each one is proved by the converter's own recogniser of the option (`firmware_search.RECOGNISERS`), or, for a firmware nothing recognises by its
+  digest (the MSX2+ kanji ROM, a player's TOS), by the SHA-256 the report recorded. An option the player emptied for the free replacement
+  (`bios_free`) stays empty.
+- A firmware the game holds but that cannot be proved is said in the queue: the game is converted again without it, with the free replacement where there is one
+  (`firmware_free_replacement`) instead of silently.
+- The QSound DSP: a game holds only the chip's first 8 KiB, so a CPS-1.5 or CPS-2 game converted from 1.15.7 on keeps the whole dump beside its
+  program (`kept_original`, about 10 KB compressed); an older one asks for it once.
+- Not here: the ZX Spectrum's and the CPC's ROMs, which the converter fetches itself, and the Saturn, whose BIOS is beside its game, not in it.
+
+The rule « a BIOS never comes back » (since `37e5703e7`) is withdrawn: the FAQ and this page say what is true instead.
 
 ## Every machine: the new logo (1.15.0)
 

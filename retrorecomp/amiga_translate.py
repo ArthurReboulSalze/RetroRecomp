@@ -500,10 +500,12 @@ def _jmp(op, mode, size):
 
 
 def _jsr(op, mode, size):
+    # The return address as Moira's execJsr leaves it: the Kickstart copy's for a JSR of the Kickstart to code outside it (amiga_vamiga.py).
     delay = _JUMP_DELAY[mode]
     frame = 'm.makeFrame<AE_DEC_PC>(ea)' if mode in (DI, IX, DIPC, IXPC) else 'm.makeFrame(ea)'
     return ['u32 ea;', *_ea(mode, op & 7, LONG, skip_last=True), *([f'm.sync({delay});'] if delay else []), f'if (m.misaligned<{C}>(ea)) throw AddressError({frame});',
-            'r.sp -= 4;', f'm.write<{C}, AddrSpace::DATA, Long>(r.sp, r.pc);', 'r.pc = ea;', f'q.irc = (u16)m.read<{C}, AddrSpace::PROG, Word>(ea);', PREFETCH_POLL]
+            'r.sp -= 4;', f'm.write<{C}, AddrSpace::DATA, Long>(r.sp, rr_moira_kick_return(r.pc, ea));', 'r.pc = ea;',
+            f'q.irc = (u16)m.read<{C}, AddrSpace::PROG, Word>(ea);', PREFETCH_POLL]
 
 
 def _clr(op, mode, size):

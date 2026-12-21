@@ -46,6 +46,7 @@ Short answers, with a link to the page that says more. « I » is Arthur, who ma
 - [Do light guns work? Sinden?](#do-light-guns-work-sinden)
 - [Do steering wheels work?](#do-steering-wheels-work)
 - [Can I play keyboard games with a pad?](#can-i-play-keyboard-games-with-a-pad)
+- [Does the Steam Controller work?](#does-the-steam-controller-work)
 
 **Windows, Linux and the rest**
 
@@ -187,34 +188,40 @@ waits on your PC (20 at most, for 30 days) and goes at a later start.
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
 need a quick rebuild. 1.15.0 is the exception: yes, every game has to be converted again, once
-([what to do](UPGRADES.md#exports-of-1121-in-1150)). On most machines you [don't need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
+([what to do](UPGRADES.md#exports-of-1121-in-1150)). You almost never [need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
 saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
 
 ### Do I need my ROM to update a game?
 
-On most machines, no. When your file isn't on the PC any more, the converter takes the ROM, disc or disks back from the game you
-already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original-1150)).
-On these it can't, so keep your file:
+No, on every machine. When your file isn't on the PC any more, the converter takes the ROM, disc, disks or romset back from the game
+you already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original)). No
+machine is left in this table:
 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
-| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
-| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
-| Konami 68000, Konami GX400 | The same |
-| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
 <!-- /needs-original -->
 
-Only the game's own files come back. A BIOS or system ROM never does, even when the game carries it: the Amiga's Kickstart, the
-PlayStation's and Neo Geo's BIOS, the BIOS or system card of the CD units, the computers' system ROMs. If a machine needs one,
-keep it on your PC: the converter takes it from there, as for any conversion ([which files each machine
-needs](INSTALLING.md#files-some-machines-need-from-you)).
+The BIOS comes back too: the game carries the one it was converted with (the PlayStation's, the Mega-CD's, the Neo Geo's, the Amiga's
+Kickstart, the system card of the PC Engine CD, the computers' ROMs), and when the converter finds none on your PC it takes that one,
+checked the same way, for that conversion only. It never copies it into your BIOS folder. A game whose BIOS can't be checked (your own
+TOS, the MSX2+ kanji ROM, without the digest in its report) is converted again without it (with the free replacement where there is one), and the log says so.
 
-Older games: an Amiga (WHDLoad), Adventure (ScummVM) or PC Engine CD (CUE sheet) game gives its original back only if it was
-converted with 1.15.0 or later. An older one asks for its archive, folder or disc once, and converting it again records what's
-needed. When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and
-asks for the folder.
+An encrypted arcade game (CPS-2, some of Sega's boards) doesn't need its key file either: the game holds what its processor runs, already
+decrypted, and the converter uses that. The key itself is never stored anywhere.
+
+Older games: a few give their original back only if they were converted recently enough. An older one asks for its file once, and
+converting it again records what's needed.
+
+- Amiga (WHDLoad), Adventure (ScummVM) and PC Engine CD (CUE sheet): 1.15.0 or later.
+- ZX Spectrum: 1.15.7 or later for a tape or a `.szx`, and for about one `.z80` in ten.
+- F1 Super Lap, Jurassic Park, Rad Mobile and Rad Rally (System 32), M.I.A. and the first Teenage Mutant Ninja Turtles (Konami), and the prototype of Fantasy Zone (System 16):
+  1.15.7 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
+
+- The QSound chip's file of a CPS-1.5 or CPS-2 game: 1.15.7 or later (older games hold only part of it).
+
+When a game can't give its file back for another reason (no room on the disk for a disc), or the conversion from it fails, the converter
+says so, asks for its folder at once, and keeps asking for it until a conversion of that game works again.
 
 ## Playing
 
@@ -275,6 +282,12 @@ hear from people with a real wheel, so tell me on [Discord](https://discord.gg/V
 Yes. On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick, and since 1.15.0 you can put any key of the computer on a pad
 button, in F2's gamepad page ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)). To play at the real keyboard, press **Ctrl+Alt+K**, or use the **Keyboard** row in F2,
 then Options ([how it works](CONTROLS.md#keyboard-games-on-a-computer)). The choice is kept for each game.
+
+### Does the Steam Controller work?
+
+Through Steam, yes: add the game, or Retro-Recomp itself, to Steam as a non-Steam game and start it from there. Steam then shows it as a normal pad.
+Started outside Steam, the controller usually acts as a keyboard and a mouse. The 2015 model can work without Steam on Linux, with Steam closed, because
+the system has a driver for it. The 2026 model isn't supported without Steam yet.
 
 ## Windows, Linux and the rest
 

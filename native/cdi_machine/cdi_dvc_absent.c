@@ -26,3 +26,9 @@ void dvc_line(dvc *d) { (void)d; }
 void dvc_field(dvc *d) { (void)d; }
 const uint32_t *dvc_video_line(dvc *d, int y, int w) { (void)d; (void)y; (void)w; return NULL; }
 int dvc_audio(dvc *d, int16_t *out, int n) { (void)d; (void)out; (void)n; return 0; }
+
+/* No cartridge: nothing in the states, nothing in the digest (cdi_access.inc). */
+size_t rr_dvc_state_size(void) { return 0; }
+int rr_dvc_state_save(const dvc *d, uint8_t *out) { (void)d; (void)out; return 1; }
+int rr_dvc_state_load(dvc *d, const uint8_t *in) { (void)d; (void)in; return 1; }
+uint64_t rr_dvc_digest(const dvc *d, uint64_t hash) { (void)d; return hash; }

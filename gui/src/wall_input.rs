@@ -68,6 +68,9 @@ impl App {
             (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
             (PadTarget::Nothing, _) => {}
             (PadTarget::Dialog, _) => self.pad_dialog(button, dx, dy),
+            (PadTarget::Room, "move" | "a" | "b") => self.mp_pad(button, dx, dy),
+            (PadTarget::Room, "lb" | "rb" | "start" | "y") if self.ui.mp.popup => {}     // the front-end behind it stays as it is
+            (PadTarget::List, "move") if dx != 0 && self.ui.room_shown() => self.mp_pad(button, dx, dy),
             (_, "quit") => self.pad_quit(),
             (_, "lb") => self.pad_part(-1),
             (_, "rb") => self.pad_part(1),
@@ -495,6 +498,8 @@ pub(crate) enum PadTarget {
     List,
     Queue,
     Options,
+    /// A room's buttons (mp_app.rs, mp_pad): over the front-end at once, in the list's pane once the pad went to it (left or right).
+    Room,
     /// A dialog of the window over the converter (the quit card, a question): the pad answers it, nothing behind it acts.
     Dialog,
     Nothing,
@@ -513,10 +518,13 @@ pub(crate) enum Part {
 /// Options). Nothing is ever launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays
 /// from it as Enter does.
 pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
+    let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
+    if ui.room_shown() && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.wall.menu.is_none() && (ui.mp.popup || ui.mp.pad.is_some()) {
+        return if typing { PadTarget::Nothing } else { PadTarget::Room };
+    }
     if ui.wall.open {
         return PadTarget::Wall;
     }
-    let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
     if matches!(ui.overlay, Some(Overlay::Dialog(_))) {
         return if typing { PadTarget::Nothing } else { PadTarget::Dialog };
     }
@@ -602,6 +610,48 @@ mod tests {
         assert_eq!(pad_target(&ui), PadTarget::Wall, "the front-end over the list");
         ui.wall.open = false;
         assert!(pad_acts(&ui), "the front-end left: the list takes the pad at once");
+    }
+
+    #[test]
+    fn the_pad_goes_to_a_rooms_buttons_and_back_to_the_list() {
+        use crate::gfx::Rect;
+        use crate::mp::{Area, Hit, Page, Player, Room};
+        use crate::overlay::Overlay;
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.wall.focused_window = true;
+        (app.ui.games.open, app.ui.multi.open) = (true, true);
+        let mp = &mut app.ui.mp;
+        (mp.open, mp.page, mp.role) = (true, Page::Lobby, Some("host".into()));
+        let player = |guest: i64, name: &str| Player { guest, seat: guest, name: name.into(), ..Default::default() };
+        mp.room = Some(Room { phase: "lobby".into(), players: vec![player(0, "Arthur"), player(1, "Lucas"), player(2, "Zoe")], ..Default::default() });
+        let at = |x: i32, y: i32| Rect::new(x, y, 80, 24);
+        mp.buttons = vec![(at(700, 200), Hit::Leave, vec![]), (at(400, 20), Hit::Copy, vec![]), (at(400, 100), Hit::Kick(1), vec![Area::Seats]),
+                          (at(300, 100), Hit::SeatDown(1), vec![Area::Seats]), (at(400, 150), Hit::Kick(2), vec![Area::Seats])];
+        mp.extent.insert(Area::Seats, (Rect::new(0, 90, 600, 60), 200));            // the second row is below what its list shows
+        assert_eq!(pad_target(&app.ui), PadTarget::List, "up and down stay the list's");
+        app.pad_event("move", 1, 0);
+        assert_eq!((app.ui.mp.pad, pad_target(&app.ui)), (Some(Hit::Copy), PadTarget::Room), "the first one");
+        for (dx, dy, wanted) in [(0, 1, Hit::Kick(1)), (-1, 0, Hit::SeatDown(1)), (1, 0, Hit::Kick(1)), (0, 1, Hit::Kick(2)), (1, 0, Hit::Leave),
+                                 (1, 0, Hit::Leave), (-1, 0, Hit::Kick(2))] {
+            app.pad_event("move", dx, dy);
+            assert_eq!(app.ui.mp.pad, Some(wanted), "({dx}, {dy})");
+        }
+        assert_eq!(app.ui.mp.scroll[&Area::Seats], 36, "its row came in view");
+        app.pad_event("a", 0, 0);
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the question") };
+        assert!(matches!(&dialog.choices[1].action, crate::app::Action::Mp(crate::mp_app::MAct::Kick(2, name)) if name == "Zoe"));
+        assert_eq!(pad_target(&app.ui), PadTarget::Dialog, "the pad answers it, No chosen first");
+        app.ui.overlay = None;
+        app.pad_event("b", 0, 0);
+        assert_eq!((app.ui.mp.pad, pad_target(&app.ui)), (None, PadTarget::List));
+        // over the front-end there is no list to go back to: the room has the pad at once, and typing keeps it out
+        (app.ui.mp.popup, app.ui.wall.open) = (true, true);
+        assert_eq!(pad_target(&app.ui), PadTarget::Room);
+        app.ui.mp.editing = Some(crate::form::Editing::new("chat".into(), ""));
+        assert_eq!(pad_target(&app.ui), PadTarget::Nothing);
+        app.ui.mp.editing = None;
+        app.ui.mp.page = Page::Entry;
+        assert_eq!(pad_target(&app.ui), PadTarget::Wall, "not in a room");
     }
 
     #[test]

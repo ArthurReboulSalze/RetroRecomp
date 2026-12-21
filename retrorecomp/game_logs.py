@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -30,21 +31,156 @@ def logs_folder(root: Path | None = None) -> Path:
 
 
 _SWALLOWED: set = set()
+BRIDGE_LOG = 'bridge.log'
+PER_PLACE = 5               # distinct lines one place may write in a run: an error at each frame or each file never fills the file
+PER_RUN = 120               # distinct lines in a run, all places together
+_PLACES: dict = {}
+_LOCK = threading.RLock()
+_BRIDGE_STATE = {'cut': False, 'lines': 0, 'full': False}
+_SECRET = re.compile(r'(?i)\b(token|secret|password|passwd|authorization|api[_-]?key|code|key)\b(\s*[=:]\s*)[^\s,;\'")]+|\b(bearer)(\s+)[^\s,;\'")]+')
+_BEARER = re.compile(r'(?i)(\bbearer\s+)[^\s,;\'")]+')
+_EMAIL_ADDRESS = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+_LONG_TOKEN = re.compile(r'(?<![\w/\\.-])[A-Za-z0-9_-]{24,}(?![\w/\\.-])')
+
+
+def bridge_log_path() -> Path:
+    """`datas/logs/bridge.log`: where an error nobody was told about is kept, on Windows and Linux, from the source and from the exe."""
+    return logs_folder() / BRIDGE_LOG
+
+
+def redact(text: str) -> str:
+    """A failure's words without what identifies the player or opens his account: e-mail addresses, tokens and codes after their
+    name, long opaque strings, and the home folder."""
+    text = _BEARER.sub(r'\1<secret>', _EMAIL_ADDRESS.sub('<email>', str(text)))
+    text = _SECRET.sub(lambda found: f'{found.group(1) or found.group(3)}{found.group(2) or found.group(4)}<secret>', text)
+    text = _LONG_TOKEN.sub('<secret>', text)
+    try:
+        home = str(Path.home())
+        if len(home) > 3:
+            text = text.replace(home, '~').replace(home.replace('\\', '/'), '~')
+    except (RuntimeError, OSError):
+        pass
+    return text
+
+
+def short_trace(error: BaseException | None, frames: int = 4) -> str:
+    """The last `frames` places of an error's traceback, as `folder/file.py:line in function` (the place, not the player's folders)."""
+    import traceback
+    if error is None or error.__traceback__ is None:
+        return ''
+    from .paths import ROOT
+    lines = []
+    for frame in traceback.extract_tb(error.__traceback__)[-frames:]:
+        name = frame.filename
+        try:
+            name = str(Path(name).resolve().relative_to(Path(ROOT).resolve())).replace('\\', '/')
+        except (ValueError, OSError):
+            name = Path(name).name
+        lines.append(f'    {name}:{frame.lineno} in {frame.name}')
+    return '\n'.join(lines)
+
+
+def append_bridge_log(text: str) -> bool:
+    """Adds `text` to `datas/logs/bridge.log`; the file is cut to its last `KEEP_BYTES` at the first write of a run (and again if a run
+    makes it twice as large). False when it cannot be written: a failure's trace never stops anything."""
+    try:
+        path = bridge_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not _BRIDGE_STATE['cut'] or (_BRIDGE_STATE['lines'] % 25 == 0 and path.exists() and path.stat().st_size > 2 * KEEP_BYTES):
+            _BRIDGE_STATE['cut'] = True
+            cut(path)
+        _BRIDGE_STATE['lines'] += 1
+        with open(path, 'a', encoding='utf-8', errors='replace') as stream:
+            stream.write(text if text.endswith('\n') else text + '\n')
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _echo(line: str) -> None:
+    """The line on stderr when there is one (not twice: the bridge's own stderr may already be bridge.log)."""
+    try:
+        stream = sys.stderr
+        if stream is None or getattr(stream, 'name', None) == str(bridge_log_path()):
+            return
+        print(line, file=stream, flush=True)
+    except (OSError, ValueError, RuntimeError):
+        pass                        # a closed stderr
+
+
+def record_failure(where: str, error: BaseException) -> bool:
+    """One failure nobody is told about: its line (`[where] Type: message`, redacted) and its short trace in bridge.log, the line
+    also on stderr. Each distinct line once a run, a place at most `PER_PLACE` distinct lines, a run at most `PER_RUN`: a failure
+    at each frame or each file leaves a few lines, then one that says the rest is not written. Returns whether it was written. Never raises."""
+    try:
+        with _LOCK:
+            line = f'[{where}] {type(error).__name__}: {redact(error)}'
+            if line in _SWALLOWED:
+                return False
+            if len(_SWALLOWED) >= PER_RUN:                  # the run's share is spent: the set stops growing too
+                if not _BRIDGE_STATE['full']:
+                    _BRIDGE_STATE['full'] = True
+                    append_bridge_log('further failures are not written in this run')
+                return False
+            _SWALLOWED.add(line)
+            count = _PLACES.get(where, 0) + 1
+            _PLACES[where] = count
+            if count > PER_PLACE:
+                if count == PER_PLACE + 1:
+                    append_bridge_log(f'[{where}] further failures of this kind are not written in this run')
+                return False
+            trace = short_trace(error)
+            append_bridge_log(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {line}' + ('\n' + trace if trace else ''))
+            _echo(line)
+            return True
+    except Exception:           # noqa: BLE001 - the helper that reports failures is the one that never fails
+        return False
+
+
+def start_bridge_log() -> None:
+    """At the bridge's start: bridge.log is cut to its last `KEEP_BYTES`, and the uncaught errors of every thread are written to it
+    (`threading.excepthook`, `sys.excepthook`)."""
+    try:
+        _BRIDGE_STATE['cut'] = True
+        cut(bridge_log_path())
+    except (OSError, ValueError):
+        pass
+    if _BRIDGE_STATE.get('hooks'):
+        return
+    _BRIDGE_STATE['hooks'] = True
+    import threading
+    previous_thread, previous_main = threading.excepthook, sys.excepthook
+
+    def thread_hook(args):
+        if args.exc_value is not None and not issubclass(args.exc_type, SystemExit):
+            record_failure(f'thread {getattr(args.thread, "name", "?")}', args.exc_value)
+        previous_thread(args)
+
+    def main_hook(kind, value, trace):
+        if value is not None and not issubclass(kind, (SystemExit, KeyboardInterrupt)):
+            record_failure('uncaught', value)
+        previous_main(kind, value, trace)
+    threading.excepthook, sys.excepthook = thread_hook, main_hook
+
+
+def record_exception(where: str) -> bool:
+    """`record_failure` for the exception being handled (in an `except`): what `traceback.print_exc()` did, in bridge.log."""
+    error = sys.exc_info()[1]
+    return record_failure(where, error) if error is not None else False
 
 
 def swallowed(where: str, error: BaseException, *expected) -> None:
-    """One line on the converter's stderr (datas/logs/bridge.log from a windowed build, ui_bridge.quiet_stderr) for a failure that
-    stops nothing on purpose and that nobody is told: the next reader knows it happened. Silent for what is normal there
-    (offline, a file in use: OSError, and the kinds `expected`), and said once a run for each failure. Never raises."""
+    """A failure that stops nothing on purpose and that nobody is told: it leaves its line and short trace in
+    datas/logs/bridge.log (every platform, source or exe) and its line on stderr when there is one (`record_failure`). Silent
+    for what is normal there (offline, a file in use: OSError, and the kinds `expected`). Never raises."""
     if isinstance(error, (OSError, *expected)):
         return
-    try:
-        line = f'[{where}] {type(error).__name__}: {error}'
-        if line not in _SWALLOWED and sys.stderr is not None:
-            _SWALLOWED.add(line)
-            print(line, file=sys.stderr, flush=True)
-    except (OSError, ValueError):
-        pass                        # a closed stderr
+    record_failure(where, error)
+
+
+def unexpected(where: str, error: BaseException) -> None:
+    """`swallowed` for a place where nothing is normal, OSError included."""
+    swallowed(where, RuntimeError(f'{type(error).__name__}: {error}'))
 
 
 def _safe(name: str) -> str:
@@ -111,19 +247,20 @@ def conversions_folder() -> Path:
 
 def write_conversion_log(title: str, lines, result: dict, language: str = 'en', trace: str | None = None,
                          folder: Path | None = None) -> Path | None:
-    """Writes what the conversion of `title` said in the log panel (`lines`, in the player's language as the panel shows
-    them), then its outcome and, for a failure, the Python trace, to `<title>-<date-time>.log`; returns the file, None when
+    """Writes what the conversion of `title` said in the log panel (`lines`, as the panel shows them: always English, whatever
+    the interface's language; `language` is only the one the core wrote them in), then its outcome and, for a failure, the Python trace, to `<title>-<date-time>.log`; returns the file, None when
     it cannot be written (the conversion is never stopped for it). A long log keeps its end, where a failure is."""
     from . import __version__
-    from .i18n import log_text
+    from .i18n import log_back, log_text
     path = _new_log(Path(folder) if folder is not None else conversions_folder(), title)
     if path is None:
         return None
     message = str(result.get('message') or '').strip()
     text = [f'Retro-Recomp {__version__}: {title}', time.strftime('%Y-%m-%d %H:%M:%S'),
             f"ROM: {result.get('rom', '')}", f"System: {result.get('system', '')}", '']
-    text += [log_text(str(line), language) for line in lines]
-    text += ['', f"Result: {result.get('status', '')}" + (f': {log_text(message, language)}' if message else '')]
+    english = lambda line: log_text(log_back(str(line), language), 'en')      # the file says what the log panel said: English in every language
+    text += [english(line) for line in lines]
+    text += ['', f"Result: {result.get('status', '')}" + (f': {english(message)}' if message else '')]
     if trace:
         text += ['', trace.rstrip()]
     try:

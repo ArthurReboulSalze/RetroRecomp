@@ -172,8 +172,7 @@ impl CoverWindow {
         let height = (fixed + self.shown as i32 * row_h).min(window.1 - p.px(8.0));
         let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.panel);
+        p.card(frame, pal.gold, pal.panel);
         let x = frame.x + pad_x;
         let mut y = frame.y + pad_y;
         p.text.draw(p.c, &title.to_uppercase(), x, y, heading, pal.gold);

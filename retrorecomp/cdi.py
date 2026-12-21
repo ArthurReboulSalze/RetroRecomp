@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 import hashlib
+import json
 from pathlib import Path
 
 from . import cdi_disc, cdi_rom
@@ -203,8 +204,42 @@ def player_rom(option) -> cdi_rom.PlayerRom | None:
     return cdi_rom.choose([Path(option)]) if option else None
 
 
-def machine_identity(option) -> str:
-    """What the export depends on besides the disc: the player ROM chosen (its hash), or none."""
+def machine_identity(option, cartridge_option=None, item=None) -> str:
+    """What the export depends on besides the disc: the player ROM chosen (its hash), or none; and, for a game whose disc holds MPEG
+    video only, the Digital Video cartridge's ROM found (`cartridge_option`, or beside the player ROM). Every other game's identity is
+    the same with and without that ROM."""
     rom = player_rom(option)
     tag = f'rom:{rom.sha256}' if rom else 'rom:none'
+    cartridge = cdi_rom.cartridge(cartridge_option, option)
+    if cartridge is not None and item is not None and holds_video(item.path, item.sha256):
+        tag += f' dv:{cartridge.sha256}'
     return hashlib.sha256(b'rr-cdi-machine\0' + tag.encode()).hexdigest()
+
+
+VIDEO_NAME = 'cdi-video.json'       # beside the other things the data folder remembers: {a game's digest: whether it holds MPEG}
+
+
+def holds_video(path, sha256: str) -> bool:
+    """Whether a game's discs hold MPEG video or sound (cdi_static.video_sectors), read whole once per game and remembered by its
+    digest. Asked only when a cartridge ROM is in hand; a disc that cannot be read holds none here (its conversion says why)."""
+    from . import cdi_static
+    from .disc_zip import disc_path
+    from .library import atomic_json
+    from .paths import data_directory
+    store = data_directory() / VIDEO_NAME
+    try:
+        known = json.loads(store.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        known = {}
+    if isinstance(known, dict) and isinstance(known.get(sha256), bool):
+        return known[sha256]
+    try:
+        found = any(cdi_static.disc_holds_video(member) for member in read_input(disc_path(Path(path))).members)
+    except (ConversionError, cdi_disc.DiscError, OSError, ValueError):
+        return False
+    try:
+        store.parent.mkdir(parents=True, exist_ok=True)
+        atomic_json(store, (known if isinstance(known, dict) else {}) | {sha256: found})
+    except OSError:
+        pass                        # read again next time
+    return found

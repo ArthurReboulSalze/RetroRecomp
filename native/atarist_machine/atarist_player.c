@@ -466,6 +466,7 @@ static bool embedded_game(RrStGame *game, RrStDisk *disks) {
    game->machine = RR_ST_MACHINE;
    game->memory_kb = RR_ST_MEMORY_KB;
    game->autostart = RR_ST_AUTOSTART[0] ? RR_ST_AUTOSTART : NULL;
+   game->resolution = RR_ST_RESOLUTION[0] ? RR_ST_RESOLUTION : NULL;
    game->timer_d_exact = RR_ST_TIMER_D_EXACT;   /* the conversion's choice for this game, no argument changes it */
    return true;
 }
@@ -513,7 +514,7 @@ int main(int argc, char **argv) {
          puts("Retro-Recomp Atari ST player\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM\n"
               "--observations FILE --opcode-lengths FILE --opcode-map FILE --reference-cpu --state-slot FILE --state-save-at FRAME --state-load-start --interpreted-sites --verbose\n"
               "an exported game that boots EmuTOS: --write-sources DIR (writes EmuTOS's source archive there)\n"
-              "a build without an embedded game: --tos FILE --disk FILE (up to 8, in order) --machine st|megast|ste --memory KIB --autostart A:\\NAME.PRG --timer-d patched|exact\na headless run keeps what the game writes to its disks only with --disk-writes FILE");
+              "a build without an embedded game: --tos FILE --disk FILE (up to 8, in order) --machine st|megast|ste --memory KIB --autostart A:\\NAME.PRG --resolution low|med|high --timer-d patched|exact\na headless run keeps what the game writes to its disks only with --disk-writes FILE");
          return 0;
       } else if (i + 1 < argc) {
          const char *v = argv[++i];
@@ -533,6 +534,7 @@ int main(int argc, char **argv) {
          else if (!strcmp(a, "--machine")) game.machine = v;
          else if (!strcmp(a, "--memory")) game.memory_kb = (unsigned)strtoul(v, NULL, 10);
          else if (!strcmp(a, "--autostart")) game.autostart = v;
+         else if (!strcmp(a, "--resolution")) game.resolution = v;
          else if (!strcmp(a, "--timer-d")) { if (!strcmp(v, "exact")) game.timer_d_exact = 1; else if (!strcmp(v, "patched")) game.timer_d_exact = 0; else { fail("--timer-d is patched or exact"); return 1; } }
          else if (!strcmp(a, "--disk-writes")) snprintf(writes_path, sizeof writes_path, "%s", v);
          else if (!strcmp(a, "--state-slot")) slot = v;

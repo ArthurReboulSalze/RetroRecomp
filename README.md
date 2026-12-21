@@ -158,7 +158,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Philips CD-i](docs/CDI.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.93 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega 32X](docs/SEGA_32X.md) | supported | `█████` 93 % | Standard synchronised | [Win 2.45 ms](docs/PERFORMANCE.md#the-figures) |
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.37 ms (+7 %) · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
+| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `█████` 94 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | **Handhelds** | | | | |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
@@ -166,20 +166,20 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | Advanced rollback · link cable | [Win 1.07 ms (+1 %) · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
 | [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced rollback · link cable | [Win 0.34 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
 | **Arcade** | | | | |
-| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 90 % | Advanced rollback | [Win 1.03 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
+| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.03 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
 | [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | Advanced rollback | [Win 1.16 ms (−4 %)](docs/PERFORMANCE.md#the-figures) |
 | [Konami 68000](docs/KONAMI.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.57 ms](docs/PERFORMANCE.md#the-figures) |
 | [Konami GX400](docs/KONAMI_GX400.md) | supported | `█████` 96 % | Advanced rollback | [Win 1.43 ms](docs/PERFORMANCE.md#the-figures) |
 | [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | supported | `█████` 93 % | Advanced rollback | [Win 1.70 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.75 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `████░` 87 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 90 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 90 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 90 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 93 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
 | **Computers** | | | | |
 | [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
-| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
+| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 97 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Commodore 64](docs/COMMODORE_64.md) | supported | `█████` 90 % | Advanced rollback | not measured |
 | [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.99 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced rollback | [Win 1.99 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
@@ -187,7 +187,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [MSX2](docs/MSX.md) | supported | `█████` 90 % | Advanced rollback | [Win 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.96 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
+| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **Adventure** | | | | |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |

@@ -1,7 +1,7 @@
 //! What every part of the window draws with: the canvas, the text, the pictures, the palette and the screen's scale; and
 //! the common pieces (buttons in their styles, fields with a list, scrollbars, the spinner).
 
-use crate::gfx::{Canvas, Image, Rect};
+use crate::gfx::{Canvas, Image, Rect, Under};
 use crate::icons::{Icon, Icons};
 use crate::text::{Style, Text};
 use crate::theme::{Palette, Rgb};
@@ -21,6 +21,9 @@ impl Scale {
         (points * 96.0 / 72.0 * self.0).round()
     }
 }
+
+/// The usual radius of a card's corners, in design pixels (`Paint::card`).
+pub const CARD_RADIUS: f32 = 8.0;
 
 pub struct Paint<'a, 'b> {
     pub c: &'a mut Canvas<'b>,
@@ -60,6 +63,21 @@ impl Paint<'_, '_> {
 
     pub fn bold(&self, points: f32) -> Style {
         Style::bold(self.s.pt(points))
+    }
+
+    /// A card over the window (a dialog, a panel, a tooltip): `inside` with a one-pixel edge of `border`, its corners as round as
+    /// Options › « Corners » asks (Arthur, 20 December 2026).
+    pub fn card(&mut self, rect: Rect, border: Rgb, inside: Rgb) {
+        let radius = self.px(CARD_RADIUS);
+        self.c.round_rect(rect, radius, inside);
+        self.c.round_frame(rect, radius, 1, border);
+    }
+
+    /// The end of a card whose contents reach its edges (a picture, a scrollbar): its corners cut as `card` rounds them, over
+    /// what `under` kept before it was drawn (`Canvas::corners_under` with `CARD_RADIUS`), then its edge again.
+    pub fn close_card(&mut self, rect: Rect, border: Rgb, under: &Under) {
+        self.c.round_off(under);
+        self.c.round_frame(rect, self.px(CARD_RADIUS), 1, border);
     }
 
     /// The face of a button in `look` and `state`: its background and frame.

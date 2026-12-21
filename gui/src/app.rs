@@ -143,9 +143,23 @@ pub(crate) enum Drag {
 /// console and whether it was selected (gui_queue.reload_queue).
 type Remembered = HashMap<(String, String), (Option<String>, String, bool)>;
 
+/// How the window follows the scan of the queue in hand, and which queue it shows.
+#[derive(Default)]
+pub struct ScanWatch {
+    /// Raised by « Clear list », here and in the bridge (ui_bridge.op_clear): what the bridge sends says which queue it is of.
+    pub epoch: usize,
+    /// A scan nobody asked for now shows no figure before this moment; None once it speaks, and for a drop.
+    silent_until: Option<Instant>,
+    /// What the status said before a silent scan spoke.
+    before: Option<(String, Vec<(String, Arg)>)>,
+}
+
 /// Everything the window shows.
 pub struct Ui {
     pub strings: Strings,
+    /// The words of the log panel: English in every language (the owner's rule, 1.15.7). The converter sends its English catalogue
+    /// (`strings_en`) when the interface is in another language; in English the log's words are the interface's own.
+    pub log_strings: Strings,
     pub pal: Palette,
     /// The theme shown (theme.rs), its name; empty until the first hello.
     pub theme: String,
@@ -170,6 +184,7 @@ pub struct Ui {
     pub held: bool,
     pub counts: (usize, usize, usize),
     pub scanning: Option<(usize, usize, usize)>,
+    pub scan: ScanWatch,
     pub log_share: f32,
     /// The queue's column widths the player set (columns.rs), in design pixels; empty: as designed.
     pub queue_widths: Vec<f32>,
@@ -265,11 +280,11 @@ impl Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
-            strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
+            strings: Strings::default(), log_strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -279,6 +294,26 @@ impl Ui {
 
     pub(crate) fn tr(&self, key: &str) -> String {
         self.strings.t(key)
+    }
+
+    /// A sentence of the log panel: always English, whatever the interface's language (`log_strings`).
+    pub(crate) fn log_tr(&self, key: &str) -> String {
+        self.log_words().t(key)
+    }
+
+    /// The log's words: the English catalogue once the converter has sent it (the interface's own before that, and in English).
+    pub(crate) fn log_words(&self) -> &Strings {
+        if self.log_strings.is_empty() { &self.strings } else { &self.log_strings }
+    }
+
+    /// `log_tr` with its fields.
+    pub(crate) fn log_f(&self, key: &str, args: &[(&str, Arg)]) -> String {
+        self.log_words().f(key, args)
+    }
+
+    /// One sentence twice: as the window shows it (the player's language) and as the log says it (English).
+    pub(crate) fn both(&self, build: impl Fn(&Strings) -> String) -> (String, String) {
+        (build(&self.strings), build(self.log_words()))
     }
 
     #[cfg(test)]
@@ -323,6 +358,17 @@ impl Ui {
         self.status_to_log(true);
     }
 
+    /// A status whose figures carry words (a failure's text): `values` for the status line, `log_values` for its line in the log.
+    pub(crate) fn set_status_en(&mut self, key: &str, values: Vec<(&str, Arg)>, log_values: Vec<(&str, Arg)>) {
+        self.status = (key.to_string(), values.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
+        self.logged_status = key.to_string();
+        let line = self.log_words().f(key, &log_values);
+        if !line.trim().is_empty() {
+            self.log.push(&line);
+            self.games.log_line(&line);
+        }
+    }
+
     /// A status sentence also goes to the log: the card's panel no longer shows most of them. An import's or a preparation's step is
     /// written once, when it starts, not at each file. The hint « Add ROMs » and the batch's own lines (running, the summary the
     /// services log) stay out of it.
@@ -334,7 +380,7 @@ impl Ui {
         }
         self.logged_status = key.clone();
         let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-        let line = self.strings.f(key, &values);
+        let line = self.log_words().f(key, &values);        // the log is English: the status line itself stays in the player's language
         if !line.trim().is_empty() {
             self.log.push(&line);
             self.games.log_line(&line);         // the foot of Compiled Games shows it too: no card there
@@ -350,7 +396,7 @@ impl Ui {
         if matches!(row.status.as_str(), "waiting" | "converting") {
             return;
         }
-        let detail = RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(row, &self.queue.rows);
         let detail = detail.trim();
         // the failure's own words, when the services just wrote them
         let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
@@ -360,6 +406,76 @@ impl Ui {
         }
         let line = format!("{} — {detail}", row.title);
         self.log.push(&line);
+    }
+
+    /// A scan of the queue starts. `silent`: one nobody asked for now (the start's, a queue read again), which speaks only once it lasts.
+    pub(crate) fn scan_started(&mut self, silent: bool, now: Instant) {
+        self.scanning = Some((0, 0, 0));
+        (self.scan.silent_until, self.scan.before) = (silent.then(|| now + SILENT_SCAN), None);
+        if !silent {
+            self.set_status("import_scanning", vec![("count", 0usize.into())]);
+        }
+    }
+
+    /// The scan's figures, shown at once, or once a silent one lasted.
+    pub(crate) fn scan_figures(&mut self, figures: (usize, usize, usize), now: Instant) {
+        self.scanning = Some(figures);
+        if self.scan.silent_until.is_none_or(|until| now >= until) {
+            self.scan_says(now);
+        }
+    }
+
+    fn scan_says(&mut self, now: Instant) {
+        let Some((found, done, total)) = self.scanning else { return };
+        if self.scan.silent_until.take().is_some() {
+            self.scan.before = Some(self.status.clone());
+        }
+        if total > 0 {
+            self.import_progress("import_reading", vec![("done", done.into()), ("total", total.into())], now);
+        } else {
+            self.import_progress("import_scanning", vec![("count", found.into())], now);
+        }
+    }
+
+    /// When a silent scan speaks although no figure came since (one long file, a slow folder); `true` when it just did.
+    pub(crate) fn scan_tick(&mut self, now: Instant) -> (bool, Option<Instant>) {
+        match self.scan.silent_until {
+            Some(until) if self.scanning.is_some() && now >= until => {
+                self.scan_says(now);
+                (true, None)
+            }
+            until => (false, until.filter(|_| self.scanning.is_some())),
+        }
+    }
+
+    /// The scan ended: the status a silent one spoke over comes back.
+    pub(crate) fn scan_over(&mut self) {
+        self.scanning = None;
+        self.import_end();
+        self.scan.silent_until = None;
+        if let Some(status) = self.scan.before.take() {
+            self.status = status;
+        }
+    }
+
+    /// « Clear list »: the rows and figures of the queue before it, still on their way, are dropped when they come
+    /// (`of_this_queue`). The new epoch, which the bridge is told.
+    pub(crate) fn queue_cleared(&mut self) -> usize {
+        self.scan.epoch += 1;
+        self.queue.rows.clear();
+        self.queue.selected.clear();
+        self.table_first = 0;
+        if self.scanning.is_some() {
+            self.import_end();
+            (self.scan.silent_until, self.scan.before) = (None, None);
+            self.set_status("ready", Vec::new());
+        }
+        self.scan.epoch
+    }
+
+    /// What the bridge sends belongs to the queue shown: not to the one a « Clear list » emptied meanwhile.
+    pub(crate) fn of_this_queue(&self, message: &Json) -> bool {
+        message.get("epoch").opt_num().is_none_or(|epoch| epoch as usize >= self.scan.epoch)
     }
 
     /// An import's step (looking for files, reading them): its status at once, its line in the log at most every IMPORT_EVERY, and
@@ -398,7 +514,7 @@ impl Ui {
 
     fn log_line(&mut self, key: &str, values: &[(String, Arg)]) {
         let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
-        let line = self.strings.f(key, &values);
+        let line = self.log_words().f(key, &values);
         if !line.trim().is_empty() {
             self.log.push(&line);
             self.games.log_line(&line);
@@ -409,7 +525,7 @@ impl Ui {
     /// under an empty list.
     pub(crate) fn shared_to_log(&mut self) {
         if !std::mem::replace(&mut self.shared_said, true) {
-            let line = self.tr("shared");
+            let line = self.log_tr("shared");
             self.log.push(&line);
         }
     }
@@ -576,6 +692,11 @@ pub(crate) fn failure_of(answer: &Json) -> Option<String> {
     answer.get("error").opt_str().map(str::to_string)
 }
 
+/// The same failure as the log says it: English (`error_log`), else the answer's own `error`.
+pub(crate) fn failure_log_of(answer: &Json) -> Option<String> {
+    answer.get("error_log").opt_str().or_else(|| answer.get("error").opt_str()).map(str::to_string)
+}
+
 /// The choice of a running line: stop it now, or let the games in hand end (the Stop button, and closing while a line runs).
 fn stop_card(ui: &Ui, title: String, now: Action, wait: Action) -> Dialog {
     let choices = vec![
@@ -609,6 +730,8 @@ pub(crate) fn closing_card(ui: &Ui, waiting: bool) -> Dialog {
 
 /// How often an import's progress is written in the log, at most.
 const IMPORT_EVERY: Duration = Duration::from_secs(2);
+/// How long a scan nobody asked for now (the start's, a queue read again) stays silent.
+const SILENT_SCAN: Duration = Duration::from_secs(1);
 
 /// Ui::closing's answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -872,7 +995,7 @@ impl App {
                     return;
                 }
                 self.ui.language = code;
-                self.take_strings(answer.get("strings"));
+                self.take_strings(answer.get("strings"), answer.get("strings_en"));
                 self.ui.options.sort(&self.ui.strings);
                 self.ui.wall.facts.clear();
                 if self.ui.wall.open {
@@ -880,6 +1003,12 @@ impl App {
                 }
             }
             Pending::Restore => {
+                if let Some(error) = error {
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
+                }
+                if !self.ui.of_this_queue(&answer) {
+                    return; // cleared since: nothing more comes back at this start
+                }
                 let rows = answer.get("rows").arr();
                 if !rows.is_empty() {
                     let count = rows.len();
@@ -898,6 +1027,12 @@ impl App {
                 self.ui.log.late_news(news, Instant::now());
             }
             Pending::StartRoms => {
+                if let Some(error) = error {
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
+                }
+                if !self.ui.of_this_queue(&answer) {
+                    return;
+                }
                 let paths: Vec<String> = answer.get("paths").arr().iter().map(|path| path.str().to_string()).collect();
                 if !paths.is_empty() {
                     self.scan(paths, true);
@@ -906,7 +1041,7 @@ impl App {
             Pending::Scan => {
                 if let Some(error) = error {
                     self.ui.scanning = None;
-                    self.ui.log.push(&error);
+                    self.ui.log.push(&failure_log_of(&answer).unwrap_or(error));
                 }
             }
             Pending::NativePick => self.native_picked(&answer, error),
@@ -1003,7 +1138,7 @@ impl App {
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.corners = corners_of(answer);
         ui.tips = !matches!(answer.get("show_tips"), Json::Bool(false));
-        // the log's times (Zungaru, 17 December 2026): on unless turned off; the converter's time zone
+        // the log's times (Zungaru, 17 December 2026): off unless asked for; the converter's time zone
         ui.log.timed = matches!(answer.get("log_timestamps"), Json::Bool(true));
         if let Some(offset) = answer.get("utc_offset").opt_num() {
             ui.log.utc_offset = offset as i64;
@@ -1026,7 +1161,7 @@ impl App {
         self.boxart_dir = answer.get("boxart").str().to_string();
         self.cover_patterns = answer.get("cover_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.ui.target = answer.get("target").str().to_string();
-        self.take_strings(answer.get("strings"));
+        self.take_strings(answer.get("strings"), answer.get("strings_en"));
         // the bridge's hello after an early start: the welcome already playing goes on, unless its words changed (an update)
         // (lines the services wrote before this hello: the welcome goes above them, never under)
         if self.ui.log.head.is_none() {
@@ -1041,8 +1176,16 @@ impl App {
         }
     }
 
-    fn take_strings(&mut self, strings: &Json) {
+    /// The interface's words, and the log's: the English catalogue the converter sends beside them when the language is not English.
+    fn take_strings(&mut self, strings: &Json, english: &Json) {
         self.ui.strings.set(strings.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+        self.ui.log_strings = if english.obj().is_empty() {
+            self.ui.strings.clone()
+        } else {
+            let mut words = Strings::default();
+            words.set(english.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+            words
+        };
         let chinese = self.ui.language == "zh";
         if chinese != self.chinese {
             if let Ok(text) = Text::load(&self.assets, chinese) {
@@ -1067,19 +1210,12 @@ impl App {
                     self.ui.games.log_line(line.str());
                 }
             }
-            "rows" => self.add_rows(event.get("rows").arr()),
-            "scan_progress" => {
-                let (found, done, total) = (event.get("found").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
-                self.ui.scanning = Some((found, done, total));
-                if !self.scan_quiet && self.reload.is_none() {
-                    let now = Instant::now();
-                    if total > 0 {
-                        self.ui.import_progress("import_reading", vec![("done", done.into()), ("total", total.into())], now);
-                    } else {
-                        self.ui.import_progress("import_scanning", vec![("count", found.into())], now);
-                    }
-                }
+            "rows" if self.ui.of_this_queue(event) => self.add_rows(event.get("rows").arr()),
+            "scan_progress" if self.ui.of_this_queue(event) => {
+                let figures = (event.get("found").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
+                self.ui.scan_figures(figures, Instant::now());
             }
+            "rows" | "scan_progress" => {} // of the list cleared meanwhile
             "scan_done" => self.scan_done(event.get("again").arr()),
             "titles" => {
                 // readable titles learned from a machine's DAT for rows still waiting (ui_bridge.learn_titles)
@@ -1152,7 +1288,8 @@ impl App {
                 }
                 let (record, fatal) = (event.get("record"), event.get("fatal"));
                 if !fatal.is_null() {
-                    self.ui.set_status("fatal", vec![("error", fatal.display().into())]);
+                    let said = event.get("fatal_log").opt_str().unwrap_or(fatal.str()).to_string();
+                    self.ui.set_status_en("fatal", vec![("error", fatal.display().into())], vec![("error", said.into())]);
                 } else if !record.is_null() {
                     self.ui.status = ("summary".into(), json_args(record));
                 }
@@ -1161,6 +1298,8 @@ impl App {
                         bridge.quit();
                     }
                     self.bridge = None;
+                } else {
+                    self.earlier_notice();
                 }
             }
             _ => {
@@ -1207,19 +1346,15 @@ impl App {
             self.waiting_scans.push((paths, quiet));
             return;
         }
-        self.ui.scanning = Some((0, 0, 0));
         self.scan_quiet = quiet;
         self.scan_added.clear();
-        if !quiet && self.reload.is_none() {
-            self.ui.set_status("import_scanning", vec![("count", 0usize.into())]);
-        }
+        self.ui.scan_started(quiet || self.reload.is_some(), Instant::now());
         let mode = self.ui.system_mode.clone();
         self.request("scan", obj([("paths", paths.into()), ("mode", mode.into())]), Pending::Scan);
     }
 
     fn scan_done(&mut self, again: &[Json]) {
-        self.ui.scanning = None;
-        self.ui.import_end();
+        self.ui.scan_over();
         self.ask_estimate(false);
         let added = std::mem::take(&mut self.scan_added);
         let quiet_or_reload = self.scan_quiet || self.reload.is_some();
@@ -1249,14 +1384,14 @@ impl App {
         }
         if self.ui.converting {
             let again: HashSet<&str> = again.iter().map(|path| path.str()).collect();
-            let duplicate = self.ui.tr("duplicate");
+            let duplicate = self.ui.log_tr("duplicate");
             let mut lines = Vec::new();
             for row in &self.ui.queue.rows {
                 if !again.contains(row.path.as_str()) {
                     continue;
                 }
                 if matches!(row.status.as_str(), "waiting" | "converting") {
-                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.tr("label_colon")));
+                    lines.push(format!("{}{}{duplicate}", row.title, self.ui.log_tr("label_colon")));
                 } else {
                     join.push(row.key.clone());
                 }
@@ -1393,7 +1528,7 @@ impl App {
                 let count = keys.len();
                 self.request("remove", obj([("keys", keys.clone().into())]), Pending::Ignore);
                 self.ui.queue.remove(&keys.into_iter().collect());
-                let line = self.ui.strings.f("already_compiled_left_out", &[("count", count.into())]);
+                let line = self.ui.log_f("already_compiled_left_out", &[("count", count.into())]);
                 self.ui.log.push(&line);
                 self.ask_estimate(false);
             }
@@ -1417,12 +1552,12 @@ impl App {
             }
             Action::Clear => {
                 // the bridge empties the queue, stops a scan and writes the saved queue empty: the next start shows nothing
-                self.request("clear", Json::Obj(Vec::new()), Pending::Ignore);
-                self.ui.queue.rows.clear();
-                self.ui.queue.selected.clear();
-                self.ui.table_first = 0;
+                let epoch = self.ui.queue_cleared();
+                self.request("clear", obj([("epoch", epoch.into())]), Pending::Ignore);
                 self.reload = None;
                 self.waiting_scans.clear();
+                self.scan_added.clear();
+                self.scan_quiet = true; // the scan it stops, if any, ends without a word
                 self.clamp_table();
                 self.ask_estimate(false);
             }
@@ -1594,6 +1729,7 @@ impl App {
             }
         }
         items.extend(self.patch_items(info, one && free));
+        items.extend(crate::earlier::earlier_items(&self.ui, info, one && free));
         items.push(Item::Separator);
         items.push(command(ui.tr("open_rom_folder"), one, Action::OpenRomFolder));
         let executable = row.is_some_and(|row| !row.result.get("executable").str().is_empty());
@@ -2533,6 +2669,11 @@ impl App {
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
         let mut moving = |period: u64| every = Some(every.map_or(period, |other: u64| other.min(period)));
+        let (said, scan_speaks) = self.ui.scan_tick(Instant::now());
+        if said {
+            self.redraw();
+        }
+        wake = wake.into_iter().chain(scan_speaks).min();
         if let Some(at) = self.band_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
@@ -2948,6 +3089,29 @@ mod protocol_tests {
     use super::*;
 
     #[test]
+    fn a_line_that_converted_a_game_with_disc_exes_asks_once_to_remove_them() {
+        // the row's display status is « created », never « success »: the question must come from the result (review, 21 Dec 2026)
+        let Some(mut app) = App::for_tests() else { return };
+        app.ui.strings.set([("earlier_notice", "Old exes:\n{names}\n\nRemove them?"), ("delete_game_final", "Deleted for good.")].iter()
+            .map(|(key, text)| (key.to_string(), text.to_string())).collect());
+        app.ui.queue.rows = vec![crate::model::Row::from_json(&Json::parse(
+            r#"{"key":"p0","path":"/roms/G.m3u","title":"G","system":"psx","size":1,"video_hint":"ntsc","status":"waiting"}"#).unwrap())];
+        let result = Json::parse(r#"{"key":"p0","result":{"status":"success","executable":"/g/G (3).exe",
+            "earlier":[{"disc":1,"executable":"/g/G.exe","trash":true},{"disc":2,"executable":"/g/G (2).exe","trash":false}]}}"#).unwrap();
+        app.on_event("job_result", &result);
+        assert_eq!(app.ui.queue.rows[0].status, "created");
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the Remove / Keep question is shown") };
+        assert!(dialog.message.contains("G.exe") && dialog.message.contains("G (2).exe"), "{}", dialog.message);
+        assert_eq!(dialog.message, "Old exes:\n• G.exe\n• G (2).exe\n\nRemove them?\n\nDeleted for good.", "one exe without a Recycle Bin");
+        assert!(matches!(&dialog.choices[0].action, Action::Extra(crate::extras::XAct::EarlierRemove(keys)) if keys == &["p0".to_string()]));
+        assert!(dialog.choices[1].primary, "Keep is the default");
+        app.ui.overlay = None;
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        assert!(app.ui.overlay.is_none(), "asked once per row");
+    }
+
+    #[test]
     fn the_converted_games_prompt_removes_or_keeps_and_escape_keeps() {
         let mut strings = Strings::default();
         strings.set([("compiled_prompt", "{count} games are already converted. Remove them from the list?"),
@@ -3035,6 +3199,63 @@ mod protocol_tests {
         assert_eq!(ui.log.lines.iter().map(String::as_str).collect::<Vec<_>>(), ["Read 2 / 2"]);
     }
 
+    /// F2 (1.15.7): a start that reads files again said nothing for minutes; it speaks once it lasts, and gives the status back.
+    #[test]
+    fn a_silent_scan_speaks_once_it_lasts_and_gives_the_status_back() {
+        let said = |ui: &Ui| ui.strings.f(&ui.status.0, &ui.status.1.iter().map(|(name, value)| (name.as_str(), value.clone())).collect::<Vec<_>>());
+        let mut ui = Ui::new();
+        ui.strings.set([("import_scanning", "Found {count}"), ("import_reading", "Read {done} / {total}"), ("queue_restored", "{count} restored")]
+            .map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        ui.set_status("queue_restored", vec![("count", 7usize.into())]);
+        let (before, lines) = (said(&ui), ui.log.lines.len());
+        ui.scan_started(true, at(0));
+        for done in 0..=5000 {
+            ui.scan_figures((5000, done, 5000), at(900));
+        }
+        ui.scan_over();
+        assert_eq!((said(&ui), ui.log.lines.len()), (before.clone(), lines), "a restore without reading says nothing");
+        ui.scan_started(true, at(0));
+        ui.scan_figures((300, 12, 300), at(400));
+        assert_eq!(ui.scan_tick(at(500)), (false, Some(at(1000))), "the window wakes for it, whatever the file takes");
+        assert_eq!(said(&ui), before);
+        assert_eq!(ui.scan_tick(at(1000)), (true, None));
+        assert_eq!(said(&ui), "Read 12 / 300");
+        ui.scan_figures((300, 13, 300), at(1010));
+        assert_eq!(said(&ui), "Read 13 / 300");
+        ui.scan_figures((300, 300, 300), at(90_000));
+        ui.scan_over();
+        assert_eq!(said(&ui), before, "« Use Convert to resume » again");
+        assert_eq!(ui.log.lines.back().map(String::as_str), Some("Read 300 / 300"));
+        ui.scan_started(false, at(0));
+        ui.scan_figures((3, 0, 3), at(1));
+        assert_eq!(said(&ui), "Read 0 / 3", "a drop speaks at once");
+    }
+
+    /// F1 (1.15.7): rows on their way when « Clear list » is pressed came back in the emptied list.
+    #[test]
+    fn what_a_cleared_queue_still_sends_is_dropped() {
+        let said = |ui: &Ui| ui.strings.f(&ui.status.0, &ui.status.1.iter().map(|(name, value)| (name.as_str(), value.clone())).collect::<Vec<_>>());
+        let mut ui = Ui::new();
+        ui.strings.set([("import_reading", "Read {done} / {total}"), ("ready", "Ready")].map(|(key, words)| (key.to_string(), words.to_string())).into_iter().collect());
+        let of = |text: &str| Json::parse(text).unwrap();
+        let (first, second) = (of(r#"{"ev":"rows","rows":[],"epoch":0}"#), of(r#"{"ev":"rows","rows":[],"epoch":1}"#));
+        ui.queue.rows = vec![Row::from_json(&of(r#"{"key":"r0","path":"/a.sms","status":"waiting"}"#))];
+        ui.queue.selected.insert("r0".into());
+        ui.scan_started(false, Instant::now());
+        ui.scan_figures((300, 12, 300), Instant::now());
+        assert!(ui.of_this_queue(&first));
+        assert_eq!(ui.queue_cleared(), 1);
+        assert!(ui.queue.rows.is_empty() && ui.queue.selected.is_empty());
+        assert_eq!(said(&ui), "Ready", "not « Read 12 / 300 » over an empty list");
+        assert!(!ui.of_this_queue(&first), "read before the clear");
+        assert!(ui.of_this_queue(&second) && ui.of_this_queue(&of(r#"{"rows":[]}"#)));
+        assert!(ui.scanning.is_some(), "the next scan waits for the end of the one stopped");
+        assert_eq!(ui.queue_cleared(), 2);
+        assert!(!ui.of_this_queue(&second));
+    }
+
     #[test]
     fn the_log_says_a_drop_the_shared_settings_once_and_each_result_once() {
         // Arthur, 16 December 2026: the window talks through the log only; the left panel's sentences are written there as they happen
@@ -3061,6 +3282,23 @@ mod protocol_tests {
                                     services wrote already is not written twice: {lines:?}");
         assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
         assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
+    }
+
+    #[test]
+    fn the_log_is_english_while_the_status_line_keeps_the_interface_language() {
+        let words = |pairs: &[(&str, &str)]| pairs.iter().map(|(key, words)| (key.to_string(), words.to_string())).collect::<std::collections::HashMap<_, _>>();
+        let mut ui = Ui::new();
+        ui.strings.set(words(&[("drop_added", "{count} 本の ROM を追加しました。"), ("shared", "システムごとに設定を共有します。"),
+                               ("fatal", "致命的: {error}"), ("label_colon", "：")]));
+        ui.log_strings.set(words(&[("drop_added", "{count} ROMs added."), ("shared", "One system, one set of settings."),
+                                   ("fatal", "Fatal: {error}"), ("label_colon", ": ")]));
+        ui.set_status("drop_added", vec![("count", 3usize.into())]);
+        ui.shared_to_log();
+        ui.set_status_en("fatal", vec![("error", "壊れた".into())], vec![("error", "broken".into())]);
+        assert_eq!(ui.strings.f(&ui.status.0, &[("count", 3usize.into())]).chars().next(), Some('致'), "the status line is the player's");
+        let lines: Vec<&str> = ui.log.lines.iter().map(String::as_str).collect();
+        assert_eq!(lines, ["3 ROMs added.", "One system, one set of settings.", "Fatal: broken"]);
+        assert!(lines.iter().all(|line| line.is_ascii()), "no word of the interface language in the log: {lines:?}");
     }
 
     #[test]

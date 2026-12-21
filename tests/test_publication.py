@@ -51,6 +51,14 @@ class PublicationTests(unittest.TestCase):
         self.assertIn('write_module_hook', (tools / 'package.ps1').read_text(encoding='utf-8'))
         self.assertIn('write_module_hook(hooks)', (tools / 'package_linux.py').read_text(encoding='utf-8'))
 
+    def test_every_module_of_the_window_is_public(self):
+        # a `mod x;` of the window without its file in the public snapshot breaks the public CI's cargo build (review, 21 Dec 2026)
+        import re
+        main = Path(__file__).resolve().parents[1] / 'gui/src/main.rs'
+        modules = re.findall(r'^\s*(?:pub(?:\(crate\))?\s+)?mod\s+(\w+)\s*;', main.read_text(encoding='utf-8'), re.M)
+        self.assertTrue(modules)
+        self.assertEqual([name for name in modules if f'gui/src/{name}.rs' not in PUBLIC_FILES], [])
+
     def test_game_files_and_private_histories_are_not_public(self):
         for name in ("ROMS/game.sms", "ROMS/game.neo", "assets/cartridge.pack", "boxart/game.png", "Export/game.exe",
                      "profiles/12345678.manifest", "docs/PROJECT_STATE.md",

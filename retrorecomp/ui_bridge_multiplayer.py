@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import multiplayer_services as services
+from .game_logs import record_exception
 
 POLL = 0.15
 ADDRESSES_S = 5
@@ -35,6 +36,9 @@ def address_record(found) -> dict:
 class MultiplayerServices:
     """Mixin of ui_bridge.Bridge: the Multiplayer window's room (op_mp_*)."""
 
+    mp_removed_from = frozenset()           # the secrets of the rooms whose host removed this player: not joined again
+    mp_join_secret = b''
+
     def multiplayer_setup(self):
         self.mp_lock = threading.RLock()
         self.mp_window = False              # the Rust window's Multiplayer window is open
@@ -55,6 +59,9 @@ class MultiplayerServices:
         self.mp_stale_wait = None
         self.mp_poll_thread = None
         self.mp_closing = threading.Event()
+        self.mp_wrong_keys = None           # the keys each host turned away (limits.Admission), over the rooms tried
+        self.mp_join_address = ''
+        self.mp_join_secret = b''
         self.nearby_setup()
 
     # --- the window --------------------------------------------------------------------------------------------------
@@ -136,6 +143,7 @@ class MultiplayerServices:
 
     def op_mp_host(self, key, address, port, name, sharing='per_player', internet=False, public=None):
         """Open a room with one of this PC's games, on one of its addresses. {'error': key} when it cannot."""
+        from .netplay import ipv6_address, lobby_client
         host_config = services.room_configs()[0]
         entry = self.mp_entry(key)
         if entry is None or self.mp_role is not None:
@@ -143,7 +151,11 @@ class MultiplayerServices:
         try:
             arguments = (address, int(port), name, sharing if sharing in SHARINGS else 'per_player', self.mp_log_dir())
             if internet and services.internet_ready():
-                config, text = host_config(*arguments, internet=True, public_address=(public or '').strip() or None)
+                typed = (public or '').strip() or None
+                if typed is not None and not lobby_client.joinable_address(typed):
+                    return {'error': 'mp_error_ipv4_only'}
+                here = ipv6_address.for_room(address)
+                config, text = host_config(*arguments, internet=True, public_address=typed, address6=here.address if here else None)
             else:
                 config, text = host_config(*arguments)
         except (OSError, ValueError, TypeError):    # host_config refuses an address off the local network
@@ -166,9 +178,16 @@ class MultiplayerServices:
             return {'bad': True}
         return {'address': found.address, 'port': found.port, 'code': invitation.encode_secret(found.secret)}
 
+    def mp_accepted(self, key, passcode):
+        """An ask of the online list was accepted: its pass, for the next join with this key only. The room itself is remembered
+        as one the player did not choose (its secret is new for every room): joined again by the same key, it still is one."""
+        from .netplay import internet_key
+        self.mp_pass = (key, passcode)
+        self.mp_listed_rooms = {*getattr(self, 'mp_listed_rooms', ()), internet_key.parse_any(key).secret}
+
     def op_mp_join(self, by, key='', address='', port='', code='', name='', internet=False):
         """Join a room: by a key or an invitation, or by its address and code. {'error': key} when the text is not one."""
-        from .netplay import invitation, lobby_client
+        from .netplay import internet_key, invitation, lobby_client
         guest_config = services.room_configs()[1]
         internet = bool(internet) and services.internet_ready()
         key = (key or '').strip()
@@ -194,15 +213,27 @@ class MultiplayerServices:
         except (invitation.InvitationError, ValueError, OSError, TypeError) as error:
             codes = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
             return {'error': codes.get(getattr(error, 'code', None), 'mp_bad_invitation')}
+        if isinstance(config.get('room'), dict):
+            found = internet_key.parse_any(config['room']['invitation'], bool(config.get('tests')))
+            if self.mp_removed(found.secret):
+                return {'error': 'mp_error_kicked'}     # over IPv4 and IPv6 alike: the host refuses the address it saw only
+            self.mp_join_address, self.mp_join_secret = found.address, found.secret
         passed, self.mp_pass = getattr(self, 'mp_pass', None), None     # an accepted online ask: its pass, for this key only
         if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
             config['room']['pass'] = passed[1].hex()
+        if isinstance(config.get('room'), dict) and self.mp_room_listed(config):
+            config['room']['listed'] = True
         with self.mp_lock:
             self.mp_role, self.mp_name = 'guest', name
             self.mp_mode = 'internet' if internet else 'local'
             self.mp_joined_at = time.monotonic()
         self.mp_start(config)
         return {'ok': True}
+
+    def mp_room_listed(self, config) -> bool:
+        from .netplay import internet_key
+        listed = getattr(self, 'mp_listed_rooms', ())
+        return bool(listed) and internet_key.parse_any(config['room']['invitation'], bool(config.get('tests'))).secret in listed
 
     def mp_start(self, config):
         from .netplay.lobby_client import LobbyController
@@ -235,8 +266,41 @@ class MultiplayerServices:
     def mp_failed(self, detail, code, gone=False):
         """The room ended on its own (it did not open, could not be joined, or the host closed it): left here, then said."""
         role = self.mp_role
+        if code == 'wrong_key' and role == 'guest' and self.mp_host_wrong_key(time.monotonic()):
+            code = 'too_many'
+        if code == 'kicked' and role == 'guest' and self.mp_join_secret:
+            self.mp_remember_removed(self.mp_join_secret)
         self.mp_leave_room()
         self.channel.event('mp_failed', detail=str(detail or ''), code=code or '', gone=gone, role=role or '')
+
+    REMOVED_KEPT, REMOVED_DAYS = 32, 1.0
+
+    def mp_removed(self, secret: bytes) -> bool:
+        """Whether the host of that room removed this player in the last day (kept in the preferences: a restart of the converter
+        changes nothing). Only a digest of the room's secret is kept, never the key."""
+        import hashlib
+        digest, now = hashlib.sha256(b'retro-recomp-removed\0' + secret).hexdigest()[:32], time.time()
+        kept = getattr(self, 'saved', {}).get('mp_removed') or []
+        return secret in self.mp_removed_from or any(isinstance(item, list) and len(item) == 2 and item[0] == digest
+                                                     and isinstance(item[1], (int, float)) and now - item[1] < self.REMOVED_DAYS * 86400
+                                                     for item in kept)
+
+    def mp_remember_removed(self, secret: bytes) -> None:
+        import hashlib
+        self.mp_removed_from = frozenset((*self.mp_removed_from, secret))
+        digest, now = hashlib.sha256(b'retro-recomp-removed\0' + secret).hexdigest()[:32], time.time()
+        kept = [item for item in (getattr(self, 'saved', {}).get('mp_removed') or [])
+                if isinstance(item, list) and len(item) == 2 and isinstance(item[1], (int, float)) and now - item[1] < self.REMOVED_DAYS * 86400]
+        if hasattr(self, 'set_preferences'):
+            self.set_preferences({'mp_removed': (kept + [[digest, int(now)]])[-self.REMOVED_KEPT:]})
+
+    def mp_host_wrong_key(self, now) -> bool:
+        """This PC's own count of the keys that host turned away: True while the host refuses this address without a word
+        (`limits.Admission`, the host's own rule: three in a minute, then five minutes), whatever the key."""
+        from .netplay.limits import Admission
+        tries = self.mp_wrong_keys = getattr(self, 'mp_wrong_keys', None) or Admission()
+        host = getattr(self, 'mp_join_address', '')
+        return tries.refused(host, now) or tries.failed(host, now)
 
     # --- what the lobby asks -----------------------------------------------------------------------------------------
     def mp_call(self, method, *arguments):
@@ -291,6 +355,16 @@ class MultiplayerServices:
     def op_mp_let_in(self, guest):
         if self.mp_role == 'host':
             self.mp_call('let_in', int(guest))
+        return {}
+
+    def op_mp_kick(self, guest, name):
+        """The host removes a member. `name`: who the question was about (a number goes to the next one who comes)."""
+        model = self.mp_model()
+        if self.mp_role == 'host' and model is not None and int(guest) > 0:
+            with model.lock:
+                there = any(player.get('guest') == int(guest) and player.get('name') == name for player in model.players)
+            if there:
+                self.mp_call('kick', int(guest))
         return {}
 
     def op_mp_let_watch(self, guest):
@@ -411,8 +485,7 @@ class MultiplayerServices:
                 try:
                     step()
                 except Exception:               # a bug here never ends the thread: the room goes on
-                    import traceback
-                    traceback.print_exc()
+                    record_exception('room poll')
             if not self.mp_window and not self.nearby_on():
                 with self.mp_lock:
                     if not self.mp_window and not self.nearby_on():
@@ -492,6 +565,7 @@ class MultiplayerServices:
                       'back': dict(model.last_back) if model.last_back else None, 'internet': model.internet,
                       'invitation': getattr(model, 'key', None) or model.invitation or self.mp_invitation,
                       'public': getattr(model, 'public', None), 'reach': getattr(model, 'reach', None),
+                      'public6': getattr(model, 'public6', None), 'reach6': getattr(model, 'reach6', None),
                       'firewall': getattr(model, 'firewall', None), 'firewall_cause': getattr(model, 'firewall_cause', ''),
                       'firewall_network': getattr(model, 'firewall_network', ''), 'listed': sorted(getattr(model, 'listed', {}) or {})}
             fields['code'] = services.room_code({'code': getattr(model, 'code', None),

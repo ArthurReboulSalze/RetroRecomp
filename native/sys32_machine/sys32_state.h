@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /* Raised when the walk changes: an older state is refused. */
-enum { SYS32_STATE_VERSION = 1 };
+enum { SYS32_STATE_VERSION = 2 };              /* 2: the sprite blend planes */
 
 typedef enum { SYS32_STATE_COUNT, SYS32_STATE_SAVE, SYS32_STATE_LOAD, SYS32_STATE_HASH } Sys32StateMode;
 

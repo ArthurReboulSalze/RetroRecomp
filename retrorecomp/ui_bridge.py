@@ -9,13 +9,14 @@ answers may come out of order. What the converter says on its own (a log line, a
 PROTOCOL, given by `hello`; the window refuses another."""
 from __future__ import annotations
 
+import inspect
 import json
 import os
 from pathlib import Path
 import sys
 import threading
 import time
-import traceback
+import types
 
 from . import core_budget, run_priority, version_text
 from .batch import BatchItem
@@ -23,7 +24,8 @@ from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, corner_strength,
                          custom_theme, random_theme, reset_look, run_options)
-from .i18n import STRINGS, catalog, game_boy_validation_default, log_text, tr
+from .game_logs import record_failure, start_bridge_log
+from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
@@ -37,12 +39,13 @@ from .queue_import import (
 from .shared_run import SharedBaseRun
 from .ui_bridge_extras import ExtrasServices
 from .ui_bridge_front_end import FrontEndServices
-from .ui_bridge_games import GamesServices
+from .ui_bridge_games import GamesServices, background
 from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
+from .ui_bridge_earlier import EarlierServices
 
 PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
@@ -107,6 +110,12 @@ def interface_strings(language: str) -> dict:
         return {key: texts[language == 'fr'] for key, texts in STRINGS.items()}
     ui = catalog(language).get('ui', {})
     return {key: ui.get(key, texts[0]) for key, texts in STRINGS.items()}
+
+
+def log_strings(language: str) -> dict:
+    """The English templates the window writes the log with (the log is English in every language): empty when the interface is in
+    English already, whose own strings are then the log's."""
+    return {} if language_code(language) == 'en' else interface_strings('en')
 
 
 def conversion_preferences(saved: dict) -> dict:
@@ -204,10 +213,10 @@ class Messages:
                 # a step of the base's update ends with its own last count: one that failed says how far it went
                 reached = step_done if name in shared_batch.BASE_STEPS else step_total
                 figures = shared_batch.step_figures(name, reached, step_total)
-                bridge.log(bridge.tr('prep_took', step=bridge.tr('prep_' + name, **figures), seconds=round(now - started)))
+                bridge.log_tr('prep_took', step=bridge.tr_en('prep_' + name, **figures), seconds=round(now - started))
         figures, counts = {}, {}
         if stage == 'base_plan':
-            bridge.log(shared_batch.plan_line(done, total, bridge.tr))
+            bridge.log(shared_batch.plan_line(done, total, bridge.tr_en))
             counts = {'done': 0, 'total': total['bytes']}           # the toolbar's strip: what it downloads
         elif stage == 'base_done':
             figures = {'version': done, 'size': shared_batch.byte_size(total)}
@@ -278,6 +287,10 @@ class QueueScan:
         self.listing = Listing()                # each machine's report folders, listed once per scan
         # the files of the queue saved at the last close (F-V12) are read as they were queued, with the console each row had
         self.restored = [path for path in self.paths if bridge.restoring(path) is not None]
+        # the ROMS folder the start loads (op_start_roms): walked as a folder dropped is, its converted games left out
+        self.start_folder = bridge.start_folder if bridge.start_folder in self.paths else None
+        if self.start_folder is not None:
+            bridge.start_folder = None
         self.epoch = getattr(bridge, 'queue_epoch', 0)
         self.pending = bridge.__dict__.setdefault('scan_pending', {})
         self.mine = set()                       # the places this scan put in `pending`
@@ -306,27 +319,28 @@ class QueueScan:
         try:
             with outside_conversions():
                 files, suspects = self.files()
+                if files:
+                    self.progress(len(files), 0, len(files))        # how many there are, before the first (a disc) is read
                 for done, (path, ahead) in enumerate(read_ahead(files, self.read, self.skipped, bridge.scan_cancel), 1):
                     if self.stopped():
                         break
                     try:
                         if self.skipped(path):
                             self.again.append(str(path.resolve()))
-                            continue
-                        prepared = ahead.result() if ahead is not None else self.read(path)
-                        if self.stopped():
-                            break
-                        self.add(path, prepared)
+                        else:
+                            prepared = ahead.result() if ahead is not None else self.read(path)
+                            if self.stopped():
+                                break
+                            if not self.lost(path, prepared):
+                                self.add(path, prepared)
                     except OSError:
                         pass                    # gone or unreadable since the walk: no row
                     finally:
                         with QUEUE_LOCK:
                             self.pending.pop(self.place(path), None)
                     self.send(done == len(files))
-                    bridge.channel.event('scan_progress', found=len(files), done=done, total=len(files))
-                if self.batch:
-                    bridge.channel.event('rows', rows=self.batch)
-                self.logs.extend(bridge.tr(note, folder=name) for note, name, roms in suspects
+                    self.progress(len(files), done, len(files))
+                self.logs.extend(bridge.tr_en(note, folder=name) for note, name, roms in suspects
                                  if all(Path(rom) in self.refused for rom in roms))
         except Exception as exc:        # the window says what stopped the scan: the worker never ends in silence
             self.logs.append(f'{type(exc).__name__}: {exc}')
@@ -336,12 +350,15 @@ class QueueScan:
         """(the files to read, the saved queue's first; the folders where a machine that takes folders recognised nothing). Each
         new file waits in `pending`: a window closed now keeps it in the saved queue."""
         bridge, restored, suspects = self.bridge, set(self.restored), []
-        files, self.logs = expand_paths([path for path in self.paths if path not in restored], bridge.tr,
-                                        lambda count: bridge.channel.event('scan_progress', found=count, done=0, total=0),
-                                        bridge.scan_cancel, lambda key: bridge.log(bridge.tr(key)), suspects)
+        files, self.logs = self.walk([path for path in self.paths if path not in restored and path != self.start_folder], suspects)
+        if self.start_folder is not None:
+            found, lines = self.walk([self.start_folder], suspects)
+            files.extend(self.not_converted(found))
+            empty = bridge.tr_en('import_folder_empty', folder=self.start_folder.name)      # nobody asked for it at each start
+            self.logs.extend(line for line in lines if line != empty)
         files = self.restored + files
         with QUEUE_LOCK:
-            for path in files:
+            for path in files if self.current() else ():
                 place = self.place(path)
                 if place not in (getattr(bridge, 'restore_choices', None) or {}):
                     self.mine.add(place)
@@ -349,6 +366,38 @@ class QueueScan:
                                                     'video': None, 'cover': None})
         self.last_sent = time.monotonic()
         return files, suspects
+
+    def walk(self, paths, suspects):
+        bridge = self.bridge
+        return expand_paths(paths, bridge.tr_en, lambda count: self.progress(count, 0, 0), bridge.scan_cancel,
+                            lambda key: bridge.log_tr(key), suspects)
+
+    def not_converted(self, found):
+        """The files of the start's ROMS folder still to queue: not those of the saved queue, nor a game already converted (the
+        collection names it as the source of an executable still there), which the import replayed at each start (F-V5, 16 December
+        2026); one line says how many."""
+        saved, converted = {self.place(path) for path in self.restored}, self.bridge.converted_sources()
+        files = [path for path in found if self.place(path) not in saved]
+        # a source is written resolved (batch.py): a folder reached through a link or a mapped drive is the same one
+        kept = [path for path in files
+                if not converted or not converted & {self.place(path), os.path.normcase(os.path.realpath(path))}]
+        if len(kept) < len(files):
+            self.logs.append(self.bridge.tr_en('start_roms_converted', count=len(files) - len(kept)))
+        return kept
+
+    def progress(self, found, done, total):
+        self.bridge.channel.event('scan_progress', found=found, done=done, total=total, epoch=self.epoch)
+
+    def lost(self, path, prepared) -> bool:
+        """A file of the saved queue whose drive stopped answering while it was read: its rows wait in the saved queue, with their
+        choices, instead of becoming one row in error."""
+        if not prepared['item'].error or self.bridge.restoring(path) is None:
+            return False
+        try:
+            os.stat(path)
+            return False
+        except OSError:
+            return True
 
     def read(self, path):
         """One file identified, or restored from the saved queue when its size and time are those saved (no read, no hash);
@@ -380,18 +429,24 @@ class QueueScan:
         if prepared['status'] in ('unrecognized', 'invalid'):
             self.refused.add(path)
         self.known.add(prepared['item'].path)
-        rows = [row for row in bridge.restored_rows(path, prepared_rows(prepared)) if queue_key(row['item']) not in self.queued]
-        for row in rows:
-            row['item'].cover = row['item'].cover or bridge.reload_covers.pop(queue_key(row['item']), None)
+        with QUEUE_LOCK:
+            if not self.current():              # « Clear list » came while the file was read: nothing joins the queue after it
+                return
+            rows = [row for row in bridge.restored_rows(path, prepared_rows(prepared)) if queue_key(row['item']) not in self.queued]
+            for row in rows:
+                row['item'].cover = row['item'].cover or bridge.reload_covers.pop(queue_key(row['item']), None)
+            self.batch.extend(bridge.row(row) for row in rows)
         if not rows:
             self.again.append(str(path.resolve()))
-        self.batch.extend(bridge.row(row) for row in rows)
 
     def send(self, last):
-        """The rows read so far, a few times a second and with the last file; the queue saved now and then."""
+        """The rows read so far, a few times a second and with the last file; the queue saved now and then. They say which queue
+        they are of (`epoch`): the window drops those that « Clear list » crossed on their way."""
+        if not self.current():
+            self.batch = []                     # cleared: the bridge holds none of them any more
         if not self.batch or not (last or time.monotonic() - self.last_sent > 0.08):
             return
-        self.bridge.channel.event('rows', rows=self.batch)
+        self.bridge.channel.event('rows', rows=self.batch, epoch=self.epoch)
         self.batch, self.last_sent = [], time.monotonic()
         if self.last_sent - self.last_saved > SCAN_SAVE_EVERY:
             self.bridge.save_queue()            # a kill in mid-scan keeps what was read and what waits
@@ -399,6 +454,7 @@ class QueueScan:
 
     def end(self):
         bridge = self.bridge
+        self.send(True)                         # what a stop or a failure left unsent: the converter holds these rows
         for line in self.logs:
             bridge.log(line)
         bridge.reload_covers = {}
@@ -408,21 +464,49 @@ class QueueScan:
                     self.pending.pop(place, None)
         if self.current():
             bridge.save_queue()
+            if self.restored or self.start_folder is not None:
+                bridge.tell_waiting()
         bridge.channel.event('scan_done', again=self.again)
         bridge.learn_titles()
         bridge.label_editions()
 
 
+class EnglishView:
+    """A bridge whose `tr` is English: the services' formatting methods (service_problem, span, base_update_line...) run on it by
+    `Bridge.en` and write in English, whatever the interface's language. Reads fall to the bridge; the methods run on the view."""
+    language = 'en'
+
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    def tr(self, key, **values):
+        return tr(key, 'en', **values)
+
+    tr_en = tr
+
+    def __getattr__(self, name):
+        value = getattr(self.bridge, name)
+        if inspect.ismethod(value) and value.__self__ is self.bridge:
+            return types.MethodType(value.__func__, self)
+        return value
+
+
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices, RomFolderServices):
+             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
     preferences_pending: dict = {}
     preferences_told = False
+    recovered_batch = None
+    start_folder: Path | None = None
+    queue_taken = False
+    queue_told = ''
+    waiting_told = 0
 
     def __init__(self, channel: Channel):
         from .compiled_games import Inventory
+        from .queue_state import QueueSaver
         self.channel = channel
         self.saved = reset_look_once()
         self.preferences_told = False
@@ -440,12 +524,17 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.finished = 0
         self.converting = False
         self.conversion_pause = None
-        self.recovered_batch = None
+        self.recovered_batch = None         # the unfinished runs this converter holds (queue_state.UnfinishedRuns)
         self.reload_covers: dict = {}       # the box art chosen in the queue, while its rows are read again
         self.restore_choices: dict = {}     # the saved queue's rows (F-V12), by file then game, until the start's scan reads them
         self.restore_stats: dict = {}       # their files' (size, modification time) as the start found them
         self.scan_pending: dict = {}        # the files a running scan has not read yet, as saved rows (a close in mid-scan keeps them)
         self.queue_epoch = 0                # raised by « Clear list »: a scan started before it adds nothing after it
+        self.queue_taken = False            # the saved queue was read (take_saved_queue): until then nothing is written over it
+        self.queue_told = ''                # why the queue is not kept, as last said
+        self.waiting_told = 0               # how many saved rows out of reach were last said
+        self.queue_saver = QueueSaver(self.save_queue)
+        self.start_folder = None            # the ROMS folder, between the start's answer and its scan (op_start_roms)
         self.compiled_inventory = Inventory()
         self.scan_cancel = threading.Event()
         self.base_notice_given = False
@@ -460,8 +549,27 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def tr(self, key, **values):
         return tr(key, self.language, **values)
 
+    def log_lines(self, lines):
+        self.channel.event('log', lines=[log_text(line, 'en') if line else line for line in lines])
+
+    def tr_en(self, key, **values):
+        """A sentence of the log panel: the log is always in English, whatever the interface language (the owner's rule, 1.15.7)."""
+        return tr(key, 'en', **values)
+
+    @property
+    def en(self):
+        """This bridge seen in English (EnglishView): `self.en.method(...)` runs one of the formatting methods of the services with its
+        own `tr` in English, for a sentence that goes to the log. Only for methods that format and change nothing."""
+        return EnglishView(self)
+
+    def log_tr(self, key, **values):
+        """The one way to say a sentence of the interface in the log: formatted in English, never in the player's language."""
+        self.log(self.tr_en(key, **values))
+
     def log(self, text):
-        self.channel.event('log', lines=[text])
+        """A line of the log panel, always English: a French line of the core (batch.py, core.py write French) is turned into English
+        here, an English one is left as it is (i18n.log_text)."""
+        self.channel.event('log', lines=[log_text(text, 'en')])
 
     # --- requests ---------------------------------------------------------------------------------------------------------
     def handle(self, request: dict):
@@ -479,7 +587,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             try:
                 self.channel.send({'re': number, **(method(**values) or {})})
             except Exception as exc:
-                self.channel.send({'re': number, 'error': failure_text(exc, self.language)})
+                self.channel.send({'re': number, **failure_answer(exc, self.language)})
         threading.Thread(target=worker, daemon=True, name='retro-recomp-' + op).start()
         return LATER
 
@@ -516,12 +624,13 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         card, multi = self.saved.get('card_width'), self.saved.get('multi_height')
         answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
-                'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
+                'language': self.language, 'strings': interface_strings(self.language), 'strings_en': log_strings(self.language),
+                'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or DEFAULT_THEME), 'output': str(output),
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
                 'rounded_corners': self.saved.get('rounded_corners') is True, 'corner_strength': corner_strength(self.saved),
-                # the log's times (Options, on by default) and this PC's time zone, which the window has no library for
+                # the log's times (Options, off by default) and this PC's time zone, which the window has no library for
                 'log_timestamps': self.saved.get('log_timestamps') is True, 'utc_offset': time.localtime().tm_gmtoff,
                 'show_tips': self.saved.get('show_tips') is not False,         # the tips at the foot of the left panel (Options)
                 'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else LOG_USUAL,
@@ -577,10 +686,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     save_game_language(folder, self.language)
                 except OSError:
                     pass
-        strings = interface_strings(self.language)
+        strings, english = interface_strings(self.language), log_strings(self.language)
         if getattr(self, 'start_values', None):
-            self.save_start({**self.start_values, 'language': self.language, 'strings': strings})
-        return {'strings': strings}
+            self.save_start({**self.start_values, 'language': self.language, 'strings': strings, 'strings_en': english})
+        return {'strings': strings, 'strings_en': english}
 
     def op_preferences(self, values):
         self.set_preferences(values)
@@ -637,48 +746,157 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         open_local(path)
         return {'opened': True}
 
+    @background
     def op_start_roms(self):
-        """The files the window reads at start (after `restore`): the queue as the player left it (F-V12: its rows still there and
-        not restored already, each with its choices, `restore_choices`), then, with the option « Load the ROMS folder at start »
-        (`load_roms_at_start`, on by default) and no unfinished run restored, the ROMs of the installation's ROMS folder, each
-        once. A ROM of that folder whose game is already converted (the collection's index names it as the source of an
-        executable still there) stays out: the import replayed every game at each start (F-V5, 16 December 2026); one log line
-        says how many. Option off: the folder is not even walked. The queue as it was left comes back with its own option
-        (`restore_queue_at_start`, on by default; off: nothing saved is restored)."""
-        from .systems import discover_roms
-        if self.saved.get('restore_queue_at_start', True) is False:
-            with QUEUE_LOCK:
-                self.restore_choices = {}           # the option is off: nothing saved comes back (the file is rewritten as the queue changes)
-            paths = []
-        else:
-            paths = self.queue_to_restore()
-        if self.saved.get('load_roms_at_start', True) is False or getattr(self, 'recovered_batch', None) is not None:
-            return {'paths': paths}
+        """What the window reads at start (after `restore`): the files of the queue as the player left it (F-V12: its rows still there
+        and not restored already, each with its choices, `restore_choices`; option `restore_queue_at_start`, on by default), then,
+        with the option « Load the ROMS folder at start » (`load_roms_at_start`, on by default) and no unfinished run restored, the
+        installation's ROMS folder, which the scan walks as a folder dropped on the window (QueueScan.not_converted). From a worker:
+        a share that does not answer takes its time. `epoch`: the queue it is of, for a « Clear list » meanwhile."""
+        with QUEUE_LOCK:
+            epoch = getattr(self, 'queue_epoch', 0)
+            if self.saved.get('restore_queue_at_start', True) is False:
+                # nothing saved comes back (the file is rewritten as the queue changes)
+                self.restore_choices, self.queue_taken = {}, True
+        paths = self.queue_to_restore(epoch)
         folder = ROOT / 'ROMS'
-        found = [str(path) for path in discover_roms(folder)] if folder.is_dir() else []
-        converted = self.converted_sources()
-        kept = [path for path in found if os.path.normcase(os.path.abspath(path)) not in converted]
-        if len(kept) < len(found):
-            self.log(self.tr('start_roms_converted', count=len(found) - len(kept)))
-        seen = {os.path.normcase(os.path.abspath(path)) for path in paths}
-        return {'paths': paths + [path for path in kept if os.path.normcase(os.path.abspath(path)) not in seen]}
+        with QUEUE_LOCK:
+            if epoch != getattr(self, 'queue_epoch', 0):
+                return {'paths': [], 'epoch': epoch}
+            if self.saved.get('load_roms_at_start', True) is not False and self.recovered_batch is None and folder.is_dir():
+                self.start_folder = folder
+                paths.append(str(folder))
+        if not paths:
+            self.tell_waiting()                 # else the scan says it, once it knows what it could not read
+        return {'paths': paths, 'epoch': epoch}
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:
         from .queue_state import QUEUE_FILE
         return data_directory() / QUEUE_FILE
 
-    def queue_to_restore(self) -> list[str]:
-        """The files of the saved queue whose rows are not in the queue yet (a run restored brings its own), once each, those
-        that can be read now; every such row waits in `restore_choices` (its choices) until its file is read back or the
-        player removes it: a file that cannot be read now (a NAS offline at start) keeps its rows in the saved queue."""
-        from .queue_state import to_restore
-        held = {(os.path.normcase(str(item.path)), item.variant) for item in getattr(self, 'items', {}).values()}
-        choices, stats, found = to_restore(self.queue_file(), held)
+    def take_saved_queue(self) -> bool:
+        """Read the saved queue, once: every row of it that the queue does not hold waits in `restore_choices` (its choices) until its
+        file is read back or the player removes it, and every save writes it again meanwhile. False when the file is there and cannot
+        be read now: nothing is written over it. A file that cannot be understood is kept under another name."""
+        from .queue_state import by_file, read_queue, set_aside
         with QUEUE_LOCK:
+            if self.queue_taken:
+                return True
+            path = self.queue_file()
+            try:
+                read = read_queue(path)
+            except OSError:
+                return self.queue_trouble('queue_unreadable', name=path.name)
+            if read.damaged:
+                name = set_aside(path)
+                if not name:
+                    return self.queue_trouble('queue_unreadable', name=path.name)
+                self.log_tr('queue_set_aside', name=name)
+            if read.refused:
+                self.log_tr('queue_rows_refused', count=read.refused)
+            held = {(os.path.normcase(str(item.path)), item.variant) for item in getattr(self, 'items', {}).values()}
+            choices = by_file(read.rows, held)
+            for place, games in (getattr(self, 'restore_choices', None) or {}).items():
+                choices.setdefault(place, {}).update(games)
             self.restore_choices = choices
+            self.queue_taken = True
+            return True
+
+    def queue_to_restore(self, epoch=0) -> list[str]:
+        """The files of the saved queue whose rows are not in the queue yet (a run restored brings its own), once each, those that can
+        be reached now; the others (a NAS offline at start) keep their rows in the saved queue (`tell_waiting`)."""
+        from .queue_state import reachable
+        self.take_saved_queue()
+        with QUEUE_LOCK:
+            choices = {place: dict(games) for place, games in (getattr(self, 'restore_choices', None) or {}).items()}
+        stats, found = reachable(choices)
+        found = self.regrouped(found, stats, epoch)
+        with QUEUE_LOCK:
+            if epoch != getattr(self, 'queue_epoch', 0):
+                return []
             self.restore_stats = stats
         return found
+
+    def regrouped(self, found, stats, epoch=0) -> list[str]:
+        """The files of the saved queue with the discs of one game that it kept as separate rows (a queue of 1.15.6, before the
+        PlayStation grouped them) as one: their playlist (rom_sources.disk_sets) is read in their place, with the first disc's
+        choices (video timing, box art). Every saved file the grouping leaves out (a playlist's member, a disc a player's own M3U of
+        the queue keeps) leaves the saved queue with its choices: none waits « out of reach » for ever. Only the files a grouping
+        can concern are looked at (a disc named with its number, a playlist); a « Clear list » meanwhile leaves everything as it is."""
+        from .rom_sources import disk_kind, disk_sets, disk_tag, playlist_disks
+
+        def concerned(path):
+            path = Path(path)
+            if path.suffix.casefold() == '.m3u':
+                return True
+            kind = disk_kind(path)
+            return bool(kind and disk_tag(path.name, kind.by_folder, bool(kind.claims)))
+        place_of = lambda path: os.path.normcase(os.path.abspath(path))
+        candidates = [path for path in found if concerned(path)]
+        if not candidates:
+            return found
+        try:
+            sets = disk_sets([Path(path) for path in candidates])
+        except Exception:                   # the restore never fails for a grouping: the files come back as they were saved
+            return found
+        places = {place_of(path): path for path in found}
+        kept, written = set(), []
+        for path in sets.paths:
+            place = place_of(path)
+            if place in places:
+                kept.add(place)
+                continue
+            members = [disk for disk in playlist_disks(path) if disk in places]
+            if members:
+                written.append((path, members))
+        dropped = {place_of(path) for path in candidates} - kept
+        with QUEUE_LOCK:
+            if epoch != getattr(self, 'queue_epoch', 0):
+                return found
+            choices = getattr(self, 'restore_choices', None) or {}
+            for path, members in written:
+                rows = [row for place in members for row in choices.get(os.path.normcase(places[place]), {}).values()]
+                first = next((row for row in rows if row.get('video') or row.get('cover')), rows[0] if rows else None)
+                if first is not None:
+                    choices[os.path.normcase(str(path))] = {'': {'path': str(path), 'variant': '', 'system': first['system'],
+                                                                'video': first['video'], 'cover': first['cover']}}
+            for place in dropped:
+                choices.pop(os.path.normcase(places[place]), None)
+        for place in dropped:
+            stats.pop(os.path.normcase(places[place]), None)
+        member_of = {place: path for path, members in written for place in members}
+        out, emitted = [], set()
+        for path in found:
+            place = place_of(path)
+            if place in member_of:
+                playlist = member_of[place]
+                if str(playlist) not in emitted:
+                    emitted.add(str(playlist))
+                    try:
+                        info = os.stat(playlist)
+                        stats[os.path.normcase(str(playlist))] = (info.st_size, info.st_mtime_ns)
+                    except OSError:
+                        pass
+                    out.append(str(playlist))
+            elif place not in dropped:
+                out.append(path)
+        return out
+
+    def tell_waiting(self):
+        """One line for the rows of the saved queue that are not shown, their files out of reach; another only when their number changed."""
+        with QUEUE_LOCK:
+            count = sum(len(games) for games in (getattr(self, 'restore_choices', None) or {}).values())
+        if count and count != self.waiting_told:
+            self.log_tr('queue_waiting', count=count)
+        self.waiting_told = count
+
+    def queue_trouble(self, key, **values) -> bool:
+        """Say why the queue is not kept for the next start, once until a save works again."""
+        if self.queue_told != key:
+            self.queue_told = key
+            self.log_tr(key, **values)
+        return False
 
     def restoring(self, path) -> dict | None:
         """The saved rows of a file the restore reads again, by its game in the file; None for any other file."""
@@ -716,10 +934,13 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 modes = get_profile(item.system).video_modes if item.system else ()
             except (KeyError, ValueError):
                 modes = ()
-            if choice['video'] in modes:
+            # a row read again for another console (`read_again`): a timing chosen for one machine is not the other's
+            if choice['video'] in modes and choice.get('machine', item.system) == item.system:
                 item.standard_override = choice['video']
             if choice['cover'] and not item.cover and os.path.isfile(choice['cover']):
                 item.cover = Path(choice['cover'])
+            if choice.get('replace_earlier') is True:
+                item.replace_earlier = True
         return kept
 
     def forget_restored(self, item):
@@ -731,26 +952,41 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 if not games:
                     self.restore_choices.pop(os.path.normcase(str(item.path)), None)
 
+    def queue_changed(self):
+        """The queue, or a row's choice, changed: written soon, off the requests' thread, with what else changes meanwhile."""
+        self.queue_saver.changed()
+
     def save_queue(self):
-        """Write the queue as it is now, with the saved rows that still wait (a file not read back yet: a window closed during
-        the start's scan, a NAS offline). The scan's worker and the window's requests both save: the rows are taken and written
-        under one lock, so an older picture of the queue never lands after a newer one."""
-        from .queue_state import queue_row, save_queue
-        items = getattr(self, 'items', None)
-        if items is None:
-            return
-        with QUEUE_LOCK:
-            rows = [queue_row(item) for item in list(items.values())]
+        """Write the queue as it is now, with the saved rows that still wait (a file not read back yet: a window closed during the
+        start's scan, a NAS offline). The scan's worker, the saver's timer and the close all save: one at a time, each with the rows
+        as they are when its turn comes, so an older picture of the queue never lands after a newer one. A request never waits for
+        the disk: only the rows are taken under its lock."""
+        from .queue_state import MAX_QUEUE_ROWS, queue_row, save_queue
+        with SAVE_LOCK:
+            with QUEUE_LOCK:
+                items = getattr(self, 'items', None)
+                if items is None or not self.take_saved_queue():
+                    return
+                items = list(items.values())
+                waiting = [(place, variant, row) for place, games in (getattr(self, 'restore_choices', None) or {}).items()
+                           for variant, row in games.items()]
+                # the files a scan has not read yet (a window closed during a long scan keeps them): no row of theirs yet
+                unread = list((getattr(self, 'scan_pending', None) or {}).items())
+            rows = [queue_row(item) for item in items]
             held = {(os.path.normcase(row['path']), row['variant']) for row in rows}
-            rows.extend(row for place, games in (getattr(self, 'restore_choices', None) or {}).items()
-                        for variant, row in games.items() if (place, variant) not in held)
-            # the files a scan has not read yet (a window closed during a long scan keeps them): no row of theirs yet
+            rows.extend(row for place, variant, row in waiting if (place, variant) not in held)
             places = {place for place, _ in held}
-            rows.extend(row for place, row in (getattr(self, 'scan_pending', None) or {}).items() if place not in places)
-            save_queue(self.queue_file(), rows)
+            rows.extend(row for place, row in unread if place not in places)
+            if not save_queue(self.queue_file(), rows):
+                self.queue_trouble('queue_save_failed')
+            elif len(rows) > MAX_QUEUE_ROWS:
+                self.queue_trouble('queue_too_long', count=MAX_QUEUE_ROWS)
+            else:
+                self.queue_told = ''
 
     def converted_sources(self):
-        """The source ROMs of the converted games whose executable is still there, as normalised paths."""
+        """The source ROMs of the converted games whose executable is still there, as normalised paths (a conversion writes its
+        source resolved)."""
         inventory = getattr(self, 'compiled_inventory', None)
         if inventory is None:
             return set()
@@ -771,10 +1007,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {}
 
     def op_row_info(self, key):
-        """What the row's menu offers that only the files know: a conversion log to open, and a patch (op_patch_offer)."""
+        """What the row's menu offers that only the files know: a conversion log to open, a patch (op_patch_offer), and the exes made
+        one per disc of its game before (ui_bridge_earlier)."""
         item = self.items.get(key)
         return {'conversion_log': bool(item is not None and conversion_log(self.results.get(key, {}), item)),
-                'patch': self.op_patch_offer(key)}
+                'patch': self.op_patch_offer(key), 'earlier': self.earlier_info(key),
+                'replace_earlier': bool(item is not None and item.replace_earlier)}
 
     # --- the queue --------------------------------------------------------------------------------------------------------
     def row(self, prepared) -> dict:
@@ -822,7 +1060,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     titles[key] = item.title
         if titles:
             self.channel.event('titles', titles=titles)
-            self.log(self.tr('titles_readable', count=len(titles)))
+            self.log_tr('titles_readable', count=len(titles))
 
     def label_editions(self):
         """The queue's editions of one game told apart (editions.py: « A-Train (De) », « A-Train (Fr) »), as their executables
@@ -832,10 +1070,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if self.converting:
             return
         shown = self.__dict__.setdefault('shown_titles', {})
-        rows = [(key, item, (self.results.get(key) or {}).get('executable')) for key, item in list(self.items.items())]
-        titles = {key: title for key, title in queue_titles(rows).items() if title != shown.get(key, self.items[key].title)}
+        with QUEUE_LOCK:
+            rows = [(key, item, (self.results.get(key) or {}).get('executable')) for key, item in self.items.items()]
+        items = {key: item for key, item, _ in rows}
+        titles = {key: title for key, title in queue_titles(rows).items() if title != shown.get(key, items[key].title)}
         shown.update(titles)
-        for key in [key for key in shown if key not in self.items]:
+        for key in [key for key in shown if key not in items]:
             shown.pop(key)
         if titles:
             self.channel.event('titles', titles=titles)
@@ -845,56 +1085,99 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {}
 
     def op_restore(self):
-        """The rows of a run the window left unfinished (queue_state.recover), as at the start of the Tk window."""
+        """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle."""
         from .queue_state import recover
-        journal = recover(data_directory() / 'pending-batches')
-        if journal is None:
-            return {'rows': []}
-        self.recovered_batch = journal
-        self.set_preferences({'output': journal.definition['output'], 'custom_output': True})
-        rows = []
-        for item in journal.pending_items():
-            rows.append(self.row({'item': item, 'status': 'invalid' if item.error else 'waiting', 'result': None}))
-        return {'rows': rows}
+        runs = recover(data_directory() / 'pending-batches', lambda name: self.log_tr('queue_set_aside', name=name))
+        with QUEUE_LOCK:
+            self.recovered_batch = runs
+            epoch = getattr(self, 'queue_epoch', 0)
+            rows = [self.row({'item': item, 'status': 'invalid' if item.error else 'waiting', 'result': None})
+                    for item in (runs.pending_items() if runs is not None else ())]
+        if runs is not None:
+            self.write_where(runs.output)
+        return {'rows': rows, 'epoch': epoch}
+
+    def write_where(self, output: Path):
+        """The games folder of a run restored becomes the window's, which may have changed since. The default folder stays the default,
+        never a path of the player's own choice: a portable installation would keep converting there after it moved."""
+        def same(one, other):
+            return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
+        default, _ = preferred_games_root({})
+        if same(output, preferred_games_root(self.saved)[0]):
+            return
+        self.set_preferences({'output': str(default), 'custom_output': False} if same(output, default)
+                             else {'output': str(output), 'custom_output': True})
+
+    def settle_unfinished(self, rows, status):
+        """These rows ((file, game)) are no longer to convert in any unfinished run held; a run without any left is deleted."""
+        if self.recovered_batch is None or not rows:
+            return
+        try:
+            self.recovered_batch.settle(rows, status)
+        except OSError:
+            self.log_tr('queue_save_failed')
+        if not self.recovered_batch:
+            self.recovered_batch = None
 
     def op_remove(self, keys, reload=False):
         """Take rows out of the queue. `reload`: the window reads the same files again at once (another console or games
         folder): a row's chosen box art waits for it, and a recovered run still holds the rows, which nobody removed."""
-        if reload:
-            self.reload_covers = {queue_key(self.items[key]): self.items[key].cover for key in keys
-                                  if key in self.items and self.items[key].cover}
-        for key in keys:
-            item = self.items.pop(key, None)
-            self.results.pop(key, None)
-            if item is not None and not reload:
-                self.forget_restored(item)
-            if item is None or self.recovered_batch is None or reload:
-                continue
-            journal = self.recovered_batch
-            for index, saved in enumerate(journal.definition['items']):
-                # this row's game only: two games of one archive share a path
-                if (saved['path'], saved.get('variant', '')) == (str(item.path), item.variant):
-                    try:
-                        journal.result(index, {'status': 'removed'})
-                    except OSError:
-                        pass
+        removed = []
+        with QUEUE_LOCK:
+            if reload:
+                self.reload_covers = {queue_key(self.items[key]): self.items[key].cover for key in keys
+                                      if key in self.items and self.items[key].cover}
+            for key in keys:
+                item = self.items.pop(key, None)
+                self.results.pop(key, None)
+                if item is None:
+                    continue
+                if reload:
+                    self.read_again(item)
+                else:
+                    self.forget_restored(item)
+                    removed.append((str(item.path), item.variant))
+        self.settle_unfinished(removed, 'removed')
         if not reload:
             self.label_editions()
-            self.save_queue()                   # a reload saves once its files are read again
+        self.queue_changed()
         return {}
 
-    def op_clear(self):
+    def read_again(self, item):
+        """A row whose file the window reads again waits as a saved row does (without its reading, nor the console chosen before): a
+        window closed meanwhile, or a drive that does not answer, loses neither the row nor its choices."""
+        from .queue_state import queue_row
+        row = {name: value for name, value in queue_row(item).items() if name not in ('ident', 'file')}
+        place = os.path.normcase(str(item.path))
+        if getattr(self, 'restore_choices', None) is None:
+            self.restore_choices = {}
+        self.restore_choices.setdefault(place, {})[item.variant or ''] = {**row, 'system': '', 'machine': item.system}
+        (getattr(self, 'restore_stats', None) or {}).pop(place, None)
+
+    def op_clear(self, epoch=0):
         """« Clear list », at any time but during a conversion (the window keeps that rule): the scan, if one runs, stops and adds
-        nothing more; every row leaves, those a start's restore has not read yet and the files a scan has not read included; the
-        saved queue is written empty, so the next start shows nothing."""
+        nothing more; every row leaves, those a start's restore has not read yet, the files a scan has not read and what was left of
+        the unfinished runs included; the saved queue is written empty, so the next start shows nothing. `epoch`: the window's count
+        of its clears, so that both sides know which rows came before."""
         with QUEUE_LOCK:
-            self.queue_epoch = getattr(self, 'queue_epoch', 0) + 1
-            self.restore_choices, self.restore_stats = {}, {}
+            self.queue_epoch = max(getattr(self, 'queue_epoch', 0) + 1, epoch)
+            self.restore_choices, self.restore_stats, self.queue_taken = {}, {}, True
             self.__dict__.setdefault('scan_pending', {}).clear()
+            self.reload_covers, self.start_folder = {}, None
+            rows = [(str(item.path), item.variant) for item in self.items.values()]
+            for key in self.items:
+                self.results.pop(key, None)
+            self.items.clear()
         self.scan_cancel.set()
-        self.reload_covers = {}
-        self.op_remove(list(self.items))
-        self.save_queue()
+        if getattr(self, 'line', None) is not None:
+            self.settle_unfinished(rows, 'removed')      # the line still writes in the runs it holds
+        elif self.recovered_batch is not None:
+            runs, self.recovered_batch = self.recovered_batch, None
+            try:
+                runs.discard()
+            except OSError:
+                self.log_tr('queue_save_failed')
+        self.queue_changed()
         return {}
 
     def op_set_video(self, key, mode):
@@ -906,12 +1189,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         dropped = bool(self.results.get(key)) and item.standard_override != before
         if dropped:
             self.results.pop(key)
-        self.save_queue()
+        self.queue_changed()
         return {'standard_override': item.standard_override, 'dropped': dropped}
 
     def op_set_cover(self, key, path=None):
         self.items[key].cover = Path(path) if path else None
-        self.save_queue()
+        self.queue_changed()
         return {}
 
     def op_set_system(self, mode):
@@ -934,7 +1217,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
         use_shared = options.pop('use_shared_base', False)
         options = run_options(options)
-        check_firmware([self.items[key] for key in keys], options, self.language, self.tr, note=self.log)
+        check_firmware([self.items[key] for key in keys], options, self.language, self.tr, note=self.log, log_tr=self.tr_en)
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
@@ -1015,16 +1298,17 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if line.batch_side is None:
             self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
         else:
-            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log)
+            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log,
+                           log_tr=self.tr_en)
         if self.hand(line, keys) is None:
             return []
         if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
             self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)
-        self.log(self.tr('queue_joined', count=len(keys)))
+        self.log_tr('queue_joined', count=len(keys))
         return keys
 
     def run_line(self, line):
-        record = fatal = counts = None
+        record = fatal = fatal_log = counts = None
         try:
             with run_priority.conversions(line.low_priority):
                 units = line.run()
@@ -1033,8 +1317,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if line.reconvert_side is not None:
                 counts = line.reconvert_side.finish()
         except Exception as exc:
-            fatal = str(exc) or type(exc).__name__
-            traceback.print_exc()
+            fatal, fatal_log = str(exc) or type(exc).__name__, english_of(exc)
+            record_failure('conversion line', exc)
+            if line.batch_side is not None:
+                line.batch_side.keep_unfinished()
         finally:
             self.stop_shared_source()
         self.line = None
@@ -1046,6 +1332,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if record is not None:
             self.announce(record)
         self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+                           fatal_log=log_text(fatal_log, 'en') if fatal else None,
                            unfinished=sorted(self.running), counts=counts)
         self.running.clear()
         if line.batch_side is not None and line.rows:
@@ -1060,9 +1347,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def announce(self, record):
         minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
-        line = self.tr('batch_finished', total=record.get('requested', 0), succeeded=record.get('succeeded', 0),
+        line = self.tr_en('batch_finished', total=record.get('requested', 0), succeeded=record.get('succeeded', 0),
                        failed=record.get('failed', 0), minutes=minutes, seconds=seconds)
-        self.channel.event('log', lines=['', '=' * 72, line, '=' * 72])
+        self.log_lines(['', '=' * 72, line, '=' * 72])
 
     def counts(self):
         """The indicator's numbers: games running, finished and in the line, and the pause."""
@@ -1100,7 +1387,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .conversion_pause import Pause
         self.conversion_pause = Pause()
         self.conversion_pause.start()
-        self.log(self.tr('paused_log'))
+        self.log_tr('paused_log')
         self.counts()
         threading.Thread(target=self.watch_pause, daemon=True, name='retro-recomp-pause').start()
         return {}
@@ -1115,7 +1402,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def op_resume(self):
         if self.resume() and self.line is not None:
-            self.log(self.tr('resumed_log'))
+            self.log_tr('resumed_log')
         self.counts()
         return {}
 
@@ -1132,7 +1419,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def close(self):
         """The window closed: the queue is kept for the next start (F-V12), a pause never outlives it, a running line stops now."""
         try:
-            self.save_queue()
+            self.queue_saver.stop()
+            # a window closed before its start asked for the queue (a second one, sent back to the first) has nothing to write
+            if self.queue_taken or self.items or getattr(self, 'scan_pending', None) or getattr(self, 'restore_choices', None):
+                self.save_queue()
         except Exception as error:              # never in the way of closing
             from .game_logs import swallowed
             swallowed('queue at close', error)
@@ -1183,13 +1473,21 @@ def _summary(record):
 
 # What a `background` operation's handle() returns: its answer comes later, from its worker.
 LATER = object()
-# The saved queue's rows and its file (F-V12): taken and written by the scan's worker and the window's requests in turn.
+# The queue's rows, shown, saved and waiting (F-V12): changed by the scan's worker, the start's and the window's requests in turn.
 QUEUE_LOCK = threading.RLock()
+# The saved queue's file, one writer at a time: taken before QUEUE_LOCK, never after it.
+SAVE_LOCK = threading.Lock()
+
+
+def failure_answer(exc, language) -> dict:
+    """The answer to a request that failed: `error` in the player's language (a dialog, the status line) and `error_log`, the same in
+    English, which is what the window writes in the log."""
+    return {'error': failure_text(exc, language), 'error_log': log_text(english_of(exc), 'en')}
 
 
 def failure_text(exc, language) -> str:
     if not isinstance(exc, (ValueError, OSError)):
-        traceback.print_exc()
+        record_failure('request', exc)
     return log_text(str(exc) or type(exc).__name__, language)
 
 
@@ -1238,6 +1536,7 @@ def serve(reader=None, writer=None) -> int:
     """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
     (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
     stderr."""
+    start_bridge_log()
     if writer is None:
         err = quiet_stderr()
         out = os.dup(sys.stdout.fileno())
@@ -1260,7 +1559,7 @@ def serve(reader=None, writer=None) -> int:
                 if answer is not LATER:
                     channel.send({'re': number, **(answer or {})})
             except Exception as exc:
-                channel.send({'re': number, 'error': failure_text(exc, bridge.language)})
+                channel.send({'re': number, **failure_answer(exc, bridge.language)})
     finally:
         bridge.close()
     return 0

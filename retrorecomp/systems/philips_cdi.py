@@ -62,7 +62,10 @@ class PhilipsCdiProfile(SystemProfile):
     simulation_sources = (SimulationSource('g/rr_cdi_forms*.c'), SimulationSource('g/rr_cdi_region*.c'), SimulationSource('g/cdi_game.h', drop=('RR_CDI_TITLE', 'RR_CDI_VERSION')))
     # The third-party component compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/cdipc.md', 'licenses/disc-decoders.md')
-    option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),)
+    # The second file is the Digital Video cartridge's ROM, optional: only a game with MPEG video is built with it, and only such a game's
+    # request holds it (request_identity), so adding it converts no other game again.
+    option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),
+                   OptionKey('cdi_cartridge_rom', signature=False, kind='path', label='cdi_cartridge_rom'))
     # A path is an instruction's address and length where it was seen, and its place in the disc or the ROM: numbers, no ROM byte.
     path_spec = PathSpec(order=27, sections=(('scc68070', 'cdi'),),
                          source_bounds=(('disc', (1, 1 << 32)), ('bios', (1, 1 << 20))),
@@ -139,7 +142,7 @@ class PhilipsCdiProfile(SystemProfile):
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..cdi import machine_identity
-        settings['machine_identity'] = machine_identity(options.get('cdi_player_rom'))
+        settings['machine_identity'] = machine_identity(options.get('cdi_player_rom'), options.get('cdi_cartridge_rom'), item)
         settings.pop('cdi_player_rom', None)
 
 

@@ -70,7 +70,13 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
                                # split by responsibility, and what opens the window (window.py).
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
-                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack',
+                               # The same for arcade romsets (the loaders undone), Neo Geo cartridges and Spectrum snapshots; and what a game does not
+                               # give back of its original, put after its published program, which never reads it (1.15.7).
+                               'romset_from_export', 'neogeo_unprepare', 'zxs_from_export', 'kept_original',
+                               # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
+                               # from a game for its reconversion (1.15.7).
+                               'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
@@ -87,6 +93,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'bios_tree',
                                # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
                                'rom_folder_map', 'ui_bridge_roms',
+                               # The row's « Replace » / « Keep both » and the « Remove » after it, for the exes made one per disc.
+                               'ui_bridge_earlier',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services
@@ -125,6 +133,12 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
+                               # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
+                               # at its first delivery (never over a card; the old ones only read). A save, never a game.
+                               'psx_cards',
+                               # The exes made of a game's parts before they were one game (one exe per disc before 1.15.7): found,
+                               # « Replace » takes disc 1's name, « Remove » sends them to the Recycle Bin. Never into a game.
+                               'earlier_exports',
                                # The newest version an export is compatible with (the library only; reads the stamps).
                                'compatibility',
                                'report_schema',
@@ -162,7 +176,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # converter's side of the site's five calls (paced by the site, never faster).
                                'online_list', 'online_rooms',
                                # The room's side of the list: the Public room's ping probe and the max ping at entry.
-                               'ping_probe', 'lan_online',
+                               'ping_probe', 'lan_online', 'dual_stack', 'ipv6_address', 'reach6', 'room_ipv6',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory
@@ -1390,6 +1404,11 @@ INPUTS = _resolve({
         'retrorecomp.sys32_v60',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+    # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
+    # readers and the decryptions of the encrypted boards; the CPS-1 owns the CPS-2's reader and decryption (one pipeline, cps1_conversion).
+    ('cps1', 'cps2', 'sys16', 'sys18', 'sys24', 'xboard'): (
+        'retrorecomp.taken_keys',
+    ),
     ('sys16', 'sys18', 'sys24', 'xboard'): (
         'native/sega_arcade/decrypt_tool.c',
         'native/sega_arcade/fd1089.c',
@@ -1710,6 +1729,7 @@ INPUTS = _resolve({
         'retrorecomp.cdi_codegen',
         'retrorecomp.cdi_conversion',
         'retrorecomp.cdi_disc',
+        'retrorecomp.cdi_dvc',                  # the Digital Video cartridge, built only into games whose disc holds MPEG
         'retrorecomp.cdi_engine',
         'retrorecomp.cdi_rom',
         'retrorecomp.cdi_static',
@@ -1718,6 +1738,12 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_access.inc',
         'native/cdi_machine/cdi_disc.c',
         'native/cdi_machine/cdi_dvc_absent.c',
+        'native/cdi_machine/cdi_dvc_audio_tables.inc',
+        'native/cdi_machine/cdi_dvc_idct.inc',
+        'native/cdi_machine/cdi_dvc_state.h',
+        'native/cdi_machine/cdi_dvc_state.inc',
+        'native/cdi_machine/cdi_dvc_state_audio.inc',
+        'native/cdi_machine/cdi_dvc_state_video.inc',
         'native/cdi_machine/cdi_game.c',
         'native/cdi_machine/cdi_host.h',
         'native/cdi_machine/cdi_machine.c',
@@ -1804,6 +1830,7 @@ INPUTS = _resolve({
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
     ('psx',): (
+        'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/psx_machine/CMakeLists.txt',
         'native/psx_machine/psx_main.c',
         'native/psx_machine/psx_observe.c',
@@ -1823,6 +1850,9 @@ INPUTS = _resolve({
         'retrorecomp.psx_bios',
         'retrorecomp.psx_build',
         'retrorecomp.psx_conversion',
+        # the damaged copies of a quick state on console16_state.c's envelope (RR16ST1); the PC Engine, the Mega-CD and the CD-i join
+        # when their stamps may move (they carry copies of the same list)
+        'retrorecomp.console16_states',
         'retrorecomp.psx_native',
         'retrorecomp.psx_knowledge',
         'retrorecomp.psx_pack',

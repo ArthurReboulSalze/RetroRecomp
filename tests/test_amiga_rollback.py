@@ -35,6 +35,38 @@ class AuthoredSlaveTests(unittest.TestCase):
         self.assertEqual(body.count(bytes.fromhex('4ead0008')), 2)     # jsr resload_LoadFile(a5)
 
 
+class ImageChecksTests(unittest.TestCase):
+    """An image is checked whole before any part of it is loaded. What the checks refuse is run by the self-test (images_check); this reads
+    that every loader still asks them, and asks them first."""
+    TEXT = (ROOT / 'native' / 'amiga_machine' / 'amiga_session.cpp').read_text(encoding='utf-8')
+
+    def body(self, name):
+        start = self.TEXT.index(name)
+        return self.TEXT[start:self.TEXT.index('\n}\n', start)]
+
+    def test_a_match_image_is_checked_before_it_is_loaded(self):
+        load = self.body('extern "C" int rr_amiga_snap_load(')
+        loaded = load.index('machine_load(')
+        for check in ('inputs_fit(', 'flags_only(head.keys_down', 'resload_fits(', 'overlay_valid(', 'audio_fits(', 'machine_fits(', 'next_valid('):
+            self.assertLess(load.index(check), loaded, check)
+        self.assertLess(loaded, load.index('memcpy(s->overlay.data()'))
+
+    def test_a_quick_state_is_checked_before_it_is_loaded(self):
+        load = self.body('extern "C" int rr_amiga_state_load(')
+        loaded = load.index('machine_load(')
+        for check in ('inputs_fit(', 'resload_fits(', 'audio_fits(', 'snapshot_fits(', 'next_valid('):
+            self.assertLess(load.index(check), loaded, check)
+
+    def test_the_host_saves_and_an_image_share_one_check(self):
+        self.assertIn('overlay_valid(', self.body('extern "C" int rr_amiga_session_save_put('))
+        self.assertIn('overlay_entry(', self.body('template <class F> static void overlay_walk('))
+
+    def test_an_image_holds_no_address_of_the_process(self):
+        for name in ('extern "C" int rr_amiga_state_save(', 'extern "C" size_t rr_amiga_snap_save('):
+            self.assertIn('resload_image(s, rl)', self.body(name))
+            self.assertNotIn('&s->rl', self.body(name))
+
+
 class AdapterTests(unittest.TestCase):
     def test_the_adapter_gives_the_session_hooks(self):
         text = (ROOT / 'native' / 'hostkit' / 'adapters' / 'rrhk_amiga.inc').read_text(encoding='utf-8')

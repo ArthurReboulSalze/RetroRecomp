@@ -5,6 +5,7 @@
 //
 //   amiga_rollback_checks SLAVE SCORE MODEL WARM FRAMES     (MODEL 0: the Amiga 500, 1: the Amiga 1200)
 //   amiga_rollback_checks SLAVE SCORE MODEL commit FOLDER host|guest     (the saves at a match's clean end: commit_check)
+//   amiga_rollback_checks SLAVE SCORE MODEL images FOLDER N[@SEED]      (images and quick states of authored bytes: images_check)
 //
 // Prints one JSON line; exit status 0 only when every check holds:
 //   neutral    a snapshot taken after every frame changes nothing the machine does (registers, RAM, picture, sound of every frame);
@@ -15,8 +16,11 @@
 //   saves      the game's save went to the session's memory, and a load before it takes it back (the digest holds the saves);
 //   no_alloc   no allocation inside snap_save or snap_load.
 #include "amiga_session.h"
+#include "rr_resload.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <functional>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -147,7 +151,271 @@ static int commit_check(const std::vector<uint8_t> &slave, const std::vector<uin
     _Exit(failures.empty() ? 0 : 1);
 }
 
+// What an image may hold: a real one of this program, then bodies of authored bytes. Each is either refused, and the machine is then where
+// it was (its digest), or taken, and the machine runs. The parts of an image (amiga_session.cpp, SnapHead): magic, the sizes of the
+// machine, the sound, the saves, the rows; the inputs and the keys; the resload state; then the four parts.
+struct Parts {
+    std::vector<uint8_t> head, machine, audio, saves, rows;
+    RrResload rl;
+    static constexpr size_t HEAD = 312;
+    explicit Parts(const std::vector<uint8_t> &image) {
+        uint32_t size[4];
+        memcpy(size, image.data(), sizeof size);
+        const uint8_t *p = image.data();
+        head.assign(p, p + HEAD); p += HEAD;
+        memcpy(&rl, p, sizeof rl); p += sizeof rl;
+        machine.assign(p, p + size[1]); p += size[1];
+        audio.assign(p, p + size[2]); p += size[2];
+        saves.assign(p, p + size[3]); p += size[3];
+        rows.assign(p, image.data() + image.size());
+    }
+    std::vector<uint8_t> image() const {
+        std::vector<uint8_t> out = head;
+        const uint32_t size[3] = {(uint32_t)machine.size(), (uint32_t)audio.size(), (uint32_t)saves.size()};
+        memcpy(out.data() + 4, size, sizeof size);
+        out.insert(out.end(), (const uint8_t *)&rl, (const uint8_t *)&rl + sizeof rl);
+        for (auto *part : {&machine, &audio, &saves, &rows}) out.insert(out.end(), part->begin(), part->end());
+        return out;
+    }
+};
+
+static std::vector<uint8_t> entry(const std::string &name, uint8_t removed, uint32_t size, size_t bytes) {
+    std::vector<uint8_t> out = {(uint8_t)name.size(), (uint8_t)(name.size() >> 8)};
+    out.insert(out.end(), name.begin(), name.end());
+    out.push_back(removed);
+    for (int b = 0; b < 4; b++) out.push_back((uint8_t)(size >> (8 * b)));
+    out.insert(out.end(), bytes, 0x5A);
+    return out;
+}
+
+static uint64_t fnv(const std::vector<uint8_t> &data) {
+    uint64_t h = 14695981039346656037ull;
+    for (uint8_t v : data) { h ^= v; h *= 1099511628211ull; }
+    return h;
+}
+
+static uint64_t be64_at(const std::vector<uint8_t> &data, size_t at) { uint64_t v = 0; for (int k = 0; k < 8; k++) v = v << 8 | data[at + k]; return v; }
+static void put_be64(std::vector<uint8_t> &data, size_t at, uint64_t v) { for (int k = 0; k < 8; k++) data[at + k] = (uint8_t)(v >> (56 - 8 * k)); }
+
+static int images_check(const std::vector<uint8_t> &slave, const std::vector<uint8_t> &score, int model, const std::string &folder, int mutations, uint64_t seed) {
+    RrAmigaFile file = {"score", score.data(), (uint32_t)score.size()};
+    RrAmigaGame game;
+    memset(&game, 0, sizeof game);
+    game.slave = slave.data(); game.slave_size = (uint32_t)slave.size();
+    game.files = &file; game.file_count = 1;
+    game.model = model;
+    game.session = 1;
+    char error[512] = {0};
+    RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
+    if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }
+    auto run = [&](int frames) { for (int n = 0; n < frames; n++) if (rr_amiga_frame(s) != 0) return false; return true; };
+    if (!run(130)) { fprintf(stderr, "warm: %s\n", rr_amiga_error(s)); return 2; }       // past the save at 120, before the load at 160
+    std::vector<uint8_t> real(rr_amiga_snap_bound(s));
+    real.resize(rr_amiga_snap_save(s, real.data(), real.size()));
+    if (real.empty()) { fail_check("save", 0); return 1; }
+    const uint64_t here = rr_amiga_digest(s);
+    const std::string state = folder + "/real.rrstate", crafted = folder + "/crafted.rrstate";
+    if (rr_amiga_state_save(s, state.c_str(), "abi", "identity")) fail_check("state_save", 0);
+    const uint64_t at_state = rr_amiga_digest(s);
+    std::vector<Print> plain;
+    for (int n = 0; n < 45; n++) { if (!run(1)) fail_check("plain", n); plain.push_back(print_of(s)); }
+
+    const Parts whole(real);
+    if (whole.image() != real || whole.saves.empty()) fail_check("parts", 0);
+    for (size_t i = 0; i < sizeof whole.rl.host; i++)
+        if (((const uint8_t *)&whole.rl)[i]) { fail_check("host_addresses_left_out", (long)i); break; }
+    long refusals = 0, taken = 0;
+    auto back = [&] { if (!rr_amiga_snap_load(s, real.data(), real.size()) || rr_amiga_digest(s) != here) fail_check("back", refusals + taken); };
+    back();
+    auto refused = [&](const char *what, long index, const std::vector<uint8_t> &image) {
+        // A buffer of exactly the image's size: a read past its end is a read past the allocation.
+        std::vector<uint8_t> body(image);
+        body.shrink_to_fit();
+        if (rr_amiga_snap_load(s, body.data(), body.size())) { fail_check(what, index); run(40); back(); return; }
+        refusals++;
+        if (rr_amiga_digest(s) != here) { fail_check((std::string(what) + "_untouched").c_str(), index); back(); }
+    };
+    auto accepted = [&](const char *what, long index, const std::vector<uint8_t> &image) {
+        if (!rr_amiga_snap_load(s, image.data(), image.size()) || !run(40)) fail_check(what, index); else taken++;
+        back();
+    };
+    auto with = [&](const std::function<void(Parts &)> &change) { Parts parts = whole; change(parts); return parts.image(); };
+    auto saves = [&](const std::vector<uint8_t> &bytes) { return with([&](Parts &p) { p.saves = bytes; }); };
+
+    // The saves. Entries cut at every byte, lengths and sizes past the end, names the folder could not hold.
+    const std::vector<uint8_t> good = entry("score", 0, 64, 64);
+    for (size_t n = 1; n < good.size(); n++) refused("saves_cut", (long)n, saves(std::vector<uint8_t>(good.begin(), good.begin() + n)));
+    for (size_t n = 1; n < 8; n++) { auto two = good; two.insert(two.end(), n, 0); if (n != 7) refused("saves_tail", (long)n, saves(two)); }
+    long index = 0;
+    for (uint32_t size : {65u, 66u, 0x10000u, 0x200000u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFF4u, 0xFFFFFFFFu})
+        refused("saves_size", index++, saves(entry("score", 0, size, 64)));
+    for (uint16_t length : {6, 12, 70, 0x7FFF, 0xFFFF}) {
+        auto bytes = good;
+        bytes[0] = (uint8_t)length; bytes[1] = (uint8_t)(length >> 8);
+        for (size_t k = 7; k < bytes.size(); k++) bytes[k] = 0xFF;
+        refused("saves_name_length", length, saves(bytes));
+    }
+    index = 0;
+    for (const std::string &name : {std::string(), std::string(".."), std::string("../x"), std::string("a/../b"), std::string("/a"), std::string("a/"),
+                                    std::string("c:x"), std::string("a\\b"), std::string("a\0b", 3), std::string("a//b"), std::string(".")})
+        refused("saves_name", index++, saves(entry(name, 0, 4, 4)));
+    refused("saves_removed_flag", 0, saves(entry("score", 2, 4, 4)));
+    refused("saves_too_large", 0, saves(entry("big", 0, (2u << 20) - 9, (2u << 20) - 9)));
+    accepted("saves_none", 0, saves({}));
+    accepted("saves_full", 0, saves(entry("big", 0, (2u << 20) - 10, (2u << 20) - 10)));   // then the game saves again: compaction
+    { auto two = good; auto more = entry("a long name, longer than what a string holds by itself", 1, 0, 0); two.insert(two.end(), more.begin(), more.end());
+      accepted("saves_two", 0, saves(two)); }
+
+    // The resload state. What the install fixed, at its extremes; strings without an end; slots; a Kickstart this game does not have.
+    struct Field { const char *name; size_t at, size; };
+#define F(field) {#field, offsetof(RrResload, field), sizeof(((RrResload *)nullptr)->field)}
+    const Field fixed[] = {F(slave_base), F(slave_version), F(slave_flags), F(custom), F(button_wait), F(attn_flags), F(chip_rev), F(eclock), F(monitor),
+                           F(exp_mem_size), F(exp_mem), F(keytrans), F(scratch), F(time_days), F(time_mins), F(time_ticks)};
+    const Field texts[] = {F(message), F(kick_name), F(kick_wanted_name)};
+    const Field open[] = {F(cbswitch), F(cbaf), F(io_error), F(unknown_tags), F(calls), F(refused_offset), F(abort_reason), F(kick_size), F(kick_crc),
+                          F(kick_wanted_size), F(kick_wanted_crc), F(kick_wanted_count), F(scan_generation)};
+#undef F
+    auto field = [&](const Field &f, uint8_t value) { return with([&](Parts &p) { memset((uint8_t *)&p.rl + f.at, value, f.size); }); };
+    for (const Field &f : fixed)
+        for (uint8_t value : {0x00, 0x01, 0x7F, 0x80, 0xFF}) {
+            std::vector<uint8_t> bytes(f.size, value);
+            if (memcmp((const uint8_t *)&whole.rl + f.at, bytes.data(), f.size)) refused(f.name, value, field(f, value));
+        }
+    for (const Field &f : texts) refused(f.name, 0, field(f, 0xFF));
+    for (const Field &f : open) for (uint8_t value : {0x00, 0x7F, 0x80, 0xFF}) accepted(f.name, value, field(f, value));
+    for (int slot = 0; slot < RR_SCAN_SLOTS; slot++) {
+        refused("scan_dir", slot, with([&](Parts &p) { memset(p.rl.scans[slot].dir, 'a', sizeof p.rl.scans[slot].dir); }));
+        refused("scan_slot", slot, with([&](Parts &p) { p.rl.scans[slot].token = (uint16_t)(0x10 | ((slot + 1) & 15)); }));
+        accepted("scan_good", slot, with([&](Parts &p) { p.rl.scans[slot].token = (uint16_t)(0xFFF0 | slot); memset(p.rl.scans[slot].dir, 'a', 255); p.rl.scans[slot].dir[255] = 0; }));
+    }
+    for (uint32_t size : {0u, 1u, 0x40000u, 0x80000u, 0xFFFFFFFFu}) refused("kick_loaded", (long)size, with([&](Parts &p) { p.rl.kick_loaded = 1; p.rl.kick_size = size; }));
+    refused("kick_loaded_flag", 0, with([&](Parts &p) { p.rl.kick_loaded = 2; }));
+    accepted("host_addresses", 0, with([&](Parts &p) { memset(&p.rl.host, 0xFF, sizeof p.rl.host); }));      // never taken from an image
+
+    // The head: the magic, the rows, the inputs (32: two joysticks, two buttons, port 1), the keys (52 and 180).
+    for (int at : {0, 16}) refused("head", at, with([&](Parts &p) { memset(p.head.data() + at, 0xFF, 4); }));
+    for (int at : {32, 36, 40, 44, 48}) refused("head", at, with([&](Parts &p) { memset(p.head.data() + at, 0xFF, 4); }));
+    for (int at : {52, 179, 180, 307}) refused("head", at, with([&](Parts &p) { p.head[at] = 2; }));
+    accepted("frame", 0, with([&](Parts &p) { memset(p.head.data() + 24, 0x7F, 8); }));
+    for (int part = 0; part < 4; part++)
+        for (uint32_t size : {0u, 1u, 0x7FFFFFFFu, 0xFFFFFFFFu}) {
+            if (part == 3 && !size) continue;
+            auto image = real;
+            uint32_t was;
+            memcpy(&was, image.data() + 4 * part + 4, 4);
+            if (was == size) continue;
+            memcpy(image.data() + 4 * part + 4, &size, 4);
+            refused("part_size", part, image);
+        }
+    for (size_t n = 1; n <= 64; n++) refused("cut", (long)n, std::vector<uint8_t>(real.begin(), real.begin() + real.size() * n / 65));
+    refused("empty", 0, {});
+
+    // The sound: each sampler's count (the first one is at 0), one byte less, one more.
+    for (int64_t count : {(int64_t)-1, INT64_MIN, INT64_MAX, (int64_t)1 << 32, (int64_t)100000}) refused("sound_count", (long)(count >> 8), with([&](Parts &p) { memcpy(p.audio.data(), &count, 8); }));
+    refused("sound_less", 0, with([&](Parts &p) { p.audio.pop_back(); }));
+    refused("sound_more", 0, with([&](Parts &p) { p.audio.push_back(0); }));
+
+    // The machine: each component's size, then the lengths its reader takes from the data. The memory is the largest component: its six sizes
+    // stand before its bytes. The last byte of a floppy drive says a disk is inserted (4), and the state of the parts no game uses is this
+    // machine's own (15, the diagnostic board's being empty): 18 components refuse a change of their last byte.
+    std::vector<std::pair<size_t, size_t>> components;
+    for (size_t at = 0; at + 16 <= whole.machine.size(); at += (size_t)be64_at(whole.machine, at)) components.emplace_back(at, (size_t)be64_at(whole.machine, at));
+    const auto memory = *std::max_element(components.begin(), components.end(), [](auto &a, auto &b) { return a.second < b.second; });
+    auto sizes_at = [&](const std::vector<uint8_t> &data, std::pair<size_t, size_t> c) -> size_t {
+        for (size_t at = c.first + 16; at + 48 < c.first + std::min<size_t>(c.second, 65536); at++) {          // the six sizes that end exactly at the component's end
+            uint64_t sum = 48;
+            for (int k = 0; k < 6; k++) { const uint64_t v = be64_at(data, at + 8 * k); if (v > (16u << 20)) { sum = 0; break; } sum += v; }
+            if (sum > 0x80000 && at + sum == c.first + c.second) return at;
+        }
+        return 0;
+    };
+    const size_t sizes = sizes_at(whole.machine, memory);
+    if (!sizes) fail_check("memory_sizes_found", 0);
+    const uint64_t wrong[] = {1, 0x200000, 0x7FFFFFFF, 0x80000000ull, 0xFFFFFFFFull, 0xFFFFFFFFFFFFFFFFull, 0xFFFFFFFFFFF80000ull};
+    for (int k = 0; k < 6 && sizes; k++)
+        for (uint64_t value : wrong)
+            if (value != be64_at(whole.machine, sizes + 8 * k)) refused("memory_size", k, with([&](Parts &p) { put_be64(p.machine, sizes + 8 * k, value); }));
+    for (size_t c = 0; c < components.size(); c++)
+        for (uint64_t value : {(uint64_t)0, (uint64_t)16, components[c].second + 1, ~(uint64_t)0})
+            if (value != components[c].second) refused("component_size", (long)c, with([&](Parts &p) { put_be64(p.machine, components[c].first, value); }));
+    long shape = 0;
+    for (auto &c : components) {
+        if (c == memory || c.second <= 16) continue;
+        const auto image = with([&](Parts &p) { p.machine[c.first + c.second - 1] ^= 1; });
+        if (!rr_amiga_snap_load(s, image.data(), image.size())) shape++;
+        back();
+    }
+    if (shape != 18) fail_check("parts_refused", shape);
+
+    // The quick state of the same moment, read from a file: its checksum made again, so only the checks stand between the bytes and the machine.
+    const std::vector<uint8_t> saved = read_file(state.c_str());
+    if (rr_amiga_state_load(s, state.c_str(), "abi", "identity") || rr_amiga_digest(s) != at_state) fail_check("state_back", 0);
+    back();
+    const size_t rl_at = 200, keys_at = rl_at + sizeof(RrResload), snapshot_at = keys_at + 128;
+    auto state_refused = [&](const char *what, long at, const std::function<void(std::vector<uint8_t> &)> &change) {
+        std::vector<uint8_t> data = saved;
+        change(data);
+        if (data.size() >= 200) {
+            memset(data.data() + 192, 0, 8);
+            const uint64_t sum = fnv(data);
+            memcpy(data.data() + 192, &sum, 8);
+        }
+        FILE *f = fopen(crafted.c_str(), "wb");
+        if (!f || fwrite(data.data(), 1, data.size(), f) != data.size()) fail_check("crafted_written", at);
+        if (f) fclose(f);
+        if (rr_amiga_state_load(s, crafted.c_str(), "abi", "identity") != 3) { fail_check(what, at); run(40); back(); return; }
+        refusals++;
+        if (rr_amiga_digest(s) != here) { fail_check((std::string(what) + "_untouched").c_str(), at); back(); }
+    };
+    auto fill = [](size_t at, size_t n, uint8_t v) { return [=](std::vector<uint8_t> &d) { memset(d.data() + at, v, n); }; };
+    for (const Field &f : fixed) state_refused("state_fixed", (long)f.at, fill(rl_at + f.at, f.size, 0xA5));
+    for (const Field &f : texts) state_refused("state_text", (long)f.at, fill(rl_at + f.at, f.size, 0xFF));
+    state_refused("state_scan", 0, fill(rl_at + offsetof(RrResload, scans), sizeof(RrScan), 0x41));
+    state_refused("state_kick", 0, [&](std::vector<uint8_t> &d) { d[rl_at + offsetof(RrResload, kick_loaded)] = 1; });
+    for (size_t at : {168, 172, 176, 188}) state_refused("state_inputs", (long)at, fill(at, 4, 0xFF));          // joy, the mouse's buttons, port 1
+    state_refused("state_keys", 0, fill(keys_at, 128, 0xFF));
+    {
+        uint32_t snapshot_size;
+        memcpy(&snapshot_size, saved.data() + 180, 4);
+        const size_t header = snapshot_size - whole.machine.size(), machine = snapshot_at + header;      // the same walk after the file's header
+        for (int k = 0; k < 6 && sizes; k++) for (uint64_t value : {(uint64_t)0x1000, 0xFFFFFFFFFFF80000ull})
+            state_refused("state_memory", k, [&](std::vector<uint8_t> &d) { put_be64(d, machine + sizes + 8 * k, value); });
+        state_refused("state_compressed", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at + 10] = 2; });
+        state_refused("state_magic", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at] ^= 0xFF; });
+        const size_t sound = snapshot_at + snapshot_size;
+        state_refused("state_sound", 0, fill(sound, 8, 0xFF));
+    }
+    for (size_t n = 0; n <= 32; n++) state_refused("state_cut", (long)n, [&](std::vector<uint8_t> &d) { d.resize(200 + (d.size() - 200) * n / 33); });
+    state_refused("state_more", 0, [](std::vector<uint8_t> &d) { d.push_back(0); });
+
+    // The real image still loads and plays the same, after all this.
+    back();
+    for (int n = 0; n < 45; n++) if (!run(1) || !(print_of(s) == plain[n])) { fail_check("plays_the_same", n); break; }
+
+    // A campaign, off by default (N 0): bytes of the real image changed at random anywhere, and the frames after it. A count, never a proof.
+    long loaded = 0;
+    uint64_t random = 0x9E3779B97F4A7C15ull ^ (uint64_t)model ^ seed << 8;
+    auto next = [&] { random ^= random << 13; random ^= random >> 7; random ^= random << 17; return random; };
+    for (int n = 0; n < mutations; n++) {
+        auto image = real;
+        for (int k = (int)(next() % 8) + 1; k > 0; k--) {
+            const auto &c = components[next() % components.size()];            // a component first: most bytes are RAM
+            const size_t at = Parts::HEAD + sizeof(RrResload) + c.first + 16 + next() % std::max<size_t>(1, std::min<size_t>(c.second - 16, 8192));
+            if (at < image.size()) image[at] = (uint8_t)next();
+        }
+        fprintf(stderr, "mutation %d\n", n);
+        if (rr_amiga_snap_load(s, image.data(), image.size())) { loaded++; run(3); }
+        rr_amiga_snap_load(s, real.data(), real.size());
+    }
+    printf("{\"model\": %d, \"role\": \"images\", \"refused\": %ld, \"taken\": %ld, \"components\": %zu, \"mutations\": %d, \"mutations_loaded\": %ld, \"failures\": [%s], \"passed\": %s}\n",
+           model, refusals, taken, components.size(), mutations, loaded, failures.c_str(), failures.empty() ? "true" : "false");
+    fflush(stdout);
+    _Exit(failures.empty() ? 0 : 1);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 7 && !strcmp(argv[4], "images"))
+        return images_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5], atoi(argv[6]), strchr(argv[6], '@') ? strtoull(strchr(argv[6], '@') + 1, nullptr, 10) : 0);
     if (argc == 7 && !strcmp(argv[4], "commit"))
         return commit_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5], !strcmp(argv[6], "host"));
     if (argc != 6) { fprintf(stderr, "usage: amiga_rollback_checks SLAVE SCORE MODEL WARM FRAMES\n"); return 2; }
@@ -164,6 +432,19 @@ int main(int argc, char **argv) {
     char error[512] = {0};
     RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
     if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }
+    // ws_keydebug as WHDLoad leaves it, $78, whatever the slave held (this one holds 0, and the frames below press keys): the slave in
+    // memory, found by its "WHDLOADS" mark, has it 26 bytes further.
+    {
+        const std::string dump = std::string(argv[2]) + ".memory";
+        if (!rr_amiga_write_memory(s, dump.c_str())) fail_check("memory_written", 0);
+        const std::vector<uint8_t> memory = read_file(dump.c_str());
+        remove(dump.c_str());
+        static const char mark[] = "WHDLOADS";
+        int found = 0;
+        for (size_t at = 0; at + 27 <= memory.size(); at++)
+            if (!memcmp(&memory[at], mark, 8)) { found++; if (memory[at + 26] != 0x78) fail_check("debug_key", memory[at + 26]); }
+        if (found != 1) fail_check("debug_key_slave", found);
+    }
     // Each frame's inputs follow its number (the same on every timeline): the two joysticks and the Return key, held for a few frames.
     auto frame = [&](long at) {
         uint8_t held[128] = {0};

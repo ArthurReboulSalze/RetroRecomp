@@ -2,8 +2,9 @@
 //! Multi, each a drawing (its name is in its hint), then the radio sign with its ON / OFF switch. The tiles run the band's whole
 //! height, as if it had cut them: neither top nor bottom, one slanted line between two neighbours and one at each end, fading
 //! toward its top and its foot. At rest every tile is the band itself under a gold drawing with a touch of the text's colour.
-//! Under the pointer the drawing plays, the tile's gold opens in slats from the middle of the band and the drawing goes negative
-//! where the gold is. The present page has a
+//! Under the pointer the drawing plays, a light of amber rises from the tile's foot row by row and the drawing turns pale gold,
+//! both in whole steps as a console fades its palette (Arthur, 21 December 2026: the gold block and its drawing in negative
+//! weighed too much). The present page has a
 //! gold bar under its tile, which slides to the next page; the open multiplayer pane has three strokes, which come out of that
 //! bar. The drawings are our own, in sharp cells of one design pixel, drawn at the size they are shown (raster.rs).
 
@@ -38,16 +39,26 @@ const SWITCH: (f32, f32) = (34.0, 13.0);
 /// Between the last slanted line and the switch, along the band; and what the two take after that line's foot.
 const APART: f32 = 20.0;
 const GROUP: f32 = 80.0;
-/// A lit tile's gold: whole in the middle, then these steps down to nothing toward the top and the foot, as a console draws a
-/// gradient. Each slat's height, and what stays bare at each end.
-const SLATS: [f32; 4] = [0.20, 0.42, 0.64, 0.84];
-const SLAT: f32 = 4.0;
-const EDGE: f32 = 3.0;
+/// A lit tile's light, row by row from its foot up: each row's share of the gold over the band, as a console draws a gradient;
+/// each row's height. It keeps CLEAR from the slanted lines, which stay whole over it.
+const RISE: [f32; 6] = [0.55, 0.42, 0.31, 0.22, 0.14, 0.07];
+const ROW: f32 = 4.0;
+const CLEAR: f32 = 2.0;
+/// How far a lit tile's drawing goes from the gold toward the text's colour, and in how many steps.
+const PALE: f32 = 0.55;
+const PALE_STEPS: u32 = 4;
+/// Where the page shown keeps its drawing, from the gold (0) to the pale gold (1).
+const SHOWN: f32 = 0.5;
 /// The marks at a tile's foot: the present page's bar, the three strokes of the open pane (the length of one, and from one to
 /// the next), and their middle over the foot.
 const BAR: (f32, f32) = (26.0, 3.0);
 const STROKE: (f32, f32) = (7.0, 10.0);
 const FOOT: f32 = 7.5;
+
+/// `t` in `count` whole steps, as a console fades its palette: the first step at once, the last at the end.
+fn stepped(t: f32, count: u32) -> f32 {
+    (t.clamp(0.0, 1.0) * count as f32).ceil() / count as f32
+}
 
 #[derive(Clone, Default, Debug)]
 pub struct Band {
@@ -155,24 +166,24 @@ pub fn lit(ui: &Ui) -> [bool; motion::PARTS] {
     [on(Btn::Queue), on(Btn::Library), on(Btn::FrontEnd), on(Btn::Multiplayer), ui.visible]
 }
 
-/// The gold of a lit tile's slats: the theme's, the brighter one while the tile is held.
+/// The gold of a lit tile's light: the theme's, the brighter one while the tile is held.
 fn gilt(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> Rgb {
     let target = Some(Target::Button(btn));
     if ui.hover == target && ui.pressed == target { pal.gold_hover } else { pal.gold }
 }
 
-/// The colours of a tile at rest (`tint` 0) and where its gold has opened: the gold in the middle of its slats (none at rest:
-/// the tile is the band, present page or not) and its ink, gold on the band and the negative on the gold (Arthur, 14 Dec 2026).
-pub fn colours(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> (Option<Rgb>, Rgb) {
-    match (ui.enabled(btn), tint > 0.0) {
-        (false, _) => (None, pal.disabled),
-        (true, false) => (None, pal.gold),
-        (true, true) => (Some(gilt(ui, btn, pal)), pal.gold_text),
+/// The ink of a tile's drawing: the gold at rest, pale gold once its light has risen (`tint` 0 to 1), in whole steps. The page
+/// shown keeps it half way, a touch whiter than the others (Arthur, 21 December 2026).
+pub fn ink_of(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> Rgb {
+    if !ui.enabled(btn) {
+        return pal.disabled;
     }
+    let tint = if present(ui, btn) { tint.max(SHOWN) } else { tint };
+    mix(pal.gold, mix(pal.gold, pal.text, PALE), stepped(tint, PALE_STEPS))
 }
 
 /// The touch of another colour in each drawing: the text's, white on a dark theme and dark on a light one; it stays what it is
-/// when the drawing goes negative.
+/// when the tile is lit.
 pub fn touch(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> Rgb {
     if ui.enabled(btn) { pal.text } else { pal.disabled }
 }
@@ -199,18 +210,12 @@ fn picture(ui: &Ui, part: usize, icon: Icon, mut pose: Pose, size: i32, centre: 
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
     let (Some((_, first)), Some((_, last))) = (band.tiles.first().copied(), band.tiles.last().copied()) else { return };
-    // a lit tile's gold opens from the middle of the band toward its top and its foot, and closes the same way: its rows
-    let opened = |part: usize, btn: Btn, rect: Rect| {
-        let half = if ui.enabled(btn) { (rect.h as f32 * ui.band_motion.tint(part) / 2.0).ceil() as i32 } else { 0 };
-        Rect::new(rect.x, rect.y + rect.h / 2 - half, rect.w, 2 * half)
-    };
-    let whole = p.c.clip;
+    // a lit tile's light, under its lines; the page shown keeps its own (Arthur, 21 December 2026: a mark of the click)
+    let tint = |part: usize, btn: Btn| if ui.enabled(btn) { ui.band_motion.tint(part) } else { 0.0 };
     for (part, (btn, rect)) in band.tiles.iter().enumerate() {
-        let rows = opened(part, *btn, *rect);
-        if !rows.is_empty() {
-            p.c.clip = whole.intersect(rows);
-            p.c.image(&slats(*rect, band.slant, p.s, pal.header, gilt(ui, *btn, &pal)), rect.x, rect.y);
-            p.c.clip = whole;
+        let risen = if ui.enabled(*btn) && present(ui, *btn) { 1.0 } else { tint(part, *btn) };
+        if let Some(light) = footlight(*rect, band.slant, p.s, risen, pal.header, gilt(ui, *btn, &pal)) {
+            p.c.image(&light, rect.x, rect.y);
         }
     }
     // one line between two neighbours, one at each end
@@ -230,21 +235,13 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let step = band.tiles.get(1).map_or(0, |(_, rect)| rect.x - first.x) as f32;
     let rest = |at: f32| band.middle(first, foot) as f32 + at * step;
     for (part, ((btn, rect), (_, icon))) in band.tiles.iter().zip(TILES).enumerate() {
-        let rows = opened(part, *btn, *rect);
         let size = p.px(icon.design().0 as f32);
         let cy = rect.centre().1;
-        let mut behind = pal.header;
-        // the gold drawing on the band, the light that passes toward the text; then its negative over the rows of gold, the
-        // light toward the gold
-        let ink = colours(ui, *btn, 0.0, &pal).1;
+        let behind = pal.header;
+        // the drawing, the light of its play passing toward the text
+        let ink = ink_of(ui, *btn, tint(part, *btn), &pal);
         let pose = Pose { time: 1.0, before: ink, after: ink, light: pal.text, behind, touch: touch(ui, *btn, &pal) };
         picture(ui, part, icon, pose, size, (band.middle(*rect, cy), cy), p);
-        if let (Some(face), ink) = colours(ui, *btn, if rows.is_empty() { 0.0 } else { 1.0 }, &pal) {
-            behind = face;
-            p.c.clip = whole.intersect(rows);
-            picture(ui, part, icon, Pose { before: ink, after: ink, light: mix(ink, face, 0.45), behind, ..pose }, size, (band.middle(*rect, cy), cy), p);
-            p.c.clip = whole;
-        }
         if *btn == Btn::Multiplayer && ui.visible && ui.nearby_count > 0 {
             count(p, (rect.right() - p.px(17.0), rect.y + p.px(12.0)), ui.nearby_count.min(99), behind);
         }
@@ -342,27 +339,25 @@ fn count(p: &mut Paint, centre: (i32, i32), count: usize, around: Rgb) {
     p.text_centred(badge, &text, style, pal.background);
 }
 
-/// A lit tile: slats of its gold from its top to its foot, over the band's own colour.
-fn slats(rect: Rect, slant: i32, s: Scale, under: Rgb, gold: Rgb) -> Image {
-    let (w, h) = (rect.w.max(1), rect.h.max(1));
-    let mut p = Pic::new(w as usize, h as usize, gold, 1.0);
-    let mut slat = |top: i32, bottom: i32, part: f32| {
-        if bottom > top {
-            let lean = |y: i32| slant as f64 * (h - y) as f64 / h as f64;
-            let (wide, top_y, bottom_y) = ((w - slant) as f64, top as f64, bottom as f64);
-            p.polygon(&[(lean(top), top_y), (lean(top) + wide, top_y), (lean(bottom) + wide, bottom_y), (lean(bottom), bottom_y)], &[],
-                      Fill::Colour(mix(under, gold, part)));
-        }
-    };
-    let (edge, tall) = (s.px(EDGE), s.px(SLAT).max(1));
-    for (index, part) in SLATS.into_iter().enumerate() {
-        let index = index as i32;
-        slat(edge + tall * index, edge + tall * (index + 1), part);
-        slat(h - edge - tall * (index + 1), h - edge - tall * index, part);
+/// A lit tile's light: its rows from its foot up, as many as `tint` has reached, in its gold over the band's own colour; none at
+/// rest. The tile's whole box, its rows leaning as its lines do.
+fn footlight(rect: Rect, slant: i32, s: Scale, tint: f32, under: Rgb, gold: Rgb) -> Option<Image> {
+    let shown = (stepped(tint, RISE.len() as u32) * RISE.len() as f32).round() as usize;
+    if shown == 0 {
+        return None;
     }
-    let reach = edge + tall * SLATS.len() as i32;
-    slat(reach, h - reach, 1.0);
-    p.image()
+    let (w, h, tall) = (rect.w.max(1), rect.h.max(1), s.px(ROW).max(1));
+    let mut p = Pic::new(w as usize, h as usize, gold, 1.0);
+    let gap = s.px(CLEAR) as f64;
+    let wide = (w - slant) as f64 - 2.0 * gap;
+    let lean = |y: i32| slant as f64 * (h - y) as f64 / h as f64 + gap;
+    for (index, part) in RISE.into_iter().take(shown).enumerate() {
+        let (top, bottom) = (h - tall * (index as i32 + 1), h - tall * index as i32);
+        let (top_y, bottom_y) = (top as f64, bottom as f64);
+        p.polygon(&[(lean(top), top_y), (lean(top) + wide, top_y), (lean(bottom) + wide, bottom_y), (lean(bottom), bottom_y)], &[],
+                  Fill::Colour(mix(under, gold, part)));
+    }
+    Some(p.image())
 }
 
 /// A slanted line `thick` px wide, its foot `room` px from the picture's left; it fades toward its top and its foot.
@@ -387,8 +382,8 @@ fn separator(slant: i32, h: i32, room: i32, thick: f32, ink: Rgb) -> Image {
 
 // --- the drawings -----------------------------------------------------------------------------------------------------------
 // Sharp cells, one a design pixel: the grain the front-end's boxes always had, now every tile's (Arthur, 14 December 2026: the
-// smooth pads read as enlarged beside them). A touch of the text's colour in each: the label and the die, the triangle, three
-// boxes, the wireless sign.
+// smooth pads read as enlarged beside them). A touch of the text's colour in each: the label and the die, the triangle, the
+// cabinet's sign, the wireless sign.
 
 /// The drawing's width and height in design pixels.
 pub fn design(icon: Icon) -> (f64, f64) {
@@ -396,7 +391,7 @@ pub fn design(icon: Icon) -> (f64, f64) {
         Icon::TileRecomp => (48.0, 39.0),
         Icon::RecompOne => (27.0, 23.0),
         Icon::TilePlay => (47.0, 33.0),
-        Icon::TileFrontEnd => (59.0, 39.0),
+        Icon::TileFrontEnd => (29.0, 39.0),
         Icon::TileMulti => (53.0, 38.0),
         _ => (SIGN.0 as f64, SIGN.1 as f64),
     }
@@ -753,60 +748,66 @@ fn multi(p: &mut Pic, pose: Option<&Pose>) {
     all.emit(p);
 }
 
-/// The wall of games: small boxes leaning with the tile, the three dots of a page over them. Each glyph 7 x 8 cells.
-const GLYPHS: [[&str; 8]; 11] = [
-    ["..#.#..", ".#####.", "..###..", "..###..", "..###..", ".#####.", "#######", "......."], // a tower
-    [".......", "..#.#..", ".#####.", "#.##.##", "#######", "##...##", "#.....#", "......."], // a pad
-    ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#.", "......."], // a star
-    ["#######", ".......", "#######", ".......", ".##.##.", "#######", "#.....#", "......."], // a visor
-    ["#.....#", ".#...#.", ".#####.", "##.#.##", "#######", "#.###.#", "#.....#", ".##.##."], // an invader
-    [".####..", "##..##.", "....##.", "...##..", "..##...", ".......", "..##...", "......."], // ? (cut out of a full box)
-    ["", "", "", "", "", "", "", ""], // a road: its two bands are drawn whole (on a scale between two, steps of cells would close up)
-    ["..###..", ".#####.", "##.#.##", "#######", "##...##", ".#####.", "..###..", "......."], // a face
-    ["..##...", "..##...", "#######", "#######", "..##.##", "..##.##", "....##.", "......."], // blocks
-    [".......", ".####..", "######.", "######.", ".#####.", "..###..", ".......", "......."], // a planet
-    ["#######", "##...##", "#.....#", "#..#..#", "##.#.##", "#######", "...#...", "......."], // a helm
+/// The Front-end's arcade cabinet, from the front (Arthur, 20 December 2026: the wall of covers before it was too big and too busy
+/// beside its neighbours): the sign, the screen, the stick and three buttons, the door of the coins, the base. `#` the ink, `o` the
+/// touch of the text's colour. Its screen is hollow (Arthur, 21 December 2026: filled, it was too heavy a white beside the
+/// others): the band shows through it.
+const CABINET: [&str; 39] = [
+    "...#######################...",
+    "..#########################..",
+    "..##.....................##..",
+    "..##.ooooooooooooooooooo.##..",
+    "..##.ooooooooooooooooooo.##..",
+    "..##.....................##..",
+    "..#########################..",
+    "..#########################..",
+    ".............................",
+    "...#######################...",
+    "...#######################...",
+    "...##...................##...",
+    "...##...................##...",
+    "...##...................##...",
+    "...##...................##...",
+    "...##...................##...",
+    "...##...................##...",
+    "...##...................##...",
+    "...#....................##...",
+    "...#..####..............##...",
+    "...#.######.............##...",
+    "...#.######.##############...",
+    "...#.######.##############...",
+    "...#..####..##############...",
+    ".......##....................",
+    ".#####.##.##################.",
+    ".##############..##..##..###.",
+    "###############..##..##..####",
+    "#############################",
+    "#############################",
+    ".............................",
+    "...#######################...",
+    "...#######.........#######...",
+    "...#######.#######.#######...",
+    "...#######.##.#.##.#######...",
+    "...#######.##.#.##.#######...",
+    "...#######.#######.#######...",
+    "..#########################..",
+    "..#########################..",
 ];
-/// The boxes with the touch of the text's colour: (row, place in its row).
-const TOUCHED: [(usize, usize); 3] = [(0, 2), (1, 1), (2, 2)];
-
-/// Played, the light goes over the boxes in a diagonal, from the bottom left to the top right, one after the other.
+/// Played, the light passes over the cabinet; its own play comes with Arthur's remarks on the buttons' animations.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
-    let light = |step: f64| ink(pose, 0.09 * step, 0.09 * step + 0.42);
-    for x in [15.0, 19.0, 23.0] {
-        p.rect(x, 0.0, x + 2.0, 2.0, 0.0, light(4.0));
-    }
-    // (row, its first column, its glyphs; the two « ? » and the blocks are full boxes)
-    let rows: [(f64, f64, &[usize]); 3] = [(4.0, 12.0, &[0, 1, 2, 3]), (16.0, 0.0, &[4, 5, 5, 6, 7]), (28.0, 0.0, &[8, 9, 10, 6])];
-    for (row, (y, start, glyphs)) in rows.into_iter().enumerate() {
-        for (index, &glyph) in glyphs.iter().enumerate() {
-            let x = start + index as f64 * 12.0;
-            let full = matches!(glyph, 5 | 8);
-            let step = x / 12.0 + (2 - row) as f64;
-            let light = || if TOUCHED.contains(&(row, index)) { touched(pose) } else { light(step) };
-            if full {
-                p.rect(x, y, x + 11.0, y + 11.0, 0.0, light());
-            } else {
-                p.frame(x, y, x + 11.0, y + 11.0, 1.0, 0.0, light());
-            }
-            if glyph == 6 {
-                p.polygon(&[(x + 2.0, y + 6.0), (x + 6.0, y + 2.0), (x + 9.0, y + 2.0), (x + 2.0, y + 9.0)], &[], light());
-                p.polygon(&[(x + 9.0, y + 4.5), (x + 9.0, y + 7.0), (x + 7.0, y + 9.0), (x + 4.5, y + 9.0)], &[], light());
-            }
-            for (row, line) in GLYPHS[glyph].iter().enumerate() {
-                let mut column = 0;
-                let cells = line.as_bytes();
-                while column < cells.len() {
-                    let run = cells[column..].iter().take_while(|&&cell| cell == b'#').count();
-                    if run > 0 {
-                        let (x1, y1) = (x + 2.0 + column as f64, y + 2.0 + row as f64);
-                        p.rect(x1, y1, x1 + run as f64, y1 + 1.0, 0.0, if full { Fill::Erase } else { light() });
-                    }
-                    column += run.max(1);
-                }
-            }
+    let (light, touch) = (Tone::from(ink(pose, 0.0, 0.6)), Tone::from(touched(pose)));
+    let mut all = Cells::new(29, 39);
+    for (y, line) in CABINET.iter().enumerate() {
+        for (x, cell) in line.bytes().enumerate() {
+            let tone = match cell {
+                b'#' => light,
+                b'o' => touch,
+                _ => continue,
+            };
+            all.set(x as i32, y as i32, Some(tone));
         }
     }
+    all.emit(p);
 }
 
 /// A mast and its waves on both sides, leaning as the tiles do (Arthur, 14 December 2026: the sign and its switch on one

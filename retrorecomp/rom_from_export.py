@@ -18,15 +18,22 @@ sheet needs the report's `recovery` record (the sheet itself and each image's di
 sheet and one image a track, proved by the digest of the disc's sectors. Where an export cannot give its original back, the window
 says why.
 
+An arcade game holds the board's memory, and a Neo Geo game one image of its cartridge, as the loaders assembled them from the romset:
+the loaders are undone (romset_from_export, neogeo_unprepare) and the files come back in a ZIP, each proved by its checksums, the set by its
+identity. A ZX Spectrum snapshot is written again from the machine it describes (zxs_from_export). What a game cannot give back is kept at the
+end of its file from 1.15.7 on (kept_original). The key file of an encrypted processor never comes back: such a set asks for its archive.
+
 The tables below say where each machine keeps it (verified on real exports for SMS, GB, NES, MD, GBA, N64 and MSX; the
 others use the same resource id in their converter).
 """
 from __future__ import annotations
 
 import errno
+from functools import partial
 import hashlib
 import io
 import itertools
+import json
 import os
 from pathlib import Path
 import re
@@ -36,12 +43,12 @@ import subprocess
 import tempfile
 import threading
 import zipfile
+import zlib
 
-from . import packing, recovered
+from . import export_identity, firmware_back, kept_original, packing, recovered, romset_from_export
 from .paths import ASSETS
 
-# Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge, per machine. ZX Spectrum games
-# embed a machine image built from the snapshot, not the file: not here.
+# Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge as the player gave it, per machine.
 RESOURCES = {'nes': (103,), 'md': (103,), 'snes': (103,), 'sg1000': (103,), 'coleco': (103,), 'pce': (103,),
              'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,), 'cpc': (103,),
              's32x': (103,)}
@@ -52,7 +59,8 @@ SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes
             'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
             'cpc': '.dsk', 's32x': '.32x'}
 # Machines whose original is one or several files, each with its own reader below.
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'c64', 'scummvm')
+ROMSETS = tuple(romset_from_export.UNDO)
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
@@ -75,7 +83,7 @@ class CannotGiveBack(ValueError):
 
     @property
     def lasting(self) -> bool:
-        return self.key == 'rom_export_old'
+        return self.key in ('rom_export_old', 'rom_export_part')
 
 
 def _no_room(size: int) -> CannotGiveBack:
@@ -104,8 +112,16 @@ def _digest(data: bytes) -> str:
 
 
 def _unpack(executable: Path, scratch: Path) -> bytes:
-    """The program as built: the export itself when it is not packed, else `upx -d` of it on a scratch copy."""
+    """The program as built: the export itself when it is not packed, else `upx -d` of it on a scratch copy. What follows the program (the
+    identity trailer, what the game keeps of its original) is left out first: UPX does not know a packed ELF followed by data."""
     target = scratch / 'unpacked'
+    whole = executable.read_bytes()
+    program = kept_original.split(export_identity.split(whole)[0])[0]
+    if len(program) != len(whole):
+        _room(scratch, len(program), spare=32 << 20)
+        executable = scratch / 'packed'
+        executable.write_bytes(program)
+    del whole
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     private = None
     if os.name == 'nt':
@@ -123,7 +139,7 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
     if done.returncode == 0 and target.is_file():
         return target.read_bytes()
     _room(scratch, 8 * executable.stat().st_size, spare=32 << 20)    # an unpacking that failed for want of room says so
-    return executable.read_bytes()
+    return program
 
 
 def _pe_resources(data: bytes) -> dict:
@@ -765,6 +781,242 @@ def _msx_disks(game, report: dict, directory: Path) -> Path | None:
     return None
 
 
+# ---- arcade boards: the romset's files, the board's loader undone (romset_from_export) ------------------------------------------------
+
+BOARD_RESOURCE = 201
+SMALL_FILE = 4096
+
+
+def _not_held(items) -> CannotGiveBack:
+    return CannotGiveBack('rom_export_part', files=', '.join(item['name'] for item in items))
+
+
+def _keys_of(system: str, report: dict) -> list[dict]:
+    """The key files of the set the report names: no game holds them."""
+    row = romset_from_export.catalogue(system).by_set().get((report.get('rom') or {}).get('set') or '')
+    return romset_from_export.key_files(row) if row else []
+
+
+def _zip(target: Path, files: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_STORED) as archive:
+        for name, data in files.items():
+            archive.writestr(zipfile.ZipInfo(Path(name.replace('\\', '/')).name), data)
+    return target
+
+
+def _romset_files(game, report: dict, directory: Path) -> Path | None:
+    """One ZIP with every file of the set, those a clone shares with its parent included: the identity is the files' own, however they were
+    packed, so nothing is claimed."""
+    from .systems import get_profile
+    blob = _program(Path(game.executable))[1].get(BOARD_RESOURCE)
+    if blob is None:
+        return None
+    held = romset_from_export.unpack(blob)
+    kept = kept_original.read(game.executable)
+    short = None
+    for row in romset_from_export.sets_of(game.system, held, (report.get('rom') or {}).get('set')):
+        cuts = {}
+        files, _ = romset_from_export.files_of(game.system, row, held, kept, cuts)
+        wanted = romset_from_export.catalogue(game.system).files(row)       # an EEPROM's starting contents are not asked for
+        lacking = [item for item in wanted if item['name'] not in files]
+        if lacking and romset_from_export.key_files(row):
+            taken = _without_key(game, report, row, held, lacking, cuts, files, directory)
+            if taken is not None:
+                return taken
+        if lacking:
+            short = short or lacking
+            continue
+        target = _zip(directory / (row['set'] + '.zip'), files)             # the set's own name: the reader and the covers look at it
+        if get_profile(game.system).read_rom(target).sha256 == game.identity:
+            return target
+    if short:
+        raise _not_held(short)
+    return None
+
+
+def _replayed(game, report: dict) -> bool:
+    """The export is the very file its conversion published: its receipt, or the program the conversion replayed (with the identity trailer
+    and what it keeps of its original set apart). What it holds is then what that conversion made."""
+    receipt = (report.get('export_receipt') or {}).get('sha256')
+    with open(game.executable, 'rb') as stream:
+        whole = stream.read()
+    if receipt and _digest(whole) == receipt:
+        return True
+    program = _digest(kept_original.split(export_identity.split(whole)[0])[0])
+    return program in {report.get('packed_candidate_sha256'), (report.get('identity_trailer') or {}).get('program_sha256')} - {None}
+
+
+def _without_key(game, report: dict, row: dict, held: dict, lacking: list, cuts: dict, files: dict, directory: Path) -> Path | None:
+    """The set of an encrypted board without its key file (taken_keys): the files it gives back, stand-ins for its key and for the program its
+    processor reads only through its images, and those images, proved by the export's own record. None when that is not enough."""
+    from . import taken_keys
+    from .systems import get_profile
+    answers, read_through = romset_from_export.decrypted(game.system, row, held)
+    stood = [item for item in lacking if romset_from_export.is_key(item['region']) or item['region'] in read_through]
+    if not answers or len(stood) != len(lacking) or not _replayed(game, report):
+        return None
+    keys = tuple(item['name'] for item in stood if romset_from_export.is_key(item['region']))
+    stand_ins = {item['name']: taken_keys.stand_in_key(game.identity, item['bytes']) if item['name'] in keys else bytes(cuts[item['name']].data)
+                 for item in stood}
+    target = _zip(directory / (row['set'] + '.zip'), {**files, **stand_ins})
+    taken_keys.register(target, taken_keys.Taken(game.identity, stand_ins, answers, keys))
+    recovered.claim(target, recovered.Claim(_digest(target.read_bytes()), game.identity))
+    get_profile(game.system).read_rom(target)                 # the machine's reader checks every real file's CRC-32 and SHA-1 again
+    return target
+
+
+def _keep_romset(system: str, source: Path, program: Path, options: dict | None = None) -> dict[str, bytes]:
+    """The files of the player's romset that the finished game does not give back, and the whole QSound DSP dump of a QSound board (its game
+    holds the chip's first 8 KiB only). Never a key file, nor the program an encrypted processor reads only through its images (taken_keys)."""
+    from .systems import get_profile
+    found = get_profile(system).read_rom(source)
+    row = romset_from_export.catalogue(system).by_set()[found.set_name]
+    data = program.read_bytes()
+    blob = {**_elf_resources(data), **_pe_resources(data)}.get(BOARD_RESOURCE)
+    if blob is None:
+        return {}
+    held, kept = romset_from_export.unpack(blob), {}
+    if 'qsound_dsp' in held and (options or {}).get('qsound_rom'):
+        from .cps1_qsound import read_dump
+        try:
+            kept[firmware_back.QSOUND_KEPT] = read_dump((options or {})['qsound_rom'])
+        except ValueError:
+            pass
+    try:
+        stood = romset_from_export.decrypted(system, row, held)[1] if romset_from_export.key_files(row) else set()
+    except (KeyError, ValueError, ZeroDivisionError):
+        stood = set()                                           # an unexpected pack: the QSound dump is kept all the same
+    for most in (SMALL_FILE, None):                             # a small PROM may be what the rest is read with: it is kept first
+        missing = {item['name'] for item in romset_from_export.files_of(system, row, held, kept)[1] if (most is None or item['bytes'] <= most)
+                   and not romset_from_export.is_key(item['region']) and item['region'] not in stood}
+        for member in found.members:
+            if member['name'] in missing:
+                with zipfile.ZipFile(member['archive']) as archive:
+                    kept[member['name']] = archive.read(member['archive_path'])[:member['bytes']]
+    return kept
+
+
+# ---- Neo Geo: the cartridge image, or the romset's files cut out of it (neogeo_unprepare) ----------------------------------------------
+
+def _neogeo_files(game, report: dict, directory: Path) -> Path | None:
+    """The `.neo` the player gave, or a ZIP of the set's files. The identity of a romset covers every file of its archive, also those of other
+    versions the game does not hold: the report's list of them gives the identity, each file used is in that list, and the ZIP is claimed."""
+    from . import neogeo, neogeo_unprepare
+    from .neogeo_catalogue import catalogue
+    rom = report.get('rom') or {}
+    members = rom.get('members') or []
+    blob = _program(Path(game.executable))[1].get(BOARD_RESOURCE)
+    if blob is None:
+        return None
+    image = neogeo_unprepare.cartridge(blob)
+    if not members or 'region' in members[0]:                   # a cartridge file, or one assembled from a homebrew's loose files
+        name = ''.join(c for c in str(rom.get('set') or '') if c not in '<>:"/\\|?*').strip(' .') or _stem(game, report)
+        target = directory / (name + '.neo')
+        target.write_bytes(image)
+        read = neogeo.parse_neo(target)
+        if read.sha256 == game.identity:
+            return target
+        if not members or rom.get('sha256') != game.identity or [item['sha256'] for item in read.members] != [item.get('sha256') for item in members]:
+            return None
+        recovered.claim(target, recovered.Claim(_digest(image), game.identity))
+        return target
+    listed = _digest(json.dumps(sorted((item['bytes'], item['sha256']) for item in members)).encode())
+    rows = {row['set']: row for row in catalogue()}
+    row = rows.get(rom.get('set'))
+    if row is None or listed != game.identity:
+        return None
+    digests = {}
+    for item in members:
+        digests.setdefault(item['crc32'], set()).add(item['sha256'])
+    files, _ = neogeo_unprepare.files_of(row['set'], image)
+    parts = {part['name']: part for part in row['files']}
+    files.update({name: data for name, data in kept_original.read(game.executable).items()
+                  if name in parts and zlib.crc32(data) == parts[name]['crc32']})
+    files = {name: data for name, data in files.items() if _digest(data) in digests.get(parts[name]['crc32'], {_digest(data)})}
+    if lacking := [part for part in row['files'] if not part['optional'] and part['name'] not in files]:
+        raise _not_held(lacking)
+    by_digest = {_digest(data): data for data in files.values()}
+    own = {item['name']: by_digest[item['sha256']] for item in members if item['sha256'] in by_digest}
+    shared = {name: data for name, data in files.items() if parts[name]['crc32'] not in digests}         # a clone's, from its parent's archive
+    if shared:                                                  # not in the report's list: the image they come out of must be the one it recorded
+        whole = directory / 'cartridge.neo'
+        whole.write_bytes(image)
+        regions = [item['sha256'] for item in neogeo.parse_neo(whole).members]
+        whole.unlink()
+        if regions != [item.get('sha256') for item in (report.get('prepared_cartridge') or {}).get('members') or ()]:
+            raise _not_held(parts[name] for name in shared)
+    parent = rows.get(row['parent'])
+    target = directory / (row['set'] + '.zip')
+    if len(own) == len(members):
+        if not shared:
+            return _zip(target, own)
+        if parent and all(part['optional'] or any(part['crc32'] == parts[name]['crc32'] for name in shared) for part in parent['files']):
+            _zip(directory / (parent['set'] + '.zip'), shared)
+            return _zip(target, own)
+    _zip(target, files)
+    recovered.claim(target, recovered.Claim(_digest(target.read_bytes()), game.identity))
+    return target
+
+
+def _keep_neogeo(source: Path, program: Path, options: dict | None = None) -> dict[str, bytes]:
+    """The files of a romset that its prepared cartridge does not hold whole: a few, and some bootlegs', whose program the loader patches."""
+    from . import neogeo, neogeo_unprepare
+    from .neogeo_catalogue import catalogue
+    if source.suffix.casefold() == '.neo':
+        return {}
+    rows = {row['set']: row for row in catalogue()}
+    try:
+        row = rows[neogeo.identify_set(source, list(rows.values()))['set']]
+    except (KeyError, ValueError):
+        return {}                                               # a cartridge outside the catalogue: the game holds it as it was read
+    data = program.read_bytes()
+    blob = {**_elf_resources(data), **_pe_resources(data)}[BOARD_RESOURCE]
+    missing = set(neogeo_unprepare.files_of(row['set'], neogeo_unprepare.cartridge(blob))[1])
+    wanted = {part['crc32']: part['name'] for part in row['files'] if part['name'] in missing}
+    kept = {}
+    for archive in (source, source.with_name(row['parent'] + '.zip')):
+        if wanted and archive.is_file():
+            with zipfile.ZipFile(archive) as opened:
+                for entry in opened.infolist():
+                    if entry.CRC in wanted:
+                        kept[wanted.pop(entry.CRC)] = opened.read(entry)
+    return kept
+
+
+# ---- ZX Spectrum: the original kept beside the game, or the snapshot written again from its machine (zxs_from_export) -------------------
+
+def _zxs_kept(game) -> tuple[str, bytes] | None:
+    return next(((name, data) for name, data in kept_original.read(game.executable).items() if _digest(data) == game.identity), None)
+
+
+def _zxs_files(game, report: dict, directory: Path) -> Path | None:
+    from . import zxs_from_export
+    from .zxs_build import IMAGE_RESOURCE
+    rom = report.get('rom') or {}
+    found = _zxs_kept(game)
+    if found is None:
+        image = _program(Path(game.executable))[1].get(IMAGE_RESOURCE)
+        if image is None or rom.get('sha256') != game.identity:
+            return None
+        data = zxs_from_export.rebuild(image, rom, game.identity)
+        if data is None:
+            raise CannotGiveBack('rom_export_old')              # converted before its original was kept beside it
+        found = (str(rom.get('member') or '') or f'{_stem(game, report)}.{rom["format"]}', data)
+    target = directory / Path(found[0].replace('\\', '/')).name      # the player's own name: a tape's says its machine (« 128K »)
+    target.write_bytes(found[1])
+    return target
+
+
+def _keep_zxs(source: Path, program: Path, options: dict | None = None) -> dict[str, bytes]:
+    from .systems import get_profile
+    media = get_profile('zxs').read_rom(source)
+    return {Path((media.member or source.name).replace('\\', '/')).name: media.data}
+
+
+# What a finished game does not give back of its original, asked by the batch when it publishes one (kept_original).
+KEEPERS = {'zxs': _keep_zxs, 'ng': _keep_neogeo, **{system: partial(_keep_romset, system) for system in ROMSETS}}
+
+
 def _start_file(report: dict, target: Path) -> None:
     # A CPC start command the player had written beside the disk goes beside the disk again.
     checks = report.get('cpc_checks') or {}
@@ -774,7 +1026,8 @@ def _start_file(report: dict, target: Path) -> None:
 
 
 READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
-           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files}
+           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files, 'ng': _neogeo_files,
+           'zxs': _zxs_files, **dict.fromkeys(ROMSETS, _romset_files)}
 
 
 def _quick(game, report: dict) -> bool:
@@ -791,6 +1044,10 @@ def _quick(game, report: dict) -> bool:
             return False
         if not isinstance(report.get('recovery'), dict):
             raise CannotGiveBack('rom_export_old')
+    if game.system in ROMSETS and (keys := _keys_of(game.system, report)) and not _replayed(game, report):
+        raise _not_held(keys)             # without the key, the images the processor executes are taken only from the file its conversion published
+    if game.system == 'zxs' and rom.get('format') in ('tap', 'tzx', 'szx') and _zxs_kept(game) is None:
+        raise CannotGiveBack('rom_export_old')
     if game.system == 'scummvm':
         if not isinstance(report.get('recovery'), dict):
             raise CannotGiveBack('rom_export_old')

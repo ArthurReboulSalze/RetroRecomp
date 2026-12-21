@@ -114,6 +114,12 @@ impl Menu {
         }
     }
 
+    /// A cascade shown open, for the offscreen pictures (preview.rs).
+    #[cfg(test)]
+    pub fn open(&mut self, index: usize) {
+        self.open_sub(index);
+    }
+
     fn open_sub(&mut self, index: usize) {
         if self.sub.as_ref().is_some_and(|(at, _)| *at == index) {
             return;
@@ -474,8 +480,7 @@ impl Dialog {
         let height = height.min(window.1 - p.px(16.0));
         let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.panel);
+        p.card(frame, pal.gold, pal.panel);
         let mut y = frame.y + pad;
         p.text.draw(p.c, &self.title.to_uppercase(), frame.x + pad, y, title_style, pal.gold);
         y += p.text.line_height(title_style) + pad / 2;
@@ -738,8 +743,7 @@ impl Picker {
         self.layout(p.text, p.s, window);
         let pal = p.pal;
         p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
-        p.c.fill(self.frame, pal.gold);
-        p.c.fill(self.frame.inset(1, 1), pal.panel);
+        p.card(self.frame, pal.gold, pal.panel);
         let pad = p.px(14.0);
         let (style, title) = (p.ui(9.0), p.bold(9.0));
         p.text_left(Rect::new(self.frame.x + pad, self.frame.y + pad, self.frame.w - 2 * pad, p.px(24.0)), &self.words.title, title, pal.gold);

@@ -65,7 +65,7 @@ class WhoOffersIt(unittest.TestCase):
         self.assertIn('rr_gb_machine.state_path = rr_gb_state_path', gb)
         self.assertIn('gb_context_save_state_file(ctx, name)', gb)
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
-        self.assertIn('return smsrecomp_request_state_file(path, load);', sms)      # the last session by its own path: the F8 file is never touched
+        self.assertIn('smsrecomp_state_file_now(path, load) == RR_STATE_OK', sms)      # the last session by its own path: the F8 file is never touched
         self.assertIn('rrhk_hold_recover(quick_file, held);', sms)                  # one a 1.12.1 game left aside is given back
         for gone in ('rrhk_hold_begin', 'rrhk_hold_finish'):
             for path in (ROOT / 'native/hostkit').rglob('*.*'):

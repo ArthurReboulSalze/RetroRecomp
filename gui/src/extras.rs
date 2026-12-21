@@ -27,6 +27,10 @@ pub const RELEASES_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp
 pub enum XAct {
     /// Close the panel on top.
     Close,
+    /// The row menu's « Keep both » (false) or « Replace » (true) for the exes made one per disc of its game (earlier.rs).
+    EarlierReplace(bool),
+    /// « Remove » after the line: these rows' disc exes go to the Recycle Bin.
+    EarlierRemove(Vec<String>),
     /// Open a page in the web browser: one of the addresses below or of the credits (credits.rs), never another.
     Open(&'static str),
     Faq,
@@ -212,8 +216,7 @@ pub fn frame(p: &mut Paint, size: (i32, i32), width: f32, height: i32, backgroun
     let w = p.px(width).min(size.0 - p.px(24.0));
     let h = height.min(size.1 - p.px(24.0));
     let rect = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
-    p.c.fill(rect, p.pal.gold);
-    p.c.fill(rect.inset(1, 1), background);
+    p.card(rect, p.pal.gold, background);
     rect
 }
 

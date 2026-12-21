@@ -2,5 +2,178 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.15.6",
- "moves": []
+ "moves": [
+  {
+   "release": "1.15.7",
+   "machines": [
+    "msx",
+    "msx2",
+    "msx2plus"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
+   "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Change disc gives the core every disc, Restart keeps the disc in the drive, a 2,048-byte ISO starts, the disc changes by itself when the game asks, and three Beetle fixes",
+   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sms",
+    "gg",
+    "sms/functions",
+    "gg/functions"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The save menu on the Master System and the Game Gear: the kit is handed every frame at the end of an instruction, where the runtime writes and reads a state at once (smsrecomp_state_file_now).",
+   "change": "docs/UPGRADES.md#master-system-and-game-gear-the-save-menu-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The slave's debug key is replaced as WHDLoad does: a key code 0 no longer ends the game.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-key-no-longer-quits-a-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Every Amiga 1200 ExpMem in fast RAM at $200000 (Arthur, 20 December 2026); rows remembered or received at addresses of the slow RAM are dropped for the installs whose memory moved. The Amiga 500 shares the files that changed; its layout and its games' behaviour do not.",
+   "change": "docs/UPGRADES.md#commodore-amiga-1200-expmem-in-fast-ram-for-every-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The Digital Video cartridge: the CD-i conversion, the machine start, the quick states and the profile (a second, optional ROM field) gained its hooks, and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "sys16",
+    "sys18",
+    "sys24",
+    "xboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A set without its key file, rebuilt from its own game, is read with stand-ins and decrypted from what its game holds (taken_keys.py in the romset readers and the decryptions). The CPS-1 owns the CPS-2's reader and decryption (one pipeline). A romset with its key gives what it gave.",
+   "change": "docs/UPGRADES.md#encrypted-arcade-sets-without-their-key-file-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state read from a file and the image of a match are checked whole before any part of them is loaded, and refused otherwise.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as WHDLoad's relocated Kickstart would (Street Rod 2's false Stack Overflow); resload_Examine names the base directory with the kickemu's volume name, WHDLoad (Street Rod 2's SR_DISK2 request, Leisure Suit Larry 5's Startup Disk). GENERATOR_REVISION 4.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-kickstarts-return-addresses-and-the-base-directorys-name-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The vertical display window closes on the last line of every frame, a short one's too (vAmiga closed it on a long frame's only): Alien Breed: Tower Assault's title and menu began 18 lines low. Contributed by Lorenzo Castelletta (pull request 24).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-vertical-display-window-closes-at-the-end-of-a-short-frame-too-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "konami/base"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Teenage Mutant Ninja Turtles shows columns 8 to 319 of the 320 its board sends: the first 8 fall in the monitor's overscan, where a level's start left a bar (feedback of Dax Rider).",
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sys32"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Two later MAME video changes: opaque tile pens, sprites that blend with a layer below, pen priority (checked by their author against real boards); older quick states refused",
+   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A disk the player changes is seen after a game's own loader (The Pawn saves to the blank disk), Trinity starts in medium resolution, and Hatari builds with Retro-Anvil on Linux.",
+   "change": "docs/UPGRADES.md#atari-st-the-pawn-saves-trinity-starts-and-linux-converts-again-1157"
+  }
+ ]
 }

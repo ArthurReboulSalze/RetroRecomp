@@ -1,6 +1,7 @@
 """Check the Amiga's in-process snapshot (a multiplayer session's rollback) without a game.
 
     python -B tools/amiga_rollback_selftest.py [--work .build/amiga-rollback-selftest] [--vamiga PATH] [--warm 100] [--frames 200]
+                                             [--sanitize] [--mutations N]
 
 Authors a WHDLoad slave of its own (no game, no ROM, no Kickstart): its 68000 program shows one bitplane through a copper list, blits
 in a loop whose size follows the frame count, plays a sample on audio channel 0, takes the VBL, copper, blitter, CIA-A timer and audio
@@ -11,10 +12,15 @@ the Amiga 1200: a snapshot after every frame changes nothing, a load at any fram
 complete at once, wrong sizes are refused, the session's saves are taken back by a load, and a snapshot call allocates nothing
 (amiga_rollback_checks.cpp says each check). Then, per model, the saves at a match's clean end, one seat per run: the host's commit
 writes the session's saves to its folder with the previous file in saves.bak, and a guest's folder stays as it was
-(amiga_rollback_checks.cpp, commit_check). Exit status 0 only when both models pass. A developer check, never part of a conversion.
+(amiga_rollback_checks.cpp, commit_check). Then what an image may hold (images_check): a match's image and a quick state of authored
+bytes are refused with the machine where it was, and a real one still loads and plays the same. --sanitize builds it all with the
+toolchain's AddressSanitizer (slower; use it when a loader changes); --mutations N also loads N real images with bytes changed at random and runs
+three frames of each, a campaign that counts and proves nothing. Exit status 0 only when both models pass. A developer check, never
+part of a conversion.
 """
 import argparse
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -218,7 +224,7 @@ def slave(body: bytes) -> bytes:
     return out
 
 
-def build(work: Path, core: Path) -> Path:
+def build(work: Path, core: Path, sanitize: bool = False) -> Path:
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
     machine = (ROOT / 'native' / 'amiga_machine').as_posix()
@@ -248,7 +254,8 @@ endif()
 """, encoding='utf-8', newline='\n')
     folder = work / 'build'
     cmake, generator = toolchain()
-    run([cmake, '-S', source, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release'], log=work / 'build.log', cwd=work)
+    flags = ['-DCMAKE_C_FLAGS=-fsanitize=address -gline-tables-only', '-DCMAKE_CXX_FLAGS=-fsanitize=address -gline-tables-only', '-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF'] if sanitize else []
+    run([cmake, '-S', source, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', *flags], log=work / 'build.log', cwd=work)
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'amiga_rollback_checks'], log=work / 'build.log', timeout=7200, cwd=work)
     return build_executable(folder, 'amiga_rollback_checks')
 
@@ -259,12 +266,17 @@ def main() -> int:
     parser.add_argument('--vamiga', type=Path, help='the pinned vAmiga checkout (default: the workspace .deps)')
     parser.add_argument('--warm', type=int, default=100)
     parser.add_argument('--frames', type=int, default=200)
+    parser.add_argument('--sanitize', action='store_true', help="build with the toolchain's AddressSanitizer")
+    parser.add_argument('--mutations', type=int, default=0, help='real images with bytes changed at random, loaded after the checks')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
-    checks = build(work, core)
+    checks = build(work, core, args.sanitize)
+    if args.sanitize and sys.platform == 'win32':
+        from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
+        os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
     (work / 'rollback.slave').write_bytes(slave(program()))
     (work / 'score').write_bytes(bytes(range(64)))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
@@ -292,6 +304,15 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-1500:]}
             result['exit'] = done.returncode
             results.append(result)
+        folder = work / f'images-{model}'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        done = subprocess.run([str(checks), str(work / 'rollback.slave'), str(work / 'score'), str(model), 'images', str(folder), str(args.mutations)],
+                              capture_output=True, text=True, timeout=7200, creationflags=flags)
+        line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+        result = json.loads(line) if line else {'model': model, 'role': 'images', 'passed': False, 'error': done.stderr[-4000:]}
+        result['exit'] = done.returncode
+        results.append(result)
     passed = all(r.get('passed') and r['exit'] == 0 for r in results)
     print(json.dumps({'passed': passed, 'models': results}, indent=1))
     return 0 if passed else 1

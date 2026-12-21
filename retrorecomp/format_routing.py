@@ -16,6 +16,9 @@ An `.ipf` made for another machine is the Atari ST profile's own refusal (`atari
 The router (`ROUTER`, asked first by `systems.registry.path_stage`) also settles the M3U playlists: a playlist belongs to the machine of its
 first listed file (a PlayStation disc, a Saturn disc, an MSX2+ or X68000 disk set) and a member it lists that is not there is named.
 
+A ColecoVision cartridge dumped as `.bin` or `.rom` (alone or the one cartridge of a ZIP) is told by its bytes in any folder
+(`coleco_by_content`): the profile itself takes such a name only when chosen or in its console's folder.
+
 A judge module (`stamp_inputs.JUDGE_MODULES`): it decides which machine reads a file, never what a machine reads, so it is in no stamp.
 """
 from __future__ import annotations
@@ -75,6 +78,36 @@ def _atari_dim(path: Path) -> bool:
     """A DIM that Hatari writes (its header starts with the two letters BB), never an X68000 one (its first byte is a media type)."""
     head = _head(path, 2)
     return head is not None and head == ATARI_DIM_MAGIC
+
+
+COLECO_DUMPS = ('.bin', '.rom')          # names many machines share; a `.col` is the ColecoVision profile's own
+
+
+def _coleco_header(head: bytes, size: int) -> bool:
+    """The first bytes of a ColecoVision cartridge of `size` bytes: the header word the BIOS reads (AA 55 or 55 AA), a size the
+    cartridge window holds (4 to 32 KiB) and the game's start address (the word at 800Ah) inside the cartridge itself."""
+    from .coleco_rom import header_kind, size_problem
+    if len(head) < 12 or size_problem(size) or not header_kind(head):
+        return False
+    return 0x800C <= int.from_bytes(head[10:12], 'little') < 0x8000 + size
+
+
+def coleco_by_content(path: Path, suffix: str) -> bool:
+    """Whether the bytes alone make a `.bin`, a `.rom` or the one cartridge of a ZIP a ColecoVision cartridge (the BIOS, which
+    has no header word, never is one)."""
+    try:
+        if suffix == '.zip':
+            import zipfile
+            with zipfile.ZipFile(path) as bundle:
+                entries = [e for e in bundle.infolist()
+                           if not e.is_dir() and Path(e.filename).suffix.casefold() in ('.col', *COLECO_DUMPS)]
+                if len(entries) != 1 or Path(entries[0].filename).suffix.casefold() not in COLECO_DUMPS:
+                    return False
+                with bundle.open(entries[0]) as member:
+                    return _coleco_header(member.read(12), entries[0].file_size)
+        return suffix in COLECO_DUMPS and _coleco_header(_head(path, 12) or b'', Path(path).stat().st_size)
+    except Exception:                    # an unreadable or damaged file is left to the readers, which say why
+        return False
 
 
 def looks_like_msx_disk(path: Path) -> bool:
@@ -217,6 +250,11 @@ class FormatRouter:
                 if selected_system and selected_system != profile.id:
                     raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
                 return profile
+        if selected_system in (None, '', 'coleco') and suffix in (*COLECO_DUMPS, '.zip'):
+            from .systems.sg1000 import SG1000_FOLDERS      # a folder that names the SG-1000 keeps its say
+            if Path(path).parent.name.casefold() not in SG1000_FOLDERS and coleco_by_content(path, suffix):
+                from .systems import get_profile
+                return get_profile('coleco')
         return None
 
     def playlist(self, path: Path, selected_system: str | None):

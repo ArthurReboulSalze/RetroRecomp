@@ -23,6 +23,8 @@ NOT_INPUTS = (
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.
     'native/disc_pack_unpack.c',
+    'native/neogeo_unprepare.c',                    # the same for a Neo Geo romset (retrorecomp/neogeo_unprepare.py), around the pinned loader
+    'native/neogeo_unprepare_checks.c',             # tools/neogeo_unprepare_selftest.py
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     # The front-end's picture for a game whose machine has no icon (gui/src/wall_app.rs): read by the interface only.
     'assets/Retro-Recomp-cartridge.png',
@@ -74,6 +76,7 @@ NOT_INPUTS = (
     'native/pce_huc6280_native_checks.cpp', 'native/pce_snapshot_checks.cpp',
     'native/pcecd_disc_checks.cpp',                 # tools/pcecd_disc_selftest.py: the disc provider against two readers, never in a game
     'native/pcecd_mame_probe.cpp',                  # tools/pcecd_mame_compare.py: the drive against MAME, never in a game
+    'native/msx_machine/msx_drive_state_checks.c',  # tools/msx_drive_state_selftest.py: a quick state and the disk in the drive, never in a game
     'native/msx_machine/msx_fdc_checks.c',          # tools/msx_fdc_selftest.py: the disk controller's checks, never in a game
     # The box filter of the sound chips (levels over guest cycles to samples): its header is the group `shares:audio_box` (the SG-1000 is the
     # first machine to build with it). tools/audio_box_selftest.py builds its checks, never in a game.

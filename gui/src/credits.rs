@@ -463,10 +463,10 @@ impl Credits {
         let w = p.px(760.0).min(size.0 - p.px(24.0));
         let h = p.px(620.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
-        p.c.fill(frame, scene.gold);
+        let under = p.c.corners_under(frame, p.px(crate::paint::CARD_RADIUS));
+        p.card(frame, scene.gold, scene.background);
         self.hits.card = frame;
         let inner = frame.inset(1, 1);
-        p.c.fill(inner, scene.background);
         let saved = p.c.clip;
         p.c.clip = saved.intersect(inner);
         // the header band
@@ -504,6 +504,7 @@ impl Credits {
         p.scrollbar(self.bar, self.glide.position, self.stage_rect.h as f32, self.total as f32, self.drag.is_some());
         self.footer(p, foot, &scene, strings, version, delta, playing);
         p.c.clip = saved;
+        p.close_card(frame, scene.gold, &under);
         let before = self.governor.stage;
         let after = self.governor.frame(now);
         (after != before).then(|| STAGES[after])

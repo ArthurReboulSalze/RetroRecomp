@@ -542,7 +542,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'display_aspect': '4:3'},
         'audio_cpu': None,
         'audio_model': {'kind': 'AY-3-8910, key click and Konami SCC (our own C)'
-                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.6.4' if music else '')
+                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.7.1' if music else '')
                                 + '; mixing levels stated, not validated',
                         'rate': 44100, 'channels': 1},
         'counter_unit': 'cycles', 'physical_latency_measured': False, 'latency_ms': None,
@@ -668,7 +668,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
                 f'MSX-MUSIC, for a cartridge that looks for it (I/O ports 7Ch-7Dh, its BIOS in slot {slot})')
         units.append({'id': 'ym2413', 'kind': 'audio_unit', 'mode': 'c_model',
                       'details': {'what': what,
-                                  'core': 'emu2413 v1.6.4 (MIT), one sample every 72 cycles (49,716 Hz)',
+                                  'core': 'emu2413 v1.7.1 (MIT), one sample every 72 cycles (49,716 Hz)',
                                   'mixing_levels': 'the FM against the PSG set to openMSX 22.0\'s balance on an authored cartridge (one voice, one '
                                                     'tone); not validated on games',
                                   'interpreter': 'none: the sound chip is C code in the runtime', **common}})
@@ -829,12 +829,15 @@ def check_states(game: Path, folder: Path, name: str, frames: int, route_rest: l
                               refused=refused, damaged=damaged_states, error=ConversionError)
 
 
-def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int, soundcart: str | None = None) -> bytes:
+def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int, soundcart: str | None = None,
+                  disks: int = 0) -> bytes:
     """The quick state's build binding (RR_MSX_STATE_ABI, 32 bytes): a state of another layout, BIOS, mapper, cartridge base,
-    mirror, standard, model or RAM size is refused as incompatible."""
+    mirror, standard, model or RAM size is refused as incompatible. A game of several disks adds its own marker: its states name
+    the disk in drive A, those of before (without it) are refused; a cartridge or one disk keeps its states."""
     text = '\n'.join([STATE_LAYOUT, hashlib.sha256(bios).hexdigest(), guess.mapper, f'{guess.base:04X}',
                       str(getattr(guess, 'sram', None)),
-                      str(int(guess.mirrored)), standard, model, str(mapper_kib), *([soundcart] if soundcart else [])])
+                      str(int(guess.mirrored)), standard, model, str(mapper_kib), *([soundcart] if soundcart else []),
+                      *(['drive-disk'] if disks > 1 else [])])
     return hashlib.sha256(text.encode('ascii')).digest()
 
 
@@ -898,7 +901,7 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
         f'#define RR_MSX_KANJI {int(kanji is not None)}\n'
         f'#undef RR_MSX_SOUNDCART\n#define RR_MSX_SOUNDCART {SOUND_CARTRIDGE_DEFINE.get(soundcart, 0)}\n'
         f'#define RR_MSX_DISK_SIZES {{{", ".join(str(len(i)) for i in (disks.images if disks is not None else ()))}}}\n'
-        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib, soundcart))}}}\n',
+        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib, soundcart, 0 if disks is None else len(disks.images)))}}}\n',
         encoding='utf-8', newline='\n')
     # cart_save.c's names: the SRAM file is datas/saves/<game>-<cartridge>.rrsram, checked against the exact cartridge.
     stem = Path(executable_name(title)).stem if os.name == 'nt' else executable_name(title)

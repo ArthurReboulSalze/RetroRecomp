@@ -14,13 +14,31 @@ from __future__ import annotations
 import queue
 import threading
 import time
-import traceback
 
+from .cover_sources import CoverServiceError
+from .game_logs import record_exception, swallowed
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
 
 PAD_EVERY = 0.04
+PAD_SAID = 3.0          # new pads are looked for this often, to name them in the log (the log's welcome plays first)
 PAD_REOPEN = 1.0        # a failed poll: the gamepad library is opened again this often, until it answers
+
+
+def pads_found(controller):
+    """(name, the part of SDL that reads it, vendor:product) of every pad open now; none with a library that cannot say
+    (tools/player_gamepad/converter_pads.c). Here and not in player_gamepad.py, which every game's host stamp hashes."""
+    import ctypes as C
+    describe = getattr(getattr(controller, 'lib', None), 'rr_converter_pads_describe', None)
+    if describe is None or not controller.handle:
+        return []
+    describe.restype, describe.argtypes = C.c_int, [C.c_void_p, C.c_int, C.c_char_p, C.c_int]
+    found = []
+    for place in range(4):
+        text = C.create_string_buffer(256)
+        if describe(controller.handle, place, text, len(text)):
+            found.append(tuple(text.value.decode('utf-8', 'replace').split('\t')))
+    return found
 
 
 class FrontEndServices:
@@ -38,6 +56,7 @@ class FrontEndServices:
         self.pad_rest = threading.Event()   # a question opened: the next poll disarms the pad until it is at rest
         self.front_end_cards = None
         self.pad_controller = None
+        self.pads_said = {}                 # the pads the log named, and how many of each
 
     def played_memory(self):
         """The front-end's memory (front_end.Memory), shared by the wall and every launch of a compiled game."""
@@ -105,7 +124,8 @@ class FrontEndServices:
                 try:
                     path = thumbnail(self.wall_cards().cached_cover(game))
                     removed = path is None and self.wall_cards().removed(game)
-                except Exception:
+                except Exception as error:
+                    swallowed('wall cover', error, ValueError)
                     path = None
             self.channel.event('wall_cover', key=key, path=path, removed=removed)
 
@@ -135,14 +155,16 @@ class FrontEndServices:
                         return
                     try:
                         payload = cards.online_cover(game, typed) if typed else cards.online_cover(game)
-                    except Exception:
+                    except Exception as error:
+                        swallowed('online cover search', error, CoverServiceError, ValueError)
                         payload = None
                     found += bool(payload)
                     limit = None
                     if done == len(games) or not payload:
                         try:
                             returns = search_limit_returns()
-                        except Exception:
+                        except Exception as error:
+                            swallowed('cover search limit', error, CoverServiceError)
                             returns = None
                         limit = time.strftime('%H:%M', time.localtime(returns)) if returns else None
                     self.channel.event('wall_found', key=game.key, path=thumbnail(payload) if payload else None,
@@ -210,6 +232,7 @@ class FrontEndServices:
                         from .player_gamepad import Controller
                         controller = self.pad_controller = Controller(light=self.pad_light())
                         pad = GridPad()             # at rest first, as at the start
+                        name_at = time.monotonic() + PAD_SAID
                         if not first:
                             self.channel.event('pad_ready')
                     if not answered:
@@ -225,11 +248,14 @@ class FrontEndServices:
                             self.channel.event('pad', button='move', dx=event[1], dy=event[2])
                         else:
                             self.channel.event('pad', button=event, dx=0, dy=0)
+                    if time.monotonic() >= name_at:
+                        name_at = time.monotonic() + PAD_SAID
+                        self.pads_to_log(pads_found(controller))
                     self.pad_closing.wait(PAD_EVERY)
                 except Exception:       # whatever failed (library, driver, a ctypes error): never the end of the reader
                     if not failing:
                         failing = True  # said once: a library that keeps failing does not fill the log
-                        traceback.print_exc()
+                        record_exception('pad reader')
                     first = False
                     if not answered:
                         answered = True
@@ -241,13 +267,24 @@ class FrontEndServices:
             if not answered:
                 opened.put(False)       # op_pad waits for it
 
+    def pads_to_log(self, pads):
+        """Each pad found, named once in the log (always English), with the part of SDL that reads it: what to ask a player whose
+        pad does nothing. One that leaves and comes back is not said again; a second pad of the same kind is."""
+        count = {}
+        for key in pads:
+            count[key] = count.get(key, 0) + 1
+            if count[key] > self.pads_said.get(key, 0):
+                self.pads_said[key] = count[key]
+                name, driver, ids = key
+                self.log(f'Gamepad found: {name} ({driver}, {ids})')
+
     def pad_close(self, controller):
         self.pad_controller = None
         if controller is not None:
             try:
                 controller.close()
             except Exception:
-                traceback.print_exc()
+                record_exception('pad close')
         return None
 
     def front_end_close(self):

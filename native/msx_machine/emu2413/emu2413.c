@@ -1,5 +1,5 @@
 /**
- * emu2413 v1.6.4
+ * emu2413 v1.7.1
  * https://github.com/digital-sound-antiques/emu2413
  * Copyright (C) 2026 Mitsutaka Okazaki
  *
@@ -830,6 +830,13 @@ static INLINE void calc_envelope(OPLL_SLOT *slot, OPLL_SLOT *buddy, uint16_t eg_
         slot->eg_out = max(0, ((int)slot->eg_out - (slot->eg_out >> s) - 1));
       }
     }
+  } else if (slot->eg_state == DECAY) {
+    // The envelope must not progress once it has reached SL.
+    if ((slot->eg_out >> 3) != slot->patch->SL) {
+      if (slot->eg_rate_h > 0 && (eg_counter & mask) == 0) {
+        slot->eg_out = min(EG_MUTE, slot->eg_out + lookup_decay_step(slot, eg_counter));
+      }
+    }
   } else {
     if (slot->eg_rate_h > 0 && (eg_counter & mask) == 0) {
       slot->eg_out = min(EG_MUTE, slot->eg_out + lookup_decay_step(slot, eg_counter));
@@ -1323,7 +1330,7 @@ void OPLL_writeReg(OPLL *opll, uint32_t reg, uint8_t data) {
     break;
 
   case 0x0e:
-    if (opll->chip_type == 1)
+    if (opll->chip_type == OPLL_VRC7)
       break;
     update_rhythm_mode(opll);
     update_key_status(opll);
@@ -1343,6 +1350,12 @@ void OPLL_writeReg(OPLL *opll, uint32_t reg, uint8_t data) {
   case 0x17:
   case 0x18:
     ch = reg - 0x10;
+    if (opll->chip_type == OPLL_YM2420) {
+      /* YM2420: $1x = BLOCK(D7-D5) | F-Number bits 8-4 (D4-D0) */
+      set_fnumber(opll, ch, ((data & 0x1f) << 4) | (opll->reg[0x20 + ch] & 0x0f));
+      set_block(opll, ch, (data >> 5) & 7);
+      break;
+    }
     set_fnumber(opll, ch, data + ((opll->reg[0x20 + ch] & 1) << 8));
     break;
 
@@ -1356,8 +1369,13 @@ void OPLL_writeReg(OPLL *opll, uint32_t reg, uint8_t data) {
   case 0x27:
   case 0x28:
     ch = reg - 0x20;
-    set_fnumber(opll, ch, ((data & 1) << 8) + opll->reg[0x10 + ch]);
-    set_block(opll, ch, (data >> 1) & 7);
+    if (opll->chip_type == OPLL_YM2420) {
+      /* YM2420: $2x = SUS(D5) | KEY(D4) | F-Number bits 3-0 (D3-D0); BLOCK lives in $1x */
+      set_fnumber(opll, ch, ((opll->reg[0x10 + ch] & 0x1f) << 4) | (data & 0x0f));
+    } else {
+      set_fnumber(opll, ch, ((data & 1) << 8) + opll->reg[0x10 + ch]);
+      set_block(opll, ch, (data >> 1) & 7);
+    }
     set_sus_flag(opll, ch, (data >> 5) & 1);
     update_key_status(opll);
     break;

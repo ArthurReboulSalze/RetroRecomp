@@ -37,7 +37,8 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
     EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
     EVENT   listed {guest, tag, watch} (host: a member let in by an online ask's pass: its account's tag, to block it)
     EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
-            launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error, room_closed, and the lobby's
+            launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error (the room ended), room_trouble (one event or
+            call failed, the room goes on), room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
             lobby_launch, lobby_back, lobby_error
 
@@ -112,6 +113,18 @@ class _Match:
         self.slow_told = False
 
 
+UDP_QUIET = 10.0                    # a gate that waited this long without one datagram of a seat: its UDP does not pass
+
+
+def udp_closed(driver, link) -> dict | None:
+    """The match never started because the game's UDP port is closed: the room, the chat and the launch use TCP, the match UDP on
+    the same number, and nothing ever came from {'names'} while the gate waited. None: the match ended for something else."""
+    if driver.gate_seconds < UDP_QUIET or not hasattr(link, 'unheard'):
+        return None
+    names = link.unheard()
+    return {'names': names, 'port': link.port()} if names else None
+
+
 class RoomWorker:
     def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int):
         room = config['room']
@@ -161,10 +174,11 @@ class RoomWorker:
                                 room.get('capacity', 4), name=room.get('name', 'Host'), tests=self.tests, log=log,
                                 on_event=self._room_event, seat_rate=room.get('seat_rate') if self.tests else None,
                                 sharing=seat_map.BY_NAME.get(room.get('sharing', 'per_player'), -1),
-                                internet=room.get('internet') is True)
+                                internet=room.get('internet') is True, address6=room.get('address6'))
                 port = host.open()
                 self.room = host
-                self.emit({'event': 'room_open', 'role': 'host', 'address': host.address, 'port': port, 'capacity': host.capacity})
+                self.emit({'event': 'room_open', 'role': 'host', 'address': host.address, 'address6': host.address6, 'port': port,
+                           'capacity': host.capacity})
             else:
                 invited = internet_key.parse_any(room['invitation'], self.tests)
                 named = room.get('late_join_machines') if self.tests else None       # tests only: their own proven list
@@ -172,7 +186,8 @@ class RoomWorker:
                 passcode = bytes.fromhex(passcode) if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES else b''
                 guest = RoomGuest(invited, room.get('name', 'Guest'), tests=self.tests, version=tuple(room.get('version', (0, 0, 0))),
                                   on_event=self._room_event, on_launch=self._room_launch, passcode=passcode,
-                                  late_proven=frozenset(named) if isinstance(named, list) else None)
+                                  late_proven=frozenset(named) if isinstance(named, list) else None,
+                                  listed=bool(room.get('listed')))
                 guest.connect()
                 self.room = guest
         except (RoomError, invitation.InvitationError) as error:
@@ -199,8 +214,17 @@ class RoomWorker:
                     self._on_late(item)
                 else:
                     self._on_launch(item)
-            except Exception as error:      # said, never hidden; the room goes on
-                self.emit({'event': 'room_error', 'detail': f'{type(error).__name__} while handling the room'})
+            except Exception as error:      # said, never hidden; the room goes on (`room_error` ends it)
+                self._trouble(error, f'{type(error).__name__} while handling the room')
+                if kind == 'launch':        # the host does not wait for a game that will not start
+                    launch = item.launch if isinstance(item, control.LaunchLate) else item
+                    self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
+
+    def _trouble(self, error: Exception, detail: str) -> None:
+        """A fault in one event or one call: logged, told in the events, and nothing else stops."""
+        from ..game_logs import unexpected
+        unexpected('room worker', error)
+        self.emit({'event': 'room_trouble', 'detail': detail})
 
     def _chat_from_game(self, phrase: int, text: str) -> None:
         """A line the player typed in the game (the driver's thread): into the room's lobby, as one typed in the window."""
@@ -231,6 +255,10 @@ class RoomWorker:
             self._chat_to_game(event)
         if name == 'all_launched' and self.role == 'host':
             self._start_host_match()
+        elif name == 'lobby_back' and self.role == 'guest':
+            with self.lock:             # called off before this PC's converter answered: its game is not started
+                if self.pending is not None and self.pending['match_id'] == event.get('match_id'):
+                    self.pending = None
         elif name == 'late_refused' and self.role == 'host':
             with self.lock:
                 match = self.match
@@ -257,6 +285,10 @@ class RoomWorker:
             settings = dataclasses.replace(settings, save=save)
         if settings.rollback:       # the host decided from its game's HELLO: this game must keep snapshots too, or it refuses
             settings = dataclasses.replace(settings, rollback_required=True)
+        with self.lock:
+            last = self.match
+        if last is not None:            # its link is closed (the room gives a LAUNCH only then): what is left of it goes now
+            last.cleared.wait(END_WAIT)
         with self.lock:
             if self.match is not None or self.pending is not None:
                 self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
@@ -353,8 +385,12 @@ class RoomWorker:
         seated = self.room.seated_guests() if relaunch and self.room is not None else None     # before the room ends it
         if self.role == 'host' and self.room is not None:
             self.room.end_match(match.driver.outcome or 'ended')       # and every guest is back in the lobby
+        quiet = udp_closed(match.driver, match.driver.link)
+        if quiet is not None:
+            match.driver.detail = (f'no game packet came from {" and ".join(quiet["names"])}: UDP port {quiet["port"]} is probably '
+                                   f'closed (the room itself uses TCP); {match.driver.detail}')
         self._log_end(match, result)
-        self.emit({'event': 'match_over', 'match_id': match.match_id, 'outcome': match.driver.outcome,
+        self.emit({**({'udp_closed': quiet} if quiet else {}), 'event': 'match_over', 'match_id': match.match_id, 'outcome': match.driver.outcome,
                    'detail': match.driver.detail, 'counters': self.room.counters if self.room is not None else {}})
         if relaunch:
             self._relaunch(match.driver.relaunch_options, seated)
@@ -426,6 +462,10 @@ class RoomWorker:
             self.room.answer_probes(message.get('on') is True)
         elif name == 'online_max_ping' and self.role == 'host':
             self.room.set_max_ping(message.get('ms'))
+        elif name == 'room_ipv6' and self.role == 'host':
+            self.room.move_ipv6(message.get('address') or None)
+        elif name == 'online_block' and self.role == 'host':
+            self.room.block(str(message.get('tag') or ''))
         elif name == 'online_admit' and self.role == 'host':
             passcode = message.get('pass')
             if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES:
@@ -803,7 +843,11 @@ class RoomWorker:
             settings = test_settings(pending['settings'], {**self.test_values, **(message.get('test_settings') or {})}, self.tests)
             arguments = game_arguments(pending.get('machine', ''), settings.options or '')    # the host's machine (Neo Geo)
             game = self._with_link(game, pending.get('machine'), settings.sharing, settings.seats)
-            self._run_match(pending['match_id'], game, settings, self._link(), False, arguments=arguments)
+            try:
+                link = self._link()
+            except RoomError:           # called off while the converter answered: the room said so (lobby_back)
+                return
+            self._run_match(pending['match_id'], game, settings, link, False, arguments=arguments)
         except Exception as error:
             self.room.launched(pending['match_id'], control.LAUNCHED_FAILED)
             self.emit({'event': 'launch_error', 'match_id': pending['match_id'],
@@ -823,7 +867,7 @@ class RoomWorker:
                     break
                 for kind, payload in self.reader.feed(chunk):
                     self._channel_message(kind, payload)
-        except Exception as error:      # a closed channel, a broken one, a message that is not what it should be: the converter is gone
+        except Exception as error:      # a closed channel, a broken one, a message that is not JSON: the converter is gone
             from ..game_logs import swallowed
             swallowed('room worker', error)
         self.finished.set()
@@ -832,7 +876,10 @@ class RoomWorker:
         if kind == channel.CALL:
             message = json.loads(payload.decode('utf-8'))
             if isinstance(message, dict):
-                self.call(message)
+                try:
+                    self.call(message)
+                except Exception as error:      # a fault in this call, not the converter going away
+                    self._trouble(error, f'{type(error).__name__} in the call {message.get("call")!r}')
 
     def run(self) -> int:
         if not self.open_room():
