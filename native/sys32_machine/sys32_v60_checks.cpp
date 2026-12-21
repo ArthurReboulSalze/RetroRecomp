@@ -5,7 +5,9 @@
  * stdout: « ok <pc advance> <r0> <r1> <r2> <r3> <psw flags ZSOC> » or « stop <reason> ».
  *
  * With « seed=<n> step=<form number> » the registers and the flags are random and the case runs twice, on the core and on its native step:
- * « same », or « differ » with what did. Every bus cycle counts, in its order: address, byte lanes, data. */
+ * « same », or « differ » with what did. Every bus cycle counts, in its order: address, byte lanes, data.
+ * With « step=<form number> show » (tools/sys32_v60_vectors.py) the two runs take the registers and the PSW of the line instead, and the
+ * same verdict is followed by the core's run, then by the step's: « |<stop or empty>|<pc advance>|<psw>|<r0 to r31> » each. */
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -67,17 +69,33 @@ Result run_once(const Sys32V60State &state, const uint8_t *bytes, unsigned count
     return result;
 }
 
-void compare(Sys32V60State state, uint32_t seed, uint32_t lengths, unsigned form, const uint8_t *bytes, unsigned count) {
+void verdict(const Result &core, const Result &step) {
+    if (core.stop != step.stop) { std::printf("differ: core « %s » step « %s »", core.stop.c_str(), step.stop.c_str()); return; }
+    if (!core.stop.empty()) { std::printf("same (both stop)"); return; }
+    for (int i = 0; i < SYS32_V60_REGISTERS; ++i)
+        if (core.state.reg[i] != step.state.reg[i]) { std::printf("differ: register %d core %08x step %08x", i, core.state.reg[i], step.state.reg[i]); return; }
+    std::printf("%s", core.cycles == step.cycles ? "same" : "differ: the bus cycles");
+}
+
+/* One run's state, for « show ». */
+void show_run(const Result &result) {
+    std::string stop = result.stop;
+    for (char &c : stop) if (c == '\n' || c == '|') c = ' ';
+    std::printf("|%s|%d|%08x|", stop.c_str(), int(result.state.reg[SYS32_V60_PC] - CODE), result.state.reg[SYS32_V60_PSW]);
+    for (int i = 0; i < 32; ++i) std::printf(i ? " %08x" : "%08x", result.state.reg[i]);
+}
+
+void compare(Sys32V60State state, uint32_t seed, uint32_t lengths, unsigned form, const uint8_t *bytes, unsigned count, bool show) {
     static uint16_t page[0x10000];
     static const uint16_t *pages[0x20];
     uint64_t random = seed * 0x9e3779b97f4a7c15u + 1;
     auto next = [&random] { random ^= random << 13; random ^= random >> 7; random ^= random << 17; return uint32_t(random >> 16); };
     static const uint32_t special[] = {0, 1, 0xffffffff, 0x80000000, 0x7fffffff, 0x80, 0x7f, 0xff, 0x8000, 0xffff, 32, 8};
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; !show && i < 32; ++i) {
         uint32_t r = lengths >> i & 1 ? 2 : next();
         state.reg[i] = r % 4 == 0 ? special[next() % 12] : r % 4 == 1 ? next() : r % 4 == 2 ? next() % 40 : 0x200000 + (next() & 0xffff);
     }
-    state.reg[SYS32_V60_PSW] = 0x10000000 | (next() & 15);
+    if (!show) state.reg[SYS32_V60_PSW] = 0x10000000 | (next() & 15);
     pages[CODE >> 16] = page;
     page[0] = uint16_t(form);
     Sys32V60Native native = {sys32_v60_game.steps, pages, 0x200000};
@@ -88,11 +106,9 @@ void compare(Sys32V60State state, uint32_t seed, uint32_t lengths, unsigned form
     Result step = run_once(state, bytes, count);
     sys32_v60_native(nullptr, nullptr);
     if (sys32_v60_counts.native != before + 1) { std::puts("differ: the step did not run"); return; }
-    if (core.stop != step.stop) { std::printf("differ: core « %s » step « %s »\n", core.stop.c_str(), step.stop.c_str()); return; }
-    if (!core.stop.empty()) { std::puts("same (both stop)"); return; }
-    for (int i = 0; i < SYS32_V60_REGISTERS; ++i)
-        if (core.state.reg[i] != step.state.reg[i]) { std::printf("differ: register %d core %08x step %08x\n", i, core.state.reg[i], step.state.reg[i]); return; }
-    std::puts(core.cycles == step.cycles ? "same" : "differ: the bus cycles");
+    verdict(core, step);
+    if (show) { show_run(core); show_run(step); }
+    std::puts("");
 }
 
 int main() {
@@ -108,6 +124,7 @@ int main() {
         if (!word) continue;
         uint32_t at = CODE, seed = 0, lengths = 0;
         unsigned form = 0;
+        bool show = false;
         for (const char *p = word; p[0] && p[1]; p += 2) {
             char pair[3] = {p[0], p[1], 0};
             memory[at++] = uint8_t(std::strtoul(pair, nullptr, 16));
@@ -120,6 +137,7 @@ int main() {
         state.reg[SYS32_V60_PSW] = 0x10000000;
         state.reg[43] = 0x70;                       /* SYCW */
         while ((word = std::strtok(nullptr, " \r\n")) != nullptr) {
+            if (!std::strcmp(word, "show")) { show = true; continue; }
             uint32_t value = uint32_t(std::strtoul(std::strchr(word, '=') + 1, nullptr, 16));
             if (word[0] == 'r') state.reg[std::atoi(word + 1)] = value;
             else if (!std::strncmp(word, "seed=", 5)) seed = value;
@@ -135,7 +153,7 @@ int main() {
             uint8_t bytes[64];
             unsigned count = at - CODE < 64 ? at - CODE : 64;
             std::memcpy(bytes, memory + CODE, count);
-            compare(state, seed, lengths, form, bytes, count);
+            compare(state, seed, lengths, form, bytes, count, show);
             continue;
         }
         sys32_v60_set(&state);
