@@ -145,6 +145,14 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual([part['disc'] for part in conversion.result['earlier']], [1, 2])
         self.assertEqual(carry.call_args.args[4], parts)
         self.assertEqual(said[0], 'Command & Conquer: card line')
+        # « Replace » took disc 1: its card still comes first (the new card's base)
+        conversion, _ = self.conversion(folder, folder / f'Command & Conquer{EXE}')
+        conversion.replaced = parts[0]
+        with mock.patch.object(earlier_exports, 'found', return_value=parts[1:]), \
+                mock.patch.object(earlier_exports, 'carry_saves', return_value=[]) as carry:
+            conversion.earlier_left()
+        self.assertEqual([part.disc for part in carry.call_args.args[4]], [1, 2])
+        self.assertEqual(conversion.result['earlier_replaced'], parts[0].executable.name)
         conversion, _ = self.conversion(folder, folder / 'x', earlier=())
         conversion.earlier_left()
         self.assertEqual(conversion.result, {})

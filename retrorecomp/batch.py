@@ -911,8 +911,8 @@ class _Conversion:
         if not item.earlier:
             return
         left = [part for part in earlier_exports.found(self.game_output, item.earlier) if part.executable != self.target]
-        for line in earlier_exports.carry_saves(self.system, self.game_output, item.title, item.sha256,
-                                                [*left, *([self.replaced] if getattr(self, 'replaced', None) else [])]):
+        parts = sorted([*left, *([self.replaced] if getattr(self, 'replaced', None) else [])], key=lambda part: part.disc)
+        for line in earlier_exports.carry_saves(self.system, self.game_output, item.title, item.sha256, parts):   # disc 1's card first
             self.emit(f'{item.title}: {line}')
         if left:
             self.result['earlier'] = [part.record() for part in left]
