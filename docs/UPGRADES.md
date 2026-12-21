@@ -89,6 +89,11 @@ on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's
 (the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
 Larry 5 plays its introduction and first scenes, natively, identical to the reference.
 
+**Proof (both sections, 18 installs as above, against 1.15.6's code with the 1.15.7 changes before them):** 7 whole traces equal (Armageddon
+Man, Cannon Fodder, Lotus 2, Jouster 3, Spot, Super Loopz, Zool 2); Ambermoon (DE), Banshee and Pinball Illusions differ in memory only;
+Butcher Hill, Dune 2, Skidmarks and Arcade Pool show the same pictures a few frames apart; Street Rod 2, Leisure Suit Larry 5 and
+Trivial Pursuit: A New Beginning are corrected. Only Alien Breed: Tower Assault differs between the two sections.
+
 ## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.15.7)
 
 Contributed by Lorenzo Castelletta (GitHub pull request 24).
@@ -104,6 +109,12 @@ now closes on the last line of every frame, as vAmiga's own earlier line did (`S
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_knowledge.py`, `native/amiga_machine/amiga_bus.cpp`),
 in the same `GENERATOR_REVISION` 4 as the section above. A game converted before is unchanged until it is converted again. Every Amiga state of
 an earlier build is refused, as between any two Amiga builds.
+
+**Proof:** 18 installs (8 Amiga 1200, 10 Amiga 500), both routes, 3,600 frames, whole traces (registers, memory, picture and sound of every
+frame) with and without this change: 17 equal; Alien Breed: Tower Assault's title, broken on 1.15.6's layout, is drawn whole. vAmiga made
+the line a long frame's on purpose with its NTSC overscan fix of 29 December 2024 (its issue 852, which says nothing of this line);
+a screen that keeps its window open across the end of a short frame into the next one's first lines would now lose those lines. None
+of the 18 does.
 
 ## Commodore Amiga 500 and 1200 on Linux: a conversion with Retro-Anvil builds (1.15.7)
 

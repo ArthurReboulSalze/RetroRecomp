@@ -325,6 +325,15 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
 - **Berlin 1948 is not the same cause.** Its slave (v17) gives ExpMem only the Kickstart's 256 KiB; on the interpreted machine it stays black
   with the Kickstart idle from frame 169, with and without the two changes above. Not traced further.
+- **The vertical display window at the end of a short frame (21 December 2026, GitHub pull request 24).** vAmiga closes the vertical
+  window on its stop line or on line 312 (PAL) or 262 (NTSC), a long frame's last line; once an interlaced screen ends on a short frame,
+  every frame is short, and a window whose stop line lies past it never closed. Alien Breed: Tower Assault's title (DIWSTOP `$3CD1`,
+  line 316) then ran bitplane DMA through the vertical blank, its Copper list set the 256 colours before the bitplane pointers, and the
+  picture came out broken. The adapted `Sequencer::eolHandler` closes it on the last line of every frame, as vAmiga did before its NTSC
+  overscan fix of 29 December 2024 (commit `dae01fb7`, its issue 852, which does not explain this line); the shadow bus model follows
+  (`amiga_bus.cpp`). Not checked on a real Amiga either way: a screen that keeps its window open across the end of a short frame into
+  the next one's first lines would lose them. Of 18 installs (both routes, 3,600 frames, whole traces) only Alien Breed: Tower
+  Assault changes.
 - **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
   game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
   of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
