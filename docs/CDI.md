@@ -110,6 +110,10 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
   after, per CPU in the report); a quick state taken during a film loads in a new process to the same pictures, sound and memory; « Resume last
   session » brings the game back where it was. The mission that asks for disc 2 from disc 1 goes on: the game opens the tray, « Change disc » puts disc 2 in,
   Play on its prompt starts the disc 2 films (the freeze of this step was in the player's change of disc, above; the interpreted reference had it too).
+  **Playboy's Complete Massage**: its films stopped after a second and the disc's own « your disc is dirty or damaged » showed. It starts a film, stops
+  it and starts it again; the engine kept the four pictures decoded and never shown, its decoder took nothing more and the CD play ended. A play after a
+  stop now drops them (`cdi_dvc.py`); the introduction and a chapter's film then play. No MAME reference: MAME 0.289 emulates no Digital Video cartridge.
+  A conversion's checks do not catch such a case: they compare the game with the interpreted machine, which fails the same way.
   This says nothing about gameplay validation, hardware fidelity (the decoders are ours, not the chips' microcode) or physical latency. The
   warning above stays until a game is proved from its first disc to the end.
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
