@@ -299,7 +299,10 @@ gameplay validation of any game, and it changes no gate.
   ("this can never work with EmuTOS"), and it stops after its Rainbow Arts intro. **The player's own TOS is needed for such a
   game.** Every conversion on EmuTOS says so in its messages and in its report (`tos_note`): no signal tells a game that EmuTOS
   cannot run from a game waiting on a still screen, so the sentence is the same for every game. The private memory of a game is
-  kept per TOS.
+  kept per TOS. A conversion takes the player's TOS from the converter's BIOS folder (`datas/bios`, Computers, Atari, ST) without any
+  setting. Without one, the three dumps that were run and do not work on EmuTOS (Turrican II, Metro-Cross, Pharaoh III) are marked in the window
+  as needing Atari's TOS 1.04 (`retrorecomp/route_verdict.py`): a conversion on 21 December 2026 had delivered each of them as ready, the only word of it
+  in the log. With TOS 1.04 (France) in the BIOS folder, Pharaoh III was converted on it and reached its menu.
 - The first conversion without a TOS of the player's needs the network once, for EmuTOS (3.5 MB).
 - Linux: the ten panel games were converted and validated on a Debian 13 PC (9 November 2026, system GCC, Standard level, the tree of the Windows panel above): the same counts as Windows, the
   traces of all 20 routes (CPU registers, RAM, picture and sound of every frame) byte for byte those of Windows, the compressed copy and the state continuation too. No game was played interactively on Linux (window, sound, pad).
