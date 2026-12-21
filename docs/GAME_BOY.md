@@ -533,6 +533,9 @@ runtime twice, as the converter makes it and as the exact reference (a halted CP
 66,843 slices (48 authored scenarios, 6 frames each): no difference, with 165,812 long steps in the first build and none in the reference. Until 22 December 2026 its
 reference kept the jumps of the other modes and only lacked the one of mode 3, so it could not see `adapt_halt_line_start`.
 
+The dot itself is pinned by authored checks, without a test ROM: in both builds of that self-test and, for the Color at both speeds, in `tools/gameboy_color_selftest.py`, the
+interrupt is requested in mode 2 at dot 4 of the line, once a frame, and the CPU waiting in HALT is awake at its next step. They fail when either change is taken out.
+
 ### Letters missing in a menu of Final Fantasy Legend II
 
 On the sheet of Final Fantasy Legend II some letters are missing in the character menu and in the introduction text: the `i` of "Slime" on every

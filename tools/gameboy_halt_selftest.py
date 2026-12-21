@@ -7,7 +7,7 @@ runtime is built twice from the same generated project, once as the converter ad
 (`adapt_generated_project(..., halt_fast_forward=False)`), and the two traces must be identical line by line, except for the two columns of the
 sound unit's samples, which are compared on their own: the moment the pinned runtime hands samples out depends on how its ticks are cut.
 The converter's build must take long steps inside mode 3 and in the other modes, and the reference none at all, so that an equal result is not
-an empty one. Both builds also run the authored checks of the C file: EI and the dispatch.
+an empty one. Both builds also run the authored checks of the C file: EI and the dispatch, and the dot of the LY=LYC interrupt.
 """
 from pathlib import Path
 import json
@@ -71,6 +71,7 @@ def main():
     assert summary['long_steps_inside_mode3'] > 0 and summary['long_steps_elsewhere'] > 0, result
     assert summary_reference['long_steps_inside_mode3'] == summary_reference['long_steps_elsewhere'] == 0, result
     assert summary['ei_and_halt_checks'] == summary_reference['ei_and_halt_checks'] == 3, result      # EI and the dispatch, EI ; HALT
+    assert summary['lyc_interrupts_at_dot_4'] == summary_reference['lyc_interrupts_at_dot_4'] > 0, result
     assert not state_differences, result
     print(json.dumps(result), flush=True)
 
