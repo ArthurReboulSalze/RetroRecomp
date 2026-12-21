@@ -200,7 +200,8 @@ def plan(game, roots, leaving=()) -> Plan:
     result.saves = [entry for entry in save_entries(game, leaving) if _inside(entry, roots)]
     result.kept = [entry for entry in kept_saves(game, leaving) if _inside(entry, roots)]
     result.trash = all(trash_available(path) for path in result.files + result.saves)
-    result.refusal = trash_refusal(result.files + result.saves) if result.trash else None
+    # the saves are not counted here (they stay unless asked, always in the front-end); delete_selection counts what goes
+    result.refusal = trash_refusal(result.files) if result.trash else None
     if result.refusal:
         result.trash = False
     return result
@@ -285,7 +286,8 @@ def _registry_value(root, key: str, name: str):
 def _windows_bin(mount: str) -> RecycleBin:
     """The Recycle Bin of the volume mounted at `mount` (`C:\\`): the shell's settings of that volume
     (HKCU\\...\\Explorer\\BitBucket\\Volume\\{GUID}: MaxCapacity in MB, NukeOnDelete), under the policies (NoRecycleFiles,
-    RecycleBinSize in percent of the volume). Without settings, 5 % of the volume: never more than Windows' own default."""
+    RecycleBinSize in percent of the volume). A volume whose name or settings cannot be read is given no known size, so its
+    files are refused: the shell may give such a volume (a fixed-disk mount of a cloud drive, say) no bin at all."""
     import ctypes
     import winreg
     kernel32 = ctypes.windll.kernel32
@@ -299,10 +301,14 @@ def _windows_bin(mount: str) -> RecycleBin:
     name = ctypes.create_unicode_buffer(64)
     guid = name.value[name.value.find('{'):name.value.find('}') + 1] if kernel32.GetVolumeNameForVolumeMountPointW(
         ctypes.c_wchar_p(mount), name, 64) else ''
-    settings = _EXPLORER + '\\Explorer\\BitBucket\\Volume\\' + guid if guid else None
-    nuke = bool(policies[0] or policies[2]) or bool(settings and _registry_value(winreg.HKEY_CURRENT_USER, settings, 'NukeOnDelete'))
-    most = settings and _registry_value(winreg.HKEY_CURRENT_USER, settings, 'MaxCapacity')
-    capacity = int(most) << 20 if isinstance(most, int) else total.value // 20
+    if not guid:
+        return RecycleBin(capacity=None)
+    settings = _EXPLORER + '\\Explorer\\BitBucket\\Volume\\' + guid
+    nuke = bool(policies[0] or policies[2]) or bool(_registry_value(winreg.HKEY_CURRENT_USER, settings, 'NukeOnDelete'))
+    most = _registry_value(winreg.HKEY_CURRENT_USER, settings, 'MaxCapacity')
+    if not isinstance(most, int):
+        return RecycleBin(nuke=nuke, capacity=None)
+    capacity = most << 20
     for percent in (policies[1], policies[3]):
         if isinstance(percent, int):
             capacity = min(capacity, total.value * percent // 100)
@@ -392,6 +398,36 @@ def to_trash(paths) -> None:
         return
     for path in paths:
         _xdg_move(path)
+
+
+def selection_refusal(plans) -> str | None:
+    """Why the files of a whole selection would not all really go to the Recycle Bin (None: they would): one game's refusal, or
+    their files counted together, which one game alone does not see (two exports of 900 MB on a bin of 1,535 MB: the second
+    would empty the first). The saves are counted by delete_selection, once the player has said whether they go."""
+    return next((item.refusal for item in plans if item.refusal), None) or trash_refusal(
+        [path for item in plans if item.trash for path in item.files])
+
+
+def delete_selection(plans, with_saves: bool) -> list:
+    """Delete a selection as one removal: everything that goes to the Recycle Bin in a single call (its files counted together
+    and checked at the last moment), then what has no bin. When the bin refuses or fails, nothing at all is deleted. The plans
+    that failed, with their error."""
+    binned = [path for item in plans if item.trash for path in item.files + (item.saves if with_saves else [])]
+    try:
+        refusal = next((item.refusal for item in plans if item.refusal), None)
+        if refusal:
+            raise OSError(f'not moved to the Recycle Bin, nothing deleted: {refusal}')
+        to_trash(binned)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [(item, error) for item in plans]
+    failed = []
+    for item in plans:
+        if not item.trash:
+            try:
+                delete(item, with_saves)
+            except OSError as error:
+                failed.append((item, error))
+    return failed
 
 
 def delete(plan: Plan, with_saves: bool) -> None:

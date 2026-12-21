@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import game_removal
@@ -39,6 +40,10 @@ class Scratch(unittest.TestCase):
         environment = patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(self.root / 'knowledge')})
         environment.start()
         self.addCleanup(environment.stop)
+        # the test PC's own Recycle Bin settings never decide a test (RecycleBinCapacity checks the reader by itself)
+        quiet = patch.object(game_removal, 'trash_refusal', return_value=None)
+        quiet.start()
+        self.addCleanup(quiet.stop)
         self.alpha_exe, self.alpha_report = export(self.console, 'Alpha', 'a' * 64)
         self.beta_exe, self.beta_report = export(self.console, 'Beta', 'b' * 64)
         saves = self.console / 'datas' / 'games'
@@ -148,10 +153,6 @@ class InTheFrontEnd(unittest.TestCase):
         self.assertIn('self.ask(heading, Some(WAct::DeleteGo), true);', question[:question.index('\n    }\n')], 'asked, No chosen at first')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class RecycleBinCapacity(Scratch):
     """Windows deletes for good, without a word, what its Recycle Bin cannot take (a file bigger than the bin, a bin set to delete
     at once, no bin): such a removal is refused and nothing goes (Arthur, 21 December 2026). Fake volumes only, never the real bin."""
@@ -207,3 +208,95 @@ class RecycleBinCapacity(Scratch):
         self.assertTrue(all(size >= 4096 and size % 4096 == 0 for _, _, size in files))
         self.assertEqual(len(bins), 1)
 
+    def sized(self, capacity_mb):
+        """trash_refusal on one fake drive K: whose bin holds `capacity_mb`: each exe weighs 900 MB, everything else 1 MB."""
+        bins = {'K:\\': game_removal.RecycleBin(capacity=capacity_mb * self.MB)}
+        return lambda paths: game_removal.recycle_refusal(
+            [('K:\\', Path(path).name, (900 if Path(path).suffix == '.exe' else 1) * self.MB) for path in paths], bins)
+
+    def test_two_games_that_overflow_the_bin_together_are_refused_together(self):
+        beta = next(g for g in self.inventory.snapshot() if g.title == 'Beta')
+        with patch.object(game_removal, 'trash_available', return_value=True), \
+                patch.object(game_removal, 'trash_refusal', side_effect=self.sized(1_535)):
+            plans = [game_removal.plan(self.alpha, [self.games]), game_removal.plan(beta, [self.games])]
+            self.assertEqual([item.refusal for item in plans], [None, None])          # each alone fits...
+            self.assertIn('would not fit', game_removal.selection_refusal(plans))     # ...not the two together
+            with patch.object(game_removal, '_windows_trash') as bin_, patch.object(game_removal.sys, 'platform', 'win32'):
+                failed = game_removal.delete_selection(plans, with_saves=False)
+        bin_.assert_not_called()
+        self.assertEqual([item.game.title for item, _ in failed], ['Alpha', 'Beta'])
+        self.assertTrue(self.alpha_exe.exists() and self.beta_exe.exists())           # nothing deleted, not even the first
+
+    def test_a_selection_goes_to_the_bin_in_one_call(self):
+        beta = next(g for g in self.inventory.snapshot() if g.title == 'Beta')
+        with patch.object(game_removal, 'trash_available', return_value=True):
+            plans = [game_removal.plan(self.alpha, [self.games]), game_removal.plan(beta, [self.games])]
+        with patch.object(game_removal, 'to_trash') as trash:
+            self.assertEqual(game_removal.delete_selection(plans, with_saves=False), [])
+        trash.assert_called_once_with([self.alpha_exe, self.alpha_report.parent, self.beta_exe, self.beta_report.parent])
+
+
+class Kernel:
+    """kernel32 as _windows_bin calls it, for one volume."""
+    def __init__(self, drive=3, total=32 << 30, name='\\\\?\\Volume{0a1b2c3d-0000-0000-0000-100000000000}\\'):
+        self.drive, self.total, self.name = drive, total, name
+
+    def GetDriveTypeW(self, mount):
+        return self.drive
+
+    def GetDiskFreeSpaceExW(self, mount, free, total, available):
+        total._obj.value = self.total
+        return 1
+
+    def GetVolumeNameForVolumeMountPointW(self, mount, buffer, size):
+        if not self.name:
+            return 0
+        buffer.value = self.name
+        return 1
+
+
+@unittest.skipUnless(game_removal.sys.platform == 'win32', 'the Recycle Bin is read from Windows')
+class RecycleBinReader(unittest.TestCase):
+    """_windows_bin on a fake kernel32 and a fake registry: the volume's key, the policies of both hives, the units."""
+    MB = 1 << 20
+    VOLUME = '{0a1b2c3d-0000-0000-0000-100000000000}'
+
+    def read(self, values, kernel=None, mount='K:\\'):
+        import ctypes
+        import winreg
+        hives = {winreg.HKEY_CURRENT_USER: 'HKCU', winreg.HKEY_LOCAL_MACHINE: 'HKLM'}
+
+        def registry(root, key, name):
+            where = 'volume' if key.endswith('BitBucket\\Volume\\' + self.VOLUME) else 'policy' if key.endswith('Policies\\Explorer') else key
+            return values.get((hives[root], where, name))
+        with patch.object(ctypes, 'windll', SimpleNamespace(kernel32=kernel or Kernel()), create=True), \
+                patch.object(game_removal, '_registry_value', side_effect=registry):
+            return game_removal._windows_bin(mount)
+
+    def test_the_volume_s_key_in_megabytes(self):
+        found = self.read({('HKCU', 'volume', 'MaxCapacity'): 1_535, ('HKCU', 'volume', 'NukeOnDelete'): 0})
+        self.assertEqual(found, game_removal.RecycleBin(present=True, nuke=False, capacity=1_535 * self.MB))
+        self.assertTrue(self.read({('HKCU', 'volume', 'MaxCapacity'): 1_535, ('HKCU', 'volume', 'NukeOnDelete'): 1}).nuke)
+
+    def test_the_policies_of_both_hives(self):
+        key = {('HKCU', 'volume', 'MaxCapacity'): 1_535}
+        for hive in ('HKCU', 'HKLM'):
+            self.assertTrue(self.read({**key, (hive, 'policy', 'NoRecycleFiles'): 1}).nuke, hive)
+            # RecycleBinSize is a percentage of the volume (32 GB here), and only ever lowers the bin's size
+            self.assertEqual(self.read({**key, (hive, 'policy', 'RecycleBinSize'): 2}).capacity, (32 << 30) * 2 // 100, hive)
+            self.assertEqual(self.read({**key, (hive, 'policy', 'RecycleBinSize'): 50}).capacity, 1_535 * self.MB, hive)
+            self.assertEqual(self.read({**key, (hive, 'policy', 'RecycleBinSize'): 0}).capacity, 0, hive)
+
+    def test_what_cannot_be_read_is_refused(self):
+        self.assertIsNone(self.read({}).capacity)                                          # no key for the volume
+        self.assertIsNone(self.read({('HKCU', 'volume', 'MaxCapacity'): 1_535}, Kernel(name='')).capacity)   # no volume name
+        self.assertIn('could not be read', game_removal.recycle_refusal([('K:\\', 'Game.exe', 1)], {'K:\\': self.read({})}))
+
+    def test_no_bin_off_a_fixed_drive(self):
+        self.assertFalse(self.read({}, Kernel(drive=2)).present)                           # removable
+        self.assertFalse(self.read({}, mount='\\\\server\\share\\').present)       # a network share
+
+
+
+if __name__ == '__main__':
+    unittest.main()

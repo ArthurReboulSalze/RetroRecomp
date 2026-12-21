@@ -80,8 +80,8 @@ class Removal(unittest.TestCase):
 
     def test_a_refused_game_is_named_and_a_failed_removal_keeps_it_listed(self):
         other = Game('C:/Games/Two.exe', 'sms', 'b' * 64, 'Two')
-        owner = host(chosen_games=lambda keys: [GAME, other])
-        planned = SimpleNamespace(game=GAME, files=[Path(GAME.executable)], trash=True, saves=[], kept=None)
+        owner = host(chosen_games=lambda keys: [GAME, other], log=Mock())
+        planned = SimpleNamespace(game=GAME, files=[Path(GAME.executable)], trash=True, saves=[], kept=None, refusal=None)
 
         def plan(game, roots, leaving):
             if game is other:
@@ -90,11 +90,13 @@ class Removal(unittest.TestCase):
         with patch.object(game_removal, 'plan', side_effect=plan), patch.object(game_removal, 'share_out'):
             answer = owner.op_delete_plan(['k', 'l'])
         self.assertEqual((answer['refused'], [item['title'] for item in answer['plans']]), (['Two'], ['One']))
-        with patch.object(game_removal, 'delete', side_effect=OSError('locked')):
+        # the bin refuses at the last moment (the selection's files checked together just before it): nothing goes
+        with patch.object(game_removal, 'to_trash', side_effect=OSError('not moved to the Recycle Bin, nothing deleted: locked')):
             done = owner.op_delete()
         self.assertEqual(done['done'], 0)
         self.assertIn('locked', done['errors'][0])
         owner.compiled_inventory.forget.assert_not_called()
+        owner.log.assert_called_once_with('Not deleted: One: not moved to the Recycle Bin, nothing deleted: locked')
 
     def test_a_bin_that_would_delete_for_good_refuses_the_whole_selection(self):
         other = Game('C:/Games/Two.exe', 'sms', 'b' * 64, 'Two')
@@ -106,7 +108,7 @@ class Removal(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'would not fit'):
             owner.op_delete_plan(['k', 'l'])
         self.assertEqual(owner.delete_plans, [])                                     # nothing of the selection goes
-        owner.log.assert_called_once_with('Not deleted: One: 700 MB would not fit in the Recycle Bin of its drive (500 MB)')
+        owner.log.assert_called_once_with('Not deleted: One, Two: 700 MB would not fit in the Recycle Bin of its drive (500 MB)')
 
 
 class Firmware(unittest.TestCase):
