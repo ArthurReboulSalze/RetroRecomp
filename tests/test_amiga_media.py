@@ -62,6 +62,10 @@ class MediaTests(unittest.TestCase):
                          ['Pool/Intro.Slave', 'Pool/Pool.Slave'])
         self.assertEqual(amiga_whdload.install(blob).slave_path, 'Pool/Pool.Slave')
 
+    def test_one_name_written_in_two_cases_gives_the_same_name_at_every_read(self):
+        blob = volume(files=(('B.info', icon('SLAVE=Superfrog.slave')), ('A.info', icon('SLAVE=Superfrog.Slave'))))
+        self.assertIn('Superfrog/Superfrog.Slave', [m.name for m in amiga_media.members(blob)])
+
     def test_without_a_single_missing_name_the_launcher_slave_keeps_its_name(self):
         for files in ((), (('A.info', icon('SLAVE=A.Slave')), ('B.info', icon('SLAVE=B.Slave'))),
                       (('X.info', icon('SLAVE=Dir/X.Slave')),)):

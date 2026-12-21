@@ -68,5 +68,6 @@ def _original_slave_names(blob: bytes, listed: list) -> list:
                     if name.lower() not in names:
                         missing.add(name)
         if len({name.lower() for name in missing}) == 1:
-            out[index] = replace(member, name=missing.pop())
+            # Two icons may write the one name in two cases (« .slave », « .Slave »): the first in sorted order, the same at every read.
+            out[index] = replace(member, name=sorted(missing)[0])
     return out
