@@ -333,7 +333,8 @@ gameplay validation of any game, and it changes no gate.
 - **A disk change shows after any command (chosen, not verified on a real WD1772).** While a disk leaves the drive, the write-protect signal is what tells the TOS that the disk
   changed. Hatari's own FDC showed it in the status register after a type I command only (its IPF path: after any command). After a game's own loader the controller is left after a
   type II command, the TOS saw nothing and kept the previous disk's layout. The adapted Hatari now shows the signal after any command (`retrorecomp/atarist_hatari.py`). A real
-  controller may well show nothing there: EmuTOS issues a seek after its own accesses so that the status is valid.
+  controller may well show nothing there: EmuTOS issues a seek after its own accesses so that the status is valid. With the change, The Lurking Horror still saves to its own disk (27 sectors, restored by a new process) and to the
+  blank disk, restored there too (delivered executable, headless, 21 December 2026).
 - **Screen resolution.** The desktop starts in low resolution. A reviewed table (`retrorecomp/atarist_notes.py`, `BOOT_RESOLUTION`, keyed by the first disk's image) starts the games
   that ask for more in medium resolution: today Trinity, played past its title in the converted game. It needs TOS 1.04 or EmuTOS. The monochrome monitor is not started.
   One real game was seen saving (`tools/atarist_saves_game.py`, 9 November 2026, TOS 1.04 and EmuTOS, Windows and Linux): The Lurking Horror writes 27 sectors by GEMDOS, and a new process with the file restores to the
