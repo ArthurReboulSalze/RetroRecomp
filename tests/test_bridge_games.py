@@ -96,6 +96,18 @@ class Removal(unittest.TestCase):
         self.assertIn('locked', done['errors'][0])
         owner.compiled_inventory.forget.assert_not_called()
 
+    def test_a_bin_that_would_delete_for_good_refuses_the_whole_selection(self):
+        other = Game('C:/Games/Two.exe', 'sms', 'b' * 64, 'Two')
+        owner = host(chosen_games=lambda keys: [GAME, other], log=Mock())
+        fine = SimpleNamespace(game=other, files=[Path(other.executable)], trash=True, saves=[], kept=None, refusal=None)
+        big = SimpleNamespace(game=GAME, files=[Path(GAME.executable)], trash=False, saves=[], kept=None,
+                              refusal='700 MB would not fit in the Recycle Bin of its drive (500 MB)')
+        with patch.object(game_removal, 'plan', side_effect=lambda game, roots, leaving: big if game is GAME else fine), \
+                self.assertRaisesRegex(ValueError, 'would not fit'):
+            owner.op_delete_plan(['k', 'l'])
+        self.assertEqual(owner.delete_plans, [])                                     # nothing of the selection goes
+        owner.log.assert_called_once_with('Not deleted: One: 700 MB would not fit in the Recycle Bin of its drive (500 MB)')
+
 
 class Firmware(unittest.TestCase):
     def test_a_cancelled_search_applies_nothing_and_an_unreadable_folder_still_answers(self):

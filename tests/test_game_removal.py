@@ -150,3 +150,60 @@ class InTheFrontEnd(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RecycleBinCapacity(Scratch):
+    """Windows deletes for good, without a word, what its Recycle Bin cannot take (a file bigger than the bin, a bin set to delete
+    at once, no bin): such a removal is refused and nothing goes (Arthur, 21 December 2026). Fake volumes only, never the real bin."""
+    MB = 1 << 20
+
+    def test_the_decision_on_fake_volumes(self):
+        refusal, Bin = game_removal.recycle_refusal, game_removal.RecycleBin
+        exe = [('K:\\', 'Game.exe', 700 * self.MB)]
+        self.assertIsNone(refusal(exe, {'K:\\': Bin(capacity=97_433 * self.MB)}))
+        self.assertIn('would not fit', refusal(exe, {'K:\\': Bin(capacity=500 * self.MB)}))
+        self.assertIn('delete files at once', refusal(exe, {'K:\\': Bin(nuke=True, capacity=97_433 * self.MB)}))
+        self.assertIn('no Recycle Bin', refusal(exe, {'K:\\': Bin(present=False)}))
+        self.assertIn('no Recycle Bin', refusal(exe, {}))
+        self.assertIn('could not be read', refusal(exe, {'K:\\': Bin()}))
+        # the files of one removal count together on their drive: two exes of 700 MB overflow a bin of 1,535 MB...
+        two = exe + [('K:\\', 'Disc 2.exe', 900 * self.MB)]
+        self.assertIn('would not fit', refusal(two, {'K:\\': Bin(capacity=1_535 * self.MB)}))
+        # ...but not each its own drive's
+        apart = exe + [('D:\\', 'Disc 2.exe', 900 * self.MB)]
+        self.assertIsNone(refusal(apart, {'K:\\': Bin(capacity=1_535 * self.MB), 'D:\\': Bin(capacity=1_535 * self.MB)}))
+
+    def test_the_plan_refuses_and_nothing_is_deleted(self):
+        with patch.object(game_removal, 'trash_available', return_value=True), \
+                patch.object(game_removal, 'trash_refusal', return_value='too big for the bin'):
+            plan = game_removal.plan(self.alpha, [self.games])
+        self.assertEqual((plan.trash, plan.refusal), (False, 'too big for the bin'))
+        with patch.object(game_removal, 'to_trash') as trash, self.assertRaisesRegex(OSError, 'too big for the bin'):
+            game_removal.delete(plan, with_saves=True)
+        trash.assert_not_called()
+        self.assertTrue(self.alpha_exe.exists() and self.alpha_report.exists())     # never deleted for good instead
+        self.assertTrue((self.console / 'datas/games' / f'Alpha-{"a" * 12}.sav').exists())
+
+    def test_a_drive_without_a_bin_keeps_its_warned_path(self):
+        with patch.object(game_removal, 'trash_available', return_value=False), patch.object(game_removal, 'trash_refusal') as asked:
+            plan = game_removal.plan(self.alpha, [self.games])
+        self.assertEqual((plan.trash, plan.refusal), (False, None))                 # the dialog says the deletion is final
+        asked.assert_not_called()
+
+    def test_the_last_moment_check_stops_the_bin(self):
+        with patch.object(game_removal.sys, 'platform', 'win32'), \
+                patch.object(game_removal, 'trash_refusal', return_value='set to delete files at once'), \
+                patch.object(game_removal, '_windows_trash') as bin_, self.assertRaisesRegex(OSError, 'nothing deleted'):
+            game_removal.to_trash([self.alpha_exe])
+        bin_.assert_not_called()
+        self.assertTrue(self.alpha_exe.exists())
+
+    def test_sizes_count_a_folder_whole_and_round_to_the_cluster(self):
+        if game_removal.sys.platform != 'win32':
+            self.skipTest('the volumes are read from Windows')
+        with patch.object(game_removal, '_windows_bin', return_value=game_removal.RecycleBin(capacity=1)):
+            files, bins = game_removal._windows_bins([self.alpha_exe, self.alpha_report.parent])
+        self.assertEqual([name for _, name, _ in files], ['Alpha.exe', 'Alpha'])
+        self.assertTrue(all(size >= 4096 and size % 4096 == 0 for _, _, size in files))
+        self.assertEqual(len(bins), 1)
+

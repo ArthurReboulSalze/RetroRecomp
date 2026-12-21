@@ -435,6 +435,14 @@ class GamesServices(CoverApplier):
             # Said with its own sentence, and nothing of the selection goes: the player takes those out and asks again.
             self.delete_plans = []
             raise ValueError(f"{', '.join(newer)}: {self.tr('newer_export')}")
+        refusals = [f'{item.game.title}: {item.refusal}' for item in plans if getattr(item, 'refusal', None)]
+        if refusals:
+            # A Recycle Bin that would delete these files for good (too small, or set to delete at once): nothing of the
+            # selection goes, and the log says why, in English (game_removal, Arthur, 21 December 2026).
+            self.delete_plans = []
+            for line in refusals:
+                self.log(f'Not deleted: {line}')
+            raise ValueError(self.tr('delete_game_failed', errors='\n'.join(refusals)))
         share_out(plans)
         self.delete_plans = plans
         return {'plans': [{'title': item.game.title, 'files': [str(path) for path in item.files]} for item in plans],
