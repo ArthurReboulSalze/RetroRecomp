@@ -78,3 +78,4 @@ native/saturn_machine/patches/25-scsp-timers.patch -text
 native/saturn_machine/patches/26-console-area.patch -text
 native/saturn_machine/patches/27-dmac-device-refusal.patch -text
 native/saturn_machine/patches/28-high-resolution.patch -text
+native/saturn_machine/patches/29-scsp-zero-source.patch -text
