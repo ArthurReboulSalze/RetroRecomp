@@ -133,7 +133,7 @@ on `Time.cpp:26` before, and converts after, supported, 0 interpreted instructio
 
 ## Game Boy and Game Boy Color: the LY=LYC interrupt on time, and the speed profile used again (1.15.7)
 
-A game can ask for an interrupt when the line being drawn reaches a number it chose (LY=LYC). The runtime raised it 76 dots late, when the
+A game can ask for an interrupt when the line being drawn reaches a number it chose (LY=LYC). On a visible line the runtime raised it 76 dots late, when the
 line's picture transfer began instead of when the equality shows, and on the Game Boy a CPU waiting in HALT woke later still. A game that
 changes the sprites' size or the background from that interrupt changed them after the line had taken them: the test pictures
 `cgb-acid2` and `dmg-acid2` had 40 and 32 wrong pixels, now 0 ([GAME_BOY_COLOR.md](GAME_BOY_COLOR.md), [GAME_BOY.md](GAME_BOY.md)). Since 1.15.0 a Game Boy conversion

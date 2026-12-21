@@ -536,6 +536,10 @@ reference kept the jumps of the other modes and only lacked the one of mode 3, s
 The dot itself is pinned by authored checks, without a test ROM: in both builds of that self-test and, for the Color at both speeds, in `tools/gameboy_color_selftest.py`, the
 interrupt is requested in mode 2 at dot 4 of the line, once a frame, and the CPU waiting in HALT is awake at its next step. They fail when either change is taken out.
 
+**Only the visible lines (0 to 143) moved.** On the lines of vertical blank (144 to 153) the runtime still shows LY=LYC and requests the interrupt at dot 0. For line 153 the console
+does otherwise: the test ROMs gbmicrotest (`line_153_lyc*`) and wilbertpol (`ly_lyc_153-GS`) expect LY=LYC with 153 for one M-cycle from dot 4, and with 0 from dot 12. For lines 144
+to 152 no test ROM we ran decides. Not corrected; found on 22 December 2026. On the visible lines too, gbmicrotest still counts the interrupt one M-cycle late (`int_lyc_*`; 20 before 1.15.7).
+
 ### Letters missing in a menu of Final Fantasy Legend II
 
 On the sheet of Final Fantasy Legend II some letters are missing in the character menu and in the introduction text: the `i` of "Slime" on every
