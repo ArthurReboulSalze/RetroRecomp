@@ -1799,7 +1799,7 @@
     "rom_export_part": "{title}: el juego exportado no contiene {files}, necesario para convertirlo de nuevo; elige la carpeta del original.",
     "rom_export_retry": "No se pudo rehacer {title} a partir de su juego: elige su original.",
     "firmware_from_export": "{title}: {firmware} recuperado del juego exportado.",
-    "firmware_free_replacement": "{title}: su {firmware} no está en este PC y su juego no lo prueba; convertido de nuevo con el sustituto libre.",
+    "firmware_free_replacement": "{title}: su {firmware} no está en este PC y su juego no lo prueba; convertido de nuevo sin él (con el sustituto libre, si lo hay).",
     "rom_export_room": "{title}: no hay espacio libre suficiente para recuperar el original (se necesitan {size} MB en {folder}).",
     "rom_export_failed": "{title}: no se pudo recuperar el original ({reason}).",
     "rom_export_none": "{title}: esta exportación no devuelve su original; elige la carpeta del original.",

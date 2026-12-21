@@ -148,7 +148,7 @@ class Reconversion(unittest.TestCase):
                 patch.object(reconvert_run, 'identify', side_effect=RuntimeError('stop here')):
             side.tasks([(game, Path('C:/nowhere/alpha.cue'))], {'psx_bios': ''}, 1, {}, False)[0][2]()
         logged = [message[1] for message in list(messages.queue) if message[0] == 'log']
-        self.assertTrue(any('converted again with the free replacement' in line for line in logged), logged)
+        self.assertTrue(any('converted again without it' in line for line in logged), logged)
 
 
 if __name__ == '__main__':

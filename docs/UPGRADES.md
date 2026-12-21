@@ -1070,7 +1070,7 @@ player's TOS, the Neo Geo BIOS members). At a reconversion, a firmware option th
 - Each one is proved by the converter's own recogniser of the option (`firmware_search.RECOGNISERS`), or, for a firmware nothing recognises by its
   digest (the MSX2+ kanji ROM, a player's TOS), by the SHA-256 the report recorded. An option the player emptied for the free replacement
   (`bios_free`) stays empty.
-- A firmware the game holds but that cannot be proved is said in the queue: the game is converted again with the free replacement
+- A firmware the game holds but that cannot be proved is said in the queue: the game is converted again without it, with the free replacement where there is one
   (`firmware_free_replacement`) instead of silently.
 - The QSound DSP: a game holds only the chip's first 8 KiB, so a CPS-1.5 or CPS-2 game converted from 1.15.7 on keeps the whole dump beside its
   program (`kept_original`, about 10 KB compressed); an older one asks for it once.

@@ -1799,7 +1799,7 @@
     "rom_export_part": "{title}: 書き出したゲームには、もう一度変換するのに必要な {files} が入っていません。元のファイルのフォルダーを選んでください。",
     "rom_export_retry": "{title} をゲームから作り直せませんでした。元のファイルを選んでください。",
     "firmware_from_export": "{title}: {firmware} を書き出したゲームから取り出しました。",
-    "firmware_free_replacement": "{title}: {firmware} がこの PC になく、ゲームからも確認できません。無料の代替で変換し直しました。",
+    "firmware_free_replacement": "{title}: {firmware} がこの PC になく、ゲームからも確認できません。それなしで変換し直しました（代替があればそれを使います）。",
     "rom_export_room": "{title}: 元のデータを取り出すための空き容量が足りません（{folder} に {size} MB 必要です）。",
     "rom_export_failed": "{title}: 元のデータを取り出せませんでした（{reason}）。",
     "rom_export_none": "{title}: この書き出しからは元のデータを取り出せません。元のファイルのフォルダーを選んでください。",

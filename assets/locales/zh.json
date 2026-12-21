@@ -1799,7 +1799,7 @@
     "rom_export_part": "{title}：导出的游戏不包含重新转换所需的 {files}；请选择原始文件所在的文件夹。",
     "rom_export_retry": "无法从游戏本身重建 {title}：请选择它的原始文件。",
     "firmware_from_export": "{title}：已从导出的游戏读回 {firmware}。",
-    "firmware_free_replacement": "{title}：此电脑上没有它的 {firmware}，游戏也无法证明；已改用开源替代重新转换。",
+    "firmware_free_replacement": "{title}：此电脑上没有它的 {firmware}，游戏也无法证明；已在没有它的情况下重新转换（如有开源替代则使用替代）。",
     "rom_export_room": "{title}：可用空间不足，无法读回原始文件（{folder} 需要 {size} MB）。",
     "rom_export_failed": "{title}：无法读回原始文件（{reason}）。",
     "rom_export_none": "{title}：此导出版本无法提供原始文件；请选择原始文件所在的文件夹。",

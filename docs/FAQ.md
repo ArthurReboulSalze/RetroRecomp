@@ -205,7 +205,7 @@ machine is left in this table:
 The BIOS comes back too: the game carries the one it was converted with (the PlayStation's, the Mega-CD's, the Neo Geo's, the Amiga's
 Kickstart, the system card of the PC Engine CD, the computers' ROMs), and when the converter finds none on your PC it takes that one,
 checked the same way, for that conversion only. It never copies it into your BIOS folder. A game whose BIOS can't be checked (your own
-TOS, the MSX2+ kanji ROM, without the digest in its report) is converted with the free replacement, and the log says so.
+TOS, the MSX2+ kanji ROM, without the digest in its report) is converted again without it (with the free replacement where there is one), and the log says so.
 
 An encrypted arcade game (CPS-2, some of Sega's boards) doesn't need its key file either: the game holds what its processor runs, already
 decrypted, and the converter uses that. The key itself is never stored anywhere.
