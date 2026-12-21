@@ -93,6 +93,18 @@
    ],
    "why": "A set without its key file, rebuilt from its own game, is read with stand-ins and decrypted from what its game holds (taken_keys.py in the romset readers and the decryptions). The CPS-1 owns the CPS-2's reader and decryption (one pipeline). A romset with its key gives what it gave.",
    "change": "docs/UPGRADES.md#encrypted-arcade-sets-without-their-key-file-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state read from a file and the image of a match are checked whole before any part of them is loaded, and refused otherwise.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157"
   }
  ]
 }
