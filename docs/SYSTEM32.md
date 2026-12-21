@@ -13,7 +13,7 @@ is left out.
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the 93C46 EEPROM: settings and scores |
 | Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
-| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU evidence (G10: an independent model, with differences listed [below](#the-v60-against-an-independent-model)), the hardware proof (G11) and the panel (G12) |
+| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU evidence (G10: an independent model, with differences listed [below](#the-v60-against-an-independent-model)), and the hardware proof (G11) |
 | Sources | section 4, and [UPSTREAMS.md](UPSTREAMS.md#the-pins): this machine has a MAME pin of its own, for the V60 core |
 
 ## What "supported" means here
@@ -307,6 +307,11 @@ replayed. Nobody has seen a window of them, and no match was run on Linux. This 
 Windows and on Debian 13 (WSL), from empty scratch libraries: every route's hashes and counts are equal on both, 0 V60 and 0 Z80 instructions interpreted, the V25 of
 `ga2` 125,001,515 emulated instructions on its longest route, 36 of 36 snapshots, the state continued in a fresh process, `tools/release_check.py` passes on all
 sixteen reports. Every `observations.json` is empty: nothing to share.
+
+**The consolidation panel** (21 December 2026, tree `65c1fb2b`, with the two later picture commits): the eight games above plus `alien3`, `arabfgt`, `darkedge` and
+`f1lap`, converted at the extended level on Windows and on Debian 13 (WSL), from empty scratch libraries. On each of the twelve, the 18 hashes and every value of
+the final checks are the same on both, 0 V60 and 0 Z80 instructions interpreted, the V25 of `ga2` 125,001,515 and of `arabfgt` 179,546,470 emulated instructions on
+the longest route, the multiplayer snapshots and the fresh-process state pass, `tools/release_check.py`'s checks pass on all 24 reports. Nobody watched or listened.
 
 ### Matches on one PC (2 December 2026)
 

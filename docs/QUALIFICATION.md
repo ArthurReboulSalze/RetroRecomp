@@ -86,7 +86,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | Philips CD-i | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Sega System 16 | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Sega System 18 | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
-| Sega System 32 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
+| Sega System 32 | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Mega-CD | supported | `█████████░` 91 % | ✅ 13 · 🟡 3 · ❔ 0 |
 | Sega 32X | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Sega X Board | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
@@ -111,7 +111,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 |
-| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
+| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
@@ -141,7 +141,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | P | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | ? | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P |
-| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | ? | Y |
+| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | ? | Y |
 | G13 | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
@@ -286,6 +286,15 @@ The page of each machine, which the README links its line to (a machine of the m
   the extended level on Windows and on Debian 13 (WSL) from one tree (`1f8cff86`): equal hashes and counts on every route, 36 of 36 snapshots, fresh-process states, 0 interpreted.
   **G16 `?` to `-`**: every scratch library of these conversions holds an empty `observations.json` (the whole program is translated at once), so a received path would add no native
   instruction and save no pass; the two-library proof has nothing to carry. **Proposed, the owner's decision**, as `DECLINED['path_sharing']`.
+- System 32, consolidation (21 December 2026; branch `spec/sys32-consolidation`, tree `65c1fb2b`, Windows and Debian 13 in WSL, empty scratch libraries; the
+  specialist's reading, the lead merges and the owner may take any of it back): **G12 moves from `P` to `Y`**. The twelve games whose archives here are complete,
+  `ga2`, `spidman`, `slipstrm`, `holo`, `sonic`, `jpark`, `radm`, `svf`, `alien3`, `arabfgt`, `darkedge` and `f1lap`, the six kinds of board, converted at the
+  extended level on both systems: none dropped, `release_check.check_report` passes conversion, native_reference, fallback, packed and states on the 24 reports, 0
+  interpreted instructions of the V60 and the Z80 (the V25 of `ga2` and `arabfgt` emulated and counted apart), and on each game the 18 hashes and every value of the
+  final checks are the same on Windows and on Linux. Outside it for want of material, not for a failure seen on a complete set: Rad Rally and Burning Rival (the
+  archives here lack files) and Dragon Ball Z: V.R. V.S. (none here); Rad Rally has never been seen working, also with substitutes for what its archive lacked.
+  **G10 `P`** unchanged: still no vectors of the V60; an [independent model](SYSTEM32.md#the-v60-against-an-independent-model) of its instruction set agrees with the
+  native steps' core except on the cases that page lists, which are kept as MAME has them. **G11 `P`** unchanged: MAME only, no hardware.
 - Sega X Board and Sega Y Board, the exit (13 December 2026; branch `spec/sys24-exit`; the specialist's reading, the lead merges and the owner may take any of it back): **both leave the experimental status (`supported`) on the
   owner's acceptance. G1 to G5, G8, G9, G12 and G15 move to `Y`, G14 to `Y`, G16 to `-`; G7 and G10 stay `Y`; G6, G11 and G13 stay `P`.** **G2 to G6, G8, G12**: from one tree at the standard level, six sets of the X Board (After Burner II,
   Super Monaco GP, A.B. Cop, Line of Fire, Thunder Blade, Racing Hero) and the five of the Y Board (Galaxy Force 2, Power Drift, G-LOC, Rail Chase, Strike Fighter): 0 interpreted on every 68000 and the Z80, native equal to the fresh

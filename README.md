@@ -174,7 +174,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | supported | `█████` 93 % | Advanced rollback | [Win 1.70 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.75 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 90 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 93 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
 | **Computers** | | | | |
