@@ -266,9 +266,10 @@ def side_by_side(plan, workers: int) -> str:
         f', {workers} side by side' if workers > 1 else '')
 
 
-INNER_MAGIC = b'RRPSXST2'      # psx_main.c: the PlayStation's payload inside console16_state.c's envelope, a 16-byte head first
-INNER_HEAD = 16                 # magic, the frame, the machine's length; then psx_session.c's machine: disc byte, two guns, the change
-MACHINE_HEAD = 8                # frames, the core's length, the core's state, the picture's length, the picture's state
+INNER_MAGIC = b'RRPSXST2'      # psx_main.c: the PlayStation's payload inside console16_state.c's envelope
+INNER_HEAD = 16                 # psx_main.c's head: the magic (8 bytes), the frame (4), the machine's length (4); the machine follows
+MACHINE_HEAD = 8                # psx_session.c's machine: byte 0 the disc (and a change's target), bytes 1-2 the two guns, byte 3 the
+                                # change's frames, bytes 4-7 the core's length; then the core's state, the picture's length (4) and state
 
 
 def damaged_states(state: bytes) -> dict[str, bytes]:

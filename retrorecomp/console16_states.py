@@ -11,18 +11,10 @@ module when their game stamps may move (STANDARDS rule 1). Game role, owned by t
 """
 from __future__ import annotations
 
+from .conversion_gates import fnv64  # noqa: F401 - console16_state.c's checksum is cart_save.c's FNV-1a 64 (one copy)
+
 HEADER = 160
 OFFSETS = {'magic': 0, 'version': 8, 'system': 12, 'region': 16, 'size': 20, 'checksum': 24, 'identity': 32, 'abi': 96}
-FNV_OFFSET = 14695981039346656037
-FNV_PRIME = 1099511628211
-
-
-def fnv64(data: bytes) -> int:
-    """console16_state.c's checksum of a payload: FNV-1a, 64 bits."""
-    value = FNV_OFFSET
-    for byte in data:
-        value = ((value ^ byte) * FNV_PRIME) & 0xFFFFFFFFFFFFFFFF
-    return value
 
 
 def rewrap(state: bytes, payload: bytes) -> bytes:
