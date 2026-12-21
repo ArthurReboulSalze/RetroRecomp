@@ -127,7 +127,9 @@ ADAPTATIONS = (
          " if module['source']=='file' else sources[module['source']]\n"),
         # A capture module may be taken from a given field on (`after_field`, 04-converter.patch's --capture-code-image-after): the code a
         # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
+        # An image taken for a span that has grown since (a later pass widens it) is taken again: its name holds no size.
         ("            capture_images.append((path,spec))\n",
+         "            if path.exists() and path.stat().st_size!=item['size']:\n                path.unlink()\n"
          "            capture_images.append((path,('--capture-code-image-after',hex(item['after_field'])+':'+spec)"
          " if item.get('after_field') else ('--capture-code-image',spec)))\n"),
         ("    capture_args=[value for _,spec in capture_images for value in ('--capture-code-image',spec)]\n",
