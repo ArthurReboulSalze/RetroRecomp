@@ -38,12 +38,18 @@ namespace vamiga { extern bool rr_overlay_over; }
 
 static constexpr uint32_t SLOW_BASE = 0xC00000;
 static constexpr uint32_t SLOW_SIZE = 0x180000;     // 1.5 MiB of slow RAM: ExpMem, then the slave area
-// An ExpMem too large for the slow RAM goes to a Zorro II fast RAM board configured at $200000 (up to 8 MiB, as an A500 with a
-// RAM expansion has it); the slave area then takes the start of the slow RAM. Installs whose ExpMem fits keep the slow layout.
+// ExpMem in fast RAM: a Zorro II board configured at $200000 (up to 8 MiB, as an A500 with a RAM expansion has it); the slave area then
+// takes the start of the slow RAM. On the Amiga 500, only an ExpMem too large for the slow RAM goes there; one that fits keeps the slow
+// layout. On the Amiga 1200, every ExpMem goes there since 1.15.7 (Arthur, 20 December 2026: « Pour tous »): the slow RAM sits on the chip
+// bus, and games whose code runs from ExpMem were slower than on an A1200 with a fast RAM card, as WHDLoad is usually run (Alien Breed
+// Tower Assault reached its first level about 1,200 frames later, Banshee about 1,800). That layout moved the addresses of code in ExpMem
+// and in the slave area of those installs: the conversion drops what it remembers or receives there (amiga_conversion.moved_window).
 static constexpr uint32_t FAST_BASE = 0x200000;
 static constexpr uint32_t FAST_MAX = 0x800000;
 static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_size + 0xFFF) & ~0xFFFu; }
-static bool exp_in_fast(uint32_t exp_size) { return exp_size && slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE; }
+static bool exp_in_fast(uint32_t exp_size, int model) {
+    return exp_size && (model == RR_AMIGA_MODEL_A1200 || slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE);
+}
 static constexpr const char STATE_MAGIC[16] = "RRAMIGA-STATE-8";
 static constexpr int FIRST_LINE_PAL = 32, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 308;
 // Denise's horizontal counter, in super-hires pixels, at texel 0 of a line (HBLANK_MIN * 8, Denise::updateBorderBuffer): the
@@ -529,7 +535,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     uint32_t base_mem = be32(p + 16);
     int32_t exp_mem = version >= 8 ? (int32_t)be32(p + 32) : 0;
     uint32_t exp_size = exp_mem < 0 ? (uint32_t)-exp_mem : (uint32_t)exp_mem;
-    bool fast = exp_in_fast(exp_size);
+    bool fast = exp_in_fast(exp_size, S->model);
     uint32_t exp_base = !exp_size ? 0 : fast ? FAST_BASE : SLOW_BASE;
     uint32_t slave_area = fast ? SLOW_BASE : slow_slave_area(exp_size);
     S->resload_table = slave_area + 0x40000;
@@ -674,7 +680,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
             uint32_t version = be32(q + 12) >> 16;
             int32_t exp_mem = version >= 8 ? (int32_t)be32(q + 32) : 0;
             uint32_t exp_size = exp_mem < 0 ? (uint32_t)-exp_mem : (uint32_t)exp_mem;
-            if (exp_in_fast(exp_size)) fast_kb = std::min<uint32_t>((exp_size + 0xFFFF) & ~0xFFFFu, FAST_MAX) / 1024;
+            if (exp_in_fast(exp_size, S->model)) fast_kb = std::min<uint32_t>((exp_size + 0xFFFF) & ~0xFFFFu, FAST_MAX) / 1024;
         }
         S->emu = new Emulator;
         S->emu->initialize();

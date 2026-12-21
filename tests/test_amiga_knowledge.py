@@ -295,6 +295,71 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(amiga_conversion.knowledge_block(record, promotion, {})['promotion']['play']['new'], 1)
 
 
+class MovedLayoutTests(unittest.TestCase):
+    """1.15.7 (Arthur, 20 December 2026): every Amiga 1200 ExpMem in fast RAM. For an install whose ExpMem used to fit the slow RAM, the code
+    of ExpMem and of the slave area moved; rows of the slow RAM remembered or received from before are left out, the chip RAM's kept."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.library = Path(folder.name)
+        patcher = patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(self.library)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.source = SimpleNamespace(game_key=IDENTITY, sha256=IDENTITY)
+        self.a1200 = amiga_conversion.MODELS['a1200']
+
+    def test_only_the_amiga_1200_installs_whose_expmem_fitted_the_slow_ram_moved(self):
+        moved = amiga_conversion.moved_window
+        self.assertEqual(moved(self.a1200, 0x80000), (0xC00000, 0xD80000))
+        self.assertEqual(moved(self.a1200, -0x80000), (0xC00000, 0xD80000))      # an optional ExpMem moved too
+        self.assertIsNone(moved(self.a1200, 0))                                   # no ExpMem: the slave area stays at $C00000
+        self.assertIsNone(moved(self.a1200, 0x140000))                            # too large for the slow RAM: in fast RAM already
+        self.assertIsNone(moved(amiga_conversion.A500, 0x80000))                  # the Amiga 500 keeps its layout
+        # The largest ExpMem that still fitted: its slave area ended just inside the slow RAM.
+        self.assertIsNotNone(moved(self.a1200, 0x100000))
+        self.assertIsNone(moved(self.a1200, 0x100001))
+
+    def test_remembered_observations_of_the_slow_ram_are_left_out(self):
+        memory = self.library / 'memory'
+        memory.mkdir()
+        chip, slow = (LOAD, PROGRAM[:4].hex() + '0' * 16), (0xC01000, PROGRAM[:4].hex() + '0' * 16)
+        (memory / amiga_conversion.OBSERVATIONS).write_text(f'{chip[0]:06x} {chip[1]}\n{slow[0]:06x} {slow[1]}\n', encoding='ascii')
+        said = []
+        samples, _, ignored = amiga_conversion.load_remembered(memory, None, said.append, (0xC00000, 0xD80000))
+        self.assertEqual({pc for pc, _ in samples}, {LOAD})
+        self.assertEqual(ignored, [])
+        self.assertIn('1 remembered instructions of the slow RAM are left out', said[0])
+        samples, _, _ = amiga_conversion.load_remembered(memory, None, said.append)
+        self.assertEqual({pc for pc, _ in samples}, {LOAD, 0xC01000})
+
+    def test_offered_rows_the_play_record_and_the_held_record_lose_their_slow_ram_rows(self):
+        window = (0xC00000, 0xD80000)
+        self.assertEqual(amiga_conversion.outside(window, [(LOAD, b''), (0xC00000, b''), (0xD7FFFE, b''), (0xD80000, b''), (0x200000, b'')]),
+                         [(LOAD, b''), (0xD80000, b''), (0x200000, b'')])
+        self.assertEqual(amiga_conversion.outside(None, [(0xC00000, b'')]), [(0xC00000, b'')])
+        rows = [(LOAD, NOP.hex()), (0xC01000, NOP.hex())]
+        with patch.object(amiga_knowledge.KNOWLEDGE_A1200, 'shared_rows', return_value=(rows, {'imported': 2})):
+            ram, _, info = amiga_conversion.shared_hints(self.source, install(), None, model=self.a1200, moved=window)
+        self.assertEqual(ram, {(LOAD, NOP.hex())})
+        self.assertEqual(info['moved'], 1)
+        knowledge_a1200 = amiga_knowledge.KNOWLEDGE_A1200
+        held = knowledge_a1200.make_record(IDENTITY, install(), None, [(LOAD, 0x400, len(PROGRAM)), (0xC01000, 0x400, len(PROGRAM))])
+        kept = amiga_conversion.record_outside(self.a1200, window, held)
+        self.assertEqual(knowledge_a1200.rows(kept), ([(LOAD, 0x400, len(PROGRAM))], []))
+        self.assertIs(amiga_conversion.record_outside(self.a1200, None, held), held)
+        only_slow = knowledge_a1200.make_record(IDENTITY, install(), None, [(0xC01000, 0x400, len(PROGRAM))])
+        self.assertIsNone(amiga_conversion.record_outside(self.a1200, window, only_slow))
+        # The merge of a conversion keeps the held record's chip rows and never its slow ones.
+        entry = self.library / 'a1200' / IDENTITY
+        entry.mkdir(parents=True)
+        (entry / amiga_knowledge.RECORD_FILE).write_text(json.dumps({'system': 'a1200', 'game': IDENTITY, 'fresh_reference_passed': True, 'record': held}), encoding='utf-8')
+        record, _ = amiga_conversion.promoted_record(self.source, install(), None, set(), set(), self.a1200, moved=window)
+        self.assertEqual(knowledge_a1200.rows(record)[0], [(LOAD, 0x400, len(PROGRAM))])
+        record, _ = amiga_conversion.promoted_record(self.source, install(), None, set(), set(), self.a1200)
+        self.assertEqual(len(knowledge_a1200.rows(record)[0]), 2)
+
+
 class ReplayFailureTests(unittest.TestCase):
     def test_an_exit_with_no_message_says_it_was_stopped_from_outside_and_where(self):
         with tempfile.TemporaryDirectory() as name:

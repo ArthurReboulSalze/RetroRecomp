@@ -43,6 +43,18 @@
      ],
      "why": "The slave's debug key is replaced as WHDLoad does: a key code 0 no longer ends the game.",
      "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-key-no-longer-quits-a-game-1157"
+  },
+  {
+     "release": "1.15.7",
+     "machines": [
+        "amiga",
+        "a1200"
+     ],
+     "roles": [
+        "game"
+     ],
+     "why": "Every Amiga 1200 ExpMem in fast RAM at $200000 (Arthur, 20 December 2026); rows remembered or received at addresses of the slow RAM are dropped for the installs whose memory moved. The Amiga 500 shares the files that changed; its layout and its games' behaviour do not.",
+     "change": "docs/UPGRADES.md#commodore-amiga-1200-expmem-in-fast-ram-for-every-game-1157"
   }
  ]
 }
