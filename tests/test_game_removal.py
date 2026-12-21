@@ -231,9 +231,24 @@ class RecycleBinCapacity(Scratch):
         beta = next(g for g in self.inventory.snapshot() if g.title == 'Beta')
         with patch.object(game_removal, 'trash_available', return_value=True):
             plans = [game_removal.plan(self.alpha, [self.games]), game_removal.plan(beta, [self.games])]
-        with patch.object(game_removal, 'to_trash') as trash:
+        with patch.object(game_removal, 'to_trash') as trash, patch.object(game_removal.sys, 'platform', 'win32'):
             self.assertEqual(game_removal.delete_selection(plans, with_saves=False), [])
         trash.assert_called_once_with([self.alpha_exe, self.alpha_report.parent, self.beta_exe, self.beta_report.parent])
+
+    def test_on_linux_each_game_goes_to_the_trash_and_is_reported_on_its_own(self):
+        beta = next(g for g in self.inventory.snapshot() if g.title == 'Beta')
+        with patch.object(game_removal, 'trash_available', return_value=True):
+            plans = [game_removal.plan(self.alpha, [self.games]), game_removal.plan(beta, [self.games])]
+        moved = []
+
+        def trash(paths):
+            if self.beta_exe in paths:
+                raise OSError('no trash for it')
+            moved.append(paths)
+        with patch.object(game_removal, 'to_trash', side_effect=trash), patch.object(game_removal.sys, 'platform', 'linux'):
+            failed = game_removal.delete_selection(plans, with_saves=False)
+        self.assertEqual(moved, [[self.alpha_exe, self.alpha_report.parent]])
+        self.assertEqual([item.game.title for item, _ in failed], ['Beta'])            # Alpha went: it is not said to have failed
 
 
 class Kernel:
