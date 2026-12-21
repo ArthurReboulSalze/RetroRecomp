@@ -182,8 +182,9 @@ class TitleTests(unittest.TestCase):
     def test_a_disc_of_the_firmware_list_starts_through_the_firmware_and_others_do_not(self):
         plain = saturn_title.manifest(saturn_disc.describe(write_disc(self.folder, 'plain', header(product='MK-99999'))))
         self.assertNotIn('boot', plain)                     # the engine's default, the direct boot
-        (product, version), = list(saturn_title.FIRMWARE_BOOT)[:1]
+        product, version = 'MK-99997', 'V1.000'
         listed = saturn_disc.describe(write_disc(self.folder, 'listed', header(product=product, version=version)))
+        self.enterContext(mock.patch.dict(saturn_title.FIRMWARE_BOOT, {(product, version): 'an authored test disc'}))
         self.assertEqual(saturn_title.boot(listed), 'firmware')
         self.assertEqual(saturn_title.manifest(listed)['boot'], 'firmware')
         other = saturn_disc.describe(write_disc(self.folder, 'other', header(product=product, version='V9.999')))

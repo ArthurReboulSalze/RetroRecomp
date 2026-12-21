@@ -269,9 +269,8 @@ def play_route() -> list[str]:
 # The discs that start through the firmware instead of the direct boot (patch 24: the console past its first setup), each with the reason: a program
 # that relies on what the firmware's own boot sets up. Keyed by the header's product and version, the edition the title declares. The firmware's
 # own start takes about 670 fields (logo and disc check), so the play route's first Start comes about 19 s into the game instead of 30.
-FIRMWARE_BOOT = {
-    ('MK-81022', 'V1.000'): 'Panzer Dragoon II Zwei calls the firmware\'s change of clock (ROM service at 0600026c) at the end of its intro',
-}
+# Empty for now: Panzer Dragoon II called the firmware's change of clock only because its sound timer stopped (patch 25), and starts directly.
+FIRMWARE_BOOT: dict[tuple[str, str], str] = {}
 
 
 def boot(identity: DiscIdentity) -> str:
