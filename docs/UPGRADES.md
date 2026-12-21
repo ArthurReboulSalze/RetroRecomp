@@ -56,6 +56,55 @@ state each) give the same whole traces as before. Two seats of one match need th
 accepted ones run, and a real one loads and plays the same; `--sanitize` runs it all under the toolchain's AddressSanitizer. **Not covered:** the values inside
 vAmiga's own state are its own to judge; `--mutations` counts what random bytes there do, and proves nothing.
 
+## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.15.7)
+
+Contributed by Lorenzo Castelletta (GitHub pull request 23).
+
+Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » requester, then, once past it, on « Insert 'SR_DISK2' floppy ».
+
+- **The Kickstart's return addresses.** WHDLoad runs the Kickstart relocated inside ExpMem; ours keeps its ROM addresses, so a return address
+  it left on a stack was `$FCxxxx`, above every process stack, where WHDLoad's lies below them. The slave calls the game from a CLI command
+  without the stack size a CLI pushes, and the game's Lattice C startup took the Kickstart's return address for that size: every stack
+  check failed. A JSR of the Kickstart to code outside it now leaves the address of its copy in ExpMem, as WHDLoad's would, and an
+  instruction reached in the copy runs at its ROM address (Moira's `execJsr`, the CPU loop, the translated JSR: `amiga_vamiga.py`,
+  `amiga_translate.py`). Only a 256 KiB Kickstart (1.x) is redirected: the slaves that load the 512 KiB Kickstart 3.1 themselves
+  (`resload_LoadKick`) showed a green screen with it (Spot, Jouster 3, Super Loopz on the Amiga 1200). `amiga_knowledge.GENERATOR_REVISION` is 4: the Amiga paths of the base are validated again.
+- **The base directory's name.** `resload_Examine` of `""` gave the data folder an empty name; a slave's file system gives it to the game as
+  the volume's, and Street Rod 2 matched it with the null volume name of an empty DF0:. Leisure Suit Larry 5 stopped on « Couldn't load
+  amiga3v.drv », then on « Please insert Startup Disk ». It is now the volume name the kickemu's file system mounts, « WHDLoad »,
+  with the type of a volume's root, `ST_ROOT` (1), as WHDLoad 20.1 answers (`rr_resload.c`), for every slave.
+- **Which change each game needs:** Leisure Suit Larry 5 the name alone; Street Rod 2 both; Trivial Pursuit: A New Beginning (black before) the
+  return addresses alone.
+- **Not this cause:** Berlin 1948 stays black ([AMIGA.md](AMIGA.md#4-known-limits)).
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_translate.py`, `amiga_knowledge.py`,
+`native/amiga_machine/amiga_session.cpp`, `native/amiga_whdload/`). A game converted before is unchanged until it is converted again;
+only the installs that run a Kickstart, or Examine the base directory, can behave differently. Every Amiga state of
+an earlier build is refused, as between any two Amiga builds.
+
+**Proof:** on the interpreted machine, Street Rod 2 reaches its driving-licence screen on the main route (4,000 frames, 3,372 pictures not
+black), where it stopped on the requester; Leisure Suit Larry 5 reaches the Sierra logo, its introduction and the meeting with Vinnie
+and Bruno (12,000 frames); `tests/test_amiga_translate.py` (both JSRs call the same function, which is compiled and checked
+on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's own lines) and `tests/amiga_resload_harness.c`
+(the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
+Larry 5 plays its introduction and first scenes, natively, identical to the reference.
+
+## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.15.7)
+
+Contributed by Lorenzo Castelletta (GitHub pull request 24).
+
+vAmiga closed the vertical display window on its stop line or on line 312 (PAL) or 262 (NTSC), the last line of a long frame only. Once an
+interlaced screen ends on a short frame, the long-frame bit stays 0 and every frame is short: a window whose stop line lies past the frame never
+closed, bitplane DMA ran through the vertical blank and the Copper lost most of its slots. Alien Breed: Tower Assault (AGA) sets its title's 256
+colours before its bitplane pointers; they came about 38 lines late and the title and the menu began 18 lines low over stale data. The window
+now closes on the last line of every frame, as vAmiga's own earlier line did (`Sequencer::eolHandler`, `amiga_vamiga.py`; the shadow bus model in
+`native/amiga_machine/amiga_bus.cpp` follows). A long frame's last line is the same line as before; only short frames, and NTSC long frames of
+263 lines, can behave differently.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_knowledge.py`, `native/amiga_machine/amiga_bus.cpp`),
+in the same `GENERATOR_REVISION` 4 as the section above. A game converted before is unchanged until it is converted again. Every Amiga state of
+an earlier build is refused, as between any two Amiga builds.
+
 ## Master System and Game Gear: the save menu (1.15.7)
 
 F2 now has its **Saves** tile on the Master System and the Game Gear: the quick save and ten slots with their pictures, Undo and Redo,
@@ -2814,35 +2863,6 @@ The converter's own storage, no export concerned and **no stamp moved**. A compl
 because only the entries no game names were removed. Now the entries the copy holds go too, once, when the copy is the base in use; each is read
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
-
-## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.15.7)
-
-Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » requester, then, once past it, on « Insert 'SR_DISK2' floppy ».
-
-- **The Kickstart's return addresses.** WHDLoad runs the Kickstart relocated inside ExpMem; ours keeps its ROM addresses, so a return address
-  it left on a stack was `$FCxxxx`, above every process stack, where WHDLoad's lies below them. The slave calls the game from a CLI command
-  without the stack size a CLI pushes, and the game's Lattice C startup took the Kickstart's return address for that size: every stack
-  check failed. A JSR of the Kickstart to code outside it now leaves the address of its copy in ExpMem, as WHDLoad's would, and an
-  instruction reached in the copy runs at its ROM address (Moira's `execJsr`, the CPU loop, the translated JSR: `amiga_vamiga.py`,
-  `amiga_translate.py`). Only a 256 KiB Kickstart (1.x) is redirected: the slaves that load the 512 KiB Kickstart 3.1 themselves
-  (`resload_LoadKick`) showed a green screen with it (Spot, Jouster 3, Super Loopz on the Amiga 1200). `amiga_knowledge.GENERATOR_REVISION` is 4: the Amiga paths of the base are validated again.
-- **The base directory's name.** `resload_Examine` of `""` gave the data folder an empty name; a slave's file system gives it to the game as
-  the volume's, and Street Rod 2 matched it with the null volume name of an empty DF0:. Leisure Suit Larry 5 stopped on « Couldn't load
-  amiga3v.drv », then on « Please insert Startup Disk ». It is now the volume name the kickemu's file system mounts, « WHDLoad »,
-  with the type of a volume's root, `ST_ROOT` (1), as WHDLoad 20.1 answers (`rr_resload.c`), for every slave.
-- **Not this cause:** Berlin 1948 stays black ([AMIGA.md](AMIGA.md#4-known-limits)).
-
-**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_translate.py`, `amiga_knowledge.py`,
-`native/amiga_machine/amiga_session.cpp`, `native/amiga_whdload/`). A game converted before is unchanged until it is converted again;
-only the installs that run a Kickstart, or Examine the base directory, can behave differently. Every Amiga state of
-an earlier build is refused, as between any two Amiga builds.
-
-**Proof:** on the interpreted machine, Street Rod 2 reaches its driving-licence screen on the main route (4,000 frames, 3,372 pictures not
-black), where it stopped on the requester; Leisure Suit Larry 5 reaches the Sierra logo, its introduction and the meeting with Vinnie
-and Bruno (12,000 frames); `tests/test_amiga_translate.py` (both JSRs call the same function, which is compiled and checked
-on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's own lines) and `tests/amiga_resload_harness.c`
-(the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
-Larry 5 plays its introduction and first scenes, natively, identical to the reference.
 
 ## Commodore Amiga 1200: WHDLoad installs of CD32 games (1.15.0)
 
