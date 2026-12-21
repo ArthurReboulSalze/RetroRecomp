@@ -180,3 +180,37 @@ def merge_files(sources: list[Path], target: Path) -> Merged | None:
     except FileExistsError:
         return None
     return merged
+
+
+def card_file(folder: Path, title: str, identity: str) -> Path:
+    """The card of the game `identity` exported in `folder`, where its exe writes it (psx_main.c: rr_game_data_file « saves »,
+    RR16_STATE_NAME from psx_build.state_config: the title's file name without its extension)."""
+    from .core import executable_name
+    import os
+    stem = Path(executable_name(title)).stem if os.name == 'nt' else executable_name(title)
+    return folder / 'datas' / 'saves' / f'{stem}-{identity[:12]}.mcr'
+
+
+def cards_of(folder: Path, identity: str) -> list[Path]:
+    """The cards an export of `identity` wrote in `folder` (whatever its title was then), newest first."""
+    try:
+        found = [path for path in (folder / 'datas' / 'saves').glob(f'*-{identity[:12]}.mcr') if path.is_file()]
+    except OSError:
+        return []
+    return sorted(found, key=lambda path: -path.stat().st_mtime)
+
+
+def carry(folder: Path, title: str, identity: str, parts) -> list[str]:
+    """The new game's card made from the cards of its discs' own exports (`parts`: their identities, disc 1 first), when it has none
+    yet: the log's lines (empty when nothing was done)."""
+    target = card_file(Path(folder), title, identity)
+    sources = [card for part in parts for card in cards_of(Path(folder), part)[:1]]
+    if not sources or target.exists():
+        return []
+    merged = merge_files(sources, target)
+    if merged is None:
+        return []
+    lines = [f'memory card made from the cards of the exes made per disc ({", ".join(path.name for path in sources)}): '
+             f'{len(merged.taken)} save(s) in {target.name}; those cards are kept as they are']
+    lines += [f'save {save!r} stays in {card} only: {why}' for card, save, why in merged.left]
+    return lines

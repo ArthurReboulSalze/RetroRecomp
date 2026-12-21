@@ -585,6 +585,8 @@ def queue_row(item) -> dict:
     row = {'path': str(item.path), 'variant': getattr(item, 'variant', '') or '',
            'system': getattr(item, 'selected_system', '') or '', 'video': getattr(item, 'standard_override', None),
            'cover': str(cover) if cover else None}
+    if getattr(item, 'replace_earlier', False):
+        row['replace_earlier'] = True           # « Replace » for the disc exes made before (earlier_exports); absent: « Keep both »
     stat = getattr(item, 'file_stat', None)
     if stat and _kept_reading(item):
         row['file'] = [int(stat[0]), int(stat[1])]
@@ -655,6 +657,8 @@ def read_queue(path) -> QueueRead:
             continue
         kept = {'path': row['path'], 'variant': row.get('variant', ''), 'system': row.get('system', ''),
                 'video': row.get('video'), 'cover': row.get('cover')}
+        if row.get('replace_earlier') is True:
+            kept['replace_earlier'] = True
         ident = _ident(row.get('ident'), row.get('file')) if trusted and Path(row['path']).suffix.casefold() not in again else None
         if ident is not None:
             kept['ident'], kept['file'] = ident, list(row['file'])

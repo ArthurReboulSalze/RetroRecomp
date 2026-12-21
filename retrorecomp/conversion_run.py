@@ -283,6 +283,7 @@ class BatchSide:
         # The line lowered the Stop flag when it opened (open_line): no unit lowers it again (clear_stop).
         return convert_in_groups(items, settings['output'], jobs=settings['jobs'], per_console=settings['per_console'],
             cancel=window.cancel, stop_now=window.stop_now, convert=convert_batch, clear_stop=False,
+            in_use=getattr(window, 'earlier_in_use', None),     # « Replace » never takes the game being played
             **options, shared_paths=self.shared,
             emit=window.batch_line, on_event=forward)
 

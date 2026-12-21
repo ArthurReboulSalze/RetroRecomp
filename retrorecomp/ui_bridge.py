@@ -45,6 +45,7 @@ from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
+from .ui_bridge_earlier import EarlierServices
 
 PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
@@ -490,7 +491,7 @@ class EnglishView:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices, RomFolderServices):
+             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
@@ -937,6 +938,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 item.standard_override = choice['video']
             if choice['cover'] and not item.cover and os.path.isfile(choice['cover']):
                 item.cover = Path(choice['cover'])
+            if choice.get('replace_earlier') is True:
+                item.replace_earlier = True
         return kept
 
     def forget_restored(self, item):
@@ -1003,10 +1006,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {}
 
     def op_row_info(self, key):
-        """What the row's menu offers that only the files know: a conversion log to open, and a patch (op_patch_offer)."""
+        """What the row's menu offers that only the files know: a conversion log to open, a patch (op_patch_offer), and the exes made
+        one per disc of its game before (ui_bridge_earlier)."""
         item = self.items.get(key)
         return {'conversion_log': bool(item is not None and conversion_log(self.results.get(key, {}), item)),
-                'patch': self.op_patch_offer(key)}
+                'patch': self.op_patch_offer(key), 'earlier': self.earlier_info(key),
+                'replace_earlier': bool(item is not None and item.replace_earlier)}
 
     # --- the queue --------------------------------------------------------------------------------------------------------
     def row(self, prepared) -> dict:

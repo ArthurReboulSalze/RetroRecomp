@@ -200,7 +200,9 @@ fn preview() {
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
+             ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
+             ("earlier-least", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -527,6 +529,35 @@ fn preview() {
             }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
+        if name.starts_with("earlier") {
+            // a PlayStation game converted one exe per disc before 1.15.7, queued again with its discs as one game (earlier.rs)
+            let done = r#"{"status":"success","interpreter_cycles":0,"executable":"/g/Command & Conquer (3).exe","earlier":[{"disc":1,"executable":"/g/Command & Conquer.exe"},{"disc":2,"executable":"/g/Command & Conquer (2).exe"}]}"#;
+            let converted = name != "earlier-menu";
+            ui.queue.rows = vec![row("p0", "Command & Conquer", "psx", if converted { "created" } else { "waiting" }, if converted { done } else { "" }),
+                                 row("p1", "Command & Conquer - Alerte Rouge", "psx", "waiting", "")];
+            ui.queue.selected = HashSet::from(["p0".to_string()]);
+            ui.converting = false;
+            ui.systems.insert("psx".into(), System { id: "psx".into(), label: "PlayStation".into(), name: "Sony PlayStation".into(),
+                                                     video_modes: vec!["ntsc".into(), "pal".into()], ..Default::default() });
+            if name == "earlier-menu" {
+                let info = Json::parse(r#"{"earlier":[{"name":"Command & Conquer.exe","disc":1},{"name":"Command & Conquer (2).exe","disc":2}],"replace_earlier":false}"#).unwrap();
+                let mut items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("report_problem"), enabled: false, action: Action::None }, Item::Separator,
+                                     Item::Command { label: ui.tr("cover_into_exe"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("auto_cover"), enabled: true, action: Action::None },
+                                     Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
+                                         Item::Radio { label: ui.tr("auto"), checked: true, enabled: true, action: Action::None }] },
+                                     Item::Command { label: ui.tr("apply_patch"), enabled: false, action: Action::None }];
+                items.extend(crate::earlier::earlier_items(&ui, &info, true));
+                items.extend([Item::Separator, Item::Command { label: ui.tr("open_rom_folder"), enabled: true, action: Action::None }]);
+                ui.overlay = Some(Overlay::Menu(Menu::new((420, 230), items)));
+            } else {
+                // earlier-final: the exes on a network or removable drive, where « Remove » deletes them for good
+                let names = ["• Command & Conquer.exe".to_string(), "• Command & Conquer (2).exe".to_string()];
+                let trash = name != "earlier-final";
+                ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names, trash)));
+            }
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -642,6 +673,12 @@ fn preview() {
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
+        if let ("earlier-menu", Some(Overlay::Menu(menu))) = (name, ui.overlay.as_mut()) {
+            let cascade = menu.items.iter().position(|item| matches!(item, Item::Cascade { label, .. } if *label == ui.strings.t("earlier_exes")));
+            if let Some(index) = cascade {
+                menu.open(index);           // its two choices shown, as the pointer over it shows them
+            }
+        }
         // RETRO_RECOMP_PREVIEW_ROLL: where « credits-end » stands in the roll, 1 its end
         if let ("credits-end", Some(crate::extras_app::Panel::Credits(credits))) = (name, ui.extras.panels.last_mut()) {
             credits.go_to(std::env::var("RETRO_RECOMP_PREVIEW_ROLL").ok().and_then(|share| share.parse().ok()).unwrap_or(1.0));
