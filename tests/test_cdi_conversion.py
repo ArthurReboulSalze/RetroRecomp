@@ -193,6 +193,11 @@ class ProjectTests(unittest.TestCase):
             self.assertIn('native/cdi_machine/' + name, inputs)
         self.assertNotEqual(cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True), cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True, 'd' * 64))
 
+    def test_a_play_after_a_stop_drops_the_pictures_never_shown(self):
+        # Without it the queue stays full, the decoder takes nothing more and the film stops after a second (Playboy's Complete Massage).
+        self.assertIn(('dvc.c', '\t\td->vplay = 1;\n\t\td->vpause = 0;\n',
+                       '\t\td->vplay = 1;\n\t\tif (d->vpause)\n\t\t\td->queued = 0;\n\t\td->vpause = 0;\n', 1), cdi_dvc.EDITS)
+
     def test_the_cartridge_rom_is_found_beside_the_player_rom(self):
         image = bytes(range(256)) * 512                                                        # authored: 128 KiB
         even, odd = image[0::2], image[1::2]
