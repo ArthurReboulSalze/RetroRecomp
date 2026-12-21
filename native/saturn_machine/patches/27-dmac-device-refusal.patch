@@ -1,0 +1,141 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 510619b..9161117 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -56,6 +56,7 @@ typedef struct {
+     Sh7604Divu divu;
+     uint16_t break_unit[32];         /* the user break controller, 0xffffff40-0xffffff7f: kept, never breaks (ubc_read, ubc_write) */
+     Sh7604Dmac dmac;
++    bool dmac_refused;               /* a device refused the controller's access (run_dmac) */
+     Sh7604Frt frt;
+     SaturnCpuStats stats;
+ #ifdef SATURNLLR_FUNCTION_CPU
+@@ -458,14 +459,34 @@ static uint32_t dmac_address(uint32_t address)
+     return address >> 29 ? address : address | 0x20000000;
+ }
+ 
++/* The devices of the external bus: the SMPC, then the CD block, the SCSP, both VDPs and the SCU. */
++static bool device_address(uint32_t physical)
++{
++    return (physical >= 0x00100000 && physical < 0x00180000) || (physical >= 0x05800000 && physical < 0x05ff0000);
++}
++
++/* A device that refuses the controller's access is one the engine does not model that far (Radiant Silvergun
++   copies a double-interlaced TVMD to the VDP2 by channel 1): the run stops on it as it does for the same
++   access by an instruction. An address where no device answers still ends the channel with the address
++   error flag. */
++static Sh2BusResult dmac_refusal(SaturnCpu *cpu, uint32_t address, Sh2BusResult result)
++{
++    uint32_t physical;
++    if (result == SH2_BUS_FAULT && external_address(address, &physical) && device_address(physical))
++        cpu->dmac_refused = true;
++    return result;
++}
++
+ static Sh2BusResult dmac_read(void *user, uint32_t address, unsigned size, uint32_t *value)
+ {
+-    return read(user, dmac_address(address), size, false, true, value);
++    const uint32_t target = dmac_address(address);
++    return dmac_refusal(user, target, read(user, target, size, false, true, value));
+ }
+ 
+ static Sh2BusResult dmac_write(void *user, uint32_t address, unsigned size, uint32_t value)
+ {
+-    return write_data(user, dmac_address(address), size, value);
++    const uint32_t target = dmac_address(address);
++    return dmac_refusal(user, target, write_data(user, target, size, value));
+ }
+ 
+ enum { DMAC_TRANSFER_END = 2, DMAC_INTERRUPT_ENABLE = 4 };
+@@ -507,16 +528,20 @@ static unsigned onchip_interrupt(SaturnCpu *cpu, unsigned priority, uint8_t *vec
+     return priority;
+ }
+ 
+-static void run_dmac(SaturnCpu *cpu)
++static bool run_dmac(SaturnCpu *cpu)
+ {
+     /* Auto-request channels run whenever the board advances this CPU; the Saturn wires no DREQ
+      * to the SH-2s. A busy bus answer leaves the transfer pending for the next advance, and a
+-     * bus error ends the channel through the controller's address error flag. */
++     * bus error ends the channel through the controller's address error flag. False: a device
++     * refused the access (dmac_refusal), and the machine's fault record says where. */
+     const Sh2Bus bus = {.read = dmac_read, .write = dmac_write};
+     for (;;) {
+         const unsigned channel = sh7604_dmac_next(&cpu->dmac, 0);
+-        if (channel == SH7604_DMAC_NONE || sh7604_dmac_step(&cpu->dmac, channel, &bus, cpu) != SH2_BUS_OK)
+-            return;
++        if (channel == SH7604_DMAC_NONE || sh7604_dmac_step(&cpu->dmac, channel, &bus, cpu) != SH2_BUS_OK) {
++            const bool refused = cpu->dmac_refused;
++            cpu->dmac_refused = false;
++            return !refused;
++        }
+     }
+ }
+ 
+@@ -1279,7 +1304,8 @@ static Sh2StepResult step_cpu(SaturnMachine *machine, unsigned index)
+             }
+         }
+     }
+-    run_dmac(cpu);
++    if (!run_dmac(cpu))
++        return SH2_STEP_BUS_FAULT;
+     uint8_t external_vector = 0;
+     unsigned priority;
+     if (index == SATURN_MASTER) {
+diff --git a/tests/board.c b/tests/board.c
+index dae44ab..b27fa49 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -342,6 +342,14 @@ static const uint32_t dmac_bus_error_pool[] = {
+     UINT32_C(0xffffffb0), UINT32_C(0x06000200)
+ };
+ 
++/* The bus error program again on channel 1, as Radiant Silvergun programs it each VBlank: one word,
++   a double-interlaced TVMD (0x81c3, 704 x 448), copied to the VDP2 by auto request (CHCR1 0x5601). */
++static const uint32_t dmac_refused_pool[] = {
++    UINT32_C(0xffffff90), UINT32_C(0x06000000), UINT32_C(0x81c381c3),
++    UINT32_C(0x25f80000), UINT32_C(1), UINT32_C(0x5601), UINT32_C(1),
++    UINT32_C(0xffffffb0), UINT32_C(0x06000200)
++};
++
+ static void boot_dmac_guest(uint8_t *bios, const uint16_t *program, unsigned words,
+                             const uint32_t *pool, unsigned literals, uint16_t immediate)
+ {
+@@ -512,6 +520,29 @@ static int test_dmac_bus_error(void)
+     return 0;
+ }
+ 
++/* A device that refuses the controller's write stops the run like the same write by an instruction:
++   the transfer must not end silently in the address error flag while the guest waits for TE. */
++static int test_dmac_refused_device_write(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    boot_dmac_guest(bios, dmac_bus_error_program,
++                    sizeof(dmac_bus_error_program) / sizeof(*dmac_bus_error_program),
++                    dmac_refused_pool, sizeof(dmac_refused_pool) / sizeof(*dmac_refused_pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    Sh2StepResult result = SH2_STEP_OK;
++    for (unsigned steps = 0; result == SH2_STEP_OK && steps < 64; ++steps)
++        result = saturn_machine_step(machine);
++    CHECK(result == SH2_STEP_BUS_FAULT);
++    const SaturnBusFault *fault = saturn_machine_bus_fault(machine);
++    CHECK(fault && fault->address == 0x25f80000 && fault->value == 0x81c3 && fault->size == 2 &&
++          fault->write && !fault->instruction);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ static Sh2StepResult mov_l(Sh2Context *cpu)
+ {
+     return sh2_op_mov_l_pc(cpu, 0, 4);
+@@ -1321,6 +1352,7 @@ int main(void)
+     CHECK(test_machine_word_lanes() == 0);
+     CHECK(test_dmac_completion() == 0);
+     CHECK(test_dmac_bus_error() == 0);
++    CHECK(test_dmac_refused_device_write() == 0);
+ 
+     CHECK(test_sound_state() == 0);
+     CHECK(test_state_load_failure() == 0);
