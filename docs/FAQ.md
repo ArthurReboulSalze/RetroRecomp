@@ -193,21 +193,22 @@ saves are kept. F8 quick saves often don't survive an update, so save inside the
 
 ### Do I need my ROM to update a game?
 
-Almost never. When your file isn't on the PC any more, the converter takes the ROM, disc, disks or romset back from the game you
-already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original)).
-On these it can't, so keep your file:
+No, on every machine. When your file isn't on the PC any more, the converter takes the ROM, disc, disks or romset back from the game
+you already converted, and checks that it is the same one ([how](UPGRADES.md#reconvert-or-update-a-game-without-its-original)). No
+machine is left in this table:
 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| Capcom CPS-2 | Every set needs its key file (`ssf2.key`), which the game never holds |
-| Sega System 16, Sega System 18, Sega System 24, Sega X Board | The sets with an encrypted processor need its key file (`317-0130.key`), which the game never holds; the others don't need your file |
 <!-- /needs-original -->
 
-Only the game's own files come back. A BIOS or system ROM never does, even when the game carries it: the Amiga's Kickstart, the
-PlayStation's and Neo Geo's BIOS, the BIOS or system card of the CD units, the computers' system ROMs. If a machine needs one,
-keep it on your PC: the converter takes it from there, as for any conversion ([which files each machine
-needs](INSTALLING.md#files-some-machines-need-from-you)). An arcade game's key file never comes back either.
+The BIOS comes back too: the game carries the one it was converted with (the PlayStation's, the Mega-CD's, the Neo Geo's, the Amiga's
+Kickstart, the system card of the PC Engine CD, the computers' ROMs), and when the converter finds none on your PC it takes that one,
+checked the same way, for that conversion only. It never copies it into your BIOS folder. A game whose BIOS can't be checked (your own
+TOS, the MSX2+ kanji ROM, without the digest in its report) is converted again without it (with the free replacement where there is one), and the log says so.
+
+An encrypted arcade game (CPS-2, some of Sega's boards) doesn't need its key file either: the game holds what its processor runs, already
+decrypted, and the converter uses that. The key itself is never stored anywhere.
 
 Older games: a few give their original back only if they were converted recently enough. An older one asks for its file once, and
 converting it again records what's needed.
@@ -217,7 +218,10 @@ converting it again records what's needed.
 - F1 Super Lap, Jurassic Park, Rad Mobile and Rad Rally (System 32), M.I.A. and the first Teenage Mutant Ninja Turtles (Konami), and the prototype of Fantasy Zone (System 16):
   1.15.7 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
 
-When a game can't give its file back for another reason (no room on the disk for a disc), the converter says so and asks for the folder.
+- The QSound chip's file of a CPS-1.5 or CPS-2 game: 1.15.7 or later (older games hold only part of it).
+
+When a game can't give its file back for another reason (no room on the disk for a disc), or the conversion from it fails, the converter
+says so, asks for its folder at once, and keeps asking for it until a conversion of that game works again.
 
 ## Playing
 

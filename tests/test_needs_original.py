@@ -1,5 +1,5 @@
 """The documented machines that need the player's original to reconvert or update a game are those the code has
-(rom_from_export.supports, and the sets with a key file, romset_from_export.keyed): docs/FAQ.md and docs/UPGRADES.md each mark their table. A
+(rom_from_export.supports; the sets with a key file come back without it, taken_keys): docs/FAQ.md and docs/UPGRADES.md each mark their table. A
 new machine, or one the take-back newly covers, changes both. No ROM is needed."""
 from pathlib import Path
 import re
@@ -33,8 +33,7 @@ class NeedsOriginalTests(unittest.TestCase):
     def test_the_documented_machines_are_those_the_take_back_does_not_cover(self):
         # A machine still experimental is offered in no installation: the public pages do not name it.
         needed = sorted(profile.name for profile in ALL_PROFILES
-                        if profile.status == 'supported' and (not rom_from_export.supports(profile.id) or profile.id in romset_from_export.UNDO
-                                                              and romset_from_export.keyed(profile.id)))
+                        if profile.status == 'supported' and not rom_from_export.supports(profile.id))
         for page in PAGES:
             with self.subTest(page=page):
                 self.assertEqual(sorted(documented(page)), needed)

@@ -77,6 +77,22 @@
    ],
    "why": "The Digital Video cartridge: the CD-i conversion, the machine start, the quick states and the profile (a second, optional ROM field) gained its hooks, and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
    "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "sys16",
+    "sys18",
+    "sys24",
+    "xboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A set without its key file, rebuilt from its own game, is read with stand-ins and decrypted from what its game holds (taken_keys.py in the romset readers and the decryptions). The CPS-1 owns the CPS-2's reader and decryption (one pipeline). A romset with its key gives what it gave.",
+   "change": "docs/UPGRADES.md#encrypted-arcade-sets-without-their-key-file-1157"
   }
  ]
 }

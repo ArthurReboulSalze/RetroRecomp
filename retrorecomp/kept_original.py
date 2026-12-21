@@ -8,7 +8,8 @@ program itself is the bytes the conversion replayed, and reads nothing of it: PE
 Layout: « the block, zlib: the length of the list (4 bytes), the list in JSON ([[name, size, SHA-256]...]), the files one after the other »,
 the block's length (8 bytes), `MAGIC`; then the identity trailer (export_identity), which stays the file's last bytes.
 
-Never kept: a key file, a BIOS or a system ROM. A file comes back only when its SHA-256 is the list's, and the original only when the game's
+Never kept: a key file. The firmware a game carries is taken back from the game itself (firmware_back); the one a game holds only in part, the
+QSound DSP dump (its first 8 KiB), is kept here whole. A file comes back only when its SHA-256 is the list's, and the original only when the game's
 recorded identity says so (the reader's own check). An interface module: no stamp hashes it, and no game already converted is asked for.
 """
 from __future__ import annotations
@@ -91,14 +92,14 @@ def insert(whole: bytes, files: dict[str, bytes]) -> bytes:
     return split(program)[0] + block(files) + whole[len(program):]
 
 
-def missing(system: str, source: Path, program: Path) -> dict[str, bytes]:
+def missing(system: str, source: Path, program: Path, options: dict | None = None) -> dict[str, bytes]:
     """What `program` (the game as built, not packed) does not give back of the player's `source`: {name: bytes}, empty for most games."""
     from . import rom_from_export
     reader = rom_from_export.KEEPERS.get(system)
     if reader is None:
         return {}
     try:
-        return reader(Path(source), Path(program))
+        return reader(Path(source), Path(program), options)
     except Exception as error:                                  # a finished game is published whatever happens here: it only keeps nothing
         swallowed('kept_original', error)
         return {}

@@ -371,6 +371,30 @@ def key_files(game: dict) -> list[dict]:
     return [load for region in game['regions'] if is_key(region['tag']) for load in region['loads'] if load.get('name')]
 
 
+def decrypted(system: str, game: dict, pack: dict[str, bytes]) -> tuple[dict, set]:
+    """What the decryption gave the conversion of an encrypted set, as its game holds it: ({(kind, address, bytes of the program): the answer
+    the decryption gives, in sega_decrypt's and cps2_crypt's forms}, the regions whose files the processor reads only through it). Read
+    from the board modules' packs: an FD1094's table of states is the end of the board's description (sys16_project, sys24_board, xboard_board)."""
+    mapper = game.get('mapper') or ''
+    if system == 'cps2':
+        return {('cps2', 0, len(pack['maincpu'])): pack['maincpu-op']}, set()
+    if mapper.startswith('fd1094'):
+        program = pack['loaded'] if system == 'sys24' else pack['maincpu']
+        count = len(pack['opcodes']) // len(program)
+        if not 2 <= count <= 255 or count * len(program) != len(pack['opcodes']) or len(pack['board']) < 2 * count:
+            return {}, set()
+        return {('fd1094', 0, len(program)): bytes([count]) + pack['board'][-2 * count:] + pack['opcodes']}, set()
+    if mapper in ('fd1089a', 'fd1089b'):
+        from .sys16_board import board
+        size = len(pack['maincpu'])
+        split, address = board(game).second_rom.get(game['board'], (0, 0))
+        parts = ((0, split, 0), (split, size, address)) if split else ((0, size, 0),)
+        return {(mapper, where, end - start): pack['opcodes'][start:end] + pack['maincpu'][start:end] for start, end, where in parts}, {'maincpu'}
+    if mapper == 'mc8123':
+        return {('mc8123', 0, 0x8000): pack['soundopcodes'] + pack['soundcpu'][:0x8000]}, {'soundcpu'}
+    return {}, set()
+
+
 def keyed(system: str) -> bool:
     """Whether a machine converts sets that carry a key, which ask for their archive again."""
     module = catalogue(system)
@@ -400,9 +424,10 @@ def sets_of(system: str, pack: dict[str, bytes], name: str | None) -> Iterator[d
             continue
 
 
-def files_of(system: str, game: dict, pack: dict[str, bytes], kept: dict[str, bytes] | None = None) -> tuple[dict[str, bytes], list[dict]]:
+def files_of(system: str, game: dict, pack: dict[str, bytes], kept: dict[str, bytes] | None = None,
+             cuts: dict | None = None) -> tuple[dict[str, bytes], list[dict]]:
     """(the files of a set proved from its game's `pack` (unpack) and what was `kept` beside it, {name: bytes}; the catalogue's rows of the files
-    neither gives)."""
+    neither gives). `cuts` is given what the game says of each file, whole or not."""
     from .capcom_catalogue import files as catalogue_files
     wanted = catalogue_files(game, system)
     sizes = {region['tag']: region['bytes'] for region in game['regions']}
@@ -410,6 +435,8 @@ def files_of(system: str, game: dict, pack: dict[str, bytes], kept: dict[str, by
             and not is_key(item['region']) and hashlib.sha1(kept[item['name']]).hexdigest() == item['sha1']}
     regions = UNDO[system].undo(game, pack, lambda tag: sizes.get(tag, 0), kept)
     cut_files = cut(game['regions'], regions, {item['name']: item['bytes'] for item in wanted if not is_key(item['region'])})
+    if cuts is not None:
+        cuts.update(cut_files)
     found, missing = {}, []
     for item in wanted:
         data = kept.get(item['name']) or (proved(cut_files[item['name']], item) if item['name'] in cut_files else None)

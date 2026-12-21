@@ -977,6 +977,16 @@ impl App {
         let console = event.get("console").str().to_string();
         let count = event.get("count").num() as usize;
         self.lookup_words = Some((console.clone(), count, event.get("start").str().to_string()));
+        // A reconversion from the game's own export failed: why, then the folder of its original.
+        let reason = event.get("reason").str().to_string();
+        if !reason.is_empty() {
+            let choices = vec![
+                Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::Games(GAct::LookupCancel) },
+                Choice { label: ui.tr("picker_choose"), note: String::new(), primary: true, action: Action::Games(GAct::LookupFolder) },
+            ];
+            self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), reason, choices, Action::Games(GAct::LookupCancel))));
+            return;
+        }
         if !event.get("again").bool() {
             self.lookup_picker();
             return;

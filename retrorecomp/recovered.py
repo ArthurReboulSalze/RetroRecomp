@@ -53,3 +53,5 @@ def forget(folder) -> None:
     prefix = _key(folder) + os.sep
     for key in [k for k in list(_CLAIMS) if k.startswith(prefix)]:     # another game may claim meanwhile
         _CLAIMS.pop(key, None)
+    from . import taken_keys
+    taken_keys.forget(folder)

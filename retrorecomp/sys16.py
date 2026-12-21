@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import capcom_sets, sys16_catalogue, sys18_catalogue
+from . import capcom_sets, sys16_catalogue, sys18_catalogue, taken_keys
 
 
 def display_title(title: str) -> str:
@@ -63,7 +63,9 @@ def clone_titles(path: Path, system: str) -> tuple[str, ...]:
 
 
 def read_set(path: Path, system: str, games: list[dict] | None = None, *, set_name: str | None = None) -> SegaSet:
-    """Identify, then hash every required file; CRC and SHA-1 must both agree."""
-    found = capcom_sets.read_set(FAMILIES[system], path, games, set_name, lambda game: display_title(game['title']), system,
-                                 lambda game: 'experimental')
+    """Identify, then hash every required file; CRC and SHA-1 must both agree. A set rebuilt from its own game without its key file is read
+    with its stand-ins (taken_keys)."""
+    found = taken_keys.read(path, games, set_name, {'sys16': sys16_catalogue, 'sys18': sys18_catalogue}[system].by_set, lambda games, set_name: capcom_sets.read_set(
+        FAMILIES[system], path, games, set_name, lambda game: display_title(game['title']), system,
+                                 lambda game: 'experimental'))
     return SegaSet(**{name: getattr(found, name) for name in found.__dataclass_fields__})

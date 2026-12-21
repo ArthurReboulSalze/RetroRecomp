@@ -73,7 +73,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack',
                                # The same for arcade romsets (the loaders undone), Neo Geo cartridges and Spectrum snapshots; and what a game does not
                                # give back of its original, put after its published program, which never reads it (1.15.7).
-                               'romset_from_export', 'neogeo_unprepare', 'zxs_from_export', 'kept_original', 'cover_requests', 'ui_bridge_online',
+                               'romset_from_export', 'neogeo_unprepare', 'zxs_from_export', 'kept_original',
+                               # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
+                               # from a game for its reconversion (1.15.7).
+                               'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
@@ -1393,6 +1396,11 @@ INPUTS = _resolve({
         'retrorecomp.sys32_v60',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+    # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
+    # readers and the decryptions of the encrypted boards; the CPS-1 owns the CPS-2's reader and decryption (one pipeline, cps1_conversion).
+    ('cps1', 'cps2', 'sys16', 'sys18', 'sys24', 'xboard'): (
+        'retrorecomp.taken_keys',
+    ),
     ('sys16', 'sys18', 'sys24', 'xboard'): (
         'native/sega_arcade/decrypt_tool.c',
         'native/sega_arcade/fd1089.c',
