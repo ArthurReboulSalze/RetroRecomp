@@ -61,6 +61,7 @@ class BatchItem:
     skipped: bool = False
     refusal: str = ""          # why the machine's own source is refused (an interface string), shown in the row's status
     variant: str = ""          # one game of a file that holds several (the profile's `variants`): docs/ARCHITECTURE.md
+    edition: str = ""          # the label the queue gave this edition of a game it holds several of (editions.py), '' none
     # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
     file_title: str = ""
     title_checked: bool = False
@@ -197,45 +198,11 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
         return BatchItem(path, title, error=str(exc), selected_system=selected_system or ""), None
 
 
-def _edition_hint(item: BatchItem) -> str:
-    """Use source labels as labels, never as proof of PAL/NTSC timing."""
-    return ', '.join(re.findall(r'[\(\[]([^\)\]]+)[\)\]]', item.path.stem)).strip()
-
-
-def _version_letter(number: int) -> str:
-    label = ''
-    while number >= 0:
-        label = chr(65 + number % 26) + label
-        number = number // 26 - 1
-    return label
-
-
 def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
-    """Name distinct ROM editions from source labels, then stable A/B labels."""
-    groups = defaultdict(list)
-    for index, item in enumerate(items):
-        if item.system and item.sha256 and not item.error:
-            groups[(item.system, item.title.casefold())].append((index, item))
-    result = {}
-    for group in groups.values():
-        if len({item.sha256 for _, item in group}) < 2:
-            continue
-        editions = {}
-        for index, item in group:
-            editions.setdefault(item.sha256, (index, item))
-        hints = defaultdict(list)
-        for sha, (index, item) in editions.items():
-            hints[_edition_hint(item).casefold()].append((sha, index, item))
-        for members in hints.values():
-            for number, (_, index, item) in enumerate(sorted(members, key=lambda entry: entry[0])):
-                hint = _edition_hint(item)
-                suffix = (hint + ', ' if hint else '') + 'version ' + _version_letter(number) \
-                    if len(members) > 1 or not hint else hint
-                result[index] = f'{item.title} ({suffix})'
-        # Every alias of one SHA uses the same destination title.
-        for index, item in group:
-            result[index] = result[editions[item.sha256][0]]
-    return result
+    """The export title of each edition of a game that has several in the batch, or that the queue labelled (editions.py:
+    the machine's label, then the file's name, then « version A/B »)."""
+    from . import editions
+    return {index: f'{items[index].title} ({label})' for index, label in editions.labels(items).items()}
 
 
 def _embedded_export_identity(path: Path) -> str | None:
@@ -508,9 +475,12 @@ class _OutputNames:
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
         target = None
+        plain = executable_name(item.title)
         for name in sorted(own_names, key=lambda value: (value.casefold() != base.casefold(), value.casefold())):
-            preserved_edition = (export_title is None and
-                re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \([^)]*\)' + (r'\.exe' if os.name == 'nt' else ''), name))
+            # An edition converted already keeps its name, whatever label the batch gives it now (« A-Train (version B) »
+            # or « A-Train » stays when its label becomes « De »: Arthur, 21 December 2026, no rename on a reconversion).
+            preserved_edition = re.fullmatch(re.escape((plain[:-4] if os.name == 'nt' else plain)) + r'(?: \([^)]*\))?'
+                                             + (r'\.exe' if os.name == 'nt' else ''), name)
             if (name == base or preserved_edition or
                     re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name)) and \
                     self.owners.get(name.casefold()) == {item.sha256} and \

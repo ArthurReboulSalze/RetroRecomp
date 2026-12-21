@@ -410,6 +410,7 @@ class QueueScan:
             bridge.save_queue()
         bridge.channel.event('scan_done', again=self.again)
         bridge.learn_titles()
+        bridge.label_editions()
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
@@ -823,6 +824,22 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.channel.event('titles', titles=titles)
             self.log(self.tr('titles_readable', count=len(titles)))
 
+    def label_editions(self):
+        """The queue's editions of one game told apart (editions.py: « A-Train (De) », « A-Train (Fr) »), as their executables
+        are or will be named; the titles that change go as one `titles` event. Nothing is relabelled while a line converts:
+        a running game's export name is chosen from its label."""
+        from .editions import queue_titles
+        if self.converting:
+            return
+        shown = self.__dict__.setdefault('shown_titles', {})
+        rows = [(key, item, (self.results.get(key) or {}).get('executable')) for key, item in list(self.items.items())]
+        titles = {key: title for key, title in queue_titles(rows).items() if title != shown.get(key, self.items[key].title)}
+        shown.update(titles)
+        for key in [key for key in shown if key not in self.items]:
+            shown.pop(key)
+        if titles:
+            self.channel.event('titles', titles=titles)
+
     def op_scan_cancel(self):
         self.scan_cancel.set()
         return {}
@@ -862,6 +879,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     except OSError:
                         pass
         if not reload:
+            self.label_editions()
             self.save_queue()                   # a reload saves once its files are read again
         return {}
 

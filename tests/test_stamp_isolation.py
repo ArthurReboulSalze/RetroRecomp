@@ -676,7 +676,7 @@ class JudgeModuleTests(unittest.TestCase):
         # accepted) and the merge of duplicate folders; it locates and moves folders, never what a report holds
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
