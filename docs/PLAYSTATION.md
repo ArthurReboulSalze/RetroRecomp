@@ -43,6 +43,11 @@ compared with the figures of a machine whose game code is translated, and it say
 - **An EBOOT made by a PSP tool** may carry a table of contents of its own, the same on every disc (one data track, lead-out 27:19:22): since
   1.15.7 the game gets the whole image the EBOOT holds, and the log and the report say « the disc's table of contents was shorter than its data:
   the data was used ». Before, the disc was cut there and the game stopped after the PlayStation logo (Arthur's French Command & Conquer).
+  Such a table lists no music track either: when the EBOOT holds CD audio after its data (six of the test library's European EBOOTs, WipEout
+  2097 and Ridge Racer among them), the game finds none and that music is not heard. Since 1.15.7 the log and the report say so (« the EBOOT
+  holds CD audio after its data, but its table of contents … lists no music track »; `psx_pack.unlisted_audio`: 64 sectors sampled over the
+  data, CD audio has no sector sync and is not zeros; on the NAS's fifteen discs with that table, 0 against 49 to 62 of 64). A CUE/BIN or CHD
+  of the same disc has the tracks. Rebuilding them from the audio the EBOOT holds was studied, not done: the boundaries need a reference.
 - **CHD images** (since 1.10.0): MAME's compressed CD images, versions 4 and 5, with any of their codecs (LZMA, Deflate, FLAC for
   the audio tracks, Zstandard). The track table and the identity are read by the pure-Python CHD reader shared with the PC Engine CD
   (`retrorecomp/cd_chd.py`); the whole disc is decoded by libchdr (BSD-3-Clause, the PC Engine CD's pinned revision), built once with
@@ -273,7 +278,8 @@ A conversion plays its routes headless twice: on the observing build (the interp
 executable that is published (the disc inside it, its native steps): an attract route without input and a play route (Start and
 Cross through the title screens, then a deterministic walk), plus long routes at the higher scan levels. It requires a picture
 that changes and, on every frame of every route, the same picture, sound and RAM in both processes; it checks F8/F9 in a fresh
-process and the refusal of a damaged state. It also checks the controls of the published game: each one, pressed alone on
+process and, since 1.15.7, that twenty damaged states are refused and left as they were and that loading a missing state creates
+nothing (`conversion_gates.check_quick_states`, the PC Engine's check; `retrorecomp/console16_states.py`). It also checks the controls of the published game: each one, pressed alone on
 each player's pad, must reach exactly its own button of the console, and no pad may be in analog mode at power-on.
 The game is published as built (not compressed: the disc follows the program).
 
@@ -304,8 +310,10 @@ Each line is one measure; none says anything about the others. The record is in
   Turismo 2's licence drive: 24 % interpreted before the owner's hints were taken, 2.2 % after).
 - **CPU fidelity**: every frame of every route equals the core's interpreter in RAM, picture, sound and CPU state (registers, COP0,
   GTE). Independently of any game, 55,000 R3000A vectors pass on the interpreter and on the native steps, and 1,150 GTE vectors
-  pass on the GTE. The CPU vectors come from ares's model, not from a console, and hold no COP0 or GTE instruction: this is
-  agreement with a model, not proof against the silicon.
+  pass on the GTE; since 1.15.7 (21 December 2026) the GTE vectors also pass as COP2 instructions through the interpreter and the
+  native steps (1,100 commands, and 50 register tests moved by MTC2/CTC2/MFC2/CFC2). The CPU vectors come from ares's model, not
+  from a console, and hold no COP0 or GTE instruction: this is agreement with a model, not proof against the silicon; the GTE's
+  values were recorded on a console by their author, and ps1-tests' cpu/cop passes 19 of 19 on the delivered game.
 - **Hardware fidelity**: Beetle's. Measured on named behaviours only (`tools/psx_hardware_selftest.py`, 15 November 2026): the GPU
   tests of ps1-tests, booted through the BIOS like a game, draw what a console drew on 9 of 11 to the pixel, the CLUT cache and line
   ends apart; the timer, DMA and CD-ROM tests print cycle counts that differ from the console's ([QUALIFICATION.md](QUALIFICATION.md)).

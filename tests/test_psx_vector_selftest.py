@@ -106,6 +106,37 @@ class VectorSelftestTest(unittest.TestCase):
             self.assertIn('gte/tests.c: differs from the pinned file', fetch.problems(Path(folder)))
             self.assertNotEqual(hashlib.sha256(b'changed').hexdigest(), fetch.GTE_SHA256)
 
+    def test_the_two_line_endings_of_the_gte_file_are_one_pin(self):
+        self.assertNotEqual(fetch.GTE_SHA256, fetch.GTE_SHA256_LF)
+        with tempfile.TemporaryDirectory() as folder:
+            gte = fetch.gte_file(folder)
+            gte.parent.mkdir(parents=True)
+            gte.write_bytes(b'line\r\n')                  # not the file: both digests refuse it, whatever its endings
+            self.assertIn('gte/tests.c: differs from the pinned file', fetch.problems(Path(folder)))
+
+    def test_the_cop2_words(self):
+        records = [([0] * 64, 0x0180001, [0] * 64), ([0] * 64, tool.GTE_NO_COMMAND, [0] * 64), ([0] * 64, 0x4A280030, [0] * 64)]
+        words = tool.cop2_words(records)
+        self.assertEqual(words[:2], [0x4A180001, 0x4A280030])         # each command as a COP2 instruction, whatever its high bits
+        moves = words[2:]
+        self.assertEqual(len(moves), 128)
+        self.assertEqual(moves[0], 0x48810000)                         # MTC2 r1, data register 0
+        self.assertEqual(moves[32 + 31], 0x48C1F800)                   # CTC2 r1, control register 31
+        self.assertEqual(moves[64 + 15], 0x48027800)                   # MFC2 r2, data register 15
+        self.assertEqual(moves[96], 0x48420000)                        # CFC2 r2, control register 0
+
+    def test_the_cop2_lines_and_their_regressions(self):
+        log = ('{"gte_cop2":{"path":"interpreter","commands":{"total":4,"passed":4},"transfers":{"total":2,"passed":2},"without_step":0}}\n'
+               '{"gte_cop2_failure":7,"path":"native","opcode":"00180001"}\n'
+               '{"gte_cop2":{"path":"native","commands":{"total":4,"passed":3},"transfers":{"total":2,"passed":2},"without_step":1}}\n')
+        report = tool.parse_log(log)
+        self.assertEqual(tool.cop2_failed(report['gte_cop2']['interpreter']), 0)
+        self.assertEqual(tool.cop2_failed(report['gte_cop2']['native']), 2)
+        self.assertEqual(len(report['gte_cop2_failures']), 1)
+        baseline = {'gte_cop2': {'interpreter': report['gte_cop2']['interpreter'], 'native': report['gte_cop2']['interpreter']}}
+        wrong = tool.regressions({'gte_cop2': report['gte_cop2']}, baseline)
+        self.assertEqual(wrong, ['GTE through COP2 (native): 2 failures, 0 in the baseline'])
+
 
 if __name__ == '__main__':
     unittest.main()

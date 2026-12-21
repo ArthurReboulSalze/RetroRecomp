@@ -240,6 +240,26 @@ class DiscReaders(unittest.TestCase):
         notes = psx_conversion.container_notes([SimpleNamespace(container='pbp')], self.dir / 'p.pbp')
         self.assertEqual(notes, [psx_conversion.TOC_NOTE])      # said in the log and the report's route_warnings
 
+    def test_an_eboot_that_holds_cd_audio_its_table_does_not_list_is_named(self):
+        """Arthur's European EBOOTs (21 December 2026): six hold their CD audio after the data under a PSP tool's one-track table, so the
+        game finds no music track. Said in the log and the report; a table that lists its audio, or a disc without audio, says nothing."""
+        from types import SimpleNamespace
+        from retrorecomp import psx_conversion, psx_pack
+        self.raw = b''.join(raw_sector(i, self.user[i] if i < len(self.user) else b'') for i in range(120))
+        self.audio = audio_track(120)
+        cases = ((None, []), (20, [1]))         # the disc's own table (audio listed); a PSP tool's table (none listed)
+        for leadout, expected in cases:
+            (self.dir / 'm.pbp').write_bytes(self.pbp_image(1, leadout=leadout))
+            self.assertEqual(psx_pack.unlisted_audio(self.dir / 'm.pbp'), expected, leadout)
+        notes = psx_conversion.container_notes([SimpleNamespace(container='pbp')], self.dir / 'm.pbp')
+        self.assertEqual(notes, [psx_conversion.TOC_NOTE, psx_conversion.AUDIO_NOTE])
+        self.audio = bytes(len(self.audio))     # a data disc padded with zeros: not music
+        (self.dir / 'z.pbp').write_bytes(self.pbp_image(1, leadout=20))
+        self.assertEqual(psx_pack.short_tables(self.dir / 'z.pbp'), [1])
+        self.assertEqual(psx_pack.unlisted_audio(self.dir / 'z.pbp'), [])
+        self.assertEqual(psx_conversion.container_notes([SimpleNamespace(container='pbp')], self.dir / 'z.pbp'),
+                         [psx_conversion.TOC_NOTE])
+
     def test_signed_pbp_is_refused(self):
         (self.dir / 's.pbp').write_bytes(self.pbp_image(1, signed=True))
         with self.assertRaisesRegex(psx_disc.DiscError, 'signed'):
