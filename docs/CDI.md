@@ -36,6 +36,12 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
   film froze the player. The replacement is ours; the fact is from MAME's `cdicdic.cpp`. The conversion now names a route whose picture and sound both end long before it.
 - **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
   that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
+- **A change of disc while the game runs** (the tray out and in again, by the game's own eject or by « Change disc »). The disc status (B0) now carries bit 6 of
+  its disc byte from the first tray closing on, which makes the CD driver ask for the disc base (B1) as the 220 F2's own driver does (42d41c to 42d42e); without
+  it the driver waited for ever for a base it had never asked for. And the first read after a change starts on the data buffer after the last sector's, as the
+  drive's own alternation does: the driver reads the other buffer when two sectors in a row have the same turn, and the file system refused the new disc's label
+  (E$BTyp). The replacements are ours; the driver's side of both is read in the driver's own code, and MAME's `cdislavehle.cpp` and `cdicdic.cpp` do neither (MAME
+  models no tray and no change of disc). A game that never changes disc runs as before.
 
 | Player ROM (512 KiB) | SHA-1 | |
 |---|---|---|
@@ -98,8 +104,8 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
   films with their sound, title menu, options, mission screen and the action level play; every route matches the interpreted reference (code run
   from the cartridge's own RAM and ROM is translated like the player's; the share still interpreted was 14 % in the first 3,800 fields and 1 to 3 %
   after, per CPU in the report); a quick state taken during a film loads in a new process to the same pictures, sound and memory; « Resume last
-  session » brings the game back where it was. **Known limit**: changing from disc 1 to disc 2 hangs the game (a black screen; the interpreted
-  reference does the same), so the mission that asks for disc 2 from disc 1 does not go on; starting on disc 2 and changing to disc 1 works.
+  session » brings the game back where it was. The mission that asks for disc 2 from disc 1 goes on: the game opens the tray, « Change disc » puts disc 2 in,
+  Play on its prompt starts the disc 2 films (the freeze of this step was in the player's change of disc, above; the interpreted reference had it too).
   This says nothing about gameplay validation, hardware fidelity (the decoders are ours, not the chips' microcode) or physical latency. The
   warning above stays until a game is proved from its first disc to the end.
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.

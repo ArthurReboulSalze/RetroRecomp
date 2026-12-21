@@ -87,6 +87,26 @@ EDITS = (
     # 220 F2 ROM). The engine kept the interrupt of the last sector when the driver stopped a play, so the CPU served it for ever (Link: The Faces of Evil, a press in the
     # first 90 fields of its film). What a write without bit 14 does is a fact of MAME's cdicdic.cpp.
     ('cdic.c', '\t\tif (!(v & 0x4000))\n\t\t\tstop(c);\n', '\t\tif (!(v & 0x4000))\n\t\t{\n\t\t\tstop(c);\n\t\t\tc->xbuf &= 0x7fff;\n\t\t}\n', 1),
+    # A change of disc (the tray out and in again, by the game's own eject or by the player's hand). The player's CD driver learns the disc's base from a second
+    # request (B1), which it makes only when the status (B0) has bit 6 of its disc byte set; the engine never set it, so after a change the driver kept waiting for a
+    # base it had never asked for, for ever (Creature Shock, the disc 1 to disc 2 prompt: a black screen). Bit 6 is that bit in both the 220 F2's driver (42d41c to
+    # 42d42e) and the driver the game loads. It is set from the first tray closing on, so a game that never changes disc runs exactly as before.
+    ('slave.h', '\tuint8_t status[3];          /* the last status reported */\n',
+     '\tuint8_t status[3];          /* the last status reported */\n\tint fresh;                  /* a tray closed: the status asks for the disc base (bit 6) */\n\tint swapped;                /* the tray just closed (the CDIC takes it once) */\n', 1),
+    ('slave.c', '\t\tb[1] = (uint8_t)s->disc;\n', '\t\tb[1] = (uint8_t)(s->disc | (s->fresh ? 0x40 : 0));\n', 1),
+    ('slave.c', '\t\ts->tray = s->tray == SLAVE_TRAY_OPENING ? SLAVE_TRAY_OPEN : SLAVE_TRAY_CLOSED;\n\t\treport_status(s);\n',
+     '\t\ts->tray = s->tray == SLAVE_TRAY_OPENING ? SLAVE_TRAY_OPEN : SLAVE_TRAY_CLOSED;\n\t\tif (s->tray == SLAVE_TRAY_CLOSED)\n\t\t\ts->fresh = s->swapped = 1;\n\t\treport_status(s);\n', 1),
+    ('slave.c', '\ts->sent_x = s->sent_y = -1;\n\ts->tray = SLAVE_TRAY_CLOSED;\n}\n', '\ts->sent_x = s->sent_y = -1;\n\ts->tray = SLAVE_TRAY_CLOSED;\n\ts->fresh = s->swapped = 0;\n}\n', 1),
+    # The driver keeps the data buffer's turn (bit 0 of the data buffer register) at each sector in, and when the next one has the same turn it takes it for a sector it
+    # missed and reads the other buffer (42d4c0, 7d0f0 in the driver the game loads). The engine started every read on buffer 1, whatever the turn of the last sector
+    # before it: the first read after a change of disc, which interrupts a film in the middle, then read the wrong buffer and the file system refused the disc's
+    # label (E$BTyp). The first read after a change now starts on the turn after the last sector's, as the drive's own alternation does.
+    ('cdic.h', '\tint play_started;           /* a buffer has been played (the next one frees it) */\n',
+     '\tint play_started;           /* a buffer has been played (the next one frees it) */\n\tint swapped;                /* a disc was changed: the next read starts on the turn after the last sector\'s */\n\tint last_buf;               /* the turn (bit 0 of the data buffer register) of the last sector in */\n', 1),
+    ('cdic.c', '\tc->data_next ^= 1;\n\tuint8_t *b = c->ram + (c->dbuf & 5) * 0xa00;\n', '\tc->last_buf = c->dbuf & 1;\n\tc->data_next ^= 1;\n\tuint8_t *b = c->ram + (c->dbuf & 5) * 0xa00;\n', 1),
+    ('cdic.c', '\t\tc->dbuf = v;\n\t\tc->data_next = !(v & 1);\n',
+     '\t\tc->data_next = c->swapped && (v & 0x8000) ? !c->last_buf : !(v & 1);\n\t\tif (v & 0x8000)\n\t\t\tc->swapped = 0;\n\t\tc->dbuf = v;\n', 1),
+    ('cdi.c', '\t\t\tslave_line(&m->io);\n', '\t\t\tslave_line(&m->io);\n\t\t\tif (m->io.swapped)\n\t\t\t{\n\t\t\t\tm->io.swapped = 0;\n\t\t\t\tm->cd.swapped = 1;\n\t\t\t}\n', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),

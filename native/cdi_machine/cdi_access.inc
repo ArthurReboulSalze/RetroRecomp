@@ -90,10 +90,10 @@ static const struct { size_t at, size; } rr_state[] = {
     S(vdsc.cursor_ctl), S(vdsc.cursor_pat), S(vdsc.line), S(vdsc.field_lines), S(vdsc.blank_lines), S(vdsc.active_lines), S(vdsc.parity), S(vdsc.vac),
     S(vdsc.dca), {offsetof(cdi, vdsc.fields), 4}, S(vdsc.blink), S(vdsc.width), S(vdsc.height),
     S(io.q), S(io.head), S(io.count), S(io.ready), S(io.delay), S(io.in), S(io.nin), S(io.pal), S(io.polling), S(io.x), S(io.y), S(io.buttons), S(io.sent_x),
-    S(io.sent_y), S(io.sent_buttons), S(io.moved), S(io.reset), S(io.report_lines), S(io.tray), S(io.tray_lines), S(io.disc), S(io.status), S(io.lcd), S(io.nlcd),
+    S(io.sent_y), S(io.sent_buttons), S(io.moved), S(io.reset), S(io.report_lines), S(io.tray), S(io.tray_lines), S(io.disc), S(io.status), S(io.fresh), S(io.swapped), S(io.lcd), S(io.nlcd),
     S(io.muted), S(io.atten),
     S(cd.ram), S(cd.command), S(cd.time), S(cd.file), S(cd.channel), S(cd.audio_channel), S(cd.abuf), S(cd.xbuf), S(cd.zbuf), S(cd.ivec), S(cd.dbuf),
-    S(cd.mode), S(cd.one), S(cd.lba), S(cd.wait), S(cd.phase), S(cd.xa_old), S(cd.play), S(cd.play_addr), S(cd.play_wait), S(cd.play_started), S(cd.fresh),
+    S(cd.mode), S(cd.one), S(cd.lba), S(cd.wait), S(cd.phase), S(cd.xa_old), S(cd.play), S(cd.play_addr), S(cd.play_wait), S(cd.play_started), S(cd.swapped), S(cd.last_buf), S(cd.fresh),
     S(cd.audio_next), S(cd.data_next), S(cd.audio_phase), S(cd.rs_pos), S(cd.rs_prev), S(cd.out), S(cd.out_head), S(cd.out_count), S(cd.out_ready),
     S(cd.out_phase), S(cd.atten), S(cd.muted),
     S(vdsc.fb),                 /* the last one: the digest leaves the picture out, it follows from the rest */
