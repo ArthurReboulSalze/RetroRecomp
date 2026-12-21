@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from retrorecomp import route_verdict
+from retrorecomp import atarist_notes, route_verdict
 from retrorecomp.i18n import log_text, tr
 from retrorecomp.languages import LANGUAGES
 
@@ -42,6 +42,14 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(route_verdict.verdict(report), {'kind': 'needs_tos', 'routes': 2, 'interpreted_percent': None})
         self.assertIsNone(route_verdict.verdict({**report, 'tos_note': None}))          # the player's own TOS
         self.assertIsNone(route_verdict.verdict({**report, 'source_identity': '0' * 64}))
+
+    def test_the_dumps_marked_as_needing_ataris_tos_agree_with_the_st_notes(self):
+        # Two tables say it (atarist_notes is in the ST's game stamp, this one is in none): neither may move without the other.
+        said = {identity for identity, note in atarist_notes.ROUTE_STOPS.items() if 'on EmuTOS' in note and 'TOS 1.04' in note}
+        self.assertEqual(len(said), 2)
+        self.assertLessEqual(said, route_verdict.NEEDS_ATARI_TOS)
+        for identity in route_verdict.NEEDS_ATARI_TOS & set(atarist_notes.ROUTE_STOPS):
+            self.assertIn(identity, said, atarist_notes.ROUTE_STOPS[identity])
 
     def test_the_words_are_in_the_eight_languages_and_the_log_line_is_translated(self):
         for key in ('route_verdict_black', 'route_verdict_still', 'route_verdict_needs_tos'):

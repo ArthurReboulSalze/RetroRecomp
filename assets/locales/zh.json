@@ -312,7 +312,7 @@
     "created_look": "已完成 · 请检查画面",
     "route_verdict_black": "使用前请检查此游戏：在所有测试路线上画面几乎一直是黑色（路线数：{log}）。",
     "route_verdict_still": "使用前请检查此游戏：在所有测试路线上画面很早就停止变化（路线数：{log}）。",
-    "route_verdict_needs_tos": "需要 Atari 的 TOS 1.04（EmuTOS 无法运行）：请将你的 TOS 放入 BIOS 文件夹，然后重新转换。",
+    "route_verdict_needs_tos": "需要 Atari 的 TOS 1.04（EmuTOS 无法运行）：请在“选项 > Atari ST”中指定你的 TOS，然后重新转换。",
     "route_verdict_interpreted": "其中处理器最多有 {percent} % 由解释器运行",
     "fallback16": "已测试路线上的备用解释器（最多）：主 CPU {opcodes} 条 · 声音 CPU {audio_opcodes} 条 · 硬件尚未验证",
     "fallback_other_cpu": "处理器 {number}（{name}）{opcodes} 条指令",

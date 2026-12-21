@@ -312,7 +312,7 @@
     "created_look": "Creato · controlla l'immagine",
     "route_verdict_black": "Controlla questo gioco prima di farci affidamento: l'immagine è quasi sempre nera su tutti i percorsi di prova (percorsi: {log}).",
     "route_verdict_still": "Controlla questo gioco prima di farci affidamento: l'immagine smette di muoversi molto presto su tutti i percorsi di prova (percorsi: {log}).",
-    "route_verdict_needs_tos": "Richiede il TOS 1.04 di Atari (EmuTOS non lo esegue): aggiungi il tuo alla cartella BIOS e converti di nuovo.",
+    "route_verdict_needs_tos": "Richiede il TOS 1.04 di Atari (EmuTOS non lo esegue): aggiungi il tuo in Opzioni > Atari ST e converti di nuovo.",
     "route_verdict_interpreted": "lì fino al {percent} % del processore era interpretato",
     "fallback16": "Fallback sui percorsi provati, al massimo: CPU principale {opcodes} istruzioni · CPU audio {audio_opcodes} istruzioni · hardware non verificato",
     "fallback_other_cpu": "processore {number} ({name}) {opcodes} istruzioni",

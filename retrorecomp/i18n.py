@@ -1465,7 +1465,7 @@ STRINGS = {
     'created_look': ('Ready · check the picture', 'Créé · image à vérifier'),
     'route_verdict_black': ('Check this game before counting on it: the picture is nearly always black on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image est presque toujours noire sur tous les parcours de test (parcours : {log})."),
     'route_verdict_still': ('Check this game before counting on it: the picture stops moving very early on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image se fige très tôt sur tous les parcours de test (parcours : {log})."),
-    'route_verdict_needs_tos': ("Needs Atari's TOS 1.04 (EmuTOS cannot run it): add yours to the BIOS folder, then convert again.", "Demande le TOS 1.04 d'Atari (EmuTOS ne le fait pas tourner) : ajoute le tien au dossier BIOS, puis reconvertis."),
+    'route_verdict_needs_tos': ("Needs Atari's TOS 1.04 (EmuTOS cannot run it): add yours in Options > Atari ST, then convert again.", "Demande le TOS 1.04 d'Atari (EmuTOS ne le fait pas tourner) : ajoute le tien dans Options > Atari ST, puis reconvertis."),
     'route_verdict_interpreted': ('up to {percent} % of the processor was interpreted there', "jusqu'à {percent} % du processeur y était interprété"),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
