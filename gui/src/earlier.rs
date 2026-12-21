@@ -1,7 +1,7 @@
 //! The exes made one per disc of a game before its discs were one game (a PlayStation game converted before 1.15.7): the row's
 //! « Keep both » or « Replace » in its menu, and « Remove » or « Keep » once the line has converted it. The converter finds them, takes
-//! disc 1's name on « Replace » and sends them to the Recycle Bin on « Remove », their saves kept (ui_bridge_earlier.py); this file
-//! asks and words the answers.
+//! disc 1's name on « Replace » and removes them on « Remove » (to the Recycle Bin, for good on a drive without one, which the
+//! question says as « Delete game » does), their saves kept (ui_bridge_earlier.py); this file asks and words the answers.
 
 use crate::app::{Action, App, Ui};
 use crate::extras::XAct;
@@ -22,9 +22,11 @@ pub(crate) fn earlier_items(ui: &Ui, info: &Json, free: bool) -> Vec<Item> {
                          items: vec![radio(ui.tr("earlier_keep_both"), !replace, false), radio(ui.tr("earlier_replace"), replace, true)] }]
 }
 
-/// The question after the line: these disc exes (« • name » lines) of these rows, Remove or Keep (Keep by default).
-pub(crate) fn earlier_dialog(ui: &Ui, keys: Vec<String>, names: &[String]) -> Dialog {
-    let message = ui.strings.f("earlier_notice", &[("names", Arg::S(names.join("\n")))]);
+/// The question after the line: these disc exes (« • name » lines) of these rows, Remove or Keep (Keep by default). `trash`: they all
+/// have a Recycle Bin; else « Delete game »'s warning that the deletion is final.
+pub(crate) fn earlier_dialog(ui: &Ui, keys: Vec<String>, names: &[String], trash: bool) -> Dialog {
+    let notice = ui.strings.f("earlier_notice", &[("names", Arg::S(names.join("\n")))]);
+    let message = format!("{notice}\n\n{}", ui.tr(if trash { "delete_game_trash" } else { "delete_game_final" }));
     let choices = vec![
         Choice { label: ui.tr("earlier_remove"), note: String::new(), primary: false, action: Action::Extra(XAct::EarlierRemove(keys)) },
         Choice { label: ui.tr("earlier_keep"), note: String::new(), primary: true, action: Action::None },
@@ -48,12 +50,14 @@ impl App {
         }
         let mut keys = Vec::new();
         let mut names = Vec::new();
+        let mut trash = true;
         for row in &self.ui.queue.rows {
             let earlier = row.result.get("earlier").arr();
             if row.status != "success" || earlier.is_empty() || self.ui.extras.earlier_asked.contains(&row.key) {
                 continue;
             }
             keys.push(row.key.clone());
+            trash &= earlier.iter().all(|part| { let flag = part.get("trash"); flag.is_null() || flag.bool() });
             names.extend(earlier.iter().map(|part| {
                 let name = std::path::Path::new(part.get("executable").str()).file_name().map(|name| name.to_string_lossy().into_owned());
                 format!("• {}", name.unwrap_or_default())
@@ -63,7 +67,7 @@ impl App {
             return;
         }
         self.ui.extras.earlier_asked.extend(keys.iter().cloned());
-        let dialog = earlier_dialog(&self.ui, keys, &names);
+        let dialog = earlier_dialog(&self.ui, keys, &names, trash);
         self.ui.overlay = Some(Overlay::Dialog(dialog));
     }
 
@@ -78,8 +82,6 @@ impl App {
         let kept: Vec<String> = answer.get("kept").arr().iter().map(|name| format!("• {}", name.str())).collect();
         let message = if let Some(error) = error {
             error
-        } else if answer.get("no_trash").bool() {
-            ui.tr("earlier_no_trash")
         } else if !kept.is_empty() {
             ui.strings.f("earlier_kept", &[("names", Arg::S(kept.join("\n")))])
         } else {

@@ -201,7 +201,7 @@ fn preview() {
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
-             ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-no-trash", 1120, 940, 1.0, false),
+             ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
              ("earlier-least", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
@@ -551,11 +551,11 @@ fn preview() {
                 items.extend(crate::earlier::earlier_items(&ui, &info, true));
                 items.extend([Item::Separator, Item::Command { label: ui.tr("open_rom_folder"), enabled: true, action: Action::None }]);
                 ui.overlay = Some(Overlay::Menu(Menu::new((420, 230), items)));
-            } else if name == "earlier-no-trash" {
-                ui.overlay = crate::overlay::Dialog::notice("Retro-Recomp".into(), ui.tr("earlier_no_trash"), ui.tr("dialog_ok")).map(Overlay::Dialog);
             } else {
+                // earlier-final: the exes on a network or removable drive, where « Remove » deletes them for good
                 let names = ["• Command & Conquer.exe".to_string(), "• Command & Conquer (2).exe".to_string()];
-                ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names)));
+                let trash = name != "earlier-final";
+                ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names, trash)));
             }
         }
         if name == "menu" {

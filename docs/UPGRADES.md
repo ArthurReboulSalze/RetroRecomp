@@ -306,7 +306,8 @@ The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (
 per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
 memory cards stay beside them. When such exports are in the games folder, the row's menu offers « Old exes, one per disc »: Keep both (the default, the new game
 gets a name of its own) or Replace disc 1's exe (it goes to the Recycle Bin and the new game takes its name). After the line, the disc exes still there are
-offered to the Recycle Bin (Remove) or kept (Keep, the default); their saves always stay, and nothing is deleted for good: with no Recycle Bin the files are kept.
+removed (Remove, as Delete game does: to the Recycle Bin, for good on a network or removable drive, which the question says) or kept
+(Keep, the default); their saves always stay.
 The new game's memory card is made from the disc exes' cards the first time it is delivered, never over a card (`earlier_exports.py`, `psx_cards.py`).
 Compiled Games and the front-end's gamelist show a disc exe beside its whole game as « (Disc 2 of 2) ». In a multiplayer room, a guest whose discs are grouped
 otherwise than the host's is told « other version », by the identity rules, instead of « not found ». Nothing here moves a stamp beyond the PlayStation's.

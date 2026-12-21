@@ -31,7 +31,8 @@ compared with the figures of a machine whose game code is translated, and it say
   found by their reports (each disc alone has the identity the report's `rom.disc_games` lists; `earlier_exports.py`). The row's menu offers
   « Old exes, one per disc » › Keep both (default: the new game gets a name of its own) or Replace disc 1's exe: that exe, its report folder and its
   settings go to the Recycle Bin and the new game takes its name; with no Recycle Bin, or the exe in use, the new game keeps a name of its own
-  and the log says why. After the line, the disc exes still there are asked about once: Remove (to the Recycle Bin) or Keep (default). Saves are
+  and the log says why. After the line, the disc exes still there are asked about once: Remove or Keep (default); Remove works like Delete game (to the
+  Recycle Bin, for good on a network or removable drive, which the question says). Saves are
   never removed. The new game's memory card is made from the disc exes' cards at its first delivery (`psx_cards.carry`: a save on both cards goes in
   once, the newer copy wins, what does not fit stays in its old card and the log names it); the old cards are only read, and a card the new game
   already has is never written over. In Compiled Games and the gamelist a disc exe beside its whole game reads « (Disc 2 of 2) ». In a multiplayer
