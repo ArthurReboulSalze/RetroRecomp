@@ -1150,7 +1150,7 @@ complete gameplay or latency.
 | G13 | Y | The 17 sets converted on the Debian 13 PC at the extended level: the CPU, RAM, picture and sound hashes of all 51 routes equal to Windows' | A game was not played interactively on Linux (window, sound, pad) | ? |
 | G14 | Y | Arthur played the eight panel games on 5 November 2026 (« les 8 marchent parfaitement ») and the 17 sets of the final pass on 6 November 2026, then decided that the CPS-2 leaves the experimental status (owner-acceptance table) | | ? |
 | G15 | Y | The five measures stay separate in the report, in [CPS2.md](CPS2.md) and in the interface; read on 6 November 2026 for this gate: the options note and the scan note in eight languages, the README and the documents that name the CPS-2, the report writer (`status`, `board_tier`, `hardware_fidelity_validated: false`, `full_game_validated: false`, no latency) | | ? |
-| G16 | P | The paths are shared like the CPS-1's (`cps2_knowledge`, experimental tier of the base, withdrawable with one line); none of the 17 sets observes a path | No path qualified: the games observe none | ? |
+| G16 | P | The paths are shared like the CPS-1's (`cps2_knowledge`, experimental tier of the base, withdrawable with one line); none of the 17 sets observes a path | No path qualified: the games observe none. 21 December 2026: `19xxu`, `ddtod` and `sfa3`, delivered files played headless on an attract route and five pseudo-random credited routes of 36,000 frames each (18 routes): 0 interpreted 68000 and Z80 instructions. What a player's own game records while playing stays on their PC: a CPS game sends only the paths its conversion's reference runs executed | ? |
 
 ## Nintendo NES: evidence behind its column (1 November 2026)
 
