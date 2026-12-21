@@ -129,6 +129,18 @@
    ],
    "why": "The vertical display window closes on the last line of every frame, a short one's too (vAmiga closed it on a long frame's only): Alien Breed: Tower Assault's title and menu began 18 lines low. Contributed by Lorenzo Castelletta (pull request 24).",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-vertical-display-window-closes-at-the-end-of-a-short-frame-too-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
   }
  ]
 }

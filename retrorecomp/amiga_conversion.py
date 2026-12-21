@@ -976,7 +976,9 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
     stamp = sdk_stamp()
-    base = ROOT / '.build/amiga' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]
+    # One folder per toolchain on Linux too: a build folder keeps its compiler in CMake's cache, so a conversion with the system's compilers
+    # after one with Retro-Anvil (or the reverse) reused the other's and failed the same way (GitHub issue 22).
+    base = ROOT / '.build/amiga' / (('win' if os.name == 'nt' else 'linux') + toolchain_suffix()) / stamp[:12]
     base.mkdir(parents=True, exist_ok=True)
     if not output:
         from .paths import games_directory
