@@ -526,8 +526,12 @@ Two changes of 1.15.7 move the LY=LYC interrupt of a visible line from dot 80 (w
 requests it when it shows the match in STAT (`adapt_lyc_interrupt` in `retrorecomp/gameboy_hardware.py`), and a halted CPU no longer skips from dot 0 to dot 80 of
 the line in one step (`adapt_halt_line_start` in `retrorecomp/gameboy_runtime.py`; the Game Boy only, the Color does not take that path). The picture test `dmg-acid2`,
 which changes registers from that interrupt in the middle of the picture, had 32 pixels in the wrong shade; it is now equal to its reference (0 differ, frames 30 and 60).
-The two suites, run again with both changes (engine `9150f87d`, the same archives): 144 of 152, test for test as on 4 December; `tools/gameboy_halt_selftest.py`
-finds no state difference.
+The two suites, run again with both changes (engine `9150f87d`, the same archives): 144 of 152, test for test as on 4 December.
+
+`tools/gameboy_halt_selftest.py` proves something else: that the halted fast-forward, which jumps over the dots where nothing can happen, changes nothing. It builds the
+runtime twice, as the converter makes it and as the exact reference (a halted CPU steps four cycles at a time in every mode), and compares the whole state after each of
+66,843 slices (48 authored scenarios, 6 frames each): no difference, with 165,812 long steps in the first build and none in the reference. Until 22 December 2026 its
+reference kept the jumps of the other modes and only lacked the one of mode 3, so it could not see `adapt_halt_line_start`.
 
 ### Letters missing in a menu of Final Fantasy Legend II
 

@@ -1,5 +1,5 @@
-/* Authored scenarios: the halted fast-forward of the pinned runtime, with or without the mode 3 bound of 1.6.7
- * (gameboy_runtime.adapt_halt_mode3). No original cartridge bytes or assets.
+/* Authored scenarios: the halted fast-forward of the converter's runtime against its exact reference, four cycles at a time
+ * (gameboy_runtime.adapt_halt_four_cycles). No original cartridge bytes or assets.
  *
  * A program that waits in HALT (`EI` or `DI`, then `HALT ; NOP ; clear IF ; JR` back to the HALT) runs in short slices of random length
  * (gb_run_cycles with a budget) on random video memory, sprites, scroll, window and palettes, with an interrupt source that wakes the CPU
@@ -8,9 +8,9 @@
  * memory blocks, the whole PPU and the sound unit's registers (not the lazy bookkeeping of its scheduling), and, in two further columns, the
  * count and the hash of the samples handed out so far.
  *
- * tools/gameboy_halt_selftest.py builds the runtime twice, with the bound and without, runs this on both and compares the traces line by
- * line: the state must be the same after every slice. ppu_tick is wrapped (the link option --wrap=ppu_tick) to count the long steps taken
- * inside mode 3, which the build without the bound never takes. */
+ * tools/gameboy_halt_selftest.py builds the runtime twice, with the fast-forward and as the reference, runs this on both and compares the
+ * traces line by line: the state must be the same after every slice. ppu_tick is wrapped (the link option --wrap=ppu_tick) to count the long
+ * steps, which the reference never takes. */
 #include "gb_state_compare.h"
 
 static uint8_t rom_image[0x8000];
@@ -190,6 +190,7 @@ int main(int argc, char** argv) {
             halted_slices += ctx->halted != 0;
             if (frame_end) gb_reset_frame(ctx);
         }
+        counted = NULL;                                                    /* the next console may get this address */
         gb_context_destroy(ctx);
     }
     fclose(trace);

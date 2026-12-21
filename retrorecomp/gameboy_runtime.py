@@ -131,6 +131,16 @@ def adapt_halt_line_start(source: str) -> str:
         '            break;\n')
 
 
+def adapt_halt_four_cycles(source: str) -> str:
+    """The exact reference of the halted fast-forward (the comparison build of tools/gameboy_halt_selftest.py, never a conversion): a halted CPU steps
+    one M-cycle at a time in every mode, as the runtime does for the Color. Applied after the fast-forward's own changes, so that they are what is
+    compared."""
+    return replace_once(source,
+        'static uint32_t gb_halt_fast_forward_cycles(GBContext* ctx, uint32_t run_start, uint32_t max_cycles) {\n    uint32_t cycles = 4;\n',
+        'static uint32_t gb_halt_fast_forward_cycles(GBContext* ctx, uint32_t run_start, uint32_t max_cycles) {\n    uint32_t cycles = 4;\n'
+        '    if (cycles == 4u) return cycles;   /* the reference build: no jump in any mode */\n')
+
+
 def adapt_unused_io_bits(source: str) -> str:
     """The pinned runtime returns the stored value for the registers it does not model, so a bit that is not wired reads back as it was
     written. On the original Game Boy such a bit reads 1: the serial control (bits 6 to 1), the timer control (bits 7 to 3), the
@@ -274,10 +284,10 @@ static bool gb_diff_compare_ppu''')
     path.write_text(source, encoding='utf-8')
 
 
-def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, title: str, halt_mode3_bound: bool = True,
+def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, title: str, halt_fast_forward: bool = True,
                             variant=None) -> None:
-    """`halt_mode3_bound=False` leaves the halted fast-forward as the pinned runtime has it: only tools/gameboy_halt_selftest.py asks for it,
-    to compare the two. `variant` (retrorecomp.gameboy.GameBoyVariant; none means the original Game Boy) says which machine the program is:
+    """`halt_fast_forward=False` builds the exact reference of the halted fast-forward (four cycles at a time): only tools/gameboy_halt_selftest.py asks
+    for it, to compare the two. `variant` (retrorecomp.gameboy.GameBoyVariant; none means the original Game Boy) says which machine the program is:
     its id, which keys the host kit and the feedback, and the model the runtime starts in."""
     model = variant.model if variant else 'dmg'
     system_id = variant.system_id if variant else 'gb'
@@ -425,8 +435,9 @@ def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, tit
     source = adapt_serial_phase(source)
     source = adapt_link_cable(source)
     source = adapt_halt_line_start(source)
-    if halt_mode3_bound:
-        source = adapt_halt_mode3(source)
+    source = adapt_halt_mode3(source)
+    if not halt_fast_forward:
+        source = adapt_halt_four_cycles(source)
     # The machine snapshot and digest (native/gb_machine_state.h) come last: they use the static core-state capture and restore above.
     # The link cable (native/gb_link.h) follows: it runs the original gb_run_cycles body (rr_gb_run_cycles_one) and the serial tick.
     source += '\n#include "gb_machine_state.h"\n#include "gb_link.h"\n'
