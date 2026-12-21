@@ -115,19 +115,27 @@ def liveness_moves(liveness) -> bool:
 
 
 TOC_NOTE = "the disc's table of contents was shorter than its data: the data was used"
+AUDIO_NOTE = ('the EBOOT holds CD audio after its data, but its table of contents (a PSP tool\'s own) lists no music track: the game '
+              'finds none, so that music is not heard (its other sounds play); a CUE/BIN or CHD of the same disc has the tracks')
 
 
 def container_notes(discs, path=None) -> list[str]:
-    """What a container cannot hold, or holds oddly (an EBOOT whose table of contents ends before its data: psx_pack.short_tables), said in
-    the log and in the report's `route_warnings`."""
+    """What a container cannot hold, or holds oddly (an EBOOT whose table of contents ends before its data: psx_pack.short_tables, and
+    holds CD audio it does not list: psx_pack.unlisted_audio), said in the log and in the report's `route_warnings`."""
     from . import psx_disc, psx_pack
     notes = [ISO_NOTE] if any(disc.container == 'iso' for disc in discs) else []
     try:
         short = psx_pack.short_tables(path) if path is not None else []
+        silent = psx_pack.unlisted_audio(path) if short else []
     except (psx_disc.DiscError, OSError, ValueError):
-        short = []
+        short, silent = [], []
+
+    def which(numbers):
+        return f' (disc {", ".join(map(str, numbers))})' if len(discs) > 1 else ''
     if short:
-        notes.append(TOC_NOTE + (f' (disc {", ".join(map(str, short))})' if len(discs) > 1 else ''))
+        notes.append(TOC_NOTE + which(short))
+    if silent:
+        notes.append(AUDIO_NOTE + which(silent))
     return notes
 
 
@@ -339,12 +347,15 @@ def check_inputs(executable: Path, folder: Path) -> dict:
 
 def identification_report(item, level: str = 'standard') -> dict:
     """The writer's keys for a disc that was identified and not converted: no measure is reported."""
+    from .systems.psx import PLAYSTATION
     return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
-            'system': {'id': 'psx', 'name': 'Sony PlayStation', 'status': 'experimental'}, 'target': target_id(),
+            # the profile's status (supported since 1.7.6), as the converted report says it; it read « experimental » until 1.15.7
+            'system': {'id': 'psx', 'name': 'Sony PlayStation', 'status': PLAYSTATION.status}, 'target': target_id(),
             'rom': {'name': item.path.name, 'serial': item.serial, 'region': item.region}, 'scan_level': level,
             'converted': False, 'disc': [d.metadata() for d in item.discs],
             'native_validation': {'passed': False, 'scope': 'not converted: nothing was compared',
-                                  'cpu_fidelity_validated': False, 'independent_cpu_oracle': False},
+                                  'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
+                                  'hardware_fidelity_validated': False, 'full_game_validated': False},
             'native_coverage': 'not converted', 'final_checks': [],
             'game_states': {'supported': False, 'fresh_process_verified': False},
             'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None}
