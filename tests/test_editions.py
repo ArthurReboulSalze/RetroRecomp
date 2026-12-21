@@ -128,6 +128,22 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a')]), {})
         self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a', edition='De')]), {0: 'A-Train (De)'})
 
+    def test_a_label_kept_is_never_given_to_another_edition(self):
+        def same(sha, **extra):
+            return item(f'/{sha}/Game.md', sha, 'Game', 'megadrive', **extra)
+        # by SHA-256 the new dump would be « version B », which the converted one is already
+        self.assertEqual(_variant_titles([same('a', edition='version B'), same('b')]), {0: 'Game (version B)', 1: 'Game (version A)'})
+        self.assertEqual(_variant_titles([same('a', edition='Version A'), same('b', edition='version B'), same('c'), same('d')]),
+                         {0: 'Game (Version A)', 1: 'Game (version B)', 2: 'Game (version C)', 3: 'Game (version D)'})
+        self.assertEqual(_variant_titles([same('c', edition='version A'), same('a'), same('b')]),
+                         {0: 'Game (version A)', 1: 'Game (version C)', 2: 'Game (version B)'})
+        # a label the brackets give is taken: the next way that tells them apart
+        europe = [item('/roms/Game (Europe).md', 'a', 'Game', 'megadrive'),
+                  item('/roms/Game (USA).md', 'b', 'Game', 'megadrive', edition='Europe')]
+        labels = _variant_titles(europe)
+        self.assertEqual(labels[1], 'Game (Europe)')
+        self.assertNotEqual(labels[0].casefold(), labels[1].casefold())
+
     def test_the_queue_shows_the_label_and_a_converted_game_its_executable_s(self):
         rows = [('r0', item(self.write('ATrainCz.lha'), 'a'), None),
                 ('r1', item(self.write('ATrainDe.lha'), 'b'), f'/out/A-Train (version B){EXE}'),
@@ -157,6 +173,14 @@ class KeptNameTests(unittest.TestCase):
         self.assertEqual(previous, [])
         target, _ = names.reserve(item('/roms/ATrainFr.lha', 'c'), 'A-Train (Fr)')
         self.assertEqual(target.name, f'A-Train{EXE}')
+
+    def test_a_name_with_two_bracket_groups_is_kept_with_or_without_the_queue(self):
+        for name in ('Game (version B) (2)', 'Game (Europe) (Beta)'):
+            title = editions.queue_titles([('r', item('/roms/Game.md', 'b', 'Game', 'megadrive'), f'/out/{name}{EXE}')])['r']
+            self.assertEqual(title, name, 'shown as its executable is named')
+            for export_title in (title, None):      # the queue's row, the command line
+                target, previous = self.names([(name + EXE, 'b')]).reserve(item('/roms/Game.md', 'b', 'Game', 'megadrive'), export_title)
+                self.assertEqual((target.name, previous), (name + EXE, []))
 
     def test_a_new_edition_takes_its_label(self):
         names = self.names([(f'A-Train (version B){EXE}', 'b')])

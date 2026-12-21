@@ -481,6 +481,7 @@ class _OutputNames:
     def reserve(self, item: BatchItem, export_title: str | None = None, replacing=None) -> tuple[Path, list[Path]]:
         """The exe's name and the earlier exes of the same game it replaces. `replacing` (earlier_exports.Earlier): an export of a part
         of this game whose name the row's « Replace » takes, when the game has no export of its own yet."""
+        from .editions import LABEL_PATTERN
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
         plain = executable_name(item.title)
@@ -493,7 +494,7 @@ class _OutputNames:
                 break
             # An edition converted already keeps its name, whatever label the batch gives it now (« A-Train (version B) »
             # or « A-Train » stays when its label becomes « De »: Arthur, 21 December 2026, no rename on a reconversion).
-            preserved_edition = re.fullmatch(re.escape((plain[:-4] if os.name == 'nt' else plain)) + r'(?: \([^)]*\))?'
+            preserved_edition = re.fullmatch(re.escape((plain[:-4] if os.name == 'nt' else plain)) + f'(?:{LABEL_PATTERN})?'
                                              + (r'\.exe' if os.name == 'nt' else ''), name)
             if (name == base or preserved_edition or
                     re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name)) and \
