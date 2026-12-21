@@ -143,7 +143,9 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # the revision is raised because the pins cover the whole generator, and dense_tables.py joins the pinned sources.
 # 18: megadrive_z80.py's variants name their body by a number into one table, and its offsets go through dense_tables (4 December 2026,
 # table slimming). The body run for each fetch is unchanged. A revision of its own, so that lead/wave3 never holds two generator states at 17.
-GENERATOR_REVISION = 18
+# 19: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
+# Musashi sets them).
+GENERATOR_REVISION = 19
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
 NATIVE_INPUTS = ('native/cps1_native.c', 'native/cps1_native.h', 'native/cps1_z80_native.h',

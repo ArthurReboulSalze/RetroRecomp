@@ -71,7 +71,9 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # 4 December 2026, revision unchanged: retrorecomp/neogeo_codegen.py writes the Neo Geo's step maps with retrorecomp/dense_tables.py (table
 # slimming). The X68000 takes only the decoder, the structural bodies and their keys from that file, which did not change, so its translated code
 # is the same and no RAM path can notice: the pin follows.
-GENERATOR_REVISION = 2
+# 3: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
+# Musashi sets them).
+GENERATOR_REVISION = 3
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h')
 GENERATOR_SOURCES = ('tools/x68000_native.py', 'tools/x68000_base74.py', 'retrorecomp/m68k_observed.py', 'retrorecomp/m68000.py', 'retrorecomp/m68000_state_rules.py',

@@ -221,6 +221,14 @@ The flip of the screen still turns the 320 columns the chips send. Reported by D
   for pixel (`tools/konami_mame_compare.py`).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## The shared 68000: what the review of 22 December settled (1.15.7)
+
+An independent review read the chain that every 68000 machine but the Amiga and the Atari ST runs on ([CPU_68000.md](CPU_68000.md)).
+
+- **`NEGX` borrows whenever X is set.** `NEGX` of zero with X set cleared C and X; the 68000 sets both, so a 64-bit negate followed by a third
+  limb or a branch on carry went wrong. The arcade boards already had it right; the Mega Drive, 32X, Mega-CD, Neo Geo, CPS-1, CPS-2 and X68000
+  now share the same line.
+
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only

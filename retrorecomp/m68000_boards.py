@@ -164,22 +164,15 @@ def write_semantics(project: Path, naming: Naming, *, encrypted: bool = False) -
     return engine, source
 
 
-def instruction_bodies(source: str, prefix: str, *, encrypted: bool = False, corrected: bool = True) -> dict[str, str]:
+def instruction_bodies(source: str, prefix: str, *, encrypted: bool = False) -> dict[str, str]:
     """The body of each operation. RESET tells the board through a hook and takes its clocks. For an encrypted CPU, CMPI.L on a data
-    register and RTE tell the board where Musashi calls its callbacks: before the flags, and before the frame is read. `corrected` False: the
-    shared bodies as the CPS-1 uses them (the comparison with its generator)."""
+    register and RTE tell the board where Musashi calls its callbacks: before the flags, and before the frame is read."""
     bodies = operation_bodies(source)
     bodies['MN_RESET'] = ('if (!(g_cpu.SR & SR_S))\n'
                           f'            return {prefix}_instruction_exception(next_pc, 8, ins->addr, 34);\n'
                           f'        {prefix}_reset_instruction();\n'
                           f'        {prefix}_arithmetic_cycles = CYC_RESET + CYC_INSTRUCTION[ins->words[0]];\n'
                           '        return M68KI_OK;')
-    if corrected:
-        # NEGX of zero with X set borrows: the shared helper looks at the operand alone and cleared C and X (seen by the differential runs of the
-        # review of 2 December 2026, absent from the vectors).
-        anchor = '            flags_sub(0u, a, r, sz);\n'
-        bodies['MN_NEGX'] = replace_counted(bodies['MN_NEGX'], anchor, anchor + '            if (x) g_cpu.SR |= SR_C | SR_X;\n', count=1,
-            error=lambda missing: ValueError('Pinned 68000 NEGX body changed; its correction is refused.'))
     if encrypted:
         anchor = '        if (ins->mnemonic == MN_CMPI) {\n'
         bodies['MN_CMPI'] = replace_counted(bodies['MN_CMPI'], anchor, anchor +

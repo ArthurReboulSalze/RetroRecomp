@@ -1,5 +1,5 @@
 {
- "revision": 4,
+ "revision": 5,
  "digest_changes_without_a_new_revision": {},
  "sources": {
   "retrorecomp/megacd_build.py": "557c0b9ac184da1ecf90660829a4eb747317afc3bfd3178f1a097869b70bb4b8",
