@@ -3,9 +3,10 @@
 `tools/fetch_sm83_vectors.py` caches the pinned corpus; this builds native/gb_sm83_vector_checks.c against the pinned runtime and
 runs every vector that touches plain memory (about 404,000 of 500,000). The interpreter is the reference the conversion compares the
 generated code with, so what it gets right here is what the lockstep comparison then carries to the translated code; the vectors do
-not run the generated code itself. Results: `.build/gb-sm83-selftest/results.json`; `KNOWN` below lists each family that differs and why.
+not run the generated code itself. `--model cgb` runs the same vectors against the runtime as the Game Boy Color build patches it.
+Results: `.build/gb-sm83-selftest/results.json` (`gb-sm83-selftest-cgb` for the Color); `KNOWN` below lists each family that differs and why.
 
-    python tools/gameboy_sm83_vector_selftest.py [--fetch]
+    python tools/gameboy_sm83_vector_selftest.py [--fetch] [--model cgb]
 """
 from pathlib import Path
 import argparse
@@ -19,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 from retrorecomp.platforms import build_executable, cmake_target_args
 from retrorecomp.core import run
-from retrorecomp.gameboy import _dependencies
+from retrorecomp.gameboy import COLOR, _dependencies
 from retrorecomp.gameboy_runtime import adapt_generated_project
 from retrorecomp.resources import embed_resources
 from retrorecomp.paths import ASSETS
@@ -45,7 +46,7 @@ EXPECTED = {'interpreter': (404358, 402589), 'ram_executor': (51654, 51654), 'ra
 LEFT_TO_THE_INTERPRETER = {'10', '76', 'c7', 'cf', 'd7', 'df', 'e7', 'ef', 'f7', 'ff'}
 
 
-def build(project: Path) -> Path:
+def build(project: Path, variant=None) -> Path:
     project.mkdir(parents=True, exist_ok=True)
     rom = bytearray(32768)
     rom[0x100:0x104] = bytes.fromhex('00 c3 50 01')     # an authored program; the runtime only needs a valid image
@@ -54,7 +55,7 @@ def build(project: Path) -> Path:
     log = project / 'build.log'
     run([compiler, project / 'fixture.gb', '-o', project, '--runtime-dir', engine / 'runtime',
          '--output-prefix', 'game', '--no-comments'], log=log, timeout=600)
-    adapt_generated_project(project, 'sm83-fixture', '0' * 64, 'Authored SM83 vector fixture')
+    adapt_generated_project(project, 'sm83-fixture', '0' * 64, 'Authored SM83 vector fixture', variant=variant)
     (project / 'game_resources.rc').write_text('1 RCDATA { 0 }\n', encoding='utf-8')
     embed_resources(project, {})
     with (project / 'CMakeLists.txt').open('a', encoding='utf-8') as out:
@@ -83,6 +84,7 @@ def plain_vectors(source: Path, destination: Path) -> int:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--fetch', action='store_true', help='fetch the corpus when it is not cached')
+    parser.add_argument('--model', choices=('dmg', 'cgb'), default='dmg', help='the runtime the vectors run against')
     args = parser.parse_args()
     cached = corpus.CACHE / corpus.REVISION / 'vectors.txt.gz'
     if not cached.is_file():
@@ -90,14 +92,16 @@ def main():
             raise SystemExit('The SM83 vectors are not cached: run tools/fetch_sm83_vectors.py (or pass --fetch).')
         corpus.fetch()
     manifest = json.loads((cached.parent / 'families.json').read_text(encoding='utf-8'))
-    project = ROOT / '.build/gb-sm83-selftest'
-    executable = build(project)
+    color = args.model == 'cgb'
+    project = ROOT / ('.build/gb-sm83-selftest-cgb' if color else '.build/gb-sm83-selftest')
+    executable = build(project, COLOR if color else None)
     vectors = project / 'vectors.txt'
     kept = plain_vectors(cached, vectors)
     output = run([executable, vectors], timeout=1800)
     (project / 'checks.log').write_text(output, encoding='utf-8')
     result = json.loads(next(line for line in output.splitlines() if line.startswith('{')))
     names = manifest['families']
+    result['model'] = args.model
     result['revision'] = corpus.REVISION
     result['corpus_sha256'] = manifest['corpus_sha256']
     result['vectors_on_plain_memory'] = kept
@@ -117,7 +121,7 @@ def main():
     unexplained += sorted(left ^ LEFT_TO_THE_INTERPRETER)
     result['unexplained_families'] = unexplained
     (project / 'results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-    print(json.dumps({key: result[key] for key in ('interpreter', 'ram_executor', 'ram_dispatch', 'unexplained_families')}), flush=True)
+    print(json.dumps({key: result[key] for key in ('model', 'interpreter', 'ram_executor', 'ram_dispatch', 'unexplained_families')}), flush=True)
     return 1 if unexplained else 0
 
 
