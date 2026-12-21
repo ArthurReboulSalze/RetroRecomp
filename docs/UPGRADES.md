@@ -394,6 +394,12 @@ The names a disc set is read from grow for every machine of CDs (the PlayStation
 « (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
 name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
 
+The same move of the stamp carries three checks of the conversion (`psx_conversion.py`, the PlayStation's own): each route row of the report says that the
+route equals its reference and that the routes ran on the delivered file (the release check read them as differing); the quick-state check refuses twenty
+damaged states and checks that loading a missing one creates nothing (`console16_states.py`, owned by the PlayStation alone); and an EBOOT whose table of
+contents lists no music track while it holds CD audio is named in the log and the report (its music is not heard; the game plays the same). A disc the
+conversion only identified reports the profile's status. No other machine's stamp moves.
+
 ## The queue's saved files in 1.15.7 (no stamp moves)
 
 What 1.15.6 left is read as it is; nothing is asked of the player.
