@@ -24,7 +24,7 @@ import os
 import re
 
 # The machines' readers of an edition's own label, by the kind of media a profile declares (`media_kinds`): the module's
-# `edition_parts(path, variant)`, a tuple of short strings by position. A table here, not a profile method: a profile's
+# `edition_parts(path, variant, read)`, a tuple of short strings by position (`read` False: from the name alone). A table here, not a profile method: a profile's
 # module is hashed as code into its machine's game stamps, and a file's name must move no export.
 EDITION_READERS = {'whdload': 'amiga_edition'}
 _SEPARATORS = ' _-.,;+'
@@ -43,8 +43,9 @@ def version_letter(number: int) -> str:
     return label
 
 
-def machine_parts(item) -> tuple[str, ...]:
-    """The parts of an edition's own label its machine reads (`EDITION_READERS`); () for a machine without a reader."""
+def machine_parts(item, read: bool = True) -> tuple[str, ...]:
+    """The parts of an edition's own label its machine reads (`EDITION_READERS`), without opening its file unless `read`; ()
+    for a machine without a reader."""
     from .systems import get_profile
     try:
         kinds = getattr(get_profile(item.system), 'media_kinds', None) or ()
@@ -53,8 +54,8 @@ def machine_parts(item) -> tuple[str, ...]:
     for kind in kinds:
         if kind in EDITION_READERS:
             try:
-                found = import_module('.' + EDITION_READERS[kind], __package__).edition_parts(item.path,
-                                                                                              getattr(item, 'variant', '') or '')
+                reader = import_module('.' + EDITION_READERS[kind], __package__)
+                found = reader.edition_parts(item.path, getattr(item, 'variant', '') or '', read)
             except (OSError, ValueError):
                 return ()
             return tuple(str(part or '') for part in found)
@@ -62,7 +63,12 @@ def machine_parts(item) -> tuple[str, ...]:
 
 
 def _machine_labels(members) -> list[str] | None:
-    parts = [machine_parts(item) for item in members]
+    """The machine's labels: from the names alone when they tell the editions apart, else with what the files say."""
+    named = _part_labels([machine_parts(item, False) for item in members])
+    return named if _distinct(named) else _part_labels([machine_parts(item) for item in members])
+
+
+def _part_labels(parts) -> list[str] | None:
     width = max((len(found) for found in parts), default=0)
     if not width:
         return None

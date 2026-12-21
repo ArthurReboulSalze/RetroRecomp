@@ -72,6 +72,43 @@ class GroupTests(unittest.TestCase):
                  item(self.write('Lotus2Aga.lha', archive(flags=0x1022)), 'b', 'Lotus 2')]
         self.assertEqual(_variant_titles(items), {0: 'Lotus 2 (OCS)', 1: 'Lotus 2 (AGA)'})
 
+    def reads(self):
+        """One entry (the archive's size) for each install read from here on."""
+        from retrorecomp import amiga_whdload
+        real, seen = amiga_whdload.install, []
+
+        def install(blob, choose=None):
+            seen.append(len(blob))
+            return real(blob, choose=choose)
+        patcher = patch.object(amiga_whdload, 'install', install)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return seen
+
+    def test_names_that_tell_the_editions_apart_open_no_file(self):
+        seen = self.reads()
+        items = [item(self.write('ATrainDe.lha'), 'a'), item(self.write('ATrainFr.lha'), 'b')]
+        self.assertEqual(_variant_titles(items), {0: 'A-Train (De)', 1: 'A-Train (Fr)'})
+        self.assertEqual(seen, [])
+
+    def test_a_file_is_read_once_until_it_changes(self):
+        seen = self.reads()
+        first, second = self.write('Lotus2.lha'), self.write('Lotus2Aga.lha', archive(flags=0x1022))
+        broken = self.write('Lotus2b.lha', b'no archive')
+        items = [item(first, 'a', 'Lotus 2'), item(second, 'b', 'Lotus 2')]
+        for _ in range(3):
+            self.assertEqual(_variant_titles(items), {0: 'Lotus 2 (OCS)', 1: 'Lotus 2 (AGA)'})
+            self.assertEqual(edition_parts(broken)[1], 'OCS')
+        self.assertEqual(len(seen), 3, 'each once, the one that is no install too')
+        first.write_bytes(archive(b'\x02' * 2, flags=0x1022))
+        self.assertEqual(edition_parts(first)[1], 'AGA', 'another file under the same name')
+
+    def test_a_file_out_of_reach_is_asked_again(self):
+        path = self.write('Lotus2.lha', archive(flags=0x1022))
+        with patch.object(Path, 'read_bytes', side_effect=OSError('the drive is asleep')):
+            self.assertEqual(edition_parts(path)[1], 'OCS')
+        self.assertEqual(edition_parts(path)[1], 'AGA')
+
     def test_the_part_of_the_name_that_differs_comes_before_version_letters(self):
         items = [item('/roms/Sonic Alpha.md', 'a', 'Sonic', 'megadrive'), item('/roms/Sonic Beta.md', 'b', 'Sonic', 'megadrive')]
         self.assertEqual(_variant_titles(items), {0: 'Sonic (Alpha)', 1: 'Sonic (Beta)'})
