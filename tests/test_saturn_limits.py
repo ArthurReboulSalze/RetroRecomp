@@ -21,6 +21,7 @@ class StopTests(unittest.TestCase):
                             ('write address=25f80000 size=2 value=000080d1', 'double-interlaced picture'),
                             ('write address=25f80000 size=4 value=80500000', 'an interlaced picture'),
                             ('write address=25f80000 size=2 value=00008004', 'high-resolution monitor'),
+                            ('write address=25d00000 size=2 value=00000002', 'a rotated or HDTV VDP1 frame buffer'),
                             ('read address=22400000 size=2', 'a read of the cartridge slot (22400000)'),
                             ('write address=25d00006 size=2 value=00000003', 'a write of the VDP1 registers (25d00006, value 3)')):
             with self.subTest(line):

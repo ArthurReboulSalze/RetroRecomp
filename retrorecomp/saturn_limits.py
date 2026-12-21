@@ -21,7 +21,7 @@ PLACES = ((0x00000000, 0x00100000, 'the BIOS'), (0x00100000, 0x00180000, 'the SM
           (0x05C00000, 0x05D00000, 'the VDP1 memory'), (0x05D00000, 0x05E00000, 'the VDP1 registers'),
           (0x05E00000, 0x05F80000, 'the VDP2 memory'), (0x05F80000, 0x05FC0000, 'the VDP2 registers'),
           (0x05FE0000, 0x05FF0000, 'the SCU'), (0x06000000, 0x08000000, 'the high work RAM'))
-VDP1_FRAME_CHANGE, VDP2_TV_MODE = 0x05D00002, 0x05F80000
+VDP1_TV_MODE, VDP1_FRAME_CHANGE, VDP2_TV_MODE = 0x05D00000, 0x05D00002, 0x05F80000
 DOUBLE_INTERLACE = 'a double-interlaced picture (448 lines)'
 
 
@@ -29,6 +29,8 @@ def _asked(kind: str, address: int, value: int | None) -> str:
     """One access no device answered, as the feature it asks for when it is a known one, else as the device and the address."""
     place = address & 0x1FFFFFFF
     if kind == 'write' and value is not None:
+        if place == VDP1_TV_MODE and value & 6:
+            return 'a rotated or HDTV VDP1 frame buffer'
         if place == VDP1_FRAME_CHANGE and value & 8:
             return DOUBLE_INTERLACE
         if place == VDP2_TV_MODE:
