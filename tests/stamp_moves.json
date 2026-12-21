@@ -141,6 +141,17 @@
    ],
    "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "konami/base"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Teenage Mutant Ninja Turtles shows columns 8 to 319 of the 320 its board sends: the first 8 fall in the monitor's overscan, where a level's start left a bar (feedback of Dax Rider).",
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
   }
  ]
 }
