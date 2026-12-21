@@ -11,6 +11,9 @@ an older Master System, Game Gear or Game Boy export without it is proved by the
 the report must name that executable and that identity, and everything must lie inside the configured output folders.
 Files go to the Recycle Bin on a fixed Windows drive, to the trash on Linux (`gio trash`, else the freedesktop trash of the
 home's file system); where there is none (a network or removable drive, no trash), the dialog says the deletion is final.
+A fixed drive's Recycle Bin that would not really take the files (Windows deletes for good, without a word, what is bigger than
+the bin, or everything when the bin is set to delete at once or turned off by a policy) refuses the removal: nothing is deleted,
+and the reason is said in English (Arthur, 21 December 2026: a game's exe goes to the Recycle Bin or nothing happens).
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ class Plan:
     saves: list = field(default_factory=list)      # saves and quick states, deleted only when asked
     kept: list = field(default_factory=list)       # saves shared with another game of the same file, kept (said in the dialog)
     trash: bool = True                             # False: no Recycle Bin or trash for these files, the deletion is final
+    refusal: str | None = None                     # why the Recycle Bin would not really take them (English): nothing goes
 
 
 def _inside(path: Path, roots) -> bool:
@@ -196,6 +200,10 @@ def plan(game, roots, leaving=()) -> Plan:
     result.saves = [entry for entry in save_entries(game, leaving) if _inside(entry, roots)]
     result.kept = [entry for entry in kept_saves(game, leaving) if _inside(entry, roots)]
     result.trash = all(trash_available(path) for path in result.files + result.saves)
+    # the saves are not counted here (they stay unless asked, always in the front-end); delete_selection counts what goes
+    result.refusal = trash_refusal(result.files) if result.trash else None
+    if result.refusal:
+        result.trash = False
     return result
 
 
@@ -229,6 +237,117 @@ def trash_available(path) -> bool:
         return trash is not None and os.stat(path).st_dev == os.stat(Path.home()).st_dev
     except OSError:
         return False
+
+
+@dataclass(frozen=True)
+class RecycleBin:
+    """What one volume's Recycle Bin takes (read from Windows by `_windows_bins`, written by hand in the tests)."""
+    present: bool = True                           # False: none (a network or removable drive)
+    nuke: bool = False                             # deleted files skip it (NukeOnDelete, or the policy NoRecycleFiles)
+    capacity: int | None = None                    # the bytes it may hold; None: unknown, nothing is risked
+
+
+def recycle_refusal(files, bins) -> str | None:
+    """None when every file would really go to its volume's Recycle Bin, else why not, in English. `files`: (volume, name, bytes)
+    for each file, `bins`: volume -> RecycleBin. Windows deletes for good, without a word, a file its bin cannot take; it makes
+    room by emptying the bin's oldest items, so what the bin already holds does not count, but the files of one removal count
+    together: past the bin's size, the first of them would be emptied for the last."""
+    needed = {}
+    for volume, name, size in files:
+        found = bins.get(volume)
+        if found is None or not found.present:
+            return f'{name}: its drive has no Recycle Bin'
+        if found.nuke:
+            return f'{name}: its drive\'s Recycle Bin is set to delete files at once'
+        needed[volume] = needed.get(volume, 0) + size
+    for volume, size in needed.items():
+        capacity = bins[volume].capacity
+        if capacity is None:
+            return 'the size of the Recycle Bin could not be read'
+        if size > capacity:
+            mb = 1 << 20
+            return (f'{-(-size // mb):,} MB would not fit in the Recycle Bin of its drive ({capacity // mb:,} MB): '
+                    f'Windows would delete it for good')
+    return None
+
+
+_EXPLORER = r'Software\Microsoft\Windows\CurrentVersion'
+
+
+def _registry_value(root, key: str, name: str):
+    import winreg
+    try:
+        with winreg.OpenKey(root, key) as opened:
+            return winreg.QueryValueEx(opened, name)[0]
+    except OSError:
+        return None
+
+
+def _windows_bin(mount: str) -> RecycleBin:
+    """The Recycle Bin of the volume mounted at `mount` (`C:\\`): the shell's settings of that volume
+    (HKCU\\...\\Explorer\\BitBucket\\Volume\\{GUID}: MaxCapacity in MB, NukeOnDelete), under the policies (NoRecycleFiles,
+    RecycleBinSize in percent of the volume). A volume whose name or settings cannot be read is given no known size, so its
+    files are refused: the shell may give such a volume (a fixed-disk mount of a cloud drive, say) no bin at all."""
+    import ctypes
+    import winreg
+    kernel32 = ctypes.windll.kernel32
+    if mount.startswith('\\\\') and not mount.startswith('\\\\?\\') or kernel32.GetDriveTypeW(ctypes.c_wchar_p(mount)) != 3:
+        return RecycleBin(present=False)
+    total = ctypes.c_ulonglong(0)
+    if not kernel32.GetDiskFreeSpaceExW(ctypes.c_wchar_p(mount), None, ctypes.byref(total), None):
+        return RecycleBin(capacity=None)
+    policies = [_registry_value(root, _EXPLORER + r'\Policies\Explorer', name)
+                for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE) for name in ('NoRecycleFiles', 'RecycleBinSize')]
+    name = ctypes.create_unicode_buffer(64)
+    guid = name.value[name.value.find('{'):name.value.find('}') + 1] if kernel32.GetVolumeNameForVolumeMountPointW(
+        ctypes.c_wchar_p(mount), name, 64) else ''
+    if not guid:
+        return RecycleBin(capacity=None)
+    settings = _EXPLORER + '\\Explorer\\BitBucket\\Volume\\' + guid
+    nuke = bool(policies[0] or policies[2]) or bool(_registry_value(winreg.HKEY_CURRENT_USER, settings, 'NukeOnDelete'))
+    most = _registry_value(winreg.HKEY_CURRENT_USER, settings, 'MaxCapacity')
+    if not isinstance(most, int):
+        return RecycleBin(nuke=nuke, capacity=None)
+    capacity = most << 20
+    for percent in (policies[1], policies[3]):
+        if isinstance(percent, int):
+            capacity = min(capacity, total.value * percent // 100)
+    return RecycleBin(nuke=nuke, capacity=capacity)
+
+
+def _windows_bins(paths):
+    """(files, bins) for `recycle_refusal`: each file under `paths` (a folder counts with all it holds) with its volume and its
+    size rounded up to the volume's cluster, and the Recycle Bin of each volume."""
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    files, bins, clusters = [], {}, {}
+    for path in paths:
+        path = Path(path).resolve()
+        buffer = ctypes.create_unicode_buffer(1024)
+        if not kernel32.GetVolumePathNameW(ctypes.c_wchar_p(str(path)), buffer, 1024):
+            raise OSError(f'no drive found for {path.name}')
+        mount = buffer.value
+        if mount not in bins:
+            bins[mount] = _windows_bin(mount)
+            sectors, size = ctypes.c_ulong(0), ctypes.c_ulong(0)
+            ok = kernel32.GetDiskFreeSpaceW(ctypes.c_wchar_p(mount), ctypes.byref(sectors), ctypes.byref(size), None, None)
+            clusters[mount] = max(sectors.value * size.value, 4096) if ok else 1 << 16
+        cluster = clusters[mount]
+        inside = [path] if not path.is_dir() else [Path(top) / name for top, _, names in os.walk(path) for name in names]
+        size = sum(-(-item.lstat().st_size // cluster) * cluster for item in inside if item.exists() or item.is_symlink())
+        files.append((mount, path.name, size))
+    return files, bins
+
+
+def trash_refusal(paths) -> str | None:
+    """Why `paths` would not all really go to the Recycle Bin (None: they would). Windows only: the trash of Linux (gio, the
+    freedesktop folder) fails rather than delete."""
+    if sys.platform != 'win32':
+        return None
+    try:
+        return recycle_refusal(*_windows_bins([path for path in map(Path, paths) if path.exists()]))
+    except OSError as error:
+        return f'the Recycle Bin could not be checked ({error})'
 
 
 def _windows_trash(paths) -> None:
@@ -269,6 +388,9 @@ def to_trash(paths) -> None:
     if not paths:
         return
     if sys.platform == 'win32':
+        refusal = trash_refusal(paths)             # checked again at the last moment: nothing is ever deleted for good here
+        if refusal:
+            raise OSError(f'not moved to the Recycle Bin, nothing deleted: {refusal}')
         _windows_trash(paths)
         return
     if shutil.which('gio'):
@@ -278,9 +400,41 @@ def to_trash(paths) -> None:
         _xdg_move(path)
 
 
+def selection_refusal(plans) -> str | None:
+    """Why the files of a whole selection would not all really go to the Recycle Bin (None: they would): one game's refusal, or
+    their files counted together, which one game alone does not see (two exports of 900 MB on a bin of 1,535 MB: the second
+    would empty the first). The saves are counted by delete_selection, once the player has said whether they go."""
+    return next((item.refusal for item in plans if item.refusal), None) or trash_refusal(
+        [path for item in plans if item.trash for path in item.files])
+
+
+def delete_selection(plans, with_saves: bool) -> list:
+    """Delete a selection as one removal: everything that goes to the Recycle Bin in a single call (its files counted together
+    and checked at the last moment), then what has no bin. When the bin refuses or fails, nothing at all is deleted. The plans
+    that failed, with their error."""
+    binned = [path for item in plans if item.trash for path in item.files + (item.saves if with_saves else [])]
+    try:
+        refusal = next((item.refusal for item in plans if item.refusal), None)
+        if refusal:
+            raise OSError(f'not moved to the Recycle Bin, nothing deleted: {refusal}')
+        to_trash(binned)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [(item, error) for item in plans]
+    failed = []
+    for item in plans:
+        if not item.trash:
+            try:
+                delete(item, with_saves)
+            except OSError as error:
+                failed.append((item, error))
+    return failed
+
+
 def delete(plan: Plan, with_saves: bool) -> None:
     """Delete what `plan` lists (the saves only `with_saves`): to the trash when it has one, else for good."""
     paths = plan.files + (plan.saves if with_saves else [])
+    if plan.refusal:
+        raise OSError(f'not moved to the Recycle Bin, nothing deleted: {plan.refusal}')
     if plan.trash:
         to_trash(paths)
         return
