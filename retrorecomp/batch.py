@@ -393,34 +393,6 @@ def reported_owner(path: Path, identity: str) -> bool:
     return claims == {identity}
 
 
-def export_target(item: BatchItem, output: Path) -> Path:
-    """Readable filenames; only identical titles need a numeric suffix.
-
-    Keep existing files of unknown ownership and other cartridge revisions.
-    Reports and generated EXEs retain the full ROM identity, so reconversion
-    reuses the same name even after deleting the reports.
-    """
-    owners = {}
-    own_names = []
-    for name, identity in _export_records(output):
-        owners.setdefault(name.casefold(), set()).add(identity)
-        if identity == item.sha256:
-            own_names.append(name)
-    base = executable_name(item.title)
-    for name in sorted(own_names, key=lambda name: (name.casefold() != base.casefold(), name.casefold())):
-        # Upgrade legacy hash/underscore filenames to the current readable form.
-        if name == base or re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name):
-            if owners.get(name.casefold()) == {item.sha256}:
-                return output / name
-    existing = {path.name.casefold() for path in output.iterdir()}
-    candidate = base
-    index = 2
-    while candidate.casefold() in existing and owners.get(candidate.casefold()) != {item.sha256}:
-        candidate = executable_name(item.title, suffix=f' ({index})')
-        index += 1
-    return output / candidate
-
-
 def system_output(output: Path, system_id: str) -> Path:
     """Route every batch, including a custom destination, by console."""
     return output.resolve() / get_profile(system_id).export_folder
