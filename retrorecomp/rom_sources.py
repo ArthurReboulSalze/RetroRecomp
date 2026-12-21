@@ -25,6 +25,12 @@ DISK_TAG = re.compile(r'\(\s*dis[kc]\s+(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?\s*\
 # (`disk_set_by_folder`): its folder then names the game.
 BARE_DISK = re.compile(r'(?:dis[kc]|side)[\s_-]*(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?', re.I)
 MAX_SET_DISKS = 10
+# A CD's number as players and other dumpers also write it, for the kinds of CD only (a kind with `claims`: what the discs hold decides,
+# never the name alone): « (CD 2) », « (Disque 2) », « (Disco 2) », « (CD 2 of 3) », « (2 of 3) », or at the end of the name without
+# brackets (« Game - Disc 2 », « Game CD2 »).
+DISC_TAG = re.compile(r'\(\s*(?:dis[kc]|disque|disco|cd)\s*(\d{1,2})(?:\s*(?:of|sur|de|di|von|/)\s*(\d{1,2}))?\s*\)'
+                      r'|\(\s*(\d{1,2})\s*(?:of|sur|/)\s*(\d{1,2})\s*\)', re.I)
+TRAILING_DISC = re.compile(r'(?:^|[\s_.-])(?:dis[kc]|disque|disco|cd)[\s_-]*(\d{1,2})(?:\s*(?:of|sur|/)\s*(\d{1,2}))?$', re.I)
 # The line a generated M3U carries when its disks are another machine's than the X68000's (whose M3U, the first kind, keeps
 # the bytes it always had and is recognised by its extension).
 PLAYLIST_MARKER = '# Retro-Recomp system: '
@@ -59,7 +65,8 @@ def disk_set_kinds() -> tuple:
 def disk_kind(path):
     """The kind of a disk file by its suffix, None for a file that is no machine's disk. A ``.dsk`` that carries the
     CPCEMU signature is an Amstrad CPC disk, not a raw MSX one: the CPC converts one disk per game and has no disk set,
-    so its disks are never grouped into an MSX2+ playlist (each one is queued, and identified, on its own)."""
+    so its disks are never grouped into an MSX2+ playlist (each one is queued, and identified, on its own). A suffix several
+    machines' CDs share (a CUE sheet: the CD-i's and the PlayStation's) gives the first of them: `claiming_kinds` gives them all."""
     suffix = Path(path).suffix.casefold()
     kind = next((kind for kind in disk_set_kinds() if suffix in kind.suffixes), None)
     if kind is not None and suffix == '.dsk':
@@ -67,6 +74,15 @@ def disk_kind(path):
         if looks_like_cpc(Path(path)):
             return None
     return kind
+
+
+DISC_GROUP = '\0disc'      # the group of the numbered CDs of one name, whichever machine's: their content names it (claiming_kinds)
+
+
+def claiming_kinds(files) -> tuple:
+    """The kinds that claim sets by content (`claims`) and take every one of these files' suffixes, in the order of the profiles."""
+    suffixes = {Path(file).suffix.casefold() for file in files}
+    return tuple(kind for kind in disk_set_kinds() if kind.claims and suffixes <= set(kind.suffixes))
 
 
 def playlist_owner(path):
@@ -118,13 +134,18 @@ def disk_tag(name, by_folder=False, disc=False):
     numeral, not a ninth disc."""
     stem = Path(name).stem
     match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
-    if not match:
+    trailing = False
+    if match:
+        value, of = match.group(1), match.group(2)
+    elif disc and (match := DISC_TAG.search(stem) or TRAILING_DISC.search(stem)):
+        value, of = next((match.group(i), match.group(i + 1)) for i in range(1, match.re.groups, 2) if match.group(i))
+        trailing = match.re is TRAILING_DISC
+    else:
         return None
-    value = match.group(1)
     if disc and value.casefold() == 'i':
         return None
     number = int(value) if value.isdigit() else ord(value.casefold()) - ord('a') + 1
-    total = int(match.group(2)) if match.group(2) else None
+    total = int(of) if of else None
     if number < 1 or (total is not None and not number <= total <= MAX_SET_DISKS):
         return None
     # "[a]" alternate dumps form their own set, never mixed with the originals.
@@ -134,7 +155,8 @@ def disk_tag(name, by_folder=False, disc=False):
                         if group.startswith('(') and not DISC_LABEL.fullmatch(group) or DUMP_CODE.fullmatch(group))
     else:
         flags = ''.join(re.findall(r'\[[^\]]*\]', rest))
-    return stem[:match.start()].rstrip(), flags, number, total
+    prefix = stem[:match.start()]
+    return (prefix.rstrip(' -_.') if trailing else prefix.rstrip()), flags, number, total
 
 
 def _normalized(path):
@@ -175,19 +197,21 @@ def _kept_by(playlist):
     """(the files a player's own M3U keeps out of the queue, the discs it names that are no claiming machine's). A suffix several
     machines share (a CUE sheet, a CHD) is kept out only when that machine claims those discs: another machine may read no playlist at
     all, and its discs are queued as they were. What a scan remembers of the playlist is asked before any disc is opened."""
-    kept, refused, shared = set(), set(), {}
+    kept, refused, shared = set(), set(), []
     for disk in playlist_disks(playlist):
         kind = disk_kind(disk)
         if kind and kind.claims:
-            shared.setdefault(kind.profile, (kind, []))[1].append(disk)
+            shared.append(disk)
         else:
             kept.add(disk)
-    for kind, disks in shared.values():
+    if shared:
         owner = _remembered_machine(playlist)
-        if owner == kind.profile or owner is None and kind.claims([Path(disk) for disk in disks]):
-            kept.update(disks)
+        kinds = claiming_kinds(shared)
+        if (owner in {kind.profile for kind in kinds}
+                or owner is None and any(kind.claims([Path(disk) for disk in shared]) for kind in kinds)):
+            kept.update(shared)
         else:
-            refused.update(disks)
+            refused.update(shared)
     return kept, refused
 
 
@@ -233,6 +257,19 @@ def _write_playlist(directory, name, disks, marker=None, left_out=()):
     return target
 
 
+SHEETS = ('.cue', '.ccd')
+
+
+def _one_per_disc(disks):
+    """The members of a set, one per disc: an image that a sheet of the same name beside it describes (« (Disc 1).cue » and
+    « (Disc 1).img », a CloneCD set) is that sheet's, not a disc of its own."""
+    disks = list(disks)
+    sheets = {(os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) for disk in disks
+              if Path(disk[4]).suffix.casefold() in SHEETS}
+    return [disk for disk in disks if Path(disk[4]).suffix.casefold() in SHEETS
+            or (os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) not in sheets]
+
+
 def disk_sets(paths, directory=None):
     """Queue each multi-disk set once, as an ordered playlist.
 
@@ -263,7 +300,7 @@ def disk_sets(paths, directory=None):
         if name in covered:
             continue
         parent = os.path.normcase(os.path.abspath(path.parent))
-        key = (parent, tag[0].casefold(), tag[1].casefold(), kind.profile)
+        key = (parent, tag[0].casefold(), tag[1].casefold(), DISC_GROUP if kind.claims else kind.profile)
         if parent not in folders:
             try:
                 folders[parent] = [Path(entry.path) for entry in os.scandir(path.parent)
@@ -275,7 +312,7 @@ def disk_sets(paths, directory=None):
             for sibling in [path, *folders[parent]]:
                 same = disk_kind(sibling)
                 other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims))
-                if (other and same and same.profile == kind.profile
+                if (other and same and (DISC_GROUP if same.claims else same.profile) == key[3]
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
                     groups[key].setdefault(_normalized(sibling), (*other, sibling))
@@ -295,31 +332,35 @@ def disk_sets(paths, directory=None):
         if key in emitted:
             continue
         emitted.add(key)
-        disks = sorted(groups[key].values(), key=lambda disk: disk[2])
+        disks = sorted(_one_per_disc(groups[key].values()), key=lambda disk: disk[2])
         # Absolute: the generated playlist lives elsewhere than the disks.
         files = [Path(os.path.abspath(disk[4])) for disk in disks]
         numbers = [disk[2] for disk in disks]
         totals = {disk[3] for disk in disks if disk[3]}
         total = max(totals or numbers)
-        kind = by_profile[key[3]]
+        kind = by_profile.get(key[3])
         clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS
         prefix, flags = disks[0][0], disks[0][1]
         name = (prefix + flags).strip()
         missing = sorted(set(range(1, total + 1)) - set(numbers))
-        title = name or (kind.by_folder and files[0].parent.name) or 'Disks'
-        folder = directory or data_directory() / kind.folder
+        title = name or (kind is not None and kind.by_folder and files[0].parent.name) or 'Disks'
         left_out = ()
-        if kind.claims:
-            # A lone disc with nothing missing is queued as it is, whatever it holds; a set a playlist of the player already
-            # showed to be another machine's is not judged twice.
+        if kind is None:
+            # Numbered CDs: the first machine whose content check takes them (the CD-i, the PlayStation). A lone disc with nothing
+            # missing is queued as it is, whatever it holds; a set a playlist of the player already showed to be another machine's is
+            # not judged twice.
             claim = False
             if not clash and (len(files) > 1 or missing) and not any(_normalized(file) in refused for file in files):
-                claim = _claim(kind, files, _playlist_path(folder, title, files))
+                for kind in claiming_kinds(files):
+                    claim = _claim(kind, files, _playlist_path(directory or data_directory() / kind.folder, title, files))
+                    if claim:
+                        break
             if not claim:
-                left.add(key)             # not this machine's set: each of its files stays where it was in the queue
+                left.add(key)             # no machine's set: each of its files stays where it was in the queue
                 result.append(path)
                 continue
             left_out = claim[1]
+        folder = directory or data_directory() / kind.folder
         if clash:
             result.extend(file for file in files if _normalized(file) in listed)
             continue

@@ -835,6 +835,7 @@
     "x68_set_incomplete": "Bei {title} fehlt Datenträger {missing} von {total}; nur die gefundenen Datenträger stehen in der Warteschlange.",
     "cdi_set_left_out": "Philips CD-i: {title}: CD {number} von {count} kommt nicht ins Spiel ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} CDs, ein Spiel, das alle enthält. Im Spiel legt „Disc wechseln“ (N) die nächste ein; ein Reset startet sie dann.",
+    "psx_set_queued": "PlayStation: {title}: {count} CDs, ein Spiel, das alle enthält. Im Spiel legt „Disc wechseln“ (N) die nächste ein.",
     "knowledge": "Wissen",
     "knowledge_import": "Geteilte Entdeckungen importieren…",
     "knowledge_export": "Meine Entdeckungen exportieren…",
@@ -2662,6 +2663,11 @@
   "runtime:msx": {
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 allein: MSX; F6-F10: Umschalt+F1-F5"
+  },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Disc automatisch wechseln: %s",
+    "Disc %d/%d (automatic)": "Disc %d/%d (automatisch)",
+    "Select + R1 held": "Select + R1 gehalten"
   },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Maus gefangen (mittlere Taste gibt sie frei)",

@@ -161,7 +161,7 @@ class DiscReaders(unittest.TestCase):
         self.assertEqual(disc.subq(frames)[:3], bytes((0x01, 2, 1)))
         disc.close()
 
-    def pbp_image(self, discs, signed=False):
+    def pbp_image(self, discs, signed=False, leadout=None):
         """An unsigned PS1 Classics EBOOT holding `discs` copies of the test disc (data + one audio track)."""
         image = self.raw + self.audio
         frames = len(image) // SECTOR
@@ -183,9 +183,12 @@ class DiscReaders(unittest.TestCase):
             toc[i * 10:(i + 1) * 10] = bytes((kind, 0, point, 0, 0, 0, 0, bcd(m), bcd(s), bcd(f)))
         entry(0, 0x41, 0xA0, 0)
         toc[1 * 10 + 7] = bcd(2)
-        entry(2, 0x41, 0xA2, frames)
+        entry(2, 0x41, 0xA2, frames if leadout is None else leadout)
         entry(3, 0x41, 1, 0)
-        entry(4, 0x01, 2, len(self.user))
+        if leadout is None:
+            entry(4, 0x01, 2, len(self.user))
+        else:
+            toc[1 * 10 + 7] = bcd(1)            # a PSP tool's table of contents: one data track and a lead-out of its own
         iso = bytearray(0x100000)
         iso[:12] = b'PSISOIMG0000'
         if signed:
@@ -220,6 +223,22 @@ class DiscReaders(unittest.TestCase):
         ids = psx_disc.describe(self.dir / 'three.pbp')
         self.assertEqual([i.disc_index for i in ids], [0, 1, 2])
         self.assertTrue(all(i.disc_count == 3 for i in ids))
+
+    def test_a_pbp_whose_table_of_contents_ends_too_soon_keeps_its_whole_image(self):
+        """Arthur's French EBOOTs (21 December 2026): a PSP tool wrote the same table of contents on every disc (one data track, lead-out
+        27:19:22); the disc cut at that lead-out stopped the game after the PlayStation logo. The pack keeps the data the EBOOT holds."""
+        from retrorecomp import psx_pack
+        whole = (len(self.raw + self.audio) // SECTOR + 15) // 16 * 16
+        for leadout, expected in ((None, len(self.raw + self.audio) // SECTOR), (20, whole)):
+            (self.dir / 'p.pbp').write_bytes(self.pbp_image(1, leadout=leadout))
+            entries, _ = psx_pack.entries(self.dir / 'p.pbp')
+            image = next(entry for entry in entries if entry.name == 'disc1-1.bin')
+            self.assertEqual(image.size, expected * SECTOR, leadout)
+            self.assertEqual(psx_pack.short_tables(self.dir / 'p.pbp'), [] if leadout is None else [1])
+        from types import SimpleNamespace
+        from retrorecomp import psx_conversion
+        notes = psx_conversion.container_notes([SimpleNamespace(container='pbp')], self.dir / 'p.pbp')
+        self.assertEqual(notes, [psx_conversion.TOC_NOTE])      # said in the log and the report's route_warnings
 
     def test_signed_pbp_is_refused(self):
         (self.dir / 's.pbp').write_bytes(self.pbp_image(1, signed=True))

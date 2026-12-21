@@ -52,7 +52,7 @@ licenses/scummvm.md licenses/freetype.md licenses/audio-decoders.md tools/build_
 retrorecomp/psx.py retrorecomp/psx_bios.py retrorecomp/psx_disc.py retrorecomp/systems/psx.py
 retrorecomp/chd_native.py native/chd_sectors/chd_sectors.c retrorecomp/disc_digests.py native/disc_stream/disc_stream.c tests/test_disc_digests.py tests/test_psx_chd.py
 retrorecomp/psx_static.py tests/test_psx_static.py
-retrorecomp/psx_guns.py tests/test_psx_guns.py
+retrorecomp/psx_guns.py tests/test_psx_guns.py retrorecomp/psx_cards.py tests/test_psx_cards.py tests/test_psx_disc_sets.py
 tests/test_psx_disc.py tests/test_psx_pack.py tests/test_psx_native.py tests/test_psx_adapter.py tests/test_psx_knowledge.py docs/PLAYSTATION.md retrorecomp/psx_beetle.py retrorecomp/psx_pack.py licenses/beetle-psx.md
 native/psx_machine/CMakeLists.txt native/psx_machine/psx_session.c native/psx_machine/psx_session.h native/psx_machine/psx_reference.c native/psx_machine/psx_spirv_reflect.c native/psx_machine/psx_hdr_none.c
 native/psx_machine/psx_main.c native/psx_machine/psx_observe.c retrorecomp/psx_native.py retrorecomp/psx_knowledge.py retrorecomp/psx_build.py native/hostkit/adapters/rrhk_psx.c retrorecomp/psx_conversion.py
@@ -202,7 +202,7 @@ tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/c64.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/c64.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc native/hostkit/words/psx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json

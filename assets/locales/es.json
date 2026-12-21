@@ -835,6 +835,7 @@
     "x68_set_incomplete": "A {title} le falta el disco {missing} de {total}; solo los discos encontrados pasan a la cola.",
     "cdi_set_left_out": "Philips CD-i: {title}: el disco {number} de {count} no entra en el juego ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} discos, un solo juego, que los contiene todos. En el juego, «Cambiar disco» (N) pone el siguiente; un reinicio lo arranca.",
+    "psx_set_queued": "PlayStation: {title}: {count} discos, un solo juego, que los contiene todos. En el juego, «Cambiar disco» (N) pone el siguiente.",
     "knowledge": "Conocimientos",
     "knowledge_import": "Importar descubrimientos…",
     "knowledge_export": "Exportar mis descubrimientos…",
@@ -2662,6 +2663,11 @@
   "runtime:msx": {
     "Sprite flicker reduction: %s": "Reducir parpadeo: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 solas: MSX; F6-F10: Mayús+F1-F5"
+  },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Cambio de disco auto: %s",
+    "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
+    "Select + R1 held": "Select + R1 mantenidos"
   },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Ratón capturado (clic central para soltarlo)",

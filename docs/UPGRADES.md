@@ -53,6 +53,23 @@ began; before, that disk kept the later bytes.
 - **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/`): their exports are outdated once. No host or
   build stamp moves, and no other machine's.
 
+## MSX-MUSIC: emu2413 1.7.1 (1.15.7)
+
+The YM2413 of MSX-MUSIC (every MSX2+, and the MSX and MSX2 games that look for it) runs on emu2413 **1.7.1** (was 1.6.4), vendored unmodified.
+Its one change for us: in the decay phase the envelope no longer takes one more decay step once it is at the sustain level, as the chip's
+envelope is described. A tone whose sustain level is reached sits one or two envelope steps louder than before; a tone that never reaches it
+sounds as before. The chip's state is unchanged, so the quick states keep their layout. It adds a YM2420 chip type our games never select.
+
+No other stamp moves than the MSX, MSX2 and MSX2+ **game** stamps already declared for 1.15.7 (above): their exports are converted again once.
+
+**Checked** (21 December 2026): 1,500 random register programs on both versions of the chip: 337 differ, and in every one the first
+differing sample is at or after the old chip's switch from decay to sustain; the programs that never reach it are identical. Seven games
+played 7,200 frames headless on one script, before and after: the picture trace, the CPU and every field of the report are equal; the
+sound differs on Laydock 2, Golvellius II, F-1 Spirit 3D Special and Arc (they write to the FM chip) and is identical, sample for sample, on
+Contra, 1942 and Quinpl. A quick state of a game converted before loads in the new one. This is the chip's envelope, not a comparison with
+a real YM2413 or a listening test.
+
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
@@ -248,6 +265,23 @@ game's films and XA sound. Every conversion now changes to each further disc, re
 drive refuses the conversion (`psx_conversion.py`). **What moves:** the PlayStation's game stamp: each PlayStation game is converted once more. A game of one disc plays the
 same. Memory cards are kept (same file, same name); a quick state of an earlier export is refused with its notice and left as it is, as at every move of this stamp.
 
+Three behaviours of the machine now match the console's (SWC2 with the GTE off, GPUSTAT bit 15 after GP0(E1h), a DMA channel disabled in DPCR):
+six games play the same, frame by frame (docs/PLAYSTATION.md, section 5).
+
+A game of several discs now changes disc by itself when it asks for another one and waits for the lid (Final Fantasy VII, Metal Gear Solid);
+the options' « Automatic disc change » row turns it off, and Change disc (N) stays (docs/PLAYSTATION.md, section 1).
+
+The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
+per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
+memory cards stay beside them.
+An EBOOT made by some PSP tools (the same table of contents on every disc: one data track, a lead-out of 27:19:22) gave the game a disc cut at
+about 270 MB: the game stopped after the PlayStation logo, on a black screen (Arthur's French Command & Conquer and Red Alert). The game now gets
+the whole image the EBOOT holds; its identity is unchanged, so its reconversion replaces the export and keeps its memory card.
+
+The names a disc set is read from grow for every machine of CDs (the PlayStation and the Philips CD-i): « (CD 1) », « (Disque 1) », « (Disco 1) »,
+« (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
+name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
+
 ## The queue's saved files in 1.15.7 (no stamp moves)
 
 What 1.15.6 left is read as it is; nothing is asked of the player.
@@ -259,7 +293,9 @@ What 1.15.6 left is read as it is; nothing is asked of the player.
   another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
   change was looked at. The readings of 1.15.6 are those of revision 1. 1.15.7 is revision 2
   (a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder): of a 1.15.6 queue, only the `.bin` and `.rom` files are
-  read again, once (`READ_AGAIN_SINCE`).
+  read again, once (`READ_AGAIN_SINCE`). Revision 3 reads a playlist of PlayStation discs whole (each disc checked, a disc in its own ZIP read): of a
+  1.15.6 queue, the `.bin`, `.rom` and `.m3u` files are read again; of a revision 2 queue, the `.m3u` files. A queue that kept the discs of one
+  PlayStation game as separate rows brings them back as one row, with the first disc's video timing and box art.
 - The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
 - A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
   all is kept beside it as `queue-<date>.unread`, and named in the log.

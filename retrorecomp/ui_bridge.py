@@ -809,11 +809,77 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         with QUEUE_LOCK:
             choices = {place: dict(games) for place, games in (getattr(self, 'restore_choices', None) or {}).items()}
         stats, found = reachable(choices)
+        found = self.regrouped(found, stats, epoch)
         with QUEUE_LOCK:
             if epoch != getattr(self, 'queue_epoch', 0):
                 return []
             self.restore_stats = stats
         return found
+
+    def regrouped(self, found, stats, epoch=0) -> list[str]:
+        """The files of the saved queue with the discs of one game that it kept as separate rows (a queue of 1.15.6, before the
+        PlayStation grouped them) as one: their playlist (rom_sources.disk_sets) is read in their place, with the first disc's
+        choices (video timing, box art). Every saved file the grouping leaves out (a playlist's member, a disc a player's own M3U of
+        the queue keeps) leaves the saved queue with its choices: none waits « out of reach » for ever. Only the files a grouping
+        can concern are looked at (a disc named with its number, a playlist); a « Clear list » meanwhile leaves everything as it is."""
+        from .rom_sources import disk_kind, disk_sets, disk_tag, playlist_disks
+
+        def concerned(path):
+            path = Path(path)
+            if path.suffix.casefold() == '.m3u':
+                return True
+            kind = disk_kind(path)
+            return bool(kind and disk_tag(path.name, kind.by_folder, bool(kind.claims)))
+        place_of = lambda path: os.path.normcase(os.path.abspath(path))
+        candidates = [path for path in found if concerned(path)]
+        if not candidates:
+            return found
+        try:
+            sets = disk_sets([Path(path) for path in candidates])
+        except Exception:                   # the restore never fails for a grouping: the files come back as they were saved
+            return found
+        places = {place_of(path): path for path in found}
+        kept, written = set(), []
+        for path in sets.paths:
+            place = place_of(path)
+            if place in places:
+                kept.add(place)
+                continue
+            members = [disk for disk in playlist_disks(path) if disk in places]
+            if members:
+                written.append((path, members))
+        dropped = {place_of(path) for path in candidates} - kept
+        with QUEUE_LOCK:
+            if epoch != getattr(self, 'queue_epoch', 0):
+                return found
+            choices = getattr(self, 'restore_choices', None) or {}
+            for path, members in written:
+                rows = [row for place in members for row in choices.get(os.path.normcase(places[place]), {}).values()]
+                first = next((row for row in rows if row.get('video') or row.get('cover')), rows[0] if rows else None)
+                if first is not None:
+                    choices[os.path.normcase(str(path))] = {'': {'path': str(path), 'variant': '', 'system': first['system'],
+                                                                'video': first['video'], 'cover': first['cover']}}
+            for place in dropped:
+                choices.pop(os.path.normcase(places[place]), None)
+        for place in dropped:
+            stats.pop(os.path.normcase(places[place]), None)
+        member_of = {place: path for path, members in written for place in members}
+        out, emitted = [], set()
+        for path in found:
+            place = place_of(path)
+            if place in member_of:
+                playlist = member_of[place]
+                if str(playlist) not in emitted:
+                    emitted.add(str(playlist))
+                    try:
+                        info = os.stat(playlist)
+                        stats[os.path.normcase(str(playlist))] = (info.st_size, info.st_mtime_ns)
+                    except OSError:
+                        pass
+                    out.append(str(playlist))
+            elif place not in dropped:
+                out.append(path)
+        return out
 
     def tell_waiting(self):
         """One line for the rows of the saved queue that are not shown, their files out of reach; another only when their number changed."""

@@ -557,10 +557,11 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # with an older number are dropped and the files read again, once. tests/test_reading_revision.py fails when the code that
 # recognises a file changes, until this number or its pins say that the change was looked at.
 # 2 (1.15.7): a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder.
-READING_REVISION = 2
+# 3 (1.15.7): a playlist of PlayStation discs is read whole (each disc checked, a disc in its own ZIP read): only `.m3u` is read again.
+READING_REVISION = 3
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom')}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u'), 2: ('.m3u',)}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that

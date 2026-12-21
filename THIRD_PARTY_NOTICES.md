@@ -89,7 +89,7 @@ shipped; you supply your own IPL and font ROM.
 | arcanite24/gb-recompiled (Game Boy and Game Boy Color compiler and generated runtime; its colour compatibility palette tables come from SameBoy) | MIT; copyright arcanite24. SameBoy tables: Expat (MIT); copyright Lior Halphon | [Full text](licenses/gb-recompiled.md) |
 | Dear ImGui in the Game Boy and Game Boy Color runtime | MIT; copyright Omar Cornut | [Full text](licenses/dear-imgui.md) |
 | mstan/nesrecomp NES compiler and generated cycle runtime | PolyForm Noncommercial 1.0.0; copyright Matthew Stanley | [Full text](licenses/nesrecomp.md) |
-| emu2413 in the NES runtime, and at `a1d5120903b7` in every MSX2+ game and in the MSX and MSX2 games with MSX-MUSIC | MIT; copyright Mitsutaka Okazaki | [Full text](licenses/emu2413.md) |
+| emu2413 in the NES runtime, and at `cfcf0386c8bc` in every MSX2+ game and in the MSX and MSX2 games with MSX-MUSIC | MIT; copyright Mitsutaka Okazaki | [Full text](licenses/emu2413.md) |
 | segagenesisrecomp and m68k-recomp-core (Mega Drive) | PolyForm Noncommercial 1.0.0 plus retained vendor licences; the author of m68k-recomp-core also offers his own contributions there under MIT (27 November 2026; third-party contributions unchanged) | [Notices](licenses/segagenesisrecomp.md) |
 | RetroPortingToolKit/snesrecomp (Super Nintendo) | PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences | [Notices](licenses/snesrecomp.md) |
 | Geolith (Neo Geo hardware runtime) | BSD-3-Clause with retained component notices | [Full text](licenses/geolith.md) |

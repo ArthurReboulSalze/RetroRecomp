@@ -835,6 +835,7 @@
     "x68_set_incomplete": "У {title} нет диска {missing} из {total}; в очередь добавлены только найденные диски.",
     "cdi_set_left_out": "Philips CD-i: {title}: диск {number} из {count} не входит в игру ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: дисков: {count}, одна игра, все диски в ней. В игре «Сменить диск» (N) ставит следующий; после сброса он запускается.",
+    "psx_set_queued": "PlayStation: {title}: дисков: {count}, одна игра, все диски в ней. В игре «Сменить диск» (N) ставит следующий.",
     "knowledge": "Знания",
     "knowledge_import": "Импортировать находки…",
     "knowledge_export": "Экспортировать мои находки…",
@@ -2662,6 +2663,11 @@
   "runtime:msx": {
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s",
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 без Ctrl: MSX; F6-F10: Shift+F1-F5"
+  },
+  "runtime:psx": {
+    "Automatic disc change: %s": "Автосмена диска: %s",
+    "Disc %d/%d (automatic)": "Диск %d/%d (авто)",
+    "Select + R1 held": "Select + R1 удерживать"
   },
   "runtime:cdi": {
     "Mouse captured (middle click releases it)": "Мышь захвачена (средняя кнопка освобождает)",

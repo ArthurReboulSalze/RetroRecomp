@@ -128,6 +128,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
+                               # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
+                               # at its first delivery (never over a card; the old ones only read). A save, never a game.
+                               'psx_cards',
                                # The newest version an export is compatible with (the library only; reads the stamps).
                                'compatibility',
                                'report_schema',
@@ -1811,6 +1814,7 @@ INPUTS = _resolve({
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
     ('psx',): (
+        'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/psx_machine/CMakeLists.txt',
         'native/psx_machine/psx_main.c',
         'native/psx_machine/psx_observe.c',
