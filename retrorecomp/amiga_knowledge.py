@@ -68,7 +68,10 @@ RECORD_RULES = {
 # 1: first revision (14 November 2026, the Amiga joins the base).
 # 2: the 68EC020 of the Amiga 1200 (lengths by extension words, Bcc.L targets, Moira's 68020 core; 15 November 2026). The A500's output is unchanged.
 # 3: vAmiga v5.1 (28 November 2026): two carried fixes are upstream's now, the generator is otherwise unchanged; the pin alone re-qualifies the paths.
-GENERATOR_REVISION = 3
+# 4: the Kickstart's return addresses (19 December 2026): a JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as
+#    WHDLoad's relocated Kickstart would, and the copy runs at its ROM address (Moira's execJsr and the translator's JSR; amiga_vamiga.py).
+#    A RAM path's own JSR is unchanged, but the form of every JSR is new code.
+GENERATOR_REVISION = 4
 NATIVE_INPUTS = ('native/amiga_machine/amiga_bus.cpp', 'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/moira_map.cpp')
 GENERATOR_SOURCES = ('retrorecomp/amiga_codegen.py', 'retrorecomp/amiga_translate.py', 'retrorecomp/amiga_vamiga.py', 'retrorecomp/m68k_observed.py',
                      'retrorecomp/m68020_lengths.py')

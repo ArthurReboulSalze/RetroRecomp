@@ -105,6 +105,18 @@
    ],
    "why": "A quick state read from a file and the image of a match are checked whole before any part of them is loaded, and refused otherwise.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as WHDLoad's relocated Kickstart would (Street Rod 2's false Stack Overflow); resload_Examine names the base directory with the kickemu's volume name, WHDLoad (Street Rod 2's SR_DISK2 request, Leisure Suit Larry 5's Startup Disk). GENERATOR_REVISION 4.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-kickstarts-return-addresses-and-the-base-directorys-name-1157"
   }
  ]
 }

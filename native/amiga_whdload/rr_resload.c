@@ -47,6 +47,8 @@ static int refuse(RrResload *r, uint32_t what, const char *fmt, const char *deta
     return RR_RESLOAD_REFUSED;
 }
 
+#define RR_BASE_VOLUME "WHDLoad"
+
 static void flush(RrResload *r) { if (r->host.flush) r->host.flush(r->host.user); }
 
 void rr_resload_init(RrResload *r, const RrResloadHost *host, uint32_t slave_base, uint16_t version, uint16_t flags) {
@@ -741,10 +743,12 @@ enum {
 };
 #define ST_FILE ((uint32_t)-3)
 #define ST_USERDIR 2u
+#define ST_ROOT 1u
 
 typedef struct DirEntry {
     char name[FIB_NAME_CAP];
     int is_dir;
+    int is_root;                                  /* the base directory: ST_ROOT, as WHDLoad 20.1 answers */
     uint32_t size;
 } DirEntry;
 
@@ -781,6 +785,7 @@ static int next_child(RrResload *r, const char *dir, const char *last, DirEntry 
         size_t len = strcspn(rest, "/");
         if (!len) continue;
         DirEntry c;
+        c.is_root = 0;
         c.is_dir = rest[len] == '/';
         c.size = c.is_dir ? 0 : size;
         if (len >= sizeof c.name) len = sizeof c.name - 1;
@@ -800,7 +805,12 @@ static int next_child(RrResload *r, const char *dir, const char *last, DirEntry 
 /* What `path` names: 1 a file, 2 a folder, 0 nothing; `leaf` gets the object's own name as the install spells it. */
 static int resolve(RrResload *r, const char *path, DirEntry *leaf) {
     memset(leaf, 0, sizeof *leaf);
-    if (!*path) { leaf->is_dir = 1; return 2; }
+    /* The base directory answers with the volume name the kickemu's file system mounts it as, « WHDLoad » (the name it gives a
+       null lock), and the type of a volume's root, ST_ROOT (1), as WHDLoad 20.1 answers: AmigaDOS names the root of a volume by the
+       volume's name. An empty name read as the null volume name of an empty
+       floppy drive: Street Rod 2 took the install for a disk in DF0: and asked for « SR_DISK2 » for ever, and Leisure Suit Larry 5
+       failed to load its driver (« Couldn't load amiga3v.drv ») and asked for its Startup Disk. */
+    if (!*path) { leaf->is_dir = 1; leaf->is_root = 1; snprintf(leaf->name, sizeof leaf->name, "%s", RR_BASE_VOLUME); return 2; }
     size_t plen = strlen(path);
     const char *slash = strrchr(path, '/');
     size_t own_len = strlen(slash ? slash + 1 : path);
@@ -843,12 +853,13 @@ static int resolve(RrResload *r, const char *path, DirEntry *leaf) {
    free chunk behind it, which emptied exec's fast-memory list and made every later allocation fail (AmigaDOS 103). */
 static void fill_fib(RrResload *r, uint32_t fib, uint32_t key, const DirEntry *e) {
     wr32(r, fib + FIB_DISKKEY, key);
-    wr32(r, fib + FIB_DIRENTRYTYPE, e->is_dir ? ST_USERDIR : ST_FILE);
+    const uint32_t type = e->is_root ? ST_ROOT : e->is_dir ? ST_USERDIR : ST_FILE;
+    wr32(r, fib + FIB_DIRENTRYTYPE, type);
     size_t length = 0;
     for (; e->name[length] && length < FIB_NAME_CAP - 1; length++) wr8(r, fib + FIB_FILENAME + (uint32_t)length, (uint8_t)e->name[length]);
     wr8(r, fib + FIB_FILENAME + (uint32_t)length, 0);
     wr32(r, fib + FIB_PROTECTION, 0);
-    wr32(r, fib + FIB_ENTRYTYPE, e->is_dir ? ST_USERDIR : ST_FILE);
+    wr32(r, fib + FIB_ENTRYTYPE, type);
     wr32(r, fib + FIB_SIZE, e->size);
     wr32(r, fib + FIB_NUMBLOCKS, (e->size + 511u) / 512u);
     wr32(r, fib + FIB_DATE, r->time_days);

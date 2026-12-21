@@ -1,6 +1,13 @@
-"""The Amiga's translator of 68000 forms, on text (no ROM, no compiler). What it translates is proved elsewhere: tools/amiga_vector_selftest.py runs every
-translated opcode against Moira's handler, and each conversion compares every frame with the fresh reference."""
+"""The Amiga's translator of 68000 forms, on text (no ROM; one check compiles a small C++ function when a compiler is there). What it translates is
+proved elsewhere: tools/amiga_vector_selftest.py runs every translated opcode against Moira's handler, and each conversion compares every frame with
+the fresh reference."""
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+
+from retrorecomp import amiga_vamiga
 
 from retrorecomp import amiga_translate as translate
 from retrorecomp.amiga_translate import AI, AL, AN, BYTE, DI, DN, IM, IP, IX, LONG, PD, PI, WORD
@@ -106,6 +113,71 @@ class TranslateTest(unittest.TestCase):
                 self.assertIn(handler, translate.HANDLERS)
                 self.assertIn('\n', self.body(opcode, handler, mode, size))
         self.assertEqual(len(translate.HANDLERS), 50)
+
+    def test_a_jsr_leaves_the_return_address_moiras_jsr_leaves(self):
+        # The Kickstart's JSR to code outside it leaves its copy's address (WHDLoad's relocated Kickstart): Moira's execJsr and the
+        # translated form call the same function, so the native and the interpreted run push the same word.
+        for opcode, mode in ((0x4e91, AI), (0x4eb9, AL), (0x4eae, DI)):
+            self.assertIn('rr_moira_kick_return(r.pc, ea)', self.body(opcode, 'Jsr', mode, LONG))
+        moira = [new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('MoiraExec_cpp.h')]
+        self.assertEqual(sum(text.count('rr_moira_kick_return(reg.pc, ea)') for text in moira), 2)    # the 68000's and the 68020's
+        loop = [new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.cpp') and 'rrAt' in new]
+        self.assertEqual(len(loop), 2)                                                                 # the fast and the slow path
+
+    @unittest.skipUnless(shutil.which('c++'), 'no C++ compiler')
+    def test_the_return_address_of_a_kickstart_jsr(self):
+        header = next(new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.h') and 'rr_moira_kick_return' in new)
+        function = header[header.index('extern u32 rr_moira_kick_low'):header.index('class Moira')]
+        program = ('#include <cstdint>\n#include <cstdio>\ntypedef uint32_t u32;\n' + function +
+                   'u32 rr_moira_kick_low, rr_moira_kick_copy, rr_moira_kick_size;\n'
+                   'int main() {\n'
+                   '    u32 none = rr_moira_kick_return(0xFE4470, 0x001000);\n'               # no Kickstart: as it was
+                   '    rr_moira_kick_low = 0xFC0000; rr_moira_kick_copy = 0xC00000; rr_moira_kick_size = 0x40000;\n'
+                   '    printf("%06x %06x %06x %06x %06x %06x %06x\\n", none,\n'
+                   '           rr_moira_kick_return(0xFE4470, 0x001000),\n'                    # Kickstart to chip RAM: the copy
+                   '           rr_moira_kick_return(0xFE4470, 0xCC1134),\n'                    # Kickstart to the slave: the copy
+                   '           rr_moira_kick_return(0xFE4470, 0xFC2000),\n'                    # inside the Kickstart: as it is
+                   '           rr_moira_kick_return(0xFE4470, 0xC02000),\n'                    # into the copy: as it is
+                   '           rr_moira_kick_return(0x001234, 0x002000),\n'                    # a RAM JSR: as it is
+                   '           rr_moira_kick_return(0xFE4470, 0x01001000));\n'                 # 24 bits: chip RAM
+                   '    return 0;\n}\n')
+        with tempfile.TemporaryDirectory() as folder:
+            source, binary = Path(folder) / 'kick.cpp', Path(folder) / 'kick'
+            source.write_text(program, encoding='utf-8')
+            subprocess.run(['c++', '-std=c++17', '-o', str(binary), str(source)], check=True, capture_output=True)
+            out = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.split()
+        self.assertEqual(out, ['fe4470', 'c24470', 'c24470', 'fe4470', 'fe4470', '001234', 'c24470'])
+
+    @unittest.skipUnless(shutil.which('c++'), 'no C++ compiler')
+    def test_only_a_256_kib_kickstart_is_redirected(self):
+        # The session sets the window from the Kickstart's size: a 256 KiB image (1.x) is redirected; a 512 KiB one (3.1, which the
+        # slaves of Spot, Jouster 3 and Super Loopz load themselves with resload_LoadKick) keeps its ROM return addresses, as before.
+        session = (Path(__file__).resolve().parents[1] / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
+        body = session[session.index('static void native_kick_window() {'):]
+        body = body[:body.index('\n}\n')]
+        lines = [line.strip() for line in body.splitlines() if 'redirected' in line]
+        self.assertEqual(len(lines), 3)                                    # the size, then the two values the CPU reads
+        window = '\n'.join(lines).replace('vamiga::moira::', '').replace('S->kick_size', 'kick_size')
+        header = next(new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.h') and 'rr_moira_kick_return' in new)
+        function = header[header.index('extern u32 rr_moira_kick_low'):header.index('class Moira')]
+        program = ('#include <cstdint>\n#include <cstdio>\ntypedef uint32_t u32;\n' + function +
+                   'u32 rr_moira_kick_low, rr_moira_kick_copy, rr_moira_kick_size;\n'
+                   'static void set(u32 kick_size) {\n' + window + '\n    rr_moira_kick_copy = 0xC00000;\n}\n'
+                   'int main() {\n'
+                   '    const u32 sizes[] = {0x40000, 0x80000, 0};\n'
+                   '    for (u32 size : sizes) {\n'
+                   '        set(size);\n'
+                   '        printf("%x %06x %06x %06x\\n", rr_moira_kick_size, rr_moira_kick_low,\n'
+                   '               rr_moira_kick_return(0xFE4470, 0x001000), rr_moira_kick_return(0xF84470, 0x001000));\n'
+                   '    }\n    return 0;\n}\n')
+        with tempfile.TemporaryDirectory() as folder:
+            source, binary = Path(folder) / 'window.cpp', Path(folder) / 'window'
+            source.write_text(program, encoding='utf-8')
+            subprocess.run(['c++', '-std=c++17', '-o', str(binary), str(source)], check=True, capture_output=True)
+            out = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.splitlines()
+        self.assertEqual(out, ['40000 fc0000 c24470 f84470',               # Kickstart 1.x: the copy's address
+                               '0 000000 fe4470 f84470',                   # Kickstart 3.1: as it was
+                               '0 000000 fe4470 f84470'])                  # no Kickstart: as it was
 
     def test_a_negx_is_not_a_clear(self):
         self.assertIsNone(translate.translate(0x4240, 'NegRg', DN, WORD))

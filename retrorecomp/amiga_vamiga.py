@@ -1145,6 +1145,41 @@ REPLACEMENTS = [
      f'    mem.poke{size} <Accessor::CPU> (addr, val);\n'
      f'#ifdef RR_AMIGA_SHADOW   // Retro-Recomp modification (MPL-2.0, like this file)\n    RrBus::cpuDone(agnus);\n#endif\n')
     for size in (8, 16, 32)
+] + [
+    # The Kickstart's return addresses as WHDLoad's relocated Kickstart leaves them. WHDLoad runs the image inside ExpMem; ours keeps its ROM
+    # addresses and its copy at the start of ExpMem shows the same bytes (amiga_session.cpp, kick_window). A JSR of the Kickstart into code
+    # outside it (a CLI command, a library in RAM, a slave's patch) leaves on the stack the address of the copy, where WHDLoad's would be,
+    # and an instruction reached in the copy runs at its ROM address: the same bytes, so the same instructions, guards and native steps.
+    # A program that reads that word as data sees WHDLoad's kind of number: Street Rod 2's startup code takes it for its stack size (a
+    # slave's _bootdos calls the game without the stack size a CLI pushes), and an address above the process stacks made every stack check fail.
+    ('Components/CPU/Moira/Moira.h',
+     'class Moira : public SubComponent {\n\n    // Retro-Recomp modification (MIT, like this file): the generated native steps call the instruction templates.\n',
+     '// Retro-Recomp modification (MIT, like this file): the Kickstart\'s ROM window (from rr_moira_kick_low to the end of the 24-bit\n'
+     '// space) and its copy in ExpMem, both of rr_moira_kick_size bytes (0: no Kickstart). Set by the host.\n'
+     'extern u32 rr_moira_kick_low, rr_moira_kick_copy, rr_moira_kick_size;\n'
+     '// The return address a JSR to `ea` leaves: the copy\'s, when the JSR is the Kickstart\'s and leaves it for code outside the window and the copy.\n'
+     'inline u32 rr_moira_kick_return(u32 ret, u32 ea)\n{\n'
+     '    const u32 at = ret - rr_moira_kick_low, to = ea & 0xFFFFFF;\n'
+     '    if (at >= rr_moira_kick_size || to - rr_moira_kick_low < rr_moira_kick_size || to - rr_moira_kick_copy < rr_moira_kick_size) return ret;\n'
+     '    return rr_moira_kick_copy + at;\n}\n\n'
+     'class Moira : public SubComponent {\n\n    // Retro-Recomp modification (MIT, like this file): the generated native steps call the instruction templates.\n'),
+    ('Components/CPU/Moira/Moira.cpp',
+     'bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode) = nullptr;\n',
+     'bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode) = nullptr;\n'
+     '// Retro-Recomp modification (MIT, like this file): the Kickstart\'s window and its copy (Moira.h, rr_moira_kick_return).\n'
+     'u32 rr_moira_kick_low = 0, rr_moira_kick_copy = 0, rr_moira_kick_size = 0;\n'),
+] + [
+    # An instruction reached in the copy (a return the JSR above left) runs at its ROM address, before the hook sees it.
+    ('Components/CPU/Moira/Moira.cpp', head,
+     head + f'{indent}// Retro-Recomp modification (MIT): the Kickstart\'s copy runs at its ROM address (Moira.h, rr_moira_kick_return).\n'
+     f'{indent}if (u32 rrAt = reg.pc - 2 - rr_moira_kick_copy; rrAt < rr_moira_kick_size) {{ reg.pc0 = rr_moira_kick_low + rrAt; reg.pc = reg.pc0 + 2; }}\n')
+    for head, indent in (('        reg.pc += 2;\n        try {\n', '            '), ('        // Execute the instruction\n        reg.pc += 2;\n', '        '))
+] + [
+    ('Components/CPU/Moira/MoiraExec_cpp.h', f'            push<C, {push}>(reg.pc);\n\n            // Jump to new address\n            reg.pc = ea;\n{after}',
+     f'            push<C, {push}>(rr_moira_kick_return(reg.pc, ea));   // Retro-Recomp modification (MIT, like this file)\n\n'
+     f'            // Jump to new address\n            reg.pc = ea;\n{after}')
+    for push, after in (('Long', '\n            queue.irc = (u16)read<C, AddrSpace::PROG, Word>(ea);\n            prefetch<C, POLL>();\n            break;\n\n        default:\n'),
+                        ('Long, POLL', '            fullPrefetch<C>();\n            break;\n    }\n'))
 ]
 
 # What a routine checks at each slot: the bits of BLTCON0 and BLTCON1 that make a shape, all but the two shift fields, which it reads live. amiga_codegen keys its shapes on these.
