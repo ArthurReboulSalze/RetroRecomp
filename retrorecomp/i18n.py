@@ -1086,8 +1086,7 @@ STRINGS = {
     'delete_game_confirm': ('Delete', 'Supprimer'),
     'delete_game_busy': ('A game cannot be deleted while a conversion, an update or a scan is running.', 'Impossible de supprimer un jeu pendant une conversion, une mise à jour ou un scan.'),
     'delete_game_running': ('Close the game before deleting it.', 'Ferme le jeu avant de le supprimer.'),
-    # A game converted one exe per disc before its discs were one game (earlier.rs, ui_bridge_earlier.py). English only: the other
-    # languages follow once the lead has seen the pictures.
+    # A game converted one exe per disc before its discs were one game (earlier.rs, ui_bridge_earlier.py).
     'earlier_exes': ('Old exes, one per disc', 'Anciens exes, un par disque'),
     'earlier_keep_both': ('Keep both', 'Garder les deux'),
     'earlier_replace': ("Replace disc 1's exe", 'Remplacer l’exe du disque 1'),

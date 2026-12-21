@@ -938,6 +938,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 item.standard_override = choice['video']
             if choice['cover'] and not item.cover and os.path.isfile(choice['cover']):
                 item.cover = Path(choice['cover'])
+            if choice.get('replace_earlier') is True:
+                item.replace_earlier = True
         return kept
 
     def forget_restored(self, item):

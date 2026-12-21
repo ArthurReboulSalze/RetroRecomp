@@ -333,11 +333,16 @@ class LocalLibrary:
         before they were one exe per disc): « other version », by its identity rules, instead of « not found ». Either an export here
         of all the discs names the host's as one of them (its report's `rom.disc_games`), or the host's is the game of all the discs
         and an export here of the same machine and title was made of one numbered disc (the identity of a game of several discs
-        cannot be found from one disc's: the title then decides). Nothing to reconvert is offered: the host's grouping differs."""
+        cannot be found from one disc's: the title then decides). Nothing to reconvert is offered: the host's grouping differs.
+        Only for a machine whose discs were exported one per disc before (its profile's `earlier_games`: the PlayStation); the other
+        machines' numbered disks (« Disk 1 of 2 ») keep their « not found », and no report of theirs is read here."""
         from ..rom_sources import disk_tag
+        profile = _profile(game.machine)
+        if profile is None or getattr(profile, 'earlier_games', None) is None:
+            return False
         rom, title = game.rom.hex(), game.title.casefold()
         for entry in self.inventory.snapshot():
-            if entry.system not in (game.machine, ''):
+            if entry.system != game.machine:
                 continue
             raw = self._read(entry)
             record = raw.get('rom') if isinstance(raw, dict) else None

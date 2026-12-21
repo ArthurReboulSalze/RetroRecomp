@@ -144,14 +144,25 @@ def _disc_games(game) -> tuple:
     return found
 
 
+def _exports_discs(system) -> bool:
+    """Its profile names the discs of a game as games of their own (`earlier_games`): other machines' reports are never read here."""
+    try:
+        from .systems import find_profile
+        return getattr(find_profile(system), 'earlier_games', None) is not None
+    except Exception:
+        return False
+
+
 def disc_tags(games) -> dict:
     """{game key: ' (Disc 2 of 3)'} for an exe made of one disc alone (before the discs of a game were one game, 1.15.7) while the
     game of all its discs is in the same list: the two are told apart. The words follow the discs' own file names (« (Disc 2) »),
     like the catalogue's « (4P) »."""
     games = list(games)
-    parts = {}
+    parts, readable = {}, {}
     for game in games:
-        listed = _disc_games(game) if getattr(game, 'report', None) else ()
+        if game.system not in readable:         # only a machine whose discs were exported one per disc before reads its reports
+            readable[game.system] = _exports_discs(game.system)
+        listed = _disc_games(game) if readable[game.system] and getattr(game, 'report', None) else ()
         for number, identity in enumerate(listed, 1):
             parts.setdefault((game.system, identity), (number, len(listed)))
     tags = {}

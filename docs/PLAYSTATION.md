@@ -30,8 +30,10 @@ compared with the figures of a machine whose game code is translated, and it say
 - **A game converted one exe per disc before 1.15.7** (« Game.exe », « Game (2).exe »): its discs grouped are a new game, and the earlier exes are
   found by their reports (each disc alone has the identity the report's `rom.disc_games` lists; `earlier_exports.py`). The row's menu offers
   « Old exes, one per disc » › Keep both (default: the new game gets a name of its own) or Replace disc 1's exe: that exe, its report folder and its
-  settings are removed (to the Recycle Bin, for good on a network or removable drive, which the log says) and the new game takes its name; when
-  the exe is in use or not the converter's own, the new game keeps a name of its own and the log says why. After the line, the disc exes still there are asked about once: Remove or Keep (default); Remove works like Delete game (to the
+  settings are removed (to the Recycle Bin, for good on a network or removable drive, which the log says) once the new game is in place
+  under its name (a publication that fails gives disc 1 its name back); when the exe is being played or not the converter's own, the new game
+  keeps a name of its own and the log says why. The choice stays in the saved queue. Remove keeps Delete game's guards (no line, update or
+  scan running, the game not being played). After the line, the disc exes still there are asked about once: Remove or Keep (default); Remove works like Delete game (to the
   Recycle Bin, for good on a network or removable drive, which the question says). Saves are
   never removed. The new game's memory card is made from the disc exes' cards at its first delivery (`psx_cards.carry`: a save on both cards goes in
   once, the newer copy wins, what does not fit stays in its old card and the log names it); the old cards are only read, and a card the new game

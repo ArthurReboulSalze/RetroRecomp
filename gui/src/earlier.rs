@@ -53,7 +53,8 @@ impl App {
         let mut trash = true;
         for row in &self.ui.queue.rows {
             let earlier = row.result.get("earlier").arr();
-            if row.status != "success" || earlier.is_empty() || self.ui.extras.earlier_asked.contains(&row.key) {
+            // row.status is the display key (created, created_look…): the result says whether it converted
+            if row.result.get("status").str() != "success" || earlier.is_empty() || self.ui.extras.earlier_asked.contains(&row.key) {
                 continue;
             }
             keys.push(row.key.clone());

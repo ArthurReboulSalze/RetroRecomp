@@ -8,11 +8,11 @@ machine names the identities of the parts as games of their own (its profile's o
 - `found` lists the parts' exports still in the games folder, by their reports (report_folders.find_export);
 - `replaceable` says whether the row's « Replace » can take disc 1's name: its exe is the converter's own (game_removal.plan); else
   the new game keeps its own name, as with « Keep both » (the default);
-- `retire` removes what « Replace » takes over (disc 1's exe, its report folder and settings, never its saves), and `remove` does the
-  same for the other parts when the player answers « Remove » after the conversion, both through game_removal.delete: to the Recycle
-  Bin or trash, for good on a network or removable drive (`trash`: the « Remove » question says so first, as « Delete game » does, and
-  the log says it for both). No size or setting of a Recycle Bin is read: a player who asks to remove gets it removed (Arthur,
-  21 December 2026);
+- `set_aside`, then `retire` (or `restore` when the publication fails) remove what « Replace » takes over (disc 1's exe, its report
+  folder and settings, never its saves) once the new game is in place under its name; `remove` does the same for the other parts
+  when the player answers « Remove » after the conversion. Both go through game_removal.delete: to the Recycle Bin or trash, for good
+  on a network or removable drive (`trash`: the « Remove » question says so first, as « Delete game » does, and the log says it for
+  both). No size or setting of a Recycle Bin is read: a player who asks to remove gets it removed (Arthur, 21 December 2026);
 - `carry_saves` gives the new game, the first time it is delivered, the saves of its parts (the profile's optional
   `merge_earlier_saves`: psx_cards for the PlayStation). The parts' saves are only read: they stay where they are.
 
@@ -20,7 +20,8 @@ Interface module (stamp_inputs), like game_removal: it decides names and removal
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -58,8 +59,8 @@ def identities(system, item) -> tuple[str, ...]:
     if hook is not None and getattr(item, 'sha256', '') and not getattr(item, 'error', ''):
         try:
             found = tuple(hook(Path(item.path), getattr(item, 'variant', '') or ''))
-        except Exception:               # a part that cannot be read now: no earlier export is looked for
-            found = ()
+        except Exception:               # a part that cannot be read now (a NAS asleep): asked again next time
+            return ()
     item.earlier, item.earlier_asked = found, True
     return found
 
@@ -87,10 +88,13 @@ def _plan(earlier: Earlier, roots):
     return game_removal.plan(game, roots, leaving=())
 
 
-def why_kept(earlier: Earlier, roots) -> str | None:
-    """Why « Replace » may not take this export's name (English, for the log), or None: it is the converter's own. On a network or
-    removable drive it is then deleted for good (the player asked for it to be replaced; the log says so)."""
+def why_kept(earlier: Earlier, roots, in_use=None) -> str | None:
+    """Why « Replace » may not take this export's name (English, for the log), or None. It stays when it is not the converter's own,
+    or while it is the game being played (`in_use`: the window's own check, as « Delete game » makes). On a network or removable
+    drive it is deleted for good (the player asked for it to be replaced; the log says so)."""
     from . import game_removal
+    if in_use is not None and in_use(earlier.executable):
+        return 'in use: the game is running'
     try:
         _plan(earlier, roots)
     except game_removal.Refused as error:
@@ -98,19 +102,61 @@ def why_kept(earlier: Earlier, roots) -> str | None:
     return None
 
 
-def replaceable(earlier: Earlier, roots) -> bool:
-    return why_kept(earlier, roots) is None
+def replaceable(earlier: Earlier, roots, in_use=None) -> bool:
+    return why_kept(earlier, roots, in_use) is None
 
 
-def retire(earlier: Earlier, roots) -> str | None:
-    """Its exe, report folder and settings removed (game_removal.delete, never its saves): None when they went, else why they
-    stayed (English)."""
+@dataclass
+class SetAside:
+    """Disc 1's export while « Replace » publishes the new game under its name: its exe waits beside, under a free name."""
+    earlier: Earlier
+    plan: object                # game_removal.Plan, made while its exe was in place (the identity checks read it there)
+    aside: Path | None          # where its exe waits (None: its report folder only was left)
+
+
+def set_aside(earlier: Earlier, roots, in_use=None) -> 'SetAside | str':
+    """Before the new game is published under disc 1's name: disc 1's exe moved beside it, so that a publication that fails puts it
+    back (`restore`) and one that succeeds removes it (`retire`). Else why it stays (English): the new game keeps a name of its own."""
     from . import game_removal
-    reason = why_kept(earlier, roots)
+    reason = why_kept(earlier, roots, in_use)
     if reason is not None:
         return reason
     try:
-        game_removal.delete(_plan(earlier, roots), with_saves=False)
+        plan = _plan(earlier, roots)
+    except game_removal.Refused as error:
+        return f'not a converter\'s own export ({error})'
+    executable = earlier.executable
+    if executable not in plan.files:
+        return SetAside(earlier, plan, None)
+    number, aside = 1, executable.with_name(f'{executable.stem} (replaced){executable.suffix}')
+    while aside.exists():
+        number += 1
+        aside = executable.with_name(f'{executable.stem} (replaced {number}){executable.suffix}')
+    try:
+        os.replace(executable, aside)
+    except OSError as error:            # in use (Windows): it stays, and so does its name
+        return str(error) or type(error).__name__
+    return SetAside(earlier, plan, aside)
+
+
+def restore(taken: SetAside) -> bool:
+    """The publication failed: disc 1's exe goes back under its name (False when that name was taken meanwhile)."""
+    if taken.aside is None or not taken.aside.exists() or taken.earlier.executable.exists():
+        return taken.aside is None
+    try:
+        os.replace(taken.aside, taken.earlier.executable)
+        return True
+    except OSError:
+        return False
+
+
+def retire(taken: SetAside) -> str | None:
+    """The new game is in place: disc 1's exe (moved beside), report folder and settings removed through game_removal.delete (to the
+    Recycle Bin, for good where its drive has none), never its saves. None when they went, else why they stayed (English)."""
+    from . import game_removal
+    files = [taken.aside if path == taken.earlier.executable else path for path in taken.plan.files]
+    try:
+        game_removal.delete(replace(taken.plan, files=[path for path in files if path is not None]), with_saves=False)
         return None
     except Exception as error:          # a file in use, a Recycle Bin that refused: kept
         return str(error) or type(error).__name__

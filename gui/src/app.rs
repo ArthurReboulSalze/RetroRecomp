@@ -3089,6 +3089,29 @@ mod protocol_tests {
     use super::*;
 
     #[test]
+    fn a_line_that_converted_a_game_with_disc_exes_asks_once_to_remove_them() {
+        // the row's display status is « created », never « success »: the question must come from the result (review, 21 Dec 2026)
+        let Some(mut app) = App::for_tests() else { return };
+        app.ui.strings.set([("earlier_notice", "Old exes:\n{names}\n\nRemove them?"), ("delete_game_final", "Deleted for good.")].iter()
+            .map(|(key, text)| (key.to_string(), text.to_string())).collect());
+        app.ui.queue.rows = vec![crate::model::Row::from_json(&Json::parse(
+            r#"{"key":"p0","path":"/roms/G.m3u","title":"G","system":"psx","size":1,"video_hint":"ntsc","status":"waiting"}"#).unwrap())];
+        let result = Json::parse(r#"{"key":"p0","result":{"status":"success","executable":"/g/G (3).exe",
+            "earlier":[{"disc":1,"executable":"/g/G.exe","trash":true},{"disc":2,"executable":"/g/G (2).exe","trash":false}]}}"#).unwrap();
+        app.on_event("job_result", &result);
+        assert_eq!(app.ui.queue.rows[0].status, "created");
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the Remove / Keep question is shown") };
+        assert!(dialog.message.contains("G.exe") && dialog.message.contains("G (2).exe"), "{}", dialog.message);
+        assert_eq!(dialog.message, "Old exes:\n• G.exe\n• G (2).exe\n\nRemove them?\n\nDeleted for good.", "one exe without a Recycle Bin");
+        assert!(matches!(&dialog.choices[0].action, Action::Extra(crate::extras::XAct::EarlierRemove(keys)) if keys == &["p0".to_string()]));
+        assert!(dialog.choices[1].primary, "Keep is the default");
+        app.ui.overlay = None;
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        assert!(app.ui.overlay.is_none(), "asked once per row");
+    }
+
+    #[test]
     fn the_converted_games_prompt_removes_or_keeps_and_escape_keeps() {
         let mut strings = Strings::default();
         strings.set([("compiled_prompt", "{count} games are already converted. Remove them from the list?"),

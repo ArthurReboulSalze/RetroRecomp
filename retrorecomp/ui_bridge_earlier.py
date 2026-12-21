@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -29,6 +30,12 @@ class EarlierServices:
             return []
         output = system_output(Path(conversion_preferences(self.saved)['output']).expanduser(), item.system)
         return [{'name': part.executable.name, 'disc': part.disc, 'trash': part.trash} for part in earlier_exports.found(output, parts)]
+
+    def earlier_in_use(self, path) -> bool:
+        """Whether this exe is the game the window started and still runs (« Delete game »'s own check, game_running)."""
+        played = self.played
+        return (played is not None and os.path.normcase(os.path.abspath(path)) == played.key
+                and self.game_running(played))
 
     def op_set_earlier(self, key, replace=False):
         """The row's choice for its disc exports: « Replace » (True) or « Keep both ». A converted row keeps its result."""
@@ -59,12 +66,24 @@ class EarlierServices:
             roots.append(system_output(output, item.system))
         if not parts:
             return {'removed': [], 'kept': []}
+        # « Delete game »'s own guards (op_delete_plan): nothing goes while a line, an update or a scan runs, or the game is played
+        if self.games_running or self.line is not None:
+            raise ValueError(self.tr('delete_game_busy'))
+        if any(self.earlier_in_use(part.executable) for part in parts):
+            raise ValueError(self.tr('delete_game_running'))
         outcome = earlier_exports.remove(parts, roots)
         if outcome.reason:
             self.log(f'Exes made one per disc kept: {outcome.reason}.')
         gone = set(outcome.removed)
         for result, found in rows:
             result['earlier'] = [part.record() for part in found if part.executable not in gone]
+        # Compiled Games forgets them at once, as after « Delete game » (op_delete)
+        from .compiled_games import Game
+        for part in parts:
+            if part.executable in gone:
+                self.compiled_inventory.forget(Game(str(part.executable), '', part.identity, part.executable.stem))
+        if gone:
+            self.compiled_inventory.save()
         final = set(outcome.final)
         for path in outcome.removed:
             where = 'was deleted for good (no Recycle Bin on its drive)' if path in final else 'went to the Recycle Bin'
