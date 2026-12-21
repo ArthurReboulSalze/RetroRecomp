@@ -15,7 +15,6 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
-<<<<<<< HEAD
 ## Atari ST: The Pawn saves, Trinity starts and Linux converts again (1.15.7)
 
 - **The Pawn saves.** A disk you change (Ctrl+Alt+Page Up or Page Down) is now noticed even after a game's own loader: the machine shows the
@@ -27,13 +26,12 @@ the same anchors).
 - **On Linux**, a conversion with the bundled build tools (Retro-Anvil) stopped while the machine was compiled. It converts again.
 - A game made earlier needs one new conversion. Quick saves made before may be refused; the file is left as it is.
 - **What moves:** the **game stamp of the Atari ST** (the adapted Hatari, the player, the conversion). No other machine's.
-=======
+
 ## CPS-1: Street Fighter II World 910228 (1.15.7)
 
 `sf2ee` and `sf2ue` convert ([CPS1.md](CPS1.md#street-fighter-ii-world-910228)); they were refused before. The board model gained the
 address of the CPS-B registers (`native/cps1_machine.*`), which moves the **CPS-1 and CPS-2 game stamps**, both already moving in 1.15.7.
 Quick states and every other game's board description are unchanged.
->>>>>>> spec/cps1-consolidation
 
 ## Sega System 32: opaque tile pens, sprites that blend with a layer below, pen priority (1.15.7)
 
