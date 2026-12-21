@@ -70,7 +70,8 @@ class EngineTests(unittest.TestCase):
         """Creature Shock, disc 1 to disc 2: the status carries bit 6 once a tray has closed (the driver then asks for the disc base), and the first read after
         it starts on the turn after the last sector's. Both only after a tray closing, so a game that never changes disc computes what it did."""
         edits = {(name, new): count for name, _, new, count in cdi_engine.EDITS}
-        wanted = ('(s->fresh ? 0x40 : 0)', 's->fresh = s->swapped = 1;', 's->fresh = s->swapped = 0;', '!c->last_buf', 'c->last_buf = c->dbuf & 1;', 'm->cd.swapped = 1;')
+        wanted = ('(s->fresh ? 0x40 : 0)', 's->fresh = s->swapped = 1;', 's->fresh = s->swapped = 0;', '!c->last_buf', 'c->last_buf = c->dbuf & 1;', 'm->cd.swapped = 1;',
+                  'case SLAVE_TRAY_CLOSING: b[2] = MECH_OPEN;')
         for text in wanted:
             self.assertTrue(any(text in new for _, new in edits), text)
         self.assertTrue(all(count == 1 for count in edits.values()))
