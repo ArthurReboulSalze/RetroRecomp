@@ -46,6 +46,8 @@ def find(value, areas: str | None = None) -> tuple[Path, str, str]:
     path = Path(value)
     candidates = sorted(p for p in path.iterdir() if p.is_file()) if path.is_dir() else [path]
     found = [(candidate, *match) for candidate in candidates for match in [identify(candidate)] if match]
+    order = list(SUPPORTED)                 # the newer BIOS of a zone first (Japan 1.01 before 1.00)
+    found.sort(key=lambda item: order.index(item[2]) if item[2] in order else len(order))
     for zone in dict.fromkeys(ZONES.values()):
         for candidate, name, digest in found:
             if ZONES.get(digest, 'U') == zone and (areas is None or zone in areas):

@@ -71,7 +71,8 @@ def file_symbol(placement) -> str:
     return f'file_{placement.base:08x}_{name}_{zlib.crc32(placement.name.encode("utf-8")):08x}'
 
 
-def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=(), replaced=None) -> list[dict]:
+def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=(), replaced=None,
+            bios_sha256: str = saturn_bios.MPR_17933) -> list[dict]:
     """The function modules. `roots`: the entries a release run of the game found missing (addresses, `discovered_roots`), each given to
     every module that holds it. `overlays`: the spans where the game runs code other than the preparation's end image (`learn_overlays`).
 
@@ -89,7 +90,9 @@ def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=(),
     the code there at the end. That code becomes one more module at the same place."""
     header = identity.header
     spans_in = sorted((item['base'], item['base'] + item['size'], item) for item in overlays)
-    out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in SERVICES],
+    # The ROM services where MPR-17933 copies them; another BIOS copies its own elsewhere, and they run from what the run learns.
+    services = SERVICES if bios_sha256 == saturn_bios.MPR_17933 else ()
+    out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in services],
            {'symbol': 'game_ip', 'source': 'ip', 'base': IP_BASE}]
     out += [{'symbol': file_symbol(item), 'source': 'file', 'base': item.base, 'size': len(item.data), 'cut': True} for item in files]
     named = {file_symbol(item): set(found) for item, found in zip(files, entries[1:])}
@@ -316,7 +319,7 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
         **({'boot': 'firmware'} if boot(identity, bios_sha256) == 'firmware' else {}),     # patch 24; the direct boot is the engine's default
         'sources': ['src/empty.c'],
         'widescreen': False,
-        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges),
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced, bios_sha256), 'sound_ranges': list(sound_ranges),
                     'pad': play_route()},          # the engine's own preparation plays it (its build_title.py), and keeps it in what makes a capture
         'bios_name': bios_name(bios_sha256),
     }
