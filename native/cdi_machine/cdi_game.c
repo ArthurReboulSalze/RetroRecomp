@@ -66,8 +66,8 @@ static unsigned script_count, script_pos;
 static int script_buttons;
 
 /* Part of the states: what the pad has been doing (its pointer moves faster the longer a direction is held), whether the last field was silent, the disc in the
- * drive (from 0) and the change asked for (the disc's number from 1; 0: none). */
-typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; int32_t disc, change_to; } HostState;
+ * drive (from 0), the change asked for (the disc's number from 1; 0: none) and whether a drawer the game opened waits for the player's next press. */
+typedef struct { uint32_t held; int32_t fx, fy; uint32_t silent; int32_t disc, change_to, drawer; } HostState;
 static HostState host = {.silent = 1};
 
 static wchar_t *wide(const char *text) {
@@ -214,6 +214,14 @@ static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
     host.fy %= 256;
 }
 
+/* The game's software opens the drawer itself when it asks for another disc; the player pushes it back by hand. Here the next press does it, with the disc
+ * still in (« Change disc » puts the other one in first): a press with the drawer left open had the game wait for it for ever, on a black screen. */
+static void push_drawer(int buttons) {
+    if (rr_cdi_media_count() < 2 || host.change_to || rr_cdi_tray(machine) != SLAVE_TRAY_OPEN) { host.drawer = 0; return; }
+    if (!buttons) host.drawer = 1;
+    else if (host.drawer && rr_cdi_tray_move(machine, 0)) host.drawer = 0;
+}
+
 static int pointed[4];                           /* where the last field's hand took the pointer from and to (rr_cdi_pointed) */
 void rr_cdi_pointed(int moved[4]) { for (int i = 0; i < 4; i++) moved[i] = pointed[i]; }
 
@@ -234,6 +242,7 @@ static void point(const RrCdiInput *in) {
         y += in->mouse_y;
     }
     pointed[0] = from_x; pointed[1] = from_y;
+    push_drawer(buttons);
     cdi_set_pointer(machine, x, y, buttons);
     cdi_get_pointer(machine, &pointed[2], &pointed[3]);
 }

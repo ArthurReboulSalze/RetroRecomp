@@ -63,7 +63,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | Mega Drive | supported | `██████████` 97 % | ✅ 15 · 🟡 1 · ❔ 0 |
 | Super Nintendo | supported | `█████████░` 94 % | ✅ 14 · 🟡 2 · ❔ 0 |
 | Neo Geo | supported | `█████████░` 94 % | ✅ 14 · 🟡 2 · ❔ 0 |
-| Capcom CPS-1 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
+| Capcom CPS-1 | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Sharp X68000 | supported | `█████████░` 91 % | ✅ 13 · 🟡 3 · ❔ 0 |
 | Capcom CPS-2 | supported | `█████████░` 94 % | ✅ 14 · 🟡 2 · ❔ 0 |
 | PC Engine / TurboGrafx-16 | supported | `█████████░` 94 % | ✅ 14 · 🟡 2 · ❔ 0 |
@@ -112,10 +112,10 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ❔ | ✅ |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ❔ | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
-| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ❔ | ➖ |
+| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ❔ | ➖ |
 
 <!-- qualification-gauges:end -->
 
@@ -142,10 +142,10 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | P | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | ? | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | ? | Y |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | Y | ? | Y |
+| G13 | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | Y | ? | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
-| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | Y | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | - | - | - | - | - | ? | - |
+| G16 | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | - | - | - | - | - | ? | - |
 
 The page of each machine, which the README links its line to (a machine of the matrix needs one):
 
@@ -851,6 +851,9 @@ The page of each machine, which the README links its line to (a machine of the m
   G7 *Saves* stays `P` (three chips of four: Flash 64 KB on Sonic Advance 2, Flash 128 KB on Pokémon Emerald, EEPROM on The Minish Cap; SRAM was tried on Mega Man Zero 3 and its route does not reach a save point),
   G4 stays `P` (the sound is not compared with the interpreter's), G10 and G11 stay `P`, G2 and G15 are not examined, G1 and G14 are the owner's. No gate is `Y` by an agent's word: these are proposals in the owner's matrix.
 
+- CPS-1 (21 December 2026, branch `spec/cps1-consolidation`): **G13 and G16 move from `P` to `Y`** on the two measures written in the CPS-1 table below (the Windows
+  and WSL witness of eight sets, the two-library sharing proof on `slammast`). G11 stays `P`: MAME only, no hardware. The CPS-2 keeps G16 `P`: none of its 17 measured
+  sets observes a path.
 - CPS-1 (29 October 2026): G3, G8 and G9 moved from `P` to `Y` on the evidence of the section below (26 sets, one tree). G9 `Y`
   rests on captures inspected by the specialist agent, not by the owner. G10 is `Y` since 1.6.6 (both CPUs replay independent vectors; the Z80 core is corrected in the converter's copy and only the `SCF`/`CCF` X and Y flags
   remain). G11 and G13 stay `P` with fresher evidence (1 November).
@@ -1130,10 +1133,10 @@ hardware fidelity, gameplay coverage or latency. Details and tables: [CPS1.md](C
 | G10 | Y | 68000: the three SingleStepTests fixtures through the CPS-1 generator, the native steps agree with 3,787 of 3,787 vectors and 80 of 82 authored cases (`tools/cps1_vector_selftest.py`). Z80: 51,328 vectors through the CPS-1 Z80 bodies and the Geolith core corrected in the converter's copy since 1.6.6, native and interpreted identical, 51,260 states (99.87 percent) and all 51,328 clocks agree with the oracle (`tools/cps1_z80_vector_selftest.py`, `neogeo_z80.FIXES`) | The X and Y flags of `SCF`/`CCF` (the Q latch is not carried: a store per Z80 instruction and a state field); the CPS-1 Musashi is built without trace support (the two authored trace vectors are not delivered by either path); since 3 November 2026 the reference agrees with every other vector (`retrorecomp/musashi_fixes.py`). The groups fixture (`m68k-groups`, 2,895 vectors) was replayed too on 3 November 2026, with the same result as the X68000 and the Neo Geo: all clocks equal, state 2,873 native and 2,889 on Musashi, only the decimal instructions on operands that are not digits differ (`tests/fixtures/m68k-groups/deviations-musashi-machines.json`); the status of this gate is unchanged | ? |
 | G11 | P | MAME 0.289 on the 1.6.5 tree (`tools/cps1_mame_compare.py`, 30 October and 1 November): 24 sets comparable, the picture of the attract route identical on all of them, of the credited play route on 23; the sound within 0.42 dB (median level) and 0.99 (averaged spectra) on the 24 | `sf2hf` slips by a frame; two sets need PAL dumps the romsets lack; MAME is not hardware; the waveforms are not claimed equal (OKI interpolation) | ? |
 | G12 | Y | The owner chose criterion 1 (1 November 2026): every set of the perimeter that he owns is converted and validated, 26 of 26 (the perimeter has 129 sets) | Not covered by the panel and noted in [CPS1.md](CPS1.md#panel-coverage): the boards `CPS_B_17` (`sf2ua`) and `CPS_B_21_BT5` (`varthj`), 20 of the 45 mappers (seen in sets the collection lacks) | ? |
-| G13 | P | Final Fight (27 October), Street Fighter II' Champion Edition (30 October) and 1941 (1 November) give the same CPU, RAM, image, sound and trace hashes on Windows and Debian 13 | Three sets of 26 | ? |
+| G13 | Y | 21 December 2026, one tree (`480352e35`), converted on Windows and on Debian 13 in WSL from empty scratch libraries at 3,600 frames: `1941`, `ffight`, `sf2ce`, `strider`, `ghouls` (standard boards), `wof`, `slammast` (QSound) and `forgottn` (experimental): the final checks of the 16 routes (native and interpreted counts, CPU, RAM, picture, sound and trace hashes) are equal, native equals the reference, the quick state continues in a fresh process | Headless: no window, sound or pad seen on a Linux screen; 8 sets, not the 26 of the table | ? |
 | G14 | Y | Exit from the experimental status accepted by the owner on 1 November 2026 on the evidence of 1.6.6; play trial list passed on 3 November 2026 on the 1.6.7 tree (owner-acceptance table) | | ? |
 | G15 | Y | The five measures stay separate in the report and in [CPS1.md](CPS1.md) | | ? |
-| G16 | P | Numeric paths, rechecked by every conversion, a failing conversion starts again without them; the sharing can be withdrawn in one line | No CPS-1 path is qualified yet; CPS-1 stays in the experimental tier of the shared base (schema 3 only; a tier of the base, not the machine's status) | ? |
+| G16 | Y | Numeric paths, rechecked by every conversion, a failing conversion starts again without them; the sharing can be withdrawn in one line. 21 December 2026, `slammast` (the one set measured that learns paths): a conversion from an empty library makes 8 work-RAM paths in 2 passes; its 628-byte version 3 file imported into another empty library gives 8 imported paths, 1 pass (87 s against 163 s) and equal final checks | The gain is one pass on one set of those measured; CPS-1 stays in the experimental tier of the shared base |
 
 ## Capcom CPS-2: evidence behind its column (6 November 2026, release 1.7.0)
 
@@ -1229,9 +1232,9 @@ The five sets of the test collection convert through the whole chain at the Stan
 | G10 CPU | P | the 68000 and Z80 are the cores of the CPS-1 (independent vectors, G10 `Y` there); the Kabuki decryption equals MAME's on six sets | no independent vectors for the Kabuki Z80 itself or the QSound path |
 | G11 hardware | P | pictures 3,599 of 3,600 equal to MAME 0.289, sound compared with MAME's high-level model, which MAME plays by default | a comparison with MAME is not hardware; the DSP16 program is not run, the sound is a model |
 | G12 panel | P | the 5 sets of the owner's collection (one per family of 18) | 13 sets not owned and never converted |
-| G13 Linux | N | no QSound game was run on Linux | a Linux witness of at least one QSound game |
+| G13 Linux | Y | 21 December 2026: `wof` and `slammast` give equal final checks on Windows and on Debian 13 in WSL | headless: nothing heard or seen on a Linux screen |
 | G14 owner | **Y** | 5 November 2026 (row below) | |
-| G16 shared paths | P | 8 paths of `slammast` shared and reused by a second empty library with identical results (CPS1.md); numeric, rechecked by every conversion | only one set of five learns paths; the Z80 side has nothing to share; no QSound path is qualified in the base |
+| G16 shared paths | Y | 21 December 2026: the 8 paths of `slammast` reused by a second empty library, one pass instead of two, equal final checks (CPS1.md) | only one set of five learns paths; the Z80 side has nothing to share |
 
 The letters of the CPS-1 column of the matrix above are not changed by this tier; where a gate is `P` or `N` here, the QSound boards have it open although the column reads `Y`.
 

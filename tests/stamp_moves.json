@@ -145,6 +145,28 @@
   {
    "release": "1.15.7",
    "machines": [
+    "konami/base"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Teenage Mutant Ninja Turtles shows columns 8 to 319 of the 320 its board sends: the first 8 fall in the monitor's overscan, where a level's start left a bar (feedback of Dax Rider).",
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sys32"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Two later MAME video changes: opaque tile pens, sprites that blend with a layer below, pen priority (checked by their author against real boards); older quick states refused",
+   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "atarist"
    ],
    "roles": [

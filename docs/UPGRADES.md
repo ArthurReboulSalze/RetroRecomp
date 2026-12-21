@@ -27,6 +27,18 @@ the same anchors).
 - A game made earlier needs one new conversion. Quick saves made before may be refused; the file is left as it is.
 - **What moves:** the **game stamp of the Atari ST** (the adapted Hatari, the player, the conversion). No other machine's.
 
+## Sega System 32: opaque tile pens, sprites that blend with a layer below, pen priority (1.15.7)
+
+The System 32 picture now also follows two newer MAME commits, checked by their author against real boards: pen 0 of a tile plane can be
+opaque (`2ff302b`), a sprite can blend with a layer below that asks for it, and a tile plane's pens 8 to F can cover a sprite of its own
+priority (`3fbae46`). A few games' pictures change where they use these: Dark Edge's sky, the title screens of Dark Edge, Rad Mobile and
+Dragon Ball Z: V.R. V.S., Title Fight's backgrounds, Rad Mobile's rear-view mirror. What the games run is the same. A game made earlier keeps
+its old picture until it is converted again: System 32 games are on the 1.15.7 reconversion list.
+
+- **Quick saves made before are refused** with « No compatible quick state to load », and the file is left as it is: each sprite buffer
+  now keeps a blend mark beside it, part of the state.
+- **What moves:** the **game stamp of the Sega System 32**. No other machine's.
+
 ## Commodore Amiga 1200: ExpMem in fast RAM for every game (1.15.7)
 
 An Amiga 1200 game now always gets the memory it asks for as extra (ExpMem) in fast RAM, as on an A1200 with a fast RAM card, the
@@ -187,6 +199,20 @@ sound differs on Laydock 2, Golvellius II, F-1 Spirit 3D Special and Arc (they w
 Contra, 1942 and Quinpl. A quick state of a game converted before loads in the new one. This is the chip's envelope, not a comparison with
 a real YM2413 or a listening test.
 
+
+## Konami 68000: Teenage Mutant Ninja Turtles without the overscan columns (1.15.7)
+
+The Teenage Mutant Ninja Turtles board sends 320 columns, and its first 8 fall in the overscan of the monitor: a test on a real US 4-player
+board found them drawn there, hidden on a monitor set up for the game ([MAME Testers 04790](https://mametesters.org/view.php?id=4790)).
+At the start of a level the game leaves its own scenery there, a bar of wall colour down the left edge until the picture scrolls. The
+picture of the 14 sets of this board (`tmnt` and its clones, two and four players) now starts at column 9: 312 columns, the right edge as before.
+The flip of the screen still turns the 320 columns the chips send. Reported by Dax Rider on Discord.
+
+- **What moves:** the **game stamps of the « base » unit of the Konami 68000** (`native/konami_machine/konami_board1.c`,
+  `retrorecomp/konami_base.py`): the 14 Turtles sets and M.I.A. (`mia`, `mia2`), whose picture is unchanged. Their exports are converted
+  again once. The Turtles in Time, X-Men and Run and Gun boards do not move, and no other machine.
+- **Checked** against MAME 0.289, whose picture keeps the 8 columns: with them taken off, MAME's frames and ours are compared pixel
+  for pixel (`tools/konami_mame_compare.py`).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded

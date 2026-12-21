@@ -42,6 +42,10 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
   drive's own alternation does: the driver reads the other buffer when two sectors in a row have the same turn, and the file system refused the new disc's label
   (E$BTyp). The replacements are ours; the driver's side of both is read in the driver's own code, and MAME's `cdislavehle.cpp` and `cdicdic.cpp` do neither (MAME
   models no tray and no change of disc). A game that never changes disc runs as before.
+  **The drawer a game opens** (Creature Shock opens it itself when it asks for disc 2) is pushed back by the player's next press, with the disc still in:
+  « Change disc » puts the other one in first. Without it, Play on the prompt left the game waiting for the drawer for ever (a black screen); now the game finds
+  the wrong disc and asks again. Only for a game of several discs. While the drawer closes, its status stays « open » (the driver took « busy » for ready).
+  **Known limit**: a disc changed while the game is loading leaves it on its loading screen; change it when the game asks.
 
 | Player ROM (512 KiB) | SHA-1 | |
 |---|---|---|

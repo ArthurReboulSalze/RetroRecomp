@@ -97,6 +97,8 @@ EDITS = (
     ('slave.c', '\t\ts->tray = s->tray == SLAVE_TRAY_OPENING ? SLAVE_TRAY_OPEN : SLAVE_TRAY_CLOSED;\n\t\treport_status(s);\n',
      '\t\ts->tray = s->tray == SLAVE_TRAY_OPENING ? SLAVE_TRAY_OPEN : SLAVE_TRAY_CLOSED;\n\t\tif (s->tray == SLAVE_TRAY_CLOSED)\n\t\t\ts->fresh = s->swapped = 1;\n\t\treport_status(s);\n', 1),
     ('slave.c', '\ts->sent_x = s->sent_y = -1;\n\ts->tray = SLAVE_TRAY_CLOSED;\n}\n', '\ts->sent_x = s->sent_y = -1;\n\ts->tray = SLAVE_TRAY_CLOSED;\n\ts->fresh = s->swapped = 0;\n}\n', 1),
+    # A drawer closing is still a drawer open to the CD driver: it takes the status 2 for a disc ready and read the label before the disc was in.
+    ('slave.c', '\tcase SLAVE_TRAY_CLOSING: b[2] = MECH_BUSY; break;\n', '\tcase SLAVE_TRAY_CLOSING: b[2] = MECH_OPEN; break;\n', 1),
     # The driver keeps the data buffer's turn (bit 0 of the data buffer register) at each sector in, and when the next one has the same turn it takes it for a sector it
     # missed and reads the other buffer (42d4c0, 7d0f0 in the driver the game loads). The engine started every read on buffer 1, whatever the turn of the last sector
     # before it: the first read after a change of disc, which interrupts a film in the middle, then read the wrong buffer and the file system refused the disc's
