@@ -74,7 +74,7 @@ The Super Visual Football sets run with nothing installed in that slot.
 | The V60 decoder, its tables read from the executor's own handlers | `retrorecomp/sys32_v60.py` | the same self-test (each length is what the core adds to the PC; what it calls invalid is what the core stops on), `tests/test_sys32_v60.py` |
 | The native V60 steps: every byte position of the program ROM has its step. A body is the handler of the staged core compiled for one form of instruction (handler, addressing modes); registers, displacements and immediates are read from the program | `retrorecomp/sys32_codegen.py`, `native/sys32_machine/sys32_native.*` | the same self-test: 69,056 cases of 5,094 forms with random registers and flags, each on the step and on the core; every register, the flags and each bus cycle in its order equal, 0 failed. Four errors put in on purpose (an increment, the sign of a displacement, a carry, an extra read) were each seen |
 | The board: memory maps, interrupt controller, timers, EEPROM, and the order of the processors and timers after MAME's scheduler; its I/O chip is the 315-5296 module of the Sega arcade boards | `native/sys32_machine/sys32_board.*`, `sys32_sched.*`, `sys32_eeprom.c` | `tools/sys32_mame_compare.py`, below |
-| The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below |
+| The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending; MAME's code at the pinned revision plus two later MAME commits, `2ff302b` (opaque tile pens) and `3fbae46` (sprites that blend with a layer below, pen priority) | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below; `tests/test_sys32_video.py` (authored scenes, no ROM) for the two commits |
 | The protections and the special controls: the six FD1149 modules by what MAME says they do (« simulated after MAME »), the V25 of `ga2` and `arabfgt` as MAME's own core, **emulated** and counted apart, the converter of wheels, pedals and guns, the trackball counters | `native/sys32_machine/sys32_extra.*`, `sys32_v25.*`, `mame_v25/` | `tools/sys32_mame_compare.py`, below |
 | The sound board: the Z80 (the shared module of the arcade boards: its fixed ROM translated at every byte position), two YM3438 and the RF5C68 (shared modules), the sound interrupt controller | `native/sys32_machine/sys32_sound.*` | shared RAM and recordings compared with MAME's, below |
 | A set's memory regions from the player's archives: the shared loader of the arcade machines (`retrorecomp/arcade_regions.py`) and what is the System 32's own | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
@@ -93,6 +93,15 @@ The Super Visual Football sets run with nothing installed in that slot.
 * MAME's picture code at the pinned revision is newer than 0.289's (clip windows line by line, sprite group bits, flipped background): a game
   that uses those differs from 0.289's pictures. `f1lapj` does: 239 of its 2,999 pictures have a sprite group another way round, and with 0.289's
   rule put back for one run all are equal. The newer rule is kept.
+* The picture also follows two MAME commits newer than the pin, both checked by their author against footage of real boards (`darkedge`, `radm`, `dbzvrvs`,
+  `titlef`): `2ff302b`, pen 0 of a tile plane drawn opaque where `$31FF8E` bits 8 to 11 ask for it, only in tiles whose name has bit 13, and the
+  bitmap's colour kept below bit 13; `3fbae46`, a sprite whose palette bits above its group are clear blends with a layer below that blends with the
+  sprites by a comparison, and the mixer's `$4E` bit 12 lets pens 8 to F of a tile plane of the sprite's own priority cover it. The games that use
+  them (black holes in Dark Edge's sky, Dragon Ball Z's title, the rear-view mirror of Rad Mobile among them) differ from MAME 0.289's pictures there,
+  as they should; the comparisons in the tables below were made before, against 0.289. Each sprite buffer keeps a blend mark beside it, saved in the
+  quick states. Compared on 21 December 2026 with a build of MAME that has both commits (its master at `8b4c02c616`), 9,000 frames each, a long attract
+  run then two coins and a seeded play: memories equal on all five sets and every picture equal on `darkedgej` (5,874 of 8,999 differed before the two
+  commits were taken), `radmu` (29 did), `alien3`, `sonic` and `f1lapj` (none did, before or after, on these routes).
 * The cabinet link board is MAME's simulation as a ring of one cabinet, which is what MAME does by default (its board joined to itself). F1 Super Lap waits for ever
   without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never seen working (below).
 
