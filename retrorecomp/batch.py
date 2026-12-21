@@ -551,7 +551,7 @@ class _OutputNames:
 
 def _replacing(item: BatchItem, game_output: Path, emit):
     """The export of disc 1 whose name the row's « Replace » takes (earlier_exports), or None: « Keep both », no such export, or one
-    that could not go to the Recycle Bin (said in the log: the new game then keeps its own name)."""
+    that is not the converter's own (said in the log: the new game then keeps its own name)."""
     if not item.replace_earlier or not item.earlier:
         return None
     from . import earlier_exports
@@ -884,8 +884,9 @@ class _Conversion:
                 emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
 
     def take_over_earlier(self):
-        """« Replace » (earlier_exports): the export of disc 1 whose name this game takes goes to the Recycle Bin first (its exe, report
-        folder and settings; its saves stay). When it cannot go (in use), the game keeps a name of its own and nothing is replaced."""
+        """« Replace » (earlier_exports): the export of disc 1 whose name this game takes is removed first (its exe, report folder and
+        settings, to the Recycle Bin, for good on a network or removable drive; its saves stay). When it cannot go (in use), the game
+        keeps a name of its own and nothing is replaced."""
         from . import earlier_exports
         self.replaced = None
         replacing = next((part for part in earlier_exports.found(self.game_output, self.item.earlier)
@@ -895,13 +896,14 @@ class _Conversion:
         reason = earlier_exports.retire(replacing, [self.game_output])
         if reason is None:
             self.replaced = replacing
-            self.emit(f'{self.item.title}: {replacing.executable.name} (disc {replacing.disc} alone) went to the Recycle Bin; '
+            where = 'went to the Recycle Bin' if replacing.trash else 'was deleted for good (no Recycle Bin on its drive)'
+            self.emit(f'{self.item.title}: {replacing.executable.name} (disc {replacing.disc} alone) {where}; '
                       'the game takes its name. Its saves stay.')
             return
         suffix = 2
         while (candidate := self.game_output / executable_name(self.item.title, suffix=f' ({suffix})')).exists():
             suffix += 1
-        self.emit(f'{self.item.title}: {replacing.executable.name} could not go to the Recycle Bin ({reason}): it is kept, and the game '
+        self.emit(f'{self.item.title}: {replacing.executable.name} could not be removed ({reason}): it is kept, and the game '
                   f'is named {candidate.name}.')
         self.target = candidate
 

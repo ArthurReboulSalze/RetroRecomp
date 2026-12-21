@@ -305,7 +305,7 @@ the options' « Automatic disc change » row turns it off, and Change disc (N) s
 The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
 per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
 memory cards stay beside them. When such exports are in the games folder, the row's menu offers « Old exes, one per disc »: Keep both (the default, the new game
-gets a name of its own) or Replace disc 1's exe (it goes to the Recycle Bin and the new game takes its name). After the line, the disc exes still there are
+gets a name of its own) or Replace disc 1's exe (it is removed like Delete game, for good on a network or removable drive, and the new game takes its name). After the line, the disc exes still there are
 removed (Remove, as Delete game does: to the Recycle Bin, for good on a network or removable drive, which the question says) or kept
 (Keep, the default); their saves always stay.
 The new game's memory card is made from the disc exes' cards the first time it is delivered, never over a card (`earlier_exports.py`, `psx_cards.py`).

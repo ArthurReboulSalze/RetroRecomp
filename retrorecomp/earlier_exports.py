@@ -6,12 +6,13 @@ machine names the identities of the parts as games of their own (its profile's o
 
 - `identities` asks the machine once for a queue row (kept on the item);
 - `found` lists the parts' exports still in the games folder, by their reports (report_folders.find_export);
-- `replaceable` says whether the row's « Replace » can take disc 1's name: its exe is the converter's own (game_removal.plan) and its
-  drive has a Recycle Bin or trash; else the new game keeps its own name, as with « Keep both » (the default);
+- `replaceable` says whether the row's « Replace » can take disc 1's name: its exe is the converter's own (game_removal.plan); else
+  the new game keeps its own name, as with « Keep both » (the default);
 - `retire` removes what « Replace » takes over (disc 1's exe, its report folder and settings, never its saves), and `remove` does the
   same for the other parts when the player answers « Remove » after the conversion, both through game_removal.delete: to the Recycle
-  Bin or trash, for good on a network or removable drive, which the question says first (`trash`, as « Delete game » does). No size or
-  setting of a Recycle Bin is read: a player who removes a game removes it (Arthur, 21 December 2026);
+  Bin or trash, for good on a network or removable drive (`trash`: the « Remove » question says so first, as « Delete game » does, and
+  the log says it for both). No size or setting of a Recycle Bin is read: a player who asks to remove gets it removed (Arthur,
+  21 December 2026);
 - `carry_saves` gives the new game, the first time it is delivered, the saves of its parts (the profile's optional
   `merge_earlier_saves`: psx_cards for the PlayStation). The parts' saves are only read: they stay where they are.
 
@@ -87,15 +88,14 @@ def _plan(earlier: Earlier, roots):
 
 
 def why_kept(earlier: Earlier, roots) -> str | None:
-    """Why « Replace » may not take this export's name (English, for the log), or None: it is the converter's own and its drive has
-    a Recycle Bin or trash. « Replace » asks nothing during the conversion, so on a network or removable drive (no bin, the deletion
-    would be final) the new game keeps its own name instead, as with « Keep both »."""
+    """Why « Replace » may not take this export's name (English, for the log), or None: it is the converter's own. On a network or
+    removable drive it is then deleted for good (the player asked for it to be replaced; the log says so)."""
     from . import game_removal
     try:
-        plan = _plan(earlier, roots)
+        _plan(earlier, roots)
     except game_removal.Refused as error:
         return f'not a converter\'s own export ({error})'
-    return None if plan.trash else 'no Recycle Bin on its drive'
+    return None
 
 
 def replaceable(earlier: Earlier, roots) -> bool:

@@ -49,14 +49,14 @@ class ReserveTests(unittest.TestCase):
         target, _ = names_for(self.folder, owners).reserve(self.item, None, first)
         self.assertEqual(target.name, f'Command & Conquer (3){EXE}')
 
-    def test_replace_asks_for_a_recycle_bin_first(self):
+    def test_replace_keeps_an_export_that_is_not_ours(self):
         first = Earlier(1, D1, self.folder / f'Command & Conquer{EXE}')
         said = []
         item = BatchItem(Path('C&C.m3u'), 'Command & Conquer', 'psx', GAME, earlier=(D1, D2), replace_earlier=True)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
-                mock.patch.object(earlier_exports, 'why_kept', return_value='no Recycle Bin on its drive'):
+                mock.patch.object(earlier_exports, 'why_kept', return_value="not a converter's own export (x)"):
             self.assertIsNone(_replacing(item, self.folder, said.append))
-        self.assertIn('(no Recycle Bin on its drive): the new game keeps its own name', said[0])
+        self.assertIn("(not a converter's own export (x)): the new game keeps its own name", said[0])
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
                 mock.patch.object(earlier_exports, 'why_kept', return_value=None):
             self.assertEqual(_replacing(item, self.folder, said.append), first)
@@ -83,16 +83,18 @@ class RemovalTests(unittest.TestCase):
         self.assertEqual(outcome.final, outcome.removed)
         self.assertEqual(delete.call_count, 2)
 
-    def test_replace_without_a_recycle_bin_keeps_disc_one(self):
-        # « Replace » asks nothing during the conversion: on a network or removable drive the new game keeps its own name
-        plan = game_removal.Plan(None, files=[Path('x')], trash=False)
-        with mock.patch.object(earlier_exports, '_plan', return_value=plan), mock.patch.object(game_removal, 'delete') as delete:
-            self.assertEqual(earlier_exports.retire(self.parts()[0], [Path('.')]), 'no Recycle Bin on its drive')
-        delete.assert_not_called()
-        fits = game_removal.Plan(None, files=[Path('x')], trash=True)
-        with mock.patch.object(earlier_exports, '_plan', return_value=fits), mock.patch.object(game_removal, 'delete') as delete:
-            self.assertIsNone(earlier_exports.retire(self.parts()[0], [Path('.')]))
-        delete.assert_called_once_with(fits, with_saves=False)
+    def test_replace_removes_disc_one_with_or_without_a_recycle_bin(self):
+        # the player asked for it to be replaced: on a network or removable drive it is deleted for good (Arthur, 21 December 2026)
+        for trash in (True, False):
+            plan = game_removal.Plan(None, files=[Path('x')], trash=trash)
+            with mock.patch.object(earlier_exports, '_plan', return_value=plan), mock.patch.object(game_removal, 'delete') as delete:
+                self.assertTrue(earlier_exports.replaceable(self.parts()[0], [Path('.')]))
+                self.assertIsNone(earlier_exports.retire(self.parts()[0], [Path('.')]))
+            delete.assert_called_once_with(plan, with_saves=False)
+        plan = game_removal.Plan(None, files=[Path('x')], trash=True)
+        with mock.patch.object(earlier_exports, '_plan', return_value=plan), \
+                mock.patch.object(game_removal, 'delete', side_effect=OSError('in use')):
+            self.assertEqual(earlier_exports.retire(self.parts()[0], [Path('.')]), 'in use')
 
     def test_a_file_in_use_stays_and_the_others_go(self):
         plan = game_removal.Plan(None, files=[Path('x')], trash=True)
@@ -143,7 +145,14 @@ class ConversionTests(unittest.TestCase):
                 mock.patch.object(earlier_exports, 'retire', return_value=None):
             conversion.take_over_earlier()
         self.assertEqual((conversion.target, conversion.replaced), (first.executable, first))
-        self.assertIn('Recycle Bin', said[0])
+        self.assertIn('went to the Recycle Bin; the game takes its name', said[0])
+        final = Earlier(1, D1, first.executable, trash=False)                    # a network or removable drive
+        conversion, said = self.conversion(folder, first.executable)
+        with mock.patch.object(earlier_exports, 'found', return_value=[final]), \
+                mock.patch.object(earlier_exports, 'retire', return_value=None):
+            conversion.take_over_earlier()
+        self.assertEqual((conversion.target, conversion.replaced), (first.executable, final))
+        self.assertIn('was deleted for good (no Recycle Bin on its drive); the game takes its name', said[0])
         conversion, said = self.conversion(folder, first.executable)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
                 mock.patch.object(earlier_exports, 'retire', return_value='a file in use'):
