@@ -69,6 +69,9 @@ class BatchItem:
     earlier: tuple = ()
     replace_earlier: bool = False
 
+    def __post_init__(self):
+        self.earlier = tuple(self.earlier or ())      # a recovered queue gives it back as a JSON list
+
     @property
     def key(self) -> str:
         """The name a report folder had up to 1.15.3 (`<title slug>-<sha12>`) and the stem of the oldest exports: never where
@@ -888,14 +891,14 @@ class _Conversion:
         settings, to the Recycle Bin, for good on a network or removable drive; its saves stay). When it cannot go (in use), the game
         keeps a name of its own and nothing is replaced."""
         from . import earlier_exports
-        self.replaced = None
+        self.earlier_taken = None
         replacing = next((part for part in earlier_exports.found(self.game_output, self.item.earlier)
                           if part.executable.name.casefold() == self.target.name.casefold()), None)
         if replacing is None:
             return
         reason = earlier_exports.retire(replacing, [self.game_output])
         if reason is None:
-            self.replaced = replacing
+            self.earlier_taken = replacing
             where = 'went to the Recycle Bin' if replacing.trash else 'was deleted for good (no Recycle Bin on its drive)'
             self.emit(f'{self.item.title}: {replacing.executable.name} (disc {replacing.disc} alone) {where}; '
                       'the game takes its name. Its saves stay.')
@@ -914,15 +917,15 @@ class _Conversion:
         if not item.earlier:
             return
         left = [part for part in earlier_exports.found(self.game_output, item.earlier) if part.executable != self.target]
-        parts = sorted([*left, *([self.replaced] if getattr(self, 'replaced', None) else [])], key=lambda part: part.disc)
+        parts = sorted([*left, *([self.earlier_taken] if getattr(self, 'earlier_taken', None) else [])], key=lambda part: part.disc)
         for line in earlier_exports.carry_saves(self.system, self.game_output, item.title, item.sha256, parts):   # disc 1's card first
             self.emit(f'{item.title}: {line}')
         if left:
             self.result['earlier'] = [part.record() for part in left]
             self.emit(f'{item.title}: also converted one exe per disc before: '
                       + ', '.join(f'{part.executable.name} (disc {part.disc})' for part in left) + '.')
-        if getattr(self, 'replaced', None):
-            self.result['earlier_replaced'] = self.replaced.executable.name
+        if getattr(self, 'earlier_taken', None):
+            self.result['earlier_replaced'] = self.earlier_taken.executable.name
 
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""

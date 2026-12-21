@@ -144,21 +144,21 @@ class ConversionTests(unittest.TestCase):
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
                 mock.patch.object(earlier_exports, 'retire', return_value=None):
             conversion.take_over_earlier()
-        self.assertEqual((conversion.target, conversion.replaced), (first.executable, first))
+        self.assertEqual((conversion.target, conversion.earlier_taken), (first.executable, first))
         self.assertIn('went to the Recycle Bin; the game takes its name', said[0])
         final = Earlier(1, D1, first.executable, trash=False)                    # a network or removable drive
         conversion, said = self.conversion(folder, first.executable)
         with mock.patch.object(earlier_exports, 'found', return_value=[final]), \
                 mock.patch.object(earlier_exports, 'retire', return_value=None):
             conversion.take_over_earlier()
-        self.assertEqual((conversion.target, conversion.replaced), (first.executable, final))
+        self.assertEqual((conversion.target, conversion.earlier_taken), (first.executable, final))
         self.assertIn('was deleted for good (no Recycle Bin on its drive); the game takes its name', said[0])
         conversion, said = self.conversion(folder, first.executable)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
                 mock.patch.object(earlier_exports, 'retire', return_value='a file in use'):
             conversion.take_over_earlier()
         self.assertIn('(a file in use)', said[0])
-        self.assertEqual((conversion.target.name, conversion.replaced), (f'Command & Conquer (2){EXE}', None))
+        self.assertEqual((conversion.target.name, conversion.earlier_taken), (f'Command & Conquer (2){EXE}', None))
         self.assertEqual(first.executable.read_bytes(), b'old')
 
     def test_the_disc_exes_left_are_named_in_the_result(self):
@@ -166,7 +166,7 @@ class ConversionTests(unittest.TestCase):
         self.addCleanup(lambda: __import__('shutil').rmtree(folder, ignore_errors=True))
         parts = [Earlier(1, D1, folder / f'Command & Conquer{EXE}'), Earlier(2, D2, folder / f'Command & Conquer (2){EXE}')]
         conversion, said = self.conversion(folder, folder / f'Command & Conquer (3){EXE}')
-        conversion.replaced = None
+        conversion.earlier_taken = None
         with mock.patch.object(earlier_exports, 'found', return_value=parts), \
                 mock.patch.object(earlier_exports, 'carry_saves', return_value=['card line']) as carry:
             conversion.earlier_left()
@@ -175,7 +175,7 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(said[0], 'Command & Conquer: card line')
         # « Replace » took disc 1: its card still comes first (the new card's base)
         conversion, _ = self.conversion(folder, folder / f'Command & Conquer{EXE}')
-        conversion.replaced = parts[0]
+        conversion.earlier_taken = parts[0]
         with mock.patch.object(earlier_exports, 'found', return_value=parts[1:]), \
                 mock.patch.object(earlier_exports, 'carry_saves', return_value=[]) as carry:
             conversion.earlier_left()
