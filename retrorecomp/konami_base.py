@@ -82,7 +82,7 @@ def audio_model(game: dict) -> dict:
 
 
 UNIT = Unit(
-    boards={'mia': Board(0x40000, (0x040000, 0x060000), 0x8000, 0x8000, 304), 'tmnt': Board(0x60000, (0x060000,), 0x8000, 0x8000, 320)},
+    boards={'mia': Board(0x40000, (0x040000, 0x060000), 0x8000, 0x8000, 304), 'tmnt': Board(0x60000, (0x060000,), 0x8000, 0x8000, 312)},
     ports=('COINS', 'P1', 'P2', 'P3', 'P4', 'DSW1', 'DSW2', 'DSW3'),
     native=('konami_machine/konami_board1.c', 'konami_machine/k007232.c', 'konami_machine/k051960.c', 'konami_machine/k051960.h', 'konami_machine/k052109.c',
             'konami_machine/k052109.h', 'upd7759/upd7759.c', 'upd7759/upd7759.h'),

@@ -171,6 +171,39 @@ def short_tables(path) -> list[int]:
     return out
 
 
+AUDIO_SAMPLES = 64          # sectors read across the data an EBOOT holds, to tell CD audio from data and padding
+AUDIO_SHARE = 8             # CD audio when at least one in eight of them is neither a data sector (sync) nor zeros
+AUDIO_FOUND = 4             # and at least this many: a few odd sectors are not music
+
+
+def unlisted_audio(path) -> list[int]:
+    """The discs (1 the first) of an EBOOT whose table of contents lists no audio track while the EBOOT holds CD audio: a PSP tool's own
+    table (one data track, `short_tables`). The game sees no music track there, so that music is not heard. CD audio is told from data
+    by its first 12 bytes (every data sector starts with the sector sync) and from padding by not being all zeros, on AUDIO_SAMPLES
+    sectors spread over the data the EBOOT holds (the file system's own size cannot say where the data ends: a PlayStation disc's volume
+    descriptor often counts its audio tracks too, WipEout 2097's does)."""
+    path = Path(path)
+    out = []
+    for number in short_tables(path):
+        disc = psx_disc.open_disc(path, number - 1)
+        try:
+            source = disc.sources[0]
+            if any(track.audio for track in disc.tracks) or not isinstance(source, psx_disc._PbpSource):
+                continue
+            first, span = psx_disc.PBP_BLOCK_SECTORS, source.frames() - 2 * psx_disc.PBP_BLOCK_SECTORS
+            if span <= AUDIO_SAMPLES:
+                continue
+            heard = 0
+            for n in range(AUDIO_SAMPLES):
+                sector = source.read((first + span * n // AUDIO_SAMPLES) * psx_disc.SECTOR, psx_disc.SECTOR)
+                heard += sector[:12] != psx_disc.SYNC and any(sector)
+            if heard >= AUDIO_FOUND and heard * AUDIO_SHARE >= AUDIO_SAMPLES:
+                out.append(number)
+        finally:
+            disc.close()
+    return out
+
+
 def _sbi_beside(path) -> Path | None:
     """The LibCrypt sub-channel record (`<name>.sbi`) the player keeps beside a disc's sheet or image, as other emulators read it."""
     path = Path(path)

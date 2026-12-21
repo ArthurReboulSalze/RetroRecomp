@@ -8,7 +8,9 @@
  * code a game runs), on a simulated bus that serves the bytes the vector read and records the bytes written. Compared: the
  * thirty-one registers, HI, LO, PC, the next PC, the branch delay state, the pending load, EPC, TAR, CAUSE and the data bytes.
  * Not compared: cycles (the suite's are its model's), the shape of a bus access (an LWL may read fewer bytes than the model).
- * Each GTE vector writes the 64 registers, runs its command and compares the 64 registers.
+ * Each GTE vector writes the 64 registers, runs its command and compares the 64 registers; then again with the command run as the
+ * COP2 instruction through the interpreter and through its native step, and the registers-alone vectors moved by MTC2/CTC2 and
+ * MFC2/CFC2 on both paths (run_gte_cpu).
  * One JSON line per file and path, and the first failures of each file for the report. Exit 0: it ran (the tool judges). */
 #include <stdbool.h>
 #include <stdint.h>
@@ -314,6 +316,95 @@ static bool run_gte(const char *path) {
     return true;
 }
 
+/* ---- the GTE vectors through the CPU (since 1.15.7): each command as the COP2 instruction a game runs, and each register of the
+ * registers-alone vectors written by MTC2/CTC2 and read back by MFC2/CFC2, on the interpreter and on the native step of each word.
+ * The registers are set up and compared as above; only the instruction under test goes through the CPU. */
+enum { COP2_PC = 0x80010000u, COP2_RT_WRITE = 1, COP2_RT_READ = 2 };
+static uint32_t cop2_command(uint32_t opcode) { return 0x4A000000u | (opcode & 0x01FFFFFFu); }
+static uint32_t cop2_move(unsigned rs, unsigned rt, unsigned rd) { return 0x48000000u | rs << 21 | rt << 16 | rd << 11; }
+enum { MFC2 = 0, CFC2 = 2, MTC2 = 4, CTC2 = 6 };
+
+/* Runs `word` once with r1 = `value` on the interpreter (step NULL) or on `step`; true when it ran as one plain instruction (no
+ * exception, the next PC), `loaded` the value it left for r2 (pending in the load delay, or written). */
+static bool cop2_run(RrPsxStep step, uint32_t word, uint32_t value, uint32_t *loaded) {
+    memset(GPR, 0, sizeof GPR);
+    GPR[COP2_RT_WRITE] = value;
+    LO = HI = 0;
+    CP0.EPC = CP0.TAR = CP0.CAUSE = 0;
+    CP0.SR = 1u << 30;                                   /* CU2: the GTE usable, as every game sets it */
+    BIU = 0; IPCache = 0; Halted = false;
+    memset(ReadAbsorb, 0, sizeof ReadAbsorb);
+    ReadAbsorbWhich = 0; ReadFudge = 0; LDAbsorb = 0; gte_ts_done = 0; muldiv_ts_done = 0;
+    next_event_ts = 1;
+    BDBT = 0;
+    fetch_word = word;
+    ICache[(COP2_PC & 0xFFC) >> 2].TV = 2;
+    FastMap[COP2_PC >> FAST_MAP_SHIFT] = (uintptr_t)&fetch_word - COP2_PC;
+    known_count = written_count = 0; bus_bad_read = bus_overflow = false;
+    uint32_t pc, which, held;
+    if (!step) {
+        BACKED_PC = COP2_PC; BACKED_new_PC = COP2_PC + 4; BACKED_LDWhich = 0x22; BACKED_LDValue = 0;
+        CPU_RunReal(&s_cpu, 0);
+        pc = BACKED_PC; which = BACKED_LDWhich; held = BACKED_LDValue;
+    } else {
+        RrPsxRegs regs;
+        regs.timestamp = 0; regs.PC = COP2_PC; regs.new_PC = COP2_PC + 4; regs.LDWhich = 0x22; regs.LDValue = 0; regs.instr = word;
+        if (step(&regs) != 0) return false;               /* the guard refused its own word */
+        pc = regs.PC; which = regs.LDWhich; held = regs.LDValue;
+    }
+    if (loaded) *loaded = which == COP2_RT_READ ? held : GPR[COP2_RT_READ];
+    return pc == COP2_PC + 4 && !(CP0.CAUSE & 0x7C) && !bus_bad_read && written_count == 0;
+}
+
+typedef struct { unsigned total, passed; } Pair;
+static bool run_gte_cpu(const char *path, int native) {
+    size_t size = 0;
+    uint8_t *data = read_file(path, &size);
+    if (!data) return false;
+    enum { RECORD = (64 + 1 + 64) * 4 };
+    const char *name = native ? "native" : "interpreter";
+    Pair commands = {0, 0}, transfers = {0, 0};
+    unsigned shown = 0, missing = 0;
+    for (size_t at = 0; at + RECORD <= size; at += RECORD) {
+        const uint8_t *r = data + at;
+        for (unsigned n = 0; n < 32; ++n) GTE_WriteDR(n, 0);
+        for (unsigned n = 0; n < 32; ++n) GTE_WriteCR(n, 0);
+        const uint32_t opcode = get32(r + 64 * 4);
+        bool same = true;
+        if (opcode != 0xFFFFFFFFu) {
+            for (unsigned n = 0; n < 32; ++n) GTE_WriteDR(n, get32(r + n * 4));
+            for (unsigned n = 0; n < 32; ++n) GTE_WriteCR(n, get32(r + (32 + n) * 4));
+            const uint32_t word = cop2_command(opcode);
+            const RrPsxStep step = native ? step_of(word) : NULL;
+            if (native && !step) { missing++; continue; }
+            same = cop2_run(step, word, 0, NULL);
+            for (unsigned n = 0; n < 64 && same; ++n)
+                same = (n < 32 ? GTE_ReadDR(n) : GTE_ReadCR(n - 32)) == get32(r + (65 + n) * 4);
+            commands.total++; commands.passed += same;
+        } else {
+            for (unsigned n = 0; n < 64 && same; ++n) {
+                const uint32_t word = cop2_move(n < 32 ? MTC2 : CTC2, COP2_RT_WRITE, n & 31);
+                const RrPsxStep step = native ? step_of(word) : NULL;
+                if (native && !step) { missing++; same = false; break; }
+                same = cop2_run(step, word, get32(r + n * 4), NULL);
+            }
+            for (unsigned n = 0; n < 64 && same; ++n) {
+                const uint32_t word = cop2_move(n < 32 ? MFC2 : CFC2, COP2_RT_READ, n & 31);
+                const RrPsxStep step = native ? step_of(word) : NULL;
+                uint32_t got = 0;
+                if (native && !step) { missing++; same = false; break; }
+                same = cop2_run(step, word, 0, &got) && got == get32(r + (65 + n) * 4);
+            }
+            transfers.total++; transfers.passed += same;
+        }
+        if (!same && shown < 6) { shown++; printf("{\"gte_cop2_failure\":%u,\"path\":\"%s\",\"opcode\":\"%08x\"}\n", (unsigned)(at / RECORD), name, opcode); }
+    }
+    printf("{\"gte_cop2\":{\"path\":\"%s\",\"commands\":{\"total\":%u,\"passed\":%u},\"transfers\":{\"total\":%u,\"passed\":%u},"
+           "\"without_step\":%u}}\n", name, commands.total, commands.passed, transfers.total, transfers.passed, missing);
+    free(data);
+    return true;
+}
+
 int main(int argc, char **argv) {
     if (argc != 5) { fprintf(stderr, "usage: psx_vectors R3000_FOLDER FILES_LIST GTE_FILE STEPS_FILE\n"); return 2; }
     CPU_New();
@@ -329,5 +420,6 @@ int main(int argc, char **argv) {
     }
     fclose(list);
     if (!run_gte(argv[3])) { fprintf(stderr, "cannot read %s\n", argv[3]); ok = 0; }
+    if (!run_gte_cpu(argv[3], 0) || !run_gte_cpu(argv[3], 1)) { fprintf(stderr, "cannot read %s\n", argv[3]); ok = 0; }
     return ok ? 0 : 3;
 }

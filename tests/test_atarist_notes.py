@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from retrorecomp import atarist_notes
+from retrorecomp import atarist_hatari, atarist_notes
 
 
 class RouteStopsTests(unittest.TestCase):
@@ -23,6 +23,26 @@ class RouteStopsTests(unittest.TestCase):
     def test_no_note_claims_an_answer_or_a_bypass(self):
         for note in atarist_notes.ROUTE_STOPS.values():
             self.assertNotRegex(note.lower(), r'\b(patch|crack|bypass|skip)ed\b|\bis the answer\b')
+
+
+class BootResolutionTests(unittest.TestCase):
+    def test_every_key_is_a_disk_images_sha256_and_every_value_a_resolution_of_the_st(self):
+        for identity, resolution in atarist_notes.BOOT_RESOLUTION.items():
+            self.assertRegex(identity, r'^[0-9a-f]{64}$')
+            self.assertIn(resolution, ('low', 'med', 'high'))
+
+    def test_only_a_reviewed_disk_gets_one(self):
+        identity = next(iter(atarist_notes.BOOT_RESOLUTION))
+        self.assertEqual(atarist_notes.boot_resolution(identity), 'med')
+        self.assertIsNone(atarist_notes.boot_resolution('0' * 64))
+
+
+class DiskChangeSignalTests(unittest.TestCase):
+    def test_the_adapted_fdc_shows_an_eject_after_any_command(self):
+        added = [new for name, old, new in atarist_hatari.REPLACEMENTS if name == 'src/fdc.c' and old.strip() == 'DiskControllerByte = FDC.STR;']
+        self.assertEqual(len(added), 1)
+        self.assertIn('!FDC.StatusTypeI', added[0])
+        self.assertIn('Floppy_DriveTransitionUpdateState ( FDC.DriveSelSignal ) == 1', added[0])
 
 
 if __name__ == '__main__':
