@@ -1408,26 +1408,23 @@ mod tests {
 
     #[test]
     fn a_tile_reads_in_every_theme_and_every_state() {
-        use crate::band::{colours, mark, shown, touch, Mark};
+        use crate::band::{ink_of, mark, shown, touch, Mark};
         use crate::theme::{custom_samples, names, Palette};
         for (name, pal) in names().map(|name| (name.to_string(), Palette::named(name))).chain(custom_samples()) {
             let mut u = ui();
-            let mut looks = Vec::new();
-            // at rest, under the pointer, held: the present page's tile (Recomp.) and another (Play)
-            for (hover, pressed, btn) in [(None, None, Btn::Library), (Some(Btn::Library), None, Btn::Library), (Some(Btn::Library), Some(Btn::Library), Btn::Library),
-                                          (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
-                u.hover = hover.map(Target::Button);
-                u.pressed = pressed.map(Target::Button);
-                let (face, ink) = colours(&u, btn, if hover.is_some() { 1.0 } else { 0.0 }, &pal);
-                assert_eq!(face.is_some(), hover.is_some(), "{name}: a tile has its gold under the pointer only, the present page's too");
-                let face = face.unwrap_or(pal.header);
-                assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                assert_eq!(face == pal.header, ink == pal.gold, "{name}: a gold drawing on the band, its negative on the gold");
-                looks.push((face, ink));
+            // a lit tile's drawing turns pale gold over the band, in a few whole steps; no block of gold and no negative (Arthur, 21
+            // December 2026); the present page's tile and the others alike
+            for btn in [Btn::Queue, Btn::Library] {
+                let inks: Vec<_> = (0..=100).map(|tint| ink_of(&u, btn, tint as f32 / 100.0, &pal)).collect();
+                assert_eq!(inks[0], pal.gold, "{name}: the gold drawing at rest");
+                for ink in &inks {
+                    assert!(Palette::contrast(pal.header, *ink) >= 3.0, "{name}: {:.1} for {btn:?}", Palette::contrast(pal.header, *ink));
+                }
+                let mut steps = inks.clone();
+                steps.dedup();
+                assert!(steps.len() <= 5, "{name}: whole steps, no fade: {}", steps.len());
+                assert!(inks[100] != inks[0] || pal.gold == pal.text, "{name}: the lit drawing is told from the one at rest");
             }
-            looks.sort();
-            looks.dedup();
-            assert_eq!(looks.len(), 3, "{name}: at rest, lit, held; the page shown changes none of them");
             assert!(Palette::contrast(pal.header, touch(&u, Btn::Queue, &pal)) >= 4.5, "{name}: the touch reads on the band");
             // the page shown is told by the bar under its tile, the open pane by its strokes (Arthur, 14 Dec 2026)
             (u.hover, u.pressed) = (None, None);
