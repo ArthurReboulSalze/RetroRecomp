@@ -35,9 +35,17 @@ class VerdictTests(unittest.TestCase):
                        {'final_checks': [{'liveness': still(0, frames=5)}]}, {'liveness': [{'frames': 3600, 'distinct_pictures': 2}]}):
             self.assertIsNone(route_verdict.verdict(report), report)
 
+    def test_a_game_that_needs_ataris_tos_is_said_only_when_it_was_built_on_emutos(self):
+        # Pharaoh III's "Panic: Bus Error" answers the keys: its routes move to their last frame, and no figure names it.
+        identity = '1d04ed8256e85f30930c20cd9f9c4f07a8bf4aa89339cef334d8f14a22e93219'
+        report = {'source_identity': identity, 'tos_note': 'EmuTOS is not ...', 'liveness': [still(3600), still(3600)]}
+        self.assertEqual(route_verdict.verdict(report), {'kind': 'needs_tos', 'routes': 2, 'interpreted_percent': None})
+        self.assertIsNone(route_verdict.verdict({**report, 'tos_note': None}))          # the player's own TOS
+        self.assertIsNone(route_verdict.verdict({**report, 'source_identity': '0' * 64}))
+
     def test_the_words_are_in_the_eight_languages_and_the_log_line_is_translated(self):
-        for key in ('route_verdict_black', 'route_verdict_still'):
-            sentence = route_verdict.words({'kind': key.rsplit('_', 1)[1], 'routes': 2})
+        for key in ('route_verdict_black', 'route_verdict_still', 'route_verdict_needs_tos'):
+            sentence = route_verdict.words({'kind': key[len('route_verdict_'):], 'routes': 2})
             self.assertEqual(sentence, tr(key, 'en', log=2))
             texts = {tr(key, language, log=2) for language in LANGUAGES}
             self.assertEqual(len(texts), len(LANGUAGES))

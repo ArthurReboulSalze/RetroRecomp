@@ -312,6 +312,7 @@
     "created_look": "Erstellt · Bild prüfen",
     "route_verdict_black": "Prüfe dieses Spiel, bevor du dich darauf verlässt: Das Bild ist auf jeder Testroute fast immer schwarz (Routen: {log}).",
     "route_verdict_still": "Prüfe dieses Spiel, bevor du dich darauf verlässt: Das Bild bewegt sich auf jeder Testroute sehr früh nicht mehr (Routen: {log}).",
+    "route_verdict_needs_tos": "Braucht Ataris TOS 1.04 (mit EmuTOS läuft es nicht): Lege deins in den BIOS-Ordner und konvertiere erneut.",
     "route_verdict_interpreted": "dort liefen bis zu {percent} % des Prozessors im Interpreter",
     "fallback16": "Fallback auf den getesteten Routen, höchstens: Haupt-CPU {opcodes} Befehle · Audio-CPU {audio_opcodes} Befehle · Hardware ungeprüft",
     "fallback_other_cpu": "Prozessor {number} ({name}) {opcodes} Befehle",
