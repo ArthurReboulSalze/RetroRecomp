@@ -1,9 +1,10 @@
 /* The decoding rules of the original MC68000 (native/md_exception_decode.h), checked on all 65,536 opcode words and on
  * a few hand-written byte sequences. No ROM and no machine: the pinned decoder reads a 16-byte buffer.
  *
- * The expectation below is independent of the header: it is written from the addressing-mode tables of the Motorola
- * M68000 Programmer's Reference Manual (the control modes of JMP, JSR, LEA and PEA by their six-bit EA field), not by
- * calling the header's predicate. */
+ * The expectations below are independent of the header: the control modes of JMP, JSR, LEA and PEA by their six-bit EA
+ * field, written from the addressing-mode tables of the Motorola M68000 Programmer's Reference Manual, and, for every
+ * other word, the opcode table of the pinned Musashi: the words it gives 68000 clocks (`musashi_words.h`, a bitmap that
+ * tools/m68000_decode_rules_selftest.py writes with m68000_boards.legal_words). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "m68k_validator.h"
 #include "rom_parser.h"
 #include "md_exception_decode.h"
+#include "musashi_words.h"
 
 #define BASE 0x1000u
 static uint8_t image[16];
@@ -85,11 +87,23 @@ static const Written written[] = {
     {"BRA.B $FF",         {0x60, 0xff, 0, 0, 0, 0}, 6, MN_BRA, 2},
     {"BSR.B $FF",         {0x61, 0xff, 0, 0, 0, 0}, 6, MN_BSR, 2},
     {"BNE.B $FF",         {0x66, 0xff, 0, 0, 0, 0}, 6, MN_Bcc, 2},
+    {"MOVE.B A0,D0",      {0x10, 0x08},             2, MN_ILLEGAL, 2},
+    {"MOVEA.B D0,A0",     {0x10, 0x40},             2, MN_ILLEGAL, 2},
+    {"MOVE.W D0,#imm",    {0x39, 0xc0},             2, MN_ILLEGAL, 2},
+    {"MOVE.W A0,D0",      {0x30, 0x08},             2, MN_MOVE, 2},
+    {"ADD.B A1,D0",       {0xd0, 0x09},             2, MN_ILLEGAL, 2},
+    {"ADDI.B #1,A0",      {0x06, 0x08, 0x00, 0x01}, 4, MN_ILLEGAL, 2},
+    {"CMPI.B #1,d16(PC)", {0x0c, 0x3a, 0, 1, 0, 2}, 6, MN_ILLEGAL, 2},
+    {"BTST D0,#imm",      {0x01, 0x3c, 0x00, 0x01}, 4, MN_BTST, 4},
+    {"MOVE CCR,D0",       {0x42, 0xc0},             2, MN_ILLEGAL, 2},
+    {"MOVE SR,D0",        {0x40, 0xc0},             2, MN_MOVE_SR, 2},
+    {"BFEXTU D0",         {0xe9, 0xc0, 0x00, 0x08}, 4, MN_ILLEGAL, 2},
+    {"ASL.W (A0)",        {0xe1, 0xd0},             2, MN_ASL, 2},
     {"BRA.W (word 0)",    {0x60, 0x00, 0x00, 0x10}, 4, MN_BRA, 4},
 };
 
 int main(void) {
-    unsigned words_total = 0, illegal_words = 0, per_family[7] = {0}, accepted_before[7] = {0}, branch_words = 0;
+    unsigned words_total = 0, illegal_words = 0, other_words = 0, unnamed_words = 0, per_family[7] = {0}, accepted_before[7] = {0}, branch_words = 0;
     M68KValidatorOptions options = {0};
     for (unsigned w = 0; w < 0x10000; ++w) {
         M68KInstr raw, now;
@@ -97,15 +111,24 @@ int main(void) {
         CHECK(raw_ok == now_ok);
         if (!raw_ok) continue;
         ++words_total;
+        const int known = (musashi_words[w >> 3] >> (w & 7)) & 1;
+        CHECK(rr_md_mc68000_word(w) == known);
         if (w == 0x4afa || w == 0x4afb) {
             /* The reserved words of the earlier rule: one word, the illegal instruction. */
             CHECK(now.mnemonic == MN_ILLEGAL && now.word_count == 1 && now.byte_length == 2);
             continue;
         }
-        if (manual_illegal(w)) {
+        if (!known && raw.mnemonic == MN_OTHER) {
+            /* The decoder does not name the word: it stays a miss, never a supported illegal instruction. */
+            ++unnamed_words;
+            CHECK(!manual_illegal(w) && !memcmp(&raw, &now, sizeof raw) && m68k_validate(&now, &options) != M68K_LEGAL);
+            continue;
+        }
+        CHECK(!manual_illegal(w) || !known);
+        if (!known) {
             int f = family(w);
-            ++illegal_words; ++per_family[f];
-            if (raw.mnemonic != MN_ILLEGAL) ++accepted_before[f];
+            if (manual_illegal(w)) { ++illegal_words; ++per_family[f]; if (raw.mnemonic != MN_ILLEGAL) ++accepted_before[f]; }
+            else ++other_words;
             CHECK(now.mnemonic == MN_ILLEGAL && now.size == M68K_SIZE_NONE);
             CHECK(now.addr == BASE && now.words[0] == w && now.word_count == 1 && now.byte_length == 2);
             for (unsigned i = 1; i < M68K_MAX_WORDS; ++i) CHECK(now.words[i] == 0);
@@ -132,6 +155,7 @@ int main(void) {
     CHECK(illegal_words == 288 + 36 + 36 + 28 + 2);        /* LEA, JSR, JMP, PEA (20 + the 8 of BKPT), MOVEC */
     CHECK(per_family[LEA] == 288 && per_family[JSR] == 36 && per_family[JMP] == 36);
     CHECK(per_family[PEA] == 20 && per_family[BKPT] == 8 && per_family[MOVEC] == 2);
+    CHECK(other_words == 7424 && unnamed_words == 3712);      /* named by the decoder; not named */
     CHECK(branch_words == 16);                                /* $60FF to $6FFF */
     for (unsigned i = 0; i < sizeof written / sizeof *written; ++i) {
         M68KInstr ins;
@@ -142,10 +166,10 @@ int main(void) {
         }
         ++checks;
     }
-    printf("{\"passed\":true,\"checks\":%u,\"opcode_words\":65536,\"decoded_words\":%u,\"not_mc68000_words\":%u,"
+    printf("{\"passed\":true,\"checks\":%u,\"opcode_words\":65536,\"decoded_words\":%u,\"not_mc68000_words\":%u,\"other_words\":%u,\"unnamed_words\":%u,"
            "\"accepted_by_the_pinned_decoder\":{\"LEA\":%u,\"JSR\":%u,\"JMP\":%u,\"PEA\":%u,\"BKPT\":%u,\"MOVEC\":%u},"
            "\"branch_words_ff\":%u,\"written_cases\":%u}\n",
-           checks, words_total, illegal_words, accepted_before[LEA], accepted_before[JSR], accepted_before[JMP],
+           checks, words_total, illegal_words, other_words, unnamed_words, accepted_before[LEA], accepted_before[JSR], accepted_before[JMP],
            accepted_before[PEA], accepted_before[BKPT], accepted_before[MOVEC], branch_words,
            (unsigned)(sizeof written / sizeof *written));
     return 0;

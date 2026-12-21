@@ -1,7 +1,8 @@
 """The decoding rules of the original MC68000 (native/md_exception_decode.h), checked without a ROM.
 
 1. native/m68000_decode_rules_checks.c decodes all 65,536 opcode words with the pinned decoder and the rules, against
-   an expectation written from the Motorola manual, and a few hand-written byte sequences.
+   an expectation written from the Motorola manual and the words the pinned Musashi gives 68000 clocks
+   (m68000_boards.legal_words), and a few hand-written byte sequences.
 2. The real decoding tools of the four machines then read the same hand-written bytes: the Mega Drive tool (also the
    CPS-1 one), the Neo Geo one and the X68000 one (and its table of instruction lengths). Words the 68000 does not
    know come out as the illegal instruction; the valid neighbours and the $FF branch (refused by the validator, as
@@ -19,9 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp.core import run, toolchain
 from retrorecomp.m68000 import mnemonic_names
+from retrorecomp.m68000_boards import legal_words
 from retrorecomp.platforms import build_executable, cmake_target_args, build_jobs
 
 ENGINE = ROOT / '.deps/segagenesisrecomp'
+MUSASHI = ROOT / '.deps/geolith-libretro/src/m68k/m68kops.c'
 
 # Hand-written code, one slot of 16 bytes each. The expected mnemonic is "ILLEGAL", a name, or None (not emitted).
 SLOTS = [
@@ -35,6 +38,11 @@ SLOTS = [
     ('PEA (A0)+',          '4858',                 'MN_ILLEGAL'),
     ('JMP #imm',           '4efc00000200',         'MN_ILLEGAL'),
     ('LEA d16(PC),A0',     '41fa0008',             'MN_LEA'),
+    ('MOVE.B A0,D0',       '1008',                 'MN_ILLEGAL'),
+    ('MOVEA.B D0,A0',      '1040',                 'MN_ILLEGAL'),
+    ('ADDI.B #1,A0',       '06080001',             'MN_ILLEGAL'),
+    ('BFEXTU D0',          'e9c00008',             'MN_ILLEGAL'),
+    ('ADDI.B #1,D0',       '06000001',             'MN_ADDI'),
 ]
 BASE = 0x200
 
@@ -65,13 +73,17 @@ def expect(results: dict[int, str], machine: str) -> int:
 def harness(work: Path) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     prefix = ENGINE.as_posix()
+    words = bytearray(8192)
+    for word in legal_words(MUSASHI.read_text(encoding='utf-8')):
+        words[word >> 3] |= 1 << (word & 7)
+    (work / 'musashi_words.h').write_text('static const unsigned char musashi_words[8192] = {' + ','.join(map(str, words)) + '};\n', encoding='ascii')
     (work / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroM68000DecodeRules LANGUAGES C)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_executable(checks "{(ROOT / 'native/m68000_decode_rules_checks.c').as_posix()}"
   "{prefix}/recompiler/src/m68k_decoder.c" "{prefix}/recompiler/src/m68k_validator.c"
   "{prefix}/recompiler/src/rom_parser.c")
-target_include_directories(checks PRIVATE "{(ROOT / 'native').as_posix()}" "{prefix}/recompiler/src")
+target_include_directories(checks PRIVATE . "{(ROOT / 'native').as_posix()}" "{prefix}/recompiler/src")
 if(MSVC)
   target_compile_options(checks PRIVATE /utf-8 /wd4996)
 endif()
@@ -123,7 +135,7 @@ def main() -> None:
     run([x68, '--lengths', output / 'x68-lengths.bin'])
     lengths = (output / 'x68-lengths.bin').read_bytes()
     assert len(lengths) == 65536
-    one_word = [0x41c0, 0x4e7a, 0x4e7b, 0x4848, 0x4e88, 0x4efc, 0x60ff, 0x61ff, 0x66ff, 0x6fff]
+    one_word = [0x41c0, 0x4e7a, 0x4e7b, 0x4848, 0x4e88, 0x4efc, 0x0608, 0x0c3a, 0xe9c0, 0x60ff, 0x61ff, 0x66ff, 0x6fff]
     wrong = [f'{op:04x}={lengths[op]}' for op in one_word if lengths[op] != 1]
     if wrong:
         FAILURES.append('X68000 length table: expected one word for ' + ', '.join(wrong))

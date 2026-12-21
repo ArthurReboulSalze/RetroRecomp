@@ -228,6 +228,10 @@ An independent review read the chain that every 68000 machine but the Amiga and 
 - **`NEGX` borrows whenever X is set.** `NEGX` of zero with X set cleared C and X; the 68000 sets both, so a 64-bit negate followed by a third
   limb or a branch on carry went wrong. The arcade boards already had it right; the Mega Drive, 32X, Mega-CD, Neo Geo, CPS-1, CPS-2 and X68000
   now share the same line.
+- **A word that is no 68000 instruction is the illegal instruction everywhere.** The pinned decoder also reads some 7,400 words as instructions
+  that only a later CPU has, or that none has (a byte operation on an address register, an immediate destination, bit fields, `MOVE` from CCR): the
+  Mega Drive ran them so on both of its paths, the Neo Geo, CPS-1, CPS-2 and X68000 in their translated steps only. They now take vector 4, as on
+  the chip and as Musashi does. The words are written from the manual (`native/md_exception_decode.h`) and equal Musashi's table on all 65,536.
 
 ## When an export is upgraded
 

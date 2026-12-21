@@ -64,7 +64,7 @@ class SelectionTests(unittest.TestCase):
                         self.assertEqual(set(left), {'trace_delivery'} if name == 'md-prefetch' else set())
         run, left = selftest.selection('m68k-shifts', False)
         self.assertEqual((len(run), left), (834, {}))
-        self.assertEqual(len(selftest.fixture_tests('md-prefetch')), 2089 + 97)
+        self.assertEqual(len(selftest.fixture_tests('md-prefetch')), 2089 + 106)
 
 
 class ConversionTests(unittest.TestCase):

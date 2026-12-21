@@ -194,8 +194,8 @@ def legal_words(musashi: str) -> frozenset[int]:
     """The first words the 68000 runs, read from the opcode table of the pinned Musashi (`m68kops.c`: an entry with 68000 clocks).
 
     The pinned decoder also accepts some six thousand words that are no 68000 instruction (a byte operation on an address register, an immediate
-    destination, instructions of later CPUs). The reference takes the illegal exception there, so they get no native step: they are
-    interpreted and counted."""
+    destination, instructions of later CPUs). The decode header (`native/md_exception_decode.h`) reads them as the illegal instruction, as the
+    reference does; this table, read from another source, keeps any other word the 68000 does not run out of the steps."""
     entries = re.findall(r'\{(m68k_op_\w+)\s*, 0x([0-9a-f]{4}), 0x([0-9a-f]{4}), \{\s*(\d+),', musashi)
     if len(entries) < 1500:
         raise ValueError('Pinned Musashi changed: its opcode table cannot be read.')

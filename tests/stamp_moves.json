@@ -186,13 +186,14 @@
     "megacd",
     "ng",
     "s32x",
+    "saturn",
     "x68",
     "yboard"
    ],
    "roles": [
     "game"
    ],
-   "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand).",
+   "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths.",
    "change": "docs/UPGRADES.md, The shared 68000: what the review of 22 December settled"
   }
  ]
