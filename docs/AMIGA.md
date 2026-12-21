@@ -302,6 +302,38 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   ten installs that already played (both routes, 3,600 frames) keep their whole trace on eight of them; on Ambermoon (DE) and Purple Saturn
   Day only the memory's digest differs, on 38 and 15 frames (ExpMem not yet written), with the same registers, pictures and sound. Alien
   Breed Tower Assault (A1200) gives the same trace as before the change.
+- **The Kickstart's return addresses (19 December 2026).** WHDLoad runs the Kickstart inside ExpMem, relocated; ours keeps its ROM
+  addresses, with its copy at the start of ExpMem showing the same bytes (section 2a). A return address the Kickstart left on a stack was
+  therefore `$FCxxxx`, where WHDLoad's is an ExpMem address below the process stacks. Street Rod 2 (StingRay's v1.2 slave, 2022) reads one as
+  data: its `_bootdos` runs as a CLI command and calls the game with a plain JSR, without the stack size a CLI pushes, so the game's Lattice C
+  startup (`move.l a7,d0; sub.l $38(a7),d0; addi.l #$80,d0`) takes the Kickstart's return address for its stack size. Above the stack, it put
+  the stack's lower bound above every address and the first stack check of every function failed: the « Stack Overflow » requester. Now a JSR
+  of the Kickstart to code outside it and its copy leaves the copy's address, as WHDLoad's relocated Kickstart would, and an instruction
+  reached in the copy runs at its ROM address: the same bytes, so the same instructions and native steps (Moira's `execJsr`, the translated
+  JSR and the CPU loop, `amiga_vamiga.py`; `GENERATOR_REVISION` 4). A JSR inside the Kickstart, and every JSR of RAM code, leaves what it left.
+  Only a 256 KiB Kickstart (1.x) is redirected (`native_kick_window`, `amiga_session.cpp`): the slaves that load the 512 KiB Kickstart 3.1
+  themselves with `resload_LoadKick` showed a green screen with it (Spot, Jouster 3 and Super Loopz on the Amiga 1200, found by the
+  maintainers), so a 512 KiB image keeps its ROM return addresses (`tests/test_amiga_translate.py`).
+- **The name of the base directory (19 December 2026).** `resload_Examine` of `""` named the data folder with an empty name. AmigaDOS names
+  every directory, and a slave's file system gives the name to the game as the volume's. Street Rod 2 lists the mounted devices with the
+  volume each holds, and an empty floppy drive's volume, read through its null name pointer, is an empty string too: the game took the install
+  for a disk in DF0: and asked for « SR_DISK2 » for ever; Leisure Suit Larry 5, the same way, failed to load its driver (« Couldn't load
+  amiga3v.drv ») and asked for its Startup Disk. The base directory now answers with the volume name the kickemu's file system mounts
+  it as, « WHDLoad » (the name it gives a null lock), with the type of a volume's root, `ST_ROOT` (1), whatever the slave. The folder's own name (« data ») was tried: Street Rod 2 plays
+  with it, Larry 5 stays black. WHDLoad 20.1, measured by the maintainers on the real one, answers the
+  same name and type. With both changes the interpreted machine runs
+  Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
+- **Berlin 1948 is not the same cause.** Its slave (v17) gives ExpMem only the Kickstart's 256 KiB; on the interpreted machine it stays black
+  with the Kickstart idle from frame 169, with and without the two changes above. Not traced further.
+- **The vertical display window at the end of a short frame (21 December 2026, GitHub pull request 24).** vAmiga closes the vertical
+  window on its stop line or on line 312 (PAL) or 262 (NTSC), a long frame's last line; once an interlaced screen ends on a short frame,
+  every frame is short, and a window whose stop line lies past it never closed. Alien Breed: Tower Assault's title (DIWSTOP `$3CD1`,
+  line 316) then ran bitplane DMA through the vertical blank, its Copper list set the 256 colours before the bitplane pointers, and the
+  picture came out broken. The adapted `Sequencer::eolHandler` closes it on the last line of every frame, as vAmiga did before its NTSC
+  overscan fix of 29 December 2024 (commit `dae01fb7`, its issue 852, which does not explain this line); the shadow bus model follows
+  (`amiga_bus.cpp`). Not checked on a real Amiga either way: a screen that keeps its window open across the end of a short frame into
+  the next one's first lines would lose them. Of 18 installs (both routes, 3,600 frames, whole traces) only Alien Breed: Tower
+  Assault changes.
 - **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
   game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
   of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
