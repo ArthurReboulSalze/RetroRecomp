@@ -12,7 +12,8 @@ this repository. A conversion uses a staged copy:
   ends a slice of native code at an event the program has just made, 18 reads a turned
   background's table in the colour memory, 19 holds the native code against the interpreter while a game runs, 20 makes a processor wait
   for the SCU copy still running, 22 changes stacks on Linux in a few instructions, 23 starts more discs (low stacks, the whole first file, two more ROM services), 24 lets a disc start through the
-  firmware (a console past its first setup: the backup device formatted, the clock set); 15, 16 and 21 are out (21 waits for the bus waits);
+  firmware (a console past its first setup: the backup device formatted, the clock set), 25 keeps the sound
+  chip's timers counting past FFh; 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
@@ -43,7 +44,7 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''),
           ('14-cheaper-episodes.patch', ''), ('17-slice-at-event.patch', ''), ('18-colour-coefficients.patch', ''),
           ('19-native-check.patch', ''), ('20-copies-in-a-row.patch', ''), ('22-linux-fibers.patch', ''),
-          ('23-disc-start.patch', ''), ('24-firmware-boot.patch', ''))
+          ('23-disc-start.patch', ''), ('24-firmware-boot.patch', ''), ('25-scsp-timers.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',

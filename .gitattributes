@@ -74,3 +74,4 @@ native/saturn_machine/patches/20-copies-in-a-row.patch -text
 native/saturn_machine/patches/22-linux-fibers.patch -text
 native/saturn_machine/patches/23-disc-start.patch -text
 native/saturn_machine/patches/24-firmware-boot.patch -text
+native/saturn_machine/patches/25-scsp-timers.patch -text
