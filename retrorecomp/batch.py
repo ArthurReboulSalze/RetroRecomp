@@ -483,11 +483,12 @@ class _OutputNames:
         of this game whose name the row's « Replace » takes, when the game has no export of its own yet."""
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
+        plain = executable_name(item.title)
         target = None
         if replacing is not None and not own_names and replacing.executable.name.casefold() not in self.reserved:
             target = self.output / replacing.executable.name
-        plain = executable_name(item.title)
-        for name in sorted(own_names, key=lambda value: (value.casefold() != base.casefold(), value.casefold())):
+        for name in sorted(own_names, key=lambda value: (value.casefold() != base.casefold(), value.casefold() != plain.casefold(),
+                                                     os.path.splitext(value)[0].casefold() if os.name == 'nt' else value.casefold())):
             if target is not None:
                 break
             # An edition converted already keeps its name, whatever label the batch gives it now (« A-Train (version B) »

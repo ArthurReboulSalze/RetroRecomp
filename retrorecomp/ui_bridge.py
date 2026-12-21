@@ -1080,10 +1080,6 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if titles:
             self.channel.event('titles', titles=titles)
 
-    def op_scan_cancel(self):
-        self.scan_cancel.set()
-        return {}
-
     def op_restore(self):
         """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle."""
         from .queue_state import recover
