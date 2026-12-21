@@ -258,28 +258,67 @@ def side_by_side(plan, workers: int) -> str:
         f', {workers} side by side' if workers > 1 else '')
 
 
+INNER_MAGIC = b'RRPSXST2'      # psx_main.c: the PlayStation's payload inside console16_state.c's envelope, a 16-byte head first
+INNER_HEAD = 16                 # magic, the frame, the machine's length; then psx_session.c's machine: disc byte, two guns, the change
+MACHINE_HEAD = 8                # frames, the core's length, the core's state, the picture's length, the picture's state
+
+
+def damaged_states(state: bytes) -> dict[str, bytes]:
+    """Every damaged copy a PlayStation game must refuse (exit 4) and leave as it was: those of the envelope (console16_states), and
+    states whose envelope is right but whose PlayStation payload is not, so that the machine's own check is the one that refuses:
+    its magic, its length, a disc the game does not have, the core's state one byte short (not the core's size) and the picture's
+    length one too many (the machine's lengths do not add up)."""
+    from .console16_states import HEADER, damaged_states as envelope, rewrap
+    variants = envelope(state)
+    payload = state[HEADER:]
+    if len(payload) <= INNER_HEAD + MACHINE_HEAD or payload[:8] != INNER_MAGIC:
+        return variants
+
+    def changed(offset: int, value: int) -> bytes:
+        data = bytearray(payload)
+        data[offset] = value
+        return rewrap(state, bytes(data))
+    machine = payload[INNER_HEAD:]
+    core = int.from_bytes(machine[4:8], 'little')
+    shorter = (machine[:4] + (core - 1).to_bytes(4, 'little') + machine[8:8 + core - 1] + machine[8 + core:])
+    inner = payload[:12] + len(shorter).to_bytes(4, 'little') + shorter
+    picture_length = INNER_HEAD + MACHINE_HEAD + core          # the picture's length follows the core's state
+    variants.update({'inner-magic': changed(0, payload[0] ^ 0x80), 'inner-length': changed(12, payload[12] ^ 0x01),
+                     'machine-disc': changed(INNER_HEAD, 0x0F), 'machine-cut': rewrap(state, inner),
+                     'picture-length': changed(picture_length, payload[picture_length] ^ 0x01)})
+    return variants
+
+
 def check_states(executable: Path, folder: Path, name: str, frames: int, script: Path, expected: Path) -> dict:
-    """F8 at a frame, F9 in a fresh process: the continued timeline must match; a damaged state is refused (exit 4). The state of a disc's
-    route is taken on that disc and loaded by a process that started with the first one."""
+    """F8 at a frame, F9 in a fresh process: the continued timeline must match; every damaged state is refused (exit 4) and left as it
+    was; loading a missing state is refused and creates nothing (conversion_gates.check_quick_states, the PC Engine's check). The
+    state of a disc's route is taken on that disc and loaded by a process that started with the first one."""
     from .conversion_common import spawn
-    from .conversion_gates import continuation_difference, require
+    from .conversion_gates import check_quick_states
     at = max(60, frames - STATE_SETTLE - 60)
     state = folder / 'quick.rrstate'
     options = route_options(name)
     before = DISC_RESET_AT if options else 0       # rows of the first disc, before the restart
-    run(executable, folder, 'save', before + at + 1, script, *options, '--save-state', str(state), '--save-at', str(at), ends_at=at + 1)
-    run(executable, folder, 'load', STATE_SETTLE, script, '--load-state', str(state), ends_at=at + STATE_SETTLE)
-    rows = Path(expected).read_text(encoding='ascii').splitlines()[1 + before:]
-    resumed = (folder / 'load.csv').read_text(encoding='ascii').splitlines()[1:]
-    require(continuation_difference(rows, resumed, at, STATE_SETTLE) is None,
-            lambda: ConversionError('PlayStation F9 continuation differs from its saved timeline; existing export preserved.'))
-    invalid = folder / 'invalid.rrstate'
-    invalid.write_bytes(state.read_bytes()[:-17])
-    rejected = spawn([str(executable), '--headless', '--frames', '1', '--load-state', str(invalid)],
-                     cwd=folder, timeout=300, capture_output=True)
-    require(rejected.returncode == 4, lambda: ConversionError('PlayStation accepted a truncated quick state.'))
-    return {'route': name, 'saved_at': at, 'continued_frames': STATE_SETTLE, 'fresh_process_match': True,
-            'truncated_state_rejected': True, 'state_bytes': state.stat().st_size}
+
+    def continued():
+        run(executable, folder, 'save', before + at + 1, script, *options, '--save-state', str(state), '--save-at', str(at),
+            ends_at=at + 1)
+        run(executable, folder, 'load', STATE_SETTLE, script, '--load-state', str(state), ends_at=at + STATE_SETTLE)
+        return (Path(expected).read_text(encoding='ascii').splitlines()[1 + before:],
+                (folder / 'load.csv').read_text(encoding='ascii').splitlines()[1:])
+
+    def refused(path: Path) -> bool:
+        return spawn([str(executable), '--headless', '--frames', '1', '--load-state', str(path)],
+                     cwd=folder, timeout=300, capture_output=True).returncode == 4
+    return check_quick_states(folder, state, machine='PlayStation', route=name, at=at, settle=STATE_SETTLE,
+                              continued=continued, refused=refused, damaged=damaged_states, error=ConversionError,
+                              workers=route_workers(len(STATE_REFUSALS)))
+
+
+# The labels of damaged_states on a real state, the missing state's refusal last: how many refusals may run side by side.
+STATE_REFUSALS = ('empty', 'header-cut', 'one-byte-short', 'one-byte-long', 'body-cut', 'magic', 'version', 'system', 'region',
+                  'size', 'checksum', 'identity', 'abi', 'payload', 'not-a-state', 'inner-magic', 'inner-length', 'machine-disc',
+                  'machine-cut', 'picture-length', None)
 
 
 def check_inputs(executable: Path, folder: Path) -> dict:
@@ -494,7 +533,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     for name, count, text in plan:
         r = results[name]
         ran = r['native_instructions'] + r['interpreted_instructions']
-        checks_rows.append({'name': name, 'frames': count, 'native_entries': r['native_instructions'],
+        checks_rows.append({'name': name, 'frames': count,
+                            # the route's trace equals the interpreter's on every frame (native_run refuses the conversion otherwise)
+                            'reference_match': True,
+                            'native_entries': r['native_instructions'],
                             'interpreted_opcodes': r['interpreted_instructions'],
                             'interpreter_percent': round(100.0 * r['interpreted_instructions'] / ran, 4) if ran else 0.0,
                             'reference_interpreted_opcodes': reference[name]['interpreted_instructions'],
@@ -537,7 +579,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                                         '(the observing build, another process)',
                               'reference_kind': "the core's interpreter (Beetle PSX at the same revision)",
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
-                              'hardware_fidelity_validated': False, 'full_game_validated': False},
+                              'hardware_fidelity_validated': False, 'full_game_validated': False,
+                              # The routes ran on the delivered file itself: a PlayStation game is published as built (no compression,
+                              # no trailer, nothing kept after it), so the replay of the delivered file is the native run above.
+                              'packed_reference_match': True},
         'native_coverage': 'observed main-RAM and BIOS code of the routes (up to four words per address), guarded by the fetched word'
                            + (' and, as asked, static candidates of the disc\'s code that no route is required to run'
                               if static.get('candidates') else ''),
