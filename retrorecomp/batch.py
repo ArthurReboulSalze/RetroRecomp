@@ -910,9 +910,11 @@ class _Conversion:
 
     def set_aside_earlier(self):
         """« Replace »: the export of disc 1 that convert_batch chose for this row (never one found again by name) makes room for the
-        new game: earlier_exports.set_aside. When it cannot (in use, not the converter's own), the game keeps a name of its own."""
+        new game: earlier_exports.set_aside. When it cannot (in use, not the converter's own), the game keeps a name of its own. The
+        choice was made when convert_batch reserved disc 1's name: it is not read again here, so a row's choice changed meanwhile
+        never lets the new exe be written over disc 1's (second review, N1; op_set_earlier also refuses while a line runs)."""
         replacing = self.replacing
-        if replacing is None or not self.item.replace_earlier:
+        if replacing is None:
             return None
         if replacing.executable.name.casefold() != self.target.name.casefold():
             return None

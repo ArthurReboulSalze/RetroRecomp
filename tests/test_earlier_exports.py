@@ -205,11 +205,28 @@ class ConversionTests(unittest.TestCase):
         first = Earlier(1, D1, folder / f'Command & Conquer{EXE}')
         first.executable.write_bytes(b'old')
         for conversion, _ in (self.conversion(folder, first.executable, replacing=None),               # found by name: never
-                              self.conversion(folder, first.executable, replacing=first, replace=False),  # Keep both
                               self.conversion(folder, folder / f'Other{EXE}', replacing=first)):      # another name given
             with mock.patch.object(conversion, 'publish_build'), mock.patch.object(earlier_exports, 'set_aside') as aside:
                 conversion.publish()
             aside.assert_not_called()
+
+    def test_a_choice_changed_after_the_name_was_reserved_never_overwrites_disc_one(self):
+        # second review, N1: the row went back to « Keep both » after convert_batch gave it disc 1's name
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(folder, ignore_errors=True))
+        first = Earlier(1, D1, folder / f'Command & Conquer{EXE}')
+        first.executable.write_bytes(b'old')
+        conversion, _ = self.conversion(folder, first.executable, replacing=first, replace=False)
+
+        def published():
+            self.assertFalse(first.executable.exists(), 'disc 1 made room before the new exe took its name')
+            conversion.target.write_bytes(b'new')
+        with mock.patch.object(earlier_exports, '_plan', return_value=game_removal.Plan(None, files=[first.executable])), \
+                mock.patch.object(conversion, 'publish_build', side_effect=published), \
+                mock.patch.object(game_removal, 'delete') as delete:
+            conversion.publish()
+        aside = delete.call_args.args[0].files[0]
+        self.assertEqual((aside.read_bytes(), first.executable.read_bytes()), (b'old', b'new'))   # disc 1 went to the bin, whole
 
     def test_the_disc_exes_left_are_named_in_the_result(self):
         folder = Path(tempfile.mkdtemp())
@@ -278,6 +295,17 @@ class BridgeTests(unittest.TestCase):
                     mock.patch.object(earlier_exports, 'remove') as remove, self.assertRaisesRegex(ValueError, refusal):
                 EarlierServices.op_remove_earlier(bridge, ['r1'])
             remove.assert_not_called()
+
+    def test_the_choice_waits_while_a_line_runs(self):
+        from retrorecomp.ui_bridge_earlier import EarlierServices
+        item = BatchItem(Path('x.m3u'), 'X', 'psx', GAME)
+        bridge = SimpleNamespace(items={'r1': item}, line=object(), tr=lambda key: key, queue_changed=mock.Mock())
+        with self.assertRaisesRegex(ValueError, 'object_store_busy'):
+            EarlierServices.op_set_earlier(bridge, 'r1', True)
+        self.assertFalse(item.replace_earlier)
+        bridge.line = None
+        self.assertEqual(EarlierServices.op_set_earlier(bridge, 'r1', True), {'replace': True})
+        bridge.queue_changed.assert_called_once()
 
     def test_the_replace_choice_stays_in_the_saved_queue(self):
         from retrorecomp import queue_state

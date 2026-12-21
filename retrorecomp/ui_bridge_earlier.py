@@ -42,6 +42,8 @@ class EarlierServices:
         item = self.items.get(key)
         if item is None:
             return {}
+        if self.line is not None:       # the line reserved the names already: the choice waits for it to end
+            raise ValueError(self.tr('object_store_busy'))
         item.replace_earlier = bool(replace)
         self.queue_changed()
         return {'replace': item.replace_earlier}

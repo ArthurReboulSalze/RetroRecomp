@@ -134,7 +134,9 @@ def set_aside(earlier: Earlier, roots, in_use=None) -> 'SetAside | str':
         aside = executable.with_name(f'{executable.stem} (replaced {number}){executable.suffix}')
     try:
         os.replace(executable, aside)
-    except OSError as error:            # in use (Windows): it stays, and so does its name
+    except OSError as error:            # the system refused the move: it stays, and so does its name. Windows renames a running
+        # exe all the same: only the game the window launched is protected (`in_use`, as « Delete game » does), not one started
+        # from Explorer or a shortcut, which keeps running from its new name
         return str(error) or type(error).__name__
     return SetAside(earlier, plan, aside)
 
