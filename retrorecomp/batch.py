@@ -558,9 +558,9 @@ def _replacing(item: BatchItem, game_output: Path, emit):
     first = next(iter(earlier_exports.found(game_output, item.earlier[:1])), None)
     if first is None:
         return None
-    if not earlier_exports.replaceable(first, [game_output]):
-        emit(f'{item.title}: {first.executable.name} is kept (no Recycle Bin for it, or not a converter\'s own export): '
-             'the new game keeps its own name.')
+    reason = earlier_exports.why_kept(first, [game_output])
+    if reason is not None:
+        emit(f'{item.title}: {first.executable.name} is kept ({reason}): the new game keeps its own name.')
         return None
     return first
 
@@ -892,7 +892,8 @@ class _Conversion:
                           if part.executable.name.casefold() == self.target.name.casefold()), None)
         if replacing is None:
             return
-        if earlier_exports.retire(replacing, [self.game_output]):
+        reason = earlier_exports.retire(replacing, [self.game_output])
+        if reason is None:
             self.replaced = replacing
             self.emit(f'{self.item.title}: {replacing.executable.name} (disc {replacing.disc} alone) went to the Recycle Bin; '
                       'the game takes its name. Its saves stay.')
@@ -900,7 +901,7 @@ class _Conversion:
         suffix = 2
         while (candidate := self.game_output / executable_name(self.item.title, suffix=f' ({suffix})')).exists():
             suffix += 1
-        self.emit(f'{self.item.title}: {replacing.executable.name} could not go to the Recycle Bin (in use?): it is kept, and the game '
+        self.emit(f'{self.item.title}: {replacing.executable.name} could not go to the Recycle Bin ({reason}): it is kept, and the game '
                   f'is named {candidate.name}.')
         self.target = candidate
 

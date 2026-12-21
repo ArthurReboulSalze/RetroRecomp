@@ -54,11 +54,11 @@ class ReserveTests(unittest.TestCase):
         said = []
         item = BatchItem(Path('C&C.m3u'), 'Command & Conquer', 'psx', GAME, earlier=(D1, D2), replace_earlier=True)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
-                mock.patch.object(earlier_exports, 'replaceable', return_value=False):
+                mock.patch.object(earlier_exports, 'why_kept', return_value='no Recycle Bin on its drive'):
             self.assertIsNone(_replacing(item, self.folder, said.append))
-        self.assertIn('keeps its own name', said[0])
+        self.assertIn('(no Recycle Bin on its drive): the new game keeps its own name', said[0])
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
-                mock.patch.object(earlier_exports, 'replaceable', return_value=True):
+                mock.patch.object(earlier_exports, 'why_kept', return_value=None):
             self.assertEqual(_replacing(item, self.folder, said.append), first)
             item.replace_earlier = False
             self.assertIsNone(_replacing(item, self.folder, said.append))
@@ -73,23 +73,42 @@ class RemovalTests(unittest.TestCase):
         with mock.patch.object(earlier_exports, '_plan', return_value=plan), \
                 mock.patch.object(game_removal, 'to_trash') as trash, mock.patch.object(game_removal, 'delete') as delete:
             outcome = earlier_exports.remove(self.parts(), [Path('.')])
-        self.assertEqual((outcome.removed, outcome.no_trash), ([], True))
+        self.assertEqual((outcome.removed, outcome.no_trash, outcome.reason), ([], True, 'no Recycle Bin on their drive'))
         trash.assert_not_called()
         delete.assert_not_called()
 
-    def test_remove_sends_the_files_to_the_recycle_bin_and_keeps_the_saves(self):
-        plan = game_removal.Plan(None, files=[Path('exe'), Path('report')], saves=[Path('saves')], trash=True)
+    def test_a_bin_that_would_delete_for_good_refuses_and_says_why(self):
+        plan = game_removal.Plan(None, files=[Path('x')], trash=False, refusal='the Recycle Bin of C: holds 1535 MB')
         with mock.patch.object(earlier_exports, '_plan', return_value=plan), mock.patch.object(game_removal, 'to_trash') as trash:
             outcome = earlier_exports.remove(self.parts(), [Path('.')])
-        self.assertEqual(outcome.removed, ['one' + EXE, 'two' + EXE])
-        for call in trash.call_args_list:
-            self.assertEqual(call.args[0], [Path('exe'), Path('report')])      # never the saves
+            self.assertEqual(earlier_exports.retire(self.parts()[0], [Path('.')]), 'the Recycle Bin of C: holds 1535 MB')
+            self.assertEqual(earlier_exports.why_kept(self.parts()[0], [Path('.')]), 'the Recycle Bin of C: holds 1535 MB')
+        self.assertEqual((outcome.removed, outcome.no_trash, outcome.reason), ([], True, 'the Recycle Bin of C: holds 1535 MB'))
+        trash.assert_not_called()
+        # each alone fits, together they would not: nothing goes either
+        fits = game_removal.Plan(None, files=[Path('x')], trash=True)
+        with mock.patch.object(earlier_exports, '_plan', return_value=fits), \
+                mock.patch.object(game_removal, 'selection_refusal', return_value='together they exceed the bin'), \
+                mock.patch.object(game_removal, 'to_trash') as trash:
+            outcome = earlier_exports.remove(self.parts(), [Path('.')])
+        self.assertEqual((outcome.removed, outcome.no_trash, outcome.reason), ([], True, 'together they exceed the bin'))
+        trash.assert_not_called()
+
+    def test_remove_sends_the_files_to_the_recycle_bin_and_keeps_the_saves(self):
+        plan = game_removal.Plan(None, files=[Path('exe'), Path('report')], saves=[Path('saves')], trash=True)
+        with mock.patch.object(earlier_exports, '_plan', return_value=plan), \
+                mock.patch.object(game_removal, 'selection_refusal', return_value=None), \
+                mock.patch.object(game_removal, 'to_trash') as trash:
+            outcome = earlier_exports.remove(self.parts(), [Path('.')])
+        self.assertEqual(outcome.removed, [Path('one' + EXE), Path('two' + EXE)])
+        trash.assert_called_once()                                              # one removal for all of them
+        self.assertEqual(trash.call_args.args[0], [Path('exe'), Path('report')] * 2)      # never the saves
 
     def test_an_export_that_is_not_ours_stays(self):
         with mock.patch.object(earlier_exports, '_plan', side_effect=game_removal.Refused('no')):
             outcome = earlier_exports.remove(self.parts(), [Path('.')])
-        self.assertEqual((outcome.removed, outcome.kept), ([], ['one' + EXE, 'two' + EXE]))
-        self.assertFalse(earlier_exports.retire(self.parts()[0], [Path('.')]))
+        self.assertEqual((outcome.removed, outcome.kept), ([], [Path('one' + EXE), Path('two' + EXE)]))
+        self.assertIn("not a converter's own export", earlier_exports.retire(self.parts()[0], [Path('.')]))
 
     def test_a_record_comes_back_as_it_went(self):
         part = Earlier(2, D2, Path('two' + EXE), Path('r.json'))
@@ -122,14 +141,15 @@ class ConversionTests(unittest.TestCase):
         first.executable.write_bytes(b'old')
         conversion, said = self.conversion(folder, first.executable)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
-                mock.patch.object(earlier_exports, 'retire', return_value=True):
+                mock.patch.object(earlier_exports, 'retire', return_value=None):
             conversion.take_over_earlier()
         self.assertEqual((conversion.target, conversion.replaced), (first.executable, first))
         self.assertIn('Recycle Bin', said[0])
         conversion, said = self.conversion(folder, first.executable)
         with mock.patch.object(earlier_exports, 'found', return_value=[first]), \
-                mock.patch.object(earlier_exports, 'retire', return_value=False):
+                mock.patch.object(earlier_exports, 'retire', return_value='a file in use'):
             conversion.take_over_earlier()
+        self.assertIn('(a file in use)', said[0])
         self.assertEqual((conversion.target.name, conversion.replaced), (f'Command & Conquer (2){EXE}', None))
         self.assertEqual(first.executable.read_bytes(), b'old')
 
@@ -156,6 +176,30 @@ class ConversionTests(unittest.TestCase):
         conversion, _ = self.conversion(folder, folder / 'x', earlier=())
         conversion.earlier_left()
         self.assertEqual(conversion.result, {})
+
+
+class BridgeTests(unittest.TestCase):
+    def test_remove_takes_the_rows_disc_exes_in_one_removal(self):
+        from retrorecomp.ui_bridge_earlier import EarlierServices
+        one = [Earlier(1, D1, Path('a' + EXE)), Earlier(2, D2, Path('b' + EXE))]
+        two = [Earlier(2, '3' * 64, Path('c' + EXE))]
+        said = []
+        bridge = SimpleNamespace(saved={}, log=said.append,
+                                 items={'r1': BatchItem(Path('x.m3u'), 'X', 'psx', GAME), 'r2': BatchItem(Path('y.m3u'), 'Y', 'psx', 'b' * 64),
+                                        'r3': BatchItem(Path('z.m3u'), 'Z', 'psx', 'c' * 64)},
+                                 results={'r1': {'status': 'success', 'earlier': [part.record() for part in one]},
+                                          'r2': {'status': 'success', 'earlier': [part.record() for part in two]},
+                                          'r3': {'status': 'error', 'earlier': [Earlier(1, D1, Path('z' + EXE)).record()]}})
+        outcome = earlier_exports.Removal([one[0].executable, two[0].executable], [one[1].executable], reason='b: in use')
+        with mock.patch('retrorecomp.ui_bridge.conversion_preferences', return_value={'output': 'C:/Games'}), \
+                mock.patch.object(earlier_exports, 'remove', return_value=outcome) as remove:
+            answer = EarlierServices.op_remove_earlier(bridge, ['r1', 'r2', 'r3'])
+        remove.assert_called_once()
+        self.assertEqual(remove.call_args.args[0], one + two)                  # never a failed row's
+        self.assertEqual(answer, {'removed': ['a' + EXE, 'c' + EXE], 'kept': ['b' + EXE], 'no_trash': False})
+        self.assertEqual([part['disc'] for part in bridge.results['r1']['earlier']], [2])
+        self.assertEqual(bridge.results['r2']['earlier'], [])
+        self.assertIn('Exes made one per disc kept: b: in use.', said)
 
 
 class CardTests(unittest.TestCase):

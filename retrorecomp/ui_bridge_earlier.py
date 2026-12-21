@@ -39,25 +39,32 @@ class EarlierServices:
         return {'replace': item.replace_earlier}
 
     def op_remove_earlier(self, keys):
-        """« Remove » after the conversion: the disc exports the rows' results name go to the Recycle Bin or trash (their saves stay).
-        Where there is none, nothing goes: `no_trash`."""
+        """« Remove » after the conversion: the disc exports the rows' results name go to the Recycle Bin or trash, all of them in one
+        removal (counted together: a second one must not push the first out of a small bin), their saves kept. When the bin would not
+        really take them all, nothing goes: `no_trash`, and the log says why."""
         from . import earlier_exports
         from .batch import system_output
         from .ui_bridge import conversion_preferences
         output = Path(conversion_preferences(self.saved)['output']).expanduser()
-        removed, kept, no_trash = [], [], False
+        rows, parts, roots = [], [], []
         for key in keys:
             result, item = self.results.get(key) or {}, self.items.get(key)
             if item is None or result.get('status') != 'success':
                 continue
             # what the conversion itself found (the batch's result, kept here): the window sends only the rows' keys
-            parts = [part for part in map(earlier_exports.Earlier.of, result.get('earlier') or ()) if part is not None]
-            outcome = earlier_exports.remove(parts, [system_output(output, item.system)])
-            removed += outcome.removed
-            kept += outcome.kept
-            no_trash |= outcome.no_trash
-            if outcome.removed:
-                result['earlier'] = [part.record() for part in parts if part.executable.name in outcome.kept]
-        for name in removed:
-            self.log(f'{name} went to the Recycle Bin (one exe per disc, made before the discs were one game); its saves stay.')
-        return {'removed': removed, 'kept': kept, 'no_trash': no_trash}
+            found = [part for part in map(earlier_exports.Earlier.of, result.get('earlier') or ()) if part is not None]
+            rows.append((result, found))
+            parts += found
+            roots.append(system_output(output, item.system))
+        if not parts:
+            return {'removed': [], 'kept': [], 'no_trash': False}
+        outcome = earlier_exports.remove(parts, roots)
+        if outcome.reason:
+            self.log(f'Exes made one per disc kept: {outcome.reason}.')
+        gone = set(outcome.removed)
+        for result, found in rows:
+            result['earlier'] = [part.record() for part in found if part.executable not in gone]
+        for path in outcome.removed:
+            self.log(f'{path.name} went to the Recycle Bin (one exe per disc, made before the discs were one game); its saves stay.')
+        return {'removed': [path.name for path in outcome.removed], 'kept': [path.name for path in outcome.kept],
+                'no_trash': outcome.no_trash}

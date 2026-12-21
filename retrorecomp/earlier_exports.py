@@ -82,58 +82,70 @@ def _plan(earlier: Earlier, roots):
     return game_removal.plan(game, roots, leaving=())
 
 
-def replaceable(earlier: Earlier, roots) -> bool:
-    """« Replace » may take this export's name: it is the converter's own and its files can go to the Recycle Bin or trash."""
-    from . import game_removal
-    try:
-        return _plan(earlier, roots).trash
-    except game_removal.Refused:
-        return False
-
-
-def retire(earlier: Earlier, roots) -> bool:
-    """Its exe, report folder and settings to the Recycle Bin or trash (never its saves); False when they could not go (nothing
-    was deleted for good)."""
+def why_kept(earlier: Earlier, roots) -> str | None:
+    """Why « Replace » may not take this export's name (English, for the log), or None: it is the converter's own and its files can
+    really go to the Recycle Bin or trash (game_removal.plan: a bin too small for them, or set to delete at once, refuses)."""
     from . import game_removal
     try:
         plan = _plan(earlier, roots)
-        if not plan.trash:
-            return False
-        game_removal.to_trash(plan.files)
-        return True
-    except (game_removal.Refused, OSError, RuntimeError, ValueError):
-        return False
-    except Exception:                   # a Recycle Bin that refused (a file in use): kept
-        return False
+    except game_removal.Refused as error:
+        return f'not a converter\'s own export ({error})'
+    if plan.refusal:
+        return plan.refusal
+    return None if plan.trash else 'no Recycle Bin on its drive'
+
+
+def replaceable(earlier: Earlier, roots) -> bool:
+    return why_kept(earlier, roots) is None
+
+
+def retire(earlier: Earlier, roots) -> str | None:
+    """Its exe, report folder and settings to the Recycle Bin or trash (never its saves): None when they went, else why they stayed
+    (English; nothing was deleted for good)."""
+    from . import game_removal
+    reason = why_kept(earlier, roots)
+    if reason is not None:
+        return reason
+    try:
+        game_removal.to_trash(_plan(earlier, roots).files)
+        return None
+    except (game_removal.Refused, OSError, RuntimeError, ValueError) as error:
+        return str(error) or type(error).__name__
+    except Exception as error:          # a Recycle Bin that refused (a file in use): kept
+        return str(error) or type(error).__name__
 
 
 @dataclass
 class Removal:
-    removed: list               # the exes that went to the Recycle Bin or trash
-    kept: list                  # those that stayed: in use, not the converter's own
-    no_trash: bool = False      # no Recycle Bin or trash where they are: nothing was removed
+    removed: list               # the exes (paths) that went to the Recycle Bin or trash
+    kept: list                  # those that stayed: in use, not the converter's own, or no Recycle Bin for them
+    no_trash: bool = False      # the Recycle Bin or trash would not really take them: nothing was removed
+    reason: str = ''            # why they stayed (English, for the log)
 
 
 def remove(parts, roots) -> Removal:
-    """« Remove » after the conversion: the exports of `parts` (Earlier) to the Recycle Bin or trash, their saves kept. Where any of
-    them has none, nothing is removed (no_trash)."""
+    """« Remove » after the conversion: the exports of `parts` (Earlier, of one or several games) to the Recycle Bin or trash in one removal (their files
+    counted together, game_removal.delete_selection), their saves kept. When the bin would not really take all of them, nothing is
+    removed (no_trash, with the reason)."""
     from . import game_removal
-    plans, kept = [], []
+    plans, kept, reasons = [], [], []
     for earlier in parts:
         try:
             plans.append((earlier, _plan(earlier, roots)))
-        except game_removal.Refused:
-            kept.append(earlier.executable.name)
-    if any(not plan.trash for _, plan in plans):
-        return Removal([], [earlier.executable.name for earlier, _ in plans] + kept, no_trash=True)
-    removed = []
-    for earlier, plan in plans:
-        try:
-            game_removal.to_trash(plan.files)
-            removed.append(earlier.executable.name)
-        except Exception:
-            kept.append(earlier.executable.name)
-    return Removal(removed, kept)
+        except game_removal.Refused as error:
+            kept.append(earlier.executable)
+            reasons.append(f'{earlier.executable.name}: not a converter\'s own export ({error})')
+    refusal = (next((plan.refusal for _, plan in plans if plan.refusal), None)
+               or ('no Recycle Bin on their drive' if any(not plan.trash for _, plan in plans) else None)
+               or (game_removal.selection_refusal([plan for _, plan in plans]) if plans else None))
+    if refusal:
+        return Removal([], [earlier.executable for earlier, _ in plans] + kept, no_trash=True,
+                       reason='; '.join([refusal, *reasons]))
+    failed = {id(plan): error for plan, error in game_removal.delete_selection([plan for _, plan in plans], with_saves=False)}
+    removed = [earlier.executable for earlier, plan in plans if id(plan) not in failed]
+    kept += [earlier.executable for earlier, plan in plans if id(plan) in failed]
+    reasons += [f'{earlier.executable.name}: {failed[id(plan)]}' for earlier, plan in plans if id(plan) in failed]
+    return Removal(removed, kept, reason='; '.join(reasons))
 
 
 def carry_saves(system, folder: Path, title: str, identity: str, parts) -> list[str]:
