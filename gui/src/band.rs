@@ -460,6 +460,14 @@ impl Cells {
         }
     }
 
+    /// The same drawing, its ink in `tone`: a pad the light passes over.
+    fn toned(mut self, tone: Tone) -> Cells {
+        for cell in self.cells.iter_mut().filter(|cell| matches!(cell, Some(Tone::Ink))) {
+            *cell = Some(tone);
+        }
+        self
+    }
+
     /// From (x1, y1) to (x2, y2), the last column and row left out.
     fn rect(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, tone: Option<Tone>) {
         for y in y1..y2 {
@@ -559,6 +567,8 @@ const HEAD: [&str; 9] = ["#....", "##...", "###..", "####.", "#####", "####.", "
 const ARC: f64 = 13.5;
 /// Between an arrow that leaves and the one that follows, as a share of its length.
 const GAP: f64 = 0.3;
+/// When the light passes over a whole drawing, as shares of its play: the cabinet, the pads.
+const LIGHT: (f64, f64) = (0.0, 0.6);
 
 /// A cartridge turned into a chip: the two with an arrow each way, and two gears. Played, the arrows run, the light goes from the
 /// cartridge to the chip and the gears turn by one tooth.
@@ -711,14 +721,15 @@ fn with_cable(body: &Cells, cable: &[(i32, i32)]) -> Cells {
 }
 
 /// A pad and the play triangle over its right hand. Played, the pad gives a push and the triangle slides to the right and
-/// comes back, both by whole pixels so that every cell stays sharp.
+/// comes back, both by whole pixels so that every cell stays sharp; the light passes over the pad as over the cabinet (Arthur,
+/// 22 December 2026: the cabinet's little glow on every tile).
 fn play(p: &mut Pic, pose: Option<&Pose>) {
     let time = pose.map_or(1.0, |pose| pose.time);
     let push = (2.0 * p.scale * swell(share(time, 0.0, 0.6))).round();
     let slide = (4.5 * p.scale * swell(share(time, 0.08, 1.0).powf(0.8))).round();
     p.shift.0 += push;
     let mut all = Cells::new(47, 33);
-    all.over(&pad(), 0, 1, false);
+    all.over(&pad().toned(ink(pose, LIGHT.0, LIGHT.1).into()), 0, 1, false);
     all.emit(p);
     p.shift.0 += slide - push;
     // the triangle, two cells a row, and the room it takes from the pad
@@ -733,11 +744,11 @@ fn play(p: &mut Pic, pose: Option<&Pose>) {
     p.shift.0 -= slide;
 }
 
-/// Two pads and the wireless sign. Played, its waves go out one by one.
+/// Two pads and the wireless sign. Played, its waves go out one by one and the light passes over the pads.
 fn multi(p: &mut Pic, pose: Option<&Pose>) {
     let wave = |index: usize| pose.map_or(Tone::Ink, |pose| Tone::Colour(pose.dimmed(0.08 + 0.17 * index as f64, pose.touch)));
     let mut all = Cells::new(53, 38);
-    let pad = small_pad();
+    let pad = small_pad().toned(ink(pose, LIGHT.0, LIGHT.1).into());
     // the far pad, then the near one with a cell of nothing around it
     all.over(&pad, 28, 6, false);
     all.over(&pad, 1, 16, true);
@@ -795,7 +806,7 @@ const CABINET: [&str; 39] = [
 ];
 /// Played, the light passes over the cabinet; its own play comes with Arthur's remarks on the buttons' animations.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
-    let (light, touch) = (Tone::from(ink(pose, 0.0, 0.6)), Tone::from(touched(pose)));
+    let (light, touch) = (Tone::from(ink(pose, LIGHT.0, LIGHT.1)), Tone::from(touched(pose)));
     let mut all = Cells::new(29, 39);
     for (y, line) in CABINET.iter().enumerate() {
         for (x, cell) in line.bytes().enumerate() {
