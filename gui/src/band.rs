@@ -7,6 +7,8 @@
 //! gold bar under its tile, which slides to the next page; the open multiplayer pane has three strokes, which come out of that
 //! bar. The drawings are our own, in sharp cells of one design pixel, drawn at the size they are shown (raster.rs).
 
+use std::cell::Cell;
+
 use crate::app::Ui;
 use crate::band_motion::{self as motion, share, smooth, swell, Pose};
 use crate::gfx::{Image, Rect};
@@ -48,6 +50,40 @@ const EDGE: f32 = 3.0;
 const BAR: (f32, f32) = (26.0, 3.0);
 const STROKE: (f32, f32) = (7.0, 10.0);
 const FOOT: f32 = 7.5;
+
+/// How a tile lights under the pointer (Arthur, 21 December 2026: the bright gold block and its negative drawing weigh too much).
+/// Today's look, then the variants drawn for him to choose from, each with the cabinet's screen hollowed: a dark amber that
+/// comes in palette steps and a pale gold drawing; a middle gold that opens in steps with a balanced negative; a wipe in
+/// stripes that lean as the lines do; a light that rises from the foot. Only the previews choose one: players keep today's
+/// until he has chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub enum Style {
+    Today,
+    Amber,
+    Balanced,
+    Wipe,
+    Footlight,
+}
+
+thread_local! {
+    static STYLE: Cell<Style> = const { Cell::new(Style::Today) };
+}
+
+/// The previews' choice, for the thread that draws them.
+#[cfg(test)]
+pub fn set_style(style: Style) {
+    STYLE.with(|cell| cell.set(style));
+}
+
+fn style() -> Style {
+    STYLE.with(Cell::get)
+}
+
+/// `t` in `count` whole steps, as a console fades its palette: the first step at once, the last at the end.
+fn stepped(t: f32, count: u32) -> f32 {
+    (t.clamp(0.0, 1.0) * count as f32).ceil() / count as f32
+}
 
 #[derive(Clone, Default, Debug)]
 pub struct Band {
@@ -200,16 +236,27 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
     let (Some((_, first)), Some((_, last))) = (band.tiles.first().copied(), band.tiles.last().copied()) else { return };
     // a lit tile's gold opens from the middle of the band toward its top and its foot, and closes the same way: its rows
+    let style = style();
     let opened = |part: usize, btn: Btn, rect: Rect| {
-        let half = if ui.enabled(btn) { (rect.h as f32 * ui.band_motion.tint(part) / 2.0).ceil() as i32 } else { 0 };
+        let tint = if ui.enabled(btn) { ui.band_motion.tint(part) } else { 0.0 };
+        // the balanced variant opens by whole steps
+        let tint = if style == Style::Balanced { stepped(tint, 5) } else { tint };
+        let half = (rect.h as f32 * tint / 2.0).ceil() as i32;
         Rect::new(rect.x, rect.y + rect.h / 2 - half, rect.w, 2 * half)
     };
     let whole = p.c.clip;
     for (part, (btn, rect)) in band.tiles.iter().enumerate() {
         let rows = opened(part, *btn, *rect);
-        if !rows.is_empty() {
+        let gold = gilt(ui, *btn, &pal);
+        if style != Style::Today {
+            if let Some(image) = layer(ui, part, *btn, *rect, band.slant, p.s, style, gold, pal.header) {
+                p.c.clip = if style == Style::Balanced { whole.intersect(rows) } else { whole };
+                p.c.image(&image, rect.x, rect.y);
+                p.c.clip = whole;
+            }
+        } else if !rows.is_empty() {
             p.c.clip = whole.intersect(rows);
-            p.c.image(&slats(*rect, band.slant, p.s, pal.header, gilt(ui, *btn, &pal)), rect.x, rect.y);
+            p.c.image(&slats(*rect, band.slant, p.s, pal.header, gold), rect.x, rect.y);
             p.c.clip = whole;
         }
     }
@@ -235,11 +282,20 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
         let cy = rect.centre().1;
         let mut behind = pal.header;
         // the gold drawing on the band, the light that passes toward the text; then its negative over the rows of gold, the
-        // light toward the gold
-        let ink = colours(ui, *btn, 0.0, &pal).1;
+        // light toward the gold. The variants without a negative turn the drawing pale gold, in steps.
+        let mut ink = colours(ui, *btn, 0.0, &pal).1;
+        let negative = matches!(style, Style::Today | Style::Balanced);
+        if !negative && ui.enabled(*btn) {
+            ink = mix(pal.gold, mix(pal.gold, pal.text, 0.55), stepped(ui.band_motion.tint(part), 4));
+            behind = middle_of(ui, part, *btn, style, gilt(ui, *btn, &pal), pal.header);
+        }
         let pose = Pose { time: 1.0, before: ink, after: ink, light: pal.text, behind, touch: touch(ui, *btn, &pal) };
         picture(ui, part, icon, pose, size, (band.middle(*rect, cy), cy), p);
-        if let (Some(face), ink) = colours(ui, *btn, if rows.is_empty() { 0.0 } else { 1.0 }, &pal) {
+        let face = |ui: &Ui| match colours(ui, *btn, if rows.is_empty() { 0.0 } else { 1.0 }, &pal) {
+            (Some(gold), _) if style == Style::Balanced => (Some(mix(pal.header, gold, BALANCED)), mix(pal.header, 0x000000, 0.6)),
+            found => found,
+        };
+        if let (true, (Some(face), ink)) = (negative, face(ui)) {
             behind = face;
             p.c.clip = whole.intersect(rows);
             picture(ui, part, icon, Pose { before: ink, after: ink, light: mix(ink, face, 0.45), behind, ..pose }, size, (band.middle(*rect, cy), cy), p);
@@ -363,6 +419,79 @@ fn slats(rect: Rect, slant: i32, s: Scale, under: Rgb, gold: Rgb) -> Image {
     let reach = edge + tall * SLATS.len() as i32;
     slat(reach, h - reach, 1.0);
     p.image()
+}
+
+/// The variants' gold at the middle of a tile, the most it takes.
+const AMBER: f32 = 0.34;
+const BALANCED: f32 = 0.6;
+/// The wipe's stripes, from the left line to the right one; the foot's light, from the foot up.
+const STRIPES: [f32; 6] = [1.0, 0.85, 0.7, 0.55, 0.4, 0.25];
+const RISE: [f32; 6] = [0.55, 0.42, 0.31, 0.22, 0.14, 0.07];
+
+/// A variant's layer of gold over a tile at the moment shown, none while it has none.
+#[allow(clippy::too_many_arguments)]
+fn layer(ui: &Ui, part: usize, btn: Btn, rect: Rect, slant: i32, s: Scale, style: Style, gold: Rgb, under: Rgb) -> Option<Image> {
+    let tint = if ui.enabled(btn) { ui.band_motion.tint(part) } else { 0.0 };
+    let (w, h) = (rect.w.max(1), rect.h.max(1));
+    let (edge, tall) = (s.px(EDGE), s.px(SLAT).max(1));
+    // the rows of a lit tile: its slats from both ends to the middle, each with its share
+    let mut slats = vec![];
+    for (index, part) in SLATS.into_iter().enumerate() {
+        let index = index as i32;
+        slats.push((edge + tall * index, edge + tall * (index + 1), part));
+        slats.push((h - edge - tall * (index + 1), h - edge - tall * index, part));
+    }
+    let reach = edge + tall * SLATS.len() as i32;
+    slats.push((reach, h - reach, 1.0));
+    let (rows, columns): (Vec<(i32, i32, f32)>, Vec<f32>) = match style {
+        Style::Today => return None,
+        // in four palette steps; the present page keeps the first
+        Style::Amber => {
+            let strength = AMBER * stepped(tint, 4).max(if present(ui, btn) { 0.25 } else { 0.0 });
+            (slats, vec![strength])
+        }
+        Style::Balanced => (slats, vec![BALANCED]),
+        // stripe by stripe from the left line
+        Style::Wipe => {
+            let shown = (stepped(tint, STRIPES.len() as u32) * STRIPES.len() as f32).round() as usize;
+            (slats, STRIPES.iter().enumerate().map(|(index, part)| if index < shown { AMBER * 1.15 * part } else { 0.0 }).collect())
+        }
+        // row by row from the foot
+        Style::Footlight => {
+            let shown = (stepped(tint, RISE.len() as u32) * RISE.len() as f32).round() as usize;
+            (RISE.iter().take(shown).enumerate().map(|(index, part)| (h - tall * (index as i32 + 1), h - tall * index as i32, *part)).collect(), vec![1.0])
+        }
+    };
+    if columns.iter().all(|part| *part <= 0.0) || rows.is_empty() {
+        return None;
+    }
+    let mut p = Pic::new(w as usize, h as usize, gold, 1.0);
+    // a gap on each side, so that the slanted lines stay whole over the gold
+    let gap = s.px(2.0) as f64;
+    let wide = (w - slant) as f64 - 2.0 * gap;
+    let across = wide / columns.len() as f64;
+    let lean = |y: i32| slant as f64 * (h - y) as f64 / h as f64 + gap;
+    for (column, share) in columns.iter().enumerate() {
+        let (left, right) = (column as f64 * across, (column + 1) as f64 * across);
+        for &(top, bottom, part) in &rows {
+            if bottom > top && *share > 0.0 {
+                let (top_y, bottom_y) = (top as f64, bottom as f64);
+                p.polygon(&[(lean(top) + left, top_y), (lean(top) + right, top_y), (lean(bottom) + right, bottom_y), (lean(bottom) + left, bottom_y)],
+                          &[], Fill::Colour(mix(under, gold, share * part)));
+            }
+        }
+    }
+    Some(p.image())
+}
+
+/// What is behind a variant's drawing, at the middle of its tile: what the waves of a play dim toward.
+fn middle_of(ui: &Ui, part: usize, btn: Btn, style: Style, gold: Rgb, under: Rgb) -> Rgb {
+    let tint = ui.band_motion.tint(part);
+    match style {
+        Style::Amber => mix(under, gold, AMBER * stepped(tint, 4).max(if present(ui, btn) { 0.25 } else { 0.0 })),
+        Style::Wipe if tint > 0.5 => mix(under, gold, AMBER * 1.15 * STRIPES[2]),
+        _ => under,
+    }
 }
 
 /// A slanted line `thick` px wide, its foot `room` px from the picture's left; it fades toward its top and its foot.
@@ -798,13 +927,16 @@ const CABINET: [&str; 39] = [
     "..#########################..",
 ];
 /// Played, the light passes over the cabinet; its own play comes with Arthur's remarks on the buttons' animations.
+/// The variants hollow its screen (Arthur, 21 December 2026: too heavy a white beside the others): the band shows through it.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
     let (light, touch) = (Tone::from(ink(pose, 0.0, 0.6)), Tone::from(touched(pose)));
+    let hollow = style() != Style::Today;
     let mut all = Cells::new(29, 39);
     for (y, line) in CABINET.iter().enumerate() {
         for (x, cell) in line.bytes().enumerate() {
             let tone = match cell {
                 b'#' => light,
+                b'o' if hollow && y > 8 => continue,
                 b'o' => touch,
                 _ => continue,
             };

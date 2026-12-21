@@ -101,6 +101,77 @@ fn motion() {
     }
 }
 
+/// The band's tile styles drawn for Arthur to choose from (21 December 2026): RETRO_RECOMP_BAND_STYLES=<folder> writes, for each
+/// style, the band's group at rest, with the pointer on Play, just after a click on it (the pointer still there) and once the
+/// pointer has left, as « <style>-<state>.ppm »; then its moves, 20 ms apart (« <style>-move-0000.ppm »...): the pointer comes
+/// onto Play, clicks, stays, leaves. RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+#[test]
+#[ignore]
+fn band_styles() {
+    use crate::band::Style;
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_BAND_STYLES") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scale = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(1.0);
+    let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
+    let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
+    let play = Some(Target::Button(Btn::Library));
+    for (name, style) in [("today", Style::Today), ("a", Style::Amber), ("b", Style::Balanced), ("c", Style::Wipe), ("d", Style::Footlight)] {
+        crate::band::set_style(style);
+        let fresh = || {
+            let mut ui = Ui::new();
+            ui.strings = strings(&root, "en");
+            ui.ready = true;
+            ui.visible = false;
+            if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+                ui.pal = crate::theme::Palette::named(&theme);
+            }
+            ui
+        };
+        let mut shoot = |ui: &mut Ui, at: Instant, file: String| {
+            let lit = crate::band::lit(ui);
+            ui.band_motion.frozen = Some(at);
+            ui.band_motion.follow(lit, at);
+            ui.band_motion.aim(crate::band::shown(ui), crate::band::mark(ui, Btn::Multiplayer) == crate::band::Mark::Strokes, at);
+            let layout = view::layout(ui, &mut text, s, (width, (940.0 * scale) as i32));
+            let mut pixels = vec![0u32; (width * height) as usize];
+            let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+            canvas.corners = ui.corners;
+            view::paint(ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+            // the band's group, a little room on each side
+            let band = &layout.band;
+            let left = (band.tiles[0].1.x - s.px(8.0)).max(0) as usize;
+            let right = ((band.visible.right() + s.px(8.0)).min(width)) as usize;
+            let mut out = std::io::BufWriter::new(std::fs::File::create(folder.join(file)).unwrap());
+            write!(out, "P6\n{} {height}\n255\n", right - left).unwrap();
+            for row in pixels.chunks_exact(width as usize) {
+                out.write_all(&row[left..right].iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+            }
+        };
+        // the states, each from a window just opened, its moves over
+        let start = Instant::now();
+        let settled = start + Duration::from_secs(2);
+        for (state, hover, clicked) in [("rest", None, false), ("hover", play, false), ("selected", play, true), ("left", None, true)] {
+            let mut ui = fresh();
+            ui.band_motion.follow(crate::band::lit(&ui), start);
+            ui.band_motion.aim(crate::band::shown(&ui), false, start);
+            ui.hover = hover;
+            ui.games.open = clicked;
+            ui.band_motion.follow(crate::band::lit(&ui), start);
+            ui.band_motion.aim(crate::band::shown(&ui), false, start);
+            shoot(&mut ui, settled, format!("{name}-{state}.ppm"));
+        }
+        // the moves: the pointer comes at 100 ms, clicks at 900, leaves at 1500
+        let mut ui = fresh();
+        for frame in 0..100u64 {
+            let ms = frame * 20;
+            ui.hover = if (100..1500).contains(&ms) { play } else { None };
+            ui.games.open = ms >= 900;
+            shoot(&mut ui, start + Duration::from_millis(ms), format!("{name}-move-{frame:04}.ppm"));
+        }
+    }
+}
+
 #[test]
 #[ignore]
 fn preview() {
